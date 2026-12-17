@@ -403,3 +403,378 @@ async test "runtime: Controller schema codec end-to-end round-trip and secret re
     run_runtime_codec_e2e(pg)
   })
 }
+
+///|
+fn build_runtime_merged_codec_schema() -> @core.Schema raise {
+  let org = @core.Entity::new("QuotaOrg", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let acct = @core.Entity::new("QuotaAccount", properties=[
+    @core.Property::string("holder", nullable=false),
+    @core.Property::decimal("quota", precision=18, scale=0),
+    @core.Property::boolean("verified"),
+    @core.Property::string("override_col", nullable=true),
+    @core.Property::int(
+      "secret_pin",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+    @core.Property::int(
+      "overridden_secret",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+  ])
+  let verified_acct = @core.Entity::filtered(
+    "VerifiedQuotaAccount",
+    base_entity="QuotaAccount",
+    match_exp=@core.BoolExp::atom(
+      "verified",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let rel_links = @core.Relation::new(
+    name=Some("QuotaLinks"),
+    source="QuotaOrg",
+    source_property="links",
+    target="QuotaAccount",
+    target_property="orgs",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::decimal("weight", precision=10, scale=2),
+      @core.Property::int(
+        "edge_secret_pin",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+    ],
+  )
+  let patch_quota_merged = @core.Interaction::public(
+    name="patch_quota_merged",
+    action=@core.Action::new(
+      "patch_quota_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("QuotaAccount")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+        @core.PayloadItem::new(
+          "override_col",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+        ),
+        @core.PayloadItem::new(
+          "overridden_secret",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+          sensitivity=@core.FieldSensitivity::Public,
+        ),
+        @core.PayloadItem::new(
+          "ctrl_secret",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+          sensitivity=@core.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+    idempotency=Some(@core.IdempotencySpec::new("payload.req_id")),
+  )
+  let patch_verified_merged = @core.Interaction::public(
+    name="patch_verified_merged",
+    action=@core.Action::new(
+      "patch_verified_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("VerifiedQuotaAccount")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let patch_link_merged = @core.Interaction::public(
+    name="patch_link_merged",
+    action=@core.Action::new("patch_link_merged", kind=@core.ActionKind::Update),
+    data=Some(@core.Data::new("QuotaLinks")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  @core.Schema::compile(
+    [
+      @core.SchemaModule::new(
+        "m_runtime_merged_codec",
+        entities=[org, acct, verified_acct],
+        relations=[rel_links],
+        interactions=[
+          patch_quota_merged, patch_verified_merged, patch_link_merged,
+        ],
+      ),
+    ],
+    options=@core.CompileOptions::strict(),
+  )
+}
+
+///|
+test "runtime: decode_interaction_payload_json merges data and payload with structured InvalidPayload and secret scrubbing" {
+  let schema = build_runtime_merged_codec_schema()
+
+  // Positive: partial update omits non-null holder, decodes Entity Decimal(18,0) + Payload expected_version + override + idempotency
+  let raw_ok = @json.parse(
+    "{\"id\":\"qa-1\",\"quota\":\"500\",\"verified\":true,\"expected_version\":4,\"override_col\":12,\"req_id\":\"rt-idem-1\"}",
+  )
+  let storage_dec = @storage.decode_interaction_payload_fields_json(
+    schema, "patch_quota_merged", raw_ok,
+  )
+  let runtime_dec = @runtime.decode_interaction_payload_json(
+    schema, "patch_quota_merged", raw_ok,
+  )
+  assert_eq(runtime_dec, storage_dec)
+  assert_eq(
+    runtime_dec.get("quota"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("500"))),
+  )
+  assert_eq(
+    runtime_dec.get("expected_version"),
+    Some(@driver.SqlValue::Int(4L)),
+  )
+  assert_eq(runtime_dec.get("override_col"), Some(@driver.SqlValue::Int(12L)))
+  assert_eq(runtime_dec.get("holder"), None)
+
+  // FilteredEntity & Relation positive decoding
+  let filt_dec = @runtime.decode_interaction_payload_json(
+    schema,
+    "patch_verified_merged",
+    @json.parse("{\"id\":\"qa-1\",\"quota\":\"700\",\"expected_version\":5}"),
+  )
+  assert_eq(
+    filt_dec.get("quota"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("700"))),
+  )
+  let rel_dec = @runtime.decode_interaction_payload_json(
+    schema,
+    "patch_link_merged",
+    @json.parse(
+      "{\"id\":\"ql-1\",\"source\":{\"id\":\"qo-1\"},\"target\":\"qa-1\",\"weight\":\"3.50\",\"expected_version\":6}",
+    ),
+  )
+  assert_eq(rel_dec.get("source"), Some(@driver.SqlValue::Text("qo-1")))
+  assert_eq(rel_dec.get("target"), Some(@driver.SqlValue::Text("qa-1")))
+  assert_eq(
+    rel_dec.get("weight"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("3.50"))),
+  )
+
+  // Negative controls -> RuntimeError::InvalidPayload
+  let j_frac = @json.parse("{\"quota\":\"500.25\",\"expected_version\":4}")
+  let _ = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_frac,
+      )
+    },
+    "patch_quota_merged",
+    "Decimal(18,0) fractional rejected in runtime merged decode",
+  )
+  let j_missing_req = @json.parse("{\"quota\":\"500\"}")
+  let _ = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_missing_req,
+      )
+    },
+    "patch_quota_merged",
+    "missing required PayloadItem expected_version",
+  )
+  let j_null_holder = @json.parse("{\"holder\":null,\"expected_version\":4}")
+  let _ = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_null_holder,
+      )
+    },
+    "patch_quota_merged",
+    "explicit null for non-nullable Entity property",
+  )
+  let j_unknown = @json.parse(
+    "{\"quota\":\"500\",\"expected_version\":4,\"rogue\":1}",
+  )
+  let _ = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_unknown,
+      )
+    },
+    "patch_quota_merged",
+    "unknown field rejected when allow_unknown_fields=false",
+  )
+  let ignored = @runtime.decode_interaction_payload_json(
+    schema,
+    "patch_quota_merged",
+    j_unknown,
+    allow_unknown_fields=true,
+  )
+  assert_eq(ignored.get("rogue"), None)
+
+  // Secret scrubbing across Entity-only, Payload-only, same-name union, and Relation edge
+  let j_ent_sec = @json.parse(
+    "{\"secret_pin\":\"RT_ENT_SECRET_111\",\"expected_version\":4}",
+  )
+  let ent_sec_detail = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_ent_sec,
+      )
+    },
+    "patch_quota_merged",
+    "runtime Entity-side secret scrubbed",
+  )
+  assert_false(ent_sec_detail.contains("RT_ENT_SECRET_111"))
+
+  let j_pay_sec = @json.parse(
+    "{\"ctrl_secret\":\"RT_PAY_SECRET_222\",\"expected_version\":4}",
+  )
+  let pay_sec_detail = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_pay_sec,
+      )
+    },
+    "patch_quota_merged",
+    "runtime Payload-side secret scrubbed",
+  )
+  assert_false(pay_sec_detail.contains("RT_PAY_SECRET_222"))
+
+  let j_union_sec = @json.parse(
+    "{\"overridden_secret\":\"RT_UNION_SECRET_333\",\"expected_version\":4}",
+  )
+  let union_sec_detail = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_quota_merged", j_union_sec,
+      )
+    },
+    "patch_quota_merged",
+    "runtime same-name Entity Secret + Payload Public union scrubbed",
+  )
+  assert_false(union_sec_detail.contains("RT_UNION_SECRET_333"))
+
+  let j_rel_sec = @json.parse(
+    "{\"edge_secret_pin\":\"RT_REL_SECRET_444\",\"expected_version\":6}",
+  )
+  let rel_sec_detail = assert_runtime_invalid_payload(
+    () => {
+      @runtime.decode_interaction_payload_json(
+        schema, "patch_link_merged", j_rel_sec,
+      )
+    },
+    "patch_link_merged",
+    "runtime Relation edge secret scrubbed",
+  )
+  assert_false(rel_sec_detail.contains("RT_REL_SECRET_444"))
+}
+
+///|
+async fn run_runtime_merged_codec_dispatch_e2e(
+  driver : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = build_runtime_merged_codec_schema()
+  let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
+  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  ctrl.register_action("patch_quota_merged", async fn(wctx, ictx) {
+    let id = match ictx.payload.get("id") {
+      Some(@driver.SqlValue::Text(s)) => s
+      _ =>
+        raise @runtime.RuntimeError::InvalidPayload(
+          interaction="patch_quota_merged",
+          detail="missing id",
+        )
+    }
+    let patch : Map[String, @driver.SqlValue] = Map([])
+    match ictx.payload.get("quota") {
+      Some(v) => patch.set("quota", v)
+      None => ()
+    }
+    match ictx.payload.get("verified") {
+      Some(v) => patch.set("verified", v)
+      None => ()
+    }
+    let _ = wctx.update_fact(
+      "QuotaAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
+      patch,
+    )
+  })
+  ctrl.setup()
+
+  let _ = ctrl.create_fact(
+    "QuotaAccount",
+    Map([
+      ("id", @driver.SqlValue::Text("qa-e2e-1")),
+      ("holder", @driver.SqlValue::Text("Bob")),
+      (
+        "quota",
+        @driver.SqlValue::Decimal(@core.DecimalValue::from_string("100")),
+      ),
+      ("verified", @driver.SqlValue::Bool(false)),
+    ]),
+  )
+
+  // Controller::decode_interaction_payload_json decodes partial Entity + Payload control fields
+  let decoded = ctrl.decode_interaction_payload_json(
+    "patch_quota_merged",
+    @json.parse(
+      "{\"id\":\"qa-e2e-1\",\"quota\":\"250\",\"verified\":true,\"expected_version\":1,\"req_id\":\"rt-e2e-req-1\"}",
+    ),
+  )
+  assert_eq(decoded.get("expected_version"), Some(@driver.SqlValue::Int(1L)))
+  let _ = ctrl.dispatch(
+    "patch_quota_merged",
+    @runtime.InteractionContext::new(payload=decoded),
+  )
+  let rows = ctrl.find_records(
+    "QuotaAccount",
+    match_exp=@storage.MatchExp::Eq("id", @driver.SqlValue::Text("qa-e2e-1")),
+  )
+  assert_eq(rows.length(), 1)
+  assert_eq(rows[0].get("holder"), Some(@driver.SqlValue::Text("Bob")))
+  assert_eq(
+    rows[0].get("quota"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("250"))),
+  )
+  assert_eq(rows[0].get("verified"), Some(@driver.SqlValue::Bool(true)))
+
+  // Controller wrapper also enforces Decimal(18, 0) rejection and secret scrubbing
+  let j_ctrl_sec = @json.parse(
+    "{\"overridden_secret\":\"CTRL_SECRET_999\",\"expected_version\":2}",
+  )
+  let bad_detail = assert_runtime_invalid_payload(
+    () => ctrl.decode_interaction_payload_json("patch_quota_merged", j_ctrl_sec),
+    "patch_quota_merged",
+    "Controller wrapper scrubs union secret",
+  )
+  assert_false(bad_detail.contains("CTRL_SECRET_999"))
+}
+
+///|
+async test "runtime: Controller::decode_interaction_payload_json merged data+payload round-trip on SQLite and PostgreSQL" {
+  let sqlite = @driver.SqliteDriver::open_memory()
+  run_runtime_merged_codec_dispatch_e2e(sqlite)
+  @driver.DatabaseDriver::close(sqlite)
+
+  @driver.with_isolated_pg_db("v21_merged_codec_runtime", async fn(pg) {
+    run_runtime_merged_codec_dispatch_e2e(pg)
+  })
+}

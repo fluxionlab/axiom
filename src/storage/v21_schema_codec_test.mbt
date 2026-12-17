@@ -1298,3 +1298,724 @@ async test "storage: schema codec lossless DB round-trip and secret redaction on
     run_storage_codec_db_roundtrip(pg)
   })
 }
+
+///|
+fn build_merged_data_payload_codec_schema() -> @core.Schema raise {
+  let org_group = @core.Entity::new("OrgGroup", properties=[
+    @core.Property::string("label", nullable=false),
+  ])
+  let ledger_account = @core.Entity::new(
+    "LedgerAccount",
+    properties=[
+      @core.Property::string("title", nullable=false),
+      @core.Property::decimal("credits", precision=18, scale=0),
+      @core.Property::boolean("active"),
+      @core.Property::int("seq"),
+      @core.Property::string("note", nullable=true),
+      @core.Property::string("must_tag"),
+      @core.Property::string("override_field", nullable=true),
+      @core.Property::string("override_non_null", nullable=false),
+      @core.Property::int(
+        "secret_pin",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+      @core.Property::decimal(
+        "secret_limit",
+        precision=18,
+        scale=0,
+        sensitivity=@core.FieldSensitivity::SecretPii(
+          subject_kind="LedgerAccount",
+          subject_key_path="id",
+        ),
+      ),
+      @core.Property::int(
+        "overridden_secret",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+    ],
+    non_null_constraints=[
+      @core.NonNullConstraint::new("nn_ledger_must_tag", "must_tag"),
+    ],
+  )
+  let active_ledger = @core.Entity::filtered(
+    "ActiveLedgerAccount",
+    base_entity="LedgerAccount",
+    match_exp=@core.BoolExp::atom(
+      "active",
+      @core.MatchOp::Eq(Json::boolean(true)),
+    ),
+  )
+  let personal_wallet = @core.Entity::new("PersonalWallet", properties=[
+    @core.Property::string("owner_label", nullable=false),
+    @core.Property::int(
+      "personal_pin",
+      sensitivity=@core.FieldSensitivity::Secret,
+    ),
+  ])
+  let team_wallet = @core.Entity::new("TeamWallet", properties=[
+    @core.Property::string("team_label", nullable=false),
+    @core.Property::int("team_pin", sensitivity=@core.FieldSensitivity::Secret),
+  ])
+  let any_wallet = @core.Entity::merged(
+    "AnyWallet",
+    input_entities=["PersonalWallet", "TeamWallet"],
+    common_properties=[
+      @core.Property::string("tier"),
+      @core.Property::int(
+        "shared_pin",
+        sensitivity=@core.FieldSensitivity::SecretPii(
+          subject_kind="AnyWallet",
+          subject_key_path="id",
+        ),
+      ),
+    ],
+  )
+  let rel_org_ledger = @core.Relation::new(
+    name=Some("OrgLedgerAccounts"),
+    source="OrgGroup",
+    source_property="accounts",
+    target="LedgerAccount",
+    target_property="org_group",
+    cardinality=@core.Cardinality::OneToMany,
+  )
+  let rel_wallet_links = @core.Relation::new(
+    name=Some("WalletLinks"),
+    source="OrgGroup",
+    source_property="wallet_links",
+    target="LedgerAccount",
+    target_property="group_links",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[
+      @core.Property::decimal("weight", precision=10, scale=2),
+      @core.Property::decimal("rel_ratio", precision=10, scale=2),
+      @core.Property::string("rel_label", nullable=false),
+      @core.Property::int(
+        "edge_secret_code",
+        sensitivity=@core.FieldSensitivity::Secret,
+      ),
+    ],
+  )
+  let update_ledger_merged = @core.Interaction::public(
+    name="update_ledger_merged",
+    action=@core.Action::new(
+      "update_ledger_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("LedgerAccount")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+        @core.PayloadItem::new(
+          "override_field",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+        ),
+        @core.PayloadItem::new(
+          "override_non_null",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=false,
+        ),
+        @core.PayloadItem::new(
+          "overridden_secret",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+          sensitivity=@core.FieldSensitivity::Public,
+        ),
+        @core.PayloadItem::new(
+          "payload_only_secret",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+          sensitivity=@core.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+    idempotency=Some(@core.IdempotencySpec::new("payload.req_id")),
+  )
+  let update_active_ledger_merged = @core.Interaction::public(
+    name="update_active_ledger_merged",
+    action=@core.Action::new(
+      "update_active_ledger_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("ActiveLedgerAccount")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let update_personal_wallet_merged = @core.Interaction::public(
+    name="update_personal_wallet_merged",
+    action=@core.Action::new(
+      "update_personal_wallet_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("PersonalWallet")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let update_any_wallet_merged = @core.Interaction::public(
+    name="update_any_wallet_merged",
+    action=@core.Action::new(
+      "update_any_wallet_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("AnyWallet")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+      ]),
+    ),
+  )
+  let update_wallet_link_merged = @core.Interaction::public(
+    name="update_wallet_link_merged",
+    action=@core.Action::new(
+      "update_wallet_link_merged",
+      kind=@core.ActionKind::Update,
+    ),
+    data=Some(@core.Data::new("WalletLinks")),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "expected_version",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=true,
+        ),
+        @core.PayloadItem::new(
+          "weight",
+          @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+          required=false,
+        ),
+      ]),
+    ),
+    idempotency=Some(@core.IdempotencySpec::new("payload.link_req_id")),
+  )
+  let noop_neither_ix = @core.Interaction::public(
+    name="noop_neither_ix",
+    action=@core.Action::new("noop_neither_ix"),
+    idempotency=Some(@core.IdempotencySpec::new("payload.idem_only")),
+  )
+  @core.Schema::compile(
+    [
+      @core.SchemaModule::new(
+        "m_merged_data_payload_codec",
+        entities=[
+          org_group, ledger_account, active_ledger, personal_wallet, team_wallet,
+          any_wallet,
+        ],
+        relations=[rel_org_ledger, rel_wallet_links],
+        interactions=[
+          update_ledger_merged, update_active_ledger_merged, update_personal_wallet_merged,
+          update_any_wallet_merged, update_wallet_link_merged, noop_neither_ix,
+        ],
+      ),
+    ],
+    options=@core.CompileOptions::strict(),
+  )
+}
+
+///|
+test "storage: decode_interaction_payload_fields_json merges Interaction.data and Interaction.payload with precedence and secret scrubbing" {
+  let schema = build_merged_data_payload_codec_schema()
+
+  // 1. Positive partial update on Entity + Payload: omits non-null `title` and NonNullConstraint `must_tag`
+  let partial_raw = @json.parse(
+    (
+      #|{
+      #|  "id": "la-1",
+      #|  "credits": "250",
+      #|  "active": true,
+      #|  "seq": "9007199254740993",
+      #|  "note": null,
+      #|  "org_group": "og-1",
+      #|  "expected_version": 3,
+      #|  "override_field": 99,
+      #|  "override_non_null": null,
+      #|  "req_id": "idem-merged-1"
+      #|}
+    ),
+  )
+  let decoded = @storage.decode_interaction_payload_fields_json(
+    schema, "update_ledger_merged", partial_raw,
+  )
+  assert_eq(decoded.get("id"), Some(@driver.SqlValue::Text("la-1")))
+  assert_eq(
+    decoded.get("credits"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("250"))),
+  )
+  assert_eq(decoded.get("active"), Some(@driver.SqlValue::Bool(true)))
+  assert_eq(decoded.get("seq"), Some(@driver.SqlValue::Int(9007199254740993L)))
+  assert_eq(decoded.get("note"), Some(@driver.SqlValue::Null))
+  assert_eq(decoded.get("org_group"), Some(@driver.SqlValue::Text("og-1")))
+  assert_eq(decoded.get("expected_version"), Some(@driver.SqlValue::Int(3L)))
+  // Same-name PayloadItem overrides Entity String type -> Int and non-null -> optional nullable
+  assert_eq(decoded.get("override_field"), Some(@driver.SqlValue::Int(99L)))
+  assert_eq(decoded.get("override_non_null"), Some(@driver.SqlValue::Null))
+  assert_eq(
+    decoded.get("req_id"),
+    Some(@driver.SqlValue::Text("idem-merged-1")),
+  )
+  assert_eq(decoded.get("title"), None)
+  assert_eq(decoded.get("must_tag"), None)
+
+  // Integer JSON number also decodes cleanly into Decimal(18, 0)
+  let numeric_credits = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_ledger_merged",
+    @json.parse("{\"credits\": 400, \"expected_version\": 4}"),
+  )
+  assert_eq(
+    numeric_credits.get("credits"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("400"))),
+  )
+
+  // 2. Negative controls on Entity + Payload
+  // Decimal(18, 0) rejects fractional string and fractional number
+  let j_frac_str = @json.parse(
+    "{\"credits\": \"250.5\", \"expected_version\": 1}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_frac_str,
+      )
+    },
+    "Decimal(18,0) fractional string in merged data+payload",
+  )
+  let j_frac_num = @json.parse("{\"credits\": 250.5, \"expected_version\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_frac_num,
+      )
+    },
+    "Decimal(18,0) fractional number in merged data+payload",
+  )
+  // Boolean rejects string "true"
+  let j_bool_str = @json.parse(
+    "{\"active\": \"true\", \"expected_version\": 1}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_bool_str,
+      )
+    },
+    "Boolean string in merged data+payload",
+  )
+  // PayloadItem required validation remains strictly enforced
+  let j_missing_ver = @json.parse("{\"credits\": \"100\"}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_missing_ver,
+      )
+    },
+    "missing required expected_version in merged data+payload",
+  )
+  let j_null_ver = @json.parse(
+    "{\"credits\": \"100\", \"expected_version\": null}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_null_ver,
+      )
+    },
+    "null required expected_version in merged data+payload",
+  )
+  // Explicit null for non-nullable Entity property and NonNullConstraint property is rejected
+  let j_null_title = @json.parse("{\"title\": null, \"expected_version\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_null_title,
+      )
+    },
+    "explicit null for non-nullable Entity field",
+  )
+  let j_null_nnc = @json.parse("{\"must_tag\": null, \"expected_version\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_null_nnc,
+      )
+    },
+    "explicit null for NonNullConstraint Entity field",
+  )
+  // Same-name PayloadItem type precedence rejects Entity's String type when PayloadItem declares Int
+  let j_override_bad = @json.parse(
+    "{\"override_field\": \"not-an-int\", \"expected_version\": 1}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_override_bad,
+      )
+    },
+    "PayloadItem Int precedence over Entity String",
+  )
+  // Empty id / empty idempotency key rejected
+  let j_empty_id = @json.parse("{\"id\": \"\", \"expected_version\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_empty_id,
+      )
+    },
+    "empty entity id in merged data+payload",
+  )
+  let j_empty_idem = @json.parse("{\"req_id\": \"\", \"expected_version\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_empty_idem,
+      )
+    },
+    "empty idempotency key in merged data+payload",
+  )
+  // Unknown field rejected by default, ignored when allow_unknown_fields=true
+  let j_unknown = @json.parse(
+    "{\"credits\": \"10\", \"expected_version\": 1, \"rogue_field\": true}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_unknown,
+      )
+    },
+    "unknown field when allow_unknown_fields=false",
+  )
+  let ignored_unknown = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_ledger_merged",
+    j_unknown,
+    allow_unknown_fields=true,
+  )
+  assert_eq(ignored_unknown.get("rogue_field"), None)
+  assert_eq(
+    ignored_unknown.get("credits"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("10"))),
+  )
+
+  // 3. Secret error scrubbing across Entity-only, Payload-only, and same-name union
+  let j_ent_secret = @json.parse(
+    "{\"secret_pin\": \"SECRET_ENTITY_PIN_919\", \"expected_version\": 1}",
+  )
+  let ent_secret_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_ent_secret,
+      )
+    },
+    "Entity-side Secret decode error scrubbing",
+  )
+  assert_false(ent_secret_err.contains("SECRET_ENTITY_PIN_919"))
+
+  let j_ent_secret_dec_str = @json.parse(
+    "{\"secret_limit\": \"0088421.75\", \"expected_version\": 1}",
+  )
+  let ent_secret_dec_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_ent_secret_dec_str,
+      )
+    },
+    "Entity-side SecretPii Decimal string error scrubbing",
+  )
+  assert_false(ent_secret_dec_err.contains("0088421.75"))
+  assert_false(ent_secret_dec_err.contains("88421.75"))
+
+  let j_ent_secret_dec_num = Json::object(
+    Map([
+      ("secret_limit", Json::number(77319.25)),
+      ("expected_version", Json::number(1.0)),
+    ]),
+  )
+  let ent_secret_dec_num_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_ent_secret_dec_num,
+      )
+    },
+    "Entity-side SecretPii programmatic Decimal number error scrubbing",
+  )
+  assert_false(ent_secret_dec_num_err.contains("77319.25"))
+
+  let j_payload_secret = @json.parse(
+    "{\"payload_only_secret\": \"SECRET_PAYLOAD_TOK_717\", \"expected_version\": 1}",
+  )
+  let payload_secret_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_payload_secret,
+      )
+    },
+    "Payload-side Secret decode error scrubbing",
+  )
+  assert_false(payload_secret_err.contains("SECRET_PAYLOAD_TOK_717"))
+
+  let j_union_secret = @json.parse(
+    "{\"overridden_secret\": \"SECRET_OVERRIDDEN_515\", \"expected_version\": 1}",
+  )
+  let union_secret_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_ledger_merged", j_union_secret,
+      )
+    },
+    "Same-name PayloadItem Public + Entity Secret union scrubbing",
+  )
+  assert_false(union_secret_err.contains("SECRET_OVERRIDDEN_515"))
+
+  // 4. FilteredEntity inheritance + inline FK + NonNullConstraint + Secret scrubbing
+  let filtered_dec = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_active_ledger_merged",
+    @json.parse(
+      "{\"id\": \"la-2\", \"credits\": \"900\", \"org_group\": \"og-2\", \"expected_version\": 5}",
+    ),
+  )
+  assert_eq(filtered_dec.get("id"), Some(@driver.SqlValue::Text("la-2")))
+  assert_eq(
+    filtered_dec.get("credits"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("900"))),
+  )
+  assert_eq(filtered_dec.get("org_group"), Some(@driver.SqlValue::Text("og-2")))
+  assert_eq(
+    filtered_dec.get("expected_version"),
+    Some(@driver.SqlValue::Int(5L)),
+  )
+  let j_filt_nnc = @json.parse("{\"must_tag\": null, \"expected_version\": 5}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_active_ledger_merged", j_filt_nnc,
+      )
+    },
+    "FilteredEntity inherited NonNullConstraint null rejection",
+  )
+  let j_filt_sec = @json.parse(
+    "{\"secret_pin\": \"SECRET_FILTERED_PIN_818\", \"expected_version\": 5}",
+  )
+  let filt_sec_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_active_ledger_merged", j_filt_sec,
+      )
+    },
+    "FilteredEntity inherited Secret scrubbing",
+  )
+  assert_false(filt_sec_err.contains("SECRET_FILTERED_PIN_818"))
+
+  // 5. MergedEntity concrete member & MergedEntity union inheritance + sibling rejection
+  let personal_dec = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_personal_wallet_merged",
+    @json.parse(
+      "{\"id\": \"pw-1\", \"owner_label\": \"Alice\", \"tier\": \"pro\", \"expected_version\": 2}",
+    ),
+  )
+  assert_eq(
+    personal_dec.get("owner_label"),
+    Some(@driver.SqlValue::Text("Alice")),
+  )
+  assert_eq(personal_dec.get("tier"), Some(@driver.SqlValue::Text("pro")))
+  let j_sibling_wallet = @json.parse(
+    "{\"team_label\": \"Forbidden\", \"expected_version\": 2}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_personal_wallet_merged", j_sibling_wallet,
+      )
+    },
+    "Concrete MergedEntity member rejects sibling field",
+  )
+  let j_common_secret = @json.parse(
+    "{\"shared_pin\": \"SECRET_COMMON_PIN_616\", \"expected_version\": 2}",
+  )
+  let common_sec_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_personal_wallet_merged", j_common_secret,
+      )
+    },
+    "Concrete MergedEntity member scrubs enclosing common SecretPii",
+  )
+  assert_false(common_sec_err.contains("SECRET_COMMON_PIN_616"))
+
+  let any_wallet_dec = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_any_wallet_merged",
+    @json.parse(
+      "{\"id\": \"aw-1\", \"owner_label\": \"Alice\", \"team_label\": \"Core\", \"tier\": \"enterprise\", \"expected_version\": 8}",
+    ),
+  )
+  assert_eq(
+    any_wallet_dec.get("team_label"),
+    Some(@driver.SqlValue::Text("Core")),
+  )
+  assert_eq(
+    any_wallet_dec.get("tier"),
+    Some(@driver.SqlValue::Text("enterprise")),
+  )
+  let j_any_sec = @json.parse(
+    "{\"personal_pin\": \"SECRET_MERGED_SUB_414\", \"expected_version\": 8}",
+  )
+  let any_sec_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_any_wallet_merged", j_any_sec,
+      )
+    },
+    "MergedEntity scrubs member Secret",
+  )
+  assert_false(any_sec_err.contains("SECRET_MERGED_SUB_414"))
+
+  // 6. Relation + Payload merged decode (id, source, target, edge properties, override, secret scrubbing)
+  let rel_dec = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "update_wallet_link_merged",
+    @json.parse(
+      (
+        #|{
+        #|  "id": "wl-1",
+        #|  "source": {"id": "og-1"},
+        #|  "target": "la-1",
+        #|  "weight": 7,
+        #|  "rel_ratio": "12.50",
+        #|  "expected_version": 9,
+        #|  "link_req_id": "lreq-1"
+        #|}
+      ),
+    ),
+  )
+  assert_eq(rel_dec.get("id"), Some(@driver.SqlValue::Text("wl-1")))
+  assert_eq(rel_dec.get("source"), Some(@driver.SqlValue::Text("og-1")))
+  assert_eq(rel_dec.get("target"), Some(@driver.SqlValue::Text("la-1")))
+  assert_eq(rel_dec.get("weight"), Some(@driver.SqlValue::Int(7L)))
+  assert_eq(
+    rel_dec.get("rel_ratio"),
+    Some(@driver.SqlValue::Decimal(@core.DecimalValue::from_string("12.50"))),
+  )
+  assert_eq(rel_dec.get("expected_version"), Some(@driver.SqlValue::Int(9L)))
+  assert_eq(rel_dec.get("link_req_id"), Some(@driver.SqlValue::Text("lreq-1")))
+
+  // PayloadItem Int override on Relation `weight` rejects fractional Decimal string
+  let j_rel_override_bad = @json.parse(
+    "{\"weight\": \"7.25\", \"expected_version\": 9}",
+  )
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_wallet_link_merged", j_rel_override_bad,
+      )
+    },
+    "PayloadItem override rejects fractional on Relation weight",
+  )
+  // Relation non-null property rejects explicit null, while omitting succeeds
+  let j_rel_null = @json.parse("{\"rel_label\": null, \"expected_version\": 9}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_wallet_link_merged", j_rel_null,
+      )
+    },
+    "Relation explicit null for non-nullable property",
+  )
+  // Relation invalid source/target rejected
+  let j_rel_bad_src = @json.parse("{\"source\": \"\", \"expected_version\": 9}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_wallet_link_merged", j_rel_bad_src,
+      )
+    },
+    "Relation empty source reference",
+  )
+  // Relation edge Secret scrubbing
+  let j_rel_sec = @json.parse(
+    "{\"edge_secret_code\": \"SECRET_REL_EDGE_313\", \"expected_version\": 9}",
+  )
+  let rel_sec_err = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "update_wallet_link_merged", j_rel_sec,
+      )
+    },
+    "Relation edge Secret error scrubbing",
+  )
+  assert_false(rel_sec_err.contains("SECRET_REL_EDGE_313"))
+
+  // 7. Neither payload nor data (None + None) still preserves idempotency and unknown field handling
+  let neither_ok = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "noop_neither_ix",
+    @json.parse("{\"idem_only\": \"id-only-1\"}"),
+  )
+  assert_eq(
+    neither_ok.get("idem_only"),
+    Some(@driver.SqlValue::Text("id-only-1")),
+  )
+  let j_neither_unk = @json.parse("{\"extra\": 1}")
+  let _ = assert_storage_invalid_record(
+    () => {
+      @storage.decode_interaction_payload_fields_json(
+        schema, "noop_neither_ix", j_neither_unk,
+      )
+    },
+    "None+None unknown field rejected",
+  )
+  let neither_ignored = @storage.decode_interaction_payload_fields_json(
+    schema,
+    "noop_neither_ix",
+    j_neither_unk,
+    allow_unknown_fields=true,
+  )
+  assert_eq(neither_ignored.get("extra"), None)
+
+  // 8. Compile-time fail-fast parity: unknown data target with payload=Some is rejected by Schema::new
+  let unknown_target_res : Result[@core.Schema, @core.SchemaError] = Ok(
+    @core.Schema::new(interactions=[
+      @core.Interaction::public(
+        name="broken_merged_ix",
+        action=@core.Action::new("broken_merged_ix"),
+        data=Some(@core.Data::new("MissingTarget")),
+        payload=Some(
+          @core.Payload::new([
+            @core.PayloadItem::new(
+              "expected_version",
+              @core.PayloadItemType::Scalar(@core.ScalarType::Int),
+              required=true,
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  ) catch {
+    e => Err(e)
+  }
+  assert_true(
+    unknown_target_res is Err(@core.SchemaError::UnknownReference(..)),
+  )
+}
