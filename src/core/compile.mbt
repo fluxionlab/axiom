@@ -1640,6 +1640,25 @@ fn validate_outboxes(
         detail="lease_timeout_ms must be positive",
       )
     }
+    if ob.trigger_on_enter_match {
+      if ob.match_exp is None {
+        raise SchemaError::InvalidOutbox(
+          outbox=ob.name,
+          detail="trigger_on_enter_match requires match_exp to be set",
+        )
+      }
+      let can_enter = mutation_list_matches(
+          ob.mutation_types,
+          MutationEventKind::Create,
+        ) ||
+        mutation_list_matches(ob.mutation_types, MutationEventKind::Update)
+      if !can_enter {
+        raise SchemaError::InvalidOutbox(
+          outbox=ob.name,
+          detail="trigger_on_enter_match cannot subscribe exclusively to Delete mutations; include Create, Update, or Any",
+        )
+      }
+    }
   }
 }
 

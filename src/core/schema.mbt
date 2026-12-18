@@ -3107,6 +3107,38 @@ fn validate_admission_snapshot(
 }
 
 ///|
+fn validate_condition_predicate_supported(
+  interaction_name : String,
+  cond_name : String,
+  expr : BoolExp,
+) -> Unit raise SchemaError {
+  match expr {
+    True | False | Atom(_) | FieldRef(..) => ()
+    And(l, r) | Or(l, r) => {
+      validate_condition_predicate_supported(interaction_name, cond_name, l)
+      validate_condition_predicate_supported(interaction_name, cond_name, r)
+    }
+    Not(inner) =>
+      validate_condition_predicate_supported(interaction_name, cond_name, inner)
+    Exists(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::Exists (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::MatchLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+    NotExists(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::NotExists (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::MatchLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+    HierarchyMatch(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::HierarchyMatch (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::HierarchyLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+  }
+}
+
+///|
 fn validate_conditions(
   interaction_name : String,
   conds : Conditions,
@@ -3126,12 +3158,14 @@ fn validate_conditions(
         )
       }
       match c.predicate {
-        Some(expr) =>
+        Some(expr) => {
+          validate_condition_predicate_supported(interaction_name, c.name, expr)
           validate_bool_exp_keys(
             "Condition",
             "\{interaction_name}.\{c.name}",
             expr,
           )
+        }
         None => ()
       }
       validate_admission_snapshot(

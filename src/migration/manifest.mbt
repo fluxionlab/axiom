@@ -1260,6 +1260,9 @@ fn encode_outbox_spec(ob : @core.OutboxSpec) -> Json {
   obj.set("max_retries", Json::number(ob.max_retries.to_double()))
   obj.set("retry_backoff_ms", Json::string(ob.retry_backoff_ms.to_string()))
   obj.set("lease_timeout_ms", Json::string(ob.lease_timeout_ms.to_string()))
+  if ob.trigger_on_enter_match {
+    obj.set("trigger_on_enter_match", Json::boolean(true))
+  }
   Json::object(obj)
 }
 

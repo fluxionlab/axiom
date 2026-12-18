@@ -865,8 +865,9 @@ pub(all) struct OutboxSpec {
   max_retries : Int32
   retry_backoff_ms : Int64
   lease_timeout_ms : Int64
+  trigger_on_enter_match : Bool
 }
-pub fn OutboxSpec::new(name~ : String, topic~ : String, source_record~ : String, mutation_types? : Array[MutationEventKind], interaction_names? : Array[String], match_exp? : BoolExp?, payload_fields? : Array[String], include_old_record? : Bool, max_retries? : Int32, retry_backoff_ms? : Int64, lease_timeout_ms? : Int64) -> Self
+pub fn OutboxSpec::new(name~ : String, topic~ : String, source_record~ : String, mutation_types? : Array[MutationEventKind], interaction_names? : Array[String], match_exp? : BoolExp?, payload_fields? : Array[String], include_old_record? : Bool, max_retries? : Int32, retry_backoff_ms? : Int64, lease_timeout_ms? : Int64, trigger_on_enter_match? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Payload {

@@ -2425,14 +2425,14 @@ fn run_passes_3_4_records(
     }
   }
 
-  // 3. OutboxSpec Update/Delete subscriptions
+  // 3. OutboxSpec Update/Delete subscriptions & rising-edge match_exp liveness
   for ob in schema.outboxes {
     let watches_upd_or_del = mutation_list_matches(
         ob.mutation_types,
         MutationEventKind::Update,
       ) ||
       mutation_list_matches(ob.mutation_types, MutationEventKind::Delete)
-    if watches_upd_or_del {
+    if watches_upd_or_del || ob.trigger_on_enter_match {
       add_match_exp_live_old(
         ob.source_record,
         ob.match_exp,
@@ -2440,20 +2440,20 @@ fn run_passes_3_4_records(
         known_fields_cache,
         live_map,
       )
-      if ob.include_old_record {
-        if ob.payload_fields.length() > 0 {
-          for pf in ob.payload_fields {
-            add_dotted_live_old_path(
-              ob.source_record,
-              pf,
-              idx,
-              known_fields_cache,
-              live_map,
-            )
-          }
-        } else {
-          mark_full_old_snapshot(ob.source_record, known_fields_cache, full_map)
+    }
+    if watches_upd_or_del && ob.include_old_record {
+      if ob.payload_fields.length() > 0 {
+        for pf in ob.payload_fields {
+          add_dotted_live_old_path(
+            ob.source_record,
+            pf,
+            idx,
+            known_fields_cache,
+            live_map,
+          )
         }
+      } else {
+        mark_full_old_snapshot(ob.source_record, known_fields_cache, full_map)
       }
     }
   }
