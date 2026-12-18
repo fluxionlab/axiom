@@ -176,6 +176,29 @@ pub fn AdmissionSnapshot::new(
 }
 
 ///|
+/// Declarative single-row existence and ownership guard evaluated against the
+/// sealed `AdmissionSnapshotView` prior to predicate and custom handler checks.
+#derive(Eq, Debug)
+pub(all) struct RecordGuardSpec {
+  record_name : String
+  id_path : String
+  not_found_code : String?
+  owner_field : String?
+  forbidden_code : String?
+}
+
+///|
+pub fn RecordGuardSpec::new(
+  record_name~ : String,
+  id_path~ : String,
+  not_found_code~ : String? = None,
+  owner_field~ : String? = None,
+  forbidden_code~ : String? = None,
+) -> RecordGuardSpec {
+  { record_name, id_path, not_found_code, owner_field, forbidden_code, }
+}
+
+///|
 /// Single declarative admission guard condition.
 #derive(Eq, Debug)
 pub(all) struct Condition {
@@ -184,6 +207,8 @@ pub(all) struct Condition {
   handler_name : String?
   admission_snapshot : AdmissionSnapshot?
   violation_code : String?
+  record_guard : RecordGuardSpec?
+  status_hint : Int32?
 }
 
 ///|
@@ -193,8 +218,58 @@ pub fn Condition::new(
   handler_name~ : String? = None,
   admission_snapshot~ : AdmissionSnapshot? = None,
   violation_code~ : String? = None,
+  record_guard~ : RecordGuardSpec? = None,
+  status_hint~ : Int32? = None,
 ) -> Condition {
-  { name, predicate, handler_name, admission_snapshot, violation_code, }
+  {
+    name,
+    predicate,
+    handler_name,
+    admission_snapshot,
+    violation_code,
+    record_guard,
+    status_hint,
+  }
+}
+
+///|
+/// Convenience constructor for a declarative single-row existence/ownership guard
+/// condition with an auto-generated covering `AdmissionLockMode::RecordLock`.
+pub fn Condition::record_guard(
+  name~ : String,
+  record_name~ : String,
+  id_path~ : String,
+  not_found_code~ : String? = None,
+  owner_field~ : String? = None,
+  forbidden_code~ : String? = None,
+  status_hint~ : Int32? = None,
+  extra_locks~ : Array[AdmissionLockMode] = [],
+) -> Condition {
+  let attrs : Array[String] = ["id"]
+  match owner_field {
+    Some(f) if f.length() > 0 && f != "id" => attrs.push(f)
+    _ => ()
+  }
+  let locks : Array[AdmissionLockMode] = [
+    AdmissionLockMode::RecordLock(record_name~, id_path~, attribute_query=attrs),
+  ]
+  for lock in extra_locks {
+    locks.push(lock)
+  }
+  Condition::new(
+    name,
+    admission_snapshot=Some(AdmissionSnapshot::new(locks)),
+    record_guard=Some(
+      RecordGuardSpec::new(
+        record_name~,
+        id_path~,
+        not_found_code~,
+        owner_field~,
+        forbidden_code~,
+      ),
+    ),
+    status_hint~,
+  )
 }
 
 ///|

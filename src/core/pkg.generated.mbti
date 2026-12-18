@@ -301,8 +301,11 @@ pub(all) struct Condition {
   handler_name : String?
   admission_snapshot : AdmissionSnapshot?
   violation_code : String?
+  record_guard : RecordGuardSpec?
+  status_hint : Int32?
 }
-pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?) -> Self
+pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?, record_guard? : RecordGuardSpec?, status_hint? : Int32?) -> Self
+pub fn Condition::record_guard(name~ : String, record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?, status_hint? : Int32?, extra_locks? : Array[AdmissionLockMode]) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Conditions {
@@ -978,6 +981,16 @@ pub(all) struct RecordAnalysisPlan {
   pii_bindings : Array[PiiFieldBinding]
   external_blob_columns : Array[ExternalBlobColumn]
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct RecordGuardSpec {
+  record_name : String
+  id_path : String
+  not_found_code : String?
+  owner_field : String?
+  forbidden_code : String?
+}
+pub fn RecordGuardSpec::new(record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct RecordMutationSideEffect {

@@ -1146,6 +1146,17 @@ fn encode_admission_snapshot(snap : @core.AdmissionSnapshot) -> Json {
 }
 
 ///|
+fn encode_record_guard_spec(rg : @core.RecordGuardSpec) -> Json {
+  let obj : Map[String, Json] = Map([])
+  obj.set("record_name", Json::string(rg.record_name))
+  obj.set("id_path", Json::string(rg.id_path))
+  obj.set("not_found_code", opt_string_to_json(rg.not_found_code))
+  obj.set("owner_field", opt_string_to_json(rg.owner_field))
+  obj.set("forbidden_code", opt_string_to_json(rg.forbidden_code))
+  Json::object(obj)
+}
+
+///|
 fn encode_conditions(conds : @core.Conditions) -> Json {
   let obj : Map[String, Json] = Map([])
   match conds {
@@ -1169,6 +1180,14 @@ fn encode_conditions(conds : @core.Conditions) -> Json {
       )
       match c.violation_code {
         Some(vc) => obj.set("violation_code", Json::string(vc))
+        None => ()
+      }
+      match c.record_guard {
+        Some(rg) => obj.set("record_guard", encode_record_guard_spec(rg))
+        None => ()
+      }
+      match c.status_hint {
+        Some(sh) => obj.set("status_hint", Json::number(sh.to_double()))
         None => ()
       }
     }

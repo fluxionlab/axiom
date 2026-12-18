@@ -2378,7 +2378,7 @@ fn lift_condition_handler_error(
         condition=cond.name,
         reason=other.to_string(),
         code=cond.violation_code,
-        status_hint=None,
+        status_hint=cond.status_hint,
         params=None,
       )
   }
@@ -2397,8 +2397,114 @@ async fn Controller::evaluate_conditions(
         condition: cond.name,
         reason: "admission condition evaluated to false",
         code: cond.violation_code,
-        status_hint: None,
+        status_hint: cond.status_hint,
         params: None,
+      }
+      match cond.record_guard {
+        Some(rg) =>
+          match
+            extract_payload_strict_text_path(
+              check_ctx.interaction_ctx,
+              rg.id_path,
+            ) {
+            None => {
+              let (fail_code, fail_status) = match rg.not_found_code {
+                Some(code) =>
+                  (Some(code), Some(cond.status_hint.unwrap_or(404)))
+                None => {
+                  let fallback_code = match cond.violation_code {
+                    Some(vc) => Some(vc)
+                    None => rg.forbidden_code
+                  }
+                  (fallback_code, Some(cond.status_hint.unwrap_or(400)))
+                }
+              }
+              return (
+                false,
+                {
+                  condition: cond.name,
+                  reason: "record_guard failed: missing or non-text target id at '" +
+                  rg.id_path +
+                  "'",
+                  code: fail_code,
+                  status_hint: fail_status,
+                  params: None,
+                },
+              )
+            }
+            Some(target_id) =>
+              match check_ctx.snapshot.get(rg.record_name, target_id) {
+                None => {
+                  let (fail_code, fail_status, fail_reason) = match
+                    rg.not_found_code {
+                    Some(code) =>
+                      (
+                        Some(code),
+                        Some(cond.status_hint.unwrap_or(404)),
+                        "record_guard failed: '" +
+                        rg.record_name +
+                        "' id='" +
+                        target_id +
+                        "' not found",
+                      )
+                    None =>
+                      (
+                        rg.forbidden_code,
+                        Some(cond.status_hint.unwrap_or(403)),
+                        "record_guard failed: '" +
+                        rg.record_name +
+                        "' id='" +
+                        target_id +
+                        "' not found or forbidden",
+                      )
+                  }
+                  return (
+                    false,
+                    {
+                      condition: cond.name,
+                      reason: fail_reason,
+                      code: fail_code,
+                      status_hint: fail_status,
+                      params: None,
+                    },
+                  )
+                }
+                Some(rec) =>
+                  match rg.owner_field {
+                    Some(owner_col) => {
+                      let is_owner = match check_ctx.interaction_ctx.user_id {
+                        Some(uid) if uid.length() > 0 =>
+                          match rec.get(owner_col) {
+                            Some(@driver.SqlValue::Text(actual_owner)) =>
+                              actual_owner == uid
+                            _ => false
+                          }
+                        _ => false
+                      }
+                      if !is_owner {
+                        return (
+                          false,
+                          {
+                            condition: cond.name,
+                            reason: "record_guard failed: caller is not owner of '" +
+                            rg.record_name +
+                            "' id='" +
+                            target_id +
+                            "' via '" +
+                            owner_col +
+                            "'",
+                            code: rg.forbidden_code,
+                            status_hint: Some(cond.status_hint.unwrap_or(403)),
+                            params: None,
+                          },
+                        )
+                      }
+                    }
+                    None => ()
+                  }
+              }
+          }
+        None => ()
       }
       match cond.predicate {
         Some(pred) =>
@@ -2430,13 +2536,17 @@ async fn Controller::evaluate_conditions(
                   } else {
                     "admission condition evaluated to false"
                   }
+                  let effective_status_hint : Int32? = match status_hint {
+                    Some(sh) => Some(sh)
+                    None => cond.status_hint
+                  }
                   return (
                     false,
                     {
                       condition: cond.name,
                       reason: effective_reason,
                       code: effective_code,
-                      status_hint,
+                      status_hint: effective_status_hint,
                       params,
                     },
                   )
@@ -2462,7 +2572,7 @@ async fn Controller::evaluate_conditions(
                     condition=cond.name,
                     reason="unregistered condition handler: " + hname,
                     code=cond.violation_code,
-                    status_hint=None,
+                    status_hint=cond.status_hint,
                     params=None,
                   )
               }
@@ -2500,7 +2610,7 @@ async fn Controller::evaluate_conditions(
             condition: info.condition,
             reason: "admission condition evaluated to false",
             code: info.code,
-            status_hint: None,
+            status_hint: info.status_hint,
             params: None,
           },
         )
