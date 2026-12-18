@@ -1,0 +1,13 @@
+=== Baseline Git & CI Summary ===
+dad229ca70e8b7a47ae20f5ca9450a2d5d09ed2f
+?? docs/axiom-v212-outbox-edge-and-guards/
+?? node_modules
+--- Test Totals ---
+11:Total tests: 65, passed: 65, failed: 0.
+38:Total tests: 623, passed: 623, failed: 0.
+65:Total tests: 622, passed: 622, failed: 0.
+--- AXIOM_Q06_SNAPSHOT count & hashes ---
+4
+   4 "diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+   4 "v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f"
+   4 "v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"

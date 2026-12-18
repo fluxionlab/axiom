@@ -1,0 +1,45 @@
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index 81fe0da..fdb3abc 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -301,8 +301,11 @@ pub(all) struct Condition {
+   handler_name : String?
+   admission_snapshot : AdmissionSnapshot?
+   violation_code : String?
++  record_guard : RecordGuardSpec?
++  status_hint : Int32?
+ }
+-pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?) -> Self
++pub fn Condition::new(String, predicate? : BoolExp?, handler_name? : String?, admission_snapshot? : AdmissionSnapshot?, violation_code? : String?, record_guard? : RecordGuardSpec?, status_hint? : Int32?) -> Self
++pub fn Condition::record_guard(name~ : String, record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?, status_hint? : Int32?, extra_locks? : Array[AdmissionLockMode]) -> Self
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) enum Conditions {
+@@ -865,8 +868,9 @@ pub(all) struct OutboxSpec {
+   max_retries : Int32
+   retry_backoff_ms : Int64
+   lease_timeout_ms : Int64
++  trigger_on_enter_match : Bool
+ }
+-pub fn OutboxSpec::new(name~ : String, topic~ : String, source_record~ : String, mutation_types? : Array[MutationEventKind], interaction_names? : Array[String], match_exp? : BoolExp?, payload_fields? : Array[String], include_old_record? : Bool, max_retries? : Int32, retry_backoff_ms? : Int64, lease_timeout_ms? : Int64) -> Self
++pub fn OutboxSpec::new(name~ : String, topic~ : String, source_record~ : String, mutation_types? : Array[MutationEventKind], interaction_names? : Array[String], match_exp? : BoolExp?, payload_fields? : Array[String], include_old_record? : Bool, max_retries? : Int32, retry_backoff_ms? : Int64, lease_timeout_ms? : Int64, trigger_on_enter_match? : Bool) -> Self
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) struct Payload {
+@@ -978,6 +982,16 @@ pub(all) struct RecordAnalysisPlan {
+   external_blob_columns : Array[ExternalBlobColumn]
+ }
+ 
++#derive(Eq, @debug.Debug)
++pub(all) struct RecordGuardSpec {
++  record_name : String
++  id_path : String
++  not_found_code : String?
++  owner_field : String?
++  forbidden_code : String?
++}
++pub fn RecordGuardSpec::new(record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?) -> Self
++
+ #derive(Eq, @debug.Debug)
+ pub(all) struct RecordMutationSideEffect {
+   name : String

@@ -1,0 +1,83 @@
+=== HEAD & Diff Summary ===
+8fc3af7f45ade378f83146709518963d2d867a6b
+ src/async_computations/outbox.mbt                  |   73 +-
+ .../v212_outbox_enter_match_test.mbt               |  404 +++++++
+ src/core/compile.mbt                               |   37 +-
+ src/core/compiler_passes.mbt                       |   30 +-
+ src/core/interaction.mbt                           |   77 +-
+ src/core/pkg.generated.mbti                        |   18 +-
+ src/core/ports.mbt                                 |    3 +
+ src/core/schema.mbt                                |  189 ++-
+ .../v212_condition_and_outbox_compile_test.mbt     |  430 +++++++
+ src/core/v212_record_guard_compile_test.mbt        |  788 ++++++++++++
+ src/facade.mbt                                     |    1 +
+ src/facade_test.mbt                                |  180 +++
+ src/migration/manifest.mbt                         |   22 +
+ src/migration/v212_outbox_edge_manifest_wbtest.mbt |   73 ++
+ .../v212_record_guard_manifest_wbtest.mbt          |  130 ++
+ src/pkg.generated.mbti                             |    2 +
+ src/runtime/admission_snapshot.mbt                 |   60 +
+ src/runtime/controller.mbt                         |  231 +++-
+ src/runtime/pkg.generated.mbti                     |    2 +
+ .../v212_dispatch_result_latest_record_test.mbt    |  315 +++++
+ src/runtime/v212_record_guard_runtime_test.mbt     | 1279 ++++++++++++++++++++
+ src/v212_facade_latest_record_e2e_test.mbt         |  542 +++++++++
+ src/v212_outbox_edge_rsm_e2e_test.mbt              |  366 ++++++
+ 23 files changed, 5191 insertions(+), 61 deletions(-)
+
+=== CI Test Totals ===
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 72, passed: 72, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 640, passed: 640, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 639, passed: 639, failed: 0.
+==> All axiom CI gates passed.
+
+=== AXIOM_Q06_SNAPSHOT 4/4 Hash Check ===
+   4 "v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f","v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"
+   4 "diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+
+=== B2 AdmissionLockMode zero-diff check ===
++pub fn Condition::record_guard(name~ : String, record_name~ : String, id_path~ : String, not_found_code? : String?, owner_field? : String?, forbidden_code? : String?, status_hint? : Int32?, extra_locks? : Array[AdmissionLockMode]) -> Self
+
+=== B2 RuntimeError::AdmissionDenied zero-diff check ===
+AdmissionDenied_DIFF=0
+
+=== outbox_test.mbt untouched check ===
+       0
+
+=== src/pkg.generated.mbti & src/runtime/pkg.generated.mbti diffs ===
+diff --git a/src/pkg.generated.mbti b/src/pkg.generated.mbti
+index 9070913..4315f3a 100644
+--- a/src/pkg.generated.mbti
++++ b/src/pkg.generated.mbti
+@@ -884,6 +884,8 @@ pub using @storage {type Record}
+ 
+ pub using @core {type RecordAnalysisPlan}
+ 
++pub using @core {type RecordGuardSpec}
++
+ pub using @storage {type RecordJsonEncodeOptions}
+ 
+ pub using @storage {type RecordMutationEvent}
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index f392abb..cbf35b4 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -502,6 +502,8 @@ pub(all) struct DispatchResult {
+   after_dispatch_context : Map[String, @json.Json]
+   error : RuntimeError?
+ }
++pub fn DispatchResult::final_records(Self, String) -> Array[@storage.Record]
++pub fn DispatchResult::latest_record(Self, String, record_id? : String) -> @storage.Record?
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) enum EntityRetentionHookOutcome {
+
+=== Terminology hygiene check across cumulative origin/main..HEAD src/ diff ===
+TERMINOLOGY_VIOLATIONS=0

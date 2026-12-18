@@ -1,0 +1,148 @@
+=== Structural Census ===
+OutboxSpec::new count: 71
+Condition::new count: 106
+AdmissionLockMode::RecordLock count: 15
+OutboxSpec struct literals outside ::new:        1
+Condition struct literals outside ::new:        1
+--- validate_conditions call sites ---
+src/core/compile.mbt:1541:    validate_conditions(
+src/core/schema.mbt:3110:fn validate_conditions(
+src/core/schema.mbt:3149:      validate_conditions(
+src/core/schema.mbt:3153:      validate_conditions(
+src/core/schema.mbt:3159:      validate_conditions(
+src/core/schema.mbt:3956:        validate_conditions(
+--- eval_payload_bool_exp Unsupported variants ---
+    @core.BoolExp::HierarchyMatch(..)
+    | @core.BoolExp::Exists(..)
+    | @core.BoolExp::NotExists(..) => false
+    @core.BoolExp::Atom(atom) => {
+--- execute_readonly_get_dispatch empty_snapshot ---
+    match self.schema.effective_conditions(interaction_name) {
+      Some(conds) => {
+        let empty_snapshot = AdmissionSnapshotView::new()
+        empty_snapshot.seal()
+        let check_ctx : ConditionCheckContext = {
+          reader,
+          storage: self.storage,
+          current_ms: now_ms,
+          isolation,
+          snapshot: empty_snapshot,
+          interaction_name,
+          touched_secret_values: secret_values,
+          interaction_ctx: ctx,
+        }
+        let (admitted, fail_info) = self.evaluate_conditions(
+--- AdmissionLockMode enum definition ---
+#derive(Eq, Debug)
+pub(all) enum AdmissionLockMode {
+  RecordLock(
+    record_name~ : String,
+    id_path~ : String,
+    attribute_query~ : Array[String],
+  )
+  MatchLock(
+    record_name~ : String,
+    match_exp~ : BoolExp,
+    attribute_query~ : Array[String],
+  )
+  HierarchyLock(
+    record_name~ : String,
+    parent_key~ : String,
+    root_id_path~ : String,
+    direction~ : HierarchyDirection,
+    include_self~ : Bool,
+    max_depth~ : Int32,
+    attribute_query~ : Array[String],
+  )
+  RelatedRecordLock(
+    child_record_name~ : String,
+    child_id_path~ : String,
+    foreign_key_field~ : String,
+    parent_record_name~ : String,
+    child_attribute_query~ : Array[String],
+    parent_attribute_query~ : Array[String],
+  )
+}
+
+--- subpackage moon.pkg imports ---
+==> src/core/moon.pkg <==
+// Pure FFI-free immutable declarative concept model for fluxionlab/axiom.
+// Supports native, js, and wasm-gc targets without restriction.
+import {
+  "moonbitlang/core/bigint",
+}
+
+==> src/runtime/moon.pkg <==
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "native+js"
+
+==> src/async_computations/moon.pkg <==
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/async",
+} for "test"
+
+import {
+  "moonbitlang/core/async",
+} for "wbtest"
+
+supported_targets = "native+js"
+
+==> src/migration/moon.pkg <==
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/async_computations",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+import {
+  "moonbitlang/core/async",
+  "fluxionlab/axiom/computations",
+} for "test"
+
+import {
+  "moonbitlang/core/async",
+  "fluxionlab/axiom/computations",
+} for "wbtest"
+
+==> src/moon.pkg <==
+// Root package of fluxionlab/axiom — unified facade over all 7 active subpackages.
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/computations",
+  "fluxionlab/axiom/async_computations",
+  "fluxionlab/axiom/migration",
+}
+
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",

@@ -1,0 +1,17 @@
+M-02-S1 Verification Summary (Cycle 2)
+======================================
+- moon fmt --check: exit 0
+- moon info native vs js .mbti parity: exit 0 (0 diff)
+- B2 interface check (git diff origin/main -- src/core/pkg.generated.mbti, src/runtime/pkg.generated.mbti):
+  - AdmissionLockMode 4 variants: 0 changes
+  - RuntimeError::AdmissionDenied: 0 changes
+- moon check --deny-warn --target wasm-gc src/core && moon test --target wasm-gc src/core: exit 0 (Total tests: 72, passed: 72, failed: 0)
+- moon check --deny-warn --target native && moon check --deny-warn --target js: exit 0
+- C-02 native suite (SQLite + PostgreSQL 127.0.0.1:55439): exit 0 (Total tests: 35, passed: 35, failed: 0)
+- C-02 js suite (SQLite + PostgreSQL 127.0.0.1:55439): exit 0 (Total tests: 35, passed: 35, failed: 0)
+- Affected subpackages + C-01 regression native (src/core, src/runtime, src/migration, outbox/v212 M-01): exit 0 (Total tests: 227, passed: 227, failed: 0)
+- AXIOM_Q06_SNAPSHOT 4/4 (SQLite/PG x native/js): EXACT MATCH
+  - v1_model_hash: 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f
+  - v2_model_hash: 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d
+  - diff_hash: b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+- Terminology hygiene on src/ diff & new test files: 0 matches

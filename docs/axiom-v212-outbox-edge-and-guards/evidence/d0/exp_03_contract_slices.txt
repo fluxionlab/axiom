@@ -1,0 +1,11 @@
+=== Contract Real Slice Runs ===
+Total tests: 65, passed: 65, failed: 0.
+SLICE_C01_WASM_SEC=0
+Total tests: 7, passed: 7, failed: 0.
+SLICE_C01_OUTBOX_NATIVE_SEC=0
+Total tests: 1, passed: 1, failed: 0.
+SLICE_C01_MANIFEST_NATIVE_SEC=1
+Total tests: 1, passed: 1, failed: 0.
+SLICE_C02_RUNTIME_NATIVE_SEC=0
+Total tests: 8, passed: 8, failed: 0.
+SLICE_C03_FACADE_NATIVE_SEC=0

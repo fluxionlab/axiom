@@ -1,0 +1,29 @@
+Cycle 1 Independent Acceptor Verification Summary (Clean Clone)
+===============================================================
+Checkpoint commit: 5dc6112587e8f57ac87510efcc5fb4ea9001eb4b
+Baseline commit:   dad229ca70e8b7a47ae20f5ca9450a2d5d09ed2f
+Clean clone path:  /tmp/axiom-v212-c1-verify (removed after verification)
+
+Commands executed & results:
+1. moon fmt --check                                       => exit 0
+2. moon info --target native vs --target js (.mbti diff)  => exit 0 (MBTI_PARITY_AND_ZERO_DRIFT=OK)
+3. moon check --deny-warn --target wasm-gc src/core       => exit 0
+   moon test --target wasm-gc src/core                    => exit 0 (69/69 passed)
+4. moon check --deny-warn --target native                 => exit 0
+   moon check --deny-warn --target js                     => exit 0
+5. C-01 native suite (6 test files, SQLite + PG 55439)    => exit 0 (16/16 passed)
+6. C-01 js suite (6 test files, SQLite + PG 55439)        => exit 0 (16/16 passed)
+7. Full affected subpackages native (src/core, src/migration, src/async_computations)
+                                                          => exit 0 (194/194 passed)
+
+B-class & invariant checks:
+- AXIOM_Q06_SNAPSHOT 4/4 (sqlite/postgres x native/js):
+  v1_model_hash = 3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f (MATCH)
+  v2_model_hash = 3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d (MATCH)
+  diff_hash     = b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf (MATCH)
+- src/async_computations/outbox_test.mbt git diff: 0 lines changed
+- AdmissionLockMode 4 variants git diff: 0 lines changed
+- Terminology hygiene regex scan on full diff: 0 hits
+- Worktree isolation: /Users/camus/Work/fluxionlab/axiom untouched
+
+Conclusion: 接受 (M-01 已完成, R-02 已退休, progress 8 -> 5, next-step: M-02-S1)

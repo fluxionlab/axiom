@@ -1,0 +1,41 @@
+=== Independent Cycle 3 (Terminal) Verification on origin/main Clean Clone ===
+Remote: https://github.com/fluxionlab/axiom.git
+Branch: main (origin/main)
+Clean Clone Dir: /tmp/axiom-v212-c3-verify
+HEAD (origin/main): 7758b0507a9c32378c4990959054ac73a1540053
+PR #12: state=MERGED, baseRefName=main, headRefName=axiom-v212-outbox-edge-and-guards, mergeCommit=7758b0507a9c32378c4990959054ac73a1540053
+Worktree Branch HEAD: 8fc3af7f45ade378f83146709518963d2d867a6b
+Tree diff (8fc3af7..7758b05): 0 files (identical tree)
+PR #12 changed files: 23 files under src/ only (5191 insertions, 61 deletions; 0 stray/docs files)
+
+=== 1. Full CI Gate on /tmp/axiom-v212-c3-verify (bash scripts/ci.sh) ===
+EXIT=0 ELAPSED=155s
+[0/6] ensure-deps.sh (Node pg + isolated PostgreSQL 127.0.0.1:55439): OK
+[1/6] moon fmt --check: OK
+[2/6] moon info (.mbti zero drift & native vs js zero divergence): OK
+[3/6] moon check --deny-warn (--target native & --target js): OK
+[4/6] wasm-gc src/core: Total tests: 72, passed: 72, failed: 0.
+[5/6] moon test --target native (SQLite + PG 55439): Total tests: 640, passed: 640, failed: 0.
+[6/6] NODE_PATH="$PWD/node_modules" moon test --target js (SQLite + PG 55439): Total tests: 639, passed: 639, failed: 0.
+Post-CI git status in clean clone: clean (## main...origin/main)
+
+=== 2. Targeted C-03 Verification on /tmp/axiom-v212-c3-verify ===
+native (v212_dispatch_result_latest_record_test + facade_test + v212_facade_latest_record_e2e_test): Total tests: 13, passed: 13, failed: 0.
+js (v212_dispatch_result_latest_record_test + facade_test + v212_facade_latest_record_e2e_test): Total tests: 13, passed: 13, failed: 0.
+
+=== 3. AXIOM_Q06_SNAPSHOT 4/4 Byte-Exact Hash Verification ===
+SNAPSHOT_COUNT=4
+[1] native/sqlite:   match=true v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+[2] native/postgres: match=true v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+[3] js/sqlite:       match=true v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+[4] js/postgres:     match=true v1=3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f v2=3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d diff=b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf
+ALL_4_MATCH=true
+
+=== 4. B1 / B2 / B3 Universal Structural & Hygiene Invariants (dad229c..7758b05) ===
+B1 outbox_test.mbt diff: 0 lines
+B2 AdmissionLockMode 4 variants diff: 0 lines
+B2 RuntimeError::AdmissionDenied diff: 0 lines
+B3 src/runtime/pkg.generated.mbti diff: +DispatchResult::final_records, +DispatchResult::latest_record only
+B3 src/pkg.generated.mbti diff: +pub using @core {type RecordGuardSpec} only
+B3 DispatchResult.mutations field & emission sequence: untouched
+B3 Terminology hygiene hits across dad229c..7758b05 src/ diff: 0

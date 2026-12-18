@@ -1,0 +1,35 @@
+=== B-01 Pass 1 & Dispatch Routing Verification ===
+fn interaction_has_admission_locks(schema : Schema, it : Interaction) -> Bool {
+  match it.admission_snapshot {
+    Some(snap) if snap.locks.length() > 0 => return true
+    _ => ()
+  }
+  match schema.effective_conditions(it.name) {
+    Some(conds) => conditions_have_admission_locks(conds)
+    None => false
+  }
+}
+---
+    let (execution_mode, persist_interaction_event, run_retention_hook) = if is_get {
+      match it.persistence {
+        TransactionalAudit(..) =>
+          (ExecutionMode::TransactionalWrite, true, true)
+        Auto | TelemetryStream | Ephemeral =>
+          if has_consumers {
+            (ExecutionMode::TransactionalWrite, true, true)
+          } else if has_locks || has_idempotency {
+            (ExecutionMode::TransactionalRead, false, false)
+          } else {
+            (ExecutionMode::ReadOnlyQuery, false, false)
+          }
+      }
+    } else {
+      let persist = match it.persistence {
+        Auto | TransactionalAudit(..) => true
+        TelemetryStream => has_consumers
+        Ephemeral => false
+      }
+      (ExecutionMode::TransactionalWrite, persist, true)
+    }
+---
+Total tests: 9, passed: 9, failed: 0.

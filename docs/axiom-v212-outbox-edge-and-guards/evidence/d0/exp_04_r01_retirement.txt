@@ -1,0 +1,7 @@
+=== R-01 Structural Compatibility Verification ===
+OutboxSpec::new call sites: 71
+Condition::new call sites: 106
+AdmissionLockMode::RecordLock sites: 15
+OutboxSpec struct literals outside ::new:        0
+Condition struct literals outside ::new:        0
+Existing Condition.predicate using Exists/NotExists/HierarchyMatch:        0

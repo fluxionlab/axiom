@@ -1,0 +1,42 @@
+=== 1. moon info native vs js parity ===
+Finished. moon: ran 8 tasks, now up to date
+Finished. moon: ran 12 tasks, now up to date
+Finished. moon: no work to do
+native_mbti_sha256=1cc35d174254e548e26eda941ec4812fe1c8378d96d55a2b8597ff8146a3f582  -
+js_mbti_sha256=1cc35d174254e548e26eda941ec4812fe1c8378d96d55a2b8597ff8146a3f582  -
+MBTI_PARITY=OK
+=== 2. AXIOM_Q06_SNAPSHOT 4/4 hash check ===
+File: docs/axiom-v212-outbox-edge-and-guards/evidence/cycle-1/c01-native.log
+AXIOM_Q06_SNAPSHOT:sqlite=
+AXIOM_Q06_SNAPSHOT:postgres=
+"v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f"
+"v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f"
+"v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"
+"v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"
+"diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+"diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+File: docs/axiom-v212-outbox-edge-and-guards/evidence/cycle-1/c01-js.log
+AXIOM_Q06_SNAPSHOT:sqlite=
+AXIOM_Q06_SNAPSHOT:postgres=
+"v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f"
+"v1_model_hash":"3341b4f1603726b0f30e4f005e3418138f75c0f9b0baf4f432bfd50896feea2f"
+"v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"
+"v2_model_hash":"3979ad27ff7e6dbc9194379f349431b96a15c8905c80bce41cfc1f801410c92d"
+"diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+"diff_hash":"b7123ddbea02cabf26d3afff0edf3d965b34d891a2652259fc62725cbd4e62cf"
+=== 3. outbox_test.mbt untouched check ===
+OUTBOX_TEST_UNMODIFIED=OK
+=== 4. git status ===
+ M src/async_computations/outbox.mbt
+ M src/core/compile.mbt
+ M src/core/compiler_passes.mbt
+ M src/core/pkg.generated.mbti
+ M src/core/ports.mbt
+ M src/core/schema.mbt
+ M src/migration/manifest.mbt
+?? docs/axiom-v212-outbox-edge-and-guards/
+?? node_modules
+?? src/async_computations/v212_outbox_enter_match_test.mbt
+?? src/core/v212_condition_and_outbox_compile_test.mbt
+?? src/migration/v212_outbox_edge_manifest_wbtest.mbt
+?? src/v212_outbox_edge_rsm_e2e_test.mbt
