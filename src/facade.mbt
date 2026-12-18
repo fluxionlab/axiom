@@ -95,6 +95,7 @@ pub using @core {
   type RealDictionary,
   type RealTimeSpec,
   type RecordAnalysisPlan,
+  type RecordGuardSpec,
   type RecordMutationSideEffect,
   type RecordMutationWatch,
   type RecordStateMachineSpec,

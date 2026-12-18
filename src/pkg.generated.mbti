@@ -884,6 +884,8 @@ pub using @storage {type Record}
 
 pub using @core {type RecordAnalysisPlan}
 
+pub using @core {type RecordGuardSpec}
+
 pub using @storage {type RecordJsonEncodeOptions}
 
 pub using @storage {type RecordMutationEvent}

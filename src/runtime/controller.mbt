@@ -74,6 +74,117 @@ pub(all) struct DispatchResult {
 }
 
 ///|
+/// Returns the converged final snapshot of a surviving record mutated during this
+/// dispatch, folded strictly in causal `self.mutations` order without modifying
+/// `self.mutations`.
+///
+/// - When `record_id` is provided, tracks `Create`/`Update` snapshots for that
+///   specific primary key and clears it on any subsequent `Delete`.
+/// - When `record_id` is omitted, returns the most recently written record of
+///   `record_name` that still survives at the end of the transaction (falling
+///   back to an earlier surviving record if the last written record was deleted).
+/// - Always returns a cloned `@storage.Record` so callers cannot mutate
+///   `self.mutations`.
+pub fn DispatchResult::latest_record(
+  self : DispatchResult,
+  record_name : String,
+  record_id? : String,
+) -> @storage.Record? {
+  match record_id {
+    Some(rid) => {
+      let mut latest : @storage.Record? = None
+      for m in self.mutations {
+        if m.record_name != record_name || m.record_id != rid {
+          continue
+        }
+        match m.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+            match m.record {
+              Some(rec) => latest = Some(rec)
+              None => ()
+            }
+          @core.MutationEventKind::Delete => latest = None
+          @core.MutationEventKind::Any => ()
+        }
+      }
+      latest.map(fn(r) { r.clone() })
+    }
+    None => {
+      let live : Map[String, @storage.Record] = Map([])
+      let touched_ids : Array[String] = []
+      for m in self.mutations {
+        if m.record_name != record_name {
+          continue
+        }
+        match m.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+            match m.record {
+              Some(rec) => {
+                live.set(m.record_id, rec)
+                touched_ids.push(m.record_id)
+              }
+              None => ()
+            }
+          @core.MutationEventKind::Delete => live.remove(m.record_id)
+          @core.MutationEventKind::Any => ()
+        }
+      }
+      let mut i = touched_ids.length() - 1
+      while i >= 0 {
+        let rid = touched_ids[i]
+        match live.get(rid) {
+          Some(rec) => return Some(rec.clone())
+          None => i = i - 1
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Returns all surviving records of `record_name` mutated during this dispatch,
+/// folded in causal `self.mutations` order with `Create`/`Update` overrides and
+/// `Delete` removals, ordered by each record's first appearance in `self.mutations`.
+/// Always returns cloned `@storage.Record` values without modifying `self.mutations`.
+pub fn DispatchResult::final_records(
+  self : DispatchResult,
+  record_name : String,
+) -> Array[@storage.Record] {
+  let first_order : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let live : Map[String, @storage.Record] = Map([])
+  for m in self.mutations {
+    if m.record_name != record_name {
+      continue
+    }
+    match m.kind {
+      @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+        match m.record {
+          Some(rec) => {
+            if seen.get(m.record_id) is None {
+              seen.set(m.record_id, true)
+              first_order.push(m.record_id)
+            }
+            live.set(m.record_id, rec)
+          }
+          None => ()
+        }
+      @core.MutationEventKind::Delete => live.remove(m.record_id)
+      @core.MutationEventKind::Any => ()
+    }
+  }
+  let out : Array[@storage.Record] = []
+  for rid in first_order {
+    match live.get(rid) {
+      Some(rec) => out.push(rec.clone())
+      None => ()
+    }
+  }
+  out
+}
+
+///|
 /// Read-only context passed to interaction admission condition evaluators.
 /// Uses `ReadExecutor::Driver` during transaction-free `ReadOnlyQuery` execution and
 /// `ReadExecutor::Tx` inside active transactions.
