@@ -2076,30 +2076,59 @@ pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
       }
 
       // Evaluate optional `match_exp` against the relevant record snapshot
-      match spec.match_exp {
-        Some(expr) => {
-          let eval_fields_opt : Map[String, @driver.SqlValue]? = match ev.kind {
-            @core.MutationEventKind::Delete =>
-              match ev.old_record {
-                Some(old) => Some(old.fields)
-                None =>
-                  match ev.record {
-                    Some(r) => Some(r.fields)
-                    None => None
-                  }
-              }
-            _ =>
-              match ev.record {
-                Some(r) => Some(r.fields)
-                None => None
-              }
-          }
-          match eval_fields_opt {
-            Some(f) => if !eval_bool_exp_on_fields(expr, f) { continue }
-            None => continue
-          }
+      if spec.trigger_on_enter_match {
+        let expr = match spec.match_exp {
+          Some(e) => e
+          None => continue
         }
-        None => ()
+        match ev.kind {
+          @core.MutationEventKind::Create =>
+            match ev.record {
+              Some(r) =>
+                if !eval_bool_exp_on_fields(expr, r.fields) {
+                  continue
+                }
+              None => continue
+            }
+          @core.MutationEventKind::Update =>
+            match (ev.record, ev.old_record) {
+              (Some(r), Some(old)) =>
+                if !eval_bool_exp_on_fields(expr, r.fields) ||
+                  eval_bool_exp_on_fields(expr, old.fields) {
+                  continue
+                }
+              _ => continue
+            }
+          @core.MutationEventKind::Delete | @core.MutationEventKind::Any =>
+            continue
+        }
+      } else {
+        match spec.match_exp {
+          Some(expr) => {
+            let eval_fields_opt : Map[String, @driver.SqlValue]? = match
+              ev.kind {
+              @core.MutationEventKind::Delete =>
+                match ev.old_record {
+                  Some(old) => Some(old.fields)
+                  None =>
+                    match ev.record {
+                      Some(r) => Some(r.fields)
+                      None => None
+                    }
+                }
+              _ =>
+                match ev.record {
+                  Some(r) => Some(r.fields)
+                  None => None
+                }
+            }
+            match eval_fields_opt {
+              Some(f) => if !eval_bool_exp_on_fields(expr, f) { continue }
+              None => continue
+            }
+          }
+          None => ()
+        }
       }
 
       // Collect secret plaintext values across both `record` and `old_record`

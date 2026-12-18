@@ -55,6 +55,7 @@ pub(all) struct OutboxSpec {
   max_retries : Int32
   retry_backoff_ms : Int64
   lease_timeout_ms : Int64
+  trigger_on_enter_match : Bool
 }
 
 ///|
@@ -70,6 +71,7 @@ pub fn OutboxSpec::new(
   max_retries~ : Int32 = 5,
   retry_backoff_ms~ : Int64 = 1000L,
   lease_timeout_ms~ : Int64 = 30000L,
+  trigger_on_enter_match~ : Bool = false,
 ) -> OutboxSpec {
   {
     name,
@@ -83,6 +85,7 @@ pub fn OutboxSpec::new(
     max_retries,
     retry_backoff_ms,
     lease_timeout_ms,
+    trigger_on_enter_match,
   }
 }
 

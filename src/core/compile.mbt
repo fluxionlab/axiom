@@ -1530,17 +1530,21 @@ fn validate_policy_bindings(
   idx : SchemaIndex,
 ) -> Unit raise SchemaError {
   for pb in schema.policy_bindings {
-    if !idx.interaction_map.contains(pb.interaction_name) {
-      raise SchemaError::UnknownReference(
-        owner_kind="PolicyBinding",
-        owner_name=pb.interaction_name,
-        ref_kind="Interaction",
-        ref_name=pb.interaction_name,
-      )
+    let target_interaction = match
+      idx.interaction_map.get(pb.interaction_name) {
+      Some(it) => it
+      None =>
+        raise SchemaError::UnknownReference(
+          owner_kind="PolicyBinding",
+          owner_name=pb.interaction_name,
+          ref_kind="Interaction",
+          ref_name=pb.interaction_name,
+        )
     }
     validate_conditions(
       pb.interaction_name,
       pb.conditions,
+      target_interaction.admission_snapshot,
       idx.entity_map,
       idx.relation_map,
       idx.entity_prop_maps,
@@ -1639,6 +1643,25 @@ fn validate_outboxes(
         outbox=ob.name,
         detail="lease_timeout_ms must be positive",
       )
+    }
+    if ob.trigger_on_enter_match {
+      if ob.match_exp is None {
+        raise SchemaError::InvalidOutbox(
+          outbox=ob.name,
+          detail="trigger_on_enter_match requires match_exp to be set",
+        )
+      }
+      let can_enter = mutation_list_matches(
+          ob.mutation_types,
+          MutationEventKind::Create,
+        ) ||
+        mutation_list_matches(ob.mutation_types, MutationEventKind::Update)
+      if !can_enter {
+        raise SchemaError::InvalidOutbox(
+          outbox=ob.name,
+          detail="trigger_on_enter_match cannot subscribe exclusively to Delete mutations; include Create, Update, or Any",
+        )
+      }
     }
   }
 }

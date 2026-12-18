@@ -2503,3 +2503,183 @@ async test "top-level @axiom facade covers TransferCasGuard compilation, runtime
   assert_eq(after_arch.get("summary"), Some(@axiom.SqlValue::Text("done")))
   rt.close()
 }
+
+///|
+async test "top-level @axiom facade exposes RecordGuardSpec, Condition::record_guard, and DispatchResult final snapshot views" {
+  // Construct `RecordGuardSpec` directly through `@axiom` facade and verify
+  // `Condition::record_guard` + `DispatchResult::latest_record` / `final_records`.
+  let direct_guard : @axiom.RecordGuardSpec = @axiom.RecordGuardSpec::new(
+    record_name="VaultDoc",
+    id_path="payload.doc_id",
+    not_found_code=Some("DOC_NOT_FOUND"),
+    owner_field=Some("owner_id"),
+    forbidden_code=Some("DOC_FORBIDDEN"),
+  )
+  assert_eq(direct_guard.record_name, "VaultDoc")
+  assert_eq(direct_guard.owner_field, Some("owner_id"))
+
+  let vault_doc = @axiom.Entity::new("VaultDoc", properties=[
+    @axiom.Property::string("owner_id"),
+    @axiom.Property::string("title"),
+    @axiom.Property::string(
+      "status",
+      default_value=Some(
+        @axiom.DefaultValueSpec::Literal(Json::string("draft")),
+      ),
+    ),
+  ])
+
+  let create_inter = @axiom.Interaction::public(
+    name="CreateVaultDoc",
+    action=@axiom.Action::new("CreateVaultDoc", kind=@axiom.ActionKind::Create),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "title",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+      ]),
+    ),
+  )
+
+  let rename_guard_cond = @axiom.Condition::record_guard(
+    name="vault_doc_owner_guard",
+    record_name="VaultDoc",
+    id_path="payload.doc_id",
+    not_found_code=Some("DOC_NOT_FOUND"),
+    owner_field=Some("owner_id"),
+    forbidden_code=Some("DOC_FORBIDDEN"),
+  )
+  assert_eq(rename_guard_cond.record_guard, Some(direct_guard))
+
+  let rename_inter = @axiom.Interaction::new(
+    name="RenameVaultDoc",
+    action=@axiom.Action::new("RenameVaultDoc", kind=@axiom.ActionKind::Update),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "doc_id",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "title",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+      ]),
+    ),
+    conditions=Some(@axiom.Conditions::single(rename_guard_cond)),
+    visibility=@axiom.InteractionVisibility::Protected,
+  )
+
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "facade_v212_guard_and_latest_mod",
+      entities=[vault_doc],
+      interactions=[create_inter, rename_inter],
+    ),
+  ])
+
+  let drv = @axiom.SqliteDriver::open_memory()
+  let rt = @axiom.new_managed_controller(schema, drv)
+  rt.setup()
+  rt.controller.register_action("CreateVaultDoc", async fn(wctx, ictx) {
+    let uid = ictx.user_id.unwrap_or("anon")
+    let title = ictx.payload.get("title").unwrap().as_text().unwrap()
+    let created = wctx.create_fact(
+      "VaultDoc",
+      Map([
+        ("owner_id", @axiom.SqlValue::Text(uid)),
+        ("title", @axiom.SqlValue::Text(title)),
+      ]),
+    )
+    let _ = wctx.update_fact(
+      "VaultDoc",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(created.id().unwrap())),
+      Map([("status", @axiom.SqlValue::Text("ready"))]),
+    )
+  })
+  rt.controller.register_action("RenameVaultDoc", async fn(wctx, ictx) {
+    let doc_id = ictx.payload.get("doc_id").unwrap().as_text().unwrap()
+    let title = ictx.payload.get("title").unwrap().as_text().unwrap()
+    let _ = wctx.update_fact(
+      "VaultDoc",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(doc_id)),
+      Map([("title", @axiom.SqlValue::Text(title))]),
+    )
+  })
+
+  // Create + Update in one transaction: `latest_record` and `final_records` see converged state
+  let create_res = rt.dispatch(
+    "CreateVaultDoc",
+    @axiom.InteractionContext::new(
+      user_id=Some("user_alice"),
+      payload=Map([("title", @axiom.SqlValue::Text("Spec v1"))]),
+    ),
+  )
+  let converged = create_res.latest_record("VaultDoc").unwrap()
+  let doc_id = converged.id().unwrap()
+  assert_eq(converged.get("title"), Some(@axiom.SqlValue::Text("Spec v1")))
+  assert_eq(converged.get("status"), Some(@axiom.SqlValue::Text("ready")))
+  assert_eq(create_res.final_records("VaultDoc"), [converged])
+
+  // Missing row -> 404 DOC_NOT_FOUND
+  let mut saw_404 = false
+  try {
+    let _ = rt.dispatch(
+      "RenameVaultDoc",
+      @axiom.InteractionContext::new(
+        user_id=Some("user_alice"),
+        payload=Map([
+          ("doc_id", @axiom.SqlValue::Text("missing_doc")),
+          ("title", @axiom.SqlValue::Text("Nope")),
+        ]),
+      ),
+    )
+  } catch {
+    @axiom.RuntimeError::AdmissionDenied(
+      code=Some("DOC_NOT_FOUND"),
+      status_hint=Some(404),
+      ..
+    ) => saw_404 = true
+    _ => ()
+  }
+  assert_true(saw_404)
+
+  // Non-owner -> 403 DOC_FORBIDDEN
+  let mut saw_403 = false
+  try {
+    let _ = rt.dispatch(
+      "RenameVaultDoc",
+      @axiom.InteractionContext::new(
+        user_id=Some("user_bob"),
+        payload=Map([
+          ("doc_id", @axiom.SqlValue::Text(doc_id)),
+          ("title", @axiom.SqlValue::Text("Hijack")),
+        ]),
+      ),
+    )
+  } catch {
+    @axiom.RuntimeError::AdmissionDenied(
+      code=Some("DOC_FORBIDDEN"),
+      status_hint=Some(403),
+      ..
+    ) => saw_403 = true
+    _ => ()
+  }
+  assert_true(saw_403)
+
+  // Owner -> succeeds and `latest_record` reflects updated title
+  let rename_res = rt.dispatch(
+    "RenameVaultDoc",
+    @axiom.InteractionContext::new(
+      user_id=Some("user_alice"),
+      payload=Map([
+        ("doc_id", @axiom.SqlValue::Text(doc_id)),
+        ("title", @axiom.SqlValue::Text("Spec v2")),
+      ]),
+    ),
+  )
+  let renamed = rename_res.latest_record("VaultDoc", record_id=doc_id).unwrap()
+  assert_eq(renamed.get("title"), Some(@axiom.SqlValue::Text("Spec v2")))
+  rt.close()
+}

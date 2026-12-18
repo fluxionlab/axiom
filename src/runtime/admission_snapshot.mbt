@@ -216,6 +216,66 @@ fn extract_context_path_string(
 }
 
 ///|
+fn lookup_json_nested_strict_string(
+  raw_json : String,
+  segments : Array[String],
+  start_idx : Int32,
+) -> String? {
+  let parsed = @json.parse(raw_json) catch { _ => return None }
+  let mut cur = parsed
+  let mut idx = start_idx
+  while idx < segments.length() {
+    match cur {
+      Object(map) =>
+        match map.get(segments[idx]) {
+          Some(next) => cur = next
+          None => return None
+        }
+      _ => return None
+    }
+    idx = idx + 1
+  }
+  match cur {
+    String(s) if s.length() > 0 => Some(s)
+    _ => None
+  }
+}
+
+///|
+/// Strictly extracts a non-empty text target ID from `ctx.payload` along a
+/// `"payload.<field>"` (or nested JSON `"payload.<field>.<sub...>"`) dotted path.
+/// Missing keys, empty strings, and non-text values (`Int`, `Float`, `Bool`, `Null`,
+/// `Decimal`, `Bytes`, or non-string JSON) all return `None` (Fail-Closed).
+fn extract_payload_strict_text_path(
+  ctx : InteractionContext,
+  path : String,
+) -> String? {
+  if !path.has_prefix("payload.") || path.length() <= 8 {
+    return None
+  }
+  let segs = split_dotted_path(path)
+  if segs.length() < 2 || segs[0] != "payload" {
+    return None
+  }
+  match ctx.payload.get(segs[1]) {
+    None => None
+    Some(val) =>
+      if segs.length() == 2 {
+        match val {
+          @driver.SqlValue::Text(s) if s.length() > 0 => Some(s)
+          _ => None
+        }
+      } else {
+        match val {
+          @driver.SqlValue::Text(raw_json) =>
+            lookup_json_nested_strict_string(raw_json, segs, 2)
+          _ => None
+        }
+      }
+  }
+}
+
+///|
 fn admission_json_to_sql_value(val : Json) -> @driver.SqlValue {
   match val {
     Null => @driver.SqlValue::Null

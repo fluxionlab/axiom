@@ -74,6 +74,117 @@ pub(all) struct DispatchResult {
 }
 
 ///|
+/// Returns the converged final snapshot of a surviving record mutated during this
+/// dispatch, folded strictly in causal `self.mutations` order without modifying
+/// `self.mutations`.
+///
+/// - When `record_id` is provided, tracks `Create`/`Update` snapshots for that
+///   specific primary key and clears it on any subsequent `Delete`.
+/// - When `record_id` is omitted, returns the most recently written record of
+///   `record_name` that still survives at the end of the transaction (falling
+///   back to an earlier surviving record if the last written record was deleted).
+/// - Always returns a cloned `@storage.Record` so callers cannot mutate
+///   `self.mutations`.
+pub fn DispatchResult::latest_record(
+  self : DispatchResult,
+  record_name : String,
+  record_id? : String,
+) -> @storage.Record? {
+  match record_id {
+    Some(rid) => {
+      let mut latest : @storage.Record? = None
+      for m in self.mutations {
+        if m.record_name != record_name || m.record_id != rid {
+          continue
+        }
+        match m.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+            match m.record {
+              Some(rec) => latest = Some(rec)
+              None => ()
+            }
+          @core.MutationEventKind::Delete => latest = None
+          @core.MutationEventKind::Any => ()
+        }
+      }
+      latest.map(fn(r) { r.clone() })
+    }
+    None => {
+      let live : Map[String, @storage.Record] = Map([])
+      let touched_ids : Array[String] = []
+      for m in self.mutations {
+        if m.record_name != record_name {
+          continue
+        }
+        match m.kind {
+          @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+            match m.record {
+              Some(rec) => {
+                live.set(m.record_id, rec)
+                touched_ids.push(m.record_id)
+              }
+              None => ()
+            }
+          @core.MutationEventKind::Delete => live.remove(m.record_id)
+          @core.MutationEventKind::Any => ()
+        }
+      }
+      let mut i = touched_ids.length() - 1
+      while i >= 0 {
+        let rid = touched_ids[i]
+        match live.get(rid) {
+          Some(rec) => return Some(rec.clone())
+          None => i = i - 1
+        }
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Returns all surviving records of `record_name` mutated during this dispatch,
+/// folded in causal `self.mutations` order with `Create`/`Update` overrides and
+/// `Delete` removals, ordered by each record's first appearance in `self.mutations`.
+/// Always returns cloned `@storage.Record` values without modifying `self.mutations`.
+pub fn DispatchResult::final_records(
+  self : DispatchResult,
+  record_name : String,
+) -> Array[@storage.Record] {
+  let first_order : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  let live : Map[String, @storage.Record] = Map([])
+  for m in self.mutations {
+    if m.record_name != record_name {
+      continue
+    }
+    match m.kind {
+      @core.MutationEventKind::Create | @core.MutationEventKind::Update =>
+        match m.record {
+          Some(rec) => {
+            if seen.get(m.record_id) is None {
+              seen.set(m.record_id, true)
+              first_order.push(m.record_id)
+            }
+            live.set(m.record_id, rec)
+          }
+          None => ()
+        }
+      @core.MutationEventKind::Delete => live.remove(m.record_id)
+      @core.MutationEventKind::Any => ()
+    }
+  }
+  let out : Array[@storage.Record] = []
+  for rid in first_order {
+    match live.get(rid) {
+      Some(rec) => out.push(rec.clone())
+      None => ()
+    }
+  }
+  out
+}
+
+///|
 /// Read-only context passed to interaction admission condition evaluators.
 /// Uses `ReadExecutor::Driver` during transaction-free `ReadOnlyQuery` execution and
 /// `ReadExecutor::Tx` inside active transactions.
@@ -2378,7 +2489,7 @@ fn lift_condition_handler_error(
         condition=cond.name,
         reason=other.to_string(),
         code=cond.violation_code,
-        status_hint=None,
+        status_hint=cond.status_hint,
         params=None,
       )
   }
@@ -2397,8 +2508,114 @@ async fn Controller::evaluate_conditions(
         condition: cond.name,
         reason: "admission condition evaluated to false",
         code: cond.violation_code,
-        status_hint: None,
+        status_hint: cond.status_hint,
         params: None,
+      }
+      match cond.record_guard {
+        Some(rg) =>
+          match
+            extract_payload_strict_text_path(
+              check_ctx.interaction_ctx,
+              rg.id_path,
+            ) {
+            None => {
+              let (fail_code, fail_status) = match rg.not_found_code {
+                Some(code) =>
+                  (Some(code), Some(cond.status_hint.unwrap_or(404)))
+                None => {
+                  let fallback_code = match cond.violation_code {
+                    Some(vc) => Some(vc)
+                    None => rg.forbidden_code
+                  }
+                  (fallback_code, Some(cond.status_hint.unwrap_or(400)))
+                }
+              }
+              return (
+                false,
+                {
+                  condition: cond.name,
+                  reason: "record_guard failed: missing or non-text target id at '" +
+                  rg.id_path +
+                  "'",
+                  code: fail_code,
+                  status_hint: fail_status,
+                  params: None,
+                },
+              )
+            }
+            Some(target_id) =>
+              match check_ctx.snapshot.get(rg.record_name, target_id) {
+                None => {
+                  let (fail_code, fail_status, fail_reason) = match
+                    rg.not_found_code {
+                    Some(code) =>
+                      (
+                        Some(code),
+                        Some(cond.status_hint.unwrap_or(404)),
+                        "record_guard failed: '" +
+                        rg.record_name +
+                        "' id='" +
+                        target_id +
+                        "' not found",
+                      )
+                    None =>
+                      (
+                        rg.forbidden_code,
+                        Some(cond.status_hint.unwrap_or(403)),
+                        "record_guard failed: '" +
+                        rg.record_name +
+                        "' id='" +
+                        target_id +
+                        "' not found or forbidden",
+                      )
+                  }
+                  return (
+                    false,
+                    {
+                      condition: cond.name,
+                      reason: fail_reason,
+                      code: fail_code,
+                      status_hint: fail_status,
+                      params: None,
+                    },
+                  )
+                }
+                Some(rec) =>
+                  match rg.owner_field {
+                    Some(owner_col) => {
+                      let is_owner = match check_ctx.interaction_ctx.user_id {
+                        Some(uid) if uid.length() > 0 =>
+                          match rec.get(owner_col) {
+                            Some(@driver.SqlValue::Text(actual_owner)) =>
+                              actual_owner == uid
+                            _ => false
+                          }
+                        _ => false
+                      }
+                      if !is_owner {
+                        return (
+                          false,
+                          {
+                            condition: cond.name,
+                            reason: "record_guard failed: caller is not owner of '" +
+                            rg.record_name +
+                            "' id='" +
+                            target_id +
+                            "' via '" +
+                            owner_col +
+                            "'",
+                            code: rg.forbidden_code,
+                            status_hint: Some(cond.status_hint.unwrap_or(403)),
+                            params: None,
+                          },
+                        )
+                      }
+                    }
+                    None => ()
+                  }
+              }
+          }
+        None => ()
       }
       match cond.predicate {
         Some(pred) =>
@@ -2430,13 +2647,17 @@ async fn Controller::evaluate_conditions(
                   } else {
                     "admission condition evaluated to false"
                   }
+                  let effective_status_hint : Int32? = match status_hint {
+                    Some(sh) => Some(sh)
+                    None => cond.status_hint
+                  }
                   return (
                     false,
                     {
                       condition: cond.name,
                       reason: effective_reason,
                       code: effective_code,
-                      status_hint,
+                      status_hint: effective_status_hint,
                       params,
                     },
                   )
@@ -2462,7 +2683,7 @@ async fn Controller::evaluate_conditions(
                     condition=cond.name,
                     reason="unregistered condition handler: " + hname,
                     code=cond.violation_code,
-                    status_hint=None,
+                    status_hint=cond.status_hint,
                     params=None,
                   )
               }
@@ -2500,7 +2721,7 @@ async fn Controller::evaluate_conditions(
             condition: info.condition,
             reason: "admission condition evaluated to false",
             code: info.code,
-            status_hint: None,
+            status_hint: info.status_hint,
             params: None,
           },
         )

@@ -3107,9 +3107,163 @@ fn validate_admission_snapshot(
 }
 
 ///|
+fn validate_condition_predicate_supported(
+  interaction_name : String,
+  cond_name : String,
+  expr : BoolExp,
+) -> Unit raise SchemaError {
+  match expr {
+    True | False | Atom(_) | FieldRef(..) => ()
+    And(l, r) | Or(l, r) => {
+      validate_condition_predicate_supported(interaction_name, cond_name, l)
+      validate_condition_predicate_supported(interaction_name, cond_name, r)
+    }
+    Not(inner) =>
+      validate_condition_predicate_supported(interaction_name, cond_name, inner)
+    Exists(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::Exists (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::MatchLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+    NotExists(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::NotExists (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::MatchLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+    HierarchyMatch(..) =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' predicate does not support BoolExp::HierarchyMatch (payload-only evaluation); use DataPolicy.match_exp, AdmissionLockMode::HierarchyLock, Condition::record_guard, or Condition.handler_name instead",
+      )
+  }
+}
+
+///|
+fn record_lock_covers_guard(
+  snap_opt : AdmissionSnapshot?,
+  rg : RecordGuardSpec,
+) -> Bool {
+  match snap_opt {
+    None => false
+    Some(snap) => {
+      for lock in snap.locks {
+        match lock {
+          AdmissionLockMode::RecordLock(
+            record_name~,
+            id_path~,
+            attribute_query~,
+          ) =>
+            if record_name == rg.record_name && id_path == rg.id_path {
+              match rg.owner_field {
+                None => return true
+                Some(f) => {
+                  if attribute_query.length() == 0 {
+                    return true
+                  }
+                  for attr in attribute_query {
+                    if attr == "*" || attr.has_suffix(".*") || attr == f {
+                      return true
+                    }
+                  }
+                }
+              }
+            }
+          _ => ()
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
+fn validate_record_guard(
+  interaction_name : String,
+  cond_name : String,
+  rg : RecordGuardSpec,
+  cond_snapshot : AdmissionSnapshot?,
+  interaction_snapshot : AdmissionSnapshot?,
+  entity_map : Map[String, Entity],
+  relation_map : Map[String, Relation],
+  entity_prop_maps : Map[String, Map[String, Property]],
+) -> Unit raise SchemaError {
+  if !entity_map.contains(rg.record_name) {
+    raise SchemaError::UnknownReference(
+      owner_kind="Condition",
+      owner_name="\{interaction_name}.\{cond_name}",
+      ref_kind="Entity",
+      ref_name=rg.record_name,
+    )
+  }
+  if !rg.id_path.has_prefix("payload.") ||
+    rg.id_path.length() <= 8 ||
+    !is_valid_dotted_path(rg.id_path) {
+    raise SchemaError::InvalidInteraction(
+      interaction=interaction_name,
+      detail="Condition '\{cond_name}' record_guard id_path '\{rg.id_path}' must be a non-empty valid 'payload.<field>' dotted path",
+    )
+  }
+  if rg.not_found_code is None && rg.owner_field is None {
+    raise SchemaError::InvalidInteraction(
+      interaction=interaction_name,
+      detail="Condition '\{cond_name}' record_guard must configure at least one of not_found_code or owner_field",
+    )
+  }
+  match rg.not_found_code {
+    Some(nfc) if nfc.length() == 0 =>
+      raise SchemaError::InvalidInteraction(
+        interaction=interaction_name,
+        detail="Condition '\{cond_name}' record_guard not_found_code must be non-empty",
+      )
+    _ => ()
+  }
+  match rg.owner_field {
+    Some(owner_col) => {
+      let valid_fields : Map[String, Bool] = Map([])
+      valid_fields["id"] = true
+      let visited : Map[String, Bool] = Map([])
+      collect_entity_scalar_and_inline_fk_fields(
+        rg.record_name,
+        entity_map,
+        relation_map,
+        entity_prop_maps,
+        visited,
+        valid_fields,
+      )
+      if !valid_fields.contains(owner_col) {
+        raise SchemaError::UnknownReference(
+          owner_kind="Condition",
+          owner_name="\{interaction_name}.\{cond_name}",
+          ref_kind="Property",
+          ref_name="\{rg.record_name}.\{owner_col}",
+        )
+      }
+      match rg.forbidden_code {
+        Some(fc) if fc.length() > 0 => ()
+        _ =>
+          raise SchemaError::InvalidInteraction(
+            interaction=interaction_name,
+            detail="Condition '\{cond_name}' record_guard with owner_field '\{owner_col}' must configure a non-empty forbidden_code",
+          )
+      }
+    }
+    None => ()
+  }
+  let covered = record_lock_covers_guard(cond_snapshot, rg) ||
+    record_lock_covers_guard(interaction_snapshot, rg)
+  if !covered {
+    raise SchemaError::InvalidInteraction(
+      interaction=interaction_name,
+      detail="Condition '\{cond_name}' record_guard on '\{rg.record_name}' (id_path='\{rg.id_path}') requires a covering AdmissionLockMode::RecordLock in Condition.admission_snapshot or Interaction.admission_snapshot",
+    )
+  }
+}
+
+///|
 fn validate_conditions(
   interaction_name : String,
   conds : Conditions,
+  interaction_admission_snapshot : AdmissionSnapshot?,
   entity_map : Map[String, Entity],
   relation_map : Map[String, Relation],
   entity_prop_maps : Map[String, Map[String, Property]],
@@ -3119,18 +3273,34 @@ fn validate_conditions(
   match conds {
     Single(c) => {
       assert_valid_identifier("Condition", c.name)
-      if c.predicate is None && c.handler_name is None {
+      if c.predicate is None && c.handler_name is None && c.record_guard is None {
         raise SchemaError::InvalidInteraction(
           interaction=interaction_name,
-          detail="Condition '\{c.name}' must declare at least a predicate or handler_name",
+          detail="Condition '\{c.name}' must declare at least a predicate, handler_name, or record_guard",
         )
       }
       match c.predicate {
-        Some(expr) =>
+        Some(expr) => {
+          validate_condition_predicate_supported(interaction_name, c.name, expr)
           validate_bool_exp_keys(
             "Condition",
             "\{interaction_name}.\{c.name}",
             expr,
+          )
+        }
+        None => ()
+      }
+      match c.record_guard {
+        Some(rg) =>
+          validate_record_guard(
+            interaction_name,
+            c.name,
+            rg,
+            c.admission_snapshot,
+            interaction_admission_snapshot,
+            entity_map,
+            relation_map,
+            entity_prop_maps,
           )
         None => ()
       }
@@ -3147,18 +3317,18 @@ fn validate_conditions(
     }
     And(l, r) | Or(l, r) => {
       validate_conditions(
-        interaction_name, l, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-        relation_prop_maps,
+        interaction_name, l, interaction_admission_snapshot, entity_map, relation_map,
+        entity_prop_maps, entity_rel_props, relation_prop_maps,
       )
       validate_conditions(
-        interaction_name, r, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-        relation_prop_maps,
+        interaction_name, r, interaction_admission_snapshot, entity_map, relation_map,
+        entity_prop_maps, entity_rel_props, relation_prop_maps,
       )
     }
     Not(inner) =>
       validate_conditions(
-        interaction_name, inner, entity_map, relation_map, entity_prop_maps, entity_rel_props,
-        relation_prop_maps,
+        interaction_name, inner, interaction_admission_snapshot, entity_map, relation_map,
+        entity_prop_maps, entity_rel_props, relation_prop_maps,
       )
   }
 }
@@ -3956,6 +4126,7 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
         validate_conditions(
           it.name,
           conds,
+          it.admission_snapshot,
           entity_map,
           relation_map,
           entity_prop_maps,

@@ -502,6 +502,8 @@ pub(all) struct DispatchResult {
   after_dispatch_context : Map[String, @json.Json]
   error : RuntimeError?
 }
+pub fn DispatchResult::final_records(Self, String) -> Array[@storage.Record]
+pub fn DispatchResult::latest_record(Self, String, record_id? : String) -> @storage.Record?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum EntityRetentionHookOutcome {
