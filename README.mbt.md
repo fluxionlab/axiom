@@ -1201,6 +1201,42 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
 }
 ```
 
+### 7. Record IDs: Automatic `rec_<n>` vs. Application-Supplied IDs
+
+A create without an `id` gets `rec_<n>` from one global sequence shared by all entities and internal rows (PostgreSQL `_axiom_id_seq`, SQLite in-process counter). These IDs are enumerable, and their text order is byte-wise (`rec_10 < rec_9`), not creation order.
+
+For IDs that must not be guessable (for example IDs exposed in URLs), put a non-empty Text `id` in the create data: `Controller::create_fact`, `ActionWriteContext::create_fact` / `create_facts_batch`, `ERStorage::create*`, and `KeyedProjection` / `Transform` output rows all store the record under that ID.
+
+- The framework treats `id` as opaque `TEXT`. Relations and hydration, IVM (`Count`, `Lookup`, `KeyedProjection`, ...), `RecordStateMachine` targeting, `_Outbox_.record_id`, `ExternalProcess`, `@pii` erasure, hierarchy queries, keyset pagination and migration backfill compare it for equality, or use it as a byte-wise tiebreaker (`COLLATE "C"` on PostgreSQL).
+- Generate IDs from a cryptographically secure source (for example UUIDv4, or UUIDv7 if leaking the creation time is acceptable). A fixed-seed PRNG yields guessable IDs. Random IDs give random B-tree insert positions; time-prefixed IDs stay near-append.
+- IDs must be unique per entity. All concrete inputs of a `MergedEntity` share one table, so their IDs must be unique across those inputs. A duplicate fails on the primary key (`StorageError::Driver(UniqueViolation)`) and rolls back.
+- Avoid the `rec_<digits>` shape. An explicit ID of that shape is treated as a sequence value, and the sequence is advanced past it.
+
+```mbt check
+///|
+async test "readme: application-supplied record ids" {
+  let schema = @axiom.Schema::new(entities=[
+    @axiom.Entity::new("Invoice", properties=[@axiom.Property::string("no")]),
+  ])
+  let drv : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  let ctrl = @axiom.Controller::new(schema, drv)
+  ctrl.setup()
+  let explicit = ctrl.create_fact(
+    "Invoice",
+    Map([
+      ("id", @axiom.SqlValue::Text("inv_9f2c1b7e4d6a")),
+      ("no", @axiom.SqlValue::Text("A-1")),
+    ]),
+  )
+  inspect(explicit.id().unwrap(), content="inv_9f2c1b7e4d6a")
+  let automatic = ctrl.create_fact(
+    "Invoice",
+    Map([("no", @axiom.SqlValue::Text("A-2"))]),
+  )
+  inspect(automatic.id().unwrap(), content="rec_1")
+}
+```
+
 ---
 
 ## Development Gates & PostgreSQL Isolation
