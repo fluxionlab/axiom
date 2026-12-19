@@ -20,6 +20,10 @@ export PATH="$HOME/.moon/bin:/Users/camus/.nvm/versions/node/v26.11.1/bin:/opt/h
   bash scripts/ci.sh
   ```
 
+## Defects & Capability Issues
+
+Every defect or capability issue follows the escaped-defect protocol in [.agents/skills/escaped-defect/SKILL.md](.agents/skills/escaped-defect/SKILL.md): root cause first with no workarounds, red-first proof via `bash scripts/escape-proof.sh <pkg> <pre-fix-ref> [test-filter]`, and a ledger entry under [docs/escaped-defects/](docs/escaped-defects/README.md) (decision tier excepted).
+
 ## Critical Safety & Architecture Non-Negotiables
 
 1. **Isolated Test PostgreSQL (`127.0.0.1:55439`) — Never Touch Host Port `5432` or Non-Axiom Containers**:
