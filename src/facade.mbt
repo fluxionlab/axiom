@@ -299,6 +299,8 @@ pub using @runtime {
   type DispatchResult,
   type EntityRetentionHookOutcome,
   type GetQueryOptions,
+  type HandlerClosureViolation,
+  type HandlerClosureViolationKind,
   type IdempotencyErrorCode,
   type InMemoryTelemetrySink,
   type IncrementalPlan,

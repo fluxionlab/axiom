@@ -27,6 +27,7 @@ pub struct Schema {
   priv derived_entity_set : Map[String, Bool]
   priv derived_relations_cache : Array[String]
   priv derived_relation_set : Map[String, Bool]
+  priv non_wildcard_interaction_subscribers : Map[String, Array[String]]
 }
 
 ///|
@@ -64,6 +65,37 @@ pub fn Schema::new(
 /// Returns the immutable compiled plan owned unidirectionally by this schema.
 pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
   self.plan
+}
+
+///|
+/// Returns the sorted subset of `plan.subscribers_for_interaction(interaction_name)`
+/// that consume this interaction's own event row and subscribe to it specifically
+/// rather than by wildcard, as recorded by compiler Pass 1 at the same decision
+/// points that build `direct_subscriber_ids`.
+///
+/// A subscriber is specific when it names the interaction: a computation's event
+/// trigger / `interaction_names`, or an `OutboxSpec` (sourced on the interaction
+/// event entity, matching `Create`) / `ExternalProcessSpec` (hosted on the
+/// interaction event entity) that lists the interaction or constrains its
+/// `match_exp` on `interaction_name`. An unconstrained subscription over the shared
+/// default event entity (`interaction_event_entity_name`) is a wildcard and is
+/// excluded. Outboxes and external processes declared on other records are excluded
+/// even when they list the interaction: they fire only when the interaction mutates
+/// those records. When the interaction declares a dedicated `event_entity_name`,
+/// every event-row subscriber of that entity counts as specific.
+///
+/// Approximations: `interaction_name == X OR <other>` and `NOT(...)` do not
+/// constrain the name and count as wildcards; with several interactions sharing one
+/// dedicated event entity, an unconstrained subscriber of it counts for all of them.
+/// Returns `[]` for unknown interaction names.
+pub fn Schema::non_wildcard_subscribers_for_interaction(
+  self : Schema,
+  interaction_name : String,
+) -> Array[String] {
+  match self.non_wildcard_interaction_subscribers.get(interaction_name) {
+    Some(ids) => ids.copy()
+    None => []
+  }
 }
 
 ///|
