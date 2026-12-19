@@ -1185,8 +1185,13 @@ fn run_passes_1_2_4_6_interactions_and_events(
   )
   for it in schema.interactions {
     let direct_subscribers : Array[String] = []
-    // Subset of `direct_subscribers` that name this interaction explicitly
-    // (recorded at the same decision points; see `non_wildcard_subscribers`).
+    // Subset of `direct_subscribers` that consume this interaction's own event
+    // row (recorded at the same decision points; see
+    // `Schema::non_wildcard_subscribers_for_interaction`). Ports declared on
+    // other records are direct subscribers for persistence inference but only
+    // fire when the interaction mutates those records.
+    let event_row_subscribers : Array[String] = []
+    // Subset of `event_row_subscribers` that name this interaction explicitly.
     let named_subscribers : Array[String] = []
     let event_seed_indices : Array[Int32] = []
 
@@ -1194,6 +1199,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
     for r in pass2_results {
       if binding_subscribes_to_interaction(r, it) {
         direct_subscribers.push(r.route.binding_id)
+        event_row_subscribers.push(r.route.binding_id)
         if binding_names_interaction(r, it) {
           named_subscribers.push(r.route.binding_id)
         }
@@ -1214,6 +1220,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
           if interaction_filter_matches(view_filter, it.name) {
             let vid = "entity:" + e.name
             direct_subscribers.push(vid)
+            event_row_subscribers.push(vid)
             if view_filter is Some(_) {
               named_subscribers.push(vid)
             }
@@ -1228,6 +1235,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
             Some(m) if m.input_entities.contains(it.event_entity_name) => {
               let vid = "entity:" + e.name
               direct_subscribers.push(vid)
+              event_row_subscribers.push(vid)
               match node_idx_by_id.get(vid) {
                 Some(ni) => event_seed_indices.push(ni)
                 None => ()
@@ -1254,8 +1262,15 @@ fn run_passes_1_2_4_6_interactions_and_events(
       }
       if matches_ob {
         direct_subscribers.push("outbox:" + ob.name)
-        if ob_filter is Some(_) {
-          named_subscribers.push("outbox:" + ob.name)
+        // An outbox declared on another record (e.g. an `Update` outbox on a
+        // business entity listing `interaction_names`) only fires when the
+        // interaction mutates that record; it does not consume the event row.
+        if ob.source_record == it.event_entity_name &&
+          mutation_list_matches(ob.mutation_types, MutationEventKind::Create) {
+          event_row_subscribers.push("outbox:" + ob.name)
+          if ob_filter is Some(_) {
+            named_subscribers.push("outbox:" + ob.name)
+          }
         }
       }
     }
@@ -1275,8 +1290,13 @@ fn run_passes_1_2_4_6_interactions_and_events(
       }
       if matches_ep {
         direct_subscribers.push("external_process:" + ep.name)
-        if ep_filter is Some(_) {
-          named_subscribers.push("external_process:" + ep.name)
+        // A process hosted on another record only starts when the interaction
+        // mutates a host row; it does not consume the event row.
+        if ep.host_entity == it.event_entity_name {
+          event_row_subscribers.push("external_process:" + ep.name)
+          if ep_filter is Some(_) {
+            named_subscribers.push("external_process:" + ep.name)
+          }
         }
       }
     }
@@ -1286,18 +1306,19 @@ fn run_passes_1_2_4_6_interactions_and_events(
       if se.record_name == it.event_entity_name &&
         mutation_list_matches(se.mutation_types, MutationEventKind::Create) {
         direct_subscribers.push("side_effect:" + se.name)
+        event_row_subscribers.push("side_effect:" + se.name)
       }
     }
 
     let sorted_direct_subscribers = sort_dedup_strings(direct_subscribers)
     // An unconstrained subscription is a wildcard only on the shared default
     // event entity; on a dedicated `event_entity_name` it subscribes to that
-    // entity's own event stream, so every subscriber there counts as specific.
+    // entity's own event stream, so every event-row subscriber there counts.
     non_wildcard_subscribers_by_interaction[it.name] = if it.event_entity_name ==
       interaction_event_entity_name {
       sort_dedup_strings(named_subscribers)
     } else {
-      sorted_direct_subscribers
+      sort_dedup_strings(event_row_subscribers)
     }
     let has_consumers = sorted_direct_subscribers.length() > 0
     let has_locks = interaction_has_admission_locks(schema, it)

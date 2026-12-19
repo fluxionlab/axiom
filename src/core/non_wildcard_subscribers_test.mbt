@@ -121,6 +121,15 @@ test "non_wildcard_subscribers_for_interaction separates named from wildcard sub
           source_record=@core.interaction_event_entity_name,
           interaction_names=["NwsOutboxNamed"],
         ),
+        // Declared on a business record: fires only when NwsDedicated mutates a
+        // NwsWorker row, so it must not count as an event-row subscriber.
+        @core.OutboxSpec::new(
+          name="nws_worker_update_outbox",
+          topic="nws.worker",
+          source_record="NwsWorker",
+          mutation_types=[@core.MutationEventKind::Update],
+          interaction_names=["NwsDedicated"],
+        ),
         @core.OutboxSpec::new(
           name="nws_outbox_matched",
           topic="nws.matched",
@@ -161,11 +170,174 @@ test "non_wildcard_subscribers_for_interaction separates named from wildcard sub
     ["outbox:nws_outbox_matched"],
   )
 
-  // Dedicated event entity: an unconstrained subscriber of that entity counts.
+  // Dedicated event entity: an unconstrained subscriber of that entity counts,
+  // a business-record outbox naming the interaction does not.
+  assert_true(
+    plan
+    .subscribers_for_interaction("NwsDedicated")
+    .contains("outbox:nws_worker_update_outbox"),
+  )
   assert_eq(schema.non_wildcard_subscribers_for_interaction("NwsDedicated"), [
     "nws_worker_rsm",
   ])
 
   // Unknown names yield [].
   assert_eq(schema.non_wildcard_subscribers_for_interaction("NwsNope"), [])
+}
+
+///|
+fn nws_rsm_on(
+  property : String,
+  trigger_match : @core.BoolExp,
+) -> @core.RecordStateMachineSpec {
+  @core.RecordStateMachineSpec::new(
+    state_property=property,
+    states=[@core.StateNodeSpec::new("a"), @core.StateNodeSpec::new("b")],
+    initial_state="a",
+    transfers=[
+      @core.RecordStateTransferSpec::new(
+        current="a",
+        next="b",
+        trigger_record=@core.interaction_event_entity_name,
+        target_id_path="payload.doc_id",
+        trigger_match=Some(trigger_match),
+      ),
+    ],
+  )
+}
+
+///|
+fn nws_rsm_binding(
+  id : String,
+  property : String,
+  trigger_match : @core.BoolExp,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Property(record="NwbDoc", property~),
+    spec=@core.ComputationSpec::RecordStateMachine(
+      nws_rsm_on(property, trigger_match),
+    ),
+  )
+}
+
+///|
+/// Issue #19 review: ports declared on business records only fire when the
+/// interaction mutates those records, so they never count as event-row
+/// subscribers; Transform `interaction_names` and OR-of-names count; an OR with a
+/// non-name condition and a NOT do not constrain the name and stay wildcards.
+test "non_wildcard_subscribers_for_interaction ignores business-record ports and handles OR / NOT" {
+  let doc = @core.Entity::new("NwbDoc", properties=[
+    @core.Property::string("status"),
+    @core.Property::string("or_state"),
+    @core.Property::string("mixed_state"),
+    @core.Property::string("not_state"),
+    @core.Property::int("attempt_fence"),
+  ])
+  let log = @core.Entity::new("NwbLog", properties=[
+    @core.Property::string("summary"),
+  ])
+  let name_is = nws_interaction_name_is
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "nwb_mod",
+      entities=[doc, log],
+      interactions=[
+        nws_custom("NwbEditDoc"),
+        nws_custom("NwbStartJob"),
+        nws_custom("NwbTransformed"),
+        nws_custom("NwbOrA"),
+        nws_custom("NwbOrB"),
+        nws_custom("NwbOrMixed"),
+        nws_custom("NwbNot"),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("nwb_tf_log"),
+          target=@core.BindingTarget::Entity("NwbLog"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("tf_ev", ["NwbTransformed"]),
+              ]),
+              callback_name="nwb_emit_log",
+            ),
+          ),
+        ),
+        nws_rsm_binding(
+          "nwb_or_rsm",
+          "or_state",
+          name_is("NwbOrA").or_(name_is("NwbOrB")),
+        ),
+        nws_rsm_binding(
+          "nwb_mixed_rsm",
+          "mixed_state",
+          name_is("NwbOrMixed").or_(
+            @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string("x"))),
+          ),
+        ),
+        nws_rsm_binding("nwb_not_rsm", "not_state", name_is("NwbNot").not_()),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="nwb_doc_update",
+          topic="nwb.doc",
+          source_record="NwbDoc",
+          mutation_types=[@core.MutationEventKind::Update],
+          interaction_names=["NwbEditDoc"],
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="nwb_job",
+          host_entity="NwbDoc",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="nwb.job",
+          state_property=Some("status"),
+          trigger_state=Some("queued"),
+          trigger_interaction_names=["NwbStartJob"],
+        ),
+      ],
+    ),
+  ])
+  let plan = schema.plan
+
+  // Business-record ports remain direct subscribers (persistence inference is
+  // unchanged) but are not event-row subscribers.
+  assert_true(
+    plan
+    .subscribers_for_interaction("NwbEditDoc")
+    .contains("outbox:nwb_doc_update"),
+  )
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbEditDoc"), [])
+  assert_true(
+    plan
+    .subscribers_for_interaction("NwbStartJob")
+    .contains("external_process:nwb_job"),
+  )
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbStartJob"), [])
+
+  // Transform EventTrack `interaction_names`.
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbTransformed"), [
+    "nwb_tf_log",
+  ])
+
+  // OR of two name atoms constrains both names.
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbOrA"), [
+    "nwb_or_rsm",
+  ])
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbOrB"), [
+    "nwb_or_rsm",
+  ])
+
+  // `name == X OR <other>` and `NOT(name == X)` do not constrain the name: they
+  // are wildcard subscribers (conservative, may over-report).
+  assert_true(
+    plan.subscribers_for_interaction("NwbOrMixed").contains("nwb_mixed_rsm"),
+  )
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbOrMixed"), [])
+  assert_true(
+    plan.subscribers_for_interaction("NwbNot").contains("nwb_not_rsm"),
+  )
+  assert_eq(schema.non_wildcard_subscribers_for_interaction("NwbNot"), [])
 }

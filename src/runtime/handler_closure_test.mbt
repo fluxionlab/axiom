@@ -231,3 +231,118 @@ async test "issue 19: handler closure check is opt-in and never changes setup/di
     run_handler_closure_opt_in(pg_drv)
   })
 }
+
+///|
+/// Review follow-up schema: ports declared on business records, hook-only
+/// interactions, an event source, and an `auto_erase_subject` interaction.
+fn handler_closure_review_schema() -> @core.Schema raise @core.SchemaError {
+  let doc = @core.Entity::new("HcDoc", properties=[
+    @core.Property::string("title"),
+    @core.Property::string("job_state"),
+    @core.Property::int("attempt_fence"),
+  ])
+  let user = @core.Entity::new("HcUser", properties=[
+    @core.Property::string(
+      "email",
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="HcUser",
+        subject_key_path="id",
+      ),
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "handler_closure_review",
+      entities=[doc, user],
+      event_sources=[@core.EventSource::new("hc_webhook", "HcDoc")],
+      interactions=[
+        hc_custom("HcEditDoc"),
+        hc_custom("HcStartJob"),
+        hc_custom("HcPostCommitOnly"),
+        hc_custom("HcAfterDispatchOnly"),
+        @core.Interaction::new(
+          name="HcEraseUser",
+          action=@core.Action::new(
+            "hc_erase_user",
+            kind=@core.ActionKind::Custom("hc_erase_user"),
+          ),
+          visibility=@core.InteractionVisibility::Public,
+          auto_erase_subject=Some(
+            @core.AutoEraseSubjectSpec::new(
+              subject_kind="HcUser",
+              subject_id_path="payload.user_id",
+            ),
+          ),
+        ),
+      ],
+      outboxes=[
+        // Fires only when HcEditDoc updates an HcDoc row; without a handler it never does.
+        @core.OutboxSpec::new(
+          name="hc_doc_update",
+          topic="hc.doc",
+          source_record="HcDoc",
+          mutation_types=[@core.MutationEventKind::Update],
+          interaction_names=["HcEditDoc"],
+        ),
+      ],
+      external_processes=[
+        // Starts only when HcStartJob moves an HcDoc host row into `queued`.
+        @core.ExternalProcessSpec::new(
+          name="hc_doc_job",
+          host_entity="HcDoc",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="hc.job",
+          state_property=Some("job_state"),
+          trigger_state=Some("queued"),
+          trigger_interaction_names=["HcStartJob"],
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn run_handler_closure_review_matrix(
+  drv : &@driver.DatabaseDriver,
+) -> Unit raise {
+  let ctrl = @runtime.Controller::new(handler_closure_review_schema(), drv)
+  // Hook-only interactions count as handled.
+  ctrl.register_post_commit("HcPostCommitOnly", fn(_pc) { None })
+  ctrl.register_after_dispatch("HcAfterDispatchOnly", fn(_ad) { Map([]) })
+  // Hooks may be keyed by an EventSource name.
+  ctrl.register_after_dispatch("hc_webhook", fn(_ad) { Map([]) })
+  ctrl.register_post_commit("hc_webhook", fn(_pc) { None })
+  // Hook names matching nothing are unmatched; a name typo'd in two registries is
+  // reported once.
+  ctrl.register_post_commit("HcPostCommitTypo", fn(_pc) { None })
+  ctrl.register_action("HcDocTypo", fn(_wctx, _ctx) { () })
+  ctrl.register_after_dispatch("HcDocTypo", fn(_ad) { Map([]) })
+
+  // Not reported: HcPostCommitOnly / HcAfterDispatchOnly (hooks), HcEraseUser
+  // (auto_erase_subject). Reported: business-record outbox / external process
+  // naming a handler-less interaction never fire.
+  assert_eq(ctrl.handler_closure_violations(), [
+    hc_violation("HcDocTypo", UnmatchedHandler),
+    hc_violation("HcEditDoc", MissingHandler),
+    hc_violation("HcPostCommitTypo", UnmatchedHandler),
+    hc_violation("HcStartJob", MissingHandler),
+  ])
+
+  // Registering the write handlers closes the missing entries.
+  ctrl.register_action("HcEditDoc", fn(_wctx, _ctx) { () })
+  ctrl.register_action("HcStartJob", fn(_wctx, _ctx) { () })
+  ctrl.verify_handler_closure(ignore=["HcDocTypo", "HcPostCommitTypo"])
+}
+
+///|
+async test "issue 19: business-record ports, hooks and auto_erase_subject in handler closure (sqlite + pg)" {
+  let sq : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  run_handler_closure_review_matrix(sq)
+  sq.close()
+  let _ : Unit = @driver.with_isolated_pg_db("hc_review", max_connections=2, fn(
+    pg,
+  ) raise {
+    let pg_drv : &@driver.DatabaseDriver = pg
+    run_handler_closure_review_matrix(pg_drv)
+  })
+}

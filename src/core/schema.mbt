@@ -69,18 +69,25 @@ pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
 
 ///|
 /// Returns the sorted subset of `plan.subscribers_for_interaction(interaction_name)`
-/// that subscribe to this interaction specifically rather than by wildcard, as
-/// recorded by compiler Pass 1 at the same decision points that build
-/// `direct_subscriber_ids`.
+/// that consume this interaction's own event row and subscribe to it specifically
+/// rather than by wildcard, as recorded by compiler Pass 1 at the same decision
+/// points that build `direct_subscriber_ids`.
 ///
-/// A subscriber is specific when it names the interaction (a computation's event
-/// trigger / `interaction_names`, a filtered view's or an `OutboxSpec` /
-/// `ExternalProcessSpec` `match_exp` constrained on `interaction_name`, or their
-/// explicit interaction-name lists). An unconstrained subscription over the shared
+/// A subscriber is specific when it names the interaction: a computation's event
+/// trigger / `interaction_names`, or an `OutboxSpec` (sourced on the interaction
+/// event entity, matching `Create`) / `ExternalProcessSpec` (hosted on the
+/// interaction event entity) that lists the interaction or constrains its
+/// `match_exp` on `interaction_name`. An unconstrained subscription over the shared
 /// default event entity (`interaction_event_entity_name`) is a wildcard and is
-/// excluded; when the interaction declares a dedicated `event_entity_name`, every
-/// subscriber of that entity's event stream counts as specific. Returns `[]` for
-/// unknown interaction names.
+/// excluded. Outboxes and external processes declared on other records are excluded
+/// even when they list the interaction: they fire only when the interaction mutates
+/// those records. When the interaction declares a dedicated `event_entity_name`,
+/// every event-row subscriber of that entity counts as specific.
+///
+/// Approximations: `interaction_name == X OR <other>` and `NOT(...)` do not
+/// constrain the name and count as wildcards; with several interactions sharing one
+/// dedicated event entity, an unconstrained subscriber of it counts for all of them.
+/// Returns `[]` for unknown interaction names.
 pub fn Schema::non_wildcard_subscribers_for_interaction(
   self : Schema,
   interaction_name : String,
