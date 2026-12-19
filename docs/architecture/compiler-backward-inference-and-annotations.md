@@ -67,6 +67,10 @@ flowchart TD
   - 对写交互（或独立 `EventSource`）且 `persistence == Auto`：
     - 若存在跨事务审计、幂等重放或事件消费者则落 `_Interaction_`；若显式标注 `Ephemeral` 且静态证明无任何事件消费者（如纯高频流式分片刷新），则允许仅更新目标业务表并跳过 `_Interaction_` 行插入（若有事件消费者却标了 `Ephemeral`，编译期直接报错 `SchemaError::ConflictingPersistenceAnnotation` 防止语义自相矛盾！）。
 
+- **非通配订阅者与处理器闭合检查**（issue #19）：Pass 1 在收集 `direct_subscriber_ids` 的同一处判定里，另外记录「按名字订阅」该交互的订阅者，经 `Schema::non_wildcard_subscribers_for_interaction(name)` 读取。按名字订阅指：计算的事件触发（`RecordStateMachine` / `StateMachine` 转移的 `trigger_match`、`Transform` `EventTrack` 与 `Custom` `event_deps` 的 `interaction_names` 等）约束了 `interaction_name`，或 `OutboxSpec` / `ExternalProcessSpec` 显式列出或用 `match_exp` 约束到该交互。默认事件实体 `_InteractionEvent_` 上不约束交互名的订阅（含 `RecordMutationSideEffect`）是通配，不计入；交互声明了专用 `event_entity_name` 时，该实体上的所有订阅者都计入。
+  - 运行期 `Controller::handler_closure_violations(ignore~)` 据此返回违规清单（按交互名、种类排序）：`MissingHandler`——`ActionKind::Custom` 写交互既没有注册处理器、也没有非通配订阅者、也没有 `auto_erase_subject`，派发只会写一行交互事件；`UnmatchedHandler`——`register_action` 注册的名字不对应任何已编译交互。`ActionKind::Get` 不在范围内；`Create` / `Update` / `Delete` 交互目前不检查。
+  - `Controller::verify_handler_closure(ignore~)` 在清单非空时抛 `RuntimeError::Unsupported`。两者都只读编译计划与处理器注册表、不执行 SQL，且**不会被隐式调用**：`setup` 与 `dispatch` 的行为不变，应用在注册完全部处理器之后显式调用（建议放在启动流程和测试里）。`ignore` 用于由通配消费者处理的纯事件交互。不同于 `ManagedWorkerConfig.require_topic_closure` 的默认开启：对 `Controller` 默认开启会让现有应用升级后启动失败，所以这里只提供显式调用。
+
 ### Pass 2：调度器死监听剪枝与多维 $O(1)$ 事件路由（Multi-Dimensional Event Routing）
 - **根治痛点**：旧版 `ComputationSourceMap` 只按 `(record_name, mutation_kind)` 二维建表，且 `StateMachine` 丢弃了触发交互名，导致单次交互唤醒全仓数百个状态机做 $O(M)$ 线性扫描。
 - **推导规则**：

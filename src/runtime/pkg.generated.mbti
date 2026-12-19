@@ -392,6 +392,7 @@ pub async fn Controller::find_records(Self, String, match_exp? : @storage.MatchE
 pub async fn Controller::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::finish_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub fn Controller::handler_closure_violations(Self, ignore? : Array[String]) -> Array[HandlerClosureViolation]
 pub async fn Controller::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
 pub fn Controller::initialize_scheduler_only(Self, strict? : Bool) -> Scheduler raise RuntimeError
 pub fn Controller::last_routed_candidate_count(Self) -> Int32
@@ -441,6 +442,7 @@ pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn Controller::verify_handler_closure(Self, ignore? : Array[String]) -> Unit raise RuntimeError
 pub impl RecordReader for Controller
 
 #derive(Eq, @debug.Debug)
@@ -520,6 +522,18 @@ pub(all) struct GetQueryOptions {
   iterative_scan : @storage.HnswIterativeScan?
 }
 pub fn GetQueryOptions::new(match_exp? : @storage.MatchExp?, attribute_query? : @storage.AttributeQuery?, modifier? : @storage.Modifier?, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct HandlerClosureViolation {
+  interaction_name : String
+  kind : HandlerClosureViolationKind
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HandlerClosureViolationKind {
+  MissingHandler
+  UnmatchedHandler
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum IdempotencyErrorCode {

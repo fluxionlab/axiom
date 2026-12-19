@@ -27,6 +27,7 @@ pub struct Schema {
   priv derived_entity_set : Map[String, Bool]
   priv derived_relations_cache : Array[String]
   priv derived_relation_set : Map[String, Bool]
+  priv non_wildcard_interaction_subscribers : Map[String, Array[String]]
 }
 
 ///|
@@ -64,6 +65,30 @@ pub fn Schema::new(
 /// Returns the immutable compiled plan owned unidirectionally by this schema.
 pub fn Schema::plan(self : Schema) -> CompiledSchemaPlan {
   self.plan
+}
+
+///|
+/// Returns the sorted subset of `plan.subscribers_for_interaction(interaction_name)`
+/// that subscribe to this interaction specifically rather than by wildcard, as
+/// recorded by compiler Pass 1 at the same decision points that build
+/// `direct_subscriber_ids`.
+///
+/// A subscriber is specific when it names the interaction (a computation's event
+/// trigger / `interaction_names`, a filtered view's or an `OutboxSpec` /
+/// `ExternalProcessSpec` `match_exp` constrained on `interaction_name`, or their
+/// explicit interaction-name lists). An unconstrained subscription over the shared
+/// default event entity (`interaction_event_entity_name`) is a wildcard and is
+/// excluded; when the interaction declares a dedicated `event_entity_name`, every
+/// subscriber of that entity's event stream counts as specific. Returns `[]` for
+/// unknown interaction names.
+pub fn Schema::non_wildcard_subscribers_for_interaction(
+  self : Schema,
+  interaction_name : String,
+) -> Array[String] {
+  match self.non_wildcard_interaction_subscribers.get(interaction_name) {
+    Some(ids) => ids.copy()
+    None => []
+  }
 }
 
 ///|

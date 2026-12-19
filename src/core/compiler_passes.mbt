@@ -906,6 +906,16 @@ fn binding_subscribes_to_interaction(
   if res.event_entity_wildcards.contains(it.event_entity_name) {
     return true
   }
+  binding_names_interaction(res, it)
+}
+
+///|
+/// True when the binding subscribes to `it` by naming it explicitly (as opposed to an
+/// unconstrained subscription over the whole event entity).
+fn binding_names_interaction(
+  res : Pass2BindingResult,
+  it : Interaction,
+) -> Bool {
   match res.event_entity_names.get(it.event_entity_name) {
     Some(names) => names.contains(it.name)
     None => false
@@ -1142,6 +1152,7 @@ fn run_passes_1_2_4_6_interactions_and_events(
   Array[InteractionExecutionPlan],
   Array[EventSourceExecutionPlan],
   Array[ComputationRoutingPlan],
+  Map[String, Array[String]],
 ) raise SchemaError {
   // Collect all entity names that can carry interaction events
   let interaction_event_entities : Map[String, Bool] = Map([])
@@ -1170,14 +1181,22 @@ fn run_passes_1_2_4_6_interactions_and_events(
 
   // Pass 1 + Pass 4 (payload) + Pass 6 for every Interaction
   let interaction_plans : Array[InteractionExecutionPlan] = []
+  let non_wildcard_subscribers_by_interaction : Map[String, Array[String]] = Map([],
+  )
   for it in schema.interactions {
     let direct_subscribers : Array[String] = []
+    // Subset of `direct_subscribers` that name this interaction explicitly
+    // (recorded at the same decision points; see `non_wildcard_subscribers`).
+    let named_subscribers : Array[String] = []
     let event_seed_indices : Array[Int32] = []
 
     // 1a. ComputationBindings subscribing to this interaction's event
     for r in pass2_results {
       if binding_subscribes_to_interaction(r, it) {
         direct_subscribers.push(r.route.binding_id)
+        if binding_names_interaction(r, it) {
+          named_subscribers.push(r.route.binding_id)
+        }
         match node_idx_by_id.get(r.route.binding_id) {
           Some(ni) => event_seed_indices.push(ni)
           None => ()
@@ -1188,18 +1207,22 @@ fn run_passes_1_2_4_6_interactions_and_events(
     // 1b. Filtered / Merged views over this interaction's event entity
     for e in schema.entities {
       match e.filtered {
-        Some(f) if f.base_entity == it.event_entity_name =>
-          if interaction_filter_matches(
-              extract_constrained_interaction_names(Some(f.match_exp)),
-              it.name,
-            ) {
+        Some(f) if f.base_entity == it.event_entity_name => {
+          let view_filter = extract_constrained_interaction_names(
+            Some(f.match_exp),
+          )
+          if interaction_filter_matches(view_filter, it.name) {
             let vid = "entity:" + e.name
             direct_subscribers.push(vid)
+            if view_filter is Some(_) {
+              named_subscribers.push(vid)
+            }
             match node_idx_by_id.get(vid) {
               Some(ni) => event_seed_indices.push(ni)
               None => ()
             }
           }
+        }
         _ =>
           match e.merged {
             Some(m) if m.input_entities.contains(it.event_entity_name) => {
@@ -1217,34 +1240,44 @@ fn run_passes_1_2_4_6_interactions_and_events(
 
     // 1c. OutboxSpecs subscribing to this interaction
     for ob in schema.outboxes {
+      let ob_filter = if ob.interaction_names.length() > 0 {
+        Some(ob.interaction_names)
+      } else {
+        extract_constrained_interaction_names(ob.match_exp)
+      }
       let matches_ob = if ob.interaction_names.length() > 0 {
         ob.interaction_names.contains(it.name)
       } else {
         ob.source_record == it.event_entity_name &&
         mutation_list_matches(ob.mutation_types, MutationEventKind::Create) &&
-        interaction_filter_matches(
-          extract_constrained_interaction_names(ob.match_exp),
-          it.name,
-        )
+        interaction_filter_matches(ob_filter, it.name)
       }
       if matches_ob {
         direct_subscribers.push("outbox:" + ob.name)
+        if ob_filter is Some(_) {
+          named_subscribers.push("outbox:" + ob.name)
+        }
       }
     }
 
     // 1d. ExternalProcessSpecs triggered by this interaction
     for ep in schema.external_processes {
+      let ep_filter = if ep.trigger_interaction_names.length() > 0 {
+        Some(ep.trigger_interaction_names)
+      } else {
+        extract_constrained_interaction_names(ep.trigger_match)
+      }
       let matches_ep = if ep.trigger_interaction_names.length() > 0 {
         ep.trigger_interaction_names.contains(it.name)
       } else {
         ep.host_entity == it.event_entity_name &&
-        interaction_filter_matches(
-          extract_constrained_interaction_names(ep.trigger_match),
-          it.name,
-        )
+        interaction_filter_matches(ep_filter, it.name)
       }
       if matches_ep {
         direct_subscribers.push("external_process:" + ep.name)
+        if ep_filter is Some(_) {
+          named_subscribers.push("external_process:" + ep.name)
+        }
       }
     }
 
@@ -1257,6 +1290,15 @@ fn run_passes_1_2_4_6_interactions_and_events(
     }
 
     let sorted_direct_subscribers = sort_dedup_strings(direct_subscribers)
+    // An unconstrained subscription is a wildcard only on the shared default
+    // event entity; on a dedicated `event_entity_name` it subscribes to that
+    // entity's own event stream, so every subscriber there counts as specific.
+    non_wildcard_subscribers_by_interaction[it.name] = if it.event_entity_name ==
+      interaction_event_entity_name {
+      sort_dedup_strings(named_subscribers)
+    } else {
+      sorted_direct_subscribers
+    }
     let has_consumers = sorted_direct_subscribers.length() > 0
     let has_locks = interaction_has_admission_locks(schema, it)
     let has_idempotency = it.idempotency is Some(_)
@@ -1485,7 +1527,9 @@ fn run_passes_1_2_4_6_interactions_and_events(
     })
   }
 
-  (interaction_plans, event_source_plans, computation_routes)
+  (
+    interaction_plans, event_source_plans, computation_routes, non_wildcard_subscribers_by_interaction,
+  )
 }
 
 ///|
@@ -4058,28 +4102,37 @@ fn run_pass_5_inferred_indexes(
 
 ///|
 /// Executes all 6 backward-inference static compiler passes (Pass 1 - Pass 6)
-/// and returns the immutable, cycle-free `CompiledSchemaPlan`.
+/// and returns the immutable, cycle-free `CompiledSchemaPlan` together with the
+/// per-interaction non-wildcard subscriber ids recorded by Pass 1.
 fn run_backward_inference_passes(
   schema : Schema,
   idx : SchemaIndex,
   dep_graph : DepGraphResult,
-) -> CompiledSchemaPlan raise SchemaError {
+) -> (CompiledSchemaPlan, Map[String, Array[String]]) raise SchemaError {
   let (phys_cols_map, inline_fk_map) = collect_physical_indexable_columns(
     schema, idx,
   )
-  let (interaction_plans, event_source_plans, computation_routes) = run_passes_1_2_4_6_interactions_and_events(
+  let (
+    interaction_plans,
+    event_source_plans,
+    computation_routes,
+    non_wildcard_subscribers,
+  ) = run_passes_1_2_4_6_interactions_and_events(
     schema, idx, dep_graph, inline_fk_map,
   )
   let record_plans = run_passes_3_4_records(schema, idx, inline_fk_map)
   let inferred_indexes = run_pass_5_inferred_indexes(
     schema, idx, phys_cols_map, inline_fk_map,
   )
-  {
-    interaction_plans,
-    event_source_plans,
-    computation_routes,
-    record_plans,
-    inferred_indexes,
-    topological_order: dep_graph.topological_order,
-  }
+  (
+    {
+      interaction_plans,
+      event_source_plans,
+      computation_routes,
+      record_plans,
+      inferred_indexes,
+      topological_order: dep_graph.topological_order,
+    },
+    non_wildcard_subscribers,
+  )
 }

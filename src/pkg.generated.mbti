@@ -604,6 +604,10 @@ pub using @migration {type GenerateMigrationDiffOptions}
 
 pub using @runtime {type GetQueryOptions}
 
+pub using @runtime {type HandlerClosureViolation}
+
+pub using @runtime {type HandlerClosureViolationKind}
+
 pub using @storage {type HavingExp}
 
 pub using @core {type HierarchyDirection}

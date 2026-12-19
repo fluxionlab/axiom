@@ -491,7 +491,9 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
 
 ### 4. `RecordStateMachine`, Fenced `ExternalProcess`, Transactional `_Outbox_` & `_ScheduledTrigger_`
 
-Coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, reject zombie worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`), and expire stalled jobs automatically via `ManualClock` + `drain_due_triggers`:
+Coordinate multi-column atomic transitions (`RecordStateMachineSpec`) with managed external async jobs (`ExternalProcessSpec`), claim transactional `_Outbox_` messages, reject zombie worker callbacks via monotonic `attempt_fence` fencing (`settle_external_process`), and expire stalled jobs automatically via `ManualClock` + `drain_due_triggers`.
+
+`submitJob` is an event-only `Custom` interaction: the `RecordStateMachine` transfer subscribes to it by name, so it needs no action handler. After registering handlers, call the opt-in `Controller::verify_handler_closure()` (or inspect `handler_closure_violations()`) to fail fast on `Custom` write interactions that have neither a handler nor a non-wildcard subscriber, and on handlers registered under names that match no interaction. `setup` and `dispatch` never run this check implicitly.
 
 ```mbt check
 ///|
@@ -596,7 +598,9 @@ async test "readme: record state machine, fenced external process, outbox, and s
   let rt = @axiom.new_managed_controller(schema, db, clock~)
   let ctrl = rt.controller
   let outbox = rt.outbox.unwrap()
-  ctrl.register_action("submitJob", fn(_wctx, _ictx) { () })
+  // No handler for `submitJob`: the RSM transfer consumes its event by name.
+  ctrl.verify_handler_closure()
+  assert_eq(ctrl.handler_closure_violations(), [])
   rt.setup()
 
   let j1 = ctrl.create_fact(

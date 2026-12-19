@@ -3880,6 +3880,7 @@ pub fn Schema::compile(
     derived_entity_set: Map([]),
     derived_relations_cache: [],
     derived_relation_set: Map([]),
+    non_wildcard_interaction_subscribers: Map([]),
   }
 
   // 1. Base concept & reference validation
@@ -3940,9 +3941,9 @@ pub fn Schema::compile(
   validate_pii_annotations(cached_draft, idx, options)
 
   // 8. Six Backward-Inference Static Compiler Passes (Pass 1 - Pass 6)
-  let compiled_plan = run_backward_inference_passes(
+  let (compiled_plan, non_wildcard_interaction_subscribers) = run_backward_inference_passes(
     cached_draft, idx, dep_graph,
   )
 
-  { ..cached_draft, plan: compiled_plan, }
+  { ..cached_draft, plan: compiled_plan, non_wildcard_interaction_subscribers, }
 }
