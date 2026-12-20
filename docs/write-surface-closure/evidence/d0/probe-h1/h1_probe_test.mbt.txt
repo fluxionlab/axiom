@@ -378,3 +378,64 @@ async test "probe H-1: ActionWriteContext::atomic_increment on a declaration-own
   driver.close()
   assert_eq(seen.val, "forbidden")
 }
+
+///|
+/// Probe H-1, cell (holder = Controller, operation = atomic_increment,
+/// target = a global key owned by a declaration). Minimal schema: one entity
+/// and one global value declared as the count of its rows.
+async test "probe H-1: Controller::atomic_increment on a declaration-owned global key" {
+  let item = @axiom.Entity::new("ProbeItem", properties=[
+    @axiom.Property::string("code"),
+  ])
+  let total = @axiom.RealDictionary::new(
+    "probe_item_count",
+    @axiom.ScalarType::Int,
+    computation=Some(
+      @axiom.ComputationSpec::Count(
+        @axiom.CountSpec::new(record_name="ProbeItem"),
+      ),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("probe_mod", entities=[item], dictionaries=[total]),
+  ])
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  for code in ["a", "b"] {
+    let _ = ctrl.create_fact(
+      "ProbeItem",
+      Map([("code", @axiom.SqlValue::Text(code))]),
+    )
+  }
+  // Control: the declaration is live, the count follows the rows.
+  println(
+    "control declared count after two rows: " +
+    @debug.to_string(ctrl.get_global_value("probe_item_count")),
+  )
+  let outcome = try {
+    let v = ctrl.atomic_increment(
+      @axiom.AtomicTarget::GlobalKey("probe_item_count"),
+      @axiom.SqlValue::Int(5L),
+    )
+    "accepted, returned " + @debug.to_string(v)
+  } catch {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => "forbidden"
+    err => "rejected: " + @debug.to_string(err)
+  }
+  println(
+    "probe Controller::atomic_increment on a declaration-owned global key: " +
+    outcome,
+  )
+  println(
+    "stored count after probe, still two rows: " +
+    @debug.to_string(ctrl.get_global_value("probe_item_count")),
+  )
+  driver.close()
+  assert_eq(outcome, "forbidden")
+}

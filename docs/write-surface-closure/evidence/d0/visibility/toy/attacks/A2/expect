@@ -1,0 +1,3 @@
+fail
+4037
+dot-call a method on an internal-package type returned by an ungated accessor (recorded only; not a design basis)

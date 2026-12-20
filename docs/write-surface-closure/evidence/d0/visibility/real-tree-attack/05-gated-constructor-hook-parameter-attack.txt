@@ -1,0 +1,70 @@
+# scratch clone with the storage handle constructor gated (same tree as evidence/d0/slice-gated-constructor): an outside module obtains the handle from an extension trait parameter
+## outsider/src/attack/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
+## outsider/src/attack/attack_test.mbt
+///|
+/// A setup hook implemented outside the kernel. The kernel hands it the storage
+/// handle; it keeps the handle.
+priv struct Keep {
+  slot : Ref[@storage.ERStorage?]
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for Keep with before_setup(
+  self,
+  _schema,
+  storage,
+  _driver,
+  _mode,
+) {
+  self.slot.val = Some(storage)
+  @runtime.SetupAction::Proceed
+}
+
+///|
+impl @runtime.SetupAcceptanceHook for Keep with after_setup(
+  _self,
+  _schema,
+  _storage,
+  _driver,
+  _mode,
+) {
+  ()
+}
+
+///|
+/// With the storage handle constructor gated, an outside module obtains the
+/// handle from an extension trait parameter and writes a base fact with it.
+async test "outside module writes through a storage handle received by a setup hook" {
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::string("code"),
+    @core.Property::int("balance", nullable=true),
+  ])
+  let schema = @core.Schema::new(entities=[item])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let keep : Keep = { slot: Ref(None) }
+  ctrl.register_setup_hook(keep)
+  ctrl.setup()
+  let storage = keep.slot.val.unwrap()
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = storage.create(
+    driver,
+    "Item",
+    Map([("code", @driver.SqlValue::Text("x"))]),
+    events,
+  )
+  assert_true(rec.id() is Some(_))
+  assert_eq(events.length(), 1)
+}
+## moon -C outsider test --target native -p outsider/app/attack
+Total tests: 1, passed: 1, failed: 0.

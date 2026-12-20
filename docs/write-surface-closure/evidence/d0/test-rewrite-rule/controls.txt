@@ -1,0 +1,29 @@
+# rule under test (contract 3, class B): a test file belongs to the first class only if, after the declared reverse substitution and moon fmt, it is byte-identical to the baseline file
+# tree: scratch clone, slices 1+2 on top of 1ad923a; reverse substitution: remove the capability argument (reverse.py below)
+    # Reverse substitution of the two slices: drop the capability argument.
+    import re,sys
+    for p in sys.argv[1:]:
+        s=open(p).read()
+        t=re.sub(r'@kernel\.Cap::mint\(\),\s*','',s)
+        t=re.sub(r'@kernel\.Cap::mint\(\)','',t)
+        if t!=s: open(p,'w').write(t)
+## positive control: the two slices as committed
+    files compared: 55; files that differ: 0
+## negative control 1: the expected value on a continuation line of a multi-line assert_eq is changed
+    mutated src/async_computations/async_cleanup_test.mbt:547
+    - @async_computations.AsyncReturnOutcome::Applied,
+    + @driver.SqlValue::Null,
+    old rule (changed lines matching assert|inspect|fail\(): 0
+    differs from baseline: src/async_computations/async_cleanup_test.mbt
+      -    @async_computations.AsyncReturnOutcome::Applied,
+      +    @driver.SqlValue::Null,
+    files compared: 55; files that differ: 1
+## negative control 2: the pattern of a catch branch is changed
+    mutated src/async_computations/async_cleanup_test.mbt:598
+    - @async_computations.AsyncError::InvalidCleanupStatus(actual) => {
+    + _ => {
+    old rule (changed lines matching assert|inspect|fail\(): 0
+    differs from baseline: src/async_computations/async_cleanup_test.mbt
+      -      @async_computations.AsyncError::InvalidCleanupStatus(actual) => {
+      +      _ => {
+    files compared: 55; files that differ: 1

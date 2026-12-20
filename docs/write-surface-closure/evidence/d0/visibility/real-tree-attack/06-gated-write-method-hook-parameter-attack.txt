@@ -1,0 +1,20 @@
+# scratch clone: constructor gated (slice 1) plus ERStorage::create and ERStorage::create_in_tx gated (slice 2); the hook-parameter attack of 05 is unchanged
+## moon -C outsider test --target native -p outsider/app/attack
+Error: [4080]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:48:13 ]
+ 48 │ ╭─▶   let rec = storage.create(
+    │ ╰───────── This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, String, Map[String, @fluxionlab/axiom/driver.SqlValue], Array[@fluxionlab/axiom/storage.RecordMutationEvent]) -> @fluxionlab/axiom/storage.Reco
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:49:5 ]
+ 49 │     driver,
+    │        ╰──── Expr Type Mismatch
+Error: [4018]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:50:5 ]
+    │        ╰──── Type String does not implement trait @fluxionlab/axiom/driver.DatabaseDriver: no `impl` is defined
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:51:5 ]
+    │                           ╰─────────────────────── Expr Type Mismatch
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/attack/attack_test.mbt:52:5 ]
+ 52 │     events,
+    │        ╰──── Expr Type Mismatch

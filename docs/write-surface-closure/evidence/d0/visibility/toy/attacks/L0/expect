@@ -1,0 +1,3 @@
+fail
+4080
+control: gated accessor called without a capability

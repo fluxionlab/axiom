@@ -1,0 +1,40 @@
+# baseline 1ad923a (product code identical to e225a67): outside module composes a direct write
+## outsider/src/attack/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
+## outsider/src/attack/attack_test.mbt
+///|
+/// A module outside the kernel composes a direct base-fact write from public
+/// symbols only, without a `Controller`: a storage handle it constructs itself,
+/// a driver it opens itself, and the storage handle's write method.
+async test "outside module writes a base fact through public symbols only" {
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::string("code"),
+    @core.Property::int("balance", nullable=true),
+  ])
+  let schema = @core.Schema::new(entities=[item])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let storage = @storage.ERStorage::new(schema, driver.dialect())
+  storage.setup(driver)
+  let events : Array[@storage.RecordMutationEvent] = []
+  let rec = @driver.with_transaction(driver, async fn(tx) {
+    storage.create_in_tx(
+      tx,
+      "Item",
+      Map([("code", @driver.SqlValue::Text("x"))]),
+      events,
+    )
+  })
+  assert_true(rec.id() is Some(_))
+  assert_eq(events.length(), 1)
+}
+## moon -C outsider test --target native -p outsider/app/attack
+Total tests: 1, passed: 1, failed: 0.
+exit=

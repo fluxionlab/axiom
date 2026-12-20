@@ -1,7 +1,0 @@
-# rule: in a file listed as 'only the data-entry call changes', no changed line may match assert|inspect|fail(
-## positive control: the gated-constructor slice (43 test files)
-changed lines matching the pattern: 0
-## negative control: one assertion in src/computations/bool_agg_contract_test.mbt replaced by assert_true(true) on top of the slice
-changed lines matching the pattern: 2
--  assert_eq(tr_ev_vac.incremental_count(), 1)
-+  assert_true(true)

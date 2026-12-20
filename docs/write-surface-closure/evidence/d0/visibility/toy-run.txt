@@ -1,0 +1,105 @@
+# moon 0.1.20261126; run from a copy of evidence/d0/visibility/toy at c3672e0+working tree: cp -R toy <tmp>/toy && cd <tmp>/toy && bash run.sh
+=== A0 control: public API only
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 12 tasks, now up to date (3 warnings, 0 errors)
+=== A1 import the internal capability package from another module
+    expectation: fail (output matches 'Cannot import internal package'); exit code 255; as expected: rejected
+    |        Error 1: Cannot import internal package exp/lib/internal/cap@0.1.0 in outsider/app/main@0.1.0 due to internal visibility rules
+=== A2 dot-call a method on an internal-package type returned by an ungated accessor (recorded only; not a design basis)
+    expectation: fail (output matches '4037'); exit code 1; as expected: rejected
+    | Error: [4037]
+    |    │              ╰──── Cannot call method of type @exp/lib/internal/guts.Store: package exp/lib/internal/guts is not imported.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 1 errors.
+=== A3 public field of an internal type: dot-call and field mutation (recorded only; not a design basis)
+    expectation: fail (output matches '4037'); exit code 1; as expected: rejected
+    | Error: [4037]
+    |    │                 ╰──── Cannot call method of type @exp/lib/internal/guts.Store: package exp/lib/internal/guts is not imported.
+    | Error: [4028]
+    |    │           ╰────────── This expression has type @exp/lib/internal/guts.Store, which is a @exp/lib/internal/guts.Store type and not a struct.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 2 errors.
+=== A4 forge the capability by naming its constructor
+    expectation: fail (output matches 'Error'); exit code 1; as expected: rejected
+    | Error: [4037]
+    |    │                      ╰──── Cannot use `@exp/lib/internal/cap`: package exp/lib/internal/cap is not imported.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 1 errors.
+=== A5 call the mint function without naming the package
+    expectation: fail (output matches 'Error'); exit code 1; as expected: rejected
+    | Error: [4024]
+    |    │                      ╰──── The type/trait Kernel is not found.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 1 errors.
+=== A6 name the internal package through the dependency path
+    expectation: fail (output matches 'Error'); exit code 1; as expected: rejected
+    | Error: [4037]
+    |    │                               ╰───────────── Cannot use `@lib/internal/cap`: package lib/internal/cap is not imported.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 1 errors.
+=== A7 control: import the non-internal sibling package rt directly
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
+=== L0 control: gated accessor called without a capability
+    expectation: fail (output matches '4080'); exit code 1; as expected: rejected
+    | Error: [4080]
+    |    │               ╰────── This function has type (@exp/lib/rt.Ctrl, @exp/lib/internal/cap.Kernel) -> @exp/lib/internal/guts.Store, which requires 2 arguments, but is given 1 arguments
+    |    │         ╰─────── Warning (unused_package): Unused package 'exp/lib/rt'
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 4 warnings, 1 errors.
+=== L1 a public function returns the capability
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
+=== L2 a public field holds the capability
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
+=== L3 a public callback parameter receives the capability
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
+=== L4 an open trait method receives the capability
+    expectation: ok ; exit code 0; as expected: compiles
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Finished. moon: ran 4 tasks, now up to date (3 warnings, 0 errors)
+=== L5 a public package re-exports the capability type with pub using
+    expectation: fail (output matches 'Error'); exit code 1; as expected: rejected
+    | Error: [4037]
+    |    │                        ╰────── @exp/lib/rt.Kernel is an alias to a type in @exp/lib/internal/cap, which is not imported.
+    |    │              ╰───────────── Warning (unused_package): Unused package 'exp/lib/internal/guts'
+    |    │               ╰──── Warning (struct_never_constructed): The struct Handle is never constructed
+    |    │        ╰── Warning (unused_field): Field 'x' is never read
+    | Failed with 3 warnings, 1 errors.
+=== in-module control: moon -C lib test --target native
+    | Total tests: 2, passed: 2, failed: 0.
+=== A8 a module named with the library's path as prefix (exp/lib/ext) imports the internal package
+    exit code 255; as expected: rejected
+    |        Error 1: Cannot import internal package exp/lib/internal/cap@0.1.0 in exp/lib/ext/main@0.1.0 due to internal visibility rules
+summary: 15 as expected, 0 unexpected
