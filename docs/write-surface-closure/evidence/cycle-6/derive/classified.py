@@ -671,7 +671,7 @@ ROWS.update({
             "非测试调用点 1 处：`src/computations/record_state_machine.mbt:1261`（`git grep -n -E '\\.compare_and_set_relation_owned\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
         + _CC_PREMISE + _CC_PREMISE_PROPS),
     'HX-052': ('D-04 点名的交出行', 'ComputationContext::new', '内核跨包管道',
-        '满足 1 节 (viii)-10 的共用条件。本行：`src/runtime/protocol.mbt:137`–`:155`：用调用方给的 `storage`、`tx`、`now_ms`、`hooks` 与 `active_owner` 构造上下文并返回（`src/runtime/pkg.generated.mbti:235`）；'
+        '满足 1 节 (viii)-10 的共用条件。本行：`src/runtime/protocol.mbt:138`–`:156`：用调用方给的 `storage`、`tx`、`now_ms`、`hooks` 与 `active_owner` 构造上下文并返回（`src/runtime/pkg.generated.mbti:235`）；'
         '自身不写，不对照任何声明。它交出的上下文的属主由调用方任选（`ComputationTarget` 是 `pub(all)`，同文件 `:320`），属主守卫写方法（1 节 (viii)-9）对这个属主一律放行，'
         '所以经它取得的上下文能写调用方选定的任何实体、关系、全局键或列，写集不由声明确定。'
         "非测试调用点 6 处，在三个包：`src/async_computations/engine.mbt:820`，`src/computations/scoped_sequence.mbt:2323`、`:2400`，`src/migration/keyset_batch.mbt:1582`、`:1678`、`src/migration/recompute_executor.mbt:4207`；"
