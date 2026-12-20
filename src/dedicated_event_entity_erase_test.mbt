@@ -215,13 +215,14 @@ async test "dedicated event entity erase pg: tail erasure keeps the in-flight ev
 }
 
 ///|
-/// A dedicated event entity that itself declares `@pii` on `user_id` is erased
-/// by the fact path first; the event-row pass must neither fail nor leave a row
-/// carrying the subject id.
-async fn dee_pii_event_entity_run(
-  drv : &@driver.DatabaseDriver,
-  mode : @runtime.PiiErasureMode,
-) -> Unit {
+/// Dedicated event entity that itself declares `@pii` on `user_id`. Its rows
+/// are interaction event rows and must be handled exactly like
+/// `_InteractionEvent_` rows: deleted in both modes (not pseudonymized and
+/// kept), counted in `interaction_events_erased`, and the in-flight row of a
+/// same-transaction tail erasure kept untouched.
+fn dee_pii_schema(
+  tail_mode : @core.AutoEraseMode,
+) -> @core.Schema raise @core.SchemaError {
   let user = @core.Entity::new("User", properties=[
     @core.Property::string("name"),
   ])
@@ -238,60 +239,207 @@ async fn dee_pii_event_entity_run(
     @core.Property::string("payload_json"),
     @core.Property::int("created_at"),
   ])
-  let schema = @core.Schema::compile([
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
     @core.SchemaModule::new("dee_pii_mod", entities=[user, audit], interactions=[
       @core.Interaction::public(
         name="Ping",
         action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        payload=Some(payload),
         event_entity_name="AuditEvent",
+      ),
+      @core.Interaction::public(
+        name="PingDefault",
+        action=@core.Action::new("pingDefault", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+      ),
+      @core.Interaction::public(
+        name="Forget",
+        action=@core.Action::new("forget", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+        auto_erase_subject=Some(
+          @core.AutoEraseSubjectSpec::new(
+            subject_kind="User",
+            subject_id_path="user_id",
+            mode=tail_mode,
+          ),
+        ),
       ),
     ]),
   ])
-  let ctrl = @runtime.Controller::new(schema, drv)
-  ctrl.setup()
+}
+
+///|
+/// Every row of an event entity as `interaction_name|user_id`, sorted. A
+/// pseudonymized row that was kept shows up here with its pseudonym.
+fn dee_event_rows(rows : Array[@storage.Record]) -> Array[String] {
+  let out : Array[String] = []
+  for r in rows {
+    out.push(
+      dee_str(r.get("interaction_name")) + "|" + dee_str(r.get("user_id")),
+    )
+  }
+  out.sort_by(fn(a, b) { a.lexical_compare(b) })
+  out
+}
+
+///|
+/// The payload never mentions the subject id, so only `user_id` ties a row to
+/// the subject.
+async fn dee_pii_seed(ctrl : @runtime.Controller) -> Unit {
   for uid in ["u1", "u2"] {
     let _ = ctrl.create_fact(
       "User",
       Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
     )
-    let _ = ctrl.dispatch(
-      "Ping",
-      @runtime.InteractionContext::new(user_id=Some(uid)),
+    let ictx = @runtime.InteractionContext::new(
+      user_id=Some(uid),
+      payload=Map([("note", dee_text("hello"))]),
     )
-  }
-  let _ = ctrl.erase_subject("User", "u1", mode)
-  let left = dee_users(ctrl.find_records("AuditEvent"))
-  assert_true(!left.contains("u1"))
-  assert_true(left.contains("u2"))
-}
-
-///|
-async test "dedicated event entity erase sqlite: an event entity with its own @pii column is erased once without error" {
-  for
-    mode in [
-      @runtime.PiiErasureMode::Erase,
-      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
-    ] {
-    let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-    dee_pii_event_entity_run(drv, mode)
-    drv.close()
+    let _ = ctrl.dispatch("Ping", ictx)
+    let _ = ctrl.dispatch("PingDefault", ictx)
   }
 }
 
 ///|
-async test "dedicated event entity erase pg: an event entity with its own @pii column is erased once without error" {
-  for
-    mode in [
-      @runtime.PiiErasureMode::Erase,
-      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
-    ] {
-    let _ : Unit = @driver.with_isolated_pg_db(
-      "dedicated_event_pii_erase",
-      max_connections=4,
-      async fn(pg) {
-        let drv : &@driver.DatabaseDriver = pg
-        dee_pii_event_entity_run(drv, mode)
-      },
+async fn dee_pii_standalone_run(
+  drv : &@driver.DatabaseDriver,
+  mode : @runtime.PiiErasureMode,
+) -> Unit {
+  let ctrl = @runtime.Controller::new(
+    dee_pii_schema(@core.AutoEraseMode::Erase),
+    drv,
+  )
+  ctrl.setup()
+  dee_pii_seed(ctrl)
+  let report = ctrl.erase_subject("User", "u1", mode)
+  // Control: the subject's default event row is deleted.
+  assert_eq(
+    dee_event_rows(ctrl.find_records(@core.interaction_event_entity_name)),
+    ["PingDefault|u2"],
+  )
+  // The dedicated event entity: deleted as well, not pseudonymized and kept.
+  assert_eq(dee_event_rows(ctrl.find_records("AuditEvent")), ["Ping|u2"])
+  assert_eq(report.interaction_events_erased, 2)
+}
+
+///|
+async fn dee_pii_tail_run(
+  drv : &@driver.DatabaseDriver,
+  tail_mode : @core.AutoEraseMode,
+) -> Unit {
+  let ctrl = @runtime.Controller::new(dee_pii_schema(tail_mode), drv)
+  ctrl.setup()
+  dee_pii_seed(ctrl)
+  let res = ctrl.dispatch(
+    "Forget",
+    @runtime.InteractionContext::new(
+      user_id=Some("u1"),
+      payload=Map([("note", dee_text("hello"))]),
+    ),
+  )
+  assert_true(res.event_id.length() > 0)
+  // Control: the subject's earlier default event row is deleted.
+  assert_eq(
+    dee_event_rows(ctrl.find_records(@core.interaction_event_entity_name)),
+    ["PingDefault|u2"],
+  )
+  // The subject's earlier dedicated event row is deleted; the in-flight
+  // `Forget` row is kept untouched, like the in-flight `_InteractionEvent_` row.
+  assert_eq(dee_event_rows(ctrl.find_records("AuditEvent")), [
+    "Forget|u1", "Ping|u2",
+  ])
+  assert_true(
+    ctrl.find_one(
+      "AuditEvent",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(res.event_id)),
     )
-  }
+    is Some(_),
+  )
+}
+
+///|
+async fn dee_on_sqlite(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(drv)
+  drv.close()
+}
+
+///|
+async fn dee_on_pg(f : async (&@driver.DatabaseDriver) -> Unit) -> Unit {
+  let _ : Unit = @driver.with_isolated_pg_db(
+    "dedicated_event_pii_erase",
+    max_connections=4,
+    async fn(pg) {
+      let drv : &@driver.DatabaseDriver = pg
+      f(drv)
+    },
+  )
+}
+
+///|
+async test "dedicated event entity with @pii erase sqlite: standalone Erase deletes the subject rows" {
+  dee_on_sqlite(async fn(drv) {
+    dee_pii_standalone_run(drv, @runtime.PiiErasureMode::Erase)
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase pg: standalone Erase deletes the subject rows" {
+  dee_on_pg(async fn(drv) {
+    dee_pii_standalone_run(drv, @runtime.PiiErasureMode::Erase)
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase sqlite: standalone Pseudonymize deletes the subject rows instead of keeping pseudonymized ones" {
+  dee_on_sqlite(async fn(drv) {
+    dee_pii_standalone_run(
+      drv,
+      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
+    )
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase pg: standalone Pseudonymize deletes the subject rows instead of keeping pseudonymized ones" {
+  dee_on_pg(async fn(drv) {
+    dee_pii_standalone_run(
+      drv,
+      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
+    )
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase sqlite: tail Erase keeps the in-flight event row" {
+  dee_on_sqlite(async fn(drv) {
+    dee_pii_tail_run(drv, @core.AutoEraseMode::Erase)
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase pg: tail Erase keeps the in-flight event row" {
+  dee_on_pg(async fn(drv) { dee_pii_tail_run(drv, @core.AutoEraseMode::Erase) })
+}
+
+///|
+async test "dedicated event entity with @pii erase sqlite: tail Pseudonymize keeps the in-flight event row untouched" {
+  dee_on_sqlite(async fn(drv) {
+    dee_pii_tail_run(drv, @core.AutoEraseMode::Pseudonymize("ANON-U1"))
+  })
+}
+
+///|
+async test "dedicated event entity with @pii erase pg: tail Pseudonymize keeps the in-flight event row untouched" {
+  dee_on_pg(async fn(drv) {
+    dee_pii_tail_run(drv, @core.AutoEraseMode::Pseudonymize("ANON-U1"))
+  })
 }
