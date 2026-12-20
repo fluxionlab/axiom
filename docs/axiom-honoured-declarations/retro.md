@@ -290,6 +290,6 @@
 - 向主 agent 的问题（执行环境不能提问并等待，按「对话边界」的降级方式记录；未等待回答，不影响设计已定义的 K1–K4 人口）：
   - 问题：schema 自己声明默认事件实体 `_InteractionEvent_` 并在其上声明 `@pii` 时，匹配 `@pii` 列的事件行被删除后，`Delete` 是否传播？设计「REQ-03 的口径」的人口只写了专用事件实体，并写明「`_InteractionEvent_` 行的处理不变」、其删除不传播属范围外（OOS-03）；但这类行在基线 `7a476fd` 上经事实路径处理，变更事件是传播的，`84a132a` 之后才不传播（探针 P10）。
   - 当前实现：取基线行为，传播；blob 回收、快照、`records` 与专用事件实体一致。新增测试没有断言传播这一项。
-- 证据：`docs/axiom-honoured-declarations/evidence/cycle-5/`。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`。临时克隆在会话结束前删除。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-5/`。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`。临时克隆已删除。
 - 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 45 分钟。
 - 下一步：第 5 圈验收（M-01 `待审`）。

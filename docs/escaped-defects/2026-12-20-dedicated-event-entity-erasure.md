@@ -70,7 +70,7 @@ fix-commit: 3dc7203
 
 ## 修复
 
-- runtime：Phase D.1 对默认 `_InteractionEvent_` 与 `schema.interactions` 中出现的每个 `event_entity_name` 逐一执行同一套匹配（`user_id`、`payload_json`、`result_ids_json`）与删除；删除的事件 id 继续供给 Phase D.2 的幂等缓存擦除。与 `_InteractionEvent_` 行一样，删除不在擦除中传播。
+- runtime：Phase D.1 对默认 `_InteractionEvent_` 与 `schema.interactions` 中出现的每个 `event_entity_name` 逐一执行同一套匹配（`user_id`、`payload_json`、`result_ids_json`）与删除；删除的事件 id 继续供给幂等缓存擦除。当时专用事件实体中的删除与 `_InteractionEvent_` 行一样不传播；这一点已由 `3dc7203` 改为传播（见本节最后一条）。
 - runtime：`erase_subject_in_tx` 的 `skip_event_id : String?` 改为 `skip_event : (String, String)?`（事件实体名, id），尾部擦除传入 `(interaction.event_entity_name, ev_id)`。私有函数，公开接口不变。
 - runtime（`84a132a`）：主体的交互事件行由事件行路径单独拥有。新增 Phase A.0，在任何写入之前按擦除开始时的行值解析全部事件实体中属于主体的行（匹配规则不变），并把这些行（含 `skip_event` 指名的在途行）从 Phase A / B 的事实路径中排除；Phase D.1 删除 Phase A.0 解析出的行并计入 `interaction_events_erased`。于是不论专用事件实体是否自身声明 `@pii`，主体的事件行在两种模式下都被删除，在途行原样保留，与 `_InteractionEvent_` 行的处理相同。专用事件实体中未被事件行规则匹配、但经其它 `@pii` 路径属于主体的行，仍由事实路径处理。
 - runtime（`3dc7203`，取代上一条的「事件行路径单独拥有」）：实体行的擦除只有一处实现。`erase_subject_in_tx` 先给主体的每一行定类别，两个输入都在任何写入之前取得：该行匹配到的、实体自身声明的 `@pii` 列（`matched_columns`），以及它是否按交互事件规则属于主体（`is_interaction_event`）；在途事件行不进入任何处理。随后所有行经过同一个循环，每项效果只由类别决定：

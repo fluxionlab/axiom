@@ -182,7 +182,7 @@ M-01 第 2 步第二次返工（新工作者）。本次修改的阻塞条目：
 
 **提交**
 - `3dc7203`：修复与测试。
-- 其后一个文档提交：台账、`evidence/cycle-5/`、本段、运行记录。
+- `14ae646` 与其后一个文档提交：台账、`evidence/cycle-5/`、本段、运行记录。
 
 **修改或交付的文件**
 - `src/runtime/compliance.mbt`（只改 `erase_subject_in_tx` 与两处注释 / 字段注释）：
@@ -206,7 +206,7 @@ M-01 第 2 步第二次返工（新工作者）。本次修改的阻塞条目：
   - `:924`（blob 存储）：4 个默认事件实体测试，`true != false`。
 - 完整 CI：`bash scripts/ci.sh` 在 `3dc7203` 的树上退出 0；wasm-gc 81/81、native 716/716、js 715/715（`ci-3dc7203.txt`）。CI 之后 `git status` 中没有源码或 `.mbti` 差异。
 - 只改内核、尚未加入新测试时的完整 CI：退出 0，wasm-gc 81/81、native 700/700、js 699/699（`ci-kernel-change-existing-tests-only.txt`）。
-- 快照比对：两份 CI 日志都退出 0，sqlite 与 postgres 均 identical（`snapcmp-3dc7203.txt`）。
+- 快照比对：两份 CI 日志都退出 0，sqlite 与 postgres 均 identical（`snapcmp-3dc7203.txt`、`snapcmp-kernel-change-existing-tests-only.txt`）。
 - 探针重跑（临时克隆，native + SQLite；`probes-rerun.txt`）：P7、P8 为验收记录预期 (b) 的原样源码；另有 P4、P5、P6、P9 与本圈新增的 P10（源码 `probe-zz_p10_test.txt`，在新树、`7a476fd`、`dc66cee` 上各跑一次）。
 - 变异检验（临时克隆，7 个单点变异，`mutation-qualification.txt`）：每个变异下失败的测试与首个失败断言行。
 
