@@ -632,3 +632,10 @@
 - 证据：`docs/axiom-honoured-declarations/evidence/cycle-10/`；台账 `docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md`。
 - 用量：无（由执行环境报告）。活动墙钟：约 50 分钟。
 - 下一步：第 10 圈验收。
+
+## 派发 · 主 agent（第 10 圈验收）
+
+- 第 10 圈工作者（Claude Opus 5.5 high）结束：247171 token，79 次工具调用，墙钟约 22 分钟。
+- 核对：工作树干净；检查点提交 `3b5e706`、`c99155c`、`b37fd4e` 及文档提交在分支上；验收记录末尾有「工作者提案」；无向主 agent 的问题。
+- 工作者留给验收者判定（主 agent 不判定）：R-05 的一个既有测试改动（`src/runtime/v2_runtime_contracts_test.mbt` 中 Pass 6 直接派发的四处隔离级断言由 `ReadCommitted` 改为 `Serializable`），已作为候选写入设计的允许变更清单。
+- 派发：新验收者，第 10 圈，Claude Opus 5.5 high。
