@@ -1,0 +1,214 @@
+///|
+/// Cycle-5 acceptor probe P12 (not part of the product): a dedicated event
+/// entity `AuditEvent` and its fact twin `AuditFact` with the same columns:
+/// `@pii` on `user_id` (path `user_id`), on `owner_id` (path `owner_id`) and on
+/// an offloaded `payload_json` (path `user_id`). Each carries a global `Count`
+/// and an `OutboxSpec` with old records. The subject u1 owns two interaction
+/// event rows (K1, batch > 1) and one row only through `owner_id` (K3).
+fn accp12_props() -> Array[@core.Property] {
+  [
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::string(
+      "owner_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="owner_id",
+      ),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::int("created_at"),
+  ]
+}
+
+///|
+fn accp12_plain_props() -> Array[@core.Property] {
+  [
+    @core.Property::string("interaction_name"),
+    @core.Property::string("user_id", nullable=true),
+    @core.Property::string("owner_id", nullable=true),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+    ),
+    @core.Property::int("created_at"),
+  ]
+}
+
+///|
+fn accp12_schema() -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let dicts : Array[@core.RealDictionary] = []
+  let bindings : Array[@core.ComputationBinding] = []
+  let outboxes : Array[@core.OutboxSpec] = []
+  for name in ["AuditEvent", "AuditFact"] {
+    dicts.push(@core.RealDictionary::new("count_" + name, @core.ScalarType::Int))
+    bindings.push(
+      @core.ComputationBinding::new(
+        target=@core.BindingTarget::Global("count_" + name),
+        spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name=name)),
+      ),
+    )
+    outboxes.push(
+      @core.OutboxSpec::new(
+        name="ob_" + name,
+        topic="accp12",
+        source_record=name,
+        include_old_record=true,
+      ),
+    )
+  }
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "accp12",
+      entities=[
+        user,
+        @core.Entity::new("AuditEvent", properties=accp12_plain_props()),
+        @core.Entity::new("AuditFact", properties=accp12_props()),
+      ],
+      dictionaries=dicts,
+      interactions=[
+        @core.Interaction::public(
+          name="Ping",
+          action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+          payload=Some(payload),
+          event_entity_name="AuditEvent",
+        ),
+      ],
+      computation_bindings=bindings,
+      outboxes~,
+    ),
+  ])
+}
+
+///|
+async fn accp12_run(mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let schema = accp12_schema()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    blob_store=Some(blob_store),
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  outbox.attach(ctrl)
+  ctrl.setup()
+  let t = fn(s : String) { @driver.SqlValue::Text(s) }
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact("User", Map([("id", t(uid)), ("name", t(uid))]))
+  }
+  let pings = [("u1", "first"), ("u1", "second"), ("u2", "third")]
+  for p in pings {
+    let (uid, tag) = p
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(
+        user_id=Some(uid),
+        payload=Map([("note", t("an event note long enough to offload " + tag))]),
+      ),
+    )
+    let _ = ctrl.create_fact(
+      "AuditFact",
+      Map([
+        ("interaction_name", t("Ping")),
+        ("user_id", t(uid)),
+        ("payload_json", t("a fact payload long enough to offload " + tag)),
+        ("created_at", @driver.SqlValue::Int(1)),
+      ]),
+    )
+  }
+  for name in ["AuditEvent", "AuditFact"] {
+    let _ = ctrl.create_fact(
+      name,
+      Map([
+        ("interaction_name", t("Import")),
+        ("user_id", t("importer")),
+        ("owner_id", t("u1")),
+        ("payload_json", t("an imported payload long enough to offload " + name)),
+        ("created_at", @driver.SqlValue::Int(1)),
+      ]),
+    )
+  }
+  let ob_before : Map[String, Int] = Map([])
+  for e in outbox.list_entries(drv) {
+    ob_before.set(e.source_record, ob_before.get(e.source_record).unwrap_or(0) + 1)
+  }
+  let pre : Array[String] = []
+  for e in outbox.list_entries(drv) {
+    let p = @debug.to_string(e.payload)
+    let o = @debug.to_string(e.old_record)
+    pre.push(e.source_record + ":" + e.mutation_kind + (if p.contains("u1") || o.contains("u1") || p.contains("first") || o.contains("first") { "[u1]" } else { "" }))
+  }
+  println("    outbox before erasure: " + pre.join(","))
+  let blobs_before = blob_store.len()
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  println("=== P12 " + label + ": blobs_before=" + blobs_before.to_string() +
+    " blobs_after=" + blob_store.len().to_string() +
+    " interaction_events_erased=" + rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" + rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" + rep.fact_rows_pseudonymized.to_string())
+  for entry in rep.records {
+    println("    records " + entry.record_name + " rows=" +
+      entry.affected_rows.to_string() + " cols=" + entry.affected_columns.join("+"))
+  }
+  for name in ["AuditEvent", "AuditFact"] {
+    let rows : Array[String] = []
+    for r in ctrl.find_records(name) {
+      rows.push(@debug.to_string(r.get("interaction_name")) + "|" +
+        @debug.to_string(r.get("user_id")) + "|" + @debug.to_string(r.get("owner_id")))
+    }
+    rows.sort_by(fn(a, b) { a.lexical_compare(b) })
+    let kinds : Array[String] = []
+    for e in outbox.list_entries(drv) {
+      if e.source_record != name {
+        continue
+      }
+      let p = @debug.to_string(e.payload)
+      let o = @debug.to_string(e.old_record)
+      kinds.push(e.mutation_kind + (if p.contains("u1") || o.contains("u1") || p.contains("first") || o.contains("first") { "[u1]" } else { "" }))
+    }
+    kinds.sort_by(fn(a, b) { a.lexical_compare(b) })
+    println("    " + name + " rows=" + rows.join(",") + " count=" +
+      @debug.to_string(ctrl.get_global_value("count_" + name)) +
+      " outbox_before=" + ob_before.get(name).unwrap_or(0).to_string() + " outbox_all=" + kinds.join(","))
+  }
+  drv.close()
+}
+
+///|
+async test "accp12 erase" {
+  accp12_run(@runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "accp12 pseudonymize" {
+  accp12_run(@runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}

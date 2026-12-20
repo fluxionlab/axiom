@@ -1,0 +1,21 @@
+M-02 契约 2 B 类人口在 f5f3f53 上的一次性计数（命令同 evidence/d1/slice-report.md B2）：
+src/runtime/business_transaction.mbt:700:    let r = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:778:    let created = self.controller.storage.create_batch_in_tx(
+src/runtime/business_transaction.mbt:1001:    let r = self.controller.storage.create_relation_in_tx(
+src/runtime/business_transaction.mbt:1521:  let rec = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:1558:  let recs = self.controller.storage.create_batch_in_tx(
+src/runtime/audit.mbt:185:  self.storage.create_in_tx(self.tx, entity_name, materialized, local_events) catch {
+src/runtime/audit.mbt:220:  self.storage.create_batch_in_tx(
+src/runtime/protocol.mbt:611:  self.storage.create_in_tx(self.tx, entity_name, fields, emitted) catch {
+src/runtime/protocol.mbt:651:  self.storage.upsert_by_key_in_tx(
+src/runtime/protocol.mbt:689:  self.storage.create_relation_in_tx(
+src/runtime/protocol.mbt:769:  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+src/runtime/controller.mbt:520:  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
+src/runtime/controller.mbt:555:  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
+src/runtime/controller.mbt:668:  self.storage.create_relation_in_tx(
+src/runtime/controller.mbt:3353:    let event_rec = self.storage.create_in_tx(
+src/runtime/controller.mbt:4318:            let event_rec = self.storage.create_in_tx(
+src/runtime/controller.mbt:4564:      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
+src/runtime/controller.mbt:4624:      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
+src/runtime/controller.mbt:4644:    let recs = self.storage.create_batch_in_tx(
+src/runtime/controller.mbt:4840:      let rec = self.storage.create_relation_in_tx(

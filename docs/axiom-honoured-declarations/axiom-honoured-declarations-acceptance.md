@@ -1,180 +1,154 @@
 # 验收记录
 
-第 3 圈验收者（M-01 第 2 步返工）覆盖写入。核验对象：`axiom-honoured-declarations` 最后一个提交 `dc66cee` 的干净克隆；最后一个代码提交是 `84a132a`。
+第 5 圈验收者（M-01 第 2 步第二次返工）覆盖写入。核验对象：`axiom-honoured-declarations` 最后一个提交 `f5f3f53` 的干净克隆；最后一个代码提交是 `b0f4ff3`。
 
-结论：**提请复评**。M-01 恢复为 `开放`（工作者标的是 `待审`）。C2-1 已闭合，但修复引入了一个阻塞的实现缺陷 C3-1。这是 M-01 第 2 步连续第二次验收不接受，按「何时复评」①提请运行期独立评审；按「模型放置」，同一步被连续两次退回时由主 agent 换工作者模型。
+结论：**接受**。M-01 由 `待审` 标为 `已完成`。C3-1 与账本 B-06 闭合，R-02 退休。下一步是 M-02 第 1 步。
 
 ## 未闭合缺陷
 
-### C3-1 专用事件实体在自身列上声明 `@pii` 的 `ExternalBlobRef` 时，擦除删掉了主体的事件行，blob 却留在 blob 存储中（阻塞，`84a132a` 引入的回归）
+无阻塞的实现缺陷。M-01 的卡片全部闭合。
 
-- **现象**：专用事件实体 `AuditEvent` 在 `user_id` 上声明 `@pii(subject_key_path="user_id")`，另有一列 `@pii` 且 `storage_mode=ExternalBlobRef(max_inline_bytes=16)`。验收者探针在 SQLite 上的结果，native 与 js 相同：
-  - P6，blob 列是 `payload_json`，行由 `dispatch("Ping")` 写入，每个主体的 payload 内容不同：
-    - HEAD `dc66cee`：`Erase` 与 `Pseudonymize` 都是 `blobs_before=2 blobs_after=2`，u1 的事件行已删除。u1 payload 的 blob 已无行引用，但仍留在 blob 存储中；
-    - `e5fdf95` 与任务基线 `7a476fd`：两种模式都是 `blobs_after=1`，u1 的 blob 被删除。
-  - P5，blob 列是单独的 `scan` 列，行由 `create_fact` 写入：结果与 P6 相同。
-- **证据**：
-  - 输出：`evidence/cycle-3/acceptance/acceptor-probes-blob.txt`，含 HEAD、`e5fdf95`、`7a476fd` 三棵树；
-  - 源码：同目录 `probe-zz_accp5_test.txt`、`probe-zz_accp6_test.txt`，放在临时克隆的 `src/` 下运行，未入库。
-- **根因机制**：多副本漂移（项目台账词表沿用 `admission-policy`），模块 runtime。
-  - `erase_subject_in_tx` 对同一行仍有两套擦除实现，它们的副作用不同。
-    - 事实路径（Phase B）：删除或覆盖行；收集并删除 `ExternalBlobRef` 描述符；为 `PiiErasureHook` 拍擦除前快照；写 `record_reports`；产生可传播的 `fact_events`。
-    - 事件行路径（Phase D.1）：只有 `delete_in_tx`，内部事件不传播。
-  - `84a132a` 把主体的事件行整体划给 D.1（`claimed_event_rows`，`compliance.mbt` Phase A 的过滤），这些行于是失去了事实路径的全部副作用。blob 清理的丢失已由 P5、P6 执行确认。
-  - 另外三项是读码确认，未执行：
-    - 擦除前快照：`collect_pre_erasure` 只遍历 `resolved_ent_rows`，被认领的行已不在其中；
-    - `record_reports`；
-    - 下游传播。
-  - 对 `_InteractionEvent_` 来说这三项缺失是既有行为；对在自身列上声明了 `@pii` 的专用事件实体，在 `e5fdf95` 与基线上都存在，`84a132a` 之后没有了。是否要求它们，见「下一步要达成的结果」第 2 条。
-- **能否在任务基线上复现**：不能。`7a476fd` 与 `e5fdf95` 上 blob 被删除，回归由 `84a132a` 引入。
-- **逃逸证明**：
-  - 工作者声称通过的命令都没有 blob 维度：
-    - `escape-proof.sh … 'dedicated event entity with @pii erase*'`；
-    - `ci.sh`；
-    - 重跑的 P1–P3 探针。
-  - 最近的既有 blob 擦除测试 `src/runtime/v21_erase_subject_compliance_test.mbt` 只用事实实体，不经事件行路径。
-  - 归为「没有相关测试」。
-- **逃逸类别**：B，用例不足，缺「事实路径副作用」这一维度。另见下方复发判断。
-- **同类普查**：本圈只执行了 blob 一项，其余未执行。
-  - 被认领的行失去的事实路径副作用共四项：blob、hook 快照、`record_reports`、传播；
-  - 「在途行」与「非事件行」都不经 D.1：P2 与 P4 结果正确，见 `acceptor-probes-p1-p4.txt`。
-- **阻塞判断**：阻塞，依据概念 8。
-  - 由本任务的改动造成，位于本步修改的产品代码中。
-  - 与核心目标 1 和 REQ-02、REQ-03 冲突：被擦除主体在已声明的 `@pii` 列上的字节，在擦除后仍留在 blob 存储中。
-- **复发判断**：与 C2-1 同因复发。
-  - 同一条规则：同一实体的行由两套擦除实现各自处理。
-  - 同一失效因果：两套实现之间不一致。C2-1 是没有约定行归谁处理；C3-1 是约定了归属，却划给了副作用较少的那一套。
-  - 上次定向排查为何漏掉：第 2 圈普查的维度是 {自身 `@pii`} × {模式} × {独立 / 尾部} × {payload 是否含主体 id}，只看行的最终状态，没有列出事实路径的副作用。第 2 圈验收者与工作者都用了这组维度。
-  - 这次的修正：把「行被擦除时产生的全部副作用」列为普查维度，并按「复现与结构性修改」把消除该机制写入完成条件。
+### C3-1（已闭合）
 
-### C2-1（已闭合）
+专用事件实体在自身列上声明 `@pii` 的 `ExternalBlobRef` 时，擦除删掉了主体的事件行，blob 却留在存储中（`84a132a` 引入）。账本 B-06 是同一机制的派生计数一项，也一并闭合。本圈核验：
 
-专用事件实体自身声明 `@pii` 时，`Pseudonymize` 留下主体的行，尾部擦除删掉在途行。本圈核验：
+- 红证明：以 `dc66cee` 为修复前提交，native 与 js 都是 `red [test-failure]`，20/20。
+  - 首个失败断言：`:485` 8 个、`:924` 4 个，都是 blob 存储；`:759` 4 个、`:1057` 4 个，都是派生计数。
+  - 输出：`evidence/cycle-5/acceptance/red-event-row-effects-{native,js}.txt`。
+- 修复后：同一过滤器在 `ci.sh` 中通过。
+- 探针：P7、P8 原样重跑，结果与预期 (b) 逐项一致（`acceptor-probes.txt`）。
+- 结构性条件，读码核对 `erase_subject_in_tx`（`src/runtime/compliance.mbt`）：
+  - 实体行只有一个处理循环，原 Phase D.1 的删除循环已删除。
+  - Phase A.0 只给行打两个标签：`is_interaction_event`，以及在途行。
+  - 循环内各项效果取决于什么：
+    - 对行的操作（删除或改写）与计入的计数字段：取决于 `is_interaction_event` 与模式；
+    - 快照与 blob 收集（`collect_pre_erasure`）：取决于 `matched_columns` 是否非空；
+    - `records` 条目：取决于实体是否声明了该主体类别的 `@pii`；
+    - 删除事件进入 `fact_events` 还是内部事件：只有「默认 `_InteractionEvent_` 且无匹配列」进入内部事件。
+  - 没有按认领阶段分支的副作用。
 
-- 红证明在干净克隆上 8/8 `red [test-failure]`，native 与 js 相同（`red-dee-pii-{native,js}.txt`）。失败位置：
-  - `:329`：Pseudonymize 留存行；
-  - `:330`：`interaction_events_erased`；
-  - `:356`：尾部在途行。
-- 修复后在 `ci.sh` 中通过。
-- P1–P3 重跑结果符合预期。
+### C2-1（第 3 圈已闭合）
 
-### 已核验、锁定保留的成果（返工时不改）
+C2-1 的 8 个测试自 `dc66cee` 起未改动（`git diff dc66cee..HEAD -- src` 只有 `compliance.mbt` 与新测试文件），在 `ci.sh` 中通过。
 
-- 第 2 圈锁定的全部成果不变：
-  - REQ-01 的 B 类归类，35 处；
-  - REQ-02 的事件折叠擦除，10 个测试 + 2 个状态派生视图测试；
-  - 自身未声明 `@pii` 的专用事件实体，`dedicated_event_entity_erase_test.mbt` 的前 4 个测试；
-  - R-08；
-  - `bce9a18`。
-  - 本步的 diff 只有两个 hunk，都在 `@pii` 段（`git diff e5fdf95..HEAD -- src/dedicated_event_entity_erase_test.mbt | grep '^@@'`）。本步没有新增对派生分类的读取。
-- C2-1 的 8 个测试及其断言：
-  - 断言的是行的去留、`interaction_events_erased`、在途行原样保留；
-  - 返工时须继续成立，断言只可增加，不可放宽。
+### 已核验、锁定保留的成果
+
+M-01 全部成果锁定：
+
+- REQ-01 的 B 类归类，35 处。本步没有新增对派生分类的读取。
+- REQ-02、REQ-04。
+- REQ-03：第 2、3 圈的测试与本圈的 `interaction_event_row_erasure_effects_test.mbt`。
+- R-01、R-02、R-03、R-08。
+- Invariant B 的允许变更。
 
 ## 根因与范围
 
-- **本圈独立复验结果**（证据在 `evidence/cycle-3/acceptance/`）：
-  - **门禁**：`bash scripts/ci.sh` 退出 0，wasm-gc 81/81、native 700/700、js 699/699（`ci-dc66cee.txt`）。CI 之后 `git status` 干净。
-  - **测试数**：700 = 694 − 2 + 8，js 同理，与工作者提案一致。
-  - **快照比对**：退出 0，sqlite 与 postgres 都 identical（`snapcmp-dc66cee.txt`）。
-  - **红证明**：`escape-proof.sh --target {native,js} src e5fdf95 'dedicated event entity with @pii erase*'` 两个目标都是 `red [test-failure]`，8/8。
-  - **M-01 其它测试文件**：自其红证明被验收以来未改动，`git log -1` 分别为 `3167c06`、`5a0c3be`、`97ebe47`。第 1、2 圈的红证明仍然有效，本圈未重跑。
-  - **`.mbti`**：`git diff e5fdf95..HEAD -- '*.mbti'` 为空。
-  - **REQ-10**：`git diff 7a476fd..HEAD` 中被修改的既有测试只有 `v2_properties_and_routing_test.mbt`，即 Invariant B。
+- **本圈独立复验结果**（证据在 `evidence/cycle-5/acceptance/`）：
+  - **门禁**：干净克隆上 `bash scripts/ci.sh` 退出 0，wasm-gc 81/81、native 720/720、js 719/719，墙钟 2 分 32 秒（`ci-f5f3f53.txt`）。CI 之后 `git status` 干净。
+  - **快照比对**：退出 0，sqlite 与 postgres 都 identical（`snapcmp-f5f3f53.txt`）。
+  - **`.mbti`**：`git diff dc66cee..HEAD -- '*.mbti'` 为空。
+  - **REQ-10**：`git diff 7a476fd..HEAD` 中被修改的既有测试只有 `src/runtime/v2_properties_and_routing_test.mbt`（Invariant B，在清单内）。`src/dedicated_event_entity_erase_test.mbt` 是本任务新增的文件。
   - **术语**：本步对 `src` 与 `docs/escaped-defects` 的增量中，没有下游业务词汇。
-- **对抗性探针**：
-  - P4（`probe-zz_accp4_test.txt`）：专用事件实体的第二个 `@pii` 列 `owner_id` 指向主体，`user_id` 不指向。这类行仍由事实路径处理：`Erase` 删除，`Pseudonymize` 覆盖 `owner_id`。结果正确。
-  - P5、P6：发现 C3-1。
-- **台账**：`2026-12-20-dedicated-event-entity-erasure.md` 记为 `closed`、`fix-commit: 84a132a`，但 C3-1 是该修复引入的。返工时须更新：症状、根因、普查、`fix-commit`。
-- **对上一圈预期的核对**：
-  - (a) 命中。8/8 `red [test-failure]`，失败落在 Pseudonymize 留存行（`:329`）与尾部在途行（`:356`）的断言上；修复后在 `ci.sh` 中通过。
-  - (b) 命中。P2 含在途 `Forget|u1`；P3 不含 u1 的行；`interaction_events_erased=2`（`acceptor-probes-p1-p4.txt`）。
-  - (c) 部分命中：
-    - 锁定测试与 Invariant B 不变且通过，命中；
-    - 「M-01 在第 3 圈判 `已完成`」未命中，原因是 C3-1。
+  - **台账**：`docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md` 已按 C3-1 与 B-06 更新：症状、根因、效果维度的普查表、red-first、`fix-commit: 3dc7203`。
+- **对抗性探针**（验收者新写，工作者未列的变体；`acceptor-probes.txt`，源码 `probe-zz_accp1{1,2}_test.txt`）：
+  - **P11**：专用事件实体与同构事实实体并列，主体有两行 K1（批量）与一行 K3（只经 `owner_id` 属于主体），各挂全局 `Count` 与带 old record 的 `OutboxSpec`。两种模式下两实体逐项一致，差异只有效果表允许的几项：
+    - `records` 都是 `rows=3 cols=owner_id+payload_json+user_id`；
+    - blob 8→4：两边的 K1 blob 都回收，K3 行的未匹配 blob 都保留；
+    - 计数字段：`interaction_events_erased=2`，K3 计入 `fact_rows_*`；
+    - Outbox 中两实体的条目相同。
+  - **P12**：P11 中事件实体不声明任何 `@pii`（K2 行）。
+    - 擦除前，两实体在 Outbox 中各有 3 个提及 u1 的条目；擦除后，两种模式下 Outbox 中都没有提及 u1 的条目。
+    - 擦除不为任何实体新增 Outbox 条目，事实实体同样如此。因此 P11、P12 只证明事件实体与事实实体一致、K2 不在 Outbox 留下残余；不证明 `Delete` 进入了 Outbox。
+- **工作者标出的三处事实，裁定如下**：
+  1. **schema 声明的默认事件实体中匹配 `@pii` 列的事件行，按 K1 处理，不阻塞。** 当前实现两种模式都删除、计入 `interaction_events_erased`，在途行原样保留，`Delete` 被传播。
+     - 这一格在任务基线上的行为：把新测试文件单独放入 `7a476fd` 的临时 worktree 运行，4/4 失败（`baseline-7a476fd-declared-default.txt`）：
+       - 独立擦除：`interaction_events_erased` 为 0；`Pseudonymize` 改写行而不删除，事件为 `Update`，与 P10 的基线输出一致；
+       - 尾部擦除：在途行被处理，回收清单为空，派生计数 0≠1。
+     - 这正是 C2-1 的症状，第 3 圈锁定的规则已判定它是缺陷。设计「REQ-03 的口径」写的「`_InteractionEvent_` 行的处理不变」与主 agent 的澄清，只能读作针对无匹配 `@pii` 列的默认事件行与传播一项；若读作保留基线的行去留，就与 REQ-03「与 `_InteractionEvent_` 行相同的处理」和 C2-1 的锁定断言矛盾。
+     - 因此按 K1 处理。核对过的要求句子：REQ-03「它们得到与 `_InteractionEvent_` 行相同的处理」；设计第 2 节效果表 K1 列。
+     - 口径的文字没有覆盖这一格，见「供独立评审参考」。
+  2. **`_InteractionEvent_` 中无匹配 `@pii` 列的行，删除时刻移到传播之前，不阻塞。**
+     - 这些删除本就不传播，传播阶段读不到它们的差异。
+     - P8 的 default 变体结果不变（u1 仍为 1，属 OOS-03）。
+     - 既有测试全部通过。
+     - 没有找到可达的可观察差异。
+  3. **`Pseudonymize` 下 K1 行的快照取全部匹配列，不阻塞。** 这与效果表「`affected_columns` 为按 S 匹配的 `@pii` 列，两种模式都是」一致。
+- **对上一圈预期的核对**（第 4 圈复评写下）：
+  - (a) 命中。在 `dc66cee` 上 20/20 `red [test-failure]`，native 与 js 相同；blob 存储断言（`:485`、`:924`）与派生计数断言（`:759`、`:1057`）都有失败；修复后在 `ci.sh` 中通过。
+  - (b) 命中。
+    - P7：两种模式都是 `blobs_after=1`、`records=["AuditEvent:1"]`、`after_commit=AuditEvent:Delete`、`snaps=AuditEvent:payload_json+user_id`、`interaction_events_erased=1`，`fact_rows_*` 为 0。
+    - P8：dedicated 与 dedicated_pii 的 u1 为 0；default 的 u1 仍为 1。
+  - (c) 命中。M-01 在第 5 圈判 `已完成`。
   - 投入：
-    - 工作者实测约 15 分钟，预计 30；
-    - 验收约 40 分钟，预计 25，多出的部分用在 blob 探针的三棵树。
-    - 用时低于预计而主要预期未命中，不算投入预计准确。
+    - 工作者：按运行记录，首轮约 30 分钟，续用约 6 分钟，预计 60 分钟；
+    - 验收约 50 分钟，预计 40 分钟。多出的时间用在 P11、P12 与基线单文件运行。
+  - M-01 实际用了 5 圈（含 1 次复评），与第 4 圈修正后的估算 5 一致。
+- **复发判断**：本圈没有新的缺陷卡。C2-1、C3-1、B-06 三次同因（多副本漂移 · runtime）。第三次在结构上消除：一个循环，效果由类别决定。验证方法也已换成差分对照加变异检验，工作者的 `mutation-qualification.txt` 中 7 个单点变异各被拒收。
 - **供独立评审参考**（不阻塞，不构成完成条件）：
-  - 第 2 圈的两条记录仍然成立：
-    - 同时带 `event_deps` 与 `data_deps` 的 `Custom` 被归为状态派生视图，擦除跳过它；
-    - `EventSource` 的事件实体不在 REQ-03 的文字范围内，未核查。
-  - 第 2 圈记录的「专用事件实体中被 D.1 删除的行不传播」：对在自身列上声明 `@pii` 的专用事件实体，这在 `84a132a` 之后成了相对基线的行为变化，见 C3-1。
-  - 范围外，既有行为：`ExternalBlobRef` 按内容寻址时，两个主体内容相同的 blob 共用一个 URI，擦除一个主体会删掉另一个主体仍在引用的 blob。
-    - 在 `e5fdf95` 上观察到：P6 初版两个主体 payload 相同，`blobs_before=1 → after=0`，u2 的行仍在；
-    - 与本任务改动无关，建议记入账本 `out-of-scope`。
+  - 设计「REQ-03 的口径」的人口只写了专用事件实体。schema 自己声明默认事件实体并在其上声明 `@pii` 的一格，由主 agent 的澄清与本圈裁定（上文第 1 条）共同确定，设计正文没有写。下次复评时可考虑把这一格写入口径。
+  - 擦除产生的变更不为任何实体新增 Outbox 条目，事实实体也一样，见 P11、P12。设计效果表中「传播到 Outbox」一项，在本仓库现行 Outbox 语义下的含义是「与事实行同等」。验收者按与同构事实实体逐项一致的标准判定通过。
+  - 第 3、4 圈的参考项仍然成立：混合依赖的 `Custom`（N-12）、EventSource 事件实体（OOS-02）、共享 URI 的 blob（OOS-04）、未匹配列的 blob（OOS-05）、`_InteractionEvent_` 删除不传播（OOS-03）。
 
 ## 下一步要达成的结果
 
-由第 4 圈运行期复评写入，结论为「继续」，覆盖第 3 圈验收者的草案。本节对应 M-01 第 2 步再次返工。
+M-02 第 1 步（竖切）。
 
 依据：
-- Task 核心目标 1、REQ-02、REQ-03、REQ-09、REQ-10；
-- 设计第 2 节「REQ-03 的口径」：效果表、取舍、结构性条件与验证方法均以该节为准，本节不重复；
-- 账本 B-06；
-- 证据 `evidence/cycle-4/review/review-probes.txt`。
+- Task 核心目标 2、REQ-05、REQ-09、REQ-10；
+- 设计 D-04、D-05、R-04、R-06，以及第 6 节 M-02 第 1 步；
+- 契约 2。
 
 要成立的结果：
 
-1. **效果表成立。**
-   - 对象：专用事件实体 E 中主体行的 K1、K2、K4 三类。
-   - 要求：「行的去留、变更事件、blob、hook 快照、报告」各列逐项成立，覆盖 {独立, 尾部} × {`Erase`, `Pseudonymize`}。
-   - K3（事实路径）行为不变。
-2. **结构性条件成立。** 一行产生哪些效果，只取决于它的类别（K1–K4）。效果的实现在 `erase_subject_in_tx` 中只有一处。验收者读码核对：认领阶段只决定对行的操作与计数字段，不再各自产生或省略 blob、快照、`records` 与变更事件。
-3. **差分对照测试。**
-   - 按设计「验证方法」新增：E 与同构事实实体 F，每个主体的 blob 内容不同，E 与 F 上各挂同形的数据型计数。
-   - E 与 F 的全部可观察量只允许出现效果表写明的差异。
-   - K2 另测：`Delete` 被传播，派生计数归位；没有快照；hook 上下文的 `external_blobs` 中没有它的描述符（取舍 3）。
-   - SQLite 与 PostgreSQL、native 与 js 都通过。
-4. **红证明。**
-   - 命令：以 `dc66cee` 为修复前提交，`escape-proof.sh --target {native,js}`。
-   - 期望输出 `red [test-failure]`。失败须落在 blob 存储断言与派生计数断言上，不能只是计数字段不同。
+1. **单一建行入口存在。** `src/runtime` 内有 D-04 所述的建行入口：先解析时钟默认值（本步可只留位置），再物化 RSM 初值，再调用存储层。
+   - 本步至少要接入两条路径：事件轨 `Transform` 建行（`ComputationContext::create_owned_entity`）与 `Controller::dispatch_event_source` 的行插入。
+   - 这两处不再直接调用存储层建行 API。
+2. **插入时物化（D-05）。** 在上述两条路径上，目标挂 `RecordStateMachine` 时：
+   - `Create` 变更事件已带初始状态与初始版本；
+   - 不再跟随只为补初始状态或初始版本的 `Update`；
+   - 状态列声明 `nullable=false` 时不再 `NotNullViolation`。
+   - 两条路径各在 SQLite 与 PostgreSQL、native 与 js 上有测试断言这三项。
+   - RSM 首次计算在行已带初值时若仍发出多余的 `Update`，属于本步的缺陷。
+3. **红证明（REQ-09）。** 上述测试以本步修复之前的提交为参照，运行 `escape-proof.sh --target {native,js}`，结果为 `red [test-failure]`。
+   - 失败须落在事件形态断言或 `NotNullViolation` 上，不能是编译失败。
    - 测试不依赖修复才引入的公开符号。
-5. **不得退化。**
-   - C2-1 的 8 个测试与第 2 圈锁定的测试，断言保持不变且通过；锁定断言只可增加，不可放宽。
-   - Invariant B 不变。
-   - 允许变更清单之外的既有测试一行不改。若既有测试因传播而改变结果，停下记录，不自行改测试。
-6. **台账与门禁。**
-   - `2026-12-20-dedicated-event-entity-erasure.md` 按 C3-1 与 B-06 更新：症状、根因、普查维度（含副作用维度）、`fix-commit`。
+4. **R-04 退休。** 实现后跑全套测试，取得断言旧事件形态（`Create` 状态 NULL + `Update`）的既有测试清单。
+   - 清单中每一项按 REQ-10 列入设计第 2 节允许变更清单的候选：测试名、原断言、新断言、REQ。
+   - 清单之外的既有测试一行不改。
+   - 清单为空时，写明全套测试的运行证据。
+5. **门禁。**
    - `bash scripts/ci.sh` 退出 0。
-   - 快照比对退出 0。
-   - `.mbti` 差异为空，否则逐条说明。
-   - R-02 在 1–5 成立后退休。
+   - 快照比对退出 0。若出现漂移，按 R-06 的分支处理：定位引入漂移的改动；漂移若来自 D-05 对快照场景事件形态的正当改变，记录证据并提请复评，不自行改基线。
+   - `.mbti` 差异逐条说明，native 与 js 无分叉。
 
 完成条件：
-- 上述 1–6 成立；
+- 1–5 成立；
 - 有检查点提交；
-- 本文件末尾有「工作者提案」；
-- 契约 1 全部命令通过且自查通过时，M-01 标 `待审`。
+- 本文件末尾有「工作者提案」，其中列出契约 2 B 类人口（`evidence/d1/slice-report.md` B2 的检索命令）在本步之后的计数，以及每处的归类：已经过入口、留待第 2 步，或不插入行。
+- 本步不标 M-02 `待审`：M-02 还有第 2、3 步。
 
-下一圈的预期（第 5 圈验收者核对）：
-
-- (a) 新的差分对照测试在 `dc66cee` 上是 `red [test-failure]`，native 与 js 相同，失败中至少有一处在 blob 存储断言上、一处在派生计数断言上；修复后在 `ci.sh` 中通过。
-- (b) 验收者把 `evidence/cycle-4/review/probe-zz_rvp7_test.txt` 与 `probe-zz_rvp8_test.txt` 原样放入临时克隆的 `src/` 下，在新 HEAD 上重跑：
-  - P7 两种模式都是 `blobs_after=1`，`records=["AuditEvent:1"]`，`after_commit` 含 `AuditEvent:Delete`，`snaps` 含 `AuditEvent:payload_json+user_id`，`interaction_events_erased=1`，`fact_rows_*` 为 0；
-  - P8 的 dedicated 与 dedicated_pii 擦除后 u1 计数为 0，default 不变（u1 仍为 1，范围外）。
-- (c) M-01 在第 5 圈判 `已完成`。
+下一圈的预期（第 6 圈验收者核对）：
+- (a) 两条路径的新测试在本步修复前的提交上是 `red [test-failure]`，native 与 js 相同，失败落在 `Create` 事件形态或 `NotNullViolation` 上；修复后在 `ci.sh` 中通过。
+- (b) 在新 HEAD 上重算 B2 检索：`protocol.mbt` 中 `create_owned_entity` 与 `controller.mbt` 中 `dispatch_event_source` 的建行，都经由入口函数，不直接调用存储层建行 API；快照比对退出 0。
+- (c) M-02 第 1 步在第 6 圈首次验收即被接受。
 
 预计投入：
-- 工作者约 60 分钟，按「模型放置」换为 Fable 5.2 high：一处结构性合并、约 8–12 个用例、一次完整 CI；
-- 验收约 40 分钟：一次完整 CI、两组红证明、P7 与 P8 重跑、读码核对结构性条件。
+- 工作者约 60–90 分钟，按「模型放置」用 Fable 5.2 high：建入口、两条路径、约 8 个用例、一次完整 CI、R-04 清单；
+- 验收约 40 分钟：一次完整 CI、两组红证明、B2 重算、读码核对入口。
 
 ## 门禁
 
 - 当前应红（修复前）：
-  - C3-1 的新测试；
-  - 本圈的验收者探针 P5、P6 在 HEAD `dc66cee` 上 `blobs_after=2`；
-  - 第 4 圈复评探针 P7、P8 在 `3647381` 上的结果与下一圈预期 (b) 不符（`evidence/cycle-4/review/review-probes.txt`）。P9 用于说明取舍 3，修复前后都不要求改变它的输出。
+  - M-02 第 1 步的新测试；
+  - 立项红测试 `evidence/d1/red/d1_red_slice_test.mbt` 中成员 3（事件轨 `Transform` 加非空状态列）。
 - 完成应绿：
-  - C3-1 的新测试；
-  - `moon test --target wasm-gc src/core`；
+  - 上述测试；
   - `bash scripts/ci.sh` 退出 0；
   - `bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log <新 CI 日志>` 退出 0。
 - 不得退化：
-  - wasm-gc 81/81、native 700/700、js 699/699 中的既有测试全部通过；
-  - 已生效的允许变更清单之外，既有测试一行不改；
-  - C2-1 的 8 个测试与上方锁定成果对应的测试。
+  - wasm-gc 81/81、native 720/720、js 719/719 中的既有测试全部通过，允许变更清单中的除外；
+  - M-01 锁定成果对应的全部测试；
+  - 允许变更清单之外，既有测试一行不改。
 
 ## 工作者提案
 
