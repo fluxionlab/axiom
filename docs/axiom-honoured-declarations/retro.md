@@ -500,3 +500,10 @@
 - 证据：`docs/axiom-honoured-declarations/evidence/cycle-8/`。PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。临时 worktree 已删除。
 - 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 160 分钟。
 - 下一步：第 8 圈验收。
+
+## 派发 · 主 agent（第 8 圈验收）
+
+- 第 8 圈工作者（Claude Opus 5.5 high）结束：303196 token，215 次工具调用，执行环境报告墙钟约 62 分钟。
+- 核对：工作树干净；检查点提交 `37243a7`、`4dc835f`、`2d2abad` 及证据提交在分支上；验收记录末尾有「工作者提案」；工作者标 M-02 `待审`，无向主 agent 的问题。
+- 工作者留给验收者判定的三项（主 agent 不判定）：`propagate_mutations_in_tx` 新增可选参数 `now_ms`（`.mbti` 一行）；异步返回后传播中的计算读到的时钟改为上下文读数；保留期维护与一次触发器排空在首个事务前读一次时钟、各事务共用。
+- 派发：新验收者，第 8 圈，Claude Opus 5.5 high。
