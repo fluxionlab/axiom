@@ -575,6 +575,7 @@
   - (a) `BusinessTransactionScope` 的私有状态 `tx_baseline_snapshots` 已没有写者。M-06 删除作用域直写之后，运行时不得再保留只由已删除写面写入的作用域状态，也不得保留只对它操作的代码路径（`with_savepoint` 的 clone/restore、提交路径的清空）。
   - (b) `with_savepoint` 的文档注释（`src/runtime/business_transaction.mbt` 第 608–613 行）提到恢复该状态。与 (a) 同在 M-06 处理，最迟在 M-07 按 REQ-08。
   - (c) 测试块名「… restores tx_baseline_snapshots」（`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 第 1211 行）已不再断言它说的行为。M-06 改写 `run_bt_with_savepoint_suite` 时一并改名，并在 `test-changes.md` 登记。
+- **契约 3 B 类判据的字面人口**：`git diff --name-only e225a67..HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md'` 另列出立项期证据目录里的两个玩具测试文件（`docs/write-surface-closure/evidence/d0/visibility/toy/lib/src/comp/comp_test.mbt`、`…/root_test.mbt`）。这是判据的误报，不是本步失败。在下一次运行 B 类判据（M-03 第 1 步）之前，要么清单单列它们，要么由有权改契约的角色把人口命令限定到 `src/` 与 `README.mbt.md`。请主 agent 处置。
 - **裁定**：上一圈「下一步」第 8 条的术语范围，与第 5 条（要求台账指向 OOS-10）及 P-13 冲突。裁定为：台账与本任务文档可以以「文档路径 + 编号」引用任务编号；`src/` 下的代码、测试名、注释与提交信息不得出现。详见验收记录「不阻塞的记录」3。
 - **本轮写下的预期与预计投入**：见验收记录「下一步要达成的结果」。三条预期：
   1. 重跑 `population.md` 的每条派生命令，条数相等；
