@@ -1337,9 +1337,15 @@ async fn Controller::erase_subject_in_tx(
     if is_rel {
       match self.schema.find_relation(rec_name) {
         Some(rel) =>
+          // State-derived views are recomputed from their sources, so only
+          // the sources are erased. Event-folded relations cannot be rebuilt
+          // once their source events are erased: they are erased like facts.
           if rel.filtered is Some(_) ||
             rel.merged is Some(_) ||
-            self.derived_guard.is_derived_relation(rec_name) {
+            (
+              self.schema.is_derived_relation(rec_name) &&
+              !self.schema.is_event_folded_relation(rec_name)
+            ) {
             continue
           }
         None => continue
@@ -1373,9 +1379,15 @@ async fn Controller::erase_subject_in_tx(
     } else {
       match self.schema.find_entity(rec_name) {
         Some(ent) =>
+          // State-derived views are recomputed from their sources, so only
+          // the sources are erased. Event-folded entities cannot be rebuilt
+          // once their source events are erased: they are erased like facts.
           if ent.filtered is Some(_) ||
             ent.merged is Some(_) ||
-            self.derived_guard.is_derived_entity(rec_name) {
+            (
+              self.schema.is_derived_entity(rec_name) &&
+              !self.schema.is_event_folded_entity(rec_name)
+            ) {
             continue
           }
         None => continue
