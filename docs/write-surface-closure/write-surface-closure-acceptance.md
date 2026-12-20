@@ -231,15 +231,15 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10
 - 新增的数据文件：
   - `$D/sites-s5.tsv`（13 行）、`$D/s5-seeds.tsv`（3 行）、`$D/s5-edges.tsv`（398 行）；
   - `$D/handout-derived.tsv`（153 行）；
-  - `$D/rebind-sites.tsv`（7 行）、`$D/rebind-seeds.tsv`（4 行）、`$D/rebind-edges.tsv`（1 行）；
+  - `$D/rebind-sites.tsv`（7 行）、`$D/rebind-seeds.tsv`（4 行）、`$D/rebind-edges.tsv`（1 行）、`$D/rebind-dispatch.tsv`（4 行）；
   - `evidence/cycle-12/sens_hook_traits.py`（一次性取数，不维护）。
-- `evidence/cycle-6/01-rerun.sh`：删 1 行，改为打印编号与计数；追加 35 段。
+- `evidence/cycle-6/01-rerun.sh`：删 1 行，改为打印编号与计数；追加 37 段。
 - `population.md`：重新生成。
 
 **2. 范围与计量**
 - 人口 376 → **416** 行。新增 40 行，都在 3.2，都未归类：
   - HX-087–HX-123，来源 `(x)`，37 行；
-  - HX-124–HX-126，来源 `(xii)`，3 行。
+  - HX-124–HX-126，来源 `(xii)`，3 行。这 3 行的位置栏是源码 `.mbt` 的行，同 3.1，不是 `.mbti` 的行。
 - 原 376 行的编号与前五栏不变（日志 `first-five-columns-identical-376`）。
 - `row-ids.tsv` 与人口的编号差集为空（日志第 41 段无输出）。
 - `unclassified-rows`：328 → **368**（= 328 + 40）。出处：`population.md` 第 2 节、第 6 节末行。
@@ -254,14 +254,14 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10
   - S5：原始输出 13 条、汇点 6 条；种子 3 个。
   - S5 闭包：节点 203 个，其中公开声明或 impl 方法 121 个，已是行的 121 个；另有根门面 `using` 1 个。
   - 派生类型集 50 个：基础集 48 个，即 8 个 trait、28 个公开实现、另 12 个接收者；闭合再加 2 个。
-  - 接收者共 33 个 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 7 个。
+  - 接收者共 34 个，其中 22 个已在公开实现里，另 12 个；34 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 8 个（第 0 节的计数命令）。
   - `handout.py --derived` 153 行，比 `handout.tsv` 多 48 行、少 0 行。这 48 行中：
     - 37 行成新行；
     - 9 行已是 SC-018–SC-021、SC-027、SC-028、SC-036、SC-037、SC-038；
     - 2 行是根门面重导出，并入 SC-018、SC-019。
   - 初交时的 36 行 = `evidence/cycle-11/review-c10/verification.txt` 第 7 节的 32 个位置 + `src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:245`、`:268`、`:455`。
   - 改绑：字段 5 个，赋值 7 处，其中改绑点 4 处、不是改绑点 3 处；种子 4 个，闭包 1 条边。
-    - 已是行的：TR-015、TR-035。
+    - 已是行的：TR-015、TR-035，以及派发到两个 `on_setup` 的所在声明 TR-128、TR-129（`$D/rebind-dispatch.tsv`）。
     - 新行：HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`。
   - 派生集合上的 `Self` 覆盖核对 38 处，`MISSING` 0 处。
 - 设计点名的四个符号对应的行：`Controller::blob_store` HX-116、`Controller::initialize_scheduler_only` HX-117、`ERStorage::blob_store` HX-118、`ERStorage::ensure_blob_store` HX-119。
@@ -315,6 +315,6 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10
   - Q2 是写能力 trait 表对 5 个扩展点 trait 的口径。
 - 两问由复评 c10 续答（评审账本「续答 · 运行期复评 · c10」；设计契约 1「写能力的判定口径」「改绑」两条、D-16 (v)）。
 - 本步按验收记录第 7 条执行，结果见第 2、4、5 条。
-- 初交时问题经会话消息发到了 `local_9b0e44f8-…`。
+- 初交时问题经会话消息发到了发起会话，而不是主 agent。
 
 **实际投入**：执行环境未报告；自估约 150 分钟（含第 7 条约 40 分钟）。

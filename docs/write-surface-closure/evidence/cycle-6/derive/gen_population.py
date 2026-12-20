@@ -418,6 +418,15 @@ for k in sorted(rb_nodes, key=lambda k: (k.split(':')[0], int(k.split(':')[1])))
     rr = add('HX', '(xii)', name, k, reach)
     rb_rows.append((k, name, rr['id']))
     row_by_loc[k] = rr
+# trait dispatch into the two impl-method seeds (on_setup): enclosing declarations of the non-test dispatch sites
+# ($D/rebind-dispatch.tsv); they are (i)-6 trait seeds, so their upward closure is the 3.1 closure (all-edges2.tsv).
+rb_dispatch = rd('rebind-dispatch.tsv')
+for site, name, vis, kind, dl in rb_dispatch:
+    k = f"{site.split(':')[0]}:{dl}"
+    if k in row_by_loc and all(x[0] != k for x in rb_xref):
+        rb_xref.append((k, name, row_by_loc[k]['id']))
+rb_dispatch_missing = [d for d in rb_dispatch if f"{d[0].split(':')[0]}:{d[4]}" not in row_by_loc]
+assert not rb_dispatch_missing, rb_dispatch_missing
 
 # ================================================================ calibration (set by caller module)
 import calibration
@@ -484,7 +493,7 @@ print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-
     x_xref='、'.join(f'`{l}` `{s_}`→{i}' for l, s_, w, i in x_xref) or '无',
     blob_rows='、'.join(f'{i} `{s_}`' for l, s_, w, i in blob_rows),
     n_rb_sites=len(rb_sites), n_rb=sum(1 for a in rb_sites if a[1].startswith('REBIND:')), n_rb_not=sum(1 for a in rb_sites if a[1].startswith('NOT-REBIND:')),
-    n_rb_seeds=len(rb_seeds), n_rb_edges=len(rb_edges), n_rb_rows=len(rb_rows), n_rb_xref=len(rb_xref),
+    n_rb_seeds=len(rb_seeds), n_rb_disp=len(rb_dispatch), n_rb_disp_decl=len(set(f"{d[0].split(':')[0]}:{d[4]}" for d in rb_dispatch)), n_rb_edges=len(rb_edges), n_rb_rows=len(rb_rows), n_rb_xref=len(rb_xref),
     rb_rows='、'.join(f'{i} `{n}`' for k, n, i in rb_rows), rb_xref='、'.join(f'{i} `{n}`' for k, n, i in rb_xref) or '无',
     hx_new_total=len(x_rows) + len(rb_rows), hx_last=sorted([r['id'] for r in rows if r['id'].startswith('HX-')])[-1],
     erst_set_blob=next(i for k, n, i in rb_rows if n == 'ERStorage::set_blob_store'),

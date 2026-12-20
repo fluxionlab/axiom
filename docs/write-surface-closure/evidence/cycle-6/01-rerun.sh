@@ -153,6 +153,11 @@ CMD
 run "python3 -B $D/closure.py HEAD $D/rebind-seeds.tsv all src/ | sort | diff - <(sort $D/rebind-edges.tsv) && wc -l < $D/rebind-edges.tsv && echo rebind-edges-identical"
 run "python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv"
 run "awk '/^## 附录 E/,0' $P | grep -cE '^\\| \`src/'"
+run "git grep -n -E '\\.on_setup\\(|::on_setup\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B $D/wsc_pop.py enclose . | diff - $D/rebind-dispatch.tsv && echo rebind-dispatch-identical"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; python3 -B -c "import sys; sys.path.insert(0, '$D'); import handle_types as h; r = set(h.sink_receivers()) - {'Controller'}; a = set(t for _, t, _ in h.trait_impls()); print(len(r), len(r & a), len(r - a))"
+CMD
+)"
 # Guard: the 376 rows of ecaf7c4 keep their ids and first five columns; new ids are listed
 run "diff <(git show ecaf7c4:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376"
 run "diff <(git show ecaf7c4:$P | grep -oE '^\\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -"

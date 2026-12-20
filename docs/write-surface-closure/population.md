@@ -87,7 +87,7 @@
   - **汇点集。** S1–S4 不变，加上 S5：`ExternalBlobStore` 的 `put`、`delete` 的非测试调用点。`DatabaseDriver`、`TransactionConn` 的改动方法的调用点就是 S3、S4 与 (vi)。S5 按文本检索，同 S3、S4：编译器对 trait 方法加 `#deprecated` 只报告 impl 的定义处，不报告 trait 对象上的调用点。
   - **句柄基础集**（`python3 -B $D/handle_types.py --derived --trace`）由两部分组成：
     - (a) 上表中「能」与「能（经参数）」的 8 个 trait 及其公开实现 28 个：前 3 个 trait 的 4 个（`PostgresDriver`、`SqliteDriver`、`FaultInjectingDriver`、`InMemoryBlobStore`），5 个扩展点 trait 的 24 个（`--trace` 中标为 `base impl` 的其余各行）；
-    - (b) 3.1 各行与 S5 闭包各节点的接收者类型，即有方法到达汇点的类型，33 个，其中 21 个已在 (a)，另加 12 个（取 `$D/all-edges2.tsv`、`$D/sink-encl.tsv`、`$D/storage-edges.tsv`、`$D/s5-edges.tsv` 与三份种子里公开声明或 impl 方法的 `类型::方法` 前缀）。
+    - (b) 3.1 各行与 S5 闭包各节点的接收者类型，即有方法到达汇点的类型，34 个，其中 22 个已在 (a)，另加 12 个（计数命令：`` python3 -B -c "import sys; sys.path.insert(0, '$D'); import handle_types as h; r = set(h.sink_receivers()) - {'Controller'}; a = set(t for _, t, _ in h.trait_impls()); print(len(r), len(r & a), len(r - a))" `` → `34 22 12`；取 `$D/all-edges2.tsv`、`$D/sink-encl.tsv`、`$D/storage-edges.tsv`、`$D/s5-edges.tsv` 与三份种子里公开声明或 impl 方法的 `类型::方法` 前缀）。
   - **改绑**（设计契约 1「改绑」一条，复评 c10 续答）：非测试代码中对字段的赋值，字段的声明类型含句柄基础集的类型，且公开调用方能借它换掉已经绑定的句柄，即为改绑点；改绑点的所在声明沿引用闭包到的公开符号各成一行，已在人口里的标在原行。派生命令与结果见 (xii)。
   - **排除。** 只有 `Controller`，按设计 D-05 与契约 1 的排除一条。其余类型都不排除，所以不需要另写与 D-05 同形的理由。
   - **处置提取。** `` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort `` 按处置列出全部「本项关闭」行；接 `` | cut -f1 | uniq -c `` 得各处置的行数。没有写处置的行原样输出整栏，会排在最后。
@@ -287,8 +287,9 @@
    - 另一路检索，不限 `.字段 =` 的写法：`` git grep -nE "(^|[^A-Za-z0-9_])(blob_store|read_replica_driver|scheduler|storage_cache)[[:space:]]*=[^=]" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v 'let ' | grep -vE '\.(blob_store|read_replica_driver|scheduler|storage_cache) = ' `` → 1 行，`src/storage/er_storage.mbt:70`：`ERStorage::with_blob_store` 调 `ERStorage::new` 时的具名实参 `blob_store=`，构造新对象，不是对已有字段的赋值。
 3. 种子：4 处改绑点的所在声明，共 4 个（`$D/rebind-seeds.tsv`）。复跑：`` awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $D/rebind-sites.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u $D/rebind-seeds.tsv) && echo rebind-seeds-identical ``。
 4. `python3 -B $D/closure.py HEAD $D/rebind-seeds.tsv all src/ > $D/rebind-edges.tsv` → 1 条边。
-   - 两个 `on_setup` 是 impl 方法，派发到它们的调用点已是 (i)-6 的 trait 派发种子（`on_setup` 在名单上），所以向上不缺边；`python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv` → `(none)`。
-   - 种子与闭包里的公开声明或 impl 方法：已是行的 2 个（TR-015 `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup`、TR-035 `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup`），标在附录 E，不改那些行；其余 **3** 个成为 3.2 的新行：HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`，来源栏写 `(xii)`，归类栏为「未归类」。
+   - 两个 `on_setup` 是 impl 方法，编译器看不出派发到它们的边，按 (i)-6 的做法补：`` git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B $D/wsc_pop.py enclose . `` → 4 处派发点（`$D/rebind-dispatch.tsv`），所在声明 2 个：`Controller::setup_with_mode`、`Controller::setup`。两者都在 `$D/trait-seeds.tsv` 里，向上的闭包就是 (i)-7 的 `$D/all-edges2.tsv`，闭包里成行的都已是 3.1 的行；这两个声明本身是 TR-128、TR-129，标在附录 E。
+   - `python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv` → `(none)`：`rebind-edges.tsv` 唯一的一条边上没有 impl 方法节点。
+   - 种子与闭包里的公开声明或 impl 方法：已是行的 4 个（TR-015 `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup`、TR-035 `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup`、TR-128 `Controller::setup_with_mode`、TR-129 `Controller::setup`），标在附录 E，不改那些行；其余 **3** 个成为 3.2 的新行：HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`，来源栏写 `(xii)`，归类栏为「未归类」。
 
 ## 2. 计数、两路对照与进度量初值
 
@@ -1423,6 +1424,8 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 |---|---|---|
 | `src/async_computations/external_process.mbt:1019` | `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup` | 已是 TR-015，不改该行 |
 | `src/async_computations/scheduled_trigger.mbt:964` | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup` | 已是 TR-035，不改该行 |
+| `src/runtime/controller.mbt:2043` | `Controller::setup_with_mode` | 已是 TR-128，不改该行 |
+| `src/runtime/controller.mbt:2097` | `Controller::setup` | 已是 TR-129，不改该行 |
 | `src/runtime/controller.mbt:1136` | `Controller::set_read_replica_driver` | 新行 HX-124 |
 | `src/runtime/controller.mbt:1162` | `Controller::set_blob_store` | 新行 HX-125 |
 | `src/storage/er_storage.mbt:77` | `ERStorage::set_blob_store` | 新行 HX-126 |
