@@ -158,86 +158,77 @@
 
 ## 工作者提案
 
-M-01 第 3 步（含运行期复评 c2 之后的续做），工作者（Claude Opus 5.5 high）。本段覆盖本步全部 24 格；记录字段 12 格的内容沿用第一次交付，未重做。
+M-01 第 4 步，工作者（Claude Opus 5.5 high）。M-01 标 `待审`（本步是 M-01 的最后一步）。
 
-**交付的文件与条目**
+**提交**
 
-- 台账（按处置拆成两条，每条内分「记录字段」与「全局键」两张逐格表）：
-  - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`：`Controller` 与 `BusinessTransactionScope` 的 16 格（记录字段 8、全局键 8），全部复现，`status: open`，删除型证明，待 M-01 第 4 步关闭。
-  - `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`：`ActionWriteContext` 的 8 格（记录字段 4、全局键 4），全部复现，`status: open`（P-9，修复归第 2 项）。
-  - 两条原来的「未得出结论的格子」一节改为「全局键格子的裁定经过」，只记经过。
-- 证据：`docs/write-surface-closure/evidence/cycle-3/`
-  - `00-baseline-equivalence.txt`：`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空（续做后重新核对，仍为空）。
-  - 记录字段（第一次交付）：`atomic_write_downstream_holder_probe_test.mbt.txt`（8 格）、`action_context_atomic_write_downstream_probe_test.mbt.txt`（4 格）；`h2-{native,js}-…` 输出；`h2-moon-check.txt`；`h2-discrimination-temporary-patch.txt`；`h2-rerun-from-evidence.txt`。
-  - 全局键（续做）：
-    - `atomic_write_unowned_global_key_downstream_probe_test.mbt.txt`：12 格一个文件，测试名以持有者开头、以方言结尾；
-    - `h2-{native,js}-atomic_write_unowned_global_key_downstream_probe_test.txt`：基线输出；
-    - `h2-global-key-discrimination.txt`：判别对照（开关差异、运行前的预测、native 与 js 输出）；
-    - `h2-global-key-rerun-from-evidence.txt`：按台账命令从 `evidence/` 拷回复跑；
-    - `h2-global-key-moon-check.txt`：`moon check --deny-warn`（native、js）与 `moon fmt --check`。
-  - 全局键的前期材料保留，不是结论：`h2-global-key-event-paths.txt`、`global_key_generic_write_probe_test.mbt.txt` 与 `h2-global-key-generic-write-probe.txt`、`global_key_downstream_observation_test.mbt.txt` 与 `h2-{native,js}-global_key_downstream_observation.txt`。
-- `src/` 结束时无改动，没有测试留在 `src/`。
+- `0a81e35`：删除提交。删除四个方法，改写三个受影响单元，新增一个测试文件，新建 `test-changes.md`，附本步证据 01–04。
+- `2da0132`、`8f49655`：两条删除型台账关闭、`ActionWriteContext` H-2 台账第 21 行改指 OOS-10，证据 05–08。
+- 随后一个文档提交：本段、运行记录、证据 06（在 HEAD 上重跑的门禁摘要）与 09。
+- 删除提交曾以 `1d636b4` 提交过一次，因提交信息里含任务目录路径而重写为 `0a81e35`。两者树相同（`git diff 1d636b4 0a81e35` 为空），`1d636b4` 不在分支上。
 
-**逐格结论**（24 格，全部复现，未知 0）
+**`.mbti` 差异**（`git diff e225a67 HEAD -- 'src/**/pkg.generated.mbti' src/pkg.generated.mbti`，只有 `src/runtime/pkg.generated.mbti`，4 行删除、0 行新增）
 
-| 格 | 结论 | 目标断言处：调用结果；存储值；提交后下游值 / 按存储值重算 |
-|---|---|---|
-| `Controller` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`；`3 → 8`；`Float(3)` / 8 |
-| `Controller` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`；`3 → 7`；`Float(3)` / 7 |
-| `BusinessTransactionScope` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`Int(8)`；`3 → 8`；`Float(3)` / 8 |
-| `BusinessTransactionScope` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`true`；`3 → 7`；`Float(3)` / 7 |
-| `ActionWriteContext` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`，派发无错误，`NcItem` 事件 0 条；`3 → 8`；`Float(3)` / 8 |
-| `ActionWriteContext` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`，派发无错误，`NcItem` 事件 0 条；`3 → 7`；`Float(3)` / 7 |
-| `Controller` × `atomic_increment` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`；`3 → 8`；`Int(3)` / 8 |
-| `Controller` × `atomic_compare_and_set` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`；`3 → 7`；`Int(3)` / 7 |
-| `BusinessTransactionScope` × `atomic_increment` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`Int(8)`；`3 → 8`；`Int(3)` / 8 |
-| `BusinessTransactionScope` × `atomic_compare_and_set` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`true`；`3 → 7`；`Int(3)` / 7 |
-| `ActionWriteContext` × `atomic_increment` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`，派发无错误，`_RealDictionary_` 事件 0 条；`3 → 8`；`Int(3)` / 8 |
-| `ActionWriteContext` × `atomic_compare_and_set` × 无主全局键 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`，派发无错误，`_RealDictionary_` 事件 0 条；`3 → 7`；`Int(3)` / 7 |
+| 删除的行 | 说明 |
+|---|---|
+| `pub async fn BusinessTransactionScope::atomic_compare_and_set(...)` | D-06 删除；H-1、H-2 在该持有者上的格子随之关闭 |
+| `pub async fn BusinessTransactionScope::atomic_increment(...)` | 同上 |
+| `pub async fn Controller::atomic_compare_and_set(...)` | 同上（`Controller` 持有者） |
+| `pub async fn Controller::atomic_increment(...)` | 同上 |
 
-- 失败位置：24 个失败都落在目标断言 `assert_eq(violations, [])` 上。
-  - 记录字段：持有者文件 SQLite 第 341 行、PostgreSQL 第 349 行；`ActionWriteContext` 文件 SQLite 第 319 行、PostgreSQL 第 327 行。
-  - 全局键：同一文件 SQLite 第 360 行、PostgreSQL 第 368 行。
-  - native 与 js 相同（全局键的判定行排序后 `diff` 为空），每格两种方言结论相同。
-- 下游计算：记录字段是 `Summation` 到全局值，读取没有声明写者的 `hits` 列。全局键是 `RealDictionary` 计算 `gk_mirror`，唯一依赖 `DictionaryDep(gk_base)`，值即该键；`gk_base` 无计算拥有。
-- 对照：每格在目标断言之前断言并通过。
-  - 记录字段的正对照：处理器 `update_fact` 把同一行同一列设为 3，下游 `Float(0) → Float(3)`。
-  - 全局键的正对照（第 3 条改写口径的五项）：同键、同下游、同谓词（`gk_mirror == gk_base`）；被测写入之前，在独立的已提交框架事务里把 `gk_base` 设为 3，并以内核自己的 `_RealDictionary_` 事件形态经 `Controller::propagate_mutations_in_tx` 进入传播；下游 `Int(0) → Int(3)`；12 格（每格 SQLite 与 PostgreSQL 各一次）在 native 与 js 上都通过。
-  - 原子写被接受（比较设置从 3 到 7 返回 `true`）；存储值改变。
-  - 事务内的持有者：原子写是该事务内对这一行或这个键的唯一写入，提交后读取。
-- 判别：
-  - 记录字段：部分补丁，预测 6 格通过、6 格失败，native 与 js 逐格与预测相同。
-  - 全局键：同一探针只把 `gk_emulate_fix` 改为 `true`，探针在原子写之后自己补发同一事件；预测 12 格全部通过，native 与 js 都是 12 passed，`gk_mirror` 随之为 8 或 7。两种方言都跑了。
+- 八份非内部 `.mbti` 对这四个符号的检索为 0；native 与 js 无分叉（门禁第 2 步通过）。
+- `src/write_model_prototype/` 不变。
+- 原子写的公开符号普查见 `evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`。
 
-**执行的命令与退出码**（js 加 `NODE_PATH="$PWD/node_modules"`；PostgreSQL 的格子只经 `@driver.with_isolated_pg_db` 在 `127.0.0.1:55439`）
+**受影响测试（`docs/write-surface-closure/test-changes.md`）**
+
+- 人口：只删四个方法时，native 与 js 各 10 处 `[4015]`，落在 3 个单元（`evidence/cycle-5/01-compiler-population-{native,js}.txt`）：
+  - `run_atomic_baseline_suite`
+  - `run_bt_with_savepoint_suite`
+  - `run_real_dict_interop_on_driver`
+
+  全部按 R3 归第二类。
+- 断言组共 10 组：迁到交互派发 7 组（A1–A5、C1、C2），随写面删除 3 组（B1–B3），留在测试支撑入口 0 组。被删除的断言共 2 行（B1）。
+- A 组迁入新文件 `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt`。原因是本单元的 schema 由另一个顶层函数构造，改它会越出单元。新文件的判别对照见 `evidence/cycle-5/03-new-test-discrimination.txt`。
+- 新文件里业务事务的隔离级取 `ReadCommitted`，等于 `Controller::dispatch` 对这些交互的实际取值（`evidence/cycle-5/02-dispatch-isolation-probe.txt`）。
+- 两个文件的改动都落在三个单元的基线行范围内。调用这些单元的 `async test` 块名未改。
+- R-06 校准：第二类单元 3 个、断言组 10 个。裁定约 25 分钟，即每组约 2–3 分钟；改写与运行约 20 分钟。
+
+**台账**
+
+- `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 与 `…-skip-downstream-propagation.md`：
+  - `status: closed`，`fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2`；
+  - 引言改为已完成的陈述；
+  - 「类别普查」逐行标 `covered` / `debt`；
+  - 「red-first 证明」写删除型形态，含 `.mbti` 差异位置与三份探针在删除提交上的编译结果：只有 12 处 `[4015]`，另有 9 处由此引起的未用 `try` / `async` 警告（`evidence/cycle-5/07-holder-probes-on-deletion-tree.txt`）。
+- `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` 第 21 行改指 OOS-10。
+- 只含 `ActionWriteContext` 格子的两份探针在删除提交上仍能编译，并仍红在原断言行（第 422 行；第 319、327 行；native 与 js 都是 4/4），见 `evidence/cycle-5/08-action-context-probes-on-deletion-tree.txt`。
+- 台账正文沿用已锁定条目的写法，引用了任务目录路径与任务内编号（D-06、P-13、OOS-n、M-n）。`src` 下的代码、测试名、注释与三个提交的提交信息里没有这类词（下面的检索）。
+
+**执行的验证命令与退出码**
 
 | 命令 | 退出码 | 结果 |
 |---|---|---|
-| `moon check --deny-warn --target native` / `--target js`（记录字段探针在 `src/` 时） | 0 / 0 | 无警告 |
-| `moon test --target {native,js} ./src/atomic_write_downstream_holder_probe_test.mbt` | 2 / 2 | 8 failed |
-| `moon test --target {native,js} ./src/action_context_atomic_write_downstream_probe_test.mbt` | 2 / 2 | 4 failed |
-| 记录字段带临时补丁：持有者文件 / `ActionWriteContext` 文件（native、js 各一次） | 2 / 0 | 2 passed、6 failed / 4 passed |
-| 记录字段从 `evidence/` 拷回复跑（native） | 2、2 | 8 failed、4 failed |
-| `moon check --deny-warn --target native` / `--target js`（全局键探针在 `src/` 时） | 0 / 0 | 无警告 |
-| `moon fmt --check`（全局键探针在 `src/` 时） | 0 | — |
-| `moon test --target native ./src/atomic_write_unowned_global_key_downstream_probe_test.mbt` | 2 | 12 failed |
-| `moon test --target js ./src/atomic_write_unowned_global_key_downstream_probe_test.mbt` | 2 | 12 failed |
-| 同上，`gk_emulate_fix = true`（native、js） | 0 / 0 | 12 passed / 12 passed |
-| 全局键从 `evidence/` 拷回复跑（native） | 2 | 12 failed |
+| 父提交上只删四个方法：`moon check --deny-warn --target {native,js}` | 1 / 1 | 各 10 处 `[4015]`，位置相同 |
+| 改写后：`moon check --deny-warn --target {native,js}` | 0 / 0 | — |
+| `moon test --target {native,js}` 三个受影响文件与新文件 | 0 | 4 + 2 个测试通过（两个后端） |
+| 新文件判别：临时去掉 `ActionWriteContext::update_fact` 的基线并入 | 2 | native、js 都失败于第 277 行，`Some(275) != Some(200)`；已还原 |
+| `bash scripts/ci.sh`（HEAD `8f49655`，src 与 `0a81e35` 相同） | 0 | wasm-gc 82、native 840、js 807，失败 0；墙钟 184 秒（`evidence/cycle-5/06-ci-summary.txt`） |
+| 模块之外的对照（D-08 形态，一次性 workspace，非交付物） | 1 / 0 | 调用四个方法：4 处 `[4015]`，位于攻击者代码第 12、13、21、22 行；只经 `dispatch` 的对照通过（`evidence/cycle-5/09-out-of-module-check.txt`） |
+| 术语检索：`git diff b62855c HEAD -- src` 的新增行与三个提交信息，检索任务内编号、任务名 | — | 命中 0 |
 
-本步没有改动 `src/`，按门禁段未运行 `bash scripts/ci.sh`。
+**测试总数**：相对基线 82 / 839 / 806 变为 82 / 840 / 807。native 与 js 各多 1 个，是新增文件的 1 个测试块（`test-changes.md`「新增测试文件」）。没有减少。
 
-**进度量**：`h-cells-open` 本步实测 0，即 24 格全部有执行结论。来源是两条台账的四张逐格表（16 + 8）。状态头未改动。
+**进度量**：`atomic-write-symbols-open` 本步实测 0。来源是八份非内部 `.mbti` 对这四个符号的检索（证据 05）。状态头未改动。
 
-**说明**
+**留给验收者与主 agent 定的三件事**（不在本步「下一步要达成的结果」内，生产侧未改；`evidence/cycle-5/04-scope-baseline-state-without-writers.txt`）
 
-- 全局键的结论按改写后的第 3 条得出。复评 c2 方法实验（`evidence/cycle-3/review-c2/`）的输出没有作为证据引用。注入正对照事件的辅助函数 `gk_push_global` 沿用该实验的 `rv_push_global`（只改了名字），事件形态已对照 `src/runtime/scheduler.mbt` 第 1570–1603 行核实；schema、逐格测试、夹具断言、目标断言与判别开关是本步写的。schema 精简为只含无主键与它的下游（去掉了观察文件里的 `NgItem`、`Count` 键及其镜像，因为改写后的正对照已直接证明依赖对该键生效）。
-- 比较设置的期望值改为 3（正对照之后的存储值），所以 `ActionWriteContext` 一侧不再需要 `default_value`。
-- 全局键探针引用 D-06 符号与 D-03、D-04 将加闸的符号，按第 8 条只放 `evidence/`。`ActionWriteContext` 台账写明修复时只取其中 `ActionWriteContext` 的格子另作红测试。
-- 第一次交付时的问题已由运行期复评 c2 回答；范围外缺口已由评审登记为 OOS-10。
+1. `BusinessTransactionScope` 的私有字段 `tx_baseline_snapshots` 已没有写者，只剩初始化、读、clone/restore 与清空。剩余的读点在作用域直写方法 `update_fact`、`delete_fact` 里，M-06 删除作用域直写时会再裁一次；`with_savepoint` 与提交路径上的 clone/restore、清空不随 M-06 消失。
+2. `with_savepoint` 的文档注释（`business_transaction.mbt` 第 610–613 行）仍说会恢复基线快照。
+3. 测试块名「BusinessTransactionScope::with_savepoint … restores tx_baseline_snapshots」（`v21_bt_hooks_and_atomic_baseline_test.mbt`）不在人口内，按清单规则未改。
 
-**实际投入**：第一次交付约 70 分钟；续做约 25 分钟墙钟。
+**向主 agent 提过的问题**：无。
 
-**下一步**：验收本步全部 24 格；之后按设计进入 M-01 第 4 步。由主 agent 决定。
+**实际投入**：约 95 分钟墙钟，含三次完整门禁与一次模块之外的对照。
 
-**检查点提交**：第一次交付 `e6eaa84`、`9b02e66`、`c657d05`、`83549ed`；续做 `cd9f779`（全局键探针与输出）、`3c1aaf2`（两条台账、本段与运行记录），随后一个文档提交修正本段措辞并补记本行。
+**下一步**：M-01 `待审`，请求按里程碑全部验收命令验收。
