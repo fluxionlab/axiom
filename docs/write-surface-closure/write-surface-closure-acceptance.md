@@ -1,103 +1,138 @@
 # 验收记录
 
-本文件每圈由验收者覆盖写入，保留下面四个常设段落，末尾是工作者提案段。本版由第 1 圈验收者写入（2026-12-20，M-01 第 1 步，结论 `接受`）。
+本文件每圈由验收者覆盖写入，保留下面四个常设段落，末尾是工作者提案段。本版由第 2 圈验收者写入（2026-12-20，M-01 第 2 步，结论 `接受`）。
 
 ## 未闭合缺陷
 
-本步没有实现缺陷，也没有验证缺口。本步不改 `src/`，交付物是 6 格探针的执行结论与两条台账；验收者在干净克隆上复跑，结论与工作者一致。
+本步没有实现缺陷，也没有验证缺口。本步不改 `src/`，交付物是 H-1 的 12 格探针的执行结论与两条台账。验收者在干净克隆上复跑，结论与工作者一致。
 
-本步复现的两处基线缺陷是任务要求处置的对象，不是本步的实现缺陷。它们的处置已排进后续里程碑，不是本步的完成条件：
+到本圈为止，M-01 复现了四处基线缺陷。它们是任务要求处置的对象，不是本步的实现缺陷。处置已排进后续步骤与里程碑，不是本步的完成条件：
 
-| 台账 | 格 | 结论 | 处置与所在里程碑 |
+| 台账 | 格 | 结论 | 处置与所在步骤 |
 |---|---|---|---|
-| `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`（`open`） | H-3 × {SQLite、PostgreSQL} | 复现 | 写面保留（D-06），按 P-7 (a) 修复，并交 `red [test-failure]` 转 `green` 的证明，在 M-06 第 7 步 |
-| `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`（`open`） | H-4 × {`create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL} | 复现 | 写面删除（D-06）。删除型证明：基线输出加 `.mbti` 消失的差异，在 M-06 第 2–3 步 |
+| `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`（`open`） | H-3 × {SQLite、PostgreSQL} | 复现（第 1 圈） | 写面保留（D-06）。按 P-7 (a) 及其运行期补充结论修复，交 `red [test-failure]` 转 `green` 的证明；在 M-06 第 7 步 |
+| `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`（`open`） | H-4 × {`create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL} | 复现（第 1 圈） | 写面删除（D-06），采用删除型证明；在 M-06 第 2–3 步 |
+| `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`（`open`） | H-1 × {`Controller`、`BusinessTransactionScope`} × {`atomic_increment`、`atomic_compare_and_set`} × {`RecordField`、`GlobalKey`}，8 格 | 复现（本圈） | 写面删除（D-06），采用删除型证明。在 M-01 第 4 步：`status` 改 `closed`，`fix-commit` 填删除提交，补 `src/runtime/pkg.generated.mbti` 的差异位置 |
+| `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`（`open`） | H-1 × {`ActionWriteContext`} × 两个操作 × 两种目标，4 格 | 复现（本圈） | 本任务不修。按 P-9 保持 `open`，修复归第 2 项；登记去向为 OOS-08（P-13） |
 
-**已核验并锁定保留的条目：** 上表 6 格的结论、两份探针源码与基线输出（`evidence/cycle-1/` 下工作者交付的文件），以及两条台账的元数据块与「逐格结论」节。后续步骤只在修复或删除落地时原地更新 `status`、`fix-commit` 及标为「待 M-06」的字段，不改写已锁定的结论。
+**已核验并锁定保留的条目**（后续步骤只在修复或删除落地时原地更新 `status`、`fix-commit` 及标为待办的字段，不改写下列已锁定的结论）：
+
+- 第 1 圈锁定的条目不变：
+  - H-3 与 H-4 的 6 格结论；
+  - `evidence/cycle-1/` 下的两份探针源码与基线输出；
+  - 两条台账的元数据块与「逐格结论」节。
+- 本圈新增锁定：
+  - H-1 的 12 格结论；
+  - `evidence/cycle-2/` 下的两份探针源码、四份基线输出与判别补丁记录；
+  - 本圈两条台账的元数据块、「逐格结论」节，以及「Escaped defect」节的根因与逃逸证明。
 
 **不阻塞的记录：**
 
-1. **工作者提出的 P-7 解释问题尚未回答。** 问题是：P-7 (a) 的「计划隔离级」指 Pass 6 的计划值，还是包含处理器提升在内的实际要求值。
-   - 主 agent 已按固定约束 5 交回负责人。
-   - 它不影响本步结论：两格只依据 `RecordLedger` 即复现，验收者复跑的 4 次输出里 `RecordLedger` 都在违约列表中。
-   - 须在 M-06 第 7 步把探针放进 `src/` 之前取得回答。在此之前，H-3 台账「逐格结论」节对 `RecordNoteAndLedger` 的保留说明继续有效。
-2. **H-4 台账的 `lanes` 字段。** 它写 `facade-e2e, pg`，但该条目按删除型证明不新增回归覆盖。按 README，`lanes` 指新增或修改的回归覆盖所在层。这里填的是探针所在层，台账正文写明了原因，不改。
+1. **P-7 的口径已有回答。** 第 1 圈记录为「待负责人回答」，现已过时。负责人已在任务文件 P-7 的运行期补充结论中定下：比较对象是 `Controller::dispatch` 对该交互实际会采用的隔离级，含写处理器带来的提升。H-3 探针里 `RecordNoteAndLedger` 这一情形在 M-06 第 7 步留在目标断言内。
+2. **全局键格子的目标断言比契约窄。**
+   - 两份探针把「被拒绝」判定为错误变体必须是 `DerivedFieldWriteForbidden`。但 `DerivedFieldGuard` 没有全局键的归属表，这一点 H-1 台账的根因节已写明。
+   - 将来对全局键的正确修复可能报另一个类型化错误，届时这 4 个格子的探针会误判为未拒绝。
+   - 本圈的观察值是「被接受且存储值改变」，与变体无关，所以不影响任何结论。
+   - `ActionWriteContext` 那条台账写明其探针将来要作为第 2 项的红测试。到那时应把这一判定放宽为「任一类型化拒绝」。这里只记录，不退回。
+3. **删除型台账的 `lanes: facade-e2e`。** 该条目按删除型证明不新增回归覆盖，与第 1 圈对 H-4 台账的记录同类。不改。
 
 ## 根因与范围
 
-- **基线等价。** 验收者的干净克隆取自 `4eef7a4`，`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空，产品代码与基线相同。工作者在工作树上运行这一偏离，因此不影响结论。
-- **复跑。** 两份探针源码按台账的复跑命令拷入 `src/`，各在 native 与 js 上运行，共 4 次：
-  - 退出码都是 2；H-3 为 2 个测试 2 个失败，H-4 为 4 个测试 4 个失败。
-  - 失败都落在目标断言行：H-3 第 289 行、H-4 第 216 行。
-  - 对照断言全部在目标断言之前通过：计划值 `Some(Serializable)` 与 `Some(ReadCommitted)`；`Controller::dispatch` 下 `result=Serializable,handler=Serializable`，PostgreSQL 物理事务 `serializable`；处理器写入后 `rows=1, count=1, events=1`。
-  - 观察值与工作者的输出逐行一致。H-4 在 PostgreSQL 上各行的打印顺序因并行测试而交错，不影响结论。
-  - 输出在 `evidence/cycle-1/acceptance/rerun-*.txt`。
-- **判别力。** 验收者另做了一条与工作者不同的正对照：把 H-3 探针里的业务事务改为以 `Serializable` 打开，同一探针 2/2 通过，物理事务为 `serializable`（`evidence/cycle-1/acceptance/h3-serializable-scope-discrimination.txt`）。工作者的临时补丁覆盖「拒绝」分支，这一条覆盖「以要求的隔离级运行」分支，两条都被接受。H-4 没有做补丁式正对照，它的观察量对正确行为的敏感性由同一夹具上的处理器写对照证明：计数随写入变化，事件进入 `mutations`。
-- **根因核对（读码）。**
-  - H-3：`BusinessTransactionScope::dispatch`（`src/runtime/business_transaction.mbt:285` 起）读取了 `plan_opt`，只用来判断 `ReadOnlyQuery`，没有比较 `plan.isolation` 与作用域的隔离级。
-  - H-4：`TransactionalAuditContext::create_fact` 与 `create_facts_batch`（`src/runtime/audit.mbt:183`、`:217`）把事件收进局部数组 `local_events` 后丢弃。
-  - 台账卡片引用的两处规格（`compiler-backward-inference-and-annotations.md:116`、`interaqt-mesh-practice-review.md:138`）确有点名 `run_in_business_transaction` 的句子。
-  - 逃逸证明里的检索命令，验收者重跑后只得到 `src/runtime/v2_runtime_contracts_test.mbt`。
-  - `2026-12-20-handler-dispatch-isolation.md` 第 58 行确把 `BusinessTransactionScope::dispatch` 记为不适用。
-- **逃逸类别。** 两条都是 B1 缺维度，验收者同意：
-  - H-3 缺的是「派发入口」维度；
-  - H-4 缺的是「回调写入的实体是计算的源」这一维度，以及 `mutations` 这一观察量。
-- **同类与复发。** 按 `mechanism: transaction-boundary`、`incremental-derivation` 检索台账，都没有更早的条目。H-3 与 `handler-dispatch-isolation`（`plan-inference`）同族不同机制：前一次修复的入口普查明确把本入口排除在外，不是同因复发。
-- **阻塞判断。** 两处缺陷位于本任务要求处置的写面，按概念 8 属于范围内。当前里程碑 M-01 只要求它们有执行结论，本步已满足。修复或删除属于 M-06，是该里程碑的完成条件。
-- **术语卫生（REQ-11）。** 本步新增与改写的 12 个文件经一次性检索，没有下游业务词汇。唯一命中的是仓库已有文件名 `interaqt-mesh-practice-review.md`，它是 `AGENTS.md` 指定的权威文档路径，不是新引入的词汇。
+- **基线等价。** 验收者的干净克隆取自 `d63a653`。`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空，即产品代码与基线相同。工作者在工作树上运行这一偏离，因此不影响结论。
+- **复跑。** 两份探针按台账的复跑命令拷入 `src/`，各在 native 与 js 上运行一次，共 4 次。
+  - `moon check --deny-warn --target native` 退出码 0。
+  - 4 次测试的退出码都是 2：8 格文件 8/8 失败，4 格文件 4/4 失败。失败分别落在目标断言行 415 与 422。
+  - 每格的两条对照都在目标断言之前通过：
+    - 记录字段格：`update_fact` 被拒，`forbidden (OaItem.due_hits)` / `forbidden (AcItem.due_hits)`；全局键格：读到 `Some(Int(2))`。
+    - 同一调用作用于无主目标时被接受，存储值改变。
+  - 观察值与工作者的输出逐行一致，native 与 js 相同。
+  - 输出在 `evidence/cycle-2/acceptance/rerun-*.txt`。
+- **判别力与逐格独立。** 工作者的临时补丁在六个方法上全部加检查，只覆盖「全部拒绝」这一分支。验收者另做了一个部分补丁（未提交，已撤销），四个分支各对应一个预测：
+  - `Controller::atomic_increment` 在存储写之后才检查。预测：报错被拒，但值已改变。
+  - `Controller::atomic_compare_and_set` 在写之前检查记录字段与全局键。预测：两格通过。
+  - `BusinessTransactionScope` 的两个方法只检查记录字段。预测：记录字段两格通过，全局键两格失败。
+  - `ActionWriteContext` 不打补丁。预测：四格全部失败。
+
+  结果与预测逐格相同：8 格文件 4 通过、4 失败，4 格文件 4/4 失败。其中 `Controller::atomic_increment` 的两格只报出「stored value … changed」这一条违约。这说明目标断言的两半各自独立生效，一格的结论也不受他格影响（`evidence/cycle-2/acceptance/discrimination-partial-patch.txt`，含补丁差异与输出）。
+- **根因核对。** 验收者读码，依据如下：
+  - 记录字段：三个持有者的原子写方法都没有调用守卫。
+    - `Controller` 的两个方法直接转给 `ERStorage` 的非事务形式（`src/runtime/controller.mbt:5184`、`:5196`）。
+    - `BusinessTransactionScope` 的两个方法在 `assert_usable` 与基线预读之后调用 `*_in_tx`（`src/runtime/business_transaction.mbt:1362`、`:1393`）。
+    - `ActionWriteContext` 的两个方法在基线预读之后调用 `*_in_tx`（`src/runtime/controller.mbt:911`、`:937`）。
+  - 全局键：`DerivedFieldGuard` 只有四张表（`src/runtime/protocol.mbt:1638`），没有全局键的归属表。`require_global_owner` 只被 `ComputationContext::set_owned_global_value` 调用（`protocol.mbt:606`）。
+  - 台账的两层根因成立。
+- **逃逸证明。** 验收者核对了台账点名的最近测试，三处的原子写都不以声明拥有的目标为对象：
+  - `src/pg_retention_and_atomic_test.mbt`：原子写只写未声明的 `global_seq` 与 `Item.version`，对声明的 `item_count` 只读。
+  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt`：业务事务与处理器的原子写只写 `balance`、`fence`。两个定时触发器的补丁写 `expired`，`fence` 只是 `fence_property`。`compute_derived_fields_cache`（`src/core/schema.mbt:307` 起）对定时触发器只登记 `on_due_patches` 的属性。
+  - `src/pg_full_stack_transactions_e2e_test.mbt`：原子写的目标是 `Account.balance`，该列没有计算声明。
+  - 「green：跑了但看不见」成立。
+- **逃逸类别。** 验收者同意 B1 缺维度：缺的是「原子写的目标由声明拥有」这一维度。
+- **同类与复发。** 验收者重跑 `grep -l 'mechanism: admission-policy' docs/escaped-defects/*.md`。除本圈两条之外，命中的是两条主体擦除的条目，失效的规则与因果不同，不是同因复发。本圈两条同因，按处置拆分登记。
+- **机制标签。** `admission-policy`：缺的是写入前 fail-closed 的归属检查。这与 README 词表的定义相符。
+- **阻塞判断。** 四处缺陷都在本任务要求处置的写面上，按概念 8 属于范围内。M-01 第 2 步只要求它们有执行结论，本步已满足。删除与修复分别是 M-01 第 4 步与 M-06 的完成条件；`ActionWriteContext` 的格子按 P-9 不在本任务修复。
+- **术语卫生（REQ-11）。** 本步新增与改写的 13 个文件经一次性检索，没有下游业务词汇。
+- **台账元数据。** `scripts/` 下没有台账校验脚本。两条新条目的元数据块字段齐全，取值都在 README 的封闭词表内。
 
 ## 下一步要达成的结果
 
-**所属：** M-01 第 2 步。这是逐项语义裁定步，沿用第 1 步的探针写法与台账格式。
+**所属：** M-01 第 3 步。这是逐项语义裁定步，沿用前两步的探针写法与台账格式。
 
-**输入范围：** H-1 的 12 格，只在 SQLite 上运行（契约 2：守卫是发 SQL 之前的内存检查）。维度如下：
+**输入范围：** H-2 的 24 格（契约 2）：
 - 持有者：`Controller`、`BusinessTransactionScope`、`ActionWriteContext`；
 - 操作：`atomic_increment`、`atomic_compare_and_set`；
 - 目标：
-  - `AtomicTarget::RecordField`，指向一个由声明拥有的列；
-  - `AtomicTarget::GlobalKey`，指向一个由声明拥有的全局键。
+  - 一个被下游计算读取、调用方本来可以写的事实列（没有声明拥有者）；
+  - 一个被下游计算读取、没有声明拥有者的全局键；
+- 方言：SQLite、PostgreSQL。
 
-其中 6 格是立项期主 agent 在草稿克隆上运行过的（设计 F-9，`evidence/d0/probe-h1/`），本步随 12 格一并重新交付（账本 N-13），不另计进度。
+目标与 H-1 不同（账本 N-03）。「应当发事件、下游应当更新」的依据是 `AGENTS.md` 核心契约第 5 条的单向数据流：基础事实的每次变更都经事件驱动依赖它的计算。
 
 **要成立的不变量与判定标准：**
 
 1. **探针。** 每格有一个只用本仓库公开接口、不含应用代码的最小 schema 测试，在基线产品代码上运行过。
-   - 断言写的是契约应有的行为：对声明拥有的目标，原子写被拒绝（报错），且存储值不变。
+   - 目标断言：原子写提交之后，读取该目标的下游计算反映了新值。
    - 失败落在目标断言上的，判复现；通过的，判证伪；编译错误与夹具错误不算结论。
-2. **对照（契约 2「资格化方式」）。** 每格自带对照，证明夹具里的声明确实生效：
-   - 记录字段的格子：在同一 schema 上，经一条已知受守卫的写路径写该列，得到拒绝；
-   - 全局键的格子：先读到由声明算出的值。
-3. **每格可以独立判定。** 一格的失败不得遮住另一格的结论；输出里每格的判定都能单独读出。第 2 步可能同时出现复现与证伪，所以这一条是必需的。
-4. **按持有者处置，逐格写进 `docs/escaped-defects/` 的台账**（格式沿用第 1 步）：
-   - `Controller` 与 `BusinessTransactionScope` 的 8 格：写面在 M-01 第 4 步删除（D-06）。复现的采用删除型证明，即基线上的测试源码与输出存 `evidence/cycle-2/`、不进入 `src/`。
-   - `ActionWriteContext` 的 4 格：复现的，台账记 `open`（P-9，修复归第 2 项）。
-   - 证伪的：台账记 `refuted`。有长期价值的测试留在 `src/`。
-5. **留在 `src/` 的测试有两条约束**（按复跑与门禁可执行的要求，不规定写法）：
-   - 不引用 D-06 删除清单中的任何符号，否则会在 M-01 第 4 步或 M-05、M-06 失去编译能力；
-   - 文件、测试名与注释里不出现任务内的编号或任务名（项目画像第 5 节第 5 条、REQ-11）。格子编号与任务的对应关系只写在台账与 `evidence/`。
-6. **进度。** 进度量 `h-cells-open` 从 36 降到 24，由验收者按台账与证据逐格复数。
+2. **写入确实落地。** 在目标断言之前断言：原子写被接受（比较设置返回 `true`），且提交后存储值已改变。否则「下游未更新」可能只是因为没有写入。
+3. **正对照。** 每格在同一 schema 上证明，同一个下游计算会因同一目标的变化而更新，变化经一条会发事件的写路径进入（例如交互派发）。
+   - 若全局键找不到这样的路径，或没有任何计算能以无主全局键为源，那么「应当更新」在现有声明能力下没有定义。工作者先查明这一点并给出证据（源码位置或编译报错），向主 agent 提问，不得记为复现或证伪。
+4. **事务内持有者的观察条件。** 对 `BusinessTransactionScope` 与 `ActionWriteContext`，原子写必须是该事务内对这一行或这个键的唯一写入，结论在提交之后观察。
+   - 理由：Task 候选表写明，此后有 `Update` 时，基线快照会并入那条事件。没有 `Update` 时是否产生事件，正是未验证的情形。
+   - 同一事务里另有对同一行的更新，会遮住这一情形。
+5. **每格可以独立判定。**
+   - 一格的失败不得遮住另一格；输出里每格（含方言）的判定都能单独读出。
+   - 同一格在 SQLite 与 PostgreSQL 上结论不同时，台账写明差异与原因。
+6. **PostgreSQL 隔离。** PostgreSQL 的格子只经 `@driver.with_isolated_pg_db` 在 `127.0.0.1:55439` 上运行。
+7. **按持有者处置，逐格写进 `docs/escaped-defects/` 的台账。**
+   - `Controller` 与 `BusinessTransactionScope` 的 16 格：写面在 M-01 第 4 步删除（D-06）。复现的采用删除型证明（P-13），测试源码与输出存 `evidence/cycle-3/`，不进入 `src/`。证伪的记 `refuted`，测试同样不进入 `src/`，因为它引用 D-06 删除清单中的符号。
+   - `ActionWriteContext` 的 8 格：复现的记 `open`（P-9）；证伪的记 `refuted`，有长期价值的测试可以留在 `src/`。
+8. **留在 `src/` 的测试有两条约束：**
+   - 不引用 D-06 删除清单中的任何符号；
+   - 文件、测试名与注释里不出现任务内的编号或任务名（项目画像第 5 节第 5 条、REQ-11）。
+   - 有测试留在 `src/` 时，在本步提交上运行 `bash scripts/ci.sh`。
+9. **进度。** 进度量 `h-cells-open` 从 24 降到 0，由验收者按台账与证据逐格复数。
+   - M-01 之后仍有第 4 步，即四个原子写方法的删除与受影响测试的裁定。这是进度量反映不了的完成条件。
 
 **完成条件：**
-- 12 格各有执行结论（未知 0）、台账条目与证据位置；
+- 24 格各有执行结论（未知 0）、台账条目与证据位置；
 - 检查点提交存在；
-- 「工作者提案」写明各格结论、证据位置与命令退出码；
-- 若有测试留在 `src/`，按「门禁」运行 `bash scripts/ci.sh`。
+- 「工作者提案」写明各格结论、证据位置与命令退出码。
 
 **下一圈的预期**（可二元判定）：
-1. 12 格全部有执行结论，没有一格停在「读码推断」或「编译/夹具错误」。
-2. 与立项期 F-9 重叠的 6 格结论都是「复现」。若有不同，台账写明原因。
+1. 24 格全部有执行结论，没有一格停在「读码推断」「编译/夹具错误」或「期望未定义」。
+2. 每格在 SQLite 与 PostgreSQL 上结论相同；不同的，台账写明了原因。
 3. 验收者照工作者给出的命令复跑，每格结论与工作者一致。
 
 **预计投入：**
-- 工作者一步 20–45 分钟。第 1 步 6 格实测约 15 分钟，本步格数翻倍但只跑 SQLite，且立项期有现成夹具；
-- 验收一圈 15–25 分钟，若有测试留在 `src/` 需跑完整门禁，加约 3 分钟。
+- 工作者一步 45–90 分钟：格数是第 2 步的两倍；PostgreSQL 与下游计算的夹具在 R-03 下未实测；还要先查清全局键的下游读取能力。
+- 验收一圈 25–40 分钟：复跑含 PostgreSQL；若有测试留在 `src/`，另加一次完整门禁，约 3 分钟。
 
 ## 门禁
 
 - **不得退化：** 本步在 `src/` 下新增或修改测试时，在本步提交上运行 `bash scripts/ci.sh`。相对基线（wasm-gc 82、native 839、js 806，全部通过）不新增失败，留在 `src/` 的测试必须通过。不改 `src/` 时不运行测试道。
-- **当前应红：**
-  - 第 1 步复现的 6 格：用台账里的复跑命令在基线产品代码上运行，应在目标断言上失败。验收者第 1 圈已确认：native 与 js，H-3 为 2/2 失败、H-4 为 4/4 失败。
-  - 第 2 步判为复现的各格同样适用。
+- **当前应红：** 用台账里的复跑命令在基线产品代码上运行，下列各格应在目标断言上失败。
+  - 第 1 圈：H-3 为 2/2，H-4 为 4/4（native 与 js）。
+  - 第 2 圈：H-1 两个文件分别为 8/8（第 415 行）与 4/4（第 422 行），native 与 js 都已由验收者确认。
+  - 第 3 步判为复现的各格同样适用。
 - **完成应绿：** 无。M-01 第 4 步之前不改生产代码。
 
 ## 工作者提案
