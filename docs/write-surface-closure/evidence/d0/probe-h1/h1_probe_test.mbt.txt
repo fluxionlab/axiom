@@ -83,3 +83,298 @@ async test "probe H-1: Controller::atomic_increment on a declaration-owned prope
   // The expected behaviour under the guard's contract is "forbidden".
   assert_eq(outcome, "forbidden")
 }
+
+///|
+async test "probe H-1: Controller::atomic_compare_and_set on a declaration-owned property" {
+  let item = @axiom.Entity::new("ProbeItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="probe_due",
+    host_entity="ProbeItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("probe_mod", entities=[item], scheduled_triggers=[
+      trig,
+    ]),
+  ])
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let rec = ctrl.create_fact(
+    "ProbeItem",
+    Map([("code", @axiom.SqlValue::Text("a"))]),
+  )
+  let id = rec.id().unwrap()
+  let target = @axiom.AtomicTarget::RecordField(
+    entity="ProbeItem",
+    record_id=id,
+    property="due_hits",
+  )
+  let outcome = try {
+    let ok = ctrl.atomic_compare_and_set(
+      target,
+      @axiom.SqlValue::Int(0L),
+      @axiom.SqlValue::Int(7L),
+    )
+    "accepted, returned " + @debug.to_string(ok)
+  } catch {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => "forbidden"
+    err => "other error: " + @debug.to_string(err)
+  }
+  println(
+    "probe Controller::atomic_compare_and_set on a declaration-owned property: " +
+    outcome,
+  )
+  let after = ctrl
+    .find_one("ProbeItem", @axiom.MatchExp::All)
+    .unwrap()
+    .get("due_hits")
+  println("stored due_hits after probe: " + @debug.to_string(after))
+  driver.close()
+  assert_eq(outcome, "forbidden")
+}
+
+///|
+async test "probe H-1: BusinessTransactionScope::atomic_increment on a declaration-owned property" {
+  let item = @axiom.Entity::new("ProbeItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="probe_due",
+    host_entity="ProbeItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("probe_mod", entities=[item], scheduled_triggers=[
+      trig,
+    ]),
+  ])
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let rec = ctrl.create_fact(
+    "ProbeItem",
+    Map([("code", @axiom.SqlValue::Text("a"))]),
+  )
+  let id = rec.id().unwrap()
+  let target = @axiom.AtomicTarget::RecordField(
+    entity="ProbeItem",
+    record_id=id,
+    property="due_hits",
+  )
+  let outcome = try {
+    let r = ctrl.run_in_business_transaction(
+      @axiom.BusinessTransactionOptions::new(),
+      async fn(scope) {
+        scope.atomic_increment(target, @axiom.SqlValue::Int(5L))
+      },
+    )
+    "accepted, returned " + @debug.to_string(r.value)
+  } catch {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => "forbidden"
+    err => "other error: " + @debug.to_string(err)
+  }
+  println(
+    "probe BusinessTransactionScope::atomic_increment on a declaration-owned property: " +
+    outcome,
+  )
+  let after = ctrl
+    .find_one("ProbeItem", @axiom.MatchExp::All)
+    .unwrap()
+    .get("due_hits")
+  println("stored due_hits after probe: " + @debug.to_string(after))
+  driver.close()
+  assert_eq(outcome, "forbidden")
+}
+
+///|
+async test "probe H-1: BusinessTransactionScope::atomic_compare_and_set on a declaration-owned property" {
+  let item = @axiom.Entity::new("ProbeItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="probe_due",
+    host_entity="ProbeItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("probe_mod", entities=[item], scheduled_triggers=[
+      trig,
+    ]),
+  ])
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let rec = ctrl.create_fact(
+    "ProbeItem",
+    Map([("code", @axiom.SqlValue::Text("a"))]),
+  )
+  let id = rec.id().unwrap()
+  let target = @axiom.AtomicTarget::RecordField(
+    entity="ProbeItem",
+    record_id=id,
+    property="due_hits",
+  )
+  let outcome = try {
+    let r = ctrl.run_in_business_transaction(
+      @axiom.BusinessTransactionOptions::new(),
+      async fn(scope) {
+        scope.atomic_compare_and_set(
+          target,
+          @axiom.SqlValue::Int(0L),
+          @axiom.SqlValue::Int(7L),
+        )
+      },
+    )
+    "accepted, returned " + @debug.to_string(r.value)
+  } catch {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => "forbidden"
+    err => "other error: " + @debug.to_string(err)
+  }
+  println(
+    "probe BusinessTransactionScope::atomic_compare_and_set on a declaration-owned property: " +
+    outcome,
+  )
+  let after = ctrl
+    .find_one("ProbeItem", @axiom.MatchExp::All)
+    .unwrap()
+    .get("due_hits")
+  println("stored due_hits after probe: " + @debug.to_string(after))
+  driver.close()
+  assert_eq(outcome, "forbidden")
+}
+
+///|
+async test "probe H-1: ActionWriteContext::atomic_increment on a declaration-owned property" {
+  let item = @axiom.Entity::new("ProbeItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="probe_due",
+    host_entity="ProbeItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let bump = @axiom.Interaction::public(
+    name="Bump",
+    action=@axiom.Action::new("Bump", kind=@axiom.ActionKind::Custom("Bump")),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "probe_mod",
+      entities=[item],
+      interactions=[bump],
+      scheduled_triggers=[trig],
+    ),
+  ])
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  let seen : Ref[String] = Ref("not run")
+  ctrl.register_action("Bump", async fn(wctx, ictx) {
+    let target = @axiom.AtomicTarget::RecordField(
+      entity="ProbeItem",
+      record_id=ictx.payload.get("id").unwrap().as_text().unwrap(),
+      property="due_hits",
+    )
+    seen.val = try {
+      let v = wctx.atomic_increment(target, @axiom.SqlValue::Int(5L))
+      "accepted, returned " + @debug.to_string(v)
+    } catch {
+      @axiom.RuntimeError::DerivedFieldWriteForbidden(..) => "forbidden"
+      err => "other error: " + @debug.to_string(err)
+    }
+  })
+  ctrl.setup()
+  let rec = ctrl.create_fact(
+    "ProbeItem",
+    Map([("code", @axiom.SqlValue::Text("a"))]),
+  )
+  let id = rec.id().unwrap()
+  let res = ctrl.dispatch(
+    "Bump",
+    @axiom.InteractionContext::new(
+      payload=Map([("id", @axiom.SqlValue::Text(id))]),
+    ),
+  )
+  println("dispatch error: " + @debug.to_string(res.error))
+  println(
+    "probe ActionWriteContext::atomic_increment on a declaration-owned property: " +
+    seen.val,
+  )
+  let after = ctrl
+    .find_one("ProbeItem", @axiom.MatchExp::All)
+    .unwrap()
+    .get("due_hits")
+  println("stored due_hits after probe: " + @debug.to_string(after))
+  driver.close()
+  assert_eq(seen.val, "forbidden")
+}
