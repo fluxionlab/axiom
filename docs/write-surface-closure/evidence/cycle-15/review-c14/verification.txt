@@ -23,22 +23,40 @@ cmd: L=$(git show <c>:$A | grep -n '^## 工作者提案' | tail -1 | cut -d: -f1
 Conclusion: steps 5 and 6 are two consecutive steps accepted on first pass, verdicts committed before reading the
 population columns, and fully consistent, with no row label/basis read beforehand. Step 4 is not.
 
+Consequence for step 4 (what was exposed, and whether it is covered independently of the cycle 12 acceptor):
+- the 30 disposition labels: each is named by a decision (22 删除 by D-06, 1 改为私有 by D-03, 3 加闸 by D-03/D-15,
+  4 保留 by B (3a)); this review re-derived all 79 dispositions against the rule in §4 without using the cycle 12 verdict. Covered.
+- the premise text on HX-001/HX-078/HX-080/HX-081: re-judged in cycle 13 (conditional locks lifted after HX-116/118/119/126
+  were classified), whose proposal carried no label for these rows (§1). Covered.
+- the hand-out derivation the cycle 12 acceptor completed after comparison (81 -> 153 positions): its script
+  (evidence/cycle-12/acceptance/scripts/independent_handout.py) implements the two forms the contract text requires
+  (Self resolution, lines 101-105; callback type aliases, lines 92-94); the result is a deterministic count, both sides'
+  position sets match exactly. The comparison exposed a gap in the acceptor's script against the contract text, not a label.
+  Covered.
+No targeted re-check is needed.
+
 ## 2. N-19: a fix that keeps the proposal where the task file puts it
 
 The task file (交接与账目; worker step 9; acceptor step 8) fixes the proposal at the end of the acceptance record; a reviewer
 cannot move it. The fix is a reading procedure plus a command-checkable condition:
-- B_acc = `git log -1 --format=%h <diff-set base> -- $A` (the last commit in which an acceptor or reviewer wrote the record;
-  its proposal section is the placeholder by construction).
+- D = the main agent's last dispatch commit for step n (only the main agent writes that heading):
+  `git log -1 --format=%h -G'^## 派发 · 主 agent · .* · M-02 第 <n> 步' -- docs/write-surface-closure/retro.md`
+- B_acc = `git log -1 --format=%h D -- $A` (the last acceptor/reviewer write before the worker starts; its proposal section
+  is the placeholder by construction). Not defined from the diff-set base: the accepted commit of the previous cycle is
+  after the previous worker's commits, e.g. base 4bdf13c gives a5eb5e8, a worker commit.
 - The acceptor reads the record before committing its verdict as `git show B_acc:$A`, not the working copy.
 - Worker-side invariant, binary: every hunk of `git diff -U0 B_acc <step commit> -- $A` starts at or after the line of
   `^## 工作者提案$` in B_acc, and that anchored heading occurs exactly once.
 cmd: chk(){ B=$1; S=$2; L=$(git show $B:$A | grep -n '^## 工作者提案$' | cut -d: -f1); n=$(echo "$L" | grep -c .);
        bad=$(git diff -U0 $B $S -- $A | grep '^@@' | sed -E 's/^@@ -([0-9]+).*/\1/' | awk -v L="${L:-0}" '$1<L' | wc -l | xargs);
        echo "B=$B S=$S heading_lines=$n heading_at=$L hunks_before_heading=$bad"; }
-Controls (negative = the cycle 14 truncation, positive = cycle 13 worker):
-  B=dde6f47 S=7b60578 heading_lines=1 heading_at=139 hunks_before_heading=1     (detected)
-  B=dde6f47 S=cf51f10 heading_lines=1 heading_at=139 hunks_before_heading=1     (detected over the whole step)
-  B=6151702 S=a5eb5e8 heading_lines=1 heading_at=167 hunks_before_heading=0     (clean step passes)
+Controls through the formula (S = the commit each acceptor cloned):
+  step 4: D=6990fc2 B_acc=0a9cdbd S=513c19f heading_at=202 hunks_before_heading=0   (clean; the c10 follow-ups before D are excluded)
+  step 5: D=6151702 B_acc=e3183d9 S=4bdf13c heading_at=167 hunks_before_heading=0   (clean)
+  step 6: D=51d7ecb B_acc=dde6f47 S=9f41e66 heading_at=139 hunks_before_heading=1   (the 7b60578 truncation, detected)
+  step 6: same B_acc, S=7b60578                              hunks_before_heading=1
+  (with the earlier definition by the first matching dispatch only, step 4 gave B_acc=eda1bbe and 3 hunks, all from the
+  reviewer's mid-step follow-ups; taking the last dispatch, including a 续做 dispatch, removes that false positive)
 
 ## 3. N-17: D-17 and D-18, facts re-checked
 
@@ -71,14 +89,22 @@ output in gate-callers.txt next to this file):
     27 rows  out>0
   HX-116 Controller::blob_store: precise callers = 1 test assertion (src/runtime/v2_replica_telemetry_blob_test.mbt:852,
   `default_ctrl.blob_store() is Some(_)`); HX-055 read_replica_driver: test only.
-  No gated row has zero callers anywhere.
+  No gated row has zero callers anywhere. Recount by receiver for the rows the name grep could inflate:
+  in src/storage tests (layering excludes Controller receivers) every non-transactional form except SW-014 has callers on an
+  `ERStorage` receiver (storage, st, storage_a/b/c, _storage; e.g. create 277, update 68, delete 28 incl. 24 on storage*/st);
+  SW-014 compare_and_set_relation has 4 callers on `ctrl.storage` (src/v2_patch_and_rsm_contracts_test.mbt:1070-1103);
+  HX-055 read_replica_driver 1 (src/runtime/v2_replica_telemetry_blob_test.mbt:508); HX-116 1 (same file :852);
+  SW-023/SW-040/SW-042 0 in tests, 1 same-package non-test caller each (the non-transactional form).
 Rule (stated once in contract 1 B, 处置): 删除 when a decision removes the capability (P-2/D-06) or the symbol has no caller
-anywhere in the repository, tests and executable docs included (D-17 (i)); 改为私有 where a decision names it; otherwise a
-symbol closed under P-4 as "not callable from outside the module" is 加闸; 保留 per B (3a).
-Test-only or same-package-only callers do not change 加闸 to 删除/改为私有: the closure criterion (P-4) is callability from
-outside the module, which 加闸 achieves; deleting a tested module-internal API is not needed by any acceptance condition
-(scope rule) and would turn its tests into class-2 units. Under this rule every one of the 79 rows is consistent; no locked
-row changes; D-03, D-16 (ii), D-17 (i) stand as written.
+anywhere in the repository, tests and executable docs included, not counting calls from symbols themselves disposed 删除
+(D-17 (i); ERStorage::set_blob_store's only caller is Controller::set_blob_store); 改为私有 where a decision names it;
+otherwise a symbol closed under P-4 as "not callable from outside the module" is 加闸; 保留 per B (3a).
+Reason: P-4's criterion is callability from outside the module, which 加闸 achieves. A symbol with callers has a role in the
+module, and its visibility follows the role, not which package its current callers sit in: the ERStorage write methods are
+the storage primitives the kernel packages compose into transactional writes; the non-transactional and _in_tx forms are one
+family, and 22 of the 25 _in_tx forms are called from other kernel packages. A symbol with no caller has no role; keeping it,
+even gated, keeps a capability with no use. Under this rule every one of the 79 rows is consistent; no locked row changes;
+D-03, D-16 (ii), D-17 (i) stand as written.
 
 ## 5. Population definition: side-effecting statements outside the sink patterns
 
