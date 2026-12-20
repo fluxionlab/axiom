@@ -175,47 +175,57 @@ M-03 第 2 步。第 10 圈验收者写下本节；第 11 圈运行期复评增�
 
 ## 工作者提案
 
-M-03 第 1 步（D-07）。证据目录 `evidence/cycle-10/`。
+M-03 第 2 步。证据目录 `evidence/cycle-12/`。M-03 标 `待审`（设计第 6 节）。
 
 提交：
-- `3b5e706` 修复：`src/core/plan.mbt`、`src/core/compiler_passes.mbt`、`src/core/pkg.generated.mbti`、`src/runtime/controller.mbt`；新测试 `src/handler_dispatch_isolation_test.mbt`、`src/core/max_binding_isolation_test.mbt`。
-- `c99155c` 既有测试改动（R-05 候选）：`src/runtime/v2_runtime_contracts_test.mbt`。
-- `211c348` 文档：台账 `docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md`（`fix-commit: 3b5e706`）、设计允许变更清单新增一行（标为候选）、本段、`retro.md`、证据。
-- `b37fd4e` 注释：`Controller::dispatch` 与 `resolve_plan_isolation` 的文档注释写明处理器交互的提高。只改注释。
-- 其后一个文档提交：补充证据、台账措辞与本段。
+- `0dc14cb` REQ-08：删除 6 处空处理器注册（`README.mbt.md` 1 处，`src/mesh_reference_archetype_test.mbt` 5 处），只删这些行。
+- `978a92c` 第 6 条：新测试文件 `src/merged_default_precedence_test.mbt`（4 个测试：实体 / 关系 × SQLite / PostgreSQL，每个测试含两种组合，各用独立数据库）。
+- `ebf0649` 第 7 条：`src/core/property.mbt` 中 `DefaultValueSpec::NowMs` 的文档注释；`src/runtime/row_insert.mbt` 文件头注释的同一规则。只改注释，`.mbti` 无变化。
+- `a7e4064` 第 8 条：5 份台账的正文改写（`event-folded-entity-retention`、`event-folded-pii-erasure`、`dedicated-event-entity-erasure`、`rsm-initial-state-on-insert-paths`、`now-ms-default-on-insert-paths`）。`handler-dispatch-isolation` 无命中，未改。元数据块无改动。
+- `ad6bd95` 文档：证据、设计允许变更清单第二行写明这 6 处与提交、M-03 标 `待审`。
+- 其后一个文档提交：本段与 `retro.md`。
 
-变更：
-- core：`CompiledSchemaPlan.max_binding_isolation : ExecutionIsolation`，由 `schema.computation_bindings` 经 `binding_requires_serializable` 一次算出；`empty()` 为 `ReadCommitted`；`explain()` 增加一行。
-- runtime：`Controller::dispatch_static_isolation`（私有）在 `resolve_plan_isolation` 之前，对非 `Get` 且 `action_handlers` 含该交互的派发取计划值与 `max_binding_isolation` 的较高者。`isolation_override` 分支不变。没有改 `BusinessTransactionScope::dispatch`、`dispatch_event_source`。
+逐条：
+1. REQ-08：`req08-empty-handlers.txt`。
+   - 人口：两文件 27 处 `register_action`，函数体为空的 6 处（检索 `{ () }`）。
+   - 6 个交互都是 `ActionKind::Custom`，删除前后 `non_wildcard_subscribers_for_interaction` 都非空：`CompleteMediaTask` → `media_task_rsm`；4 个预留交互 → `mesh_credit_reservation_rsm`；`RetryMediaJob` → `mesh_media_job_rsm`。
+   - 两个控制器的 `handler_closure_violations()` 删除前后都是 `[]`。探针为临时文件，已删除。
+   - 全部删除，没有保留项。
+2. REQ-10：`gates-a7e4064.txt`。
+   - `git diff --diff-filter=MDR 7a476fd..HEAD` 只有 4 个文件，都在允许变更清单内。
+   - README 与参考原型只有上述 6 行删除。
+3. REQ-11：`gates-a7e4064.txt`。
+   - `moon info && moon fmt` 后无未提交差异。
+   - 全任务 `.mbti` 差异 5 行，逐行说明在该文件中。
+   - 非测试代码中 `raise RequireSerializableRetry`：0。
+   - 提交信息中「关闭关键字 + issue 引用」：0。
+   - 新增行中与参考仓库同名的词只有既有测试文件路径 `src/mesh_reference_archetype_test.mbt` 一处，出现在 RSM 初值台账的 retention 测试列表中。
+4. CI：`ci-a7e4064.txt`。`bash scripts/ci.sh` 退出 0，wasm-gc 82/82、native 807/807、js 806/806，墙钟 142 秒。R-09 的组合由此覆盖。
+5. 快照：`snapcmp-a7e4064.txt`。sqlite 与 postgres 都 identical，退出 0（R-06）。
+6. 交付：
+   - 推送 `origin/axiom-honoured-declarations`；PR #25 https://github.com/fluxionlab/axiom/pull/25 。
+   - `gh pr view` 为 `baseRefName: main`、`state: OPEN`，`autoMergeRequest: null`。
+   - 正文含 `Refs #23`、`Refs #24`，没有关闭关键字，点出 `admission-policy` 出现两次，末行按 Task。
+   - 未合入，未在 issue 上发帖，未开 issue。
+7. 合并默认值次序：`merged-default-precedence-mutation.txt`。
+   - 新测试在 native 与 js 上 4/4 通过。
+   - 变异 E（实体分支次序反转）下实体的 SQLite 与 PostgreSQL 测试失败，`"own=5|plain=5" != "own=17000|plain=5"`。
+   - 变异 R（关系分支次序反转）下关系的两个测试失败，信息相同。
+   - 两个目标上 2/4 失败；还原后 4/4 通过，`row_insert.mbt` 无差异。
+   - `Schema::compile` 接受关系输入重声明公共属性（测试通过即证）。
+8. 文档注释：见 `ebf0649`。三种时钟来源：派发（含业务事务内的派发）；接受调用方 `now_ms` 或跨多个事务的操作；其它写入取事务开始时的读数。另写入合并记录的声明次序。
+9. 台账术语：`ledger-terminology.txt`。
+   - 改写前、改写后的检索输出都在其中，改写后 55 → 9。
+   - 余下的是通用词「探针」7 处、「托管工作者」1 处，以及 `dedicated-event-entity-erasure.md:60` 的 `REQ-03`：该条目同句写明了设计文件路径。
+   - 卡号与圈、步编号改为提交 sha（`03b0194`、`84a132a`、`d457bc2`、`e00e28b`）或自解释描述。
+   - `src/**` 与 README 的新增行检索为 0。
 
-`.mbti` 差异（`git diff 4cb59b1..HEAD -- '*.mbti'`）：只有 `src/core/pkg.generated.mbti` 一行，`CompiledSchemaPlan` 新增字段 `max_binding_isolation : ExecutionIsolation`。其它包无差异。
+实际投入：约 55 分钟。
 
-验证命令与结果：
-- `escape-proof.sh --target {native,js} src 4cb59b1 'handler-backed dispatch isolation*'`：两个目标都是 `red [test-failure]`，4/4，失败都在 `src/handler_dispatch_isolation_test.mbt:208`（隔离级组合断言）。`red-pre-fix-{native,js}.txt`。
-- `escape-proof.sh --target native src 4cb59b1 'dispatch isolation unchanged*'`：`green`，2/2（对照）。`controls-pre-fix-native.txt`。
-- `escape-proof.sh --target {native,js} src HEAD '*dispatch isolation*'`（HEAD = `c99155c`）：`green`，6/6。`green-head-{native,js}.txt`。
-- `moon test --target {wasm-gc,native,js} src/core -f '*max_binding_isolation*'`：1/1。
-- 立项红测试成员 5（临时放入 `src/` 后删除），`c99155c` 上 native 与 js 各 2/2 通过。`d1-member-5-c99155c.txt`。
-- `escape-proof.sh --target native src/runtime 4cb59b1 'Pass 6 static transaction isolation direct dispatch*'`：`red [test-failure]`，改动后的既有断言在修复前失败于 `:1435`（`ReadCommitted != Serializable`）。`red-pre-fix-runtime-writeplain-native.txt`。
-- `bash scripts/ci.sh`：
-  - 在 `3b5e706` 上退出非 0：native 803 中 1 个失败，即 `v2_runtime_contracts_test.mbt:1434`（`Serializable != ReadCommitted`）。`ci-3b5e706-r05-discovery.txt`。
-  - 改动该测试后（工作树内容与 `c99155c` 相同）退出 0：wasm-gc 82/82、native 803/803、js 802/802。`ci-c99155c.txt`。
-  - 在最后一个代码提交 `b37fd4e` 上退出 0：wasm-gc 82/82、native 803/803、js 802/802，墙钟 146 秒；之后 `git status` 只有未提交的证据文件。`ci-b37fd4e.txt`。
-- 快照比对：`snapcmp.sh ... ci-b37fd4e.txt` 退出 0，sqlite 与 postgres 都 identical。`snapcmp-b37fd4e.txt`（`c99155c` 上同样一致：`snapcmp-c99155c.txt`）。
-- 非测试代码中 `raise RequireSerializableRetry`：0 处。
-- 执行处理器的入口与 `run_with_transaction_retry` 调用方的检索输出和归类：`population-and-diffs.txt`。
-- REQ-10：`git diff --diff-filter=M --name-only 7a476fd..HEAD` 中被修改的既有测试文件为 `v2_properties_and_routing_test.mbt`（已在清单内）与 `v2_runtime_contracts_test.mbt`（本步候选）；没有删除或改名。
+进度量：open-reqs 当前 4。按工作者自测，若被接受，REQ-08、REQ-10、REQ-11 成立，REQ-06 的增补完成条件满足，剩余值由验收者重算。
 
-R-05：
-- 全套（含 PostgreSQL，native 与 js）只有上述一个既有测试受影响，四处断言（SQLite 两处、PostgreSQL 两处），已作为候选写入设计第 2 节的允许变更清单。
-- 受影响人口的核对：临时在 `dispatch_static_isolation` 中打印被提高的派发（未提交），跑完整 native 套件，得到被提高的交互名及其所在测试文件，并检索这些文件中对隔离级、`attempts`、重试次数的断言。`r05-raised-population.txt`。
-- 同一文件写明 `find_interaction_plan` 为 `None` 的分支不可达的依据（`Schema` 只能经 `Schema::compile` 构造）。
-- 请验收者核对后决定 R-05 是否退休。
-
-进度量：open-reqs 当前 5。按工作者自测，本步若被接受，REQ-07 成立，值为 4。来源是设计第 6 节的口径；该值由验收者重算。
-
-实际投入：约 50 分钟。
-
-下一步：M-03 第 2 步（D-08、全仓门禁、推送与开 PR）。
+下一步：第 12 圈验收（M-03 全部契约与全任务最终核验）。
 
 向主 agent 提过的问题：无。
+
+说明：提交信息末行按 Task 任务特定说明第 9 条写 `Co-Authored-By: Claude Fable 5.2`，与此前各步一致；本步实际执行模型为 Claude Opus 5.5。
