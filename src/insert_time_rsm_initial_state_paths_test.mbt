@@ -395,8 +395,9 @@ async fn itrsp_keyed_run(
     "Update[status,version](status=closed,version=1)",
   )
 
-  // Re-projecting an existing key updates only the projected columns: the
-  // initial state and version are insert-only and are not applied again.
+  // Re-projecting an existing key goes through the projection's locked update
+  // of the existing row, not through the natural-key upsert: only the projected
+  // columns change, and the state and version the machine reached are kept.
   let renamed = itrsp_dispatch(
     ctrl,
     "RenameSlotSource",
