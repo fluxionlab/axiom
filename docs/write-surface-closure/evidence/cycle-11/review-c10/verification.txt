@@ -1,0 +1,155 @@
+# Run-time review c10 — verification (independent reviewer, 2026-12-21)
+Tree: branch HEAD 65e19f5; src/ identical to 0a81e35: 0 diff lines.
+
+## 1. Labels in population.md (item 1)
+ 328 未归类
+  26 本项关闭
+  11 范围外并已登记
+   3 本项关闭（前提：SW-001–SW-044 加闸，M-03）
+   2 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06）
+   2 交互之内的写（属第 2、3 项）
+   1 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12）
+   1 由声明驱动的框架写
+   1 本项关闭（前提：TR-098、TR-099 删除，M-06）
+   1 内核跨包管道
+
+## 2. Label-free list of rows classified between two commits (item 4); 2a1a535 -> HEAD
+cmd: ids(){ awk -F'|' '/^\| [A-Z][A-Z]-[0-9]+ / && $7 !~ /未归类/ {gsub(/ /,"",$2); print $2}' | sort; }; comm -13 <(git show <prev>:docs/write-surface-closure/population.md | ids) <(git show HEAD:docs/write-surface-closure/population.md | ids)
+HX-001 HX-002 HX-050 HX-051 HX-053 HX-054 HX-055 HX-056 HX-058 HX-060 HX-061 HX-080 HX-081 HX-085 HX-086
+
+## 3. Spelling classes of handle types in the .mbti (item 5, type-name route)
+handle types: ERStorage|TransactionConn|DatabaseDriver|SqliteDriver|PostgresDriver|FaultInjectingDriver|ComputationContext|ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|PostCommitContext|AsyncCleanupHookContext|AsyncReturnContext
+-- pub type aliases naming a handle type in a value position:
+       0
+-- pub let / const of any type:
+       0
+-- non-open pub traits:
+       0
+-- suberror bodies naming a handle type:
+0
+-- parameters whose own type is a function type containing another function type and naming a handle type (kernel gives the app a function that yields a handle):
+nested-callback params mentioning handle: 0
+-- trait-object returns other than ComputationHandle/TransactionConn/DatabaseDriver/AdvisoryLockHandle:
+src/runtime/pkg.generated.mbti:364:pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:245:pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:268:pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+
+## 4. Sink route: execute/query used as values rather than called (item 5)
+HEAD:src/migration/fault_injector.mbt:298:    "query" | "tx.query" => self.intercept_queries
+HEAD:src/migration/fault_injector.mbt:299:    "execute" | "tx.execute" => self.intercept_executes
+HEAD:src/migration/fault_injector.mbt:495:  self.state.maybe_fault_before("tx.query", sql)
+HEAD:src/migration/fault_injector.mbt:497:  self.state.maybe_fault_after("tx.query", sql)
+HEAD:src/migration/fault_injector.mbt:507:  self.state.maybe_fault_before("tx.execute", sql)
+HEAD:src/migration/fault_injector.mbt:509:  self.state.maybe_fault_after("tx.execute", sql)
+HEAD:src/runtime/controller.mbt:3868:          options.query,
+HEAD:src/runtime/controller.mbt:3935:          options.query,
+(all hits are string literals or an unrelated field; no method value)
+
+## 5. Open traits (all pub traits are pub(open)); which can persist data
+src/driver/pkg.generated.mbti:136:pub(open) trait AdvisoryLockHandle {
+src/driver/pkg.generated.mbti:142:pub(open) trait DatabaseDriver {
+src/driver/pkg.generated.mbti:154:pub(open) trait TransactionConn {
+src/runtime/pkg.generated.mbti:860:pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:868:pub(open) trait Clock {
+src/runtime/pkg.generated.mbti:872:pub(open) trait ComputationHandle {
+src/runtime/pkg.generated.mbti:888:pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:893:pub(open) trait RecordReader {
+src/runtime/pkg.generated.mbti:904:pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:915:pub(open) trait SetupAcceptanceHook {
+src/runtime/pkg.generated.mbti:920:pub(open) trait TelemetrySink {
+src/storage/pkg.generated.mbti:882:pub(open) trait ExternalBlobStore {
+882:pub(open) trait ExternalBlobStore {
+883-  async fn put(Self, Bytes) -> ExternalBlobDescriptor raise StorageError
+884-  async fn get(Self, String) -> Bytes? raise StorageError
+885-  async fn delete(Self, String) -> Bool raise StorageError
+886-}
+-- hand-outs of the blob store:
+src/runtime/pkg.generated.mbti:364:pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:245:pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:268:pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+-- kernel mutator call sites on blob stores (non-test):
+HEAD:src/runtime/compliance.mbt:1285:          let _ = store.delete(desc.uri) catch {
+HEAD:src/runtime/controller.mbt:2864:                  let desc = store.put(raw) catch {
+HEAD:src/runtime/controller.mbt:2876:              let desc = store.put(b) catch {
+HEAD:src/runtime/controller.mbt:2888:              let desc = store.put(raw) catch {
+HEAD:src/storage/blob_store.mbt:530:                let desc = store.put(raw)
+HEAD:src/storage/blob_store.mbt:553:              let desc = store.put(b)
+-- population.md rows naming the blob store accessors:
+0
+
+## 6. Probe: kernel-provisioned blob store reached through Controller::blob_store() deletes a base-fact payload
+Source: blob-store-probe_test.mbt.txt (placed as src/runtime/zz_blob_probe_test.mbt in a scratch clone of 65e19f5; not in the repository).
+Command: moon test --target native src/runtime/zz_blob_probe_test.mbt (SQLite in-memory; Controller::new without blob_store, so ERStorage::new provisions an InMemoryBlobStore when the schema declares an ExternalBlobRef column, src/storage/er_storage.mbt:35-40).
+Output (native):
+  stored column: {"__axiom_blob_ref__":true,"uri":"axiom-blob://sha256/000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","sha256":"000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","byte_length":35}
+  before delete get = true
+  delete returned true
+  after delete get = false
+  row column unchanged: true
+  Total tests: 1, passed: 1, failed: 0.
+Reading: the base-fact column keeps only the descriptor (the kernel does not dereference it; no non-test hydration call site,
+`git grep -n -iE 'store\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt'` -> 0); the payload lives only in the blob store. A holder of
+the Controller deletes it through the public accessor with no declaration involved. What this shows and does not show:
+  - shown: Controller::blob_store() hands out the kernel-provisioned store; its delete removes a base-fact payload.
+  - not run: the same through ERStorage::blob_store()/ensure_blob_store() on a hook-provided handle (read: both return the
+    bound store, er_storage.mbt:94-96, blob_store.mbt:474-484); set_blob_store (replaces the store: changes what later
+    reads dereference to, writes nothing to existing rows); an application-supplied store (the application already holds it,
+    the OOS-05 analogue, as D-15 separates the replica driver it did not open from one it did).
+  - whether a blob payload is base-fact data of this item is a scope judgment (P-15, main agent), not decided here.
+
+## 7. Write-capable receiver types outside the handle set (item 5, structural cross-check)
+Receiver types of the 3.1 rows (derived from the symbol column), minus the 14 handle types and Controller:
+AnyHandle AsyncComputationEngine AsyncComputationHandle AverageHandle CountHandle EveryHandle ExternalProcessEngine FaultInjectingTxConn KeyedProjectionHandle LatestByHandle ManagedRuntime ManagedWorker MaxHandle MigrationEngine MigrationSetupHook MinHandle OutboxEngine RealTimeHandle RecordStateMachineHandle ScheduledTriggerEngine Scheduler ScopedSequenceHandle StateMachineHandle SummationHandle TransformHandle WeightedSummationHandle
+Hand-out positions of those types in the nine .mbti (recv_handout.py receiver-types.txt; same rules as handout.py: returns, callback param, public field; Self resolved):
+src/pkg.generated.mbti:148	new_managed_controller	returns
+src/pkg.generated.mbti:225	ManagedRuntime.outbox	public-field
+src/pkg.generated.mbti:226	ManagedRuntime.triggers	public-field
+src/pkg.generated.mbti:227	ManagedRuntime.external_processes	public-field
+src/pkg.generated.mbti:246	ManagedRuntime::new_worker	returns
+src/async_computations/pkg.generated.mbti:93	AsyncComputationEngine::new	returns
+src/async_computations/pkg.generated.mbti:102	AsyncComputationHandle::new	returns
+src/async_computations/pkg.generated.mbti:212	ExternalProcessEngine::new	returns
+src/async_computations/pkg.generated.mbti:232	ManagedWorker::new	returns
+src/async_computations/pkg.generated.mbti:282	OutboxEngine::new	returns
+src/async_computations/pkg.generated.mbti:349	ScheduledTriggerEngine::new	returns
+src/computations/pkg.generated.mbti:34	AnyHandle::new	returns
+src/computations/pkg.generated.mbti:41	AverageHandle::new	returns
+src/computations/pkg.generated.mbti:74	CountHandle::new	returns
+src/computations/pkg.generated.mbti:97	EveryHandle::new	returns
+src/computations/pkg.generated.mbti:125	KeyedProjectionHandle::new	returns
+src/computations/pkg.generated.mbti:132	LatestByHandle::new	returns
+src/computations/pkg.generated.mbti:151	MaxHandle::new	returns
+src/computations/pkg.generated.mbti:158	MinHandle::new	returns
+src/computations/pkg.generated.mbti:172	RealTimeHandle::new	returns
+src/computations/pkg.generated.mbti:180	RecordStateMachineHandle::from_table_map	returns
+src/computations/pkg.generated.mbti:182	RecordStateMachineHandle::new	returns
+src/computations/pkg.generated.mbti:221	ScopedSequenceHandle::new	returns
+src/computations/pkg.generated.mbti:231	StateMachineHandle::new	returns
+src/computations/pkg.generated.mbti:238	SummationHandle::new	returns
+src/computations/pkg.generated.mbti:245	TransformHandle::new	returns
+src/computations/pkg.generated.mbti:260	WeightedSummationHandle::new	returns
+src/migration/pkg.generated.mbti:539	MigrationEngine::as_setup_hook	returns
+src/migration/pkg.generated.mbti:544	MigrationEngine::new	returns
+src/runtime/pkg.generated.mbti:393	Controller::initialize_scheduler_only	returns
+src/runtime/pkg.generated.mbti:708	Scheduler::new	returns
+src/runtime/pkg.generated.mbti:709	Scheduler::new_with_schema	returns
+Of these, kernel-held instances (not built by the caller from its own arguments): ManagedRuntime.outbox/.triggers/.external_processes (src/pkg.generated.mbti:225-227), ManagedRuntime::new_worker (:246), Controller::initialize_scheduler_only (runtime :393, returns the cached scheduler, controller.mbt:1478-1483, 1776-1790). None is a population row: grep below.
+Of the 32 hits, 29 symbols occur in no population row (the three that do: Scheduler::new, Scheduler::new_with_schema, new_managed_controller).
+ManagedRuntime.outbox rows: 0
+ManagedRuntime.triggers rows: 0
+ManagedRuntime.external_processes rows: 0
+ManagedRuntime::new_worker rows: 0
+Controller::initialize_scheduler_only rows: 0
+Controller::build_source_map rows: 0
+
+## 8. N-15 (read, not run)
+- Controller::build_source_map returns the cached scheduler's source_map (controller.mbt:1795-1801); initialize_scheduler_only
+  returns the cached Scheduler (:1478-1483) whose `source_map` is a public field (scheduler.mbt:1167-1172). ComputationSourceMap
+  is pub(all) with Array/Map members (runtime .mbti :289-307): routing and topo_rank are mutable from outside.
+- Writes do not read the routing table for their target: the scheduler's handles are private (`priv handles`, scheduler.mbt:1169)
+  and every write-side owner/target read is `handle.target()` (scheduler.mbt:1307, 1516, 1715, 1955, 2076; pinned by D-11 after
+  M-04). ComputationNode.target is used only to build edges and route (scheduler.mbt:73-449, 684). Other non-test readers of the
+  map: controller.mbt:1560, 1610 (start rank), recompute_executor.mbt:3028 (ranks).
+- So a mutated map changes which declared computations run, in what order and on which events (stale or wrongly fed derived
+  values, or an index panic); it does not let anything write outside a declared target. Under P-1 (a) that is not a write entry.
+- The Scheduler object itself: its four run methods are population rows (TR Scheduler, SC Scheduler; D-04 gates them).
