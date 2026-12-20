@@ -172,7 +172,9 @@ M-03 第 1 步（D-07）。证据目录 `evidence/cycle-10/`。
 提交：
 - `3b5e706` 修复：`src/core/plan.mbt`、`src/core/compiler_passes.mbt`、`src/core/pkg.generated.mbti`、`src/runtime/controller.mbt`；新测试 `src/handler_dispatch_isolation_test.mbt`、`src/core/max_binding_isolation_test.mbt`。
 - `c99155c` 既有测试改动（R-05 候选）：`src/runtime/v2_runtime_contracts_test.mbt`。
-- 其后一个文档提交：台账 `docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md`（`fix-commit: 3b5e706`）、设计允许变更清单新增一行（标为候选）、本段、`retro.md`、证据。
+- `211c348` 文档：台账 `docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md`（`fix-commit: 3b5e706`）、设计允许变更清单新增一行（标为候选）、本段、`retro.md`、证据。
+- `b37fd4e` 注释：`Controller::dispatch` 与 `resolve_plan_isolation` 的文档注释写明处理器交互的提高。只改注释。
+- 其后一个文档提交：补充证据、台账措辞与本段。
 
 变更：
 - core：`CompiledSchemaPlan.max_binding_isolation : ExecutionIsolation`，由 `schema.computation_bindings` 经 `binding_requires_serializable` 一次算出；`empty()` 为 `ReadCommitted`；`explain()` 增加一行。
@@ -186,17 +188,23 @@ M-03 第 1 步（D-07）。证据目录 `evidence/cycle-10/`。
 - `escape-proof.sh --target {native,js} src HEAD '*dispatch isolation*'`（HEAD = `c99155c`）：`green`，6/6。`green-head-{native,js}.txt`。
 - `moon test --target {wasm-gc,native,js} src/core -f '*max_binding_isolation*'`：1/1。
 - 立项红测试成员 5（临时放入 `src/` 后删除），`c99155c` 上 native 与 js 各 2/2 通过。`d1-member-5-c99155c.txt`。
+- `escape-proof.sh --target native src/runtime 4cb59b1 'Pass 6 static transaction isolation direct dispatch*'`：`red [test-failure]`，改动后的既有断言在修复前失败于 `:1435`（`ReadCommitted != Serializable`）。`red-pre-fix-runtime-writeplain-native.txt`。
 - `bash scripts/ci.sh`：
   - 在 `3b5e706` 上退出非 0：native 803 中 1 个失败，即 `v2_runtime_contracts_test.mbt:1434`（`Serializable != ReadCommitted`）。`ci-3b5e706-r05-discovery.txt`。
-  - 改动该测试后（工作树内容与 `c99155c` 相同）退出 0：wasm-gc 82/82、native 803/803、js 802/802，墙钟 132 秒。`ci-c99155c.txt`。
-- 快照比对：`snapcmp.sh ... ci-c99155c.txt` 退出 0，sqlite 与 postgres 都 identical。`snapcmp-c99155c.txt`。
+  - 改动该测试后（工作树内容与 `c99155c` 相同）退出 0：wasm-gc 82/82、native 803/803、js 802/802。`ci-c99155c.txt`。
+  - 在最后一个代码提交 `b37fd4e` 上退出 0：wasm-gc 82/82、native 803/803、js 802/802，墙钟 146 秒；之后 `git status` 只有未提交的证据文件。`ci-b37fd4e.txt`。
+- 快照比对：`snapcmp.sh ... ci-b37fd4e.txt` 退出 0，sqlite 与 postgres 都 identical。`snapcmp-b37fd4e.txt`（`c99155c` 上同样一致：`snapcmp-c99155c.txt`）。
 - 非测试代码中 `raise RequireSerializableRetry`：0 处。
 - 执行处理器的入口与 `run_with_transaction_retry` 调用方的检索输出和归类：`population-and-diffs.txt`。
 - REQ-10：`git diff --diff-filter=M --name-only 7a476fd..HEAD` 中被修改的既有测试文件为 `v2_properties_and_routing_test.mbt`（已在清单内）与 `v2_runtime_contracts_test.mbt`（本步候选）；没有删除或改名。
 
-R-05：全套（含 PostgreSQL，native 与 js）只有上述一个既有测试受影响，四处断言（SQLite 两处、PostgreSQL 两处），已作为候选写入设计第 2 节的允许变更清单。没有 PostgreSQL 并发测试因隔离级提高而失败。请验收者核对后决定 R-05 是否退休。
+R-05：
+- 全套（含 PostgreSQL，native 与 js）只有上述一个既有测试受影响，四处断言（SQLite 两处、PostgreSQL 两处），已作为候选写入设计第 2 节的允许变更清单。
+- 受影响人口的核对：临时在 `dispatch_static_isolation` 中打印被提高的派发（未提交），跑完整 native 套件，得到被提高的交互名及其所在测试文件，并检索这些文件中对隔离级、`attempts`、重试次数的断言。`r05-raised-population.txt`。
+- 同一文件写明 `find_interaction_plan` 为 `None` 的分支不可达的依据（`Schema` 只能经 `Schema::compile` 构造）。
+- 请验收者核对后决定 R-05 是否退休。
 
-进度量：本步实测值未计算，由验收者重算（REQ-07 待判定）。
+进度量：open-reqs 当前 5。按工作者自测，本步若被接受，REQ-07 成立，值为 4。来源是设计第 6 节的口径；该值由验收者重算。
 
 实际投入：约 50 分钟。
 

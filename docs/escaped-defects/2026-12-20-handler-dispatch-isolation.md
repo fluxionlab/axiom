@@ -25,7 +25,7 @@ fix-commit: 3b5e706
   - `src/runtime/v2_runtime_contracts_test.mbt` 的 `Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL`。其中 `WritePlain` 注册了处理器，所在 schema 含 `requires_serializable` 绑定，测试断言它以 `ReadCommitted` 派发，即把缺陷行为当作契约。
   - `src/core/compiler_passes_test.mbt` 的 `Compiler Pass 6 & diagnostics: static isolation, multi-hop closure, legacy cyclic safety, and explain()`：只断言按交互推导的计划，不涉及处理器。
   - 应负责的 lane：facade-e2e + pg（需要 `computations` 的内置注册表与真实的数据轨 `Transform`）。
-- 逃逸证明（escape-proof 命令与结果）：上述两个测试在修复前原样运行，均通过：修复前提交 `4cb59b1` 与 `16429ff` 只差文档，后者上的完整 `bash scripts/ci.sh` 全绿（native 796/796、js 795/795）。前者看得见隔离级，但断言的是错误的值；后者只看计划。
+- 逃逸证明（escape-proof 命令与结果）：上述两个测试在修复前原样运行，均通过：修复前提交 `4cb59b1` 与 `16429ff` 只差文档，后者上的完整 `bash scripts/ci.sh` 全绿（native 796/796、js 795/795；`docs/axiom-honoured-declarations/evidence/cycle-9/acceptance/ci-16429ff.txt`）。改为断言正确值之后，前者在修复前失败：`bash scripts/escape-proof.sh --target native src/runtime 4cb59b1 'Pass 6 static transaction isolation direct dispatch*'` 得到 `red [test-failure]`，落在 `WritePlain` 的隔离级断言上（`ReadCommitted != Serializable`）。前者看得见隔离级，但断言的是错误的值；后者只看计划。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：隔离级测试的机制正常，断言值，覆盖双方言。缺的是「交互写集的来源」这一维度。测试只枚举了声明的 `data`，没有枚举处理器写入 `data` 之外记录的情形；唯一涉及处理器的断言把按 `data` 推导的结果当作正确值。
 - 要补的覆盖（层、推导方法、目标文件）：
@@ -55,7 +55,7 @@ fix-commit: 3b5e706
     | 调用方 | 事务 | 本修复 |
     |---|---|---|
     | `Controller::dispatch`（`controller.mbt`） | 自开事务，经 `run_with_transaction_retry` | 适用 |
-    | `BusinessTransactionScope::dispatch`（`business_transaction.mbt`） | 在外层业务事务内以 `SAVEPOINT` 执行，隔离级由外层事务决定 | 不适用：业务事务内写入的隔离级不在本修复范围内，另行跟踪 |
+    | `BusinessTransactionScope::dispatch`（`business_transaction.mbt`） | 在外层业务事务内以 `SAVEPOINT` 执行，隔离级由外层事务决定 | 不适用：按本修复所属任务的范围判定，业务事务内写入的隔离级不在范围内 |
 
     `dispatch_event_source` 不执行处理器（事件源没有处理器注册入口），隔离级不变。`Get` 交互不能注册处理器（`register_action` 拒绝）。
 - red-first 证明（修复后；命令与结果）：
@@ -69,4 +69,6 @@ fix-commit: 3b5e706
 
 - core：`CompiledSchemaPlan` 新增 `max_binding_isolation : ExecutionIsolation`，编译时由 `schema.computation_bindings` 一次算出。只要任一绑定满足 `binding_requires_serializable`，取 `Serializable`，否则取 `ReadCommitted`；`CompiledSchemaPlan::empty()` 取 `ReadCommitted`。`explain()` 输出这一行。按交互的 `InteractionExecutionPlan.isolation` 不变。
 - runtime：`Controller::dispatch` 对非 `Get` 且已注册处理器的交互，在 BEGIN 之前把隔离级定为按交互推导的值与 `max_binding_isolation` 的较高者。声明了 `data` 也不豁免。`DispatchOptions.isolation_override` 仍然优先。不引入事务中途升级，不新增 `RequireSerializableRetry` 的抛出点。运行时不扫描绑定。
-- 既有测试：`v2_runtime_contracts_test.mbt` 中 `WritePlain` 的派发隔离级断言由 `ReadCommitted` 改为 `Serializable`（SQLite 两处、PostgreSQL 两处）。按交互计划的断言（`ReadCommitted`）保留。修复后完整 `bash scripts/ci.sh` 中没有其它既有测试受影响，包括 PostgreSQL 并发测试。
+- 既有测试：`v2_runtime_contracts_test.mbt` 中 `WritePlain` 的派发隔离级断言由 `ReadCommitted` 改为 `Serializable`（SQLite 两处、PostgreSQL 两处）。按交互计划的断言（`ReadCommitted`）保留。修复后完整 `bash scripts/ci.sh` 中没有其它既有测试受影响。
+  - 受影响的人口另行核对：在 `dispatch_static_isolation` 中临时打印每次被提高的派发，跑完整 native 套件（SQLite 与 PostgreSQL）。被提高的交互只出现在 7 个测试文件中；除 `v2_runtime_contracts_test.mbt` 与本条的新测试外，其余文件没有断言隔离级、`attempts` 或重试次数。
+  - 被提高的集合只取决于绑定与处理器注册，与时序无关。PostgreSQL 并发测试没有派发被提高的交互。
