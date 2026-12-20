@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "exp/lib"
+
+import {
+  "exp/lib/rt",
+}
+
+// Values
+pub fn open() -> @rt.Ctrl
+
+pub fn run() -> Int32
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @rt {type Ctrl}
+
+pub using @rt {type Handle}
+
+// Traits

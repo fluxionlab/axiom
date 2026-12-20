@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "exp/lib/rt"
+
+import {
+  "exp/lib/internal/cap",
+  "exp/lib/internal/guts",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Ctrl {
+  pub_store : @guts.Store
+  // private fields
+}
+pub fn Ctrl::leak(Self) -> @guts.Store
+pub fn Ctrl::new() -> Self
+pub fn Ctrl::read(Self) -> Int32
+pub fn Ctrl::store(Self, @cap.Kernel) -> @guts.Store
+
+pub struct Handle {
+  // private fields
+}
+
+// Type aliases
+
+// Traits
