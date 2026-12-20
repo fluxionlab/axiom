@@ -1,0 +1,8 @@
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+} for "wbtest"
+
+supported_targets = "native"
