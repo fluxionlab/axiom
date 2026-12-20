@@ -465,12 +465,12 @@
   2. 24 格结论都在台账逐格表里、验收者复跑一致、`h-cells-open` 为 0：前半命中（两条台账共四张表）；复跑一致与实测 0 待第 4 圈验收。
   3. 全局键每格两方言结论相同：命中。
 - **本轮写下的预期与预计投入**：见验收记录「工作者提案」。
-- **偏离某项做法**：无。正对照按改写后的第 3 条注入；复评的方法实验未作为证据引用，探针另写，schema 只含无主键与它的下游。
+- **偏离某项做法**：无。正对照按改写后的第 3 条注入；复评方法实验的输出未作为证据引用。注入事件的辅助函数沿用该实验的 `rv_push_global`（改名为 `gk_push_global`），事件形态已对照 `scheduler.mbt` 核实；schema、逐格测试、夹具断言与判别开关是本步写的，schema 只含无主键与它的下游。
 - **证据位置**：
   - `docs/write-surface-closure/evidence/cycle-3/`（`atomic_write_unowned_global_key_downstream_probe_test.mbt.txt`、`h2-{native,js}-atomic_write_unowned_global_key_downstream_probe_test.txt`、`h2-global-key-discrimination.txt`、`h2-global-key-rerun-from-evidence.txt`、`h2-global-key-moon-check.txt`）
   - 两条台账的「全局键」逐格表。
 - **向主 agent 提出的问题**：无。
 - **本轮用量**：无（执行环境未报告）。
 - **活动墙钟**：约 25 分钟。
-- **检查点提交**：`cd9f779`（探针与输出），随后一个提交含台账、「工作者提案」与本条。
+- **检查点提交**：`cd9f779`（探针与输出）、`3c1aaf2`（台账、「工作者提案」与本条），随后一个文档提交修正措辞并补记本行。
 - **下一步**：起第 4 圈验收，一次覆盖本步 24 格。

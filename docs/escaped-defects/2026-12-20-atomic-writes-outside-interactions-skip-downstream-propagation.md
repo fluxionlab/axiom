@@ -83,7 +83,7 @@ fix-commit: none
 
 每格的对照都在目标断言之前断言并通过：
 
-- 正对照（第 3 条的五项）：同一个键 `gk_base`、同一个下游 `gk_mirror`、同一谓词（`gk_mirror == gk_base`）。在被测写入之前，在它自己的已提交框架事务里（`Controller::run_in_retryable_framework_transaction`），把 `gk_base` 设为 3，并以内核自己为全局计算输出构造的 `_RealDictionary_` 变更事件形态（`src/runtime/scheduler.mbt` 约 1576–1603 行：`record_name` 为 `_RealDictionary_`、`record_id` 为键名、字段 `key`/`value`、`changed_keys` 为 `["value"]`，首次写为 `Create`）经 `Controller::propagate_mutations_in_tx` 进入传播。`gk_mirror` 从 `Int(0)` 变为 `Int(3)`，谓词成立。SQLite 与 PostgreSQL 上每格各通过一次，native 与 js 都是 12/12。
+- 正对照（第 3 条的五项）：同一个键 `gk_base`、同一个下游 `gk_mirror`、同一谓词（`gk_mirror == gk_base`）。在被测写入之前，在它自己的已提交框架事务里（`Controller::run_in_retryable_framework_transaction`），把 `gk_base` 设为 3，并以内核自己为全局计算输出构造的 `_RealDictionary_` 变更事件形态（`src/runtime/scheduler.mbt` 第 1570–1603 行，`ComputationTarget::Global(key)` 分支：`record_name` 为 `_RealDictionary_`、`record_id` 为键名、字段 `key`/`value`、`changed_keys` 为 `["value"]`，首次写为 `Create`）经 `Controller::propagate_mutations_in_tx` 进入传播。`gk_mirror` 从 `Int(0)` 变为 `Int(3)`，谓词成立。SQLite 与 PostgreSQL 上每格各通过一次，native 与 js 都是 12/12。
 - 原子写被接受：自增返回 `Int(8)`，比较设置（期望 3、新值 7）返回 `true`。
 - 存储值确实改变：`Some(Int(3))` → `Some(Int(8))` 或 `Some(Int(7))`。
 - 业务事务内的格子，原子写是该事务内对这个键的唯一写入，结论在提交之后读取；正对照在另一个、更早提交的事务里。
