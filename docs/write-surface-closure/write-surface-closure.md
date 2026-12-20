@@ -1,13 +1,13 @@
 ```text
 status: 立项中
-design-round: 2/3
+design-round: 3/3
 cycle: 0/46
 current-milestone: M-01
 milestones: 0/7
 risks: 2/9
 progress: h-cells-open(down): 42
 reentries: 0
-next-step: 待评审
+next-step: 再设计：处理评审账本 B-01（改回 open：异步计算引擎的公开符号让模块之外自选计算目标，attach 替调用方铸造能力调用加闸的注册入口，handle_async_return 也以该目标作属主，没有任何绑定的事实实体被写入，见 evidence/d2/review-d2/async-engine-self-chosen-target.txt）。先交回负责人：异步计算的定义是否必须来自 schema 声明；同时交回 N-08 的范围判定（调度器输出通道在本项关闭还是属 P-4 (c)）。这是首次立项的第三次修订，再不通过即协议失败
 ```
 
 # 关闭交互之外的不透明写面：设计

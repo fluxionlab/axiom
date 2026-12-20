@@ -1,0 +1,137 @@
+# independent review d2: the kernel's async engine registers an application-built computation whose target the application chose; the engine mints the capability for the gated registration entrance on the application's behalf
+# tree for the after-fix run: clone of the task branch at 1ad923a + the two d0 slice diffs + evidence/d2/owner-pinning/slice3-4.diff (scratch commit c3f9839); baseline run: worktree of the same clone at 1ad923a (product code identical to e225a67)
+# workspace: moon.work members = the tree and the outside module outsider/app (moon.mod as in evidence/d0/review-d0)
+## the call the slice adds in the engine (src/async_computations/engine.mbt)
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index f11955d..38f00f0 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -78,7 +78,10 @@ pub fn AsyncComputationEngine::attach(
+ ) -> Unit {
+   controller.register_async_hook(self)
+   for entry in self.entries {
+-    controller.register_computation(AsyncComputationHandle::new(entry.def))
++    controller.register_computation(
++      @kernel.Cap::mint(),
++      AsyncComputationHandle::new(entry.def),
++    )
+   }
+ }
+ 
+## the public symbols used (src/async_computations/pkg.generated.mbti at the slice tree)
+81:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.AsyncConfig, skip_setup_init? : Bool?, resolve_target_ids? : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?, compute~ : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome, async_return~ : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult) -> Self
+86:pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
+93:pub fn AsyncComputationEngine::new() -> Self
+94:pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
+95:pub fn AsyncComputationEngine::registered_computation_ids(Self) -> Array[String]
+## outsider/src/asyncdef/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/async_computations",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "fluxionlab/axiom/computations",
+} for "test"
+
+supported_targets = "native"
+## outsider/src/asyncdef/asyncdef_test.mbt
+///|
+/// An outside module builds an async computation definition whose target it
+/// chooses (a plain fact entity with no computation binding), registers it with
+/// the kernel's async engine and attaches the engine. The engine registers the
+/// handle through the gated registration entrance on the application's behalf.
+async fn run_variant(name : String, via_context : Bool) -> Unit {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "forged_async",
+      @runtime.ComputationTarget::Entity("Acct"),
+      skip_setup_init=Some(false),
+      compute=async fn(ctx, _id) {
+        if via_context {
+          let evs : Array[@storage.RecordMutationEvent] = []
+          let _ = ctx.create_owned_entity(
+            "Acct",
+            Map([("name", @driver.SqlValue::Text("forged"))]),
+            evs,
+          )
+          @async_computations.AsyncComputeOutcome::SyncMutations(evs)
+        } else {
+          @async_computations.AsyncComputeOutcome::SyncEntityRecords([
+            Map([("name", @driver.SqlValue::Text("forged"))]),
+          ])
+        }
+      },
+      async_return=async fn(_rc, _args, _result) {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  engine.attach(ctrl)
+  let res = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    err => "setup error: " + @debug.to_string(err)
+  }
+  println(name + ": " + res)
+  let rows = ctrl.find_records("Acct")
+  println(
+    name +
+    ": Acct rows (plain fact entity, no declaration) after setup: " +
+    @debug.to_string(rows.length()),
+  )
+  driver.close()
+}
+
+///|
+async test "an async definition with a self-chosen target writes an undeclared fact entity" {
+  run_variant("context write (create_owned_entity)", true)
+  run_variant("outcome (SyncEntityRecords)", false)
+}
+## baseline: moon -C basews/outsider test --target native -p outsider/app/asyncdef
+context write (create_owned_entity): setup ok
+context write (create_owned_entity): Acct rows (plain fact entity, no declaration) after setup: 1
+outcome (SyncEntityRecords): setup ok
+outcome (SyncEntityRecords): Acct rows (plain fact entity, no declaration) after setup: 1
+Total tests: 1, passed: 1, failed: 0.
+## after slices 1-4: moon -C outsider test --target native -p outsider/app/asyncdef
+context write (create_owned_entity): setup ok
+context write (create_owned_entity): Acct rows (plain fact entity, no declaration) after setup: 1
+outcome (SyncEntityRecords): setup ok
+outcome (SyncEntityRecords): Acct rows (plain fact entity, no declaration) after setup: 1
+Total tests: 1, passed: 1, failed: 0.
+## same structural form in slice 1 (moot for the final D-03, which does not gate constructors): a public constructor that mints the capability and forwards its arguments to the gated one
+293:pub fn ERStorage::new(@kernel.Cap, @core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+308:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+pub fn ERStorage::with_blob_store(
+  schema : @core.Schema,
+  dialect : @driver.Dialect,
+  blob_store : &ExternalBlobStore,
+  property_types~ : PropertyTypeRegistry? = None,
+  ignore_unsupported_index_methods~ : Bool = false,
+) -> ERStorage {
+  ERStorage::new(
+    @kernel.Cap::mint(),
+    schema,
+    dialect,
+    property_types~,
+    blob_store=Some(blob_store),
+## all non-test mint sites at the slice tree
+(eval):21: no matches found: --include=*.mbt

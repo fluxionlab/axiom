@@ -1,0 +1,160 @@
+# independent review d2: a factory-built handle for a custom computation declared on one property (Acct.note) hard-deletes a base-fact row of Acct through its output, without any context write method and without Acct declaring the hard-deletion property
+# the route: ComputationOutput::RecordPatch -> apply_computation_output -> apply_record_patch_in_tx, whose key check exempts @core.hard_deletion_property_name ("_isDeleted_") from the target's property list, then hard_delete_host_in_tx (src/runtime/scheduler.mbt; the slices do not touch this file)
+# the write is pre-existing; it is not the owner self-selection of B-01 (the owner check passes: the target is the declared one)
+## outsider/src/harddel/moon.pkg = the same as the other outside packages (core, driver, storage, runtime, async, debug, computations; for "test"; native)
+## outsider/src/harddel/harddel_test.mbt
+///|
+/// A handle built by a factory for a custom computation declared on one
+/// property (`Acct.note`). It never calls a context write method; its output is
+/// a record patch whose only key is the hard-deletion property.
+priv struct Deleter {
+  armed : Ref[Bool]
+  calls : Ref[Int]
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn id(_self) {
+  "deleter"
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn target(_self) {
+  @runtime.ComputationTarget::Property(entity="Acct", property="note")
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn plan_incremental(_self, _e) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn compute_full(self, _ctx, _id) {
+  self.calls.val = self.calls.val + 1
+  if !self.armed.val {
+    return @runtime.ComputationOutput::Skip
+  }
+  @runtime.ComputationOutput::RecordPatch(
+    Map([("_isDeleted_", @driver.SqlValue::Bool(true))]),
+  )
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Deleter with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "a handle declared on one property hard-deletes base-fact rows through its output" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("note"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("declared_on_note"),
+        target=@core.BindingTarget::Property(record="Acct", property="note"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="deleter"),
+        ),
+      ),
+    ]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let armed = Ref::new(false)
+  let calls = Ref::new(0)
+  ctrl.register_custom_computation_factory("deleter", fn(_id, _target, _spec) {
+    Deleter::{ armed, calls }
+  })
+  ctrl.setup()
+  // seed one base-fact row (this direct write is only the fixture; it is one of
+  // the entrances the design deletes, and the row could equally come from an
+  // interaction)
+  let created = ctrl.create_fact("Acct", Map([("name", @driver.SqlValue::Text("alice"))]))
+  println("created: " + @debug.to_string(created.get("note")) + ", compute_full calls so far: " + @debug.to_string(calls.val))
+  armed.val = true
+  println("Acct rows before the second setup: " + @debug.to_string(ctrl.find_records("Acct").length()))
+  let res = try {
+    ctrl.setup()
+    "second setup ok"
+  } catch {
+    err => "second setup error: " + @debug.to_string(err)
+  }
+  println(res)
+  println("Acct rows after the second setup: " + @debug.to_string(ctrl.find_records("Acct").length()))
+  driver.close()
+}
+## baseline: workspace with a worktree of the clone at 1ad923a (product code identical to e225a67)
+## moon -C basews/outsider test --target native -p outsider/app/harddel
+created: Some(Null), compute_full calls so far: 1
+Acct rows before the second setup: 1
+second setup ok
+Acct rows after the second setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## slices 1-4 (scratch commit c3f9839, as in owner-pinning-verification.txt)
+## moon -C outsider test --target native -p outsider/app/harddel
+created: Some(Null), compute_full calls so far: 1
+Acct rows before the second setup: 1
+second setup ok
+Acct rows after the second setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## the exemption (scratch clone, src/runtime/scheduler.mbt)
+1411:    if k != @core.hard_deletion_property_name && !allowed_properties.contains(k) {
+## the compiler's dependency model treats record existence as produced only by a producer whose properties contain the hard-deletion property (src/core/compile.mbt)
+3279:          props.contains(hard_deletion_property_name) &&
+## the other output channel read in the same function (not run): ComputationOutput::Mutations(muts) pushes the handle's events into the propagation buffer unchecked
+1528:    ComputationOutput::Mutations(muts) => {
+1529-      for ahook in async_hooks {
+1530-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+1531-      }
+1532-      for m in muts {
+1533-        emitted_out.push(m)
+1534-      }
+1535-    }
