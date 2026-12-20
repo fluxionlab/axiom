@@ -213,3 +213,85 @@ async test "dedicated event entity erase pg: tail erasure keeps the in-flight ev
     },
   )
 }
+
+///|
+/// A dedicated event entity that itself declares `@pii` on `user_id` is erased
+/// by the fact path first; the event-row pass must neither fail nor leave a row
+/// carrying the subject id.
+async fn dee_pii_event_entity_run(
+  drv : &@driver.DatabaseDriver,
+  mode : @runtime.PiiErasureMode,
+) -> Unit {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::string("payload_json"),
+    @core.Property::int("created_at"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("dee_pii_mod", entities=[user, audit], interactions=[
+      @core.Interaction::public(
+        name="Ping",
+        action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        event_entity_name="AuditEvent",
+      ),
+    ]),
+  ])
+  let ctrl = @runtime.Controller::new(schema, drv)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([("id", dee_text(uid)), ("name", dee_text(uid))]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(user_id=Some(uid)),
+    )
+  }
+  let _ = ctrl.erase_subject("User", "u1", mode)
+  let left = dee_users(ctrl.find_records("AuditEvent"))
+  assert_true(!left.contains("u1"))
+  assert_true(left.contains("u2"))
+}
+
+///|
+async test "dedicated event entity erase sqlite: an event entity with its own @pii column is erased once without error" {
+  for
+    mode in [
+      @runtime.PiiErasureMode::Erase,
+      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
+    ] {
+    let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    dee_pii_event_entity_run(drv, mode)
+    drv.close()
+  }
+}
+
+///|
+async test "dedicated event entity erase pg: an event entity with its own @pii column is erased once without error" {
+  for
+    mode in [
+      @runtime.PiiErasureMode::Erase,
+      @runtime.PiiErasureMode::Pseudonymize("ANON-U1"),
+    ] {
+    let _ : Unit = @driver.with_isolated_pg_db(
+      "dedicated_event_pii_erase",
+      max_connections=4,
+      async fn(pg) {
+        let drv : &@driver.DatabaseDriver = pg
+        dee_pii_event_entity_run(drv, mode)
+      },
+    )
+  }
+}
