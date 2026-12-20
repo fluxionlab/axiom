@@ -1,6 +1,6 @@
-escape-proof: package src, target native, pre-fix ref 37243a7 (37243a7), filter 'NowMs default on insert paths*'
+escape-proof: package src, target native, pre-fix ref 4dc835f (4dc835f), filter 'NowMs default on insert paths*'
 escape-proof: overlaid 39 test file(s) from the working tree
 escape-proof: building tests...
 escape-proof: running tests...
-Total tests: 26, passed: 26, failed: 0.
+Total tests: 34, passed: 34, failed: 0.
 ESCAPE-PROOF: green

@@ -1,28 +1,28 @@
-# B2 population on the working tree of the M-02 step 3 fix (command of evidence/d1/slice-report.md B2)
+# B2 population at 4dc835f (command of evidence/d1/slice-report.md B2)
 src/runtime/row_insert.mbt:48:  storage.create_in_tx(tx, entity_name, row, events) catch {
 src/runtime/row_insert.mbt:66:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
 src/runtime/row_insert.mbt:96:  storage.create_relation_in_tx(
 src/runtime/row_insert.mbt:129:  storage.upsert_by_key_in_tx(
 src/runtime/row_insert.mbt:155:  storage.ensure_record_by_key_in_tx(
 
-# entry call sites (all pass a now_ms argument)
-src/runtime/business_transaction.mbt:698:    let r = insert_entity_row_in_tx(
-src/runtime/business_transaction.mbt:771:    let created = insert_entity_rows_in_tx(
-src/runtime/business_transaction.mbt:985:    let r = insert_relation_link_in_tx(
-src/runtime/business_transaction.mbt:1503:  let rec = insert_entity_row_in_tx(
-src/runtime/business_transaction.mbt:1535:  let recs = insert_entity_rows_in_tx(
+# entry call sites (all pass a clock argument)
+src/runtime/business_transaction.mbt:701:    let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:775:    let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:992:    let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:1514:  let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1547:  let recs = insert_entity_rows_in_tx(
+src/runtime/audit.mbt:184:  insert_entity_row_in_tx(
+src/runtime/audit.mbt:218:  insert_entity_rows_in_tx(
 src/runtime/controller.mbt:519:  insert_entity_row_in_tx(
 src/runtime/controller.mbt:554:  insert_entity_rows_in_tx(
 src/runtime/controller.mbt:663:  insert_relation_link_in_tx(
-src/runtime/controller.mbt:3348:    let event_rec = insert_entity_row_in_tx(
-src/runtime/controller.mbt:4313:            let event_rec = insert_entity_row_in_tx(
-src/runtime/controller.mbt:4558:      let rec = insert_entity_row_in_tx(
-src/runtime/controller.mbt:4623:      insert_entity_rows_in_tx(
-src/runtime/controller.mbt:4643:    let recs = insert_entity_rows_in_tx(
-src/runtime/controller.mbt:4833:      let rec = insert_relation_link_in_tx(
-src/runtime/audit.mbt:180:  insert_entity_row_in_tx(
-src/runtime/audit.mbt:214:  insert_entity_rows_in_tx(
-src/runtime/protocol.mbt:611:  insert_entity_row_in_tx(
-src/runtime/protocol.mbt:656:  upsert_entity_row_by_key_in_tx(
-src/runtime/protocol.mbt:694:  insert_relation_link_in_tx(
-src/runtime/protocol.mbt:774:  let (rec, created) = ensure_entity_row_by_key_in_tx(
+src/runtime/controller.mbt:3351:    let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4316:            let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4561:      let rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4626:      insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4646:    let recs = insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4836:      let rec = insert_relation_link_in_tx(
+src/runtime/protocol.mbt:622:  insert_entity_row_in_tx(
+src/runtime/protocol.mbt:667:  upsert_entity_row_by_key_in_tx(
+src/runtime/protocol.mbt:705:  insert_relation_link_in_tx(
+src/runtime/protocol.mbt:785:  let (rec, created) = ensure_entity_row_by_key_in_tx(
