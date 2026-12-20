@@ -986,3 +986,120 @@ async test "interaction event row erasure effects sqlite: tail erasure honours @
 async test "interaction event row erasure effects pg: tail erasure honours @pii declared on a schema-declared default event entity" {
   iee_declared_default_grid(iee_on_pg, true)
 }
+
+///|
+/// The schema-declared default event entity with `@pii` columns, plus a
+/// data-based keyed count over it.
+fn iee_declared_default_counted_schema(
+  tail_mode : @core.AutoEraseMode,
+) -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    @core.Property::int("event_count", nullable=true),
+  ])
+  let event = @core.Entity::new(
+    @core.interaction_event_entity_name,
+    properties=iee_pii_row_properties(),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "iee_declared_default_counted",
+      entities=[user, event],
+      interactions=iee_interactions(
+        @core.interaction_event_entity_name, tail_mode,
+      ),
+      computation_bindings=[
+        iee_count_binding("event_count", @core.interaction_event_entity_name),
+      ],
+    ),
+  ])
+}
+
+///|
+/// An event row of a schema-declared default event entity that matches `@pii`
+/// columns declared on it is erased like a fact row: its `Delete` is
+/// propagated to derivations, handed to `before_commit` and committed.
+async fn iee_declared_default_propagation_run(
+  drv : &@driver.DatabaseDriver,
+  mode : @core.AutoEraseMode,
+  tail : Bool,
+) -> Unit {
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let schema = iee_declared_default_counted_schema(mode)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    blob_store=Some(blob_store),
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let spy = IeeSpy::new()
+  ctrl.register_hook(spy)
+  ctrl.register_pii_erasure_hook(spy)
+  ctrl.setup()
+  iee_seed_events(ctrl)
+  let event_entity = @core.interaction_event_entity_name
+  assert_eq(iee_count(ctrl, "u1", "event_count"), 1)
+  assert_eq(iee_count(ctrl, "u2", "event_count"), 1)
+
+  spy.reset()
+  if tail {
+    let res = ctrl.dispatch(
+      "Forget",
+      iee_ping_ctx("u1", "an in-flight note long enough to be offloaded"),
+    )
+    assert_true(res.event_id.length() > 0)
+  } else {
+    let _ = ctrl.erase_subject("User", "u1", iee_pii_mode(mode))
+  }
+
+  // Derived count: the deletion of the event row is propagated. Only the
+  // in-flight event row of a tail erasure still counts for the subject.
+  assert_eq(iee_count(ctrl, "u1", "event_count"), if tail { 1 } else { 0 })
+  assert_eq(iee_count(ctrl, "u2", "event_count"), 1)
+
+  // Mutation events: one `Delete` for the event row, handed to the single
+  // `before_commit` call and committed.
+  let expected_kinds : Array[String] = if tail {
+    ["Create", "Delete"]
+  } else {
+    ["Delete"]
+  }
+  assert_eq(iee_kinds_of(spy.committed, event_entity), expected_kinds)
+  assert_eq(iee_before_commit_kinds(spy, event_entity), [expected_kinds])
+}
+
+///|
+async fn iee_declared_default_propagation_grid(
+  on_db : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit,
+  tail : Bool,
+) -> Unit {
+  for
+    mode in [
+      @core.AutoEraseMode::Erase,
+      @core.AutoEraseMode::Pseudonymize("ANON"),
+    ] {
+    on_db(async fn(drv) {
+      iee_declared_default_propagation_run(drv, mode, tail)
+    })
+  }
+}
+
+///|
+async test "interaction event row erasure effects sqlite: standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity" {
+  iee_declared_default_propagation_grid(iee_on_sqlite, false)
+}
+
+///|
+async test "interaction event row erasure effects pg: standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity" {
+  iee_declared_default_propagation_grid(iee_on_pg, false)
+}
+
+///|
+async test "interaction event row erasure effects sqlite: tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity" {
+  iee_declared_default_propagation_grid(iee_on_sqlite, true)
+}
+
+///|
+async test "interaction event row erasure effects pg: tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity" {
+  iee_declared_default_propagation_grid(iee_on_pg, true)
+}
