@@ -63,16 +63,18 @@ fix-commit: none
   - 定时触发器补丁写的列：同一持有者的 `update_fact` 写它会被拒，原子写却被接受。
   - `Count` 声明拥有的全局键：被改成与行数不符的值（2 行、计数 7）。
 - 证据：见上表与 `evidence/cycle-2/`。
+- 同族检索：`grep -l 'mechanism: admission-policy' docs/escaped-defects/*.md` 命中两条更早的条目：`2026-12-20-dedicated-event-entity-erasure.md` 与 `2026-12-20-event-folded-pii-erasure.md`。它们是主体擦除漏掉一类记录；本条是写路径缺少写入前的归属检查。机制标签相同，失效的规则与因果不同，不是同因复发。同一机制再次出现，按 P-13 在该任务的 PR 描述中点出。另检索 `DerivedFieldGuard`，命中的条目都与原子写无关，没有更早的同类条目。
 - 层：runtime。
 - 根因（机制，而不是看得见的失败）：有两层，分开写。
   - **记录字段：守卫存在，原子写路径没有调用它。**
     - `Controller::atomic_increment` / `atomic_compare_and_set`（`src/runtime/controller.mbt`）直接转给 `ERStorage::atomic_increment` / `atomic_compare_and_set`。
     - `BusinessTransactionScope` 的两个同名方法（`src/runtime/business_transaction.mbt`）在 `assert_usable` 之后读基线快照，再调 `ERStorage::*_in_tx`。
-    - 两处都没有调用 `DerivedFieldGuard` 的任何检查。同一持有者的 `create_fact` / `update_fact` 调用 `check_write`，所以普通写被拒、原子写放行。`DerivedFieldGuard` 的检查方法都以实体名加字段映射为参数，没有一个接收 `AtomicTarget`。
-  - **全局键：守卫里没有全局键的归属表。** `DerivedFieldGuard` 只有四张表：`derived_entities`、`derived_relations`、`derived_fields`、`co_owned_guard_cols`（`src/runtime/protocol.mbt`）。由声明拥有的全局键（`RealDictionary.computation`，或目标为 `BindingTarget::Global` 的计算绑定）没有登记处，任何持有者都无从检查。存储层对 `_RealDictionary_` 的原子写也不读 schema。运行时里唯一检查全局键归属的是 `ComputationContext::set_owned_global_value`，它只在计算上下文里可用。
+    - 两处都没有调用 `DerivedFieldGuard` 的任何检查。同一持有者的 `create_fact` / `update_fact` 调用 `check_write`，所以普通写被拒、原子写放行。`DerivedFieldGuard` 的检查方法收的是实体名或关系名，写检查另带字段映射或属性映射；没有一个接收 `AtomicTarget`。
+  - **全局键：守卫里没有全局键的归属表。** `DerivedFieldGuard` 只有四张表：`derived_entities`、`derived_relations`、`derived_fields`、`co_owned_guard_cols`（`src/runtime/protocol.mbt`）。由声明拥有的全局键（`RealDictionary.computation`，或目标为 `BindingTarget::Global` 的计算绑定）没有登记处，任何持有者都无从检查。存储层对 `_RealDictionary_` 的原子写也不读 schema。运行时里对全局键做属主检查的是计算上下文的私有函数 `require_global_owner`（`src/runtime/protocol.mbt`），检索它只有 `ComputationContext::set_owned_global_value` 一处调用，只在计算上下文里可用。
 
   两层合起来，原子写成了绕过单向数据流（`AGENTS.md` 核心契约第 5 条：Interaction → Event → Computation → Data）的旁路：一个值由声明拥有，却能被声明之外的调用者改写。`mechanism` 取 `admission-policy`：缺的是写入前的 fail-closed 归属检查。数值偏差是它的后果，不是增量导数本身的错误。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：`src/pg_retention_and_atomic_test.mbt` 的 `run_real_dict_interop_on_driver`。它用 `Controller::atomic_compare_and_set` 写全局键 `global_seq`（没有声明），用 `Controller::atomic_increment` 写 `Item.version`（没有声明写者）。同一 schema 里有声明拥有的 `item_count`，但测试从不对它做原子写。业务事务一侧：`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 用 `BusinessTransactionScope` 的原子写写 `fence`、`balance` 一类无声明写者的列，断言的是基线快照。应负责的 lane：facade-e2e。
+  - 「无声明写者」的依据：`compute_derived_fields_cache`（`src/core/schema.mbt`）对定时触发器只登记 `on_due_patches` 写的属性，不登记 `fence_property`。上面两个测试里的触发器补丁写的是 `expired`，`fence` 只是触发器的 `fence_property`，`balance` 没有任何声明写它。
 - 逃逸证明（escape-proof 命令与结果）：最近的现有测试在基线上通过。`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0（wasm-gc 82、native 839、js 806），`1ad923a` 与 `e225a67` 的产品代码相同（`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」：现有测试的原子写目标都没有声明拥有者。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，断言的是写入的值。缺的是「原子写的目标由声明拥有」这一维度。

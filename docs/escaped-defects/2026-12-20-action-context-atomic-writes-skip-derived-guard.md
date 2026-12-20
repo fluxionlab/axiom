@@ -61,6 +61,7 @@ fix-commit: none
   - 定时触发器补丁写的列：同一处理器上下文的 `update_fact` 写它会被拒，原子写却被接受。
   - `Count` 声明拥有的全局键：被改成与行数不符的值（2 行、计数 7）。
 - 证据：见上表与 `evidence/cycle-2/`。
+- 同族检索：与 `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 同因，是同一缺陷在另一个持有者上的格子，因处置不同而分开登记。按 `mechanism: admission-policy` 另命中 `2026-12-20-dedicated-event-entity-erasure.md` 与 `2026-12-20-event-folded-pii-erasure.md`，它们是主体擦除漏掉一类记录，不是同因复发；同一机制再次出现，按 P-13 在该任务的 PR 描述中点出。
 - 层：runtime。
 - 根因（机制，而不是看得见的失败）：有两层，与另一条相同。
   - **记录字段：守卫存在，原子写路径没有调用它。** `ActionWriteContext::atomic_increment` / `atomic_compare_and_set`（`src/runtime/controller.mbt`）读基线快照后直接调 `ERStorage::*_in_tx`。同一上下文的 `create_fact`、`update_fact` 调用 `check_action_create` / `check_action_update`，原子写不调用任何检查。
@@ -71,7 +72,7 @@ fix-commit: none
   - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 在处理器里用 `ActionWriteContext` 的原子写写 `fence`、`balance` 等无声明写者的列；
   - `src/pg_full_stack_transactions_e2e_test.mbt` 在处理器里原子递增一个记录字段。
 
-  两者都不以声明拥有的目标为对象。应负责的 lane：facade-e2e。
+  两者都不以声明拥有的目标为对象：`compute_derived_fields_cache`（`src/core/schema.mbt`）对定时触发器只登记 `on_due_patches` 写的属性（前一个测试里是 `expired`），不登记 `fence_property`；两个测试里的 `balance` 都没有声明写者。应负责的 lane：facade-e2e。
 - 逃逸证明（escape-proof 命令与结果）：最近的现有测试在基线上通过（`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0，产品代码与 `e225a67` 相同，`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的是「原子写的目标由声明拥有」这一维度。
