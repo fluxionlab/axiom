@@ -385,7 +385,7 @@ fn ext_rules(
       // computed.
       rules.push(
         Rule::new(
-          "settle_request",
+          "mark_request_debited",
           host="WithdrawalRequest",
           trigger="LedgerEntry",
           when_=Some(eq(c("event.kind"), lit_s("debit"))),
@@ -404,8 +404,8 @@ fn ext_rules(
             ("seq", c("event.seq")),
           ],
           births=if cyclic {
-            // Compile-evidence control only: a settled request gives birth to another ledger
-            // entry, which would settle a request again.
+            // Compile-evidence control only: a debited request gives birth to another ledger
+            // entry, which would mark a request again.
             [
               {
                 entity: "LedgerEntry",
@@ -434,7 +434,7 @@ fn ext_interactions(
   balance_read~ : Bool = true,
   balance_read_advisory~ : Bool = false,
   with_insufficient_abort~ : Bool = true,
-  with_settle_aborts~ : Bool = true,
+  with_request_rule_aborts~ : Bool = true,
 ) -> Array[InteractionDecl] {
   let credit_appends = match style {
     WriteBack => "LedgerEntry"
@@ -452,7 +452,7 @@ fn ext_interactions(
   if with_insufficient_abort {
     withdraw_aborts.push("insufficient_balance")
   }
-  if style is BirthsOnly && with_settle_aborts {
+  if style is BirthsOnly && with_request_rule_aborts {
     withdraw_aborts.push("request_not_found")
     withdraw_aborts.push("request_not_open")
   }

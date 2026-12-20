@@ -25,11 +25,11 @@ MODEL births-only: read of the account declared advisory, guard kept: 0 compile 
 MODEL births-only: baseline, cascade followed without looking at the literals a birth assigns: 2 compile error(s)
   - interaction credit: reachable rules can abort with 'request_not_found', which the interaction does not declare
   - interaction credit: reachable rules can abort with 'request_not_open', which the interaction does not declare
-MODEL births-only: withdrawals do not declare the aborts of the rule that settles the request: 4 compile error(s)
+MODEL births-only: withdrawals do not declare the aborts of the rule that marks the request debited: 4 compile error(s)
   - interaction withdraw_all: reachable rules can abort with 'request_not_found', which the interaction does not declare
   - interaction withdraw_all: reachable rules can abort with 'request_not_open', which the interaction does not declare
   - interaction withdraw_partial: reachable rules can abort with 'request_not_found', which the interaction does not declare
   - interaction withdraw_partial: reachable rules can abort with 'request_not_open', which the interaction does not declare
-MODEL births-only: the rule that settles the request gives birth to another ledger entry: 1 compile error(s)
+MODEL births-only: the rule that marks the request debited gives birth to another ledger entry: 1 compile error(s)
   - entity LedgerEntry: a row of this entity can, through rules and births, give birth to another LedgerEntry row (unbounded cascade)
 Total tests: 1, passed: 1, failed: 0.

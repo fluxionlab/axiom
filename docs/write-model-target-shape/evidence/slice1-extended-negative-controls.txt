@@ -133,7 +133,7 @@ CASE control | births-only | correct declarations | B decides; A runs to commit;
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -161,7 +161,7 @@ CASE control | births-only | balance read declared advisory, guard kept | B deci
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -186,7 +186,7 @@ CASE control | births-only | balance read declared advisory, guard removed | B d
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -194,7 +194,7 @@ CASE control | births-only | balance read declared advisory, guard removed | B d
     B @ decided
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=-30 frozen=false withdrawn=130 A=committed:withdrawn B=committed:withdrawn
@@ -213,7 +213,7 @@ CASE control | births-only | decision never rejects for the balance, guard kept 
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed

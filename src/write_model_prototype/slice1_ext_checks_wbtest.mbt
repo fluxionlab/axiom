@@ -296,10 +296,10 @@ test "slice1 extended compile evidence" {
   let undeclared : Model = {
     entities: ext_entities(BirthsOnly),
     rules: ext_rules(BirthsOnly),
-    interactions: ext_interactions(BirthsOnly, with_settle_aborts=false),
+    interactions: ext_interactions(BirthsOnly, with_request_rule_aborts=false),
   }
   let n_undeclared = print_compile_with(
-    "births-only: withdrawals do not declare the aborts of the rule that settles the request",
+    "births-only: withdrawals do not declare the aborts of the rule that marks the request debited",
     undeclared,
   )
   assert_true(n_undeclared > 0)
@@ -309,7 +309,7 @@ test "slice1 extended compile evidence" {
     interactions: ext_interactions(BirthsOnly),
   }
   let n_cyclic = print_compile_with(
-    "births-only: the rule that settles the request gives birth to another ledger entry",
+    "births-only: the rule that marks the request debited gives birth to another ledger entry",
     cyclic,
   )
   assert_true(n_cyclic > 0)

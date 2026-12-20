@@ -216,7 +216,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -240,7 +240,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -266,7 +266,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -292,7 +292,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -319,7 +319,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -346,7 +346,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -374,7 +374,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -402,7 +402,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -420,7 +420,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -445,7 +445,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -468,7 +468,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -487,7 +487,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -511,7 +511,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -539,7 +539,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -560,7 +560,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -589,7 +589,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_al
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -632,7 +632,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -657,7 +657,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -732,7 +732,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -785,7 +785,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -1398,7 +1398,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=20 frozen=false withdrawn=120 A=committed:credited B=committed:withdrawn
@@ -1585,7 +1585,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1609,7 +1609,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1635,7 +1635,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1663,7 +1663,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1692,7 +1692,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1719,7 +1719,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1749,7 +1749,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1777,7 +1777,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | credit||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -1795,7 +1795,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -1822,7 +1822,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -1848,7 +1848,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -1867,7 +1867,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -1894,7 +1894,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -1928,7 +1928,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -1949,7 +1949,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -1984,7 +1984,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -2001,14 +2001,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2026,14 +2026,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2055,14 +2055,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2082,7 +2082,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -2091,7 +2091,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2112,7 +2112,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -2121,7 +2121,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2144,14 +2144,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2173,7 +2173,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -2182,7 +2182,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2206,14 +2206,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -2399,14 +2399,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -2429,7 +2429,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -2455,7 +2455,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -2474,14 +2474,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -2502,14 +2502,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -2537,7 +2537,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -2558,14 +2558,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -2594,7 +2594,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | withdraw_pa
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -2637,7 +2637,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -2662,7 +2662,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -2737,7 +2737,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -2790,7 +2790,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=RC | freeze||wit
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -3039,7 +3039,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -3063,7 +3063,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -3093,7 +3093,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -3123,7 +3123,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -3154,7 +3154,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -3185,7 +3185,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -3217,7 +3217,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -3249,7 +3249,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -3267,7 +3267,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -3292,7 +3292,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -3319,7 +3319,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -3338,7 +3338,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -3366,7 +3366,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -3402,7 +3402,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -3423,7 +3423,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -3460,7 +3460,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -3503,7 +3503,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -3532,7 +3532,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -3615,7 +3615,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -3674,7 +3674,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -4359,7 +4359,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=20 frozen=false withdrawn=120 A=committed:credited B=committed:withdrawn
@@ -4546,7 +4546,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4570,7 +4570,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4600,7 +4600,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4630,7 +4630,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4661,7 +4661,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4692,7 +4692,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4724,7 +4724,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4756,7 +4756,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | credit||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -4774,7 +4774,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -4801,7 +4801,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -4829,7 +4829,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -4848,7 +4848,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -4877,7 +4877,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -4915,7 +4915,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -4936,7 +4936,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -4975,7 +4975,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -4992,14 +4992,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5017,14 +5017,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5048,14 +5048,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5075,7 +5075,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5086,7 +5086,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5107,7 +5107,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5118,7 +5118,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5143,14 +5143,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5172,7 +5172,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5183,7 +5183,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5209,14 +5209,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -5402,14 +5402,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -5432,7 +5432,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -5460,7 +5460,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -5479,7 +5479,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5490,7 +5490,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -5511,7 +5511,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5522,7 +5522,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -5552,7 +5552,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -5573,7 +5573,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -5584,7 +5584,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -5615,7 +5615,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | withdraw_
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -5658,7 +5658,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -5687,7 +5687,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -5770,7 +5770,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -5829,7 +5829,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=SER | freeze||w
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -6066,7 +6066,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -6090,7 +6090,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -6116,7 +6116,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -6146,7 +6146,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -6177,7 +6177,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -6204,7 +6204,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -6236,7 +6236,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -6264,7 +6264,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -6282,7 +6282,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -6307,7 +6307,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -6330,7 +6330,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -6349,7 +6349,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -6377,7 +6377,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -6409,7 +6409,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -6430,7 +6430,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -6463,7 +6463,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -6506,7 +6506,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -6531,7 +6531,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -6610,7 +6610,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -6665,7 +6665,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -7314,7 +7314,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=20 frozen=false withdrawn=120 A=committed:credited B=committed:withdrawn
@@ -7501,7 +7501,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7525,7 +7525,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7551,7 +7551,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7581,7 +7581,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7612,7 +7612,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7639,7 +7639,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7671,7 +7671,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7699,7 +7699,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -7717,7 +7717,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -7744,7 +7744,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -7770,7 +7770,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -7789,7 +7789,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -7818,7 +7818,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -7854,7 +7854,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -7875,7 +7875,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -7912,7 +7912,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -7929,14 +7929,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -7954,14 +7954,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -7983,14 +7983,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8010,7 +8010,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8021,7 +8021,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8042,7 +8042,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8053,7 +8053,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8076,14 +8076,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8105,7 +8105,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8116,7 +8116,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8140,14 +8140,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -8333,14 +8333,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -8363,7 +8363,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -8389,7 +8389,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -8408,7 +8408,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8419,7 +8419,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -8440,7 +8440,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8451,7 +8451,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -8479,7 +8479,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -8500,7 +8500,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=serializable
@@ -8511,7 +8511,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -8540,7 +8540,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -8583,7 +8583,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -8608,7 +8608,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -8687,7 +8687,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -8742,7 +8742,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=RC B=SER | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -8979,7 +8979,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -9003,7 +9003,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -9033,7 +9033,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -9059,7 +9059,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -9086,7 +9086,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -9117,7 +9117,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -9145,7 +9145,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
@@ -9177,7 +9177,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
@@ -9195,7 +9195,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -9220,7 +9220,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -9247,7 +9247,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -9266,7 +9266,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -9290,7 +9290,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -9322,7 +9322,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -9343,7 +9343,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     A @ begin
     A @ decided
     A @ rule:debit_on_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -9376,7 +9376,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_a
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
@@ -9419,7 +9419,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -9448,7 +9448,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -9527,7 +9527,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -9584,7 +9584,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
@@ -10233,7 +10233,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=20 frozen=false withdrawn=120 A=committed:credited B=committed:withdrawn
@@ -10420,7 +10420,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10444,7 +10444,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10474,7 +10474,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10502,7 +10502,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10531,7 +10531,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10562,7 +10562,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10592,7 +10592,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10624,7 +10624,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | credit||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=80 frozen=false withdrawn=60 A=committed:credited B=committed:withdrawn
@@ -10642,7 +10642,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10669,7 +10669,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -10697,7 +10697,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -10716,7 +10716,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10743,7 +10743,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10779,7 +10779,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -10800,7 +10800,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10837,7 +10837,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=false withdrawn=60 A=committed:insufficient_funds B=committed:withdrawn
@@ -10854,14 +10854,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -10879,14 +10879,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -10910,14 +10910,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -10937,7 +10937,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10946,7 +10946,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -10967,7 +10967,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -10976,7 +10976,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -11001,14 +11001,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -11030,7 +11030,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
@@ -11039,7 +11039,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=12
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -11065,14 +11065,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:withdrawn
@@ -11258,14 +11258,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -11288,7 +11288,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -11316,7 +11316,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -11335,14 +11335,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -11363,14 +11363,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -11400,7 +11400,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -11421,14 +11421,14 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     A @ begin
     A @ decided
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
     B : attempt 1 isolation=read committed
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=committed:withdrawn
@@ -11459,7 +11459,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | withdraw_p
     B @ begin
     B @ decided
     B @ rule:debit_on_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:withdrawn
@@ -11502,7 +11502,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -11531,7 +11531,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -11610,7 +11610,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn
@@ -11667,7 +11667,7 @@ CASE lifecycle/write-context(optimistic) [births-only] | A=SER B=RC | freeze||wi
     B @ begin
     B @ decided
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=40 frozen=true withdrawn=60 A=committed:frozen B=committed:withdrawn

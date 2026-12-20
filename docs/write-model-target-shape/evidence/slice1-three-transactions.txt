@@ -26,7 +26,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -70,7 +70,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -204,7 +204,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -231,7 +231,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -241,7 +241,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B : fenced read stale under lock: decision re-run in place
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=read committed
@@ -286,7 +286,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -335,7 +335,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -384,7 +384,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=3 decision_runs=3 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=serializable
@@ -494,7 +494,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -525,7 +525,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -537,7 +537,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B @ decided
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=serializable
@@ -578,7 +578,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -622,7 +622,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -756,7 +756,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -783,7 +783,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -793,7 +793,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B : fenced read stale under lock: decision re-run in place
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=serializable
@@ -838,7 +838,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -887,7 +887,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -936,7 +936,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=3 decision_runs=3 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=serializable
@@ -1046,7 +1046,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -1077,7 +1077,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -1089,7 +1089,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B @ decided
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=read committed
@@ -1139,7 +1139,7 @@ CASE starvation | lifecycle/return-rows [births-only], fenced-row lock chosen fr
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -1325,7 +1325,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -1365,7 +1365,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -1499,7 +1499,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -1526,7 +1526,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -1536,7 +1536,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B : fenced read stale under lock: decision re-run in place
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=read committed
@@ -1581,7 +1581,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -1630,7 +1630,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -1679,7 +1679,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=3 decision_runs=3 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=serializable
@@ -1789,7 +1789,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -1820,7 +1820,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -1832,7 +1832,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B @ decided
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=serializable
@@ -1872,7 +1872,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -1912,7 +1912,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -2046,7 +2046,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -2073,7 +2073,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
@@ -2083,7 +2083,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B : fenced read stale under lock: decision re-run in place
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=serializable
@@ -2128,7 +2128,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -2177,7 +2177,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -2226,7 +2226,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=3 decision_runs=3 savepoint_rollbacks=0 statements=12
     B : attempt 1 isolation=serializable
@@ -2336,7 +2336,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     C @ decided
     C @ locked
     C @ rule:debit_on_withdrawal
-    C @ rule:settle_request
+    C @ rule:mark_request_debited
     C @ written
     C = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
   observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:insufficient_funds B=committed:insufficient_funds C=committed:withdrawn
@@ -2367,7 +2367,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     A @ decided
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=serializable
@@ -2379,7 +2379,7 @@ CASE three | lifecycle/return-rows [births-only], fenced-row lock chosen from th
     B @ decided
     B @ locked
     B @ rule:debit_on_partial_withdrawal
-    B @ rule:settle_request
+    B @ rule:mark_request_debited
     B @ written
     B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
     C : attempt 1 isolation=read committed
@@ -2429,7 +2429,7 @@ CASE starvation | lifecycle/return-rows [births-only], fenced-row lock chosen fr
     A : fenced read stale under lock: decision re-run in place
     A @ locked
     A @ rule:debit_on_partial_withdrawal
-    A @ rule:settle_request
+    A @ rule:mark_request_debited
     A @ written
     A = committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
     B : attempt 1 isolation=read committed
