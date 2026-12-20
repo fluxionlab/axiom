@@ -178,83 +178,42 @@
 
 ## 工作者提案
 
-M-02 第 1 步返工，工作者（Claude Opus 5.5 high）。返工之前的提案见提交 `614c613` 中本文件的版本。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。
+M-02 第 2 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。本段只列行号、计数与命令位置，不复述依据。
 
 **提交**
-- 本段所在的检查点提交：改 `population.md`、`$D` 下的脚本与数据、`01-rerun.sh`。
-- 随后一个提交：在步提交上重跑的 `01-rerun-log.txt`。
+- `bd20901`：归类与生成脚本。改 `population.md`；新增 `$D/classified.py`、`$D/g1_bodies.sh`；改 `$D/gen_population.py`、两个模板、`evidence/cycle-6/01-rerun.sh`。
+- 随后一个提交：在 `bd20901` 上重跑的 `evidence/cycle-9/01-rerun-log.txt`，以及本段与 `retro.md` 的记录。
 - `src/` 未改。
 
-**1. 句柄类型集与 (ii)（卡片 1）**
-- 派生命令：`python3 -B $D/handle_types.py`（`--trace` 给出每个类型并入的成员与轮次）。定义写在 `population.md` 第 0 节，按设计契约 1「人口的权威来源」。
-- 不动点 14 个：12 个基础类型，加 `AsyncCleanupHookContext`（经 `storage`，`src/async_computations/pkg.generated.mbti:54`）与 `AsyncReturnContext`（经 `comp_ctx`，同文件 `:140`），都在第 1 轮并入。
-  - 第 2 轮没有新类型。
-  - `Controller.storage`（`src/runtime/pkg.generated.mbti:358`）按 D-05 排除。
-- `handout.py` 改为使用这个集合：提及 376 → 380，交出 101 → 103。加上 `Controller` 字段 2 行，(ii) 共 105 行；去掉根门面重复后 86 行。
-- 新增或改标的行：
+**1. 范围与计量**
+- 本步 27 行，8 个判断。
+  - G1 组 19 行（TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133、TR-134、TR-136–TR-139），5 个判断（按持有者：`Controller`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime`）。
+  - driver 组 8 行（HX-042–HX-049），3 个判断（HX-044–HX-049 一个，HX-042 一个，HX-043 一个）。
+- 归类计数：本项关闭 20 行（G1 19 行与 HX-043），范围外并已登记 7 行（HX-042、HX-044–HX-049）。
+- `unclassified-rows`：368 → **341**（`population.md` 第 2 节；`01-rerun-log.txt` 末段 374 / 341）。
 
-  | 行 | 处理 |
-  |---|---|
-  | HX-084 | 新增：`AsyncComputationDef.async_return`（`:79`，field-callback-param） |
-  | HX-005 | 交出事实改为 3 个回调参数，含 `async_return~` |
-  | TR-014 | 标出交出句柄：callback-param（`:87`） |
+**2. 共用条件命令与组外反例**（命令全文在 `population.md` 第 1 节 (viii)，第 6 节列组与反例）
+- G1 组：(viii)-1 的 (a) 签名检索 27 行，(b) 接收者取得途径 9 行，(c) `bash $D/g1_bodies.sh` 20 个定义。组内是 (a) 中除 `ActionWriteContext` 外的 20 行，含已锁定的 TR-135。
+  - 组外反例：TR-113–TR-119（`ActionWriteContext` 的 7 行）在 (a) 里，不满足 (b)。
+- driver 组：(viii)-2 的 (a) `handout.tsv` 中 `src/driver/` 的 8 行，(b) driver 包 `.mbti` 的导入块。
+  - 组外反例：HX-054 `Controller::driver`，不满足 (a)。
 
-- 两路对照：B∩A 1 → 2（TR-014、TR-111）；B\A 83 → 84；A\B 167 → 166。
-- 计数：总 373 → **374**，未归类 367 → **368**。
-- `unclassified-rows(down)` 的实测初值改为 368。来源：`population.md` 第 2 节。
+**3. 锁定与编号**
+- 校准 6 行（TR-115、TR-135、TR-151、TR-164、HX-059、HX-078）整行与 `4b2f9ee` 相同。
+- `row-ids.tsv` 未改；374 行的前五栏与 `4b2f9ee` 逐行相同；附录 A、B 相同。
+- 第 3 节只有本步 27 行的「归类」「依据」两栏有变化。
 
-**2. 两行依据（卡片 2）**
-- **HX-059**：
-  - 修改前：「非测试调用方全在 `src/async_computations`」，列 9 处。
-  - 修改后：非测试调用点 14 处，在两个包。`src/async_computations` 13 处（`engine.mbt` 3、`external_process.mbt` 1、`scheduled_trigger.mbt` 9），`src/computations` 1 处（`scoped_sequence.mbt`）。
-  - 出处命令写在依据里：`` git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c ``。
-  - 归类不变。
-- **TR-151**：
-  - 修改前：前提写成「D-11、D-12 落地」，列了三条路径：调度器、`register_computation`、`attach`。
-  - 修改后：前提是 3.3 的每个定属主位置 SC-006–SC-017（出处为 (iii)-4 的命令），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住。依据按行号逐条写出五组：
-    1. SC-010：`ComputationContext::new(active_owner~)` 公开，D-04 加闸。SC-006–SC-009 都是对它的跨包调用。
-    2. SC-006：属主取异步定义的 `entry.def.target`，D-12。
-    3. SC-007–SC-009：属主取 `Controller::resolved_handles()`（SC-036）所给 handle 的 `target()`，或取 manifest。
-    4. SC-011、SC-012 置为 `None`。SC-013、SC-014 的 `with_owner_scope` 只由调度器 SC-015–SC-017 调用，属主取 handle 自报的 `target()`。
-    5. 调度器的 handle 来源：SC-002 是直接注册（SC-026、SC-031、SC-004、SC-005），D-11 (i)；SC-003 是工厂一路（SC-018–SC-025、SC-032–SC-035、SC-039、SC-040），D-11 (ii)；公开的 `Scheduler::new*`（SC-037、SC-038）连同运行方法 TR-165–TR-168，D-04。
-  - 归类仍是「由声明驱动的框架写」，括号里的前提措辞随之改写。`population.md` 第 5 节的说明句同步改写。
-
-**3. 正则可移植**
-- (i)-3 的注释行检查改用 `[[:space:]]`，仍是 0。
-- (iii)-4 改用 `[[:space:]]`，再加 `grep -v` 去掉 `//` 注释行。原始命中 23 行，去注释后 14 行；第 6 圈是 12 行。多出的两行代码行都标在 SC-010 上，不另成行：
-  - `protocol.mbt:131`：私有字段的声明；
-  - `protocol.mbt:152`：`ComputationContext::new` 体内的一行。
-- (ii) 的 `Controller` 字段检索改用 `[[:space:]]`、`[[:alnum:]_]`，仍是 2 行。
-- 其余 shell 命令里没有 `\s`、`\w`、`\d`。
-- (i)-6 关于 impl 方法的那句改准确：9 行在 TR-056–TR-064 的 impl 方法里，调用私有的 `ExtremumCore` 方法；1 行在不是闭包节点的 trait 默认实现 `protocol.mbt:1632` 里，派发到它的调用点 `controller.mbt:1434` 留在种子里。
-
-**4. 编号稳定**
-- 新增 `$D/row-ids.tsv`：它从 `29e27d9` 的 `population.md` 取出 373 行的编号、符号与位置，生成脚本按符号与位置查回原编号。新行接在该节最大编号之后（HX-084）。旧编号缺失时，脚本断言失败。
-- 与 `29e27d9` 相比，373 个旧编号的「编号、符号、位置」三栏逐行相同。
-- 锁定的 TR-135、TR-115、TR-164、HX-078 四行整行文字不变。
-- 附录 A 的 368 条登记不变。附录 A 的引言句原来指向不存在的 `04-closure-edges.tsv`，改为实际文件 `all-edges2.tsv`。
-
-**5. 无归类视图**
-- 生成命令：`python3 -B $D/gen_population.py $D --view > <输出文件>`，写在 `population.md` 第 0 节。
-- 输出 374 行，只有编号、来源、符号、位置、到达的汇点 / 交出的句柄五栏，不含「归类」「依据」两栏，也不含第 5 节的校准清单。
+**4. 生成脚本的改动**
+- `classified.py` 按编号匹配，生成时断言该行存在、符号相符、原为「未归类」。`calibration.py` 未改。
+- 头模板：第 2 节「已归类」拆成校准 6 行与按组 27 行，`unclassified-rows` 初值固定写 368；第 1 节加 (viii)。
+- 尾模板：第 5 节只列校准行，「本步」改为「第 1 步」；新增第 6 节。
+- 无归类视图仍是 374 行、五栏，不含第 5、6 节。
 
 **核对命令与退出码**
-- 命令：`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-6/01-rerun-log.txt`。
-- 在 `0aa8674` 上运行，退出码 0，日志提交为 `c0a47ce`。
-- 43 段命令：
-  - 39 段退出码 0；
-  - 4 段为 1，都是 `git grep` 无匹配、计数 0：注释行、一行两次调用、`::(execute|query)\(`、`Cap::mint\(\)`。
-- 各中间文件与 `population.md` 逐行相同。
-- 视图 374 行，`| 归类 | 依据 |` 表头 0 处，前五栏与 `population.md` 逐行相同。
-- 旧编号比对只多出 HX-084。
-- 新增的段：
-  - `handle_types.py --trace`；
-  - `handout.py --all` 计数；
-  - (iii)-4 的原始与去注释两个计数；
-  - HX-059 的调用点命令；
-  - 无归类视图的行数、表头检查、与 `population.md` 前五栏的逐行比对；
-  - 旧编号是否齐全。
+- `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-9/01-rerun-log.txt`，在 `bd20901` 上运行，退出码 0，用时约 85 秒。
+- 50 段命令（第 8 圈的 43 段加本步 7 段）：46 段退出码 0；4 段为 1，与第 8 圈相同，都是 `git grep` 无匹配、计数 0。
+- `population-identical`、`view-rows-identical` 都在日志里；九份 `.mbti` 未改。
 
-**实际投入**：执行环境未报告；自估约 60 分钟。
+**实际投入**：执行环境未报告；自估约 75 分钟。
 
 **向主 agent 的提问**：无。
