@@ -152,3 +152,22 @@ classification tally:
    1 由声明驱动的框架写
    1 由声明驱动的框架写（前提：D-11、D-12 落地）
    1 范围外并已登记
+
+## 11. Follow-up checks behind the 'no gap' notes (same tree; src identical to 0a81e35)
+a) public callers recorded in the storage-scoped closure that are not ERStorage methods and lie inside src/storage (public free functions reaching DML):
+       0
+b) the 24 ERStorage methods outside SW/SN appearing as callee or caller in storage-edges.tsv (compiler-derived closure from the DML seeds):
+0
+c) DML words inside the two non-seed declarations flagged in section 5:
+ERStorage::setup (er_storage.mbt:541-641):
+  rel+97:/// `INSERT ... ON CONFLICT (<identity_cols>) DO NOTHING`:
+ERStorage::load_dispatch_idempotency_in_tx (idempotency.mbt:158-220):
+  rel+15:  let lock_sql = if use_for_update { " FOR UPDATE" } else { "" }
+  rel+61:/// `INSERT ... ON CONFLICT ("namespace", "key_hash") DO NOTHING` so PostgreSQL
+(relative line 97 of setup and 61 of the idempotency range are '///' doc comments of the following declarations; line 15 builds an optional ' FOR UPDATE' suffix for a SELECT.)
+d) value-position handle fields (field type itself contains a handle type outside any function type) in public structs:
+   src/async_computations/pkg.generated.mbti:54 AsyncCleanupHookContext | storage : @storage.ERStorage
+   src/async_computations/pkg.generated.mbti:55 AsyncCleanupHookContext | tx : &@driver.TransactionConn
+   src/async_computations/pkg.generated.mbti:140 AsyncReturnContext | comp_ctx : @runtime.ComputationContext
+   src/runtime/pkg.generated.mbti:358 Controller | storage : @storage.ERStorage
+(second iteration with AsyncReturnContext and AsyncCleanupHookContext added finds no further type; Controller is excluded from the set by design D-05.)
