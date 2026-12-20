@@ -1,0 +1,97 @@
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:220 ("insert-time RSM initial state paths: interaction event row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(PingDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEvent.status"),
+      message="NOT NULL constraint failed: DocEvent.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:225 ("insert-time RSM initial state paths: interaction event row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:420 ("insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateSlotSource) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Slot.status"),
+      message="NOT NULL constraint failed: Slot.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:425 ("insert-time RSM initial state paths: KeyedProjection row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:366:3-369:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:625 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(TagDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("rel_DocTag.status"),
+      message="NOT NULL constraint failed: rel_DocTag.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:630 ("insert-time RSM initial state paths: relation link with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:586:3-589:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:765 ("insert-time RSM initial state paths: auto-created group host with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateBucketItem) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Bucket.status"),
+      message="NOT NULL constraint failed: Bucket.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:770 ("insert-time RSM initial state paths: auto-created group host with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:728:3-731:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0);Update[cnt](status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0);Update[cnt](status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:235 ("insert-time RSM initial state paths: interaction event row with nullable state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:635 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(TagDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("status"),
+      message="null value in column \"status\" of relation \"rel_DocTag\" violates not-null constraint",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:430 ("insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateSlotSource) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("status"),
+      message="null value in column \"status\" of relation \"Slot\" violates not-null constraint",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:640 ("insert-time RSM initial state paths: relation link with nullable state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:586:3-589:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:780 ("insert-time RSM initial state paths: auto-created group host with nullable state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:728:3-731:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0);Update[cnt](status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0);Update[cnt](status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:775 ("insert-time RSM initial state paths: auto-created group host with NOT NULL state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateBucketItem) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("status"),
+      message="null value in column \"status\" of relation \"Bucket\" violates not-null constraint",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:230 ("insert-time RSM initial state paths: interaction event row with NOT NULL state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(PingDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("status"),
+      message="null value in column \"status\" of relation \"DocEvent\" violates not-null constraint",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:435 ("insert-time RSM initial state paths: KeyedProjection row with nullable state columns (pg)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:366:3-369:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+Total tests: 16, passed: 0, failed: 16.

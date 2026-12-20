@@ -1,0 +1,33 @@
+# B2 population at 5be49f5 (command of evidence/d1/slice-report.md B2)
+src/runtime/row_insert.mbt:41:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:58:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:81:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:113:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:138:  storage.ensure_record_by_key_in_tx(
+
+# storage-layer INSERT sites (src/storage non-test) and enclosing function
+src/storage/atomic.mbt:259 in pub async fn ERStorage::atomic_increment_in_tx(
+src/storage/atomic.mbt:330 in pub async fn ERStorage::atomic_increment_in_tx(
+src/storage/atomic.mbt:590 in pub async fn ERStorage::atomic_compare_and_set_in_tx(
+src/storage/concurrency_primitives.mbt:1049 in async fn ERStorage::upsert_by_key_in_tx_inner(
+src/storage/concurrency_primitives.mbt:1394 in async fn ERStorage::ensure_record_by_key_in_tx_inner(
+src/storage/er_storage.mbt:859 in async fn ERStorage::create_in_tx_with_ledger(
+src/storage/er_storage.mbt:921 in async fn ERStorage::create_in_tx_with_ledger(
+src/storage/er_storage.mbt:1249 in async fn ERStorage::create_batch_in_tx_with_ledger(
+src/storage/er_storage.mbt:4453 in async fn ERStorage::create_relation_in_tx_with_ledger(
+src/storage/global_state.mbt:192 in fn build_upsert_global_sql(d : @driver.Dialect) -> String {
+src/storage/global_state.mbt:250 in fn build_ensure_global_placeholder_sql(d : @driver.Dialect) -> String {
+src/storage/idempotency.mbt:234 in pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
+
+# direct INSERT outside storage/driver
+src/async_computations/engine.mbt:194 in async fn insert_pending_task_in_tx(
+src/async_computations/engine.mbt:243 in async fn insert_pending_task_in_tx(
+src/async_computations/outbox.mbt:1808 in async fn insert_outbox_entry_in_tx(
+src/async_computations/scheduled_trigger.mbt:391 in async fn upsert_scheduled_trigger_in_tx(
+src/migration/manifest.mbt:4472 in fn compile_manifest_upsert_sql(dialect : @driver.Dialect) -> String {
+src/migration/column_promotion.mbt:1007 in fn compile_sqlite_shadow_rebuild_plan(
+src/migration/column_promotion.mbt:1133 in fn compile_sqlite_shadow_rebuild_plan(
+src/migration/run_state.mbt:578 in fn compile_op_log_insert_sql(d : @driver.Dialect) -> String {
+src/migration/run_state.mbt:802 in async fn begin_or_resume_migration_run(
+src/migration/set_backfill.mbt:2624 in async fn try_recompute_abelian_agg_set_sql_in_tx(
+src/migration/lock.mbt:286 in async fn acquire_migration_lock(

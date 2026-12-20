@@ -1,8 +1,8 @@
 # 验收记录
 
-第 6 圈验收者（M-02 第 1 步，首次验收）覆盖写入。核验对象：`axiom-honoured-declarations` 最后一个提交 `97969f5` 的干净克隆；最后一个代码提交是 `db8a423`。
+第 7 圈验收者（M-02 第 2 步，首次验收）覆盖写入。核验对象：`axiom-honoured-declarations` 最后一个提交 `5be49f5` 的干净克隆；最后一个代码提交是 `0d234a4`。
 
-结论：**接受**。M-02 第 1 步的结果 1–5 成立，R-04 退休。M-02 保持 `开放`（还有第 2、3 步）。下一步是 M-02 第 2 步。
+结论：**接受**。M-02 第 2 步的结果 1–6 成立，R-07 退休，REQ-05 整条成立。M-02 保持 `开放`（还有第 3 步 `NowMs`）。下一步是 M-02 第 3 步。
 
 ## 未闭合缺陷
 
@@ -10,119 +10,189 @@
 
 ### 已核验、锁定保留的成果
 
-- M-01 全部成果（见第 5 圈记录，未改动：`git diff 7c182b1..HEAD -- src` 只有 `row_insert.mbt`、`protocol.mbt`、`controller.mbt` 与新测试文件）。
-- M-02 第 1 步：
-  - 入口 `insert_entity_row_in_tx`（`src/runtime/row_insert.mbt`）；
-  - `ComputationContext::create_owned_entity` 与 `Controller::dispatch_event_source` 的行插入经由入口；
-  - `src/insert_time_rsm_initial_state_test.mbt` 的 14 个测试；
-  - R-04 的清单（空）。
+- M-01 全部成果（第 5 圈记录）。本步对 `src` 的改动不触及 M-01 的文件（`git diff 9147d1f..HEAD -- src` 只有下文列出的 11 个文件）。
+- M-02 第 1 步（第 6 圈记录）：
+  - 入口 `insert_entity_row_in_tx`；
+  - `src/insert_time_rsm_initial_state_test.mbt` 的 14 个测试。
+- M-02 第 2 步：
+  - `src/runtime/row_insert.mbt` 的五种入口形态，以及 `resolve_insert_row` / `resolve_insert_rows` 的解析次序；
+  - 原 20 处存储层建行调用全部改为调用入口；
+  - `ERStorage::upsert_by_key_in_tx` 的 `insert_only_fields`；
+  - 新测试：`src/insert_time_rsm_initial_state_paths_test.mbt`（16 个）、`src/insert_time_rsm_initial_state_write_api_test.mbt`（2 个）、`src/storage/upsert_insert_only_fields_test.mbt`（2 个）、`src/runtime/row_insert_wbtest.mbt`（2 个）；
+  - 台账 `docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md`。
 
 ## 根因与范围
 
-- **本圈独立复验结果**（证据在 `evidence/cycle-6/acceptance/`）：
-  - **门禁**：干净克隆上 `bash scripts/ci.sh` 退出 0，wasm-gc 81/81、native 734/734、js 733/733，墙钟 2 分 24 秒（`ci-97969f5.txt`）。CI 之后 `git status` 干净。
-  - **快照比对**：退出 0，sqlite 与 postgres 都 identical（`snapcmp-97969f5.txt`）。
-  - **`.mbti`**：`git diff 7c182b1..HEAD -- '*.mbti'` 为空。入口是包内函数，不进入公共接口。
-  - **REQ-10**：`git diff 7a476fd..HEAD` 中被修改的既有测试只有 `src/runtime/v2_properties_and_routing_test.mbt`（Invariant B，在清单内）。本步只新增测试文件。
-  - **术语**：本步对 `src` 的增量中没有下游业务词汇。
-- **红证明**（验收者自跑，参照 `7c182b1`，即本步修复之前的提交）：`escape-proof.sh --target {native,js} src 7c182b1 'insert-time RSM initial state*({sqlite,pg})'`，四次都是 `red [test-failure]`，各 7/7 失败。
-  - 失败位置：4 个是派发抛出 `NotNullViolation`（`:266`、`:462`、`:630`、`:760`）；3 个是事件形态，`"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`（`:269`、`:465`、`:636`）。四种组合相同。
-  - 输出：`red-insert-time-rsm-{native,js}-{sqlite,pg}.txt`。
+证据在 `evidence/cycle-7/acceptance/`。
+
+- **门禁**（干净克隆）：
+  - `bash scripts/ci.sh` 退出 0。wasm-gc 81/81、native 756/756、js 755/755，墙钟 2 分 22 秒（`ci-5be49f5.txt`）。CI 之后 `git status` 干净，即 `moon info && moon fmt` 无未提交差异。
+  - 快照比对退出 0，sqlite 与 postgres 都 identical（`snapcmp-5be49f5.txt`）。
+  - `.mbti`：`git diff 9147d1f..HEAD -- '*.mbti'` 只有一行，`src/storage/pkg.generated.mbti` 中 `upsert_by_key_in_tx` 多出 `insert_only_fields? : Map[String, @driver.SqlValue]`。设计 D-04 预期它出现。`ci.sh` 的 native/js 零分叉校验通过。
+  - REQ-10：`git diff 7a476fd..HEAD` 中被修改的既有测试仍只有 `src/runtime/v2_properties_and_routing_test.mbt`（在清单内）。本步只新增测试文件。
+  - 术语：本步对 `src` 的增量中没有下游业务词汇。
+- **红证明**（验收者自跑，参照 `9147d1f`；`git diff db8a423..9147d1f -- src` 为空，即产品代码同第 1 步的最后一个代码提交）：
+  - `escape-proof.sh --target {native,js} src 9147d1f 'insert-time RSM initial state paths*'`：两个目标都是 `red [test-failure]`，各 16/16 失败（`red-paths-{native,js}.txt`）。
+  - 脚本只打印测试日志的末 80 行。因此另在 `9147d1f` 的临时 worktree 中放入该测试文件，完整运行同一过滤器（`red-paths-full-{native,js}.txt`）。两个目标各 16 个测试逐个归因，全部落在目标断言上：
+    - 8 个非空变体（四条路径 × SQLite/PG）：派发抛出 `NotNullViolation`（`:71`，派发辅助函数）；
+    - 8 个可空变体：第一条事件形态断言失败（`:190`、`:366`、`:586`、`:728`），实际值都以 `Create(status=NULL,version=NULL)` 开头。
   - 修复后：同一过滤器在 `ci.sh` 的 native 与 js 全套中通过。
-- **B2 人口重算**（`b2-population-97969f5.txt`，检索命令同 `evidence/d1/slice-report.md` B2）：19 处。
-  - 另以更宽的检索核对：不带「`.` 调用」限定、`src/storage` 之外的非测试代码中，存储层建行 API 名只出现在注释与错误文本里，没有漏掉的调用形式。
-  - 验收者独立归类：
-    - 入口内部 1 处：`row_insert.mbt:39`。
-    - 原 #5（`dispatch_event_source`）与 #15（`create_owned_entity`）已不在检索结果中，改为调用入口：`controller.mbt:4318`、`protocol.mbt:611`。
-    - 留待第 2 步、之前已有物化调用的 13 处：`controller.mbt:520`、`555`、`668`、`4563`、`4643`、`4839`，`business_transaction.mbt:700`、`778`、`1001`、`1521`、`1558`，`audit.mbt:185`、`220`。
-    - 留待第 2 步、之前没有物化调用的 4 处：`controller.mbt:3353`（交互事件行）、`protocol.mbt:649`（按键 upsert）、`687`（关系建行）、`767`（按键 ensure）。
-    - 不插入行 1 处：`controller.mbt:4623`（空数组分支）。
+- **R-07 测试的判别力**（重做工作者的两个单点变异，作为确认，不是独立派生的变体）：
+  - 存储层冲突分支改为从插入行取值（`caller_fields.get(k)` → `fields.get(k)`）：存储层测试 2/2 失败，均在 `:167`（`mut-acc-conflict-branch.txt`）。
+  - 运行时入口把解析值混入调用方字段（传 `resolved` 代替 `fields`）：白盒测试 2/2 失败，均在 `:138`（`mut-acc-entry-upsert.txt`）。
+  - 两处变异都已还原，克隆的 `git status` 干净。
+- **B2 人口重算**（`b2-population-5be49f5.txt`，检索命令同 `evidence/d1/slice-report.md` B2）：
+  - 5 处，全部在 `src/runtime/row_insert.mbt` 的入口函数内部，每种形态一处（`:41`、`:58`、`:81`、`:113`、`:138`）。
+  - 另做两项检索，没有漏掉的调用形式：
+    - 带限定名（`ERStorage::…`）的检索只命中函数定义与注释；
+    - `create_with_relations*` / `update_with_relations*` 在 `src/storage` 之外没有调用。
+  - 原 `controller.mbt:4623` 的空数组分支改为调用批量入口（现 `controller.mbt:4611`），经入口插入 0 行，存储层仍校验实体名。
+- **人口之外两类建行**（验收者独立读码）：
+  - **存储层隐式建关系**。列出 `src/storage` 非测试代码中全部 12 处 `INSERT INTO`，标明所在函数（同一文件）。
+    - 写入 schema 实体表或关系表的只有 5 个函数：`create_in_tx_with_ledger`、`create_batch_in_tx_with_ledger`、`create_relation_in_tx_with_ledger`、`upsert_by_key_in_tx_inner`、`ensure_record_by_key_in_tx_inner`。它们分别对应 B2 名单中的 API。
+    - 其余 7 处写字典表、全局值表与幂等表。
+    - `create_in_tx` 先对每个提供的键调用 `require_column`，只写实体自身的表；关系只经内联外键列改变（`er_storage.mbt:812-838` 只为内联外键收集端点检查）。
+    - 联结表只由 `create_relation_in_tx_with_ledger` 与 `*_with_relations*` 写入，而后者在 `src/storage` 之外没有调用。
+    - 因此隐式建关系只可能是内联外键。工作者的执行探针表明，内联外键关系上声明 RSM 编译期报 `UnknownReference`（`evidence/cycle-7/probe-inline-fk-relation-rsm.txt`）。
+  - **`src/async_computations` 与 `src/migration` 的直写 INSERT**。共 11 处，逐个核对了所在函数与目标表：
+    - 框架内部表：
+      - 异步任务表（`engine.mbt:194`、`243`）；
+      - `_Outbox_`（`outbox.mbt:1808`）；
+      - `_ScheduledTrigger_`（`scheduled_trigger.mbt:391`）；
+      - 迁移清单（`manifest.mbt:4472`）；
+      - 操作日志（`run_state.mbt:578`）；
+      - 运行状态（`run_state.mbt:802`）；
+      - 迁移锁（`lock.mbt:286`）。
+    - 影子表：列升格时从原表整行复制（`column_promotion.mbt:1007`、`1133`）。
+    - `_RealDictionary_`：`set_backfill.mbt:2624`，`qdict = real_dictionary_table_name`。
+    - 都不是新的 schema 行，不能挂 RSM。
   - 与工作者的归类一致。
-- **读码核对入口**：
-  - 函数体次序：时钟默认值的位置（只有注释）→ `materialize_rsm_initial_fields` → `storage.create_in_tx`。
-  - 物化函数只在状态列与版本列缺失或为 Null 时填入，显式值保留；`initial_state` 带 `compute_value` 的节点不物化，属 D-05 明示的例外。
-  - `dispatch_event_source` 的 `derived_guard.check_write` 仍在入口之前、作用于调用方字段，因此事件载荷仍不能写 RSM 拥有的列。新测试 `:665-683` 断言了这一点。
-  - `create_owned_entity` 共有四个调用方：`transform.mbt:449`、`457`、`1278` 与 `async_computations/handle.mbt:134`。四者都经过同一个函数，因此结构上都被覆盖；前三者有测试。
-- **对抗性探针**（验收者新写，工作者未列的变体；源码 `probe-zz_acc6_probe_test.txt`，输出 `acceptor-probe-literal-default.txt`）：`initial_state_rules` 读取一个调用方未提供、带 `Literal` 默认值的列（`priority` 默认 `urgent`，状态与版本列非空）。
-  - 事件源路径与 EventTrack `Transform` 路径，native 与 js 上都得到 `Create(status=escalated,version=0)`，即规则在插入时看到了默认值。
-  - 探针未入库。
-- **R-04**：
-  - 判据：断言旧事件形态的既有测试应在修复后失败。
-  - 实际结果：修复后既有测试一行未改，全套通过。因此清单为空。
-  - 本步路径上「行已带初值时 RSM 首次计算仍发出多余的 `Update`」：新测试对三组调用方都断言建行那次派发中该记录恰为一条 `Create`、没有 `Update`，并已通过。
-  - R-04 退休。
-- **对上一圈预期的核对**（第 5 圈验收者写下）：
-  - (a) 命中。在 `7c182b1` 上，native 与 js、SQLite 与 PG 都是 `red [test-failure]`；失败落在 `Create` 事件形态或 `NotNullViolation` 上；修复后在 `ci.sh` 中通过。
-  - (b) 命中。在新 HEAD 上，`create_owned_entity` 与 `dispatch_event_source` 的建行都经由 `insert_entity_row_in_tx`；快照比对退出 0。
-  - (c) 命中。本步在第 6 圈首次验收即被接受。
-  - 投入：工作者约 28 分钟（预计 60–90）；验收约 30 分钟（预计 40）。
-- **供第 2 步与独立评审参考的事实**（不阻塞）：
-  - 自然键测试中「已有行不变」一条断言，在任何一次运行中都没有显示过会失败。它锁定的是存储层冲突分支的既有行为，不构成红证明，也不需要构成。
-  - 本步只建了单行实体入口。D-04 所列的批量、关系、按键 upsert、按键 ensure 入口属第 2 步。
-  - 入口目前没有时钟参数，第 3 步需要改入口签名与全部调用点（D-06）。
+- **读码核对**：
+  - **写守卫与 `@secret` 收集**：13 处已有物化的调用点改经入口后，仍在调用方作用于调用方给出的字段，次序不变。
+  - **`Controller::create_fact` / `create_facts_batch` / `create_relation` 的物化位置**：从开事务之前移到事务闭包内的入口里。
+    - 物化函数是同步函数，不访问事务，输入只有 schema 与调用方字段（`rsm_init.mbt:689`、`709`）。事务重试时重新求值，结果相同。
+    - 由此在重试循环里多出的只是重复求值，没有可观察差异。
+  - **入口的按键 upsert**：「仅插入值」取「解析结果中与调用方给出的值不同的键」。
+    - 调用方显式给出的值保持为调用方字段，在冲突分支上按调用方的值比较与写入。
+    - 存储层的白盒测试断言了「同一键两边都有」的情形。
+  - **`ComputationContext::create_owned_relation`**：此前没有向 `initial_state_rules` 提供 `source_id` / `target_id`，现在与其它关系建行一样由入口提供。
+- **台账**：`docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md`。
+  - 覆盖第 1、2 步复现的全部六条路径，`fix-commit: e00e28b`，正文写明第 1 步的 `d457bc2`。
+  - 含 20 处调用点的普查表与人口之外两类建行的依据。
+  - `mechanism: event-folding` 在 `docs/escaped-defects/README.md` 的词表内，含义是「状态机等事件折叠语义错误」，适用于状态机初值。
+- **REQ-05 判定：整条成立。** 逐句核对：
+  - 物化收敛到一个所有建行路径都经过的位置：B2 = 5，全部在入口内。
+  - 要求列出的路径都经入口并有测试：
+    - 处理器、`Controller` 与业务事务的单行和批量；
+    - `dispatch_event_source`、`create_owned_entity`；
+    - 按键 ensure、按键 upsert；
+    - 关系建行。
+  - 每条路径先复现或证伪：
+    - 此前缺失的 6 条都有 native/js 的红证明（第 6 圈 2 条，本圈 4 条）；
+    - 此前已物化的路径没有缺失，有既有测试或普查测试覆盖。
+  - 人口逐个归类：见上。
+- **对上一圈预期的核对**（第 6 圈验收者写下）：
+  - (a) 命中。新 HEAD 上 B2 的 5 个命中都在入口函数内部。
+  - (b) 命中。
+    - 四处在 `9147d1f` 上 native 与 js 都是 `red [test-failure]`，16 个测试逐个落在目标断言上，没有 `refuted`。
+    - R-07 冲突分支测试在 `ci.sh` 的 native 与 js 全套中通过，并能区分冲突分支的接线错误。
+  - (c) 命中。首次验收即接受。
+  - 投入：
+    - 工作者：主 agent 记录的墙钟约 48 分钟，工作者自报约 110 分钟活动时间，预计 60–90 分钟。
+    - 验收：约 35 分钟，预计 40 分钟。
+- **供第 3 步与独立评审参考的事实**（不阻塞）：
+  - 入口目前没有时钟参数。`resolve_insert_row` / `resolve_insert_rows` 中时钟默认值的位置只有注释。
+  - `src/runtime` 与 `src/storage` 各有一个测试文件引用 `e00e28b` 才有的符号。
+    - 对 `e00e28b` 之前的提交，在这两个包上跑 `escape-proof.sh` 会是 `compile-failure`。
+    - 第 3 步的红测试放在根包，以 `0d234a4` 或之后、修复之前的提交为参照即可。
+  - `escape-proof.sh` 只打印测试日志的末 80 行。测试数多时，逐个归因需要完整运行同一过滤器，本圈的做法见上。
 
 ## 下一步要达成的结果
 
-M-02 第 2 步。
+M-02 第 3 步。
 
 依据：
-- Task 核心目标 2、REQ-05、REQ-09、REQ-10；
-- 设计 D-04、D-05、R-06、R-07，以及第 6 节 M-02 第 2 步；
+- Task 核心目标 2、REQ-06、REQ-09、REQ-10；
+- 设计 D-04、D-06、R-06；
+- 设计第 6 节 M-02 第 3 步；
 - 契约 2。
 
 要成立的结果：
 
-1. **B 类计数归零。** 在新 HEAD 上，按 `evidence/d1/slice-report.md` B2 的检索命令重算，`src/storage` 之外的非测试代码中，对存储层建行 API 的调用全部位于 D-04 的入口函数内部。
-   - 不插入行的分支（原 `controller.mbt:4623`）也算在内：要么改经入口，要么删去，要么在提案中写明它不插入行的依据，由验收者核对。
-   - 人口之外的两类建行，在归类清单中列出并写明依据（契约 2 B 类）：
-     - `src/async_computations` 与 `src/migration` 中直接拼写的 INSERT；
-     - 存储层内部经外键字段隐式建立关系的路径。
-2. **此前没有物化的 4 处，先复现或证伪，再修复。**
-   - 4 处是：交互事件行（`Interaction.event_entity_name` 指向挂 RSM 的自定义事件实体）、按键 upsert、带属性的关系建行、按键 ensure。
-   - 复现时，测试断言三项：`Create` 带初始状态与初始版本；不跟随只为补初值的 `Update`；状态列非空时不报 `NotNullViolation`。测试以本步修复之前的提交为参照，`escape-proof.sh` native 与 js 都是 `red [test-failure]`。
-   - 某处不可达（目标不能挂 RSM），在台账记 `refuted`，附执行输出（编译期拒绝或运行结果），不只附读码。
-   - 每处在 SQLite 与 PostgreSQL 上都有测试。
-3. **按键 upsert 的仅插入字段（R-07）。** 存储层冲突分支上有确定性测试：对已存在的键再次 upsert 时，
-   - 时钟列（本步可用任一仅插入值代替）、状态与版本不变；
-   - 调用方显式提供的键被更新。
-   - 该测试在 SQLite 与 PostgreSQL 上通过。R-07 据此退休。
-4. **已有物化调用的 13 处改经入口后，行为不变。**
-   - 改动不得改变这些路径上既有测试的结果：清单之外的既有测试一行不改且全部通过。
-   - 若改动使某个既有测试的断言需要改，按 REQ-10 先列入设计第 2 节允许变更清单的候选（测试名、原断言、新断言、REQ），由验收者核对。
-5. **台账。** `docs/escaped-defects/` 下有 RSM 初值一条，覆盖第 1、2 步全部复现的路径，写明 `fix-commit`。
+1. **`NowMs` 在写入路径生效。** 列声明 `DefaultValueSpec::NowMs`、调用方未提供该键时，经 D-04 入口的任何建行写入时钟值。
+   - 显式提供的值保持原样，包括显式 Null。
+   - 时钟取值：
+     - 交互派发内，取本次派发的 `now_ms`；
+     - 其它入口，取 `Controller` 时钟在该事务开始时的读数。
+   - 同一事务内多次取值相同：同一次派发或同一批量中的多行得到同一个值。
+   - 该值在 RSM `initial_state_rules` 求值与 `CheckConstraint` 校验之前解析：
+     - 规则读取该列时看到时钟值；
+     - 引用该列的检查约束按时钟值判定。
+2. **路径覆盖。** 人口与 REQ-05 相同：D-04 入口的五种形态与经过它们的全部调用点。
+   - 契约 2 A 类列出的每条路径至少有一个测试，断言三项：缺省键被填为时钟值；显式值保持；显式 Null 保持。路径为：
+     - 处理器内建行；
+     - `Controller` 直接建行与批量；
+     - 业务事务内建行与批量；
+     - `dispatch_event_source`；
+     - 事件轨 `Transform` 建行；
+     - 按键 upsert；
+     - 按键 ensure；
+     - 带属性的关系建行。
+   - 交互事件行也在人口内，同样要覆盖。
+   - 按键 upsert 命中已有键时，时钟列不被改写（仅插入值）。
+   - 测试在 SQLite 与 PostgreSQL 上都有。
+3. **红证明。** 第 3 步的红测试只用修复前已有的公开接口，放在不引用新符号的包中（根包）。
+   - 以本步修复之前的提交为参照，`escape-proof.sh` native 与 js 都是 `red [test-failure]`。
+   - 失败落在列值断言（Null 与时钟值不等）或 `NotNullViolation` 上。
+   - 立项红测试成员 4（`evidence/d1/red/d1_red_slice_test.mbt`）在修复后通过。
+4. **不变的部分。**
+   - 迁移回填的现有行为不变：清单之外的既有测试一行不改且全部通过。
+   - `ERStorage` 的直接调用不解析 `NowMs`，在 `DefaultValueSpec::NowMs` 的文档注释中写明（D-06）。
+   - `NamedGenerator` 不在本步。
+5. **台账。** `docs/escaped-defects/` 下有 `NowMs` 默认值一条（D-09），写明 `fix-commit`。
 6. **门禁。**
    - `bash scripts/ci.sh` 退出 0。
    - 快照比对退出 0；漂移按 R-06 的分支处理。
-   - `.mbti` 差异逐条说明（`upsert_by_key_in_tx` 的可选参数预期出现在 `src/storage/pkg.generated.mbti`），native 与 js 无分叉。
+   - `.mbti` 差异逐条说明，native 与 js 无分叉。
+7. **里程碑。** M-02 的全部验收命令（契约 2 A 类、B 类、快照比对）在本步结束时通过时，工作者标 M-02 `待审`。
+   - B 类在新 HEAD 上重算，仍全部在入口内。
+   - 未全部通过时保持 `开放`，写明阻塞。
 
 完成条件：
-- 1–6 成立；
+- 1–7 成立；
 - 有检查点提交；
-- 本文件末尾有「工作者提案」，列出 B2 重算结果与每处归类。
-- 本步不标 M-02 `待审`：还有第 3 步（`NowMs`）。
+- 本文件末尾有「工作者提案」，列出每条路径的测试名、红证明输出与 B2 重算结果。
 
-下一圈的预期（第 7 圈验收者核对）：
-- (a) 在新 HEAD 上，B2 检索的每个命中都位于入口函数内部。
-- (b) 交互事件行、按键 upsert、关系建行、按键 ensure 四处，每处要么在本步修复之前的提交上 native 与 js 都是 `red [test-failure]`，要么在台账以 `refuted` 加执行输出闭合；R-07 的冲突分支测试通过。
-- (c) M-02 第 2 步在第 7 圈首次验收即被接受。
+下一圈的预期（第 8 圈验收者核对）：
+- (a) 在本步修复之前的提交上，第 3 步新写的 `NowMs` 测试 native 与 js 都是 `red [test-failure]`，每个失败落在列值断言或 `NotNullViolation` 上。修复后在 `ci.sh` 中通过。
+- (b) 契约 2 A 类列出的每条路径加交互事件行，都有在 SQLite 与 PostgreSQL 上断言时钟值、显式值与显式 Null 的测试；按键 upsert 命中已有键时时钟列不变。
+- (c) M-02 在第 8 圈首次验收判 `已完成`。
 
 预计投入：
-- 工作者 60–90 分钟，按「模型放置」用 Opus 5.5 high：17 处迁入、存储层可选参数、约 8–10 个用例、一次完整 CI、台账。
-- 验收约 40 分钟：一次完整 CI、四组红证明、B2 重算、R-07 测试与 `.mbti` 核对。
+- 工作者 60–90 分钟，按「模型放置」用 Opus 5.5 high。工作量：
+  - 入口与全部调用点加时钟参数；
+  - 约 10 条路径 × 双库的测试；
+  - 红证明；
+  - 一次完整 CI；
+  - 台账。
+- 验收约 45 分钟（M-02 `待审`，执行里程碑的全部验收命令）。
 
 ## 门禁
 
-- 当前应红（修复前）：第 2 步为此前无物化的 4 处新写的测试中，被复现的那几处。
+- 当前应红（修复前）：
+  - 第 3 步为 `NowMs` 新写的测试；
+  - 立项红测试成员 4。
 - 完成应绿：
-  - 上述测试，以及 `src/insert_time_rsm_initial_state_test.mbt` 的 14 个测试；
-  - R-07 冲突分支测试；
+  - 上述测试；
+  - `src/insert_time_rsm_initial_state_test.mbt`、`src/insert_time_rsm_initial_state_paths_test.mbt`、`src/insert_time_rsm_initial_state_write_api_test.mbt`；
+  - R-07 的两组测试（`src/storage/upsert_insert_only_fields_test.mbt`、`src/runtime/row_insert_wbtest.mbt`）；
   - `bash scripts/ci.sh` 退出 0；
   - `bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log <新 CI 日志>` 退出 0。
 - 不得退化：
-  - wasm-gc 81/81、native 734/734、js 733/733 中的既有测试全部通过，允许变更清单中的除外；
-  - M-01 与 M-02 第 1 步锁定成果对应的全部测试；
-  - 允许变更清单之外，既有测试一行不改。
-  - 立项红测试成员 3（`evidence/d1/red/d1_red_slice_test.mbt`）保持通过；成员 4（`NowMs`）在第 3 步之前仍为红。
+  - wasm-gc 81/81、native 756/756、js 755/755 中的既有测试全部通过，允许变更清单中的除外；
+  - M-01 与 M-02 第 1、2 步锁定成果对应的全部测试；
+  - 允许变更清单之外，既有测试一行不改；
+  - B2 检索的全部命中仍在 `src/runtime/row_insert.mbt` 的入口函数内部。
 
 ## 工作者提案
 

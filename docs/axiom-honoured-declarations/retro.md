@@ -435,3 +435,43 @@
 
 - 工作者（M-02 第 2 步，Claude Opus 5.5 high）结束：136589 token（执行环境报告值），140 次工具调用，墙钟约 48 分钟。检查点提交 `e00e28b`、`0d234a4`、`cac4ebb`、`3a8e0ba`，工作树干净；验收记录末尾有「工作者提案」。本步无提问。
 - 派发：验收者，第 7 圈，Claude Opus 5.5 high。
+
+## 第 7 圈 · 验收者（M-02 第 2 步）
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：**接受**。M-02 第 2 步的结果 1–6 成立。R-07 退休。REQ-05 整条成立。M-02 保持 `开放`。
+  - 状态头：
+    - `risks` 5/9 → 6/9；
+    - `progress` open-reqs 7 → 6（REQ-05 成立）；
+    - `cycle` 6/14 → 7/14。
+  - 设计第 4 节 R-07 标为已退休。
+  - `next-step`：M-02 第 3 步（`NowMs`）。
+- 对上一轮预期的核对（第 6 圈验收者写下）：
+  - (a) 命中。B2 重算为 5 处，全部在 `row_insert.mbt` 的入口函数内（`b2-population-5be49f5.txt`）。
+  - (b) 命中。
+    - 四条路径在 `9147d1f` 上 native 与 js 都是 `red [test-failure]`，各 16/16。
+    - 完整运行逐个归因：8 个落在 `NotNullViolation`，8 个落在 `Create(status=NULL,…)` 形态（`red-paths-full-{native,js}.txt`）。
+    - R-07 测试通过，冲突分支变异使其失败（`mut-acc-*.txt`）。
+  - (c) 命中。首次验收即接受。
+  - 投入：
+    - 工作者：墙钟约 48 分钟（主 agent 记录），预计 60–90 分钟。
+    - 验收：约 35 分钟，预计 40 分钟。
+- 本轮预期与投入：见验收记录「下一步要达成的结果」(a)–(c)。预计工作者 60–90 分钟（Opus 5.5 high），验收约 45 分钟。
+- 独立核对（工作者未列）：
+  - 读 `src/storage` 全部 12 处 `INSERT INTO` 及其所在函数，确认联结表只由 `create_relation_in_tx` 与 `*_with_relations*` 写入，后者在存储层之外无调用。隐式建关系因此只可能是内联外键。
+  - 逐个核对 `src/async_computations` 与 `src/migration` 的 11 处直写 INSERT 的目标表。
+- 偏离：`escape-proof.sh` 只打印日志末 80 行，16 个失败看不全。为逐个归因，在 `9147d1f` 的临时 worktree 中放入同一测试文件，完整运行同一过滤器。红/绿判定仍取 `escape-proof.sh` 的结论；完整运行只补足归因，目的不变。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-7/acceptance/`。
+  - 临时克隆与临时 worktree 已删除。
+  - PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。
+  - 本轮未提交，由主 agent 提交。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 35 分钟。
+- 下一步：主 agent 起 M-02 第 3 步的工作者，按「模型放置」用 Opus 5.5 high。
+
+本圈没有新增、复发或关闭的缺陷，不留缺陷检索行。
+
+## 派发 · 主 agent（M-02 第 3 步）
+
+- 第 7 圈验收者（Claude Opus 5.5 high）结束：225630 token，63 次工具调用，墙钟约 9 分钟。结论：接受；R-07 退休；REQ-05 成立；M-02 保持开放。
+- 状态头与验收记录「下一步要达成的结果」核对一致（M-02 第 3 步）。
+- 派发：新工作者，M-02 第 3 步，Claude Opus 5.5 high。
