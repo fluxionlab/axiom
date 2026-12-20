@@ -16,10 +16,20 @@ pub(all) struct SubjectErasureReport {
   subject_kind : String
   subject_id : String
   mode : PiiErasureMode
+  /// One entry per relation or entity that declares `@pii` columns for the
+  /// subject kind. `affected_rows` counts every row of the subject whose `@pii`
+  /// columns were erased, including interaction event rows of a dedicated event
+  /// entity that declares `@pii` columns.
   records : Array[SubjectErasureRecordReport]
+  /// Rows deleted by `Erase`, interaction event rows excluded.
   fact_rows_erased : Int32
+  /// Rows overwritten by `Pseudonymize`. Interaction event rows are deleted in
+  /// both modes and are never counted here.
   fact_rows_pseudonymized : Int32
   derived_mutations_propagated : Int32
+  /// Interaction event rows of the subject deleted from `_InteractionEvent_` and
+  /// from every dedicated event entity (`Interaction.event_entity_name`), in both
+  /// modes. Each such row is counted here and in neither `fact_rows_*` field.
   interaction_events_erased : Int32
   idempotency_rows_erased : Int32
   hook_rows_erased : Int32
@@ -639,10 +649,19 @@ priv struct PiiPathBucket {
 }
 
 ///|
+/// One entity row of the subject, resolved before any write. Its two
+/// classification inputs decide every effect of erasing it:
+/// - `matched_columns`: the `@pii` columns declared on the entity whose
+///   `subject_key_path` resolves to the subject on this row (empty when the row
+///   belongs to the subject only by the interaction event rules);
+/// - `is_interaction_event`: the row is an interaction event row of the subject
+///   (matched on `user_id`, `payload_json` or `result_ids_json` in the default
+///   `_InteractionEvent_` entity or in a dedicated event entity).
 priv struct MatchedPiiEntityRow {
   rid : String
   record : @storage.Record
   matched_columns : Array[String]
+  is_interaction_event : Bool
 }
 
 ///|
@@ -1496,17 +1515,20 @@ async fn Controller::erase_subject_in_tx(
     force_full_old_record~,
   )
 
-  // Phase A.0: Resolve the subject's interaction event rows from their values at the
-  // start of the erasure: the default `_InteractionEvent_` entity and every dedicated
-  // event entity named by an `Interaction.event_entity_name` carry the same
-  // interaction event columns and are matched the same way. These rows are owned by
-  // the interaction event pass (Phase D.1): the fact pass (Phase B) leaves them alone
-  // even when the dedicated event entity declares `@pii` columns, so they are deleted
-  // in both modes, counted in `interaction_events_erased`, and the in-flight event row
-  // named by `skip_event` is kept untouched.
+  // Phase A.0: Classify the subject's interaction event rows from their values at
+  // the start of the erasure: the default `_InteractionEvent_` entity and every
+  // dedicated event entity named by an `Interaction.event_entity_name` carry the
+  // same interaction event columns and are matched the same way. This phase only
+  // labels rows; it performs no write and produces no effect:
+  // - `interaction_event_rows`: the subject's interaction event rows per event
+  //   entity. They are deleted in both modes and counted in
+  //   `interaction_events_erased` (see Phase B);
+  // - `in_flight_event_row`: the event row of the in-flight interaction named by
+  //   `skip_event`, when it matches. It is kept untouched by every phase.
   let erased_event_ids : Array[String] = []
-  let event_rows_to_erase : Array[(String, Array[String])] = []
-  let claimed_event_rows : Map[String, Bool] = Map([])
+  let interaction_event_rows : Array[(String, Array[@storage.Record])] = []
+  let interaction_event_row_keys : Map[String, Bool] = Map([])
+  let mut in_flight_event_row : String? = None
   let event_entities : Array[String] = [@core.interaction_event_entity_name]
   for it in self.schema.interactions {
     if !event_entities.contains(it.event_entity_name) {
@@ -1549,7 +1571,7 @@ async fn Controller::erase_subject_in_tx(
           ) catch {
             err => raise RuntimeError::Storage(err)
           }
-          let matched_ids : Array[String] = []
+          let matched_rows : Array[@storage.Record] = []
           for row in ev_rows {
             let mut is_match = false
             if has_user_id {
@@ -1577,23 +1599,26 @@ async fn Controller::erase_subject_in_tx(
             }
             if is_match {
               match row.id() {
-                Some(eid) if eid.length() > 0 => {
-                  claimed_event_rows.set(event_entity + "\u0000" + eid, true)
+                Some(eid) if eid.length() > 0 =>
                   match skip_event {
                     Some((skip_entity, skip_eid)) if skip_entity == event_entity &&
-                      skip_eid == eid => ()
+                      skip_eid == eid =>
+                      in_flight_event_row = Some(event_entity + "\u0000" + eid)
                     _ => {
-                      matched_ids.push(eid)
+                      interaction_event_row_keys.set(
+                        event_entity + "\u0000" + eid,
+                        true,
+                      )
+                      matched_rows.push(row)
                       erased_event_ids.push(eid)
                     }
                   }
-                }
                 _ => ()
               }
             }
           }
-          if matched_ids.length() > 0 {
-            event_rows_to_erase.push((event_entity, matched_ids))
+          if matched_rows.length() > 0 {
+            interaction_event_rows.push((event_entity, matched_rows))
           }
         }
       }
@@ -1665,8 +1690,8 @@ async fn Controller::erase_subject_in_tx(
       }
       for row in rows {
         match row.id() {
-          // Interaction event rows are owned by Phase D.1.
-          Some(rid) if claimed_event_rows.contains(ename + "\u0000" + rid) => ()
+          // The in-flight interaction's own event row is kept untouched.
+          Some(rid) if in_flight_event_row == Some(ename + "\u0000" + rid) => ()
           Some(rid) if rid.length() > 0 =>
             match idx_by_rid.get(rid) {
               Some(existing_idx) =>
@@ -1681,6 +1706,9 @@ async fn Controller::erase_subject_in_tx(
                   rid,
                   record: row,
                   matched_columns: bucket.columns.copy(),
+                  is_interaction_event: interaction_event_row_keys.contains(
+                    ename + "\u0000" + rid,
+                  ),
                 })
               }
             }
@@ -1692,6 +1720,40 @@ async fn Controller::erase_subject_in_tx(
       entry.matched_columns.sort_by(fn(a, b) { a.lexical_compare(b) })
     }
     resolved_ent_rows.set(ename, merged)
+  }
+
+  // Interaction event rows that match no `@pii` column declared on their event
+  // entity join the same per-entity row lists with empty `matched_columns`.
+  // Event entities that declare no `@pii` column for this subject kind are
+  // processed after the entities that do.
+  let erasure_entities : Array[String] = ordered_entities.copy()
+  for entry in interaction_event_rows {
+    let (event_entity, event_rows) = entry
+    let rows = match resolved_ent_rows.get(event_entity) {
+      Some(rows) => rows
+      None => {
+        let rows : Array[MatchedPiiEntityRow] = []
+        resolved_ent_rows.set(event_entity, rows)
+        erasure_entities.push(event_entity)
+        rows
+      }
+    }
+    let resolved_ids : Map[String, Bool] = Map([])
+    for row in rows {
+      resolved_ids.set(row.rid, true)
+    }
+    for record in event_rows {
+      match record.id() {
+        Some(rid) if !resolved_ids.contains(rid) =>
+          rows.push({
+            rid,
+            record,
+            matched_columns: [],
+            is_interaction_event: true,
+          })
+        _ => ()
+      }
+    }
   }
 
   // Pre-Phase B: Extract deduplicated `ExternalBlobDescriptor`s from target
@@ -1744,7 +1806,7 @@ async fn Controller::erase_subject_in_tx(
     )
   }
 
-  // Phase B: Execute Erase or Pseudonymize on fact relations (first) and fact entities.
+  // Phase B: Execute Erase or Pseudonymize on relation links (first) and entity rows.
   let fact_events : Array[@storage.RecordMutationEvent] = []
   let record_reports : Array[SubjectErasureRecordReport] = []
   let mut fact_rows_erased = 0
@@ -1848,20 +1910,49 @@ async fn Controller::erase_subject_in_tx(
     })
   }
 
-  for ename in ordered_entities {
+  // Every entity row of the subject goes through this one loop. What happens to
+  // a row is decided by its classification alone:
+  // - operation: an interaction event row is deleted in both modes; any other
+  //   row is deleted by `Erase` and overwritten by `Pseudonymize`;
+  // - counter: an interaction event row counts in `interaction_events_erased`,
+  //   any other row in `fact_rows_erased` / `fact_rows_pseudonymized`;
+  // - pre-erasure snapshot, external blob reclamation and the entity's `records`
+  //   entry: exactly the rows with matched `@pii` columns;
+  // - mutation events: propagated like any fact mutation, except the deletion of
+  //   a `_InteractionEvent_` row that matched no `@pii` column.
+  let mut interaction_events_erased = 0
+  for ename in erasure_entities {
     let base_ent = self.storage.table_map.resolve_base_entity_name(ename)
     let ent_map_opt = self.storage.table_map.get_entity(base_ent)
     let blob_cols = collect_external_blob_column_set(plan, ename, base_ent)
     let rows = resolved_ent_rows.get(ename).unwrap_or([])
     let affected_cols : Array[String] = []
     let mut affected = 0
-    match mode {
-      PiiErasureMode::Erase => {
-        for col in entity_all_columns.get(ename).unwrap_or([]) {
-          affected_cols.push(col)
-        }
-        let ids : Array[String] = []
-        for entry in rows {
+    let pseudonym_token : String? = match mode {
+      PiiErasureMode::Erase => None
+      PiiErasureMode::Pseudonymize(token) => Some(token)
+    }
+    let is_erase = pseudonym_token is None
+    if is_erase {
+      for col in entity_all_columns.get(ename).unwrap_or([]) {
+        affected_cols.push(col)
+      }
+    }
+    let is_default_event_entity = ename == @core.interaction_event_entity_name
+
+    // Rows to delete, and rows to overwrite grouped by their exact effective
+    // pseudonymized column set so single-path rows never overwrite counterparty
+    // columns while multi-path hits on the same row execute in a single atomic
+    // UPDATE.
+    let rows_by_id : Map[String, MatchedPiiEntityRow] = Map([])
+    let propagated_delete_ids : Array[String] = []
+    let internal_delete_ids : Array[String] = []
+    let group_sigs : Array[String] = []
+    let group_cols : Map[String, Array[String]] = Map([])
+    let group_ids : Map[String, Array[String]] = Map([])
+    for entry in rows {
+      if is_erase || entry.is_interaction_event {
+        if entry.matched_columns.length() > 0 {
           collect_pre_erasure(
             ename,
             false,
@@ -1870,132 +1961,170 @@ async fn Controller::erase_subject_in_tx(
             entry.matched_columns,
             blob_cols,
           )
-          ids.push(entry.rid)
-        }
-        let mut idx = 0
-        while idx < ids.length() {
-          let end = if idx + 200 < ids.length() {
-            idx + 200
-          } else {
-            ids.length()
-          }
-          let id_vals : Array[@driver.SqlValue] = []
-          for j = idx; j < end; j = j + 1 {
-            id_vals.push(@driver.SqlValue::Text(ids[j]))
-          }
-          let deleted = self.storage.delete_in_tx(
-            tx,
-            ename,
-            @storage.MatchExp::In("id", id_vals),
-            fact_events,
-          ) catch {
-            err => raise RuntimeError::Storage(err)
-          }
-          affected = affected + deleted.length()
-          idx = end
-        }
-        fact_rows_erased = fact_rows_erased + affected
-      }
-      PiiErasureMode::Pseudonymize(token) => {
-        match ent_map_opt {
-          Some(em) => {
-            // Group matched rows by their exact effective pseudonymized column set
-            // so single-path rows never overwrite counterparty columns while
-            // multi-path hits on the same row execute in a single atomic UPDATE.
-            let group_sigs : Array[String] = []
-            let group_cols : Map[String, Array[String]] = Map([])
-            let group_ids : Map[String, Array[String]] = Map([])
-            for entry in rows {
-              let eff_cols : Array[String] = []
-              for col_name in entry.matched_columns {
-                if is_pure_data_based_derived(ename, base_ent, col_name) {
-                  continue
-                }
-                if em.column_by_property.contains(col_name) {
-                  eff_cols.push(col_name)
-                }
-              }
-              if eff_cols.length() == 0 {
-                continue
-              }
-              eff_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
-              collect_pre_erasure(
-                ename,
-                false,
-                entry.rid,
-                entry.record,
-                eff_cols,
-                blob_cols,
-              )
-              for c in eff_cols {
-                if !affected_cols.contains(c) {
-                  affected_cols.push(c)
-                }
-              }
-              let sig = eff_cols.join("\u0000")
-              match group_ids.get(sig) {
-                Some(id_list) => id_list.push(entry.rid)
-                None => {
-                  group_sigs.push(sig)
-                  group_cols.set(sig, eff_cols)
-                  group_ids.set(sig, [entry.rid])
-                }
+          if !is_erase {
+            for c in entry.matched_columns {
+              if !affected_cols.contains(c) {
+                affected_cols.push(c)
               }
             }
-            for sig in group_sigs {
-              let cols = group_cols.get(sig).unwrap()
-              let ids = group_ids.get(sig).unwrap()
-              let patch : Map[String, @driver.SqlValue] = Map([])
-              for col_name in cols {
-                match em.column_by_property.get(col_name) {
-                  Some(col_map) =>
-                    patch.set(
-                      col_name,
-                      pseudonym_value_for_column(col_map, token),
-                    )
-                  None => ()
-                }
+          }
+        }
+        rows_by_id.set(entry.rid, entry)
+        if is_default_event_entity && entry.matched_columns.length() == 0 {
+          internal_delete_ids.push(entry.rid)
+        } else {
+          propagated_delete_ids.push(entry.rid)
+        }
+      } else {
+        match ent_map_opt {
+          Some(em) => {
+            let eff_cols : Array[String] = []
+            for col_name in entry.matched_columns {
+              if is_pure_data_based_derived(ename, base_ent, col_name) {
+                continue
               }
-              if !patch.is_empty() {
-                let mut idx = 0
-                while idx < ids.length() {
-                  let end = if idx + 200 < ids.length() {
-                    idx + 200
-                  } else {
-                    ids.length()
-                  }
-                  let id_vals : Array[@driver.SqlValue] = []
-                  for j = idx; j < end; j = j + 1 {
-                    id_vals.push(@driver.SqlValue::Text(ids[j]))
-                  }
-                  let updated = self.storage.update_in_tx(
-                    tx,
-                    ename,
-                    @storage.MatchExp::In("id", id_vals),
-                    patch,
-                    fact_events,
-                    old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-                  ) catch {
-                    err => raise RuntimeError::Storage(err)
-                  }
-                  affected = affected + updated.length()
-                  idx = end
-                }
+              if em.column_by_property.contains(col_name) {
+                eff_cols.push(col_name)
+              }
+            }
+            if eff_cols.length() == 0 {
+              continue
+            }
+            eff_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
+            collect_pre_erasure(
+              ename,
+              false,
+              entry.rid,
+              entry.record,
+              eff_cols,
+              blob_cols,
+            )
+            for c in eff_cols {
+              if !affected_cols.contains(c) {
+                affected_cols.push(c)
+              }
+            }
+            let sig = eff_cols.join("\u0000")
+            match group_ids.get(sig) {
+              Some(id_list) => id_list.push(entry.rid)
+              None => {
+                group_sigs.push(sig)
+                group_cols.set(sig, eff_cols)
+                group_ids.set(sig, [entry.rid])
               }
             }
           }
           None => ()
         }
-        affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
-        fact_rows_pseudonymized = fact_rows_pseudonymized + affected
       }
     }
-    record_reports.push({
-      record_name: ename,
-      is_relation: false,
-      affected_rows: affected,
-      affected_columns: affected_cols,
-    })
+
+    // Deletions. `_InteractionEvent_` rows without matched `@pii` columns are
+    // internal rows: their deletion is not propagated.
+    let internal_events : Array[@storage.RecordMutationEvent] = []
+    for
+      batch in [
+        (propagated_delete_ids, fact_events),
+        (internal_delete_ids, internal_events),
+      ] {
+      let (ids, sink) = batch
+      let mut idx = 0
+      while idx < ids.length() {
+        let end = if idx + 200 < ids.length() {
+          idx + 200
+        } else {
+          ids.length()
+        }
+        let id_vals : Array[@driver.SqlValue] = []
+        for j = idx; j < end; j = j + 1 {
+          id_vals.push(@driver.SqlValue::Text(ids[j]))
+        }
+        let deleted = self.storage.delete_in_tx(
+          tx,
+          ename,
+          @storage.MatchExp::In("id", id_vals),
+          sink,
+        ) catch {
+          err => raise RuntimeError::Storage(err)
+        }
+        for rec in deleted {
+          match rows_by_id.get(rec.id().unwrap_or("")) {
+            Some(row) => {
+              if row.is_interaction_event {
+                interaction_events_erased = interaction_events_erased + 1
+              } else {
+                fact_rows_erased = fact_rows_erased + 1
+              }
+              if row.matched_columns.length() > 0 {
+                affected = affected + 1
+              }
+            }
+            None => ()
+          }
+        }
+        idx = end
+      }
+    }
+
+    // Overwrites.
+    match (ent_map_opt, pseudonym_token) {
+      (Some(em), Some(token)) =>
+        for sig in group_sigs {
+          let cols = group_cols.get(sig).unwrap()
+          let ids = group_ids.get(sig).unwrap()
+          let patch : Map[String, @driver.SqlValue] = Map([])
+          for col_name in cols {
+            match em.column_by_property.get(col_name) {
+              Some(col_map) =>
+                patch.set(col_name, pseudonym_value_for_column(col_map, token))
+              None => ()
+            }
+          }
+          if !patch.is_empty() {
+            let mut idx = 0
+            while idx < ids.length() {
+              let end = if idx + 200 < ids.length() {
+                idx + 200
+              } else {
+                ids.length()
+              }
+              let id_vals : Array[@driver.SqlValue] = []
+              for j = idx; j < end; j = j + 1 {
+                id_vals.push(@driver.SqlValue::Text(ids[j]))
+              }
+              let updated = self.storage.update_in_tx(
+                tx,
+                ename,
+                @storage.MatchExp::In("id", id_vals),
+                patch,
+                fact_events,
+                old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
+              ) catch {
+                err => raise RuntimeError::Storage(err)
+              }
+              affected = affected + updated.length()
+              fact_rows_pseudonymized = fact_rows_pseudonymized +
+                updated.length()
+              idx = end
+            }
+          }
+        }
+      _ => ()
+    }
+
+    // An entity reports a `records` entry when it declares `@pii` columns for
+    // this subject kind.
+    if entity_bucket_keys.contains(ename) {
+      if !is_erase {
+        affected_cols.sort_by(fn(a, b) { a.lexical_compare(b) })
+      }
+      record_reports.push({
+        record_name: ename,
+        is_relation: false,
+        affected_rows: affected,
+        affected_columns: affected_cols,
+      })
+    }
   }
 
   // Guard idempotent `Pseudonymize` runs with `max_inline_bytes == 0`: if a
@@ -2037,7 +2166,8 @@ async fn Controller::erase_subject_in_tx(
       }
   }
 
-  // Phase C: Immediately propagate all fact mutations through Scheduler in the same tx.
+  // Phase C: Immediately propagate all Phase B mutations (fact rows and interaction
+  // event rows alike) through Scheduler in the same tx.
   let before_prop_len = fact_events.length()
   if fact_events.length() > 0 {
     sched.propagate_with_async_hooks(
@@ -2059,37 +2189,7 @@ async fn Controller::erase_subject_in_tx(
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
 
-  // Phase D.1: Delete the interaction event rows resolved in Phase A.0 in the same
-  // transaction (internal rows: the deletions are not propagated).
-  let mut interaction_events_erased = 0
-  for entry in event_rows_to_erase {
-    let (event_entity, matched_ids) = entry
-    let internal_events : Array[@storage.RecordMutationEvent] = []
-    let mut idx = 0
-    while idx < matched_ids.length() {
-      let end = if idx + 200 < matched_ids.length() {
-        idx + 200
-      } else {
-        matched_ids.length()
-      }
-      let id_vals : Array[@driver.SqlValue] = []
-      for j = idx; j < end; j = j + 1 {
-        id_vals.push(@driver.SqlValue::Text(matched_ids[j]))
-      }
-      let deleted = self.storage.delete_in_tx(
-        tx,
-        event_entity,
-        @storage.MatchExp::In("id", id_vals),
-        internal_events,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
-      interaction_events_erased = interaction_events_erased + deleted.length()
-      idx = end
-    }
-  }
-
-  // Phase D.2: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
+  // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
   let idem_tokens : Array[String] = [subject_id]
   for eid in erased_event_ids {
     idem_tokens.push(eid)
