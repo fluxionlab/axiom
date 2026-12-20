@@ -1,0 +1,20 @@
+# Acceptor (cycle 1) discrimination run: the H-3 probe with the business transaction opened at Serializable instead of the default ReadCommitted.
+# Expected: the 'runs at the required isolation' branch is accepted, so both tests pass. Clean clone of 4eef7a4 (src identical to e225a67); edit applied to the copied probe only, then reverted.
+$ sed -i "" "s/@runtime.BusinessTransactionOptions::default(),/@runtime.BusinessTransactionOptions::new(isolation=@driver.IsolationLevel::Serializable),/" src/bt_dispatch_planned_isolation_probe_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/bt_dispatch_planned_isolation_probe_test.mbt
+[SQLite] control plan(RecordLedger)=Some(Serializable)
+[SQLite] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[SQLite] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] probe bt.dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1 | committed, scope isolation=Serializable
+[SQLite] probe bt.dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1 | committed, scope isolation=Serializable
+[SQLite] rows BtpiLedger=4, btpi_ledger_count=Some(Int(4))
+[PostgreSQL] control plan(RecordLedger)=Some(Serializable)
+[PostgreSQL] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[PostgreSQL] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] probe bt.dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1 | committed, scope isolation=Serializable
+[PostgreSQL] probe bt.dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1 | committed, scope isolation=Serializable
+[PostgreSQL] rows BtpiLedger=4, btpi_ledger_count=Some(Int(4))
+Total tests: 2, passed: 2, failed: 0.
+exit=0

@@ -251,3 +251,37 @@
   - 是否构成决定：否，尚无回答。
 - **派发**：验收者，第 1 圈，Claude Opus 5.5 high。
 - **下一步**：验收者结束后读验收记录与状态头，按结论处理。
+
+## 第 1 圈验收 · 验收者 · 2026-12-20 · M-01 第 1 步
+
+- **模型与强度**：Claude Opus 5.5，high。
+- **结论**：接受。H-3 两格与 H-4 四格全部复现，未知 0；本步没有实现缺陷与验证缺口。M-01 保持 `开放`，R-03 仍开放。`progress append 36`，`cycle advance` 到 1，`next-step` 指向 M-01 第 2 步（H-1 的 12 格）。
+- **对上一轮预期的核对**（独立评审 d3 写在验收记录里的三条）：
+  1. 6 格全部有执行结论，没有停在读码推断或编译、夹具错误：命中（两份台账的逐格表；验收者复跑见 `evidence/cycle-1/acceptance/rerun-*.txt`）。
+  2. H-3 两格在 SQLite 与 PostgreSQL 上结论相同：命中（都复现；SQLite 驱动 `BEGIN IMMEDIATE` 的方言差异写在 H-3 台账）。
+  3. 验收者照工作者给出的命令复跑，每格结论一致：命中（native 与 js 各 2/2、4/4 失败在目标断言行，观察值逐行一致）。
+  - 投入：预计工作者 30–60 分钟、验收 15–25 分钟；实际工作者约 14 分钟，验收约 25 分钟。主要预期命中，用时低于预计。
+- **独立核验**：
+  - 在 `4eef7a4` 的干净克隆上核对基线等价（`src`、`scripts`、`moon.mod` 与 `e225a67` 无差异）；
+  - 复跑 4 次；
+  - 自做一条与工作者不同的判别对照：以 `Serializable` 打开业务事务，H-3 探针 2/2 通过；
+  - 读码核对两处根因、台账卡片引用的两处规格、逃逸证明里的检索命令，以及前一条台账普查表对本入口的排除；
+  - 对本步 12 个新增或改写文件做术语检索。
+- **本轮写下的预期**（供第 2 圈核对）：
+  1. H-1 的 12 格全部有执行结论；
+  2. 与立项期 F-9 重叠的 6 格都是复现，若有不同，台账写明原因；
+  3. 验收者复跑结论一致。
+  - 预计投入：工作者 20–45 分钟，验收 15–25 分钟（若有测试留在 `src/`，另加一次完整门禁）。
+- **偏离**：H-4 没有做补丁式正对照。目的是证明目标断言对正确行为敏感；同一夹具上的处理器写对照已经证明这一点（计数与 `mutations` 都随写入变化），因此目的仍被满足。
+- **缺陷行**：
+
+  | 缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交 |
+  |---|---|---|---|---|---|
+  | 业务事务内派发低于交互要求的隔离级，静默提交 | `compiler-backward-inference-and-annotations.md:116`、P-7 (a) | transaction-boundary · runtime | 派发入口维度：只测了 `Controller::dispatch` | `2026-12-20-business-transaction-dispatch-isolation.md`，复现，`open`，修复在 M-06 第 7 步 | `evidence/cycle-1/h3-*`、`evidence/cycle-1/acceptance/` |
+  | 审计回调写入的行不驱动计算、不进 `DispatchResult.mutations` | `AGENTS.md` 核心契约第 5 条 | incremental-derivation · runtime | 回调写入的实体是计算的源；`mutations` 观察量 | `2026-12-20-audit-callback-writes-skip-propagation.md`，复现，`open`，删除在 M-06 第 2–3 步 | `evidence/cycle-1/h4-*`、`evidence/cycle-1/acceptance/` |
+
+- **待回答的问题**：工作者提出的 P-7「计划隔离级」口径问题已由主 agent 交回负责人。它不影响本圈结论，须在 M-06 第 7 步之前取得回答。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-1/acceptance/`；验收记录 `write-surface-closure-acceptance.md`。
+- **本轮用量**：无（执行环境未报告）。
+- **活动墙钟**：约 25 分钟。
+- **下一步**：主 agent 起新工作者执行 M-01 第 2 步。

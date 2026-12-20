@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 0/53
+cycle: 1/53
 current-milestone: M-01
 milestones: 0/7
 risks: 2/10
-progress: h-cells-open(down): 42
+progress: h-cells-open(down): 42, 36
 reentries: 0
-next-step: M-01 第 1 步：H-3（2 格）与 H-4（4 格）共 6 格的最小 schema 探针与台账条目，兼作探针写法与台账格式的校准；预期与预计投入见验收记录「下一步要达成的结果」
+next-step: M-01 第 2 步：H-1 的 12 格（3 个持有者 × 2 个原子写 × 2 种声明拥有的目标，SQLite；含立项期 6 格的重新交付，账本 N-13）的最小 schema 探针与台账条目；预期与预计投入见验收记录「下一步要达成的结果」
 ```
 
 # 关闭交互之外的不透明写面：设计

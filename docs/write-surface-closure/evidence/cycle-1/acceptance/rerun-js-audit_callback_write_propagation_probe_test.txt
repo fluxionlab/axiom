@@ -1,0 +1,56 @@
+# Acceptor (cycle 1) rerun on a clean clone of 4eef7a4 (git diff e225a67 HEAD -- src scripts moon.mod is empty); probe copied from evidence/cycle-1/audit_callback_write_propagation_probe_test.mbt.txt to src/audit_callback_write_propagation_probe_test.mbt
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/audit_callback_write_propagation_probe_test.mbt
+[create_fact, SQLite] control handler write: rows=1, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=1
+[create_fact, SQLite] probe audit callback write: rows=2, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=0
+[create_fact, SQLite] after a later handler write: rows=3, tap_audit_row_count=Some(2), TapAuditRow events in DispatchResult.mutations=1
+[create_facts_batch, SQLite] control handler write: rows=1, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=1
+[create_facts_batch, SQLite] probe audit callback write: rows=3, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=0
+[create_facts_batch, SQLite] after a later handler write: rows=4, tap_audit_row_count=Some(2), TapAuditRow events in DispatchResult.mutations=1
+[create_facts_batch, PostgreSQL] control handler write: rows=1, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=1
+[create_fact, PostgreSQL] control handler write: rows=1, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=1
+[create_facts_batch, PostgreSQL] probe audit callback write: rows=3, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=0
+[create_fact, PostgreSQL] probe audit callback write: rows=2, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=0
+[create_facts_batch, PostgreSQL] after a later handler write: rows=4, tap_audit_row_count=Some(2), TapAuditRow events in DispatchResult.mutations=1
+[create_fact, PostgreSQL] after a later handler write: rows=3, tap_audit_row_count=Some(2), TapAuditRow events in DispatchResult.mutations=1
+[fluxionlab/axiom] test audit_callback_write_propagation_probe_test.mbt:220 ("rows inserted by a transactional audit callback drive dependent computations: create_fact (SQLite)") failed: src/audit_callback_write_propagation_probe_test.mbt:216:3-216:28@fluxionlab/axiom FAILED: `[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+] != []`
+diff:
+-[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+]
++[]
+[fluxionlab/axiom] test audit_callback_write_propagation_probe_test.mbt:235 ("rows inserted by a transactional audit callback drive dependent computations: create_facts_batch (SQLite)") failed: src/audit_callback_write_propagation_probe_test.mbt:216:3-216:28@fluxionlab/axiom FAILED: `[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+] != []`
+diff:
+-[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+]
++[]
+[fluxionlab/axiom] test audit_callback_write_propagation_probe_test.mbt:242 ("rows inserted by a transactional audit callback drive dependent computations: create_facts_batch (PostgreSQL)") failed: src/audit_callback_write_propagation_probe_test.mbt:216:3-216:28@fluxionlab/axiom FAILED: `[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+] != []`
+diff:
+-[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+]
++[]
+[fluxionlab/axiom] test audit_callback_write_propagation_probe_test.mbt:227 ("rows inserted by a transactional audit callback drive dependent computations: create_fact (PostgreSQL)") failed: src/audit_callback_write_propagation_probe_test.mbt:216:3-216:28@fluxionlab/axiom FAILED: `[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+] != []`
+diff:
+-[
+  "declared count does not match stored rows after commit",
+  "DispatchResult.mutations omits the committed audit rows",
+]
++[]
+Total tests: 4, passed: 0, failed: 4.
+exit=2
