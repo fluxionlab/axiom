@@ -6,7 +6,7 @@
 ///
 /// Business semantics fixed before any run:
 /// - credit creates the account when it does not exist; credits are still accepted while frozen;
-///   a credit whose `ledger_key` already exists is a replay and changes nothing.
+///   a credit whose `entry_key` already exists is a replay and changes nothing.
 /// - withdraw_all on a frozen account commits a rejected WithdrawalRequest with the typed outcome
 ///   `balance_frozen`; on a zero balance it aborts with `nothing_to_withdraw`; on a missing
 ///   account it aborts with `account_not_found`; otherwise it moves the whole balance out.
@@ -39,12 +39,12 @@ fn slice1_entities(with_gate~ : Bool = true) -> Array[EntityDecl] {
         col_decided("account_id", TText),
         col_decided("kind", TText),
         col_decided("amount", TInt),
-        col_decided("ledger_key", TText),
+        col_decided("entry_key", TText),
         col_decided("request_id", TText, nullable=true),
         col_ruled("balance_after", TInt, null, nullable=true),
         col_ruled("seq", TInt, null, nullable=true),
       ],
-      unique_key=["ledger_key"],
+      unique_key=["entry_key"],
     ),
     EntityDecl::new(
       "WithdrawalRequest",
@@ -138,7 +138,7 @@ fn slice1_rules(with_freeze_guard~ : Bool = true) -> Array[Rule] {
             ("account_id", c("event.account_id")),
             ("kind", lit_s("debit")),
             ("amount", c("host.balance")),
-            ("ledger_key", c("event.id")),
+            ("entry_key", c("event.id")),
             ("request_id", c("event.id")),
             ("balance_after", c("host_after.balance")),
             ("seq", c("host_after.seq")),
@@ -257,7 +257,7 @@ async fn decide_credit_returning(_ctx : Ctx, payload : Row) -> Decision {
         ("account_id", pay(payload, "account_id")),
         ("kind", vtext("credit")),
         ("amount", pay(payload, "amount")),
-        ("ledger_key", pay(payload, "ledger_key")),
+        ("entry_key", pay(payload, "entry_key")),
       ]),
     ],
   }
@@ -420,7 +420,7 @@ async fn tx_credit(tx : TxCtx, payload : Row) -> String {
       ("account_id", vtext(account_id)),
       ("kind", vtext("credit")),
       ("amount", vint(amount)),
-      ("ledger_key", pay(payload, "ledger_key")),
+      ("entry_key", pay(payload, "entry_key")),
       ("balance_after", vint(balance_after)),
       ("seq", vint(seq)),
     ]),
@@ -486,7 +486,7 @@ async fn tx_withdraw(tx : TxCtx, payload : Row) -> String {
       ("account_id", vtext(account_id)),
       ("kind", vtext("debit")),
       ("amount", vint(amount)),
-      ("ledger_key", pay(payload, "request_id")),
+      ("entry_key", pay(payload, "request_id")),
       ("request_id", pay(payload, "request_id")),
       ("balance_after", vint(0L)),
       ("seq", vint(seq)),
@@ -536,7 +536,7 @@ async fn tx_withdraw_without_freeze_check(tx : TxCtx, payload : Row) -> String {
       ("account_id", vtext(account_id)),
       ("kind", vtext("debit")),
       ("amount", vint(amount)),
-      ("ledger_key", pay(payload, "request_id")),
+      ("entry_key", pay(payload, "request_id")),
       ("request_id", pay(payload, "request_id")),
       ("balance_after", vint(0L)),
       ("seq", vint(seq)),

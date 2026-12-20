@@ -37,14 +37,14 @@ fn pair_rows(payload : Row, who : String) -> Array[NewRow] {
       ("account_id", pay(payload, "first_account")),
       ("kind", vtext("credit")),
       ("amount", vint(10L)),
-      ("ledger_key", vtext("pair-" + who + "-1")),
+      ("entry_key", vtext("pair-" + who + "-1")),
     ]),
     new_row("LedgerEntry", [
       ("id", vtext("entry-" + who + "-2")),
       ("account_id", pay(payload, "second_account")),
       ("kind", vtext("credit")),
       ("amount", vint(10L)),
-      ("ledger_key", vtext("pair-" + who + "-2")),
+      ("entry_key", vtext("pair-" + who + "-2")),
     ]),
   ]
 }

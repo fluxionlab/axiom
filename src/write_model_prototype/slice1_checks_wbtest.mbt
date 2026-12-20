@@ -162,7 +162,7 @@ async fn tx_credit_without_expectation(tx : TxCtx, payload : Row) -> String {
       ("account_id", vtext(account_id)),
       ("kind", vtext("credit")),
       ("amount", vint(amount)),
-      ("ledger_key", pay(payload, "ledger_key")),
+      ("entry_key", pay(payload, "entry_key")),
       ("balance_after", vint(balance_after)),
       ("seq", vint(seq)),
     ]),

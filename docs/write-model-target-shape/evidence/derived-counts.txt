@@ -1,0 +1,41 @@
+# Derived from the RESULT and SUMMARY lines of the evidence files in this directory.
+# Slice 1: per implementation. A case is keyed by (isolation combination, pair, schedule);
+# two implementations agree on a case when both interaction statuses and the serial-order
+# verdict are equal.
+slice1-lifecycle-return-rows: cases=224
+  cases with a committed:balance_frozen outcome=16
+  cases with an aborted:account_frozen outcome (the rule guard fired)=0
+  cases with a lock wait=56
+  serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
+  cases whose outcome differs from slice1-lifecycle-return-rows=0
+slice1-lifecycle-write-context-optimistic: cases=224
+  cases with a committed:balance_frozen outcome=16
+  cases with an aborted:account_frozen outcome (the rule guard fired)=0
+  cases with a lock wait=56
+  serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
+  cases whose outcome differs from slice1-lifecycle-return-rows=0
+slice1-lifecycle-write-context-locking: cases=224
+  cases with a committed:balance_frozen outcome=8
+  cases with an aborted:account_frozen outcome (the rule guard fired)=0
+  cases with a lock wait=88
+  serial-order verdicts: equals-serial=A,B: 52, equals-serial=A,B=B,A: 96, equals-serial=B,A: 76
+  cases whose outcome differs from slice1-lifecycle-return-rows=28
+slice1-tx-function-optimistic: cases=224
+  cases with a committed:balance_frozen outcome=16
+  cases with an aborted:account_frozen outcome (the rule guard fired)=0
+  cases with a lock wait=56
+  serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
+  cases whose outcome differs from slice1-lifecycle-return-rows=0
+slice1-tx-function-locking: cases=224
+  cases with a committed:balance_frozen outcome=20
+  cases with an aborted:account_frozen outcome (the rule guard fired)=0
+  cases with a lock wait=152
+  serial-order verdicts: equals-serial=A,B: 80, equals-serial=A,B=B,A: 96, equals-serial=B,A: 48
+  cases whose outcome differs from slice1-lifecycle-return-rows=48
+
+# Slice 2
+groups=62 cases=558
+cases with a lock wait=112
+cases flagged order-as-written-reachable=false=0
+groups whose model compiles=17
+groups whose model compiles and that missed a row in any schedule=0

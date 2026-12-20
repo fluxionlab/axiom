@@ -45,7 +45,7 @@ fn op_payload(op : Op, who : String) -> Row {
     OpCredit(amount, key) => {
       p["entry_id"] = vtext("entry-" + who)
       p["amount"] = vint(amount)
-      p["ledger_key"] = vtext(key)
+      p["entry_key"] = vtext(key)
     }
     OpWithdraw => p["request_id"] = vtext("request-" + who)
     OpFreeze => p["freeze_id"] = vtext("freeze-" + who)
@@ -165,7 +165,7 @@ async fn seed_account(db : &@driver.DatabaseDriver, balance : Int64) -> Unit {
     [vtext(ACCOUNT_ID), vint(balance)],
   )
   let _ = db.execute(
-    "INSERT INTO ledger_entry (id, version, account_id, kind, amount, ledger_key, request_id, balance_after, seq) VALUES ('seed', 1, $1, 'credit', $2, 'seed', NULL, $3, 1)",
+    "INSERT INTO ledger_entry (id, version, account_id, kind, amount, entry_key, request_id, balance_after, seq) VALUES ('seed', 1, $1, 'credit', $2, 'seed', NULL, $3, 1)",
     [vtext(ACCOUNT_ID), vint(balance), vint(balance)],
   )
 }
