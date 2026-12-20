@@ -1,4 +1,9 @@
 ## M1: storage conflict branch builds its update patch from the inserted row (caller fields + insert-only) instead of the caller fields
+# Note: the two diff lines that follow were captured against the then uncommitted fix and do not show the mutation.
+# The mutation itself, applied to src/storage/concurrency_primitives.mbt of e00e28b, was:
+#   -    match caller_fields.get(k) {
+#   +    match fields.get(k) {
+# in the conflict-branch loop that builds `update_patch` (`fields` there is the inserted row: caller fields + insert-only fields).
 -        let new_val = stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
 +          stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
 # moon test --target native -p fluxionlab/axiom/storage -f 'upsert_by_key_in_tx insert-only*'

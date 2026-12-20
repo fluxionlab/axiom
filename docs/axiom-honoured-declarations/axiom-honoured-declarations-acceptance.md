@@ -130,7 +130,10 @@ M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`�
 
 **提交**
 - `e00e28b`：入口的其余四种形态、20 处调用点全部迁入、存储层可选参数、三个新测试文件。
-- 其后的文档提交：台账条目、`evidence/cycle-7/`、本段、运行记录。最后一个代码提交是 `e00e28b`。
+- `0d234a4`（只改测试）：
+  - 新增 `src/insert_time_rsm_initial_state_write_api_test.mbt`，普查覆盖，见下文结果 4；
+  - 改正 `src/insert_time_rsm_initial_state_paths_test.mbt` 中 `KeyedProjection` 改名断言前的注释：该断言走计算对已有键的加锁更新，不经按键 upsert。
+- 其余是文档提交：台账条目、`evidence/cycle-7/`、本段、运行记录。最后一个代码提交是 `0d234a4`。
 
 **修改或交付的文件**
 - `src/runtime/row_insert.mbt`：入口的五种形态，都是包内函数：
@@ -150,6 +153,8 @@ M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`�
   - `src/insert_time_rsm_initial_state_paths_test.mbt`：16 个，过滤器 `insert-time RSM initial state paths*`。四条路径 × {状态列非空, 可空} × {SQLite, PG}。只用修复前已有的公开接口。
   - `src/storage/upsert_insert_only_fields_test.mbt`：2 个，SQLite 与 PG。R-07 的冲突分支测试。
   - `src/runtime/row_insert_wbtest.mbt`：2 个，SQLite 与 PG。运行时 upsert 入口在已有键上不写状态与版本。
+  - `src/insert_time_rsm_initial_state_write_api_test.mbt`：2 个，SQLite 与 PG。六个修复前已物化、此前却没有测试经过的调用点，状态列非空。
+  - 注意：`src/runtime` 与 `src/storage` 现在各有一个测试文件引用 `e00e28b` 才有的符号。对 `e00e28b` 之前的提交，对这两个包跑 `escape-proof.sh` 会得到 `compile-failure`。第 3 步的红测试应继续放在根包。
 - `docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md`：RSM 初值台账。
   - 覆盖第 1、2 步全部复现的路径；`fix-commit: e00e28b`，正文写明第 1 步的 `d457bc2`。
   - 含 20 处调用点的普查表与人口之外两类建行的依据。
@@ -179,12 +184,30 @@ M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`�
 - 单点变异（`mutation-insert-only.txt`）：
   - M1：冲突分支改为从插入行取补丁。存储层测试 2/2 失败（`Updated(a:second:open:0:2000:NULL)`），运行时入口测试 2/2 失败。
   - M2：入口把解析出的值混进调用方字段。运行时入口测试 2/2 失败（`Updated(a:second:open:0)`）。
+  - `mutation-insert-only.txt` 中 M1 段原贴的两行 diff 取自当时未提交的修复，不是变异本身。文件中已加说明，并写明变异的实际改动。
   - 同一文件中，M1 与 M2 下 `KeyedProjection` 的根包测试都通过。原因是计算对已存在的键走 `update_locked_entity_if_changed`（`computations/keyed_projection.mbt:1317-1360`），只有两个事务并发首插同一键时才到达 upsert 的冲突分支（D-04 表下的说明）。所以入口的接线由白盒测试约束，不由根包测试约束。
 
 **已有物化的 13 处迁入后行为不变**（结果 4）
 - 迁移前（只修了四处时）先跑 native 全套：750/750，既有测试一行未改（`full-native-after-four-sites.txt`）。
 - 迁移后完整 CI：既有测试一行未改且全部通过。
 - 允许变更清单无新增候选。
+- 这 13 处由哪些测试约束（`census-entry-call-sites-existing-tests.txt`，变异与插桩都未提交）：
+  - 入口两个解析函数都不物化时，native 全套 754 个中 47 个失败，其中既有测试 15 个。
+  - 插桩让每个调用点在物化改变了行时打印自己的位置。全套通过，并给出了每个失败测试经过的调用点。
+  - 逐个调用点单独跳过物化，复跑归到它的既有测试。以下七处各有至少一个既有测试失败：
+    - `ActionWriteContext::create_fact` / `create_facts_batch`；
+    - `Controller::create_fact` / `create_facts_batch` / `create_relation`；
+    - `BusinessTransactionScope::create_fact` / `create_facts_batch`。
+  - 其余六处此前没有任何测试在挂 RSM 的记录上经过：
+    - `ActionWriteContext::create_relation`；
+    - `BusinessTransactionScope::create_relation`；
+    - `StorageTransactionScope::create_fact` / `create_facts_batch`；
+    - `TransactionalAuditContext::create_fact` / `create_facts_batch`。
+  - 新测试 `insert_time_rsm_initial_state_write_api_test.mbt` 覆盖这六处：
+    - 逐个单独跳过物化时都失败（`census-write-api-mutation.txt`）；
+    - 在修复前提交 `9147d1f` 上 native 与 js 都是 `ESCAPE-PROOF: green`，2/2（`write-api-pre-fix-green.txt`）。
+    - 它是普查覆盖，不是红证明。
+  - 台账普查表的「covered（既有）」各行已改为列出具体测试。上一版写的是笼统的「既有」，并把审计两行写成「范围外」。
 
 **契约 2 B 类人口**（结果 1；`b2-population-e00e28b.txt`，检索命令同 `evidence/d1/slice-report.md` B2）
 - 共 5 处，全部在 `src/runtime/row_insert.mbt` 的入口函数内部，每种形态一处：`:41` 单行、`:58` 批量、`:81` 关系、`:113` 按键 upsert、`:138` 按键 ensure。
@@ -198,11 +221,12 @@ M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`�
   - 存储层经外键字段隐式建关系：内联外键关系没有属性列，在其上声明 RSM 编译期报 `UnknownReference`。临时探针的执行输出见 `probe-inline-fk-relation-rsm.txt`，探针未入库。
 
 **验证命令与退出码**（输出在 `evidence/cycle-7/`）
-- 完整 CI：`bash scripts/ci.sh` 在 `e00e28b` 的树上退出 0，墙钟 150 秒（`ci-e00e28b.txt`）。
-  - 计数：wasm-gc 81/81、native 754/754、js 753/753。
-  - 相对第 6 圈 734 / 733，多出的 20 个都是本步新测试。
+- 完整 CI：`bash scripts/ci.sh` 在 `0d234a4` 的树上退出 0，墙钟 142 秒（`ci-0d234a4.txt`）。
+  - 计数：wasm-gc 81/81、native 756/756、js 755/755。
+  - 相对第 6 圈 734 / 733，多出的 22 个都是本步新测试。
   - CI 之后 `git status` 中没有源码或 `.mbti` 差异。
-- 快照比对：`snapcmp.sh` 对基线日志退出 0，sqlite 与 postgres 都 identical（`snapcmp-e00e28b.txt`）。
+  - `e00e28b` 上那一次（754 / 753，退出 0）留在 `ci-e00e28b.txt`。
+- 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-7/ci-0d234a4.txt` 退出 0，sqlite 与 postgres 都 identical（`snapcmp-0d234a4.txt`；`e00e28b` 上的是 `snapcmp-e00e28b.txt`）。
 - 逃逸证明：最近的既有测试在 `9147d1f` 上原样运行，全部 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。包括：
   - `KeyedProjection` 契约 12 个；
   - `auto_create_host` 2 个；
@@ -216,10 +240,10 @@ M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`�
 
 **进度量**：由验收者判定。工作者侧，REQ-05 的全部路径都已有测试并经入口；REQ-06（`NowMs`）属第 3 步。
 
-**实际投入**：一次工作会话，约 70 分钟。包括：
-- 1 次完整 CI、1 次修复中途的 native 全套；
-- 8 组红证明（修改测试前后各 4 组）、2 组绿证明、6 组最近测试的逃逸证明；
-- 3 个单点变异、1 个探针。
+**实际投入**：一次工作会话，约 110 分钟。包括：
+- 2 次完整 CI、3 次 native 全套（修复中途 1 次，普查 2 次）；
+- 8 组红证明（修改测试前后各 4 组）、2 组绿证明、6 组最近测试的逃逸证明、2 组修复前绿证明；
+- 3 个单点变异、13 个调用点的逐点变异、1 个探针。
 
 **下一步**：第 7 圈验收。通过后进入 M-02 第 3 步（`NowMs` 在入口解析，入口与全部调用点需要时钟读数）。
 
