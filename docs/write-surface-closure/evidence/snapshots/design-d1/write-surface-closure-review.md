@@ -1,0 +1,40 @@
+# 设计评审账本
+
+跨轮追加，不覆盖。类别：blocking（阻塞）、note（注意事项）、out-of-scope（范围外）。状态：open、closed、rebutted、note。
+
+| id | 轮次 | 类别 | 攻击对象 | 后果或内容 | 状态 | 处置说明 |
+|---|---|---|---|---|---|---|
+| B-01 | d0 | blocking | D-04（ComputationContext 写方法的归类判据）、F-10、契约 1 C 类的裁定依据（试归类第 8–11 行） | D-04 与 F-10 主张「方法体校验了所写对象是当前计算声明的目标」即属由声明驱动。实验证伪：计算上下文的属主取自 handle 自报的 target()（scheduler.mbt:1716、1956、2077），而 Controller::register_computation 把应用实现的 ComputationHandle 原样推入（protocol.mbt:1188–1193、1336–1339），不对照 schema 声明；同一 workspace 里的外部模块实现 ComputationHandle、自报 target=Entity("Acct")（schema 中 Acct 是没有任何计算的事实实体）、注册后在 compute_full 里调 create_owned_entity，setup 后写入一行，build_source_map(strict=true) 也不拒（evidence/d0/review-d0/owner-self-selection-outside-module.txt）。同类检查范围：属主取值的三处都来自 handle.target()；register_computation 与四个 register_*_factory 是 handle 的全部来源，工厂返回的 handle 的 target() 与 binding 目标没有比对（protocol.mbt:1262 起的 build_handle_from_binding）。后果：与 P-4 补充结论二的明文「模块之外……不能自选属主」冲突；按 D-04 保留公开的 *_owned_* 等方法写不出 schema 声明来源，REQ-01 归类判未知，契约 1 不可达；修正会改动 D-04、M-04 的范围与步数。这一路径是否落在 P-4 (c)「开放 trait 拿到的可写上下文」之内、还是按补充结论二在本项关闭，涉及范围判定，须由负责人表态（固定约束 5），不由循环代做。要成立的是：设计对这些方法的归类所凭的声明真实存在，或其处置有负责人的明文依据 | open | |
+| B-02 | d0 | blocking | 契约:3 C 类的人口（REQ-07 第二类的确立方式）与 M-05 的步划分 | REQ-07 明文把「以被关闭写面本身为被测对象的」测试定为第二类，要求逐个写明原断言、处置与理由。设计只把「反向替换后与基线不逐字节相同」的文件与 M-01、M-06 范围内的测试块送入第二类；M-05 的七个 Controller 直写方法与两个 ManagedRuntime 转发没有任何第二类识别与裁定，以它们为被测对象的测试只要换成 TestWriter 后能反向还原就落入第一类。基线上的实例：src/now_ms_default_insert_paths_test.mbt:358、363（Controller create_fact, batch and relation）、src/vertical_spine_e2e_test.mbt:2080（DerivedFieldGuard across direct writes）、src/v21_batch_create_and_facade_test.mbt:316、462（create_facts_batch 端到端与基准）；同一文件 :415–473 里业务事务、存储事务与审计回调的同类变体却因 M-06 的范围进第二类，口径不一致。后果：与 REQ-07（承重：核心目标 3）明文冲突，第二类人口成为按里程碑范围手选的清单（概念 2）；M-05 各步按第一类验收后再发现须重新裁定，属于重做已完成里程碑；R-06 的约 44 个测试块与 C=38 未计入这部分。要成立的是：第二类的人口由一条覆盖全部被改写测试的确定规则派生，以被关闭写面为被测对象的测试无论能否机械还原都进入逐个裁定，并据此修正 R-06 与估算 | open | |
+| N-01 | d0 | note | D-03 写方法名单的派生规则 | D-03 写「经调用图到达 DML .execute( 的公开方法」。存储层的原子写与比较并交换经 tx.query 发出 UPDATE … RETURNING（src/storage/atomic.mbt:208–227 起、src/storage/concurrency_primitives.mbt 多处 tx.query），按字面规则会漏掉 atomic_increment*、atomic_compare_and_set*、compare_and_set_* 等；R-05 的两路对照会把它们找回，所以不阻塞。建议把规则写成「到达 .execute( 或发出 DML 的 .query(」，与契约 1 的汇点定义一致。另核实：storage 包除 ERStorage 的方法外没有签名含 DatabaseDriver 或 TransactionConn 的公开符号 | note | |
+| N-02 | d0 | note | 契约 3 B 类判据的反向替换脚本 | 判据的判别力取决于反向替换只还原数据进入调用；脚本由被验的工作者按批编写。建议设计固定反向映射（由「被删符号 → 替代写法」的对照机械导出），验收者核对脚本只含这些记号改写，不含能还原断言行的宽泛替换 | note | |
+| N-03 | d0 | note | 契约 2 H-2 的目标与预期依据 | H-2 写「同样 12 个组合」，即目标取 H-1 的「声明拥有的列/全局键」；但对声明拥有的目标，按 H-1 的契约写入本应被拒，事件是否发出无从定义。建议写明 H-2 的目标是被下游计算读取的事实列与可由调用方写的全局键，并写明「应发事件、下游应更新」所依据的规范出处；ActionWriteContext 上的格子按 P-9 记 open，其结论的质量依赖这一定义 | note | |
+| N-04 | d0 | note | retro.md 立项 d0 记录与证据文件 | retro.md 第 19 行写「契约 3 的 C 类立项期没有试裁，由 M-05 第 1 步退休」，与设计 R-06（已试裁 5 组，由 M-01 第 4 步退休）不符；evidence/d0/c-class-trial/trial-adjudication.md 写「M-01 第 3 步」，设计的步划分里是第 4 步。是第一稿的残留 | note | |
+| N-05 | d0 | note | D-02 与 D-07 的泄漏形态 | D-02 只禁止 @kernel.Cap 与 TestCap 本身外泄；由它们换来的值（TestWriter、带能力参数的访问器返回的句柄）若经公开字段、回调或开放 trait 参数交给应用，同样等于外泄写能力。建议契约 1 B (4) 一并检索 TestWriter；并写明 P-5「不进根门面、对模块之外不可见」对 Controller 上取得 TestWriter 的方法（随 Controller 类型出现在根门面）按 D-01「不可调用」解释 | note | |
+| OOS-01 | d0 | out-of-scope | Controller::dispatch_event_source | 按列名拷贝载荷，不经条件、策略与载荷校验；P-1 归由声明驱动的框架写，不经准入一点登记为范围外（D-09） | note | |
+| OOS-02 | d0 | out-of-scope | MigrationHandlers 迁移处理器 | P-1 判为不透明，不在本项关闭，另立任务（D-09） | note | |
+| OOS-03 | d0 | out-of-scope | P-4 (c) 开放扩展 trait 与回调参数 | RuntimeHook、AsyncTaskLifecycleHook、PiiErasureHook、SetupAcceptanceHook 等方法参数里的事务连接（可执行原始 SQL）与可写上下文；F-7 的五处句柄在 D-03 之后只剩读与建表。另立任务（D-09）。ComputationHandle 自报属主一路的归属见 B-01 | note | |
+| OOS-04 | d0 | out-of-scope | 同事务审计「每事务一行汇总」 | 审计回调关闭写能力后，按事务合并的汇总审计行没有声明式表达；P-3 补充结论定为另立任务（F-12、D-09） | note | |
+| OOS-05 | d0 | out-of-scope | 应用自带 driver 上的原始 SQL | DatabaseDriver、TransactionConn 是开放 trait，应用自开的 driver 可直接执行 SQL；P-4 补充结论一归 P-14 (ii) 残余（F-8、D-09） | note | |
+| OOS-06 | d0 | out-of-scope | Pass 6 对级联删除、内联外键置空与尾部擦除的建模 | P-14 确认只登记，归第 2、8 项（D-09） | note | |
+| OOS-07 | d0 | out-of-scope | 项目画像的子包计数 | 画像写 7 个活跃子包，树上另有一次性原型包 src/write_model_prototype/；是否修订画像由负责人决定（任务特定说明第 8 条、D-09） | note | |
+| OOS-08 | d0 | out-of-scope | ActionWriteContext 的原子写 | F-9 已在基线复现 ActionWriteContext::atomic_increment 绕过派生字段守卫；按 P-9 台账记 open，修复归第 2 项（D-09） | note | |
+
+## 结论 · 首次立项的评审 · d0 · 2026-12-20
+
+**需要修订。** 评审条件 1 不成立：有两条未反驳的阻塞问题（B-01、B-02）。条件 2–4 的其余部分成立，核验如下。
+
+- **条件 2（契约字段与确立方式）。** 三份契约字段齐全，残余容忍与 P-6、P-8 一致；人口、信任基、未知即失败、资格化、切片运行、单位成本都有。不成立的两处正是 B-01（契约 1 C 类对 `ComputationContext` 写方法的裁定依据）与 B-02（契约 3 C 类人口的确立方式）。本任务不含模型能力。
+- **条件 3（真实切片与单位成本）。** 亲自复核：把 `evidence/d0/visibility/toy/` 复制到仓库之外执行 `bash run.sh`，15 条结论全部符合预期，与 `toy-run.txt` 一致；在草稿克隆的 `1ad923a` 上应用两份 `slice.diff`，`moon check --deny-warn` 在 native 与 js 上均通过，`src/internal/kernel` 的 `Cap` 为抽象枚举、唯一铸造函数公开；`git diff e225a67 1ad923a -- src scripts` 为空。另补做两条对照：内部包里的能力类型即使有 `pub impl Default`，模块之外用 `Default::default()` 推断也造不出值（编译器报未实现，草稿实验，未入库）；外部模块经 `ComputationHandle` 自选属主写入事实行成功（B-01 的证据）。三份契约在 `evidence/d0/` 各有一次切片运行与计数；单位成本中工作者与验收的墙钟取上一个任务的实测并标明是假设，符合「估算」的做法。
+- **条件 4（风险与竖切）。** R-01、R-02 两条立项期义务已退休，R-01 的证据经上面的复核成立。其余风险各有消除里程碑与分支。M-01 作为竖切在一个写面上走通三份契约最没把握的一段，可接受。
+
+**修订时要成立的结果**（不规定做法）：
+
+1. B-01：`ComputationContext` 各写方法的归类所凭的声明真实存在且经实验验证（包括经 `register_computation` 与各工厂注册的 handle 自报目标这一路），或者这一路的处置（本项关闭，或归 P-4 (c) 登记为范围外）有负责人的明文依据。属主取值来自 handle 自报这一事实推翻了 P-4 补充结论二所依据的立项核实，按固定约束 5 交回负责人，先例是 F-7 → 补充结论三。
+2. B-02：契约 3 第二类的人口由覆盖全部被改写测试的确定规则派生，以被关闭写面（含 `Controller` 七个直写方法与 `ManagedRuntime` 两个转发）为被测对象的测试进入逐个裁定；R-06、M-05 的步划分与 `C` 按新口径修正。
+3. 注意事项 N-01 至 N-05 不阻塞，作者自行取舍；N-04 的残留文字顺手更正即可。
+
+**对主 agent 预期的核对**（retro 立项 d0 一节）：
+1. 三份契约各能在 `evidence/d0/` 找到一次真实切片的运行输出与计数——命中（契约 1：`population/`、`visibility/real-tree-attack/`；契约 2：`probe-h1/`；契约 3：`baseline/`、两条切片的 `ci-summary.txt`、`test-rewrite-rule/controls.txt`、`c-class-trial/`）。
+2. 仓库之外执行 `toy/run.sh` 得到相同的 15 条结论——命中（`summary: 15 as expected, 0 unexpected`）。
+3. 首轮评审的阻塞问题不超过 3 条——命中（2 条）。

@@ -1,0 +1,21 @@
+# bash scripts/ci.sh on slice 3 with the first form of the check: a handle built for a binding must report exactly the binding's target
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+11:Total tests: 82, passed: 82, failed: 0.
+12:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+266374:Total tests: 839, passed: 834, failed: 5.
+266375:real 88.93
+266378:exit=2
+## failing tests (native)
+[fluxionlab/axiom] test async_computations/v2_managed_effects_pg_concurrency_test.mbt:14 ("v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real Pos
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalProcess + downstream Summation +
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and step on SQLite & real PostgreSQ
+[fluxionlab/axiom] test async_computations/external_process_test.mbt:1821 ("ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL") fail
+[fluxionlab/axiom] test async_computations/external_process_test.mbt:2454 ("ExternalProcess mid-flight rollback atomicity and BusinessTransactionScope SAVEPOINT anti-leakage on SQLite and real PostgreSQL") failed: fluxionlab/axiom
+## the mismatches behind them (printed by a temporary println in the check, three test files re-run)
+   id=rsm_render_job_status handle=properties:RenderJob.[held_credits,refunded_credits,retry_count,status] declared=property:RenderJob.status
+   id=rsm_fuzz_job_status handle=properties:FuzzJob.[held_credits,secret_token,sla_due_at,sla_fence,status] declared=property:FuzzJob.status
+## reading: a state machine bound to one property reports the set of properties its spec declares as owned; exact equality rejects this declared case

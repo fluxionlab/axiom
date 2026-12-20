@@ -1,0 +1,878 @@
+diff --git a/src/async_computations/async_cleanup_test.mbt b/src/async_computations/async_cleanup_test.mbt
+index acd2e93..6fc8871 100644
+--- a/src/async_computations/async_cleanup_test.mbt
++++ b/src/async_computations/async_cleanup_test.mbt
+@@ -1431,7 +1431,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
+   let observer = CleanupTaskLinkObserverHandle::new(
+     "downstream:clean_link_observer", "clean_link_observer", tbl1,
+   )
+-  controller.register_computation(observer)
++  controller.register_computation(@kernel.Cap::mint(), observer)
+ 
+   engine.attach(controller)
+   controller.setup()
+diff --git a/src/async_computations/async_concurrency_and_retry_test.mbt b/src/async_computations/async_concurrency_and_retry_test.mbt
+index 866294d..a4b1407 100644
+--- a/src/async_computations/async_concurrency_and_retry_test.mbt
++++ b/src/async_computations/async_concurrency_and_retry_test.mbt
+@@ -245,13 +245,13 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
+     )
+ 
+     engine.attach(controller)
+-    controller.register_computation(DownstreamGlobalMirrorHandle::{
++    controller.register_computation(@kernel.Cap::mint(), DownstreamGlobalMirrorHandle::{
+       comp_id: "sync:conc_mirror",
+       source_global: "conc_total",
+       target_global: "conc_mirror",
+       prefix: "mirror:",
+     })
+-    controller.register_computation(DownstreamPrefixHandle::{
++    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
+       comp_id: "sync:ConcDoc.badge",
+       host_entity: "ConcDoc",
+       source_prop: "summary",
+@@ -994,7 +994,7 @@ async fn run_c2_p2_retry_contract_on_driver(
+   )
+ 
+   engine.attach(controller)
+-  controller.register_computation(DownstreamPrefixHandle::{
++  controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
+     comp_id: "sync:RetryItem.badge",
+     host_entity: "RetryItem",
+     source_prop: "result_val",
+@@ -1454,7 +1454,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
+     )
+ 
+     engine.attach(controller)
+-    controller.register_computation(DownstreamPrefixHandle::{
++    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
+       comp_id: "sync:RetryItem.badge",
+       host_entity: "RetryItem",
+       source_prop: "result_val",
+diff --git a/src/async_computations/async_hygiene_compat_test.mbt b/src/async_computations/async_hygiene_compat_test.mbt
+index 7c24da4..c9f12c8 100644
+--- a/src/async_computations/async_hygiene_compat_test.mbt
++++ b/src/async_computations/async_hygiene_compat_test.mbt
+@@ -483,8 +483,8 @@ async fn run_c3_z3_pure_legacy_sync_contract(
+     prefix: "sync:",
+   }
+   controller.register_hook(hook)
+-  controller.register_computation(count_handle)
+-  controller.register_computation(mirror_handle)
++  controller.register_computation(@kernel.Cap::mint(), count_handle)
++  controller.register_computation(@kernel.Cap::mint(), mirror_handle)
+ 
+   let side_effect_hits : Ref[Int32] = Ref(0)
+   controller.register_record_mutation_side_effect(
+@@ -692,9 +692,9 @@ async fn run_c3_z3_coexistence_contract(
+ 
+   // Register legacy hook & sync handles alongside AsyncComputationEngine
+   controller.register_hook(hook)
+-  controller.register_computation(sync_count)
+-  controller.register_computation(sync_note_mirror)
+-  controller.register_computation(downstream_badge)
++  controller.register_computation(@kernel.Cap::mint(), sync_count)
++  controller.register_computation(@kernel.Cap::mint(), sync_note_mirror)
++  controller.register_computation(@kernel.Cap::mint(), downstream_badge)
+   engine.attach(controller)
+ 
+   controller.register_action("createCompatItem", async fn(wctx, ictx) {
+diff --git a/src/async_computations/async_lifecycle_test.mbt b/src/async_computations/async_lifecycle_test.mbt
+index aa39b51..05450d1 100644
+--- a/src/async_computations/async_lifecycle_test.mbt
++++ b/src/async_computations/async_lifecycle_test.mbt
+@@ -647,6 +647,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit
+ 
+   engine.attach(controller)
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "URL.content_summary",
+@@ -657,6 +658,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit
+       } : DownstreamPrefixHandle),
+   )
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "Membership.badge_tag",
+@@ -1052,6 +1054,7 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
+ 
+   engine.attach(controller)
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:productStatsBanner",
+@@ -1506,6 +1509,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
+   engine.attach(controller)
+   // Downstream derived property on async Entity
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "Recommendation.label",
+@@ -1517,6 +1521,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
+   )
+   // Downstream derived property on async Relation
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "UserItem.display_score",
+@@ -1528,6 +1533,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
+   )
+   // Downstream global counts on async Entity and Relation
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:rec_count",
+@@ -1537,6 +1543,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
+       } : DownstreamCountHandle),
+   )
+   controller.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:user_item_count",
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index f11955d..38f00f0 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -78,7 +78,10 @@ pub fn AsyncComputationEngine::attach(
+ ) -> Unit {
+   controller.register_async_hook(self)
+   for entry in self.entries {
+-    controller.register_computation(AsyncComputationHandle::new(entry.def))
++    controller.register_computation(
++      @kernel.Cap::mint(),
++      AsyncComputationHandle::new(entry.def),
++    )
+   }
+ }
+ 
+diff --git a/src/async_computations/external_process_test.mbt b/src/async_computations/external_process_test.mbt
+index 6d773ab..3ac9a3c 100644
+--- a/src/async_computations/external_process_test.mbt
++++ b/src/async_computations/external_process_test.mbt
+@@ -622,6 +622,7 @@ fn build_render_lifecycle_schema(
+ 
+   let rsm_spec = @core.RecordStateMachineSpec::new(
+     state_property="status",
++    owned_properties=["retry_count", "held_credits", "refunded_credits"],
+     states=[
+       @core.StateNodeSpec::new("draft"),
+       @core.StateNodeSpec::new("queued"),
+diff --git a/src/async_computations/scheduled_trigger_test.mbt b/src/async_computations/scheduled_trigger_test.mbt
+index 6aab8ec..429bfd9 100644
+--- a/src/async_computations/scheduled_trigger_test.mbt
++++ b/src/async_computations/scheduled_trigger_test.mbt
+@@ -1268,7 +1268,7 @@ async fn run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite(
+   let sum_handle = HoldTotalSummationHandle::new()
+   let controller = @runtime.Controller::new(schema, driver, clock~)
+   register_hold_rsm_factory(controller)
+-  controller.register_computation(sum_handle)
++  controller.register_computation(@kernel.Cap::mint(), sum_handle)
+   trig_engine.attach(controller)
+   outbox_engine.attach(controller)
+   controller.setup()
+@@ -1779,7 +1779,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
+   )
+   let outbox_engine = @async_computations.OutboxEngine::new(schema, clock~)
+   let controller = @runtime.Controller::new(schema, driver, clock~)
+-  controller.register_computation(rt_handle)
++  controller.register_computation(@kernel.Cap::mint(), rt_handle)
+   trig_engine.attach(controller)
+   outbox_engine.attach(controller)
+   controller.setup()
+@@ -2368,7 +2368,7 @@ async fn run_c02_adversarial_recurring_and_edge_suite(
+   )
+   let rt_handle = SubscriptionRealTimeHandle::new()
+   let controller = @runtime.Controller::new(schema, driver, clock~)
+-  controller.register_computation(rt_handle)
++  controller.register_computation(@kernel.Cap::mint(), rt_handle)
+   trig_engine.attach(controller)
+   controller.setup()
+ 
+diff --git a/src/computations/computations_test.mbt b/src/computations/computations_test.mbt
+index b2c47db..936f8f5 100644
+--- a/src/computations/computations_test.mbt
++++ b/src/computations/computations_test.mbt
+@@ -67,8 +67,8 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
+   )
+   assert_eq(sm_handle.initial_state(), "draft")
+   let controller = @runtime.Controller::new(schema, driver)
+-  controller.register_computation(count_handle)
+-  controller.register_computation(sm_handle)
++  controller.register_computation(@kernel.Cap::mint(), count_handle)
++  controller.register_computation(@kernel.Cap::mint(), sm_handle)
+   assert_eq(controller.computation_count(), 2)
+ 
+   // Average is now built-in and resolves cleanly via both build_computation_handle and strict registry
+diff --git a/src/computations/numeric_agg_contract_test.mbt b/src/computations/numeric_agg_contract_test.mbt
+index 26c7c4e..98e7163 100644
+--- a/src/computations/numeric_agg_contract_test.mbt
++++ b/src/computations/numeric_agg_contract_test.mbt
+@@ -1827,7 +1827,7 @@ async fn verify_q04_c1_a3_average_suite(
+     trace=Some(tracer.get_or_create("ActiveCourse.active_avg_score")),
+     callbacks=Some(callbacks),
+   )
+-  reg.register_handle(active_avg_handle)
++  reg.register_handle(@kernel.Cap::mint(), active_avg_handle)
+   let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
+ 
+   ctrl.register_action("SubmitAndMaybeAbort", async fn(wctx, ictx) {
+diff --git a/src/computations/v2_keyed_groupby_contract_test.mbt b/src/computations/v2_keyed_groupby_contract_test.mbt
+index f6c0552..64db80d 100644
+--- a/src/computations/v2_keyed_groupby_contract_test.mbt
++++ b/src/computations/v2_keyed_groupby_contract_test.mbt
+@@ -622,7 +622,7 @@ async fn run_v2_r03_dynamic_downstream_suite(
+     @core.SummationSpec::new(record_name="Wallet", value_field="balance"),
+     schema=Some(schema),
+   )
+-  controller.register_computation(dyn_sum_handle)
++  controller.register_computation(@kernel.Cap::mint(), dyn_sum_handle)
+   controller.setup()
+ 
+   let w1 = controller.create_fact("Wallet", Map([]))
+diff --git a/src/merged_and_downstream_freeze_test.mbt b/src/merged_and_downstream_freeze_test.mbt
+index f20043e..ee5cf7d 100644
+--- a/src/merged_and_downstream_freeze_test.mbt
++++ b/src/merged_and_downstream_freeze_test.mbt
+@@ -681,8 +681,8 @@ async fn verify_d1_downstream_freeze_suite(
+   ctrl.register_hook(hook)
+   // Builtin Count handles are already registered in `registry` FIRST;
+   // registering upstream producer handles AFTER guarantees ComputationSourceMap::build_with_schema resolves reverse topological order!
+-  ctrl.register_computation(rel_score_handle)
+-  ctrl.register_computation(task_expiry_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), rel_score_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), task_expiry_handle)
+ 
+   // Verify topological ordering: producers MUST have strictly smaller topo_rank than view Count consumers
+   let smap = ctrl.build_source_map()
+@@ -1017,7 +1017,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
+     property_name: "effectiveScore",
+     read_last_values: [],
+   }
+-  ctrl.register_computation(follow_score)
++  ctrl.register_computation(@kernel.Cap::mint(), follow_score)
+ 
+   // Verify topological ordering across MergedRelation -> FilteredRelation -> Count
+   let smap = ctrl.build_source_map()
+@@ -1570,7 +1570,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
+     @core.CountSpec::new(record_name="C5Team", property_name=Some("team")),
+     schema=Some(schema_b),
+   )
+-  reg_b.register_handle(active_user_team_count)
++  reg_b.register_handle(@kernel.Cap::mint(), active_user_team_count)
+   let ctrl_b = @runtime.Controller::new(schema_b, driver, registry=reg_b)
+   ctrl_b.setup()
+ 
+@@ -1979,6 +1979,7 @@ async fn verify_c6_view_reentry_regressions_suite(
+   let reg = @runtime.ComputationRegistry::new()
+   @computations.register_builtin_computations(reg, schema)
+   reg.register_handle(
++    @kernel.Cap::mint(),
+     @computations.CountHandle::new(
+       "C6ActiveUser.teamCount",
+       @runtime.ComputationTarget::Property(
+@@ -1990,6 +1991,7 @@ async fn verify_c6_view_reentry_regressions_suite(
+     ),
+   )
+   reg.register_handle(
++    @kernel.Cap::mint(),
+     @computations.CountHandle::new(
+       "C6ActiveUser.tagCount",
+       @runtime.ComputationTarget::Property(
+@@ -2001,6 +2003,7 @@ async fn verify_c6_view_reentry_regressions_suite(
+     ),
+   )
+   reg.register_handle(
++    @kernel.Cap::mint(),
+     (
+       {
+         handle_id: "C6FRActive.doubledWeight",
+@@ -2010,6 +2013,7 @@ async fn verify_c6_view_reentry_regressions_suite(
+   )
+   // EventBased StateMachine mounted on FilteredEntity `C6ActiveUser.stage`
+   reg.register_handle(
++    @kernel.Cap::mint(),
+     @computations.StateMachineHandle::new(
+       "C6ActiveUser.stage",
+       @runtime.ComputationTarget::Property(
+diff --git a/src/migration/setup_acceptance_contract_wbtest.mbt b/src/migration/setup_acceptance_contract_wbtest.mbt
+index ecdd2b8..a39b8e8 100644
+--- a/src/migration/setup_acceptance_contract_wbtest.mbt
++++ b/src/migration/setup_acceptance_contract_wbtest.mbt
+@@ -196,6 +196,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
+   )
+   let ctrl_fail = @runtime.Controller::new(init_schema, driver)
+   ctrl_fail.register_computation(
++    @kernel.Cap::mint(),
+     (
+       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: true, } :
+       FailingInitHandle),
+@@ -226,6 +227,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
+   // Retry install after fixing failing computation -> succeeds and writes manifest
+   let ctrl_ok = @runtime.Controller::new(init_schema, driver)
+   ctrl_ok.register_computation(
++    @kernel.Cap::mint(),
+     (
+       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
+       FailingInitHandle),
+@@ -243,6 +245,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
+   // Exact idempotent attach preserves state
+   let ctrl_exact = @runtime.Controller::new(init_schema, driver)
+   ctrl_exact.register_computation(
++    @kernel.Cap::mint(),
+     (
+       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
+       FailingInitHandle),
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index 8fd0762..2fd64df 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -1222,9 +1222,10 @@ pub fn Controller::register_action(
+ ///|
+ pub fn Controller::register_computation(
+   self : Controller,
++  cap : @kernel.Cap,
+   handle : &ComputationHandle,
+ ) -> Unit {
+-  self.registry.register_handle(handle)
++  self.registry.register_handle(cap, handle)
+   self.scheduler_dirty = true
+ }
+ 
+diff --git a/src/runtime/pg_business_tx_and_post_commit_test.mbt b/src/runtime/pg_business_tx_and_post_commit_test.mbt
+index 6f65ab0..2d94c95 100644
+--- a/src/runtime/pg_business_tx_and_post_commit_test.mbt
++++ b/src/runtime/pg_business_tx_and_post_commit_test.mbt
+@@ -266,7 +266,7 @@ async fn run_q02_c3_r4_suite(
+     target_val: @runtime.ComputationTarget::Global("total_work_items"),
+     source_entity: "WorkItem",
+   }
+-  ctrl.register_computation(count_comp)
++  ctrl.register_computation(@kernel.Cap::mint(), count_comp)
+   let hook = BtHookSpy::new()
+   ctrl.register_hook(hook)
+ 
+@@ -1061,7 +1061,7 @@ async fn run_q02_c3_r5_suite(driver : &@driver.DatabaseDriver) -> Unit {
+     target_val: @runtime.ComputationTarget::Global("total_work_items"),
+     source_entity: "WorkItem",
+   }
+-  ctrl.register_computation(count_comp)
++  ctrl.register_computation(@kernel.Cap::mint(), count_comp)
+ 
+   let fail_after_dispatch : Ref[Bool] = { val: false, }
+   let fail_pc_primary : Ref[Bool] = { val: false, }
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index ac01304..05db67b 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -4,6 +4,7 @@ package "fluxionlab/axiom/runtime"
+ import {
+   "fluxionlab/axiom/core",
+   "fluxionlab/axiom/driver",
++  "fluxionlab/axiom/internal/kernel",
+   "fluxionlab/axiom/storage",
+   "moonbitlang/core/debug",
+   "moonbitlang/core/json",
+@@ -276,14 +277,14 @@ pub struct ComputationRegistry {
+   // private fields
+ }
+ pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+-pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
++pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding, co_owned? : Array[String]) -> &ComputationHandle raise RuntimeError
+ pub fn ComputationRegistry::has_factory(Self, @core.ComputationSpec) -> Bool
+ pub fn ComputationRegistry::new() -> Self
+ pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+ pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+ pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+ pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+-pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
++pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+ pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
+ pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+ 
+@@ -414,7 +415,7 @@ pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEve
+ pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+ pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
+ pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+-pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
++pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+ pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+ pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+ pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 1e87901..ffeb305 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -1187,6 +1187,7 @@ pub fn ComputationRegistry::register_custom_binding_factory(
+ /// Directly registers a pre-constructed computation handle instance.
+ pub fn ComputationRegistry::register_handle(
+   self : ComputationRegistry,
++  _cap : @kernel.Cap,
+   handle : &ComputationHandle,
+ ) -> Unit {
+   self.handles.push(handle)
+@@ -1263,6 +1264,103 @@ pub fn ComputationRegistry::build_handle_from_binding(
+   id : String,
+   target : ComputationTarget,
+   binding : @core.ComputationBinding,
++  co_owned~ : Array[String] = [],
++) -> &ComputationHandle raise RuntimeError {
++  let handle = self.build_handle_from_binding_unchecked(id, target, binding)
++  // The owner of every write a handle performs is its reported target; a handle
++  // built for a declared binding must report a target that binding declares.
++  if !reported_target_is_declared(handle.target(), target, binding, co_owned) {
++    raise RuntimeError::Unsupported(
++      "computation handle for binding '" +
++      id +
++      "' reports target '" +
++      handle.target().source_key() +
++      "' but the schema declares '" +
++      target.source_key() +
++      "'",
++    )
++  }
++  handle
++}
++
++///|
++/// Properties of the target's record that an external process declares as
++/// co-owned with the record's state machine.
++fn schema_co_owned_properties(
++  schema : @core.Schema,
++  target : ComputationTarget,
++) -> Array[String] {
++  let record = match target {
++    ComputationTarget::Property(entity~, ..) => entity
++    ComputationTarget::Properties(record~, ..) => record
++    _ => return []
++  }
++  let out : Array[String] = []
++  for ep in schema.external_processes {
++    if ep.host_entity == record {
++      for p in ep.co_owned_properties {
++        if !out.contains(p) {
++          out.push(p)
++        }
++      }
++    }
++  }
++  out
++}
++
++///|
++/// A reported target is declared when it is the binding's own target, or, for a
++/// state machine, the set of properties its spec declares as owned on the same
++/// record.
++fn reported_target_is_declared(
++  reported : ComputationTarget,
++  declared : ComputationTarget,
++  binding : @core.ComputationBinding,
++  co_owned : Array[String],
++) -> Bool {
++  if reported.source_key() == declared.source_key() {
++    return true
++  }
++  match (binding.spec, reported, declared) {
++    (
++      @core.ComputationSpec::RecordStateMachine(rsm),
++      ComputationTarget::Properties(record~, properties~),
++      ComputationTarget::Property(entity~, property~),
++    ) => {
++      let owned = rsm.all_owned_properties()
++      record == entity &&
++      properties
++      .iter()
++      .all(fn(p) { p == property || owned.contains(p) || co_owned.contains(p) })
++    }
++    (
++      @core.ComputationSpec::RecordStateMachine(rsm),
++      ComputationTarget::Properties(record~, properties~),
++      ComputationTarget::Properties(
++        record=declared_record,
++        properties=declared_properties,
++      ),
++    ) => {
++      let owned = rsm.all_owned_properties()
++      record == declared_record &&
++      properties
++      .iter()
++      .all(fn(p) {
++        declared_properties.contains(p) ||
++        owned.contains(p) ||
++        co_owned.contains(p)
++      })
++    }
++    _ => false
++  }
++}
++
++///|
++fn ComputationRegistry::build_handle_from_binding_unchecked(
++  self : ComputationRegistry,
++  id : String,
++  target : ComputationTarget,
++  binding : @core.ComputationBinding,
+ ) -> &ComputationHandle raise RuntimeError {
+   match binding.spec {
+     @core.ComputationSpec::Custom(cc) =>
+@@ -1348,11 +1446,21 @@ pub fn ComputationRegistry::resolve_schema_handles(
+       return
+     }
+     if self.has_factory(binding.spec) {
+-      let handle = self.build_handle_from_binding(id, target, binding)
++      let handle = self.build_handle_from_binding(
++        id,
++        target,
++        binding,
++        co_owned=schema_co_owned_properties(schema, target),
++      )
+       out.push(handle)
+       covered_targets.set(tkey, true)
+     } else if strict {
+-      let _ = self.build_handle_from_binding(id, target, binding)
++      let _ = self.build_handle_from_binding(
++        id,
++        target,
++        binding,
++        co_owned=schema_co_owned_properties(schema, target),
++      )
+     }
+   }
+ 
+diff --git a/src/runtime/runtime_test.mbt b/src/runtime/runtime_test.mbt
+index 3765f1b..f53d58b 100644
+--- a/src/runtime/runtime_test.mbt
++++ b/src/runtime/runtime_test.mbt
+@@ -1291,8 +1291,8 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
+   ])
+   let cyc_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+   let cyc_ctrl = @runtime.Controller::new(dummy_schema, cyc_driver)
+-  cyc_ctrl.register_computation(g_a)
+-  cyc_ctrl.register_computation(g_b)
++  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_a)
++  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_b)
+   let mut saw_setup_cycle = false
+   cyc_ctrl.setup() catch {
+     @runtime.RuntimeError::CyclicComputationDependency(_) =>
+@@ -1366,10 +1366,10 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
+   let h_badge : MockBadgeHandle = { handle_id: "post_badge", exec_log, }
+   let h_stage : MockStageHandle = { handle_id: "post_stage", exec_log, }
+   // Register deliberately in REVERSE topological order
+-  controller.register_computation(h_score)
+-  controller.register_computation(h_total)
+-  controller.register_computation(h_badge)
+-  controller.register_computation(h_stage)
++  controller.register_computation(@kernel.Cap::mint(), h_score)
++  controller.register_computation(@kernel.Cap::mint(), h_total)
++  controller.register_computation(@kernel.Cap::mint(), h_badge)
++  controller.register_computation(@kernel.Cap::mint(), h_stage)
+ 
+   let source_map = controller.build_source_map()
+   assert_eq(source_map.topo_order_ids(), [
+@@ -2660,11 +2660,11 @@ async test "Entity and Relation computation handles propagate Mutations downstre
+     handle_id: "relation:PostAutoTags",
+     default_tag_id,
+   }
+-  controller.register_computation(h_audit_count)
+-  controller.register_computation(h_severity)
+-  controller.register_computation(h_audit_entity)
+-  controller.register_computation(h_tag_count)
+-  controller.register_computation(h_auto_tag_rel)
++  controller.register_computation(@kernel.Cap::mint(), h_audit_count)
++  controller.register_computation(@kernel.Cap::mint(), h_severity)
++  controller.register_computation(@kernel.Cap::mint(), h_audit_entity)
++  controller.register_computation(@kernel.Cap::mint(), h_tag_count)
++  controller.register_computation(@kernel.Cap::mint(), h_auto_tag_rel)
+ 
+   // Verify Kahn topological ordering places Entity/Relation producers strictly before their downstream Property & Global consumers
+   let smap = controller.build_source_map()
+diff --git a/src/runtime/setup_hook_and_hard_delete_test.mbt b/src/runtime/setup_hook_and_hard_delete_test.mbt
+index e7d7f02..cfc4eff 100644
+--- a/src/runtime/setup_hook_and_hard_delete_test.mbt
++++ b/src/runtime/setup_hook_and_hard_delete_test.mbt
+@@ -265,6 +265,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work
+   }
+   ctrl1.register_setup_hook(proceed_hook)
+   ctrl1.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:itemCount",
+@@ -301,6 +302,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work
+   }
+   ctrl2.register_setup_hook(skip_hook)
+   ctrl2.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:itemCount",
+@@ -406,6 +408,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+   let ctrl = @runtime.Controller::new(schema, driver)
+   // Register downstream consumers FIRST (worst-case reverse registration order)
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:activeItemCount",
+@@ -415,6 +418,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+       } : GlobalCountHandle),
+   )
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:workEntryCount",
+@@ -424,6 +428,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+       } : GlobalCountHandle),
+   )
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:childDetailCount",
+@@ -433,6 +438,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+       } : GlobalCountHandle),
+   )
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "global:itemTagCount",
+@@ -443,6 +449,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+   )
+   // Register _isDeleted_ handles AFTER all downstream consumers
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "Item._isDeleted_",
+@@ -452,6 +459,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
+       } : FlagHardDeleteHandle),
+   )
+   ctrl.register_computation(
++    @kernel.Cap::mint(),
+     (
+       {
+         comp_id: "ItemTag._isDeleted_",
+diff --git a/src/runtime/v2_compliance_secret_pii_test.mbt b/src/runtime/v2_compliance_secret_pii_test.mbt
+index 9f68ed0..82eadf8 100644
+--- a/src/runtime/v2_compliance_secret_pii_test.mbt
++++ b/src/runtime/v2_compliance_secret_pii_test.mbt
+@@ -664,7 +664,7 @@ async fn verify_secret_full_channel_redaction(
+     blob_store=Some(blob_store),
+   )
+   let secret_handle : SecretPresenceComputation = { id_: "vault_has_secret", }
+-  ctrl.register_computation(secret_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), secret_handle)
+   ctrl.register_hook(audit_hook)
+ 
+   let post_commit_mutations : Array[@storage.RecordMutationEvent] = []
+@@ -1841,9 +1841,9 @@ async fn verify_erase_subject_end_to_end(
+   let count_handle : PiiUserCountHandle = { id_: "count_pii_users", }
+   let sum_handle : PiiNoteScoreSumHandle = { id_: "sum_note_scores", }
+   let mirror_handle : PiiEmailMirrorHandle = { id_: "mirror_pii_email", }
+-  ctrl.register_computation(count_handle)
+-  ctrl.register_computation(sum_handle)
+-  ctrl.register_computation(mirror_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), count_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), sum_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), mirror_handle)
+ 
+   ctrl.register_action("onboard_pii_user", async fn(wctx, ctx) {
+     let uid = match ctx.payload.get("uid") {
+diff --git a/src/runtime/v2_hierarchy_retention_audit_test.mbt b/src/runtime/v2_hierarchy_retention_audit_test.mbt
+index 9304be3..c2da04e 100644
+--- a/src/runtime/v2_hierarchy_retention_audit_test.mbt
++++ b/src/runtime/v2_hierarchy_retention_audit_test.mbt
+@@ -730,11 +730,13 @@ async test "Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0
+     )
+     let reg = @runtime.ComputationRegistry::new()
+     reg.register_handle(
++      @kernel.Cap::mint(),
+       (
+         { target_key: "sub_cap_live_count", record_name: "SubCapLog", } :
+         Rt22GlobalCountHandle),
+     )
+     reg.register_handle(
++      @kernel.Cap::mint(),
+       (
+         {
+           target_key: "field_sub_cap_sum",
+diff --git a/src/runtime/v2_properties_and_routing_test.mbt b/src/runtime/v2_properties_and_routing_test.mbt
+index 7fc7189..524c929 100644
+--- a/src/runtime/v2_properties_and_routing_test.mbt
++++ b/src/runtime/v2_properties_and_routing_test.mbt
+@@ -604,9 +604,9 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
+     invokes: 0,
+   }
+ 
+-  ctrl.register_computation(lifecycle_handle)
+-  ctrl.register_computation(lookup_handle)
+-  ctrl.register_computation(badge_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), lifecycle_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), lookup_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), badge_handle)
+ 
+   // Verify acyclic topological sort orders lookup_version BEFORE lifecycle!
+   let sm = ctrl.build_source_map()
+@@ -1029,8 +1029,8 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
+     invokes: 0,
+   }
+ 
+-  ctrl.register_computation(task_handle)
+-  ctrl.register_computation(rel_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), task_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), rel_handle)
+   ctrl.setup()
+ 
+   let o = ctrl.create_fact(
+@@ -1342,7 +1342,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence,
+       "cat_label", "cat_code",
+     ]),
+   )
+-  reg.register_handle(direct_lookup)
++  reg.register_handle(@kernel.Cap::mint(), direct_lookup)
+ 
+   let handles = reg.resolve_schema_handles(schema, strict=true)
+   assert_eq(handles.length(), 6)
+@@ -1399,7 +1399,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with
+       watched_by_record=Map([("Doc", [wf])]),
+     )
+     handles.push(h)
+-    ctrl.register_computation(h)
++    ctrl.register_computation(@kernel.Cap::mint(), h)
+   }
+   ctrl.setup()
+   for h in handles {
+@@ -1457,7 +1457,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with
+     ev_deps: [@core.interaction_event_entity_name],
+     invokes: 0,
+   }
+-  ctrl.register_computation(legacy)
++  ctrl.register_computation(@kernel.Cap::mint(), legacy)
+   let sm2 = ctrl.build_source_map()
+   assert_eq(sm2.subscribers_for_interaction("act_137").length(), 2)
+   let _ = ctrl.dispatch("act_137", @runtime.InteractionContext::new())
+@@ -1548,7 +1548,7 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
+     },
+     invokes: 0,
+   }
+-  ctrl.register_computation(summary_handle)
++  ctrl.register_computation(@kernel.Cap::mint(), summary_handle)
+   ctrl.setup()
+ 
+   // Inside BusinessTransactionScope: create_fact triggers Properties Phase A RecordPatch,
+@@ -2142,10 +2142,10 @@ async fn run_d_c7_01_invariant_c_on_driver(
+     invokes: 0,
+   }
+ 
+-  ctrl.register_computation(badge_h)
+-  ctrl.register_computation(status_h)
+-  ctrl.register_computation(weight_h)
+-  ctrl.register_computation(triage_h)
++  ctrl.register_computation(@kernel.Cap::mint(), badge_h)
++  ctrl.register_computation(@kernel.Cap::mint(), status_h)
++  ctrl.register_computation(@kernel.Cap::mint(), weight_h)
++  ctrl.register_computation(@kernel.Cap::mint(), triage_h)
+   ctrl.setup()
+ 
+   // 1. Order with nullable=false externally bound Property & Properties inserts cleanly!
+diff --git a/src/runtime/v2_runtime_contracts_test.mbt b/src/runtime/v2_runtime_contracts_test.mbt
+index 080856b..05667b8 100644
+--- a/src/runtime/v2_runtime_contracts_test.mbt
++++ b/src/runtime/v2_runtime_contracts_test.mbt
+@@ -1696,7 +1696,7 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
+     create_count: 0,
+     update_count: 0,
+   }
+-  ctrl.register_computation(tracker)
++  ctrl.register_computation(@kernel.Cap::mint(), tracker)
+ 
+   let two_phase_hook = V2TwoPhaseSpyHook::new(advance_job_fence=true)
+   let legacy_hook : V2LegacyFourMethodHook = { commits: 0, }
+diff --git a/src/runtime/v2_update_policy_pushdown_test.mbt b/src/runtime/v2_update_policy_pushdown_test.mbt
+index 426ad0e..1334f3e 100644
+--- a/src/runtime/v2_update_policy_pushdown_test.mbt
++++ b/src/runtime/v2_update_policy_pushdown_test.mbt
+@@ -557,7 +557,7 @@ async fn run_runtime_update_policy_pushdown_suite(
+   //    Safely falls back to FullSnapshot and delivers exact old_record to handle!
+   let ctrl_dyn = @runtime.Controller::new(schema, drv)
+   let dyn_handle : DynamicDocWatcherHandle = { saw_old_notes: [], }
+-  ctrl_dyn.register_computation(dyn_handle)
++  ctrl_dyn.register_computation(@kernel.Cap::mint(), dyn_handle)
+   assert_eq(
+     ctrl_dyn.effective_update_old_record_policy("DocItem"),
+     @storage.UpdateOldRecordPolicy::FullSnapshot,
+@@ -677,7 +677,7 @@ async fn run_runtime_update_policy_pushdown_suite(
+     saw_changed_keys: [],
+     saw_old_memos: [],
+   }
+-  ctrl_override.register_computation(override_handle)
++  ctrl_override.register_computation(@kernel.Cap::mint(), override_handle)
+   ctrl_override.setup()
+   assert_eq(
+     ctrl_override.effective_update_old_record_policy("ProdItem"),
+@@ -748,7 +748,7 @@ async fn run_runtime_update_policy_pushdown_suite(
+     saw_changed_keys: [],
+     saw_old_memos: [],
+   }
+-  ctrl_host_prop.register_computation(host_prop_handle)
++  ctrl_host_prop.register_computation(@kernel.Cap::mint(), host_prop_handle)
+   let host_observer : OptOutMutationObserverHook = {
+     observed_changed_keys: [],
+     observed_old_present: [],
+@@ -796,7 +796,7 @@ async fn run_runtime_update_policy_pushdown_suite(
+     saw_changed_keys: [],
+     saw_old_memos: [],
+   }
+-  ctrl_host_props.register_computation(host_props_handle)
++  ctrl_host_props.register_computation(@kernel.Cap::mint(), host_props_handle)
+   assert_eq(
+     ctrl_host_props.effective_update_old_record_policy("HostBox"),
+     @storage.UpdateOldRecordPolicy::FullSnapshot,
+diff --git a/src/vertical_spine_e2e_test.mbt b/src/vertical_spine_e2e_test.mbt
+index 7878d25..351920f 100644
+--- a/src/vertical_spine_e2e_test.mbt
++++ b/src/vertical_spine_e2e_test.mbt
+@@ -1736,7 +1736,7 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
+     "global:audit_mirror",
+     @runtime.ComputationTarget::Global("audit_mirror"),
+   )
+-  controller.register_computation(audit_handle)
++  controller.register_computation(@kernel.Cap::mint(), audit_handle)
+   let hook = E2eLifecycleHook::new()
+   controller.register_hook(hook)
+   register_editorial_handlers(controller)
+@@ -2230,8 +2230,8 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
+     handle_id: "relation:UserFeaturedPosts",
+     relation_name: "UserFeaturedPosts",
+   }
+-  controller.register_computation(noop_reviewer)
+-  controller.register_computation(noop_featured)
++  controller.register_computation(@kernel.Cap::mint(), noop_reviewer)
++  controller.register_computation(@kernel.Cap::mint(), noop_featured)
+ 
+   controller.register_action("TamperPropAction", async fn(wctx, ictx) {
+     // First perform a valid fact write to prove full rollback on subsequent guard violation
+diff --git a/src/vertical_spine_smoke_test.mbt b/src/vertical_spine_smoke_test.mbt
+index ea76f0b..dcce078 100644
+--- a/src/vertical_spine_smoke_test.mbt
++++ b/src/vertical_spine_smoke_test.mbt
+@@ -83,8 +83,8 @@ async test "vertical spine smoke: core -> driver -> storage -> runtime -> comput
+     ),
+     count_spec,
+   )
+-  controller.register_computation(sm_handle)
+-  controller.register_computation(cnt_handle)
++  controller.register_computation(@kernel.Cap::mint(), sm_handle)
++  controller.register_computation(@kernel.Cap::mint(), cnt_handle)
+   assert_eq(controller.computation_count(), 2)
+ 
+   controller.register_condition("require_actor", async fn(ctx) {

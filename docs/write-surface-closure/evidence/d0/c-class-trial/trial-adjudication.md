@@ -1,6 +1,6 @@
 # 契约 3 的 C 类：试裁 5 组断言
 
-对象是基线 `e225a67` 上以 `Controller` 或 `BusinessTransactionScope` 的原子写为被测对象的断言组（这两个持有者上的原子写按设计 D-06 删除）。由主 agent 在立项期读基线原文裁定；自列出人口到写下第 5 条结论的墙钟为 56 秒（含读约 330 行测试源码）。M-01 第 3 步由工作者重新交付、验收者独立裁定，本表不计入进度量。
+对象是基线 `e225a67` 上以 `Controller` 或 `BusinessTransactionScope` 的原子写为被测对象的断言组（这两个持有者上的原子写按设计 D-06 删除）。由主 agent 在立项期读基线原文裁定；自列出人口到写下第 5 条结论的墙钟为 56 秒（含读约 330 行测试源码）。M-01 第 4 步由工作者重新交付、验收者独立裁定，本表不计入进度量。
 
 裁定依据：原断言表达的行为在保留的入口下是否仍能被断言。保留的入口是交互内的 `ActionWriteContext` 原子写（`Controller::dispatch` 或事务内的 `BusinessTransactionScope::dispatch`）。
 

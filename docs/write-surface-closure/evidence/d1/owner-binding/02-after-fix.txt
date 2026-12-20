@@ -1,0 +1,13 @@
+# scratch clone = slices 1 and 2 plus slice 3: Controller::register_computation and ComputationRegistry::register_handle take @kernel.Cap; build_handle_from_binding rejects a handle whose reported target differs from the binding's target
+## outsider/src/attack (unchanged): moon -C outsider test --target native -p outsider/app/attack
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## outsider/src/direct (unchanged): moon -C outsider test --target native -p outsider/app/direct
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/direct/direct_test.mbt:5:57 ]
+Error: [4080]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/direct/direct_test.mbt:98:3 ]
+    │                        ╰─────────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+Error: [4014]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/ws/outsider/src/direct/direct_test.mbt:98:29 ]
+    │                                     ╰───────── Expr Type Mismatch
