@@ -623,7 +623,7 @@
 ## 工作者 · M-03 第 1 步
 
 - 模型与强度：Claude Opus 5.5（派发方指定 high）。
-- 结论：D-07 实现。`CompiledSchemaPlan.max_binding_isolation` 由 `src/core` 一次算出；`Controller::dispatch` 对已注册处理器的非 `Get` 交互在 BEGIN 前取计划值与它的较高者。提交 `3b5e706`（修复与新测试）、`c99155c`（R-05 候选的既有测试改动），其后一个文档提交。M-03 保持 `开放`（第 2 步未做）。
+- 结论：D-07 实现。`CompiledSchemaPlan.max_binding_isolation` 由 `src/core` 一次算出；`Controller::dispatch` 对已注册处理器的非 `Get` 交互在 BEGIN 前取计划值与它的较高者。提交 `3b5e706`（修复与新测试）、`c99155c`（R-05 候选的既有测试改动）、`b37fd4e`（只改注释），以及 `211c348`、`7e797b8` 两个文档提交。最后一个代码提交 `b37fd4e` 上 `ci.sh` 退出 0，快照比对一致。M-03 保持 `开放`（第 2 步未做）。
 - 对上一轮预期的核对（第 9 圈验收者写下，供第 10 圈验收者判定；工作者只列自测事实）：
   - (a) 新测试在 `4cb59b1` 上 native 与 js 都是 `red [test-failure]`，落在隔离级断言上；在 `c99155c` 上通过；成员 5 在 `c99155c` 上 native 与 js 通过。
   - (b) 工作树内 `ci.sh` 退出 0，快照比对退出 0；`.mbti` 差异只有 `src/core` 的一个新字段。干净克隆上的结果由验收者取得。
