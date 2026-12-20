@@ -342,6 +342,9 @@ for loc, name in nondml_pub:
 # ================================================================ calibration (set by caller module)
 import calibration
 calibration.apply(rows)
+# rows classified by the group steps (M-02 step 2 onward), keyed by row id
+import classified
+classified.apply(rows)
 
 # ================================================================ output
 def esc(s):
@@ -383,7 +386,7 @@ if VIEW:
     tables(True)
     sys.exit(0)
 print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-head.tmpl'), encoding='utf-8').read().format(
-    total=total, uncl=uncl, cal=total - uncl,
+    total=total, uncl=uncl, cal=total - uncl, n_cal=total - uncl - len(classified.ids()), n_grp=len(classified.ids()),
     n_tr=counts['TR'], n_hx=counts['HX'], n_sc=counts['SC'], n_ov=counts['OV'], n_ad=counts['AD'], n_sw=counts['SW'], n_sn=counts['SN'],
     n_st_exec=len(st_exec), n_st_query=len(st_query), n_s12=len(s12), n_s3=len(s3), n_s4=len(s4),
     n_s4_dml=sum(1 for a, b in s4 if b.endswith('DML')), n_s4_pass=sum(1 for a, b in s4 if b.endswith('passthrough')), n_s4_read=sum(1 for a, b in s4 if b.endswith('read')),
@@ -400,7 +403,8 @@ tables(False)
 
 print()
 print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-tail.tmpl'), encoding='utf-8').read().format(
-    cal_ids='、'.join(f"{r['id']}（`{r['sym']}`，{r['cls']}）" for r in rows if r['cls'] != '未归类')))
+    cal_ids='、'.join(f"{r['id']}（`{r['sym']}`，{r['cls']}）" for r in rows if r['cls'] != '未归类' and r['id'] not in classified.ids()),
+    grp_summary=classified.summary(), n_grp=len(classified.ids()), uncl=uncl))
 # appendix: call sites
 print('\n## 附录 A. 汇点调用点逐条登记\n')
 print('每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/all-edges2.tsv`。\n')

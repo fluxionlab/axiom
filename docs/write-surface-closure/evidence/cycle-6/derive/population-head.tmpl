@@ -1,6 +1,6 @@
 # 写入口人口（REQ-01）
 
-本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与两个附录由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏，校准行之外都是「未归类」。
+本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与两个附录由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏；第 5 节的校准行与第 6 节所列按组归类的行之外都是「未归类」。
 
 本节以下的 `$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。全部命令在仓库根目录以 bash 运行。`sinkprobe.sh`、`closure.py`、`wsc_pop.py`、`handout.py` 都是一次性取数脚本，不是门禁，不维护：
 - `sinkprobe.sh`：把仓库在给定提交上克隆到临时目录，给指定声明加 `#deprecated`，运行 `moon check --output-json`（native 与 js），列出编译器报告的每个引用点。
@@ -9,15 +9,17 @@
 - `handle_types.py`：在 `.mbti` 上求句柄类型集的不动点。
 - `handout.py`：用这个类型集扫描 `.mbti`，列出交出句柄的位置。
 - `trait_seeds.py`：派生 trait 派发的种子。
+- `g1_bodies.sh`：列出 G1 各方法体里的守卫、汇点或转发调用与行范围（(viii)-1）。
 
 本文件由 `python3 -B $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成。
 - `calibration.py` 存放校准行的归类与依据。
+- `classified.py` 存放按组推进各步（M-02 第 2 步起）的归类与依据，按编号匹配；生成时断言每行存在、符号相符、原为「未归类」。
 - `population-head.tmpl`、`population-tail.tmpl` 存放说明文字。
 - `row-ids.tsv` 固定各行的编号：按符号与位置查找，取 M-02 第 1 步提交 `29e27d9` 上的编号。新增的行接在该节已有的最大编号之后。
 
 **无归类视图**（契约 1 C 类，复评 c6）：`python3 -B $D/gen_population.py $D --view > <输出文件>`。
 - 输出第 3 节的全部行，编号、来源、符号、位置、「到达的汇点 / 交出的句柄」与本文件相同；
-- 不含「归类」「依据」两栏，也不含第 5 节的校准行清单。
+- 不含「归类」「依据」两栏，也不含第 5、6 节的已归类行清单。
 - 验收者先在这份视图上写下自己的裁定，再读本文件的两栏。
 
 ## 0. 口径
@@ -161,12 +163,30 @@
    - 任务表名不由定义自带，而是在 `register` 里由 `resolve_task_table_name(def.target, def.config)` 从目标与异步配置导出（`src/async_computations/engine.mbt:45`）。
    - 所在声明已是 3.1 行的组，标在那一行上，共 {n_ad_xref} 组；其余成为 3.5 的行。
 
+### (viii) 按组归类的共用条件（M-02 第 2 步起）
+
+每组的共用条件由下列命令给出，组内每一行都满足；各组的行、判断数与组外反例在第 6 节，各行的归类与依据仍各自写在第 3 节。
+
+**(viii)-1 G1 组。**
+1. (a) 方法签名：`grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行：`Controller`、`BusinessTransactionScope`、`ActionWriteContext` 各 7 行，`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime` 各 2 行。第一个参数是调用方给的实体名或关系名。`ERStorage` 的同名写方法第一个参数是 driver，不在输出里（它们是 3.6 的行）。
+2. (b) 接收者的取得途径：`grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> ManagedRuntime$|^pub fn Controller::new\(' src/pkg.generated.mbti src/runtime/pkg.generated.mbti` → **9** 行。
+   - 四个作用域与上下文类型是 `pub struct`、字段私有（`src/runtime/pkg.generated.mbti:71`、`:174`、`:757`、`:826`），包之外不能构造，只能经这 9 行取得。
+   - `ActionWriteContext` 只有 `Controller::register_action`（`:410`）一条途径，它的 `String` 参数是交互名，处理器只在该交互的派发里被调用（`src/runtime/controller.mbt:1204`）。
+   - 其余五个类型的途径都不带交互名：`Controller::new`（`:398`）、根门面 `new_managed_controller`（`src/pkg.generated.mbti:148`）、三处 `run_in_business_transaction` 与 `with_savepoint`（`:431`、`:771`、`:203`、`:206`）、`run_in_storage_transaction`（`:433`）、`register_transactional_audit_callback`（`:426`）。
+3. (c) 方法体：`bash $D/g1_bodies.sh` → **20** 个定义（`END` 行给出行范围），列出每个方法体里的派生字段守卫调用、汇点或转发调用与自开的事务。守卫 `DerivedFieldGuard::check_write`、`check_delete`、`check_relation_write`、`check_relation_delete`（`src/runtime/protocol.mbt:1970`–`:2054`）只拒绝派生实体、派生关系与派生列。
+4. 共用条件：在 (a) 的输出里，且接收者在 (b) 里有一条不带交互名的取得途径。满足的恰是 (a) 中除 `ActionWriteContext` 外的 20 行，即 3.1 的 TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133–TR-139（含已锁定的 TR-135）；它们的方法体就是 (c) 列出的 20 个。
+
+**(viii)-2 driver 组。**
+1. (a) 成员：`awk -F'\t' '$1 ~ /^src\/driver\//' $D/handout.tsv` → **8** 行，即 3.2 的 HX-042–HX-049（根门面对 `with_isolated_pg_db`、`with_transaction` 的重导出已并入原行）。
+2. (b) 依赖：`sed -n '/^import {{/,/^}}/p' src/driver/pkg.generated.mbti` → 只导入 `fluxionlab/axiom/core` 与 `moonbitlang/core/debug`（`src/driver/moon.pkg` 另外只导入 `moonbitlang/core/async` 及其子包与 `moonbitlang/core/encoding/utf8`）。driver 包看不到 `storage`、`runtime` 的任何值，它交出的句柄只能是：按调用方给的位置（URL、路径、内存库、环境里的测试库基址）新开的 driver，在调用方给的 driver 上开的事务，或 trait 实现方自己的事务。
+3. 共用条件：句柄由 `src/driver/pkg.generated.mbti` 中的符号交出，即 (a) 的行；(b) 说明这些句柄都不来自内核持有的对象。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
   - 总 **{total}** 行：3.1 汇点追踪 {n_tr}，3.2 交出句柄差集补行 {n_hx}，3.3 调度器与属主 {n_sc}，3.4 输出变体 {n_ov}，3.5 异步定义使用点 {n_ad}，3.6 存储写方法 {n_sw}，3.7 storage 非 DML {n_sn}。
-  - 已归类 {cal} 行（校准），**未归类 {uncl} 行**。
-  - `unclassified-rows(down)` 的实测初值为 **{uncl}**，由下一圈验收者复核后写入状态头。
+  - 已归类 {cal} 行（第 5 节校准 {n_cal} 行，第 6 节按组 {n_grp} 行），**未归类 {uncl} 行**。
+  - `unclassified-rows(down)` 的实测初值为 **368**（第 1 步结束时的未归类行数，第 8 圈验收复核后写入状态头）；本文件当前的值即上一项的未归类行数。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 {n_s12} + {n_s3} + {n_s4} 条，附录 A.1 登记同样条数；
   - storage 包之内：{n_st_exec} + {n_st_query} 条，附录 A.2 登记同样条数。

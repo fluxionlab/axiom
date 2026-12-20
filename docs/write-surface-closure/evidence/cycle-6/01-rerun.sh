@@ -52,3 +52,11 @@ run "python3 -B $D/gen_population.py $D --view > $T/view.md; grep -cE '^\\| (TR|
 run "diff <(cut -f1 $D/row-ids.tsv | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^[<>]'; true"
 run "grep -cE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' $P; grep -cE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ .*\\| 未归类 \\|' $P"
 run "awk '/^### A.1/,/^### A.2/' $P | grep -cE '^\\| \`src/'; awk '/^### A.2/,/^## 附录 B/' $P | grep -cE '^\\| \`src/'"
+# M-02 step 2: shared-condition commands of the groups (population.md section 1 (viii))
+run "grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti"
+run "grep -nE 'async \\((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> ManagedRuntime\$|^pub fn Controller::new\\(' src/pkg.generated.mbti src/runtime/pkg.generated.mbti | cut -c1-160"
+run "bash $D/g1_bodies.sh"
+run "git grep -n -E 'run_transactional_audit_callbacks_in_tx\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'"
+run "awk -F'\\t' '\$1 ~ /^src\\/driver\\//' $D/handout.tsv"
+run "sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti"
+run "grep -oE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ \\|.*\\| (本项关闭|交互之内的写[^|]*|由声明驱动的框架写[^|]*|内核跨包管道|范围外并已登记) \\|' $P | awk -F'|' '{print \$(NF-1)}' | sort | uniq -c"
