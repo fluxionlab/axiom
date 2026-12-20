@@ -486,6 +486,7 @@ node prompt/skill/cycle.mjs docs/write-surface-closure cycle advance            
   - **结论（负责人 2026-12-20，按主 agent 推荐）**：取 (a)：删除符号。
 - **P-3 设计说明未点名、性质相同的 G1 成员是否一并在本项关闭**：`StorageTransactionScope::create_fact*`（关闭后该作用域只剩读，`run_in_storage_transaction` 是否随之删除）；`TransactionalAuditContext::create_fact*`（关闭后「同事务审计写」由什么承担：删除该回调的写能力、改成声明式的审计实体、或保留并修 H-4）。
   - **结论（负责人 2026-12-20，按主 agent 推荐）**：两类都在本项关闭。`StorageTransactionScope` 的两个写方法删除，`run_in_storage_transaction` 与该作用域随之删除。`TransactionalAuditContext` 的两个写方法关闭，同事务审计写改由声明承担；立项时先用最小实验验证现有声明能力能否替代，不能替代时停止并交回负责人，不自行保留该写能力。H-4 仍按 REQ-04 先复现或证伪。
+  - **立项期补充结论（负责人 2026-12-20，经提问确认）**：立项实验的结果是现有声明不能完整替代——`Transform` 的事件跟踪能按事件在同一事务派生审计行，但没有任何声明能拿到审计回调里那份按事务合并的变更（每事务一行汇总、业务事务的多交互数组、脱敏后的前后值）。按上一条交回后负责人定：仍然关闭。删除回调上下文的两个写方法；回调保留为只读观察者（仍可读合并后的变更、可抛错中止事务）；按事件的审计行改用 `Transform`；「每事务一行汇总」这类审计行暂时无法落库，登记为范围外的能力缺口、另立任务，不成为本任务的完成条件。
 - **P-4 G2、G3 各类句柄外露的归属**，每类三选一——本项关闭 / 归后续某项或独立任务（写明哪一项）/ 记为与设计说明第 6 节第 1 条同类的残余：
   - (a) `Controller.storage` 公开字段、`Controller::driver()`、根门面重导出的 `ERStorage` 写方法与 `with_transaction`；
   - (b) 内核跨包管道：`run_in_retryable_framework_transaction`、`propagate_mutations_*_in_tx`、`claim_idempotency_in_tx` / `finish_idempotency_in_tx`、`Scheduler::propagate*`、`ComputationContext::new` 与其写方法；
@@ -493,6 +494,8 @@ node prompt/skill/cycle.mjs docs/write-surface-closure cycle advance            
   - (d) `ManagedRuntime.controller`、`MigrationHandlerContext.controller` 这类经公开字段带出的 `Controller`。
   后果提示：只关 G1 而不动 (a) 时，包外代码仍可经 `ctrl.storage` 与 `ctrl.driver()` 两个公开符号组合出不过守卫、不发事件的直写，核心目标 1 的结论只对被点名的符号成立；(b)(c) 涉及四个包之间的可见性重构，MoonBit 是否有足以表达「模块内可见、模块外不可见」的机制（例如 `internal` 包约定）未在本工具链版本上验证，立项时须先做实验。
   - **结论（负责人 2026-12-20，按主 agent 推荐）**：(a)、(b)、(d) 本项关闭；(c) 另立任务，本项只登记。关闭以「模块之外的代码不可调用」为准；(b) 关闭后应用回调经 `ComputationContext` 写方法写入的能力随之消失，属于 (b) 的应有之义，(c) 中 trait 方法参数里的事务连接与存储句柄不在本项。前提：立项期用最小实验证明当前工具链存在「对本模块其它包可见、对模块之外不可见」的机制；这是立项期必须退休的风险。实验否定时按 P-10 停止并交回，不改判为残余。
+  - **立项期补充结论一（负责人 2026-12-20，经提问确认）：应用自带 driver 上的原始 SQL。** `DatabaseDriver` 与 `TransactionConn` 是应用可实现、可自行构造的开放 trait，其 `execute` / `begin_transaction` 关不了。负责人定：存储句柄一侧关死（模块之外拿不到 `ERStorage`）；`with_transaction` 撤出根门面并做到模块之外不可调用；应用在自己打开的 driver 上直接执行 SQL 归 P-14 第 (ii) 条已确认的残余（应用自己带进来的句柄），不成为完成条件。
+  - **立项期补充结论二（负责人 2026-12-20，经提问确认）：`ComputationContext` 的写方法按 P-1 逐个归类，本条取代上一条结论中「(b) 关闭后应用回调经 `ComputationContext` 写方法写入的能力随之消失」一句。** 立项核实到 `*_owned_*` 写方法会校验所写实体是当前计算声明的目标，按 P-1 属于由声明驱动。负责人定：`ComputationContext::new` 做到模块之外不可调用（模块之外不能伪造上下文、不能自选属主）；有属主校验的写方法保留并按「由声明驱动的框架写」归类；没有声明绑定的写方法做到模块之外不可调用。逐个归类属于 REQ-01，写不出声明绑定的按未知处理。
 - **P-5 测试与可执行文档的数据进入方式。** 约 2400 处测试直写的去向：(a) 一律经交互派发播种（每个测试的 schema 增加播种用的交互；会改变这些测试的事件行数、计划快照等可观察量，改写不是机械的）；(b) 提供一个不进根门面、明确标为测试支撑的播种入口（它仍是 `src/runtime` 的一个公开符号，核心目标 1 的验收 (a) 需要为它写明例外及其边界）；(c) 存储层测试继续直接用 `ERStorage`，运行时以上的测试按 (a) 或 (b)。`README.mbt.md` 的示例按哪条路写一并确定。
   - **结论（负责人 2026-12-20，按主 agent 推荐）**：取 (b)：提供一个不进根门面、对模块之外不可见的测试支撑入口，覆盖既有测试经 `Controller` 直写所用的全部操作（原子写是否纳入按 H-1、H-2 的结论定），语义与被删除的入口一致，使夹具改写只替换调用、不改断言。前提与 P-4 是同一个可见性实验；实验否定时整个任务按 P-10 停止并交回，后备方案（存储层测试继续直接用 `ERStorage`、其余经交互派发）作为建议一并交回，不自行执行。`README.mbt.md` 是面向使用者的文档，示例一律经交互派发，不示范测试支撑入口。
 - **P-6 两条 C 类性质的裁定方式、出错后的处置与预算**（C 类必写）。
