@@ -898,8 +898,8 @@
   2. 20–30 行、判断数不超过 12：判断数 12；行数 15，低于预期的 20–30。原因：判断数先到上限，两组里多数行各自是一个判断。
   3. 首验接受：待验收。
 - **向主 agent 的提问**：两问（`read_replica_driver` 的归类；保留的交出句柄行的归类口径），回答见提案。第一问的回答构成设计 D-15（主 agent 已提交 `a66466d`）。
-- **偏离某项做法**：无。
-- **证据位置**：`docs/write-surface-closure/evidence/cycle-10/01-rerun-log.txt`；派生与归类脚本在 `evidence/cycle-6/derive/`。
+- **偏离某项做法**：多了一个检查点提交。第一次的检查点与记录（`30c0060`、`76477df`）之后，交回前自查发现 HX-085、HX-086 的途径列举漏了 `:203`，还有几处行号差一，于是加检查点 `c7fcb43` 并在它上面重跑。归类与计数没有变。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-10/01-rerun-log.txt`、`02-card3-acceptor-scripts.txt`；派生与归类脚本在 `evidence/cycle-6/derive/`。
 - **本轮用量**：无（执行环境未报告）。
 - **活动墙钟**：约 75 分钟（自估）。
 - **下一步**：第 10 圈验收。

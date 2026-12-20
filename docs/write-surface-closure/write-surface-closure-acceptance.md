@@ -189,14 +189,16 @@ M-02 第 3 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
 
 **提交**
 - `30c0060`：卡片 3 与两组归类。改 `$D/handout.py`、`$D/handout.tsv`、`$D/classified.py`、`$D/population-head.tmpl`、`evidence/cycle-6/01-rerun.sh`，重新生成 `population.md`。
-- 随后一个提交：在 `30c0060` 上重跑的 `evidence/cycle-10/01-rerun-log.txt`，以及本段与 `retro.md` 的记录。
+- `76477df`：第一次的重跑日志与提案。
+- `c7fcb43`（检查点）：交回前自查改了 6 行依据。HX-085、HX-086 对作用域交出途径的列举原来漏了 `:203`，改为列出 `:431`、`:771`、`:203`、`:206` 四条并说明哪些不调用回调。改正了 HX-056、HX-060 和 HX-085、HX-086 共用段的几处行号。HX-085、HX-086 增加第二个前提：TR-100、TR-101 归交互之内的写。HX-001 写明为什么不归 OOS-03。归类与计数不变。
+- 随后一个提交：在 `c7fcb43` 上重跑的 `evidence/cycle-10/01-rerun-log.txt` 与 `02-card3-acceptor-scripts.txt`（覆盖第一次的日志），以及本段与 `retro.md` 的记录。
 - `src/` 未改；`row-ids.tsv`、`calibration.py`、`handle_types.py`、`gen_population.py`、尾模板未改。
 
 **1. 卡片 3**
-- `handout.py`：方法签名里接收者之外的每个 `Self` 先换成接收者类型再判断交出（文件第 104–115 行）。`--all` 与改前相比只有 `:203`、`:206` 两行的标记由 `takes-or-receiver` 变为 `callback-param`。
+- `handout.py`：方法签名里接收者之外的每个 `Self` 先换成接收者类型再判断交出（文件第 105–115 行）。`--all` 与改前相比只有 `:203`、`:206` 两行的标记由 `takes-or-receiver` 变为 `callback-param`。
 - 人口 374 → **376** 行；新行 HX-085（`:203`）、HX-086（`:206`），在 3.2，接在 HX-084 之后；原 374 行的编号与前五栏不变（日志 `population-identical`、`view-rows-identical`；与上一提交逐行比对，前五栏只多出这两行）。
 - 另一路覆盖核对：`population.md` 第 1 节 (ii)-2 新增的命令（不经 `handout.py`）→ 9 处，`MISSING` 0（日志第 375 行起）；在第 9 圈的 `population.md` 上同一命令报 `:203`、`:206` 两处 `MISSING`。trait 一侧 0 处，`pub type` 别名 0 行（同节）。
-- 验收者的三个脚本在本提交上：`self_in_callbacks.py` 2 处，`self_positions.py` 9 处全部 `in-handout=yes`，`trait_self_positions.py` 0 处。
+- 验收者的三个脚本在 `c7fcb43` 上（`evidence/cycle-10/02-card3-acceptor-scripts.txt`，三个都退出 0）：`self_in_callbacks.py` 2 处，`self_positions.py` 9 处全部 `in-handout=yes`，`trait_self_positions.py` 0 处。
 - 因卡片 3 改动的锁定文字：(viii)-1 (b) 另一路对照命令的输出由 5 行改为 7 行，删去「`handout.py` 不标为交出」一句（命令本身逐字未改）；(ii)-2 的 103 → 105、`src/runtime` 29 → 31、第 2 节的 277 → 275。
 
 **2. 范围与计量**
@@ -213,7 +215,7 @@ M-02 第 3 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
 - 第 9 圈及以前锁定的行（33 行）的「归类」「依据」两栏未改；第 3 节只有本步 15 行的两栏与新增 2 行有变化。
 
 **核对命令与退出码**
-- 在 `30c0060` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-10/01-rerun-log.txt`，退出码 0，墙钟 87 秒。
+- 在 `c7fcb43` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-10/01-rerun-log.txt`，脚本退出码 0，墙钟 87 秒。
 - 共 60 段：第 9 圈的 51 段加本步 9 段。54 段退出码 0；6 段退出码 1，都是检索无匹配、计数为 0（原有 4 段，加本步的 trait `Self` 计数与 `pub type` 别名计数）。
 
 **向主 agent 的提问与回答**
