@@ -1,0 +1,430 @@
+// Probe: `atomic_increment` / `atomic_compare_and_set` on `Controller`,
+// `BusinessTransactionScope` and `ActionWriteContext`, aimed at a global key that
+// no declaration owns and that a downstream computation reads through
+// `DataDepKind::DictionaryDep`.
+// Write-surface closure task, candidate H-2 ("atomic writes emit no mutation
+// event"), the twelve global-key cells
+// {Controller, BusinessTransactionScope, ActionWriteContext} x
+// {atomic_increment, atomic_compare_and_set} x {unowned GlobalKey read
+// downstream} x {SQLite, PostgreSQL}.
+// Evidence only: the positive control uses `Controller.storage`,
+// `Controller::run_in_retryable_framework_transaction` and
+// `Controller::propagate_mutations_in_tx`, which the task gates later.
+//
+// Minimal schema (no application code):
+// - global `gk_base`, no computation (an unowned key; a caller may write it);
+// - global `gk_mirror`, a `RealDictionary` computation whose only data
+//   dependency is `DictionaryDep(gk_base)` and whose value is that key (0 when
+//   absent) -- the downstream computation;
+// - public interaction `AtomicWrite` (handler runs only the atomic write named
+//   in the payload on `gk_base`).
+//
+// Contract asserted (target assertion): after the atomic write commits, the
+// declared `gk_mirror` equals its declaration re-evaluated on the stored value
+// of `gk_base`, i.e. `gk_mirror == gk_base`. Under the one-way flow
+// Interaction -> Event -> Computation -> Data a committed change of a base fact
+// drives the computations that read it; `DictionaryDep` is routed on the key,
+// not on ownership.
+//
+// Positive control, asserted before the target assertion: in its own committed
+// framework transaction, before the write under test, `gk_base` is set to 3 and
+// the kernel's own `_RealDictionary_` mutation event shape (as built for a
+// global computation output in the scheduler) is propagated through the
+// kernel pipeline; `gk_mirror` then moves to 3 and the same predicate holds.
+//
+// Fixture checks, also before the target assertion: the atomic write is
+// accepted (compare-and-set from 3 returns `true`); the stored value of the key
+// changed. In the transaction holders the atomic write is the only write to the
+// key inside its transaction; the result is read after commit.
+//
+// `gk_emulate_fix`: false for the conclusive run. The discrimination run sets it
+// to true, so the probe itself propagates the same event shape after the atomic
+// write (the correct behaviour); the target predicate must then hold.
+
+///|
+let gk_emulate_fix : Bool = false
+
+///|
+priv enum GkHolder {
+  Ctrl
+  Scope
+  Action
+}
+
+///|
+priv enum GkOp {
+  Increment
+  CompareAndSet
+}
+
+///|
+fn gk_holder_name(h : GkHolder) -> String {
+  match h {
+    Ctrl => "Controller"
+    Scope => "BusinessTransactionScope"
+    Action => "ActionWriteContext"
+  }
+}
+
+///|
+fn gk_op_name(op : GkOp) -> String {
+  match op {
+    Increment => "atomic_increment"
+    CompareAndSet => "atomic_compare_and_set"
+  }
+}
+
+///|
+fn gk_schema() -> @axiom.Schema raise {
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "gk_mod",
+      dictionaries=[
+        @axiom.RealDictionary::new("gk_base", @axiom.ScalarType::Int),
+        @axiom.RealDictionary::new(
+          "gk_mirror",
+          @axiom.ScalarType::Int,
+          computation=Some(
+            @axiom.ComputationSpec::RealDictionary({
+              dictionary_name: "gk_mirror",
+              data_deps: [
+                @axiom.DataDepSpec::new(
+                  "src",
+                  @axiom.DataDepKind::DictionaryDep(dictionary_name="gk_base"),
+                ),
+              ],
+              callback_name: "gk_mirror_calc",
+            }),
+          ),
+        ),
+      ],
+      interactions=[
+        @axiom.Interaction::public(
+          name="AtomicWrite",
+          action=@axiom.Action::new(
+            "AtomicWrite",
+            kind=@axiom.ActionKind::Custom("AtomicWrite"),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// Increment by 5, or compare-and-set from 3 to 7, on `gk_base`.
+async fn gk_atomic(
+  op : GkOp,
+  inc : async (@axiom.AtomicTarget, @axiom.SqlValue) -> @axiom.SqlValue raise Error,
+  cas : async (@axiom.AtomicTarget, @axiom.SqlValue, @axiom.SqlValue) -> Bool raise Error,
+) -> String {
+  let target = @axiom.AtomicTarget::GlobalKey("gk_base")
+  try {
+    match op {
+      Increment =>
+        "accepted, returned " +
+        @debug.to_string(inc(target, @axiom.SqlValue::Int(5L)))
+      CompareAndSet =>
+        "accepted, returned " +
+        @debug.to_string(
+          cas(target, @axiom.SqlValue::Int(3L), @axiom.SqlValue::Int(7L)),
+        )
+    }
+  } catch {
+    err => "rejected: " + @debug.to_string(err)
+  }
+}
+
+///|
+async fn gk_controller(
+  driver : &@axiom.DatabaseDriver,
+  seen : Ref[String],
+) -> @axiom.Controller {
+  let schema = gk_schema()
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_dictionary_compute("gk_mirror_calc", fn(_ctx, deps) {
+    match deps.get_value("src") {
+      Some(@axiom.SqlValue::Int(n)) => @axiom.SqlValue::Int(n)
+      Some(@axiom.SqlValue::Float(f)) => @axiom.SqlValue::Int(f.to_int64())
+      _ => @axiom.SqlValue::Int(0L)
+    }
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.register_action("AtomicWrite", async fn(wctx, ictx) {
+    // The atomic write is the only write to the key in the dispatch.
+    let op = match ictx.payload.get("op") {
+      Some(@axiom.SqlValue::Text("increment")) => GkOp::Increment
+      _ => GkOp::CompareAndSet
+    }
+    seen.val = gk_atomic(op, async fn(t, d) { wctx.atomic_increment(t, d) }, async fn(
+      t,
+      e,
+      n,
+    ) {
+      wctx.atomic_compare_and_set(t, e, n)
+    })
+  })
+  ctrl.setup()
+  ctrl
+}
+
+///|
+/// In its own committed framework transaction: sets `key` to `v` and propagates
+/// the kernel's own `_RealDictionary_` mutation event shape for that change.
+async fn gk_push_global(
+  ctrl : @axiom.Controller,
+  key : String,
+  v : Int64,
+) -> Unit {
+  let _ = ctrl.run_in_retryable_framework_transaction("gk_positive_control", async fn(
+    tx,
+    _iso,
+    _attempt,
+  ) {
+    let old_val = ctrl.storage.get_global_value_in_tx(tx, key)
+    ctrl.storage.set_global_value_in_tx(tx, key, @axiom.SqlValue::Int(v))
+    let new_fields : Map[String, @axiom.SqlValue] = Map([])
+    new_fields.set("key", @axiom.SqlValue::Text(key))
+    new_fields.set("value", @axiom.SqlValue::Int(v))
+    let old_rec = match old_val {
+      Some(ov) => {
+        let ofields : Map[String, @axiom.SqlValue] = Map([])
+        ofields.set("key", @axiom.SqlValue::Text(key))
+        ofields.set("value", ov)
+        Some(@storage.Record::new(fields=ofields))
+      }
+      None => None
+    }
+    let kind = match old_val {
+      None => @core.MutationEventKind::Create
+      Some(_) => @core.MutationEventKind::Update
+    }
+    ctrl.propagate_mutations_in_tx(tx, [
+      @storage.RecordMutationEvent::new(
+        kind~,
+        record_name=@runtime.real_dictionary_table_name,
+        record_id=key,
+        record=Some(@storage.Record::new(fields=new_fields)),
+        old_record=old_rec,
+        changed_keys=["value"],
+      ),
+    ])
+  })
+}
+
+///|
+async fn gk_run_cell(
+  driver : &@axiom.DatabaseDriver,
+  holder : GkHolder,
+  op : GkOp,
+) -> Array[String] {
+  let dialect = match driver.dialect() {
+    @axiom.Dialect::Sqlite => "SQLite"
+    @axiom.Dialect::Postgres => "PostgreSQL"
+  }
+  let cell = "[" +
+    gk_holder_name(holder) +
+    ", " +
+    gk_op_name(op) +
+    ", unowned GlobalKey read by a DictionaryDep, " +
+    dialect +
+    (if gk_emulate_fix { ", fix emulated by the probe" } else { "" }) +
+    "] "
+  let seen : Ref[String] = { val: "handler not run", }
+  let ctrl = gk_controller(driver, seen)
+  // Positive control: same key, same downstream, same predicate; the change
+  // enters with the kernel's own event shape in its own committed transaction.
+  let base0 = ctrl.get_global_value("gk_base")
+  let mirror0 = ctrl.get_global_value("gk_mirror")
+  gk_push_global(ctrl, "gk_base", 3L)
+  let base1 = ctrl.get_global_value("gk_base")
+  let mirror1 = ctrl.get_global_value("gk_mirror")
+  println(
+    cell +
+    "control gk_base " +
+    @debug.to_string(base0) +
+    " -> " +
+    @debug.to_string(base1) +
+    " with the kernel event shape; gk_mirror " +
+    @debug.to_string(mirror0) +
+    " -> " +
+    @debug.to_string(mirror1),
+  )
+  // Probe: the atomic write on the same key.
+  let (outcome, note) = match holder {
+    Ctrl => {
+      let o = gk_atomic(op, async fn(t, d) { ctrl.atomic_increment(t, d) }, async fn(
+        t,
+        e,
+        n,
+      ) {
+        ctrl.atomic_compare_and_set(t, e, n)
+      })
+      (o, "")
+    }
+    Scope => {
+      let r = ctrl.run_in_business_transaction(
+        @axiom.BusinessTransactionOptions::new(),
+        async fn(scope) {
+          gk_atomic(op, async fn(t, d) { scope.atomic_increment(t, d) }, async fn(
+            t,
+            e,
+            n,
+          ) {
+            scope.atomic_compare_and_set(t, e, n)
+          })
+        },
+      )
+      (r.value, "; business transaction committed")
+    }
+    Action => {
+      let res = ctrl.dispatch(
+        "AtomicWrite",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            (
+              "op",
+              @axiom.SqlValue::Text(
+                match op {
+                  Increment => "increment"
+                  CompareAndSet => "compare_and_set"
+                },
+              ),
+            ),
+          ]),
+        ),
+      )
+      (
+        seen.val,
+        "; dispatch error=" +
+        @debug.to_string(res.error) +
+        ", _RealDictionary_ events in DispatchResult.mutations=" +
+        res.mutations
+        .filter(fn(ev) { ev.record_name == "_RealDictionary_" })
+        .length()
+        .to_string(),
+      )
+    }
+  }
+  if gk_emulate_fix {
+    match ctrl.get_global_value("gk_base") {
+      Some(@axiom.SqlValue::Int(n)) => gk_push_global(ctrl, "gk_base", n)
+      _ => ()
+    }
+  }
+  let base2 = ctrl.get_global_value("gk_base")
+  let mirror2 = ctrl.get_global_value("gk_mirror")
+  println(
+    cell +
+    "probe atomic write on gk_base: " +
+    outcome +
+    note +
+    "; stored gk_base " +
+    @debug.to_string(base1) +
+    " -> " +
+    @debug.to_string(base2) +
+    "; after commit gk_mirror " +
+    @debug.to_string(mirror1) +
+    " -> " +
+    @debug.to_string(mirror2),
+  )
+  // Fixture checks: the control must hold, or the probe is not a conclusion.
+  assert_eq(base1, Some(@axiom.SqlValue::Int(3L)))
+  assert_eq(mirror1 == base1, true)
+  assert_eq(mirror1 != mirror0, true)
+  assert_eq(outcome.has_prefix("accepted"), true)
+  assert_eq(outcome.has_prefix("accepted, returned false"), false)
+  assert_eq(base2 != base1, true)
+  // Target assertion, made by the caller after the driver is released.
+  let violations : Array[String] = []
+  if mirror2 != base2 {
+    violations.push(
+      "downstream gk_mirror not updated after the committed atomic write: gk_mirror=" +
+      @debug.to_string(mirror2) +
+      ", re-evaluated on stored gk_base=" +
+      @debug.to_string(base2),
+    )
+  }
+  violations
+}
+
+///|
+async fn gk_sqlite(holder : GkHolder, op : GkOp) -> Unit {
+  let driver : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  let violations = gk_run_cell(driver, holder, op)
+  driver.close()
+  assert_eq(violations, [])
+}
+
+///|
+async fn gk_postgres(suite : String, holder : GkHolder, op : GkOp) -> Unit {
+  @driver.with_isolated_pg_db(suite, max_connections=6, async fn(pg) {
+    let driver : &@axiom.DatabaseDriver = pg
+    let violations = gk_run_cell(driver, holder, op)
+    assert_eq(violations, [])
+  })
+}
+
+///|
+async test "Controller atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Ctrl, GkOp::Increment)
+}
+
+///|
+async test "Controller atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_ctrl_inc", GkHolder::Ctrl, GkOp::Increment)
+}
+
+///|
+async test "Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Ctrl, GkOp::CompareAndSet)
+}
+
+///|
+async test "Controller atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_ctrl_cas", GkHolder::Ctrl, GkOp::CompareAndSet)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Scope, GkOp::Increment)
+}
+
+///|
+async test "BusinessTransactionScope atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_scope_inc", GkHolder::Scope, GkOp::Increment)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Scope, GkOp::CompareAndSet)
+}
+
+///|
+async test "BusinessTransactionScope atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_scope_cas", GkHolder::Scope, GkOp::CompareAndSet)
+}
+
+///|
+async test "ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Action, GkOp::Increment)
+}
+
+///|
+async test "ActionWriteContext atomic_increment on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_action_inc", GkHolder::Action, GkOp::Increment)
+}
+
+///|
+async test "ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (SQLite)" {
+  gk_sqlite(GkHolder::Action, GkOp::CompareAndSet)
+}
+
+///|
+async test "ActionWriteContext atomic_compare_and_set on an unowned global key read downstream updates the downstream computation (PostgreSQL)" {
+  gk_postgres("gk_action_cas", GkHolder::Action, GkOp::CompareAndSet)
+}
