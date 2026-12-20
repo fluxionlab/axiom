@@ -6,8 +6,8 @@ tier: full
 mechanism: incremental-derivation
 module: runtime
 lanes: facade-e2e, pg
-status: open
-fix-commit: none
+status: closed
+fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-2「原子写不发变更事件」中持有者为 `Controller` 与 `BusinessTransactionScope` 的 16 格：{`Controller`、`BusinessTransactionScope`} × {`atomic_increment`、`atomic_compare_and_set`} × {`AtomicTarget::RecordField` 指向一个没有声明拥有者、被下游计算读取的事实列；`AtomicTarget::GlobalKey` 指向一个没有声明拥有者、被下游计算读取的全局键} × {SQLite、PostgreSQL}。16 格都在基线上复现。
@@ -123,8 +123,18 @@ fix-commit: none
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的维度有两个：「原子写之后同一事务内没有对该行的 `Update`」，以及「被原子写的列或全局键有下游读者」。
 - 要补的覆盖（层、推导方法、目标文件）：不补回归测试。修复是删除这四个方法（D-06），删除后没有可被测试引用的对象。
-- 类别普查（修复后；A / B）：待 M-01 第 4 步。届时核对 `Controller` 与 `BusinessTransactionScope` 的公开方法里不再有原子写；同类「持有者上的原子写不产生事件」的其它持有者已知为 `ActionWriteContext`，见另一条。
-- red-first 证明（修复后；命令与结果）：不适用。证明形态是删除型：本文件「逐格结论」的基线输出，加删除提交上 `src/runtime/pkg.generated.mbti` 的差异，待 M-01 第 4 步填入。
+- 类别普查（修复后；A / B）：权威登记处是删除提交上八份非内部 `pkg.generated.mbti` 对 `atomic_` 的检索（`docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`）。
+  | 持有者上的原子写符号 | 删除提交上的状态 | 去向 |
+  |---|---|---|
+  | `Controller::atomic_increment`、`Controller::atomic_compare_and_set` | 已删除（检索为 0） | 本条 `closed` |
+  | `BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set` | 已删除（检索为 0） | 本条 `closed` |
+  | `ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` | 保留（交互之内的写面） | 同样不产生事件，已复现，`open`，见 `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（修复归写入模型内核改造第 2 项；该任务评审账本 OOS-10） |
+  | `ComputationContext::atomic_increment_internal_state`、`ComputationContext::atomic_compare_and_set_internal_state` | 保留 | 计算上下文写自己的内部状态键，不是交互之外的应用入口；按该任务设计 D-04 由人口归类（M-02）决定加闸或保留，不属于本条的持有者 |
+  | `ComputationContext::atomic_delta_owned` | 保留 | 写属主声明的目标，按该任务设计 D-04、D-11 归类（M-02），不属于本条的持有者 |
+  | `ERStorage::atomic_*`（`storage` 包 10 个） | 保留 | 存储句柄的写方法，按该任务设计 D-03 加闸（M-03），不属于本条的持有者 |
+
+  `Controller` 与 `BusinessTransactionScope` 的公开方法里不再有原子写。
+- red-first 证明（修复后；命令与结果）：删除型形态（该任务价值判断 P-13、任务特定说明第 5 条）。修复提交 `0a81e350d60005e616f703dc8d0610ac442e72b2` 删除这四个方法；`src/runtime/pkg.generated.mbti` 的差异是删除这四行（父提交 `b62855c` 上第 181、182、366、367 行），没有新增行，见 `docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`。基线上的复现是本文件「逐格结论」所列的探针与输出（`evidence/cycle-3/`）。在修复提交上，引用这四个方法的探针编译失败（`[4015]`），这是删除型证明的预期形态，不是 `red [test-failure]`。受删除影响的既有测试的逐单元裁定见 `docs/write-surface-closure/test-changes.md`。
 - 最小 schema 复现（下游报告时必填）：不适用。候选来自 issue #23 最后一条评论的读码推断，复现用的是本仓库的最小 schema：记录字段的格子是一个实体、一个 `Summation` 全局值、两个交互；全局键的格子是一个无主全局键、一个以它为 `DictionaryDep` 的 `RealDictionary` 计算、一个交互。
 - 依赖缺陷（仅 C2）：不适用。
 

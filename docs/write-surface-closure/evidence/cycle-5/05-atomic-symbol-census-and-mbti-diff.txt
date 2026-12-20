@@ -1,0 +1,47 @@
+# Census of public atomic write symbols on the deletion commit 0a81e35
+
+$ git grep -n "atomic_" 0a81e35 -- src/pkg.generated.mbti "src/*/pkg.generated.mbti"
+0a81e35:src/runtime/pkg.generated.mbti:75:pub async fn ActionWriteContext::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+0a81e35:src/runtime/pkg.generated.mbti:76:pub async fn ActionWriteContext::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+0a81e35:src/runtime/pkg.generated.mbti:215:pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+0a81e35:src/runtime/pkg.generated.mbti:216:pub async fn ComputationContext::atomic_delta_owned(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], old_record_policy? : @storage.UpdateOldRecordPolicy) -> Array[@storage.Record] raise RuntimeError
+0a81e35:src/runtime/pkg.generated.mbti:217:pub async fn ComputationContext::atomic_increment_internal_state(Self, String, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+0a81e35:src/storage/pkg.generated.mbti:235:pub async fn ERStorage::atomic_compare_and_set(Self, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:236:pub async fn ERStorage::atomic_compare_and_set_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:237:pub async fn ERStorage::atomic_compare_and_set_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:238:pub async fn ERStorage::atomic_compare_and_set_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?, supports_for_update? : Bool?) -> Bool raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:239:pub async fn ERStorage::atomic_delta(Self, &@driver.DatabaseDriver, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:240:pub async fn ERStorage::atomic_delta_in_tx(Self, &@driver.TransactionConn, String, MatchExp, Map[String, @driver.SqlValue], Array[RecordMutationEvent], old_record_policy? : UpdateOldRecordPolicy) -> Array[Record] raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:241:pub async fn ERStorage::atomic_increment(Self, &@driver.DatabaseDriver, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:242:pub async fn ERStorage::atomic_increment_global(Self, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:243:pub async fn ERStorage::atomic_increment_global_in_tx(Self, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+0a81e35:src/storage/pkg.generated.mbti:244:pub async fn ERStorage::atomic_increment_in_tx(Self, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
+
+$ git grep -c "Controller::atomic_\|BusinessTransactionScope::atomic_" 0a81e35 -- src/pkg.generated.mbti "src/*/pkg.generated.mbti"  (no output and exit 1 = 0 in every file)
+exit=1
+
+$ git diff b62855c 0a81e35 -- src/pkg.generated.mbti "src/*/pkg.generated.mbti"
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index ac01304..bed74e4 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -178,8 +178,6 @@ pub struct BusinessTransactionScope {
+   // private fields
+ }
+ pub async fn BusinessTransactionScope::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+-pub async fn BusinessTransactionScope::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+-pub async fn BusinessTransactionScope::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+ pub async fn BusinessTransactionScope::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+ pub async fn BusinessTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+ pub async fn BusinessTransactionScope::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+@@ -363,8 +361,6 @@ pub struct Controller {
+   // private fields
+ }
+ pub async fn Controller::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+-pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+-pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+ pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
+ pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
+ pub fn Controller::capabilities(Self) -> @driver.DriverCapability
+
+$ git diff --stat b62855c 0a81e35 -- src/write_model_prototype  (no output = unchanged)

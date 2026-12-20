@@ -18,7 +18,7 @@ fix-commit: none
 
 - `ActionWriteContext` 是交互之内的写面。按该任务价值判断 P-14 第 (i) 条，它的写方法形态不在该任务改动。
 - 按价值判断 P-9，该任务对这类格子只复现或证伪，修复归写入模型内核改造第 2 项。
-- 登记去向按价值判断 P-13：该任务设计的范围外事项（评审账本 `out-of-scope`，由该任务最后一个里程碑汇总进 PR 描述），不开 issue。该任务设计 D-09 的 OOS-08 目前只写了 `ActionWriteContext` 原子写绕过守卫（H-1），本条尚未登记，见该任务本步的「工作者提案」。
+- 登记去向按价值判断 P-13：该任务设计的范围外事项（评审账本 `out-of-scope`，由该任务最后一个里程碑汇总进 PR 描述），不开 issue。本条登记在该任务评审账本的 OOS-10（`docs/write-surface-closure/write-surface-closure-review.md`）；OOS-08 登记的是 `ActionWriteContext` 原子写绕过守卫（H-1）一侧。
 - 修复时按缺陷协议交 `red [test-failure]` 转 `green` 的证明。
   - 记录字段的探针不引用该任务删除清单（D-06）中的任何符号，删除之后仍能编译，可以作为那时的红测试。放入 `src/` 之前，要去掉文件头注释里的任务名与候选编号（项目画像第 5 节第 5 条）。
   - 全局键的探针不能原样作红测试：同一文件含 `Controller` 与 `BusinessTransactionScope` 的格子（引用 D-06 符号），正对照又用到该任务之后加闸的 `Controller.storage`、`propagate_mutations_in_tx`。修复时只取 `ActionWriteContext` 的格子；若那时已有对无主键发事件的公开写路径，正对照改走它，否则以声明重算为预期另写。

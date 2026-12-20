@@ -1,0 +1,394 @@
+bash scripts/ci.sh on the deletion commit 0a81e35 (run on 1d636b4, an earlier commit of the same tree: `git diff 1d636b4 0a81e35` is empty; only the commit message was reworded)
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 82, passed: 82, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=RC C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: advisory read | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=SER C=SER | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=10
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: advisory read | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=RC C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: advisory read | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=7 not-equal-to-any-serial-order=7 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=SER | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=6
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+SUMMARY insert enters set | add: advisory read | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+    A = failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
+  observed: exists=true balance=160 frozen=false withdrawn=0 A=failed:retry budget exhausted B=committed:credited C=committed:credited D=committed:credited E=committed:credited F=committed:credited G=committed:credited
+RESULT starvation | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (covered throughout) at SER, six credits at RC | each credit is released between two runs of the withdrawal's decision | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | C: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | D: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | E: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | F: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | G: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | invariants=OK | equals-serial=not-checked | deadlock-victims=0 | steps-that-ran-past-their-stop=1
+    A = failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
+  observed: exists=true balance=160 frozen=false withdrawn=0 A=failed:retry budget exhausted B=committed:credited C=committed:credited D=committed:credited E=committed:credited F=committed:credited G=committed:credited
+RESULT starvation | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (never covered) at SER, six credits at RC | each credit is released between two runs of the withdrawal's decision | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | C: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | D: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | E: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | F: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | G: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | invariants=OK | equals-serial=not-checked | deadlock-victims=0 | steps-that-ran-past-their-stop=1
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=RC C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+SUMMARY insert enters set | add: advisory read + FK (FOR KEY SHARE) | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=SER C=SER | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=10
+SUMMARY insert enters set | add: advisory read + FK (FOR KEY SHARE) | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=RC C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4
+SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=10 transaction-retries=26 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=2 cases-with-a-step-that-ran-past-its-stop=0
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=SER | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=6
+SUMMARY insert enters set | add: advisory read + FK (FOR KEY SHARE) | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=7 not-equal-to-any-serial-order=7 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: rule writes anchor + re-asserts | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=RC | model-compiles=true | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+SUMMARY insert enters set | add: advisory read + FK (FOR KEY SHARE) | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=10
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    A = failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
+  observed: exists=true balance=160 frozen=false withdrawn=0 A=failed:retry budget exhausted B=committed:credited C=committed:credited D=committed:credited E=committed:credited F=committed:credited G=committed:credited
+RESULT starvation | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (covered throughout) at SER, six credits at RC | each credit is released between two runs of the withdrawal's decision | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | C: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | D: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | E: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | F: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | G: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | invariants=OK | equals-serial=not-checked | deadlock-victims=0 | steps-that-ran-past-their-stop=1
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=6
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A = failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
+  observed: exists=true balance=160 frozen=false withdrawn=0 A=failed:retry budget exhausted B=committed:credited C=committed:credited D=committed:credited E=committed:credited F=committed:credited G=committed:credited
+RESULT starvation | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (never covered) at SER, six credits at RC | each credit is released between two runs of the withdrawal's decision | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | C: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | D: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | E: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | F: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | G: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | invariants=OK | equals-serial=not-checked | deadlock-victims=0 | steps-that-ran-past-their-stop=1
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=10 transaction-retries=24 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=0 cases-with-a-step-that-ran-past-its-stop=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=10
+SUMMARY insert enters set | add: fenced read of anchor re-asserted by writing it | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor re-asserted by writing it | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=6
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor re-asserted by writing it | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor re-asserted by writing it | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    C : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A = failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=18
+  observed: exists=true balance=160 frozen=false withdrawn=0 A=failed:retry budget exhausted B=committed:credited C=committed:credited D=committed:credited E=committed:credited F=committed:credited G=committed:credited
+RESULT starvation | tx-function(optimistic) | withdrawal (covered throughout) at SER, six credits at RC | each credit is released between two runs of the withdrawal's decision | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=18 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | C: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | D: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | E: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | F: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | G: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | invariants=OK | equals-serial=not-checked | deadlock-victims=0 | steps-that-ran-past-their-stop=1
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor re-asserted by writing it | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=9
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=5
+SUMMARY three | tx-function(optimistic): cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=4 transaction-retries=12 decision-reruns=12 max-attempts-of-one-transaction=2 max-decision-runs-of-one-transaction=2 deadlock-victims=0 cases-with-a-step-that-ran-past-its-stop=8
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+SUMMARY tx-function(locking-reads): cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=152 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(optimistic): cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=56 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=6 savepoint-rollbacks=6
+SUMMARY tx-function(optimistic): cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=56 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=60 savepoint-rollbacks=60
+SUMMARY lifecycle/write-context(locking-reads): cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=88 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=9
+SUMMARY lifecycle/return-rows: cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=56 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=6 savepoint-rollbacks=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor, no re-asserting guard | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=5 not-equal-to-any-serial-order=5 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=1
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor, no re-asserting guard | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=5 not-equal-to-any-serial-order=5 failed=0 transaction-retries=7 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=6
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: fenced read of anchor (FOR SHARE) | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=2
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor, no re-asserting guard | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=5 not-equal-to-any-serial-order=5 failed=0 transaction-retries=3 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor, no re-asserting guard | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=5 not-equal-to-any-serial-order=5 failed=0 transaction-retries=4 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=8
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=add(child-new-2) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=6 not-equal-to-any-serial-order=6 failed=0 transaction-retries=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: set update, then anchor lock | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: set update, then anchor lock | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=add(child-new-2) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: set update, then anchor lock | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: set update, then anchor lock | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=8
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=reopen(child-0) | A=SER B=RC C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=5 not-equal-to-any-serial-order=5 failed=0 transaction-retries=1
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set update, then anchor lock | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=SER | model-compiles=false | schedules=6 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=3
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set update, then anchor lock | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY three | add: advisory read | A=close B=add(child-new-1) C=reopen(child-0) | A=RC B=SER C=RC | model-compiles=false | schedules=6 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set update, then anchor lock | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set update, then anchor lock | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=2 not-equal-to-any-serial-order=2 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set rule before anchor rule, anchor pre-locked by the framework | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set rule before anchor rule, anchor pre-locked by the framework | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set rule before anchor rule, anchor pre-locked by the framework | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: set rule before anchor rule, anchor pre-locked by the framework | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor and set in one statement | close=RC other=RC | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=1 not-equal-to-any-serial-order=1 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor and set in one statement | close=SER other=SER | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor and set in one statement | close=SER other=RC | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor and set in one statement | close=RC other=SER | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=1 not-equal-to-any-serial-order=1 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor and set in one statement | close=RC other=RC | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=1 not-equal-to-any-serial-order=1 failed=0 transaction-retries=0 orders-not-reachable=0
+SUMMARY lifecycle/write-context(optimistic) [write-back]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=96 transaction-retries=144 in-place-decision-reruns-or-savepoint-reruns=48 savepoint-rollbacks=48
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor and set in one statement | close=SER other=SER | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor and set in one statement | close=SER other=RC | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY insert enters set | add: rule writes anchor + re-asserts | close: anchor and set in one statement | close=RC other=SER | model-compiles=n/a (hand-written SQL, not rules) | schedules=9 schedules-with-missed-row=1 not-equal-to-any-serial-order=1 failed=0 transaction-retries=3 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY lifecycle/return-rows [write-back]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=104 transaction-retries=150 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY control: insert under another parent | add: advisory read | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY control: insert under another parent | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY control: insert under another parent | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+SUMMARY control: insert under another parent | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY control: insert under another parent | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY control: insert under another parent (5000 parent rows) | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: advisory reads only) | - | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: advisory reads only) | - | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: advisory reads only) | - | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=7 not-equal-to-any-serial-order=7 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: advisory reads only) | - | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=4 not-equal-to-any-serial-order=4 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
+SUMMARY update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY tx-function(locking-reads) [extended domain]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=320 transaction-retries=152 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY tx-function(optimistic) [extended domain]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=96 transaction-retries=144 in-place-decision-reruns-or-savepoint-reruns=120 savepoint-rollbacks=120
+SUMMARY lifecycle/write-context(locking-reads) [write-back]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=146 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(optimistic) [births-only]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=96 transaction-retries=144 in-place-decision-reruns-or-savepoint-reruns=48 savepoint-rollbacks=48
+SUMMARY lifecycle/return-rows [births-only]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=104 transaction-retries=150 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+    A = failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
+RESULT footprint | return-rows | failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint | statements executed before the transaction was rolled back=1 | committed requests=0 balance=100
+    A = failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+RESULT footprint | write-context | failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint | statements executed before the transaction was rolled back=7 | committed requests=0 balance=100
+SUMMARY lifecycle/return-rows [write-back] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=32 transaction-retries=42 in-place-decision-reruns-or-savepoint-reruns=36 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(locking-reads) [births-only]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=146 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=112 transaction-retries=150 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+SUMMARY lifecycle/return-rows [births-only] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=32 transaction-retries=42 in-place-decision-reruns-or-savepoint-reruns=36 savepoint-rollbacks=0
+SUMMARY lifecycle/return-rows [births-only] [no copied columns]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=104 transaction-retries=150 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+SUMMARY lifecycle/return-rows [births-only] [rejection confirmed by a rule]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=112 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(optimistic) [births-only] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=24 transaction-retries=36 in-place-decision-reruns-or-savepoint-reruns=30 savepoint-rollbacks=30
+SUMMARY lifecycle/write-context(locking-reads) [births-only] [no copied columns]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=146 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(optimistic) [births-only] [no copied columns]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=96 transaction-retries=144 in-place-decision-reruns-or-savepoint-reruns=48 savepoint-rollbacks=48
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [fenced reads lock when first read]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=146 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/write-context(locking-reads) [births-only] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=80 transaction-retries=38 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=112 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=54 savepoint-rollbacks=0
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    A : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+    B : version expectation failed: rollback to savepoint, body re-run with locking reads
+SUMMARY tx-function(optimistic) [extended domain] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=24 transaction-retries=36 in-place-decision-reruns-or-savepoint-reruns=36 savepoint-rollbacks=36
+SUMMARY tx-function(locking-reads) [extended domain] [amounts equal to the balance]: cases=128 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=96 transaction-retries=44 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+Total tests: 840, passed: 840, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 807, passed: 807, failed: 0.
+==> All axiom CI gates passed.
+exit=0 wall=152s
