@@ -1832,13 +1832,15 @@ fn validate_entity_retention(
 /// recomputed from source state, so pruning them would be undone by the next
 /// recomputation and the declaration cannot be honoured. Event-folded entities
 /// keep their retention (their rows are authoritative state). Runs after the
-/// unique derived owner check so the owning binding is unambiguous.
+/// unique derived owner check so the owning binding is unambiguous, and reads
+/// the event-folded classification (`Schema::is_event_folded_entity`); the
+/// binding loop only supplies the owning binding id for the error.
 fn validate_state_derived_view_retention(
   schema : Schema,
 ) -> Unit raise SchemaError {
   for b in schema.computation_bindings {
     match b.target {
-      BindingTarget::Entity(name) if !b.spec.is_event_based() =>
+      BindingTarget::Entity(name) if !schema.is_event_folded_entity(name) =>
         match schema.find_entity(name) {
           Some(e) if e.retention is Some(_) =>
             raise SchemaError::InvalidRetention(
