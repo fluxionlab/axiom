@@ -95,3 +95,17 @@
 - 对上一轮预期的核对：(1)「确认 B-04、B-05 的修订成立」命中；(2)「结论为通过」命中。
 - 状态头与验收记录「下一步要达成的结果」核对一致。
 - 派发：工作者，M-01 第 1 步，Claude Opus 5.5 high。
+
+## M-01 第 1 步 · 工作者
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：交付 D-01 的单一判定（`Schema::is_event_folded_entity` / `is_event_folded_relation`）、事件折叠实体上的 retention 生效、状态派生视图上的 retention 被编译期拒绝；Invariant B 按允许变更清单改写；台账一条。里程碑保持 `开放`（擦除在第 2 步）。
+- 对上一轮预期的核对（验收记录「下一步要达成的结果」(a)–(c)，供验收者复核）：
+  - (a) 修复前 `7ac7a79` 上 `src` 与 `src/core` 的红测试为 `red [test-failure]`，修复后在 `ci.sh` 中通过：工作者侧命中（`evidence/cycle-1/red-*.txt`、`ci-5a0c3be.txt`）。
+  - (b) 因状态派生视图上的 retention 声明而失败的既有测试只有 Invariant B，属「断言了跳过行为」一类：工作者侧命中（`r03-census-event-folded-retention.txt`）。
+  - (c) 快照比对退出 0：工作者侧命中（`snapcmp-5a0c3be.txt`）。
+- 本轮预期：见验收记录的工作者提案；下一步为 M-01 第 2 步。
+- 偏离：R-03 的「在事件折叠实体上声明 retention 的既有测试」没有用文本检索，改为在 `Schema::compile` 与 `maintain_entity_retention` 中临时插桩，跑 native 全套后还原。目的（列全受影响的既有测试）由执行普查满足，比检索更完整；插桩未进入任何提交。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-1/`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：按提交时间约 35 分钟（含两次完整 CI，各约 140 秒）。
+- 下一步：验收者核验第 1 圈。

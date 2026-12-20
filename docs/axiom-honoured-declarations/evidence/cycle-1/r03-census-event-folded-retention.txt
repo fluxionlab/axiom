@@ -1,0 +1,5 @@
+   4 EFR-CENSUS cap entity=Doc removed=2
+   1 EFR-CENSUS compile entity=AuditLog
+   8 EFR-CENSUS compile entity=Doc
+   1 EFR-CENSUS compile entity=View
+   4 EFR-CENSUS ttl entity=Doc removed=2

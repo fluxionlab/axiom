@@ -1,0 +1,7 @@
+escape-proof: package src/runtime, target js, pre-fix ref 7ac7a7994c706a7737c905d7f206b1fbaff82f36 (7ac7a79), filter 'External ComputationBinding Invariant B*'
+escape-proof: overlaid 25 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1860 ("External ComputationBinding Invariant B: Schema::compile rejects EntityRetention on a state-derived ComputationBinding(Entity) target") failed: src/runtime/v2_properties_and_routing_test.mbt:1911:13-1911:85@fluxionlab/axiom FAILED: expected InvalidRetention on DerivedLog, but the schema compiled
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
