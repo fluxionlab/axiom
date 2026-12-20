@@ -1,0 +1,10 @@
+escape-proof: package src, target native, pre-fix ref 7a476fd (7a476fd), filter 'd1red_m2_sqlite*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test d1_red_slice_test.mbt:266 ("d1red_m2_sqlite: erase_subject Erase removes @pii rows of an EventTrack Transform-created entity") failed: src/d1_red_slice_test.mbt:262:3-262:34@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+WALL_SECONDS=11 START=1797735511 END=1797735522 SCRIPT_EXIT=0

@@ -1,6 +1,6 @@
 ```text
 status: 立项中
-design-round: 1/3
+design-round: 2/3
 cycle: 0/10
 current-milestone: M-01
 milestones: 0/3
@@ -48,7 +48,6 @@ next-step: 待评审
 | 测试 | 文件 | 原断言 | 新断言 | REQ |
 |---|---|---|---|---|
 | `External ComputationBinding Invariant B: ...exempts derived entity from EntityRetention` | `src/runtime/v2_properties_and_routing_test.mbt:1860` 起 | schema 编译通过，retention 跳过派生实体 | `Schema::compile` 报 `InvalidRetention` | REQ-04 |
-
 | `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册 | 同左 | 注册空处理器 | 删除注册（逐个核实后；断言不变） | REQ-08 |
 
 其余候选由 R-03、R-04、R-05 的退休步骤产生。R-03 的统计同时包含在事件折叠实体上声明 retention 且开启派发后自动清理的既有测试（D-03 之后它们清理的行数会变化）。
@@ -79,15 +78,15 @@ next-step: 待评审
 
 均不属于立项期义务：每条被证伪时的返工都限于所在里程碑。
 
-- **R-01**：同一实体是否可能同时是事件折叠绑定与状态派生绑定的目标。依赖 D-01。消除：M-01 第 1 步核对编译期的唯一拥有者校验并以测试确认。分支：若允许混合，则该实体上声明 `@pii` 或 `retention` 时编译期拒绝。
+- **R-01**：同一实体是否可能同时是事件折叠绑定与状态派生绑定的目标。依赖 D-01。消除：M-01 第 1 步以测试确认现有的唯一拥有者校验（`SchemaError::DuplicateDerivedOwner`，`src/core/compile.mbt:2355-2368`，评审读码）拒绝同一目标的第二个拥有者。分支：若测试表明混合可达，记录证据并提请复评；不由本任务自行决定拒绝哪些声明。
 - **R-02**：自定义事件实体中的主体行在擦除后是否留存（REQ-03）。消除：M-01 第 2 步复现或证伪。分支：见 REQ-03。
 - **R-03**：既有测试中还有多少个 schema 在状态派生视图上声明了 retention。依赖 D-03。消除：M-01 第 1 步实现拒绝后跑全套测试取得清单。分支：断言了跳过行为的进入允许变更清单；只是顺带声明的，移除该声明并进入清单。
 - **R-04**：既有测试中有多少个断言了「`Create`（状态 NULL）+ `Update`」的事件形态，以及 RSM 首次计算在行已带初值时是否还会发出多余的 `Update`。依赖 D-05。消除：M-02 第 1 步在事件轨 `Transform` 路径上实现后跑全套测试。分支：断言旧形态的进入允许变更清单；多余的 `Update` 属本步缺陷。
 - **R-05**：既有测试中有多少个对带处理器交互断言了 `ReadCommitted` 或特定 `attempts`，且其 schema 含要求 `Serializable` 的绑定。依赖 D-07。消除：M-03 第 1 步实现后跑全套测试（含 PostgreSQL）。分支：进入允许变更清单。PostgreSQL 上既有并发测试因隔离级提高而出现序列化失败时：该测试允许重试的，重试后通过即成立；该测试以 `max_retries=0` 或固定 `attempts` 断言了不重试的，进入允许变更清单并改为断言重试后的结果（`Serializable` 事务需要重试是正确行为）。仅当提高后的隔离级使某条核心目标不可达时提请复评。
 - **R-06**：本任务的改动是否使 `AXIOM_Q06_SNAPSHOT` 漂移。依赖 D-01 至 D-07：D-01 触及迁移清单读取的派生判定（`src/migration/manifest.mbt`），D-04、D-05 改变建行的事件形态与列值，D-07 在计划上新增字段。快照只被打印、不被任何测试断言，所以每个里程碑的验收命令都包含快照两行与基线的比对（命令见第 5 节「共同字段」）。消除：三个里程碑各自比对为空后退休。分支：出现漂移时，它是所在步的阻塞缺陷——定位引入漂移的改动；D-01 的分类不进入清单编码，D-07 的字段不进入清单编码与任何被快照的文本；若漂移来自 D-05 对快照场景中某行事件形态的正当改变，记录证据并提请复评（改变快照基线属于改变 REQ-11 的承重条件，不由工作者或验收者决定）。
-- **R-08**：事件折叠目标中未被探针执行过的成员。探针与立项实验只执行了同步的事件轨 `Transform`。`is_event_based()` 为真且目标为实体或关系的还有事件型 `Custom` 与带 `async_config` 的变体；后者的异步返回会整体删除并重建目标记录（`src/async_computations/handle.mbt:126-168, 185-199`，读码），在其上执行的擦除与 retention 会被下一次返回覆盖。依赖 D-01、D-02、D-03。消除：M-01 第 1 步以测试确认这两类成员的可达性与行为。分支：对会被整体重建的目标，在其上声明 `@pii` 或 `retention` 时编译期拒绝（声明无法兑现）；D-01 的判定相应排除它们。
-- **R-09**：未实测的后端与目标组合。立项实验覆盖 native + SQLite、js + SQLite、native + PostgreSQL；js + PostgreSQL 未跑，`src/core` 的编译期拒绝（契约 1）未在任何目标上以红测试跑过（含 wasm-gc）。消除：M-01 第 1 步的验收命令包含 `moon test --target wasm-gc src/core`，各里程碑的 `bash scripts/ci.sh` 覆盖 js + PostgreSQL。分支：某一组合上行为不同即为所在步的缺陷。
 - **R-07**：按键 upsert 的「仅插入字段」在冲突分支上是否如 D-04 表所述。依赖 D-04、D-06。消除：M-02 中以存储层冲突分支上的确定性测试确立（对已存在的键再次 upsert，断言时钟列、状态与版本不变，调用方显式提供的键被更新）；该测试是 M-02 的验收对象。分支：若存储层无法在同一条语句内区分两类字段，改为入口在冲突时回查并只提交调用方字段，仍须通过同一测试。
+- **R-08**：事件折叠目标中未被探针执行过的成员。探针与立项实验只执行了同步的事件轨 `Transform`。`is_event_based()` 为真且目标为实体或关系的还有事件型 `Custom` 与带 `async_config` 的变体；后者的异步返回在返回值为整组记录时会整体删除并重建目标记录（`src/async_computations/handle.mbt:181-205, 295-346`，读码；是否整体替换取决于回调在运行时返回什么，编译期不可知）。依赖 D-01、D-02、D-03。消除：M-01 第 1 步以测试确认这两类成员可达，并确认 retention 与擦除在执行的那一刻对它们的行与对同步成员一致。分支：它们与同步成员同样在核心目标 1 的覆盖之内，覆盖不因本风险缩小；执行时刻行为不一致即为所在步的缺陷。此后的异步返回重新写入记录，是回调产生的新写入，与应用代码在擦除之后再次向事实实体写入同类数据属同一情形，记录事实，不作为缺陷。若测试表明这使某条声明在这类目标上实质无法兑现，记录证据并提请复评；是否限制这类声明属于改变核心目标的覆盖，由负责人决定，不由循环决定。
+- **R-09**：未实测的后端与目标组合。立项实验覆盖 native + SQLite、js + SQLite、native + PostgreSQL；js + PostgreSQL 未跑，`src/core` 的编译期拒绝（契约 1）未在任何目标上以红测试跑过（含 wasm-gc）。消除：M-01 第 1 步的验收命令包含 `moon test --target wasm-gc src/core`，各里程碑的 `bash scripts/ci.sh` 覆盖 js + PostgreSQL。分支：某一组合上行为不同即为所在步的缺陷。
 
 ## 5. 验收契约
 
@@ -96,7 +95,8 @@ next-step: 待评审
 **资格化方式。**
 - A 类判定器是「红测试 + `escape-proof.sh`」。正反对照已在立项实验中完成（`evidence/d1/slice-report.md` A）：基线上通过的既有测试判 `green`；引用不存在符号的测试判 `red [compile-failure]`；5 个按 REQ-09 写成的红测试判 `red [test-failure]`，且失败都落在目标断言上。修复后同一测试转绿由各步验收确认。
 - B 类判定器是「一次性检索得到人口 + 逐点归类」。人口的完整性对照：契约 2 的 20 处已由评审对照 `src/storage/pkg.generated.mbti` 的公开方法核对无遗漏；契约 1 的检索按函数名，另加经 `derived_entities()` / `derived_relations()` 读取同一分类的 3 处。归类由验收者对照代码独立重做，不采信工作者的归类。
-- 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log <新 CI 日志>`，退出码 0 为一致。正反对照：未改动的树退出 0；改动 1 字节或空日志退出 1。**每个里程碑的验收命令都包含它。**
+- 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log <新 CI 日志>`，退出码 0 为一致。正反对照：未改动的树退出 0；改动 1 字节或空日志退出 1。**每个里程碑的验收命令都包含它。** 该命令在干净克隆中按上述相对路径可用：基线日志与脚本都已入库，并在 `d80e696` 之后的干净克隆中对 `evidence/d1/review/ci-d80e696.txt` 运行确认退出 0（`evidence/d2/snapcmp-clean-clone.txt`）。
+- 证据文件的入库：仓库 `.gitignore` 忽略 `*.log`。本任务目录下已有的 `.log` 证据已用 `git add -f` 入库；此后各角色新写的文本证据一律用 `.txt` 扩展名，使干净克隆中能读到设计与验收记录引用的每个证据文件。
 
 **立项实验的实测**（`evidence/d1/slice-report.md`，基线 `acc5898`，产品代码同 `7a476fd`）：
 - 5 个红测试 × {native + SQLite，js + SQLite，native + PostgreSQL} 共 15 次 `escape-proof.sh` 运行：`red [test-failure]` 15，`red [compile-failure]` 0，`green` 0，未知 0。单次运行中位 11 秒（native 11、js 4、PostgreSQL 11）。红测试源码 `evidence/d1/red/d1_red_slice_test.mbt`，位于根包 `src`（`src/runtime` 不能导入 `computations`）。
@@ -110,7 +110,7 @@ next-step: 待评审
 
 ### 契约 2（核心目标 2）
 
-- A 类：对下列每条路径，新增测试断言「`Create` 事件带初始状态与版本、不出现只为补初始状态或版本的 `Update`、非空状态列不报错」与「`NowMs` 缺省键被填为事务时钟值、显式值与显式 Null 保持」：处理器内建行、`Controller` 直接建行与批量、业务事务内建行与批量、`dispatch_event_source`、事件轨 `Transform` 建行、按键 upsert、按键 ensure、关系建行（联结表与内联外键两种存储形态）。另加 R-07 的冲突分支测试。命令同契约 1（不含 wasm-gc），含快照比对。
+- A 类：对下列每条路径，新增测试断言「`Create` 事件带初始状态与版本、不出现只为补初始状态或版本的 `Update`、非空状态列不报错」与「`NowMs` 缺省键被填为事务时钟值、显式值与显式 Null 保持」：处理器内建行、`Controller` 直接建行与批量、业务事务内建行与批量、`dispatch_event_source`、事件轨 `Transform` 建行、按键 upsert、按键 ensure、带属性的关系建行（带属性的关系总是存为联结表）。内联外键关系没有属性列，不能挂 RSM，也没有可带默认值的列，在 B 类清单中归为「目标不可能挂 RSM」，不要求测试。另加 R-07 的冲突分支测试。命令同契约 1（不含 wasm-gc），含快照比对。
 - B 类：人口 = `src/**` 非测试代码中、`src/storage` 之外对存储层建行 API 的调用点。通过标准：全部位于 D-04 的入口函数内。人口之外另有两类建行须在归类清单中列出并写明依据：`src/async_computations` 与 `src/migration` 中直接拼写的 INSERT（评审读到的目标均为框架内部表、影子表与字典表）；存储层内部经外键字段隐式建立关系的路径。
 - 真实切片上的运行：成员 3（事件轨 `Transform` + 非空状态列）与成员 4（`NowMs`）各 3 次运行，6 次全部 `red [test-failure]`（`NotNullViolation`、Null≠5000）。人口 20 处全部试归类：13 处之前有物化调用，7 处没有；7 处中 `controller.mbt:4624` 不插入任何行。各处的目标、能否挂 RSM、命中已有行时的行为见 `slice-report.md` B2；其中「能否挂 RSM」一列除两处由探针执行确认外均为读码。单位成本：同契约 1 的说明。
 
@@ -129,7 +129,7 @@ next-step: 待评审
   - 第 2 步：擦除——事件折叠实体与关系的两种模式；REQ-03 复现或证伪（R-02 退休）；契约 1 的 B 类归类完成；台账一条。
 - **M-02 写入路径一致兑现列声明**（REQ-05–06）。前置：无（与 M-01 无代码依赖，顺序执行）。退休 R-04、R-07，以及 R-06 在本里程碑的部分。验收：契约 2 全部命令（含快照比对）。估算 4 圈。
   - 第 1 步（竖切）：D-04 的入口建立，事件轨 `Transform` 与 `dispatch_event_source` 两条路径经由它，RSM 初值在插入时物化；R-04 退休。
-  - 第 2 步：其余 18 处调用点迁入入口，按键 upsert 的仅插入字段（R-07 退休），关系建行的两种存储形态；契约 2 的 B 类计数归零；RSM 初值的台账一条。
+  - 第 2 步：其余 18 处调用点迁入入口，按键 upsert 的仅插入字段（R-07 退休），带属性的关系建行；契约 2 的 B 类计数归零；RSM 初值的台账一条。
   - 第 3 步：`NowMs` 在入口解析，覆盖契约 2 列出的全部路径；台账一条。
 - **M-03 隔离级与交付**（REQ-07、08、11）。前置：M-01、M-02。退休 R-05，以及 R-06、R-09 的剩余部分。验收：契约 3 全部命令。估算 3 圈。
   - 第 1 步：D-07；R-05 退休；台账一条。

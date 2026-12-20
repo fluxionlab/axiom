@@ -1,0 +1,10 @@
+escape-proof: package src, target native, pre-fix ref 7a476fd (7a476fd), filter 'd1red_m1_pg*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test d1_red_slice_test.mbt:227 ("d1red_m1_pg: Entity.retention Ttl prunes an EventTrack Transform-created entity") failed: src/d1_red_slice_test.mbt:213:3-213:34@fluxionlab/axiom FAILED: `3 != 1`
+diff:
+-3 +1
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+WALL_SECONDS=11 START=1797735573 END=1797735584 SCRIPT_EXIT=0
