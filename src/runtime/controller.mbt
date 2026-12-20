@@ -3501,8 +3501,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
   let seen_blob_uris : Map[String, Bool] = Map([])
   if scheduled_erasures.length() > 0 {
-    let skip_ev_id : String? = if ev_id.length() > 0 {
-      Some(ev_id)
+    let skip_ev : (String, String)? = if ev_id.length() > 0 {
+      Some((interaction.event_entity_name, ev_id))
     } else {
       None
     }
@@ -3518,7 +3518,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         req.subject_kind,
         req.subject_id,
         req.mode,
-        skip_event_id=skip_ev_id,
+        skip_event=skip_ev,
         skip_idempotency_key=skip_idem_pair,
         run_before_commit=false,
         force_full_old_record=need_audit_full_snapshot,

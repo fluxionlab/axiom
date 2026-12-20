@@ -1275,11 +1275,12 @@ async fn Controller::reclaim_committed_external_blobs(
 
 ///|
 /// Shared transactional PII erasure kernel executed inside an active SQL transaction `tx`.
-/// - Standalone `Controller::erase_subject` passes `skip_event_id=None`,
+/// - Standalone `Controller::erase_subject` passes `skip_event=None`,
 ///   `skip_idempotency_key=None`, `run_before_commit=true`.
 /// - Embedded same-transaction tail erasure inside `execute_dispatch_attempt_in_tx` passes
-///   `skip_event_id=Some(ev_id)` and `skip_idempotency_key=Some((ns, key_hash))` to preserve
-///   the in-flight interaction's own `_InteractionEvent_` and `_DispatchIdempotency_` rows,
+///   `skip_event=Some((event_entity_name, ev_id))` and `skip_idempotency_key=Some((ns, key_hash))`
+///   to preserve the in-flight interaction's own event row (in `_InteractionEvent_` or its
+///   dedicated event entity) and `_DispatchIdempotency_` row,
 ///   and `run_before_commit=false` so all erasure mutations merge into the dispatch's single
 ///   `before_commit` hook invocation.
 async fn Controller::erase_subject_in_tx(
@@ -1290,7 +1291,7 @@ async fn Controller::erase_subject_in_tx(
   subject_kind : String,
   subject_id : String,
   mode : PiiErasureMode,
-  skip_event_id~ : String? = None,
+  skip_event~ : (String, String)? = None,
   skip_idempotency_key~ : (String, String)? = None,
   run_before_commit~ : Bool = true,
   force_full_old_record~ : Bool = false,
@@ -1951,112 +1952,123 @@ async fn Controller::erase_subject_in_tx(
   }
   let derived_mutations_propagated = fact_events.length() - before_prop_len
 
-  // Phase D.1: Erase matching `_InteractionEvent_` rows in the same transaction.
+  // Phase D.1: Erase the subject's interaction event rows in the same transaction:
+  // the default `_InteractionEvent_` entity and every dedicated event entity named
+  // by an `Interaction.event_entity_name` carry the same interaction event columns
+  // and are matched the same way.
   let mut interaction_events_erased = 0
   let erased_event_ids : Array[String] = []
-  match
-    self.storage.table_map.entities.get(@core.interaction_event_entity_name) {
-    Some(ev_mapping) => {
-      let has_user_id = ev_mapping.column_by_property.contains("user_id")
-      let has_payload = ev_mapping.column_by_property.contains("payload_json")
-      let has_result_ids = ev_mapping.column_by_property.contains(
-        "result_ids_json",
-      )
-      let cand_branches : Array[@storage.MatchExp] = []
-      if has_user_id {
-        cand_branches.push(
-          @storage.MatchExp::Eq("user_id", @driver.SqlValue::Text(subject_id)),
+  let event_entities : Array[String] = [@core.interaction_event_entity_name]
+  for it in self.schema.interactions {
+    if !event_entities.contains(it.event_entity_name) {
+      event_entities.push(it.event_entity_name)
+    }
+  }
+  for event_entity in event_entities {
+    match self.storage.table_map.entities.get(event_entity) {
+      Some(ev_mapping) => {
+        let has_user_id = ev_mapping.column_by_property.contains("user_id")
+        let has_payload = ev_mapping.column_by_property.contains("payload_json")
+        let has_result_ids = ev_mapping.column_by_property.contains(
+          "result_ids_json",
         )
-      }
-      if has_payload {
-        cand_branches.push(
-          @storage.MatchExp::Contains("payload_json", subject_id),
-        )
-      }
-      if has_result_ids {
-        cand_branches.push(
-          @storage.MatchExp::Contains("result_ids_json", subject_id),
-        )
-      }
-      if cand_branches.length() > 0 {
-        let mut cand_match = cand_branches[0]
-        for i = 1; i < cand_branches.length(); i = i + 1 {
-          cand_match = @storage.MatchExp::Or(cand_match, cand_branches[i])
+        let cand_branches : Array[@storage.MatchExp] = []
+        if has_user_id {
+          cand_branches.push(
+            @storage.MatchExp::Eq("user_id", @driver.SqlValue::Text(subject_id)),
+          )
         }
-        let ev_rows = self.storage.find_in_tx(
-          tx,
-          @core.interaction_event_entity_name,
-          match_exp=cand_match,
-        ) catch {
-          err => raise RuntimeError::Storage(err)
+        if has_payload {
+          cand_branches.push(
+            @storage.MatchExp::Contains("payload_json", subject_id),
+          )
         }
-        let matched_ids : Array[String] = []
-        for row in ev_rows {
-          let mut is_match = false
-          if has_user_id {
-            match row.get("user_id") {
-              Some(@driver.SqlValue::Text(uid)) if uid == subject_id =>
-                is_match = true
-              _ => ()
-            }
-          }
-          if !is_match && has_payload {
-            match row.get("payload_json") {
-              Some(@driver.SqlValue::Text(pj)) if text_mentions_subject_id(
-                  pj, subject_id,
-                ) => is_match = true
-              _ => ()
-            }
-          }
-          if !is_match && has_result_ids {
-            match row.get("result_ids_json") {
-              Some(@driver.SqlValue::Text(rj)) if text_mentions_subject_id(
-                  rj, subject_id,
-                ) => is_match = true
-              _ => ()
-            }
-          }
-          if is_match {
-            match row.id() {
-              Some(eid) if eid.length() > 0 =>
-                match skip_event_id {
-                  Some(skip_eid) if skip_eid == eid => ()
-                  _ => {
-                    matched_ids.push(eid)
-                    erased_event_ids.push(eid)
-                  }
-                }
-              _ => ()
-            }
-          }
+        if has_result_ids {
+          cand_branches.push(
+            @storage.MatchExp::Contains("result_ids_json", subject_id),
+          )
         }
-        let internal_events : Array[@storage.RecordMutationEvent] = []
-        let mut idx = 0
-        while idx < matched_ids.length() {
-          let end = if idx + 200 < matched_ids.length() {
-            idx + 200
-          } else {
-            matched_ids.length()
+        if cand_branches.length() > 0 {
+          let mut cand_match = cand_branches[0]
+          for i = 1; i < cand_branches.length(); i = i + 1 {
+            cand_match = @storage.MatchExp::Or(cand_match, cand_branches[i])
           }
-          let id_vals : Array[@driver.SqlValue] = []
-          for j = idx; j < end; j = j + 1 {
-            id_vals.push(@driver.SqlValue::Text(matched_ids[j]))
-          }
-          let deleted = self.storage.delete_in_tx(
+          let ev_rows = self.storage.find_in_tx(
             tx,
-            @core.interaction_event_entity_name,
-            @storage.MatchExp::In("id", id_vals),
-            internal_events,
+            event_entity,
+            match_exp=cand_match,
           ) catch {
             err => raise RuntimeError::Storage(err)
           }
-          interaction_events_erased = interaction_events_erased +
-            deleted.length()
-          idx = end
+          let matched_ids : Array[String] = []
+          for row in ev_rows {
+            let mut is_match = false
+            if has_user_id {
+              match row.get("user_id") {
+                Some(@driver.SqlValue::Text(uid)) if uid == subject_id =>
+                  is_match = true
+                _ => ()
+              }
+            }
+            if !is_match && has_payload {
+              match row.get("payload_json") {
+                Some(@driver.SqlValue::Text(pj)) if text_mentions_subject_id(
+                    pj, subject_id,
+                  ) => is_match = true
+                _ => ()
+              }
+            }
+            if !is_match && has_result_ids {
+              match row.get("result_ids_json") {
+                Some(@driver.SqlValue::Text(rj)) if text_mentions_subject_id(
+                    rj, subject_id,
+                  ) => is_match = true
+                _ => ()
+              }
+            }
+            if is_match {
+              match row.id() {
+                Some(eid) if eid.length() > 0 =>
+                  match skip_event {
+                    Some((skip_entity, skip_eid)) if skip_entity == event_entity &&
+                      skip_eid == eid => ()
+                    _ => {
+                      matched_ids.push(eid)
+                      erased_event_ids.push(eid)
+                    }
+                  }
+                _ => ()
+              }
+            }
+          }
+          let internal_events : Array[@storage.RecordMutationEvent] = []
+          let mut idx = 0
+          while idx < matched_ids.length() {
+            let end = if idx + 200 < matched_ids.length() {
+              idx + 200
+            } else {
+              matched_ids.length()
+            }
+            let id_vals : Array[@driver.SqlValue] = []
+            for j = idx; j < end; j = j + 1 {
+              id_vals.push(@driver.SqlValue::Text(matched_ids[j]))
+            }
+            let deleted = self.storage.delete_in_tx(
+              tx,
+              event_entity,
+              @storage.MatchExp::In("id", id_vals),
+              internal_events,
+            ) catch {
+              err => raise RuntimeError::Storage(err)
+            }
+            interaction_events_erased = interaction_events_erased +
+              deleted.length()
+            idx = end
+          }
         }
       }
+      None => ()
     }
-    None => ()
   }
 
   // Phase D.2: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
@@ -2187,7 +2199,7 @@ pub async fn Controller::erase_subject(
         subject_kind,
         subject_id,
         mode,
-        skip_event_id=None,
+        skip_event=None,
         skip_idempotency_key=None,
         run_before_commit=true,
       )
