@@ -167,4 +167,39 @@ M-03 第 1 步。
 
 ## 工作者提案
 
-（待 M-03 第 1 步的工作者写入。）
+M-03 第 1 步（D-07）。证据目录 `evidence/cycle-10/`。
+
+提交：
+- `3b5e706` 修复：`src/core/plan.mbt`、`src/core/compiler_passes.mbt`、`src/core/pkg.generated.mbti`、`src/runtime/controller.mbt`；新测试 `src/handler_dispatch_isolation_test.mbt`、`src/core/max_binding_isolation_test.mbt`。
+- `c99155c` 既有测试改动（R-05 候选）：`src/runtime/v2_runtime_contracts_test.mbt`。
+- 其后一个文档提交：台账 `docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md`（`fix-commit: 3b5e706`）、设计允许变更清单新增一行（标为候选）、本段、`retro.md`、证据。
+
+变更：
+- core：`CompiledSchemaPlan.max_binding_isolation : ExecutionIsolation`，由 `schema.computation_bindings` 经 `binding_requires_serializable` 一次算出；`empty()` 为 `ReadCommitted`；`explain()` 增加一行。
+- runtime：`Controller::dispatch_static_isolation`（私有）在 `resolve_plan_isolation` 之前，对非 `Get` 且 `action_handlers` 含该交互的派发取计划值与 `max_binding_isolation` 的较高者。`isolation_override` 分支不变。没有改 `BusinessTransactionScope::dispatch`、`dispatch_event_source`。
+
+`.mbti` 差异（`git diff 4cb59b1..HEAD -- '*.mbti'`）：只有 `src/core/pkg.generated.mbti` 一行，`CompiledSchemaPlan` 新增字段 `max_binding_isolation : ExecutionIsolation`。其它包无差异。
+
+验证命令与结果：
+- `escape-proof.sh --target {native,js} src 4cb59b1 'handler-backed dispatch isolation*'`：两个目标都是 `red [test-failure]`，4/4，失败都在 `src/handler_dispatch_isolation_test.mbt:208`（隔离级组合断言）。`red-pre-fix-{native,js}.txt`。
+- `escape-proof.sh --target native src 4cb59b1 'dispatch isolation unchanged*'`：`green`，2/2（对照）。`controls-pre-fix-native.txt`。
+- `escape-proof.sh --target {native,js} src HEAD '*dispatch isolation*'`（HEAD = `c99155c`）：`green`，6/6。`green-head-{native,js}.txt`。
+- `moon test --target {wasm-gc,native,js} src/core -f '*max_binding_isolation*'`：1/1。
+- 立项红测试成员 5（临时放入 `src/` 后删除），`c99155c` 上 native 与 js 各 2/2 通过。`d1-member-5-c99155c.txt`。
+- `bash scripts/ci.sh`：
+  - 在 `3b5e706` 上退出非 0：native 803 中 1 个失败，即 `v2_runtime_contracts_test.mbt:1434`（`Serializable != ReadCommitted`）。`ci-3b5e706-r05-discovery.txt`。
+  - 改动该测试后（工作树内容与 `c99155c` 相同）退出 0：wasm-gc 82/82、native 803/803、js 802/802，墙钟 132 秒。`ci-c99155c.txt`。
+- 快照比对：`snapcmp.sh ... ci-c99155c.txt` 退出 0，sqlite 与 postgres 都 identical。`snapcmp-c99155c.txt`。
+- 非测试代码中 `raise RequireSerializableRetry`：0 处。
+- 执行处理器的入口与 `run_with_transaction_retry` 调用方的检索输出和归类：`population-and-diffs.txt`。
+- REQ-10：`git diff --diff-filter=M --name-only 7a476fd..HEAD` 中被修改的既有测试文件为 `v2_properties_and_routing_test.mbt`（已在清单内）与 `v2_runtime_contracts_test.mbt`（本步候选）；没有删除或改名。
+
+R-05：全套（含 PostgreSQL，native 与 js）只有上述一个既有测试受影响，四处断言（SQLite 两处、PostgreSQL 两处），已作为候选写入设计第 2 节的允许变更清单。没有 PostgreSQL 并发测试因隔离级提高而失败。请验收者核对后决定 R-05 是否退休。
+
+进度量：本步实测值未计算，由验收者重算（REQ-07 待判定）。
+
+实际投入：约 50 分钟。
+
+下一步：M-03 第 2 步（D-08、全仓门禁、推送与开 PR）。
+
+向主 agent 提过的问题：无。

@@ -49,6 +49,7 @@ next-step: M-03 第 1 步：D-07——已注册处理器的非查询交互在 BE
 |---|---|---|---|---|
 | `External ComputationBinding Invariant B: ...exempts derived entity from EntityRetention` | `src/runtime/v2_properties_and_routing_test.mbt:1860` 起 | schema 编译通过，retention 跳过派生实体 | `Schema::compile` 报 `InvalidRetention` | REQ-04 |
 | `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册 | 同左 | 注册空处理器 | 删除注册（逐个核实后；断言不变） | REQ-08 |
+| `Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL`（候选，M-03 第 1 步提出，待验收核对） | `src/runtime/v2_runtime_contracts_test.mbt:1306` 起 | `WritePlain`（已注册处理器，schema 含 `requires_serializable` 绑定）派发为 `ReadCommitted`：SQLite 的 `r_plain.isolation` 与 `spy.tx_isolations`，PostgreSQL 的 `pg_plain.isolation` 与处理器内 `observed_iso` | 四处改为 `Serializable`；按交互计划的断言（`ReadCommitted`）不变 | REQ-07 |
 
 其余候选由 R-03、R-04、R-05 的退休步骤产生。R-03 的统计同时包含在事件折叠实体上声明 retention 且开启派发后自动清理的既有测试（D-03 之后它们清理的行数会变化）。
 
