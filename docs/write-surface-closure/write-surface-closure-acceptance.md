@@ -153,7 +153,7 @@ M-01 第 3 步，工作者（Claude Opus 5.5 high）。
   - 基线输出：`h2-{native,js}-atomic_write_downstream_holder_probe_test.txt`、`h2-{native,js}-action_context_atomic_write_downstream_probe_test.txt`；`h2-moon-check.txt`。
   - `h2-discrimination-temporary-patch.txt`：部分补丁判别对照（含补丁差异、运行前写下的预测与 native、js 输出）。补丁已撤销、未提交。
   - `h2-rerun-from-evidence.txt`：按台账复跑命令从 `evidence/` 拷回再跑一次。
-  - 全局键：`h2-global-key-event-paths.txt`（源码检索原始输出）；`global_key_downstream_observation_test.mbt.txt` 与 `h2-{native,js}-global_key_downstream_observation.txt`（只断言夹具事实的观察，不是结论）。
+  - 全局键：`h2-global-key-event-paths.txt`（源码检索原始输出）；`global_key_generic_write_probe_test.mbt.txt` 与 `h2-global-key-generic-write-probe.txt`（反向探针）；`global_key_downstream_observation_test.mbt.txt` 与 `h2-{native,js}-global_key_downstream_observation.txt`（只断言夹具事实的观察，不是结论）。
 - `src/` 结束时无改动，没有测试留在 `src/`。
 
 **逐格结论**
@@ -198,16 +198,18 @@ M-01 第 3 步，工作者（Claude Opus 5.5 high）。
 
 H-2 的 12 个全局键格子（三个持有者 × 两个操作 × 无主全局键 × 两个方言）该怎样取得结论？按验收记录「下一步要达成的结果」第 3 条，正对照建不起来，所以本步不记复现或证伪。
 
-依据（`evidence/cycle-3/h2-global-key-event-paths.txt`）：
+依据（`evidence/cycle-3/h2-global-key-event-paths.txt`；第 6、7 节为本步补查）：
 
 - 构造 `_RealDictionary_` 变更事件的位置只有三处：`src/runtime/scheduler.mbt`、`src/async_computations/handle.mbt`、`src/migration/recompute_executor.mbt`。三处都在 `ComputationTarget::Global(key)` 分支里，即只对由计算拥有的键发事件。
 - 交互一侧写全局键的公开方法只有被测的原子写。
 - `DictionaryDep` 只被该键的 `_RealDictionary_` 事件触发。
 - `Schema::compile` 只检查被依赖的字典存在，所以「无主键 + `DictionaryDep` 下游」是合法 schema。观察文件证实它能编译、能 setup。
+- 既有测试里的 `DictionaryDep` 读的都是由计算拥有的键，只有一处例外：`taxRate` 无主，但测试从不写它，只断言迁移清单里的静态数据通道。
+- 处理器用 `create_fact` / `update_fact` 写 `_RealDictionary_` 被拒，报 `UnknownEntity`（`global_key_generic_write_probe_test.mbt.txt`、`h2-global-key-generic-write-probe.txt`）。
 
 可选的处置（只列出，不替主 agent 选）：
 
-1. 不再要求「经发事件的路径」的正对照，改以声明本身定义「应当更新」：下游值应等于其计算在当前存储输入上重新求值的结果（例如经全量重算或新起 setup 验证）。这样 12 格可以得出结论，按观察大概率为复现。
+1. 不再要求「经发事件的路径」的正对照，改以声明本身定义「应当更新」：下游值应等于其计算在当前存储输入上重新求值的结果（例如经全量重算或新起 setup 验证）。
 2. 把目标改为一个由声明拥有、被下游读取的全局键（唯一有发事件写路径的一类）。这与 H-1 的目标重叠：修复后原子写会被拒绝。
 3. 判定「无主全局键被下游读取」在现有声明能力下没有定义应有行为：把这 12 格移出契约 2 的人口（42 → 30），并把「无主全局键可被 `DictionaryDep` 读取，却没有发事件的写者」登记为范围外发现。
 

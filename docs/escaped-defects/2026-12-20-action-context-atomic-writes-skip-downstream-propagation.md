@@ -63,8 +63,8 @@ fix-commit: none
 - 层：runtime。
 - 根因（机制，而不是看得见的失败）：`ActionWriteContext::atomic_increment` / `atomic_compare_and_set`（`src/runtime/controller.mbt`）调用 `ERStorage::*_in_tx`，并记下写前快照（`src/runtime/atomic_baseline.mbt`）。快照只被 `merge_tx_baseline_snapshots_into_events` 用来改写此后同一行上已有的 `Update` 事件，自己不生成事件；同一上下文的 `update_fact` 把事件推入 `self.events`，原子写不推入任何事件。处理器里原子写之后没有对该行的 `Update` 时，这次变更不进入传播，依赖该列的计算不会被唤醒，派发结果也不报告它。`mechanism` 取 `incremental-derivation`：增量计算漏触发，与全量重算结果不一致。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
-  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 的 `run_atomic_baseline_suite`：处理器里原子写之后，同一事务里总有一次对同一行的 `update_fact`，断言的是那条 `Update` 事件。
-  - `src/pg_full_stack_transactions_e2e_test.mbt`：处理器里原子递增 `Account.balance`，之后不更新该行，但没有计算读 `balance`。
+  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 的 `run_atomic_baseline_suite`：处理器里的每次原子写之后，同一事务里都有对同一行的 `update_fact`，断言的是那条 `Update` 事件。
+  - `src/pg_full_stack_transactions_e2e_test.mbt`：处理器里原子递增 `Account.balance`，之后不更新该行；schema 里的计算只有两个 `LedgerOrder` 的 `Count`，没有计算读 `balance`（读它的是准入条件处理器 `has_sufficient_balance`）。
   - 应负责的 lane：facade-e2e、pg。
 - 逃逸证明（escape-proof 命令与结果）：最近的现有测试在基线上通过（`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0，产品代码与 `e225a67` 相同，`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」。
 - 逃逸类别与子类：B1 缺维度。

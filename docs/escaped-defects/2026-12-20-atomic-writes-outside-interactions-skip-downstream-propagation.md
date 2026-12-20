@@ -71,10 +71,10 @@ fix-commit: none
   - `BusinessTransactionScope` 的两个同名方法（`src/runtime/business_transaction.mbt`）调用 `ERStorage::*_in_tx`，并经 `pre_read_tx_baseline_if_needed` / `record_tx_baseline_after_atomic`（`src/runtime/atomic_baseline.mbt`）记下一份写前快照。这份快照只被 `merge_tx_baseline_snapshots_into_events` 读取：它只改写此后同一行上已有的 `Update` 事件（替换 `old_record`、合并 `changed_keys`），自己不生成事件。业务事务提交时（`run_in_business_transaction` 末尾）快照被清空，也不生成事件。所以原子写之后同一事务里没有对该行的 `Update` 时，这次变更不产生任何事件，依赖该列的计算不会被唤醒。
   - 结果是原子写成了绕过单向数据流（`AGENTS.md` 核心契约第 5 条：Interaction → Event → Computation → Data）的旁路：基础事实变了，派生值没有跟着变。`mechanism` 取 `incremental-derivation`：增量计算漏触发，与全量重算结果不一致。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
-  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 的 `run_atomic_baseline_suite`：业务事务与处理器里的原子写之后，同一事务里总有一次对同一行的 `update_fact`，断言的是那条 `Update` 事件的 `old_record` 与 `changed_keys`。
-  - `src/pg_retention_and_atomic_test.mbt`：`Controller::atomic_increment` 写 `Item.version`，schema 里只有 `Count`，没有计算读 `version`。
+  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 的 `run_atomic_baseline_suite` 与 `run_bt_with_savepoint_suite`：业务事务与处理器里的每次原子写之后，同一事务里都有对同一行的 `update_fact`；前者断言的是那条 `Update` 事件的 `old_record` 与 `changed_keys`。
+  - `src/pg_retention_and_atomic_test.mbt` 的 `run_real_dict_interop_on_driver`：`Controller::atomic_increment` 写 `Item.version`，schema 里唯一的计算是 `Item` 的 `Count`，没有计算读 `version`。
   - 应负责的 lane：facade-e2e、pg。
-- 逃逸证明（escape-proof 命令与结果）：最近的现有测试在基线上通过（`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0，产品代码与 `e225a67` 相同，`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」：事务内的测试都在原子写之后补了一次 `update_fact`，`Controller` 的测试写的列没有下游读者。
+- 逃逸证明（escape-proof 命令与结果）：最近的现有测试在基线上通过（`1ad923a` 的完整 `bash scripts/ci.sh` 退出码 0，产品代码与 `e225a67` 相同，`docs/write-surface-closure/evidence/d0/baseline/ci-summary.txt`）。结论是「green：测试跑了，但看不见」：上面两个业务事务与处理器的测试在每次原子写之后都补了一次对同一行的 `update_fact`，`Controller` 的测试写的列没有下游读者。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的维度有两个：「原子写之后同一事务内没有对该行的 `Update`」，以及「被原子写的列有下游读者」。
 - 要补的覆盖（层、推导方法、目标文件）：不补回归测试。修复是删除这四个方法（D-06），删除后没有可被测试引用的对象。
@@ -92,6 +92,7 @@ fix-commit: none
   - 交互一侧的持有者里，写全局键的公开方法只有被测的原子写。
   - `DictionaryDep` 只被 `record_name == "_RealDictionary_"`、`record_id == 键名` 的事件触发。
   - `Schema::compile` 只检查被依赖的字典存在，所以「无主键 + 下游读取」的 schema 是合法的。
-  - 原始输出：`evidence/cycle-3/h2-global-key-event-paths.txt`。
+  - 既有测试里没有一个改变无主键并期待其 `DictionaryDep` 读者更新；处理器用 `create_fact` / `update_fact` 写 `_RealDictionary_` 被拒（`UnknownEntity`）。
+  - 原始输出：`evidence/cycle-3/h2-global-key-event-paths.txt`（第 6、7 节为后两点）、`h2-global-key-generic-write-probe.txt`。
 - 观察（不是结论）：在这样一个合法的 schema 上，三个持有者的两种原子写都被接受、键值改变；读取该键的下游镜像值不变；处理器内的派发结果里没有 `_RealDictionary_` 事件。同一 schema 上，读取一个由 `Count` 拥有的键的镜像会随插入而更新，说明依赖机制本身生效（`evidence/cycle-3/global_key_downstream_observation_test.mbt.txt`、`h2-{native,js}-global_key_downstream_observation.txt`）。
 - 按验收记录「下一步要达成的结果」第 3 条，这些格子不记为复现或证伪，已向主 agent 提问，见 `retro.md` 本步记录与验收记录「工作者提案」。
