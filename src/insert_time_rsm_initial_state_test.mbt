@@ -575,15 +575,24 @@ async test "insert-time RSM initial state: DataTrack Transform row with nullable
 ///|
 fn itrs_event_source_schema(
   state_nullable : Bool,
+  natural_key~ : Bool = false,
 ) -> @core.Schema raise @core.SchemaError {
-  let ticket = @core.Entity::new("Ticket", properties=[
-    @core.Property::string("title", nullable=false),
-    @core.Property::string("priority", nullable=true),
-    @core.Property::string("user_id"),
-    @core.Property::int("created_at"),
-    @core.Property::string("status", nullable=state_nullable),
-    @core.Property::int("version", nullable=state_nullable),
-  ])
+  let ticket = @core.Entity::new(
+    "Ticket",
+    properties=[
+      @core.Property::string("title", nullable=false),
+      @core.Property::string("priority", nullable=true),
+      @core.Property::string("user_id"),
+      @core.Property::int("created_at"),
+      @core.Property::string("status", nullable=state_nullable),
+      @core.Property::int("version", nullable=state_nullable),
+    ],
+    identity=if natural_key {
+      Some(@core.EntityIdentity::new("ticket_by_title", ["title"]))
+    } else {
+      None
+    },
+  )
   @core.Schema::compile([
     @core.SchemaModule::new(
       "itrs_event_source_mod",
@@ -722,5 +731,75 @@ async test "insert-time RSM initial state: event source row with nullable state 
   ) {
     let drv : &@driver.DatabaseDriver = pg
     itrs_event_source_run(drv, true)
+  })
+}
+
+///|
+/// The materialized initial state and version are insert-only: when the event
+/// source's entity declares a natural key and the key already exists, the
+/// existing row is returned as it is and no mutation event is emitted.
+async fn itrs_event_source_natural_key_run(
+  drv : &@driver.DatabaseDriver,
+) -> Unit {
+  let schema = itrs_event_source_schema(false, natural_key=true)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let open = async fn() -> @runtime.DispatchResult {
+    ctrl.dispatch_event_source(
+      "OpenTicket",
+      @runtime.InteractionContext::new(
+        user_id=Some("u1"),
+        payload=Map([("title", itrs_text("same"))]),
+      ),
+    ) catch {
+      err =>
+        fail(
+          "dispatch_event_source(OpenTicket) raised: " + @debug.to_string(err),
+        )
+    }
+  }
+  let first = open()
+  assert_eq(
+    itrs_shape(first.mutations, "Ticket"),
+    "Create(status=open,version=0)",
+  )
+  let ticket_id = first.mutations.filter(fn(e) { e.record_name == "Ticket" })[0].record_id
+  let closed = ctrl.dispatch(
+    "CloseTicket",
+    @runtime.InteractionContext::new(
+      user_id=Some("u1"),
+      payload=Map([("record_id", itrs_text(ticket_id))]),
+    ),
+  ) catch {
+    err => fail("dispatch(CloseTicket) raised: " + @debug.to_string(err))
+  }
+  assert_eq(
+    itrs_shape(closed.mutations, "Ticket"),
+    "Update(status=closed,version=1)",
+  )
+  let again = open()
+  assert_eq(itrs_shape(again.mutations, "Ticket"), "")
+  assert_eq(again.event_id, ticket_id)
+  assert_eq(itrs_stored(ctrl, "Ticket"), "same:closed:1")
+}
+
+///|
+async test "insert-time RSM initial state: event source row on an existing natural key is left unchanged (sqlite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  itrs_event_source_natural_key_run(drv)
+  drv.close()
+}
+
+///|
+async test "insert-time RSM initial state: event source row on an existing natural key is left unchanged (pg)" {
+  let _ : Unit = @driver.with_isolated_pg_db("itrs_es_nk", max_connections=6, async fn(
+    pg,
+  ) {
+    let drv : &@driver.DatabaseDriver = pg
+    itrs_event_source_natural_key_run(drv)
   })
 }
