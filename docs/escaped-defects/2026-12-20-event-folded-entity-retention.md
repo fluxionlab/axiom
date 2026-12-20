@@ -45,7 +45,7 @@ fix-commit: 3167c06
 
   `Entity.retention` 只能声明在实体上，关系没有 retention，所以关系一列只给出分类。
 
-  没有扩展已有的禁忌矩阵（`src/declaration_taboo_fuzz_test.mbt`）。本任务的允许变更清单只放行断言了错误行为的既有测试（REQ-10），该文件不在清单内，所以新规则的覆盖放在新增测试文件中。对全套插桩确认，禁忌矩阵与其它随机 schema 生成器没有在状态派生视图上声明 retention：拒绝点只被新测试与改写后的 Invariant B 触发（`docs/axiom-honoured-declarations/evidence/cycle-1/r03-census-state-derived-view-rejections.txt`）。
+  没有扩展已有的禁忌矩阵（`src/declaration_taboo_fuzz_test.mbt`）。本任务的允许变更清单只放行断言了错误行为的既有测试，该文件不在清单内，所以新规则的覆盖放在新增测试文件中。对全套插桩确认，禁忌矩阵与其它随机 schema 生成器没有在状态派生视图上声明 retention：拒绝点只被新测试与改写后的 Invariant B 触发（`docs/axiom-honoured-declarations/evidence/cycle-1/r03-census-state-derived-view-rejections.txt`）。
 
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native src 7ac7a79 'event-folded*'`：`ESCAPE-PROOF: red [test-failure]`，18 个全部失败在目标断言上。`--target js` 结果相同。

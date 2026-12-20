@@ -19,14 +19,14 @@ fix-commit: 556afca
 
   该默认值此前唯一成文、实现的语义是迁移回填已有行。
 - 证据：
-  - 立项探针 H5（`docs/axiom-honoured-declarations/evidence/d0/probe/run.log`）与立项红测试成员 4（`docs/axiom-honoured-declarations/evidence/d1/red/d1_red_slice_test.mbt`）：处理器内 `create_fact` 得到 `Some(Null) != Some(Int(5000))`。
+  - 任务开始前在基线上执行的探针（`docs/axiom-honoured-declarations/evidence/d0/probe/run.log`）与红测试（`docs/axiom-honoured-declarations/evidence/d1/red/d1_red_slice_test.mbt`）：处理器内 `create_fact` 得到 `Some(Null) != Some(Int(5000))`。
   - `src/now_ms_default_insert_paths_test.mbt` 在修复前提交 `938290b` 上 36/36 失败，native 与 js 相同（`docs/axiom-honoured-declarations/evidence/cycle-8/red-nowms-full-{native,js}.txt`）：
     - 32 个失败在第一条断言，缺省键的行存 NULL，如 `"h-batch-1=NULL;h-batch-2=NULL;h-batch-explicit=42;h-default=NULL;..."`；
     - 规则与检查约束的两个变体也失败在第一条断言，得到 `"o-default=NULL:open;..."`，即规则没有看到时钟值；
     - 交互事件行的两个变体（时钟列非空）在第一次派发时报 `NOT NULL constraint failed: NmdPingEvent.received_at`（PostgreSQL 为 `null value in column "received_at" of relation "NmdPingEvent" violates not-null constraint`）。
-- 层：runtime。存储层只为 `Literal` 生成列默认值（`src/storage/table_map.mbt` 的 `default_sql_value_for_property` 对其它规格返回 `None`），存储层没有时钟，也不应有（设计 D-06）。时钟是运行时端口，运行时的建行入口是唯一能取得写入时钟值的位置。
+- 层：runtime。存储层只为 `Literal` 生成列默认值（`src/storage/table_map.mbt` 的 `default_sql_value_for_property` 对其它规格返回 `None`），存储层没有时钟，也不应有。时钟是运行时端口，运行时的建行入口是唯一能取得写入时钟值的位置。
 - 根因（机制，而不是看得见的失败）：列默认值的解析只有两处实现。表列映射为 `Literal` 生成插入时默认值；迁移回填为 `Literal` 与 `NowMs` 填充已有行。新行上的 `NowMs` 没有任何实现。表列映射把 `NowMs` 当作「没有默认值」：可空列存 NULL，非空列进入「必填」（合并实体的输入还进入 `required_properties`），插入失败。
-- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`；异步返回路径与迁移重建的时钟取值分别在 `async_computations` 与 `migration` 中修复，一并列入。按 `mechanism: ddl-generation` 检索台账，只有本条。
+- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟。所以 `module` 取 `runtime`；异步返回路径与迁移重建的时钟取值分别在 `async_computations` 与 `migration` 中修复，一并列入。按 `mechanism: ddl-generation` 检索台账，只有本条。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
   - `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` 的 `Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)`：只覆盖迁移回填已有行，不经运行时建行；
   - `src/storage/v21_cross_dialect_decode_and_batch_test.mbt` 的 `ERStorage create_batch enforces constraints, defaults, blobs, views, and identity (SQLite & Postgres)`：只覆盖 `Literal` 默认值；
@@ -94,7 +94,7 @@ fix-commit: 556afca
     - `Controller::propagate_mutations_in_tx` / `propagate_mutations_with_phase1_in_tx` 与 `Scheduler` 的传播、初始化函数；
     - `Controller` 与作用域的写入 API，即入口的 20 处调用点。
   - 检索命令、输出与逐点归类在 `docs/axiom-honoured-declarations/evidence/cycle-9/clock-population.txt`。每处都归为「该事务内唯一」或「不经入口建行」，没有未知。
-  - 第 8 圈的普查只取了三个包，漏掉 `src/migration` 中 `ComputationContext::new` 的 3 个调用方。迁移重建事务内每个条目各读一次时钟（卡 C8-1）。`556afca` 修复了这一处。
+  - 最初的普查只取了三个包，漏掉 `src/migration` 中 `ComputationContext::new` 的 3 个调用方。迁移重建事务内每个条目各读一次时钟（修复后的验收中发现）。`556afca` 修复了这一处。
 
   按事务的发起方汇总：
 
@@ -115,10 +115,10 @@ fix-commit: 556afca
   | 有序号预留（`computations/scoped_sequence.mbt`） | 建上下文时读一次 | 不经入口建行 |
   | 其余读数：迁移回填已有行、迁移锁心跳与运行状态、`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：改写已有行或写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
 
-  人口之外的建行与第 2 步的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
+  人口之外的建行与 RSM 初值的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
   - `src/async_computations` 与 `src/migration` 直写的 `INSERT` 写框架内部表、影子表与字典表，不是 schema 声明的新行；
   - 存储层隐式建关系只经内联外键列，内联外键关系没有属性列，没有可带默认值的列。
-  - 直接调用 `ERStorage` 建行不解析 `NowMs`：存储层没有时钟。这一点写在 `DefaultValueSpec` 的文档注释中（设计 D-06）。
+  - 直接调用 `ERStorage` 建行不解析 `NowMs`：存储层没有时钟。这一点写在 `DefaultValueSpec` 的文档注释中。
 
   同一规则（`NowMs` 解析为时钟值）的实现处（「第二写者」核查）：
 

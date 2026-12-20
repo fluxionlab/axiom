@@ -25,7 +25,7 @@ fix-commit: 97ebe47
 - 逃逸证明（escape-proof 命令与结果）：上述最近测试在修复前提交 `f771a49` 上原样运行均为 green（`docs/axiom-honoured-declarations/evidence/cycle-2/escape-nearest-tests-pre-fix.txt`）。修复后在新增的非跳过分支临时插桩、跑 native 全套：只有本次新增的测试进入该分支（`req10-census-erase.txt`）。即修复前没有任何既有测试在事件折叠目标上执行过擦除。
 - 逃逸类别与子类：B2 缺实例。
 - 类别依据：擦除的测试机制正常（事实对照逐项断言值、双方言）。缺的是「派生记录」族中按规格区分的成员：事件折叠的实体与关系没有被擦除过。
-- 要补的覆盖（层、推导方法、目标文件）：facade-e2e + pg，`src/event_folded_erase_test.mbt`。成员从 `ComputationSpec` 中在整记录目标上能编译、且 `is_event_based()` 为真的变体派生（普查见第 1 步 `evidence/cycle-1/census-event-based-specs-on-record-targets.txt`），另加 `async_config` 与引擎接管两种执行方式；每个成员 × {实体, 关系} × {`Erase`, `Pseudonymize`} × {SQLite, PostgreSQL}，与同 schema 中结构相同的事实对照逐项比较：剩余行与列值、`report.records` 条目、擦除提交的变更事件（`RuntimeHook::after_commit` 捕获）、下游全局 `Count`、带旧记录的 `OutboxSpec` 条目。状态派生视图（数据轨 `Transform` 的实体与关系）另有测试固定其现有行为：不被直接擦除，跟随源重算。
+- 要补的覆盖（层、推导方法、目标文件）：facade-e2e + pg，`src/event_folded_erase_test.mbt`。成员从 `ComputationSpec` 中在整记录目标上能编译、且 `is_event_based()` 为真的变体派生（普查见 `evidence/cycle-1/census-event-based-specs-on-record-targets.txt`），另加 `async_config` 与引擎接管两种执行方式；每个成员 × {实体, 关系} × {`Erase`, `Pseudonymize`} × {SQLite, PostgreSQL}，与同 schema 中结构相同的事实对照逐项比较：剩余行与列值、`report.records` 条目、擦除提交的变更事件（`RuntimeHook::after_commit` 捕获）、下游全局 `Count`、带旧记录的 `OutboxSpec` 条目。状态派生视图（数据轨 `Transform` 的实体与关系）另有测试固定其现有行为：不被直接擦除，跟随源重算。
 - 类别普查（修复后；B）：
 
   | 成员 | 实体 | 关系 | 覆盖 |
@@ -44,7 +44,7 @@ fix-commit: 97ebe47
   - `bash scripts/escape-proof.sh --target native src f771a49 'event-folded erase*'`：`ESCAPE-PROOF: red [test-failure]`，10/10 失败，均在 `event_folded_erase_test.mbt` 的逐项比较断言上；`--target js` 相同（`red-erase-{native,js}.txt`）。
   - 同一命令对 `'state-derived view erase*'` 在 `f771a49` 上为 green：状态派生视图的行为没有被改变。
   - 在修复后的树上 `src` 的 native 与 js 均为 `ESCAPE-PROOF: green`（`green-erase-*.txt`）。
-- 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现（`docs/axiom-honoured-declarations/evidence/d0/probe/` 的 H2）。
+- 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现（`docs/axiom-honoured-declarations/evidence/d0/probe/`）。
 - 依赖缺陷（仅 C2）：不适用。
 
 ## 修复
