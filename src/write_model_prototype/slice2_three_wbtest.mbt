@@ -240,7 +240,7 @@ async fn slice2_three_case(
   }
   println("  observed: " + observed)
   println(
-    "RESULT three | \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | C: \{reports[2].show()} | lock-wait=\{blocked} | pending-children-under-closed-parent=\{missed} | equals-serial=\{serial}",
+    "RESULT three | \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | C: \{reports[2].show()} | lock-wait=\{blocked} | pending-children-under-closed-parent=\{missed} | equals-serial=\{serial} | steps-that-ran-past-their-stop=\{ran_past(olog)}",
   )
   (missed, serial, reports)
 }

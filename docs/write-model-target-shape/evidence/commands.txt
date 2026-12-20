@@ -155,7 +155,7 @@ $ moon test --target native ./src/write_model_prototype -f "slice1 three transac
   exit code (run 1): 0
   exit code (run 2): 0
   second run output vs first: identical
-  78 RESULT line(s), 78 CASE log(s)
+  96 RESULT line(s), 96 CASE log(s)
 
 $ moon test --target native ./src/write_model_prototype -f "slice2 three transactions"
   output: docs/write-model-target-shape/evidence/slice2-three-transactions.txt
@@ -163,6 +163,62 @@ $ moon test --target native ./src/write_model_prototype -f "slice2 three transac
   exit code (run 2): 0
   second run output vs first: identical
   240 RESULT line(s), 240 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: compile evidence"
+  output: docs/write-model-target-shape/evidence/slice1-review-compile.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  0 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: rejection path controls"
+  output: docs/write-model-target-shape/evidence/slice1-review-rejection-path.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  15 RESULT line(s), 15 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: matrix with the rejection confirmed*"
+  output: docs/write-model-target-shape/evidence/slice1-review-confirmed-rejection-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: births-only without copied columns / return rows*"
+  output: docs/write-model-target-shape/evidence/slice1-review-no-copied-columns-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: births-only without copied columns / restricted write context (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-review-no-copied-columns-write-context-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: births-only without copied columns / restricted write context (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-review-no-copied-columns-write-context-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: amounts equal to the balance"
+  output: docs/write-model-target-shape/evidence/slice1-review-boundary-amounts.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  768 RESULT line(s), 768 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 review: matrix with fenced reads locking when first read*"
+  output: docs/write-model-target-shape/evidence/slice1-review-lock-on-first-read-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
 
 # isolated databases created by these experiments still present afterwards: 0
 # overall: all commands exited 0 and every second run was identical

@@ -40,6 +40,28 @@ fn actor_name(i : Int32) -> String {
 }
 
 ///|
+/// Number of steps that asked a transaction to stop at a point before its end and did not get
+/// that: the transaction finished instead (it never passed that point again), or had already
+/// finished. The situation such a step was written for was not reached.
+fn ran_past(olog : Array[String]) -> Int32 {
+  let mut n = 0
+  let mut open = false
+  for line in olog {
+    if line.has_prefix("step ") {
+      let stops_early = line.contains(" -> '") && !line.contains(" -> 'end'")
+      if stops_early && line.contains("skipped") {
+        n = n + 1
+      }
+      open = stops_early && !line.contains("skipped")
+    } else if open && line.has_suffix(" finished") {
+      n = n + 1
+      open = false
+    }
+  }
+  n
+}
+
+///|
 priv struct MultiResult {
   reports : Array[Report]
   violations : Array[String]
@@ -48,6 +70,8 @@ priv struct MultiResult {
   lock_wait : Bool
   /// Transactions PostgreSQL aborted as deadlock victims (each was retried).
   deadlocks : Int32
+  /// See `ran_past`.
+  ran_past : Int32
 }
 
 ///|
@@ -66,6 +90,9 @@ async fn multi_case(
   runner : async (Model, &@driver.DatabaseDriver, Isolation, Actor, Op) -> Report,
   check_serial~ : Bool = true,
   allow_failed~ : Bool = false,
+  lean~ : Bool = false,
+  yield_on_rerun~ : Bool = false,
+  mark_ran_past~ : Bool = false,
 ) -> MultiResult {
   truncate_tables(admin, model)
   seed_account(admin, 100L)
@@ -78,6 +105,7 @@ async fn multi_case(
     traces.push(trace)
     let actor = Actor::new(actor_name(i), trace)
     actor.park_on_retry = true
+    actor.yield_on_rerun = yield_on_rerun
     actors.push(actor)
     reports.push(Report::new())
   }
@@ -96,7 +124,7 @@ async fn multi_case(
   }
   let olog : Array[String] = []
   run_schedule(admin, actors, bodies, steps, olog, ordered_drain=true)
-  let violations = slice1_invariants(admin)
+  let violations = slice1_invariants(admin, lean~)
   if style is BirthsOnly {
     for x in births_only_invariants(admin) {
       violations.push(x)
@@ -179,9 +207,16 @@ async fn multi_case(
     parts.push("\{actor_name(i)}: \{reports[i].show()}")
   }
   println(
-    "RESULT \{kind} | \{label} | \{parts.join(" | ")} | lock-wait=\{lock_wait} | invariants=\{if violations.length() == 0 { "OK" } else { "VIOLATED" }} | equals-serial=\{if check_serial { serial } else { "not-checked" }} | deadlock-victims=\{deadlocks}",
+    "RESULT \{kind} | \{label} | \{parts.join(" | ")} | lock-wait=\{lock_wait} | invariants=\{if violations.length() == 0 { "OK" } else { "VIOLATED" }} | equals-serial=\{if check_serial { serial } else { "not-checked" }} | deadlock-victims=\{deadlocks}\{if mark_ran_past { " | steps-that-ran-past-their-stop=\{ran_past(olog)}" } else { "" }}",
   )
-  { reports, violations, serial, lock_wait, deadlocks, }
+  {
+    reports,
+    violations,
+    serial,
+    lock_wait,
+    deadlocks,
+    ran_past: ran_past(olog),
+  }
 }
 
 ///|

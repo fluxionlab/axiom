@@ -345,6 +345,7 @@ fn Model::compile(
   self : Model,
   literal_aware~ : Bool = true,
   reassert_every~ : Bool = true,
+  reassert_birth_states~ : Bool = false,
 ) -> Array[String] {
   let errs : Array[String] = []
   fn check_refs(
@@ -773,6 +774,41 @@ fn Model::compile(
               match r.target {
                 ById(..) => direct.push(r)
                 SetWhere(..) => ()
+              }
+            }
+          }
+          if reassert_birth_states {
+            // Opt-in check: a decision that holds a fenced read may choose the birth state of
+            // a row it appends on the basis of that read, so for every birth state some rule on
+            // the fenced entity must be able to fire and re-assert the choice.
+            for appended in i.appends {
+              guard self.entity(appended) is Some(app_e) else { continue }
+              guard app_e.state_graph is Some(graph) else { continue }
+              if graph.birth_states.length() < 2 {
+                continue
+              }
+              for state in graph.birth_states {
+                let mut covered = false
+                for r in direct {
+                  if r.trigger != appended {
+                    continue
+                  }
+                  let fires = match r.when_ {
+                    Some(w) =>
+                      !birth_cannot_fire(w, [
+                        (graph.column, @core.ScalarExpr::StringLit(state)),
+                      ])
+                    None => true
+                  }
+                  if fires {
+                    covered = true
+                  }
+                }
+                if !covered {
+                  errs.push(
+                    "\{place}: the decision can append \{appended} in birth state '\{state}' on the basis of its fenced read of \{entity}, but no rule on \{entity} fires for that state, so nothing re-asserts the choice",
+                  )
+                }
               }
             }
           }

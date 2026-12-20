@@ -46,68 +46,68 @@ groups whose model compiles and that missed a row in any schedule=0
 slice1-extended-write-back-return-rows: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=128 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=48 transaction retries=66 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=48 transaction retries=66 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: in-place re-runs that changed the outcome=30 (of 48)
   partial pairs: cases with a lock wait=48
   partial pairs: serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
 slice1-extended-write-back-write-context-optimistic: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=140 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=42 transaction retries=60 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=42 transaction retries=60 savepoint rollbacks=42 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=40
   partial pairs: serial-order verdicts: equals-serial=A,B: 52, equals-serial=A,B=B,A: 96, equals-serial=B,A: 76
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=12
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=12 (statuses or serial-order verdict differ=12; the first section of this file compares with this second key)
 slice1-extended-write-back-write-context-locking: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=132 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=8
-  partial pairs: re-runs=0 transaction retries=62 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=0 transaction retries=62 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=144
   partial pairs: serial-order verdicts: equals-serial=A,B: 56, equals-serial=A,B=B,A: 96, equals-serial=B,A: 72
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=60
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=60 (statuses or serial-order verdict differ=68; the first section of this file compares with this second key)
 slice1-extended-tx-function-optimistic: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=140 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=60 transaction retries=60 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=60 transaction retries=60 savepoint rollbacks=60 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=40
   partial pairs: serial-order verdicts: equals-serial=A,B: 52, equals-serial=A,B=B,A: 96, equals-serial=B,A: 76
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=12
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=12 (statuses or serial-order verdict differ=12; the first section of this file compares with this second key)
 slice1-extended-tx-function-locking: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=120 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=20
-  partial pairs: re-runs=0 transaction retries=68 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=0 transaction retries=68 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=168
   partial pairs: serial-order verdicts: equals-serial=A,B: 80, equals-serial=A,B=B,A: 96, equals-serial=B,A: 48
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=84
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=84 (statuses or serial-order verdict differ=96; the first section of this file compares with this second key)
 slice1-extended-births-only-return-rows: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=128 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=48 transaction retries=66 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=48 transaction retries=66 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: in-place re-runs that changed the outcome=30 (of 48)
   partial pairs: cases with a lock wait=48
   partial pairs: serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=0
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=0 (statuses or serial-order verdict differ=0; the first section of this file compares with this second key)
 slice1-extended-births-only-write-context-optimistic: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=140 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=42 transaction retries=60 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=42 transaction retries=60 savepoint rollbacks=42 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=40
   partial pairs: serial-order verdicts: equals-serial=A,B: 52, equals-serial=A,B=B,A: 96, equals-serial=B,A: 76
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=12
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=12 (statuses or serial-order verdict differ=12; the first section of this file compares with this second key)
 slice1-extended-births-only-write-context-locking: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=132 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=8
-  partial pairs: re-runs=0 transaction retries=62 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=0 transaction retries=62 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: cases with a lock wait=144
   partial pairs: serial-order verdicts: equals-serial=A,B: 56, equals-serial=A,B=B,A: 96, equals-serial=B,A: 72
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=60
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=60 (statuses or serial-order verdict differ=68; the first section of this file compares with this second key)
 slice1-extended-births-only-return-rows-declared-lock: cases=448
   all cases: invariants not OK=0 equals-serial=NONE=0 failed=0
   partial pairs: transactions ending committed:insufficient_funds=128 aborted:insufficient_balance (the rule guard fired)=0 committed:balance_frozen=16
-  partial pairs: re-runs=48 transaction retries=66 max decision runs of one transaction=2 max attempts of one transaction=2
+  partial pairs: re-runs=48 transaction retries=66 savepoint rollbacks=0 max decision runs of one transaction=2 max attempts of one transaction=2
   partial pairs: in-place re-runs that changed the outcome=30 (of 48)
   partial pairs: cases with a lock wait=56
   partial pairs: serial-order verdicts: equals-serial=A,B: 64, equals-serial=A,B=B,A: 96, equals-serial=B,A: 64
-  cases whose two statuses differ from slice1-extended-write-back-return-rows=0
+  cases whose two statuses differ from slice1-extended-write-back-return-rows=0 (statuses or serial-order verdict differ=0; the first section of this file compares with this second key)
 
 # Re-runs per pair, partial pairs only (return-rows convention vs transaction function,
 # both with optimistic reads; summed over 8 schedules x 4 isolation combinations).
@@ -135,18 +135,99 @@ tx-function-optimistic: original cases=224 differing RESULT lines=0
 tx-function-locking: original cases=224 differing RESULT lines=0
 
 # Schedules with three transactions.
-slice1-three-transactions: cases=72 cases with a lock wait=20
-  SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=8 transaction-retries=26 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=2
-  SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=8 transaction-retries=24 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=0
-  SUMMARY three | tx-function(optimistic): cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=4 transaction-retries=12 decision-reruns=12 max-attempts-of-one-transaction=2 max-decision-runs-of-one-transaction=2 deadlock-victims=0
-  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
-  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
-  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10
-  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12
-  starvation probe | tx-function(optimistic) | withdrawal at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=8
-  starvation probe | tx-function(optimistic) | withdrawal at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=18
+slice1-three-transactions: cases=72 cases with a lock wait=24
+  SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=10 transaction-retries=26 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=2 cases-with-a-step-that-ran-past-its-stop=0
+  SUMMARY three | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration: cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=10 transaction-retries=24 decision-reruns=18 max-attempts-of-one-transaction=3 max-decision-runs-of-one-transaction=3 deadlock-victims=0 cases-with-a-step-that-ran-past-its-stop=0
+  SUMMARY three | tx-function(optimistic): cases=24 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=4 transaction-retries=12 decision-reruns=12 max-attempts-of-one-transaction=2 max-decision-runs-of-one-transaction=2 deadlock-victims=0 cases-with-a-step-that-ran-past-its-stop=8
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10 | steps-that-ran-past-their-stop=5
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (covered throughout) at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | steps-that-ran-past-their-stop=1
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5 | steps-that-ran-past-their-stop=5
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows | withdrawal (never covered) at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | steps-that-ran-past-their-stop=1
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=10 | steps-that-ran-past-their-stop=5
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (covered throughout) at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | steps-that-ran-past-their-stop=1
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5 | steps-that-ran-past-their-stop=5
+  starvation probe | lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration | withdrawal (never covered) at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=12 | steps-that-ran-past-their-stop=1
+  starvation probe | tx-function(optimistic) | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=8 | steps-that-ran-past-their-stop=5
+  starvation probe | tx-function(optimistic) | withdrawal (covered throughout) at SER, six credits at RC | A: failed:retry budget exhausted attempts=6 decision_runs=6 savepoint_rollbacks=0 statements=18 | steps-that-ran-past-their-stop=1
+  starvation probe | tx-function(optimistic) | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | tx-function(optimistic) | withdrawal (never covered) at SER, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/write-context(locking-reads) [births-only] | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/write-context(locking-reads) [births-only] | withdrawal (covered throughout) at SER, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/write-context(locking-reads) [births-only] | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/write-context(locking-reads) [births-only] | withdrawal (never covered) at SER, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | tx-function(locking-reads) | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | steps-that-ran-past-their-stop=6
+  starvation probe | tx-function(locking-reads) | withdrawal (covered throughout) at SER, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | steps-that-ran-past-their-stop=6
+  starvation probe | tx-function(locking-reads) | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | tx-function(locking-reads) | withdrawal (never covered) at SER, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/return-rows [births-only], fenced reads lock when first read | withdrawal (covered throughout) at RC, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/return-rows [births-only], fenced reads lock when first read | withdrawal (covered throughout) at SER, six credits at RC | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/return-rows [births-only], fenced reads lock when first read | withdrawal (never covered) at RC, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
+  starvation probe | lifecycle/return-rows [births-only], fenced reads lock when first read | withdrawal (never covered) at SER, six credits at RC | A: committed:insufficient_funds attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | steps-that-ran-past-their-stop=6
 slice2-three-transactions: cases=240 cases with a lock wait=65
   add: rule writes anchor + re-asserts | model-compiles=true | groups=10 cases=60 cases-with-missed-row=0 not-equal-to-any-serial-order=0
   add: fenced read of anchor re-asserted by writing it | model-compiles=false | groups=10 cases=60 cases-with-missed-row=0 not-equal-to-any-serial-order=0
   add: fenced read of anchor (FOR SHARE) | model-compiles=false | groups=10 cases=60 cases-with-missed-row=7 not-equal-to-any-serial-order=7
   add: advisory read | model-compiles=false | groups=10 cases=60 cases-with-missed-row=26 not-equal-to-any-serial-order=26
+
+# Real-time order. In the schedules 'serial A,B' and 'serial B,A' one transaction ends before
+# the other begins, so the observed result must equal that serial order (not merely some
+# serial order). Cases of those two schedules whose verdict does not include the order as
+# written:
+  serial-schedule cases checked=1760 not equal to the order as written=0
+
+# Births-only style without the copied columns (the rule that marks a request debited changes
+# its state only; the request row has no amount / balance_after / seq column), case by case
+# against the births-only style of the note and against the write-back style. RESULT lines
+# are compared with the statement counts removed; final rows are compared after removing
+# those three columns from the request rows.
+return-rows: against births-only: cases=448 differing RESULT lines=0 differing final rows=0 statements births-only=5840 without copied columns=5840
+return-rows: against write-back: cases=448 differing RESULT lines=0 differing final rows=0 statements write-back=5552 without copied columns=5840
+write-context-optimistic: against births-only: cases=448 differing RESULT lines=0 differing final rows=0 statements births-only=5792 without copied columns=5792
+write-context-optimistic: against write-back: cases=448 differing RESULT lines=0 differing final rows=0 statements write-back=5516 without copied columns=5792
+write-context-locking: against births-only: cases=448 differing RESULT lines=0 differing final rows=0 statements births-only=5620 without copied columns=5620
+write-context-locking: against write-back: cases=448 differing RESULT lines=0 differing final rows=0 statements write-back=5320 without copied columns=5620
+
+# Statements of one transaction that ran alone (schedule 'serial A,B', A=RC B=RC, first
+# transaction A), by interaction and result, per style (return-rows convention).
+slice1-extended-write-back-return-rows: credit committed:credited: [7]; first-credit committed:credited: [7]; freeze committed:frozen: [5]; withdraw_all committed:withdrawn: [7]; withdraw_partial committed:insufficient_funds: [3]; withdraw_partial committed:withdrawn: [7]
+slice1-extended-births-only-return-rows: credit committed:credited: [7]; first-credit committed:credited: [7]; freeze committed:frozen: [5]; withdraw_all committed:withdrawn: [8]; withdraw_partial committed:insufficient_funds: [3]; withdraw_partial committed:withdrawn: [8]
+slice1-review-no-copied-columns-return-rows: credit committed:credited: [7]; first-credit committed:credited: [7]; freeze committed:frozen: [5]; withdraw_all committed:withdrawn: [8]; withdraw_partial committed:insufficient_funds: [3]; withdraw_partial committed:withdrawn: [8]
+
+# The rejection confirmed by a guard-only rule (448 cases, return-rows convention), against
+# the births-only style of the note.
+  rejection confirmed by a rule: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=54 retries=168 cases with a lock wait=112 statements=6190
+  births-only style of the note: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=54 retries=150 cases with a lock wait=104 statements=5840
+  rejection confirmed by a rule: aborted:rejection_not_justified=0 committed:insufficient_funds=128 committed:balance_frozen=32
+  cases whose statuses or serial-order verdict differ between the two=0
+
+# Fenced reads of the return-rows convention locking when first read (448 cases), against
+# the same convention locking after the decision.
+  lock when first read: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=0 retries=146 cases with a lock wait=232 statements=5718
+  lock after the decision: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=54 retries=150 cases with a lock wait=104 statements=5840
+  cases whose statuses or serial-order verdict differ between the two=68
+
+# Amounts equal to the balance (4 pairs x 8 schedules x 4 isolation combinations = 128 cases
+# per implementation).
+  lifecycle/return-rows [write-back] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=36 retries=42 cases with a lock wait=32 statements=1750
+    committed:withdrawn=144 committed:insufficient_funds=48 aborted:insufficient_balance=0
+  lifecycle/return-rows [births-only] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=36 retries=42 cases with a lock wait=32 statements=1894
+    committed:withdrawn=144 committed:insufficient_funds=48 aborted:insufficient_balance=0
+  lifecycle/write-context(optimistic) [births-only] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=30 retries=36 cases with a lock wait=24 statements=1870
+    committed:withdrawn=132 committed:insufficient_funds=60 aborted:insufficient_balance=0
+  lifecycle/write-context(locking-reads) [births-only] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=0 retries=38 cases with a lock wait=80 statements=1730
+    committed:withdrawn=136 committed:insufficient_funds=56 aborted:insufficient_balance=0
+  tx-function(optimistic) [extended domain] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=36 retries=36 cases with a lock wait=24 statements=1324
+    committed:withdrawn=132 committed:insufficient_funds=60 aborted:insufficient_balance=0
+  tx-function(locking-reads) [extended domain] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=0 retries=44 cases with a lock wait=96 statements=1216
+    committed:withdrawn=148 committed:insufficient_funds=44 aborted:insufficient_balance=0
+
+# Three-transaction cases in which a step that asked a transaction to stop before its end
+# did not get that (the transaction finished instead, or had already finished).
+slice1-three-transactions: cases=72 cases with such a step=8 'ORDER NOT REACHABLE' lines=0 'released towards its end' drain lines=43
+  tx-function(optimistic) | a withdrawal decides; a credit commits; it runs to its next decision; another credit commits; it continues: 4 case(s)
+  tx-function(optimistic) | two short withdrawals decide; a credit commits; both lock; both continue: 4 case(s)
+  totals over the cases every implementation ran as written (16 of 24 per implementation):
+    lifecycle/return-rows [births-only], fenced-row lock chosen from this run's rows: retries=14 re-runs=12
+    lifecycle/return-rows [births-only], fenced-row lock chosen from the declaration: retries=14 re-runs=12
+    tx-function(optimistic): retries=12 re-runs=12
+slice2-three-transactions: cases=240 cases with such a step=0 'ORDER NOT REACHABLE' lines=0 'released towards its end' drain lines=92

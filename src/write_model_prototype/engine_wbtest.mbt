@@ -593,6 +593,7 @@ async fn dispatch_returning(
   prelock~ : Bool = true,
   fenced_write~ : Bool = false,
   static_lock~ : Bool = false,
+  lock_reads_first~ : Bool = false,
 ) -> Report {
   let report = Report::new()
   guard model.interaction(interaction_name) is Some(interaction) else {
@@ -613,7 +614,9 @@ async fn dispatch_returning(
       allow_append: false,
       write_entities,
       obs: [],
-      lock_on_read: false,
+      // `lock_reads_first`: fenced reads take their lock when the decision first reads, so
+      // nothing can commit between the read and the lock.
+      lock_on_read: lock_reads_first,
       appended: 0,
     }
     report.decision_runs = report.decision_runs + 1
@@ -735,6 +738,9 @@ async fn dispatch_returning(
       d = decision(ctx, payload)
       if d.outcome != before {
         report.outcome_changes = report.outcome_changes + 1
+      }
+      if actor.yield_on_rerun {
+        actor.at("decided")
       }
     }
     if fenced_write {

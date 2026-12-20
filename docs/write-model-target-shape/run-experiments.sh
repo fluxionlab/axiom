@@ -84,6 +84,16 @@ run slice1-extended-negative-controls "slice1 extended negative controls"
 run slice1-three-transactions "slice1 three transactions"
 run slice2-three-transactions "slice2 three transactions"
 
+# Experiments added after the second adversarial review.
+run slice1-review-compile "slice1 review: compile evidence"
+run slice1-review-rejection-path "slice1 review: rejection path controls"
+run slice1-review-confirmed-rejection-return-rows "slice1 review: matrix with the rejection confirmed*"
+run slice1-review-no-copied-columns-return-rows "slice1 review: births-only without copied columns / return rows*"
+run slice1-review-no-copied-columns-write-context-optimistic "slice1 review: births-only without copied columns / restricted write context (optimistic*"
+run slice1-review-no-copied-columns-write-context-locking "slice1 review: births-only without copied columns / restricted write context (locking*"
+run slice1-review-boundary-amounts "slice1 review: amounts equal to the balance"
+run slice1-review-lock-on-first-read-return-rows "slice1 review: matrix with fenced reads locking when first read*"
+
 # Static evidence for the lifecycle shape: what the opaque decisions contain.
 DOMAIN="src/write_model_prototype/slice1_domain_wbtest.mbt"
 section() {
@@ -242,6 +252,9 @@ def status(text):
 def without_statements(parts):
     return [re.sub(r" statements=\d+", "", p) for p in parts]
 
+def verdict_of(parts):
+    return [p for p in parts if p.startswith("equals-serial=")][0]
+
 print()
 print("# Extended slice 1 (partial withdrawal added; 14 pairs x 8 schedules x 4 isolation")
 print("# combinations = 448 cases per implementation). 'partial pairs' are the 7 pairs that contain")
@@ -289,7 +302,8 @@ for name in ext:
     print(f"  partial pairs: transactions ending committed:insufficient_funds={statuses.count('committed:insufficient_funds')}"
           f" aborted:insufficient_balance (the rule guard fired)={statuses.count('aborted:insufficient_balance')}"
           f" committed:balance_frozen={statuses.count('committed:balance_frozen')}")
-    print(f"  partial pairs: re-runs={reruns} transaction retries={retries}"
+    rollbacks = sum(num(side, "savepoint_rollbacks") for v in partial.values() for side in v[:2])
+    print(f"  partial pairs: re-runs={reruns} transaction retries={retries} savepoint rollbacks={rollbacks}"
           f" max decision runs of one transaction={max_runs} max attempts of one transaction={max_attempts}")
     if "return-rows" in name:
         print(f"  partial pairs: in-place re-runs that changed the outcome={changed} (of {reruns})")
@@ -298,7 +312,12 @@ for name in ext:
     if name != ext[0]:
         differ = sum(1 for k in rows
                      if [status(s) for s in rows[k][:2]] != [status(s) for s in base_rows[k][:2]])
-        print(f"  cases whose two statuses differ from {ext[0]}={differ}")
+        differ_key = sum(1 for k in rows
+                         if ([status(s) for s in rows[k][:2]], verdict_of(rows[k]))
+                         != ([status(s) for s in base_rows[k][:2]], verdict_of(base_rows[k])))
+        print(f"  cases whose two statuses differ from {ext[0]}={differ}"
+              f" (statuses or serial-order verdict differ={differ_key}; the first section of this"
+              f" file compares with this second key)")
 
 print()
 print("# Re-runs per pair, partial pairs only (return-rows convention vs transaction function,")
@@ -355,7 +374,7 @@ for name in ("slice1-three-transactions", "slice2-three-transactions"):
         for l in lines:
             if l.startswith("RESULT starvation"):
                 parts = l.split(" | ")
-                print(f"  starvation probe | {parts[1]} | {parts[2]} | {parts[4]}")
+                print(f"  starvation probe | {parts[1]} | {parts[2]} | {parts[4]} | {parts[-1]}")
     else:
         groups = [l for l in lines if l.startswith("SUMMARY three")]
         by_guard = {}
@@ -369,6 +388,163 @@ for name in ("slice1-three-transactions", "slice2-three-transactions"):
             entry[3] += num(g, "not-equal-to-any-serial-order")
         for (guard, compiles), (n, schedules, missed, non_serial) in by_guard.items():
             print(f"  {guard} | {compiles} | groups={n} cases={schedules} cases-with-missed-row={missed} not-equal-to-any-serial-order={non_serial}")
+# ---------------------------------------------------------------------------------------------
+# Experiments added after the second adversarial review.
+# ---------------------------------------------------------------------------------------------
+def summarise(name, rows):
+    stmts = sum(num(s, "statements") for v in rows.values() for s in v[:2])
+    statuses = [status(s) for v in rows.values() for s in v[:2]]
+    return (f"{name}: cases={len(rows)} invariants not OK={sum(1 for v in rows.values() if 'invariants=OK' not in v)}"
+            f" equals-serial=NONE={sum(1 for v in rows.values() if 'equals-serial=NONE' in v)}"
+            f" failed={sum(1 for x in statuses if x.startswith('failed'))}"
+            f" re-runs={sum(num(s, 'decision_runs') - num(s, 'attempts') for v in rows.values() for s in v[:2])}"
+            f" retries={sum(num(s, 'attempts') - 1 for v in rows.values() for s in v[:2])}"
+            f" cases with a lock wait={sum(1 for v in rows.values() if 'lock-wait=true' in v)}"
+            f" statements={stmts}")
+
+def differing(a, b):
+    return sum(1 for k in a
+               if ([status(s) for s in a[k][:2]], verdict_of(a[k]))
+               != ([status(s) for s in b[k][:2]], verdict_of(b[k])))
+
+print()
+print("# Real-time order. In the schedules 'serial A,B' and 'serial B,A' one transaction ends before")
+print("# the other begins, so the observed result must equal that serial order (not merely some")
+print("# serial order). Cases of those two schedules whose verdict does not include the order as")
+print("# written:")
+review = [
+    "slice1-review-confirmed-rejection-return-rows",
+    "slice1-review-no-copied-columns-return-rows",
+    "slice1-review-no-copied-columns-write-context-optimistic",
+    "slice1-review-no-copied-columns-write-context-locking",
+    "slice1-review-lock-on-first-read-return-rows",
+]
+for name in review:
+    loaded[name] = cases(name)
+checked = bad = 0
+for name in ext + review + ["slice1-review-boundary-amounts"]:
+    for line in open(f"{out}/{name}.txt"):
+        if not line.startswith("RESULT"):
+            continue
+        parts = line.rstrip("\n").split(" | ")
+        if parts[3] not in ("serial A,B", "serial B,A"):
+            continue
+        order = parts[3][len("serial "):]
+        verdict = verdict_of(parts)[len("equals-serial="):].split("=")
+        checked += 1
+        if order not in verdict:
+            bad += 1
+            print(f"  NOT IN WRITTEN ORDER: {name}: {' | '.join(parts[1:4])} -> {verdict}")
+print(f"  serial-schedule cases checked={checked} not equal to the order as written={bad}")
+
+print()
+print("# Births-only style without the copied columns (the rule that marks a request debited changes")
+print("# its state only; the request row has no amount / balance_after / seq column), case by case")
+print("# against the births-only style of the note and against the write-back style. RESULT lines")
+print("# are compared with the statement counts removed; final rows are compared after removing")
+print("# those three columns from the request rows.")
+def strip_request_copies(final):
+    head, sep, rest = final.partition("withdrawal_request[")
+    body, sep2, tail = rest.partition("]")
+    body = re.sub(r" amount=\S+ balance_after=\S+ seq=[^;\]]+", "", body)
+    return head + sep + body + sep2 + tail
+for conv in ("return-rows", "write-context-optimistic", "write-context-locking"):
+    lean_rows, lean_final = loaded[f"slice1-review-no-copied-columns-{conv}"]
+    for other in ("births-only", "write-back"):
+        o_rows, o_final = loaded[f"slice1-extended-{other}-{conv}"]
+        assert set(o_rows) == set(lean_rows) and set(o_final) == set(lean_final)
+        d_result = sum(1 for k in o_rows
+                       if without_statements(o_rows[k]) != without_statements(lean_rows[k]))
+        d_final = sum(1 for k in o_rows
+                      if strip_request_copies(o_final[k]) != strip_request_copies(lean_final[k]))
+        stmts = lambda rows: sum(num(s, "statements") for v in rows.values() for s in v[:2])
+        print(f"{conv}: against {other}: cases={len(o_rows)} differing RESULT lines={d_result}"
+              f" differing final rows={d_final} statements {other}={stmts(o_rows)}"
+              f" without copied columns={stmts(lean_rows)}")
+
+print()
+print("# Statements of one transaction that ran alone (schedule 'serial A,B', A=RC B=RC, first")
+print("# transaction A), by interaction and result, per style (return-rows convention).")
+for name in ("slice1-extended-write-back-return-rows", "slice1-extended-births-only-return-rows",
+             "slice1-review-no-copied-columns-return-rows"):
+    seen = {}
+    for k, v in loaded[name][0].items():
+        iso, pair, schedule = k.split(" | ")
+        if iso != "A=RC B=RC" or schedule != "serial A,B":
+            continue
+        op = pair.split("||")[0]
+        seen.setdefault((op, status(v[0])), set()).add(num(v[0], "statements"))
+    text = "; ".join(f"{op} {st}: {sorted(n)}" for (op, st), n in sorted(seen.items()))
+    print(f"{name}: {text}")
+
+print()
+print("# The rejection confirmed by a guard-only rule (448 cases, return-rows convention), against")
+print("# the births-only style of the note.")
+conf = loaded["slice1-review-confirmed-rejection-return-rows"][0]
+plain = loaded["slice1-extended-births-only-return-rows"][0]
+print("  " + summarise("rejection confirmed by a rule", conf))
+print("  " + summarise("births-only style of the note", plain))
+conf_status = [status(s) for v in conf.values() for s in v[:2]]
+print(f"  rejection confirmed by a rule: aborted:rejection_not_justified={conf_status.count('aborted:rejection_not_justified')}"
+      f" committed:insufficient_funds={conf_status.count('committed:insufficient_funds')}"
+      f" committed:balance_frozen={conf_status.count('committed:balance_frozen')}")
+print(f"  cases whose statuses or serial-order verdict differ between the two={differing(plain, conf)}")
+
+print()
+print("# Fenced reads of the return-rows convention locking when first read (448 cases), against")
+print("# the same convention locking after the decision.")
+first = loaded["slice1-review-lock-on-first-read-return-rows"][0]
+print("  " + summarise("lock when first read", first))
+print("  " + summarise("lock after the decision", plain))
+print(f"  cases whose statuses or serial-order verdict differ between the two={differing(plain, first)}")
+
+print()
+print("# Amounts equal to the balance (4 pairs x 8 schedules x 4 isolation combinations = 128 cases")
+print("# per implementation).")
+groups = {}
+for line in open(f"{out}/slice1-review-boundary-amounts.txt"):
+    if line.startswith("RESULT"):
+        parts = line.rstrip("\n").split(" | ")
+        groups.setdefault(parts[0][len("RESULT "):], {})[" | ".join(parts[1:4])] = parts[4:]
+for shape, rows in groups.items():
+    statuses = [status(s) for v in rows.values() for s in v[:2]]
+    print("  " + summarise(shape, rows))
+    print(f"    committed:withdrawn={statuses.count('committed:withdrawn')}"
+          f" committed:insufficient_funds={statuses.count('committed:insufficient_funds')}"
+          f" aborted:insufficient_balance={statuses.count('aborted:insufficient_balance')}")
+
+print()
+print("# Three-transaction cases in which a step that asked a transaction to stop before its end")
+print("# did not get that (the transaction finished instead, or had already finished).")
+for name in ("slice1-three-transactions", "slice2-three-transactions"):
+    lines = [l.rstrip("\n") for l in open(f"{out}/{name}.txt")]
+    three = [l for l in lines if l.startswith("RESULT three")]
+    hit = [l for l in three if not l.endswith("steps-that-ran-past-their-stop=0")]
+    print(f"{name}: cases={len(three)} cases with such a step={len(hit)}"
+          f" 'ORDER NOT REACHABLE' lines={sum('ORDER NOT REACHABLE' in l for l in lines)}"
+          f" 'released towards its end' drain lines={sum('drain' in l for l in lines)}")
+    by = {}
+    for l in hit:
+        parts = l.split(" | ")
+        by[(parts[1], parts[3])] = by.get((parts[1], parts[3]), 0) + 1
+    for (impl, schedule), n in sorted(by.items()):
+        print(f"  {impl} | {schedule}: {n} case(s)")
+    if name.startswith("slice1"):
+        every = {tuple(l.split(" | ")[2:4]) for l in three}
+        hit_keys = {tuple(l.split(" | ")[2:4]) for l in hit}
+        print("  totals over the cases every implementation ran as written"
+              f" ({len(every) - len(hit_keys)} of {len(every)} per implementation):")
+        totals = {}
+        for l in three:
+            parts = l.split(" | ")
+            if tuple(parts[2:4]) in hit_keys:
+                continue
+            t = totals.setdefault(parts[1], [0, 0])
+            for side in parts[4:7]:
+                t[0] += num(side, "attempts") - 1
+                t[1] += num(side, "decision_runs") - num(side, "attempts")
+        for impl, (retries, reruns) in totals.items():
+            print(f"    {impl}: retries={retries} re-runs={reruns}")
 PY
 
 LEFT=$(PGPASSWORD=axiom psql -h 127.0.0.1 -p 55439 -U axiom -d axiom_default -tAc "select count(*) from pg_database where datname ~ '^axiom_test_[0-9a-f]+_wm_'")

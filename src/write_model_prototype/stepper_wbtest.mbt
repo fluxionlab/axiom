@@ -15,6 +15,9 @@ priv struct Actor {
   /// Schedules with more than two transactions: a transaction that was rolled back by a
   /// retryable conflict reports it and waits for the orchestrator before it starts again.
   mut park_on_retry : Bool
+  /// Schedules with more than two transactions: a decision that is run again in place (after a
+  /// fenced read turned out stale under the lock) also passes the yield point 'decided'.
+  mut yield_on_rerun : Bool
 }
 
 ///|
@@ -27,6 +30,7 @@ fn Actor::new(name : String, trace : Array[String]) -> Actor {
     pid: 0L,
     trace,
     park_on_retry: false,
+    yield_on_rerun: false,
   }
 }
 

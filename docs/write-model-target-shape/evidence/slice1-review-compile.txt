@@ -1,0 +1,22 @@
+MODEL write-back: baseline: 0 compile error(s)
+MODEL write-back: baseline, with the check that every birth state is re-asserted: 2 compile error(s)
+  - interaction withdraw_all: the decision can append WithdrawalRequest in birth state 'rejected' on the basis of its fenced read of Account, but no rule on Account fires for that state, so nothing re-asserts the choice
+  - interaction withdraw_partial: the decision can append WithdrawalRequest in birth state 'rejected' on the basis of its fenced read of Account, but no rule on Account fires for that state, so nothing re-asserts the choice
+MODEL write-back: rejection confirmed by a guard-only rule: 0 compile error(s)
+MODEL write-back: rejection confirmed by a guard-only rule, with the check that every birth state is re-asserted: 0 compile error(s)
+MODEL write-back: rejection confirmed by a rule, abort code not declared by the withdrawals: 2 compile error(s)
+  - interaction withdraw_all: reachable rules can abort with 'rejection_not_justified', which the interaction does not declare
+  - interaction withdraw_partial: reachable rules can abort with 'rejection_not_justified', which the interaction does not declare
+MODEL births-only: baseline: 0 compile error(s)
+MODEL births-only: baseline, with the check that every birth state is re-asserted: 2 compile error(s)
+  - interaction withdraw_all: the decision can append WithdrawalRequest in birth state 'rejected' on the basis of its fenced read of Account, but no rule on Account fires for that state, so nothing re-asserts the choice
+  - interaction withdraw_partial: the decision can append WithdrawalRequest in birth state 'rejected' on the basis of its fenced read of Account, but no rule on Account fires for that state, so nothing re-asserts the choice
+MODEL births-only: rejection confirmed by a guard-only rule: 0 compile error(s)
+MODEL births-only: rejection confirmed by a guard-only rule, with the check that every birth state is re-asserted: 0 compile error(s)
+MODEL births-only: rejection confirmed by a rule, abort code not declared by the withdrawals: 2 compile error(s)
+  - interaction withdraw_all: reachable rules can abort with 'rejection_not_justified', which the interaction does not declare
+  - interaction withdraw_partial: reachable rules can abort with 'rejection_not_justified', which the interaction does not declare
+MODEL births-only without copied columns: baseline: 0 compile error(s)
+  rule mark_request_debited patches: status; rules with write-back in this model: 0
+  columns of WithdrawalRequest: account_id, requested_amount, reject_reason, status
+Total tests: 1, passed: 1, failed: 0.

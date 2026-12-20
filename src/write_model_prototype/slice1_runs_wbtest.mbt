@@ -72,6 +72,7 @@ async fn run_op(
   op : Op,
   style~ : Style = WriteBack,
   static_lock~ : Bool = false,
+  lock_reads_first~ : Bool = false,
 ) -> Report {
   let payload = op_payload(op, actor.name)
   let name = match op {
@@ -99,6 +100,7 @@ async fn run_op(
         payload,
         decision,
         static_lock~,
+        lock_reads_first~,
       )
     }
     LifecycleContextOptimistic | LifecycleContextLocking => {
@@ -171,7 +173,10 @@ async fn db_rows(
 ///|
 /// Replays the committed history of the account in `seq` order and checks it against the
 /// account row and the request rows. Returns every violation found.
-async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
+async fn slice1_invariants(
+  db : &@driver.DatabaseDriver,
+  lean~ : Bool = false,
+) -> Array[String] {
   let v : Array[String] = []
   let accounts = db_rows(db, "SELECT * FROM account WHERE id = $1", [
     vtext(ACCOUNT_ID),
@@ -304,11 +309,15 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
       "debited" => {
         let mut matched = false
         for e in entries {
-          if row_text(e, "request_id") == id &&
-            row_text(e, "kind") == "debit" &&
-            row_int(e, "amount") == row_int(r, "amount") &&
-            row_int(e, "seq") == row_int(r, "seq") {
-            matched = true
+          if row_text(e, "request_id") == id && row_text(e, "kind") == "debit" {
+            // `lean`: the request row carries no copy of the derived values.
+            if lean ||
+              (
+                row_int(e, "amount") == row_int(r, "amount") &&
+                row_int(e, "seq") == row_int(r, "seq")
+              ) {
+              matched = true
+            }
           }
         }
         if !matched {
@@ -664,6 +673,9 @@ async fn slice1_case(
   style~ : Style = WriteBack,
   extended~ : Bool = false,
   static_lock~ : Bool = false,
+  lean~ : Bool = false,
+  variant~ : String = "",
+  lock_reads_first~ : Bool = false,
 ) -> Unit {
   truncate_tables(admin, model)
   if pair.seeded {
@@ -689,6 +701,7 @@ async fn slice1_case(
           pair.a,
           style~,
           static_lock~,
+          lock_reads_first~,
         )
       },
       async fn() {
@@ -701,13 +714,14 @@ async fn slice1_case(
           pair.b,
           style~,
           static_lock~,
+          lock_reads_first~,
         )
       },
     ],
     schedule.1,
     olog,
   )
-  let violations = slice1_invariants(admin)
+  let violations = slice1_invariants(admin, lean~)
   if style is BirthsOnly {
     for x in births_only_invariants(admin) {
       violations.push(x)
@@ -764,7 +778,7 @@ async fn slice1_case(
   tally.rollbacks = tally.rollbacks +
     reports[0].savepoint_rollbacks +
     reports[1].savepoint_rollbacks
-  let shape = shape_tag(impl_, style, extended, static_lock)
+  let shape = shape_tag(impl_, style, extended, static_lock) + variant
   let head = "\{shape} | A=\{iso_a.tag()} B=\{iso_b.tag()} | \{pair.name} | \{schedule.0}"
   if verbose {
     println("CASE \{head}")
@@ -972,6 +986,11 @@ async fn slice1_matrix(
   style~ : Style = WriteBack,
   extended~ : Bool = false,
   static_lock~ : Bool = false,
+  lean~ : Bool = false,
+  variant~ : String = "",
+  model_override~ : Model? = None,
+  pairs_override~ : Array[Pair]? = None,
+  lock_reads_first~ : Bool = false,
 ) -> Tally {
   let tally : Tally = {
     cases: 0,
@@ -985,17 +1004,26 @@ async fn slice1_matrix(
   }
   @driver.with_isolated_pg_db(suite, max_connections=2, async fn(pg) {
     let admin : &@driver.DatabaseDriver = pg
-    let model = if extended { ext_model(style) } else { slice1_model() }
+    let model = match model_override {
+      Some(m) => m
+      None => if extended { ext_model(style) } else { slice1_model() }
+    }
     let errs = model.compile()
     for e in errs {
       println("COMPILE ERROR: " + e)
     }
     assert_eq(errs.length(), 0)
     create_tables(admin, model)
-    let pairs = slice1_pairs()
-    if extended {
-      for extra in partial_pairs() {
-        pairs.push(extra)
+    let pairs = match pairs_override {
+      Some(ps) => ps
+      None => {
+        let ps = slice1_pairs()
+        if extended {
+          for extra in partial_pairs() {
+            ps.push(extra)
+          }
+        }
+        ps
       }
     }
     let pa = @driver.PostgresDriver::open(pg.url(), max_connections=1)
@@ -1034,12 +1062,15 @@ async fn slice1_matrix(
             style~,
             extended~,
             static_lock~,
+            lean~,
+            variant~,
+            lock_reads_first~,
           )
         }
       }
     }
   })
-  let shape = shape_tag(impl_, style, extended, static_lock)
+  let shape = shape_tag(impl_, style, extended, static_lock) + variant
   println(
     "SUMMARY \{shape}: cases=\{tally.cases} invariant-violations=\{tally.violations} not-equal-to-any-serial-order=\{tally.non_serial} failed=\{tally.failed} cases-with-lock-wait=\{tally.blocked_cases} transaction-retries=\{tally.retries} in-place-decision-reruns-or-savepoint-reruns=\{tally.reruns} savepoint-rollbacks=\{tally.rollbacks}",
   )
