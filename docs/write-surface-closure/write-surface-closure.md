@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 9/63
+cycle: 10/63
 current-milestone: M-02
 milestones: 1/7
 risks: 3/10
-progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341
+progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328
 reentries: 0
-next-step: M-02 第 3 步：按验收记录「下一步要达成的结果」第 1–4 条——先关闭卡片 3（派生器把非接收者位置的 Self 解析为接收者类型，:203、:206 两行接在 HX-084 之后成行，已有编号不变），再从「句柄外露」中未归类的行取一或两组（含卡片 3 的两行），合计不超过 12 个独立判断、30 行；提案列判断数、行数与 unclassified-rows。M-02 开放
+next-step: M-02 第 4 步：按验收记录「下一步要达成的结果」第 1–4 条——先把 HX-084–HX-086 钉进 row-ids.tsv（编号与前五栏不变），再从 3.2 尚未归类的 61 行取一或两组，合计不超过 12 个独立判断、30 行，判断数按第 6 节已用的计法写明；若归类 TR-100/TR-101，复核 HX-085、HX-086 的前提；提案列判断数、行数与 unclassified-rows。M-02 开放
 ```
 
 # 关闭交互之外的不透明写面：设计

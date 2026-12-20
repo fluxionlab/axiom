@@ -1,0 +1,110 @@
+# Cycle 10 acceptor checks on clean clone of 6d40413 (src/ identical to 0a81e35: git diff --stat 0a81e35 HEAD -- src | wc -l =        0)
+
+## 1. Card 3: cycle-9 acceptor scripts (evidence/cycle-9/acceptance/scripts) with arg docs/write-surface-closure/evidence/cycle-6/derive
+$ python3 -B docs/write-surface-closure/evidence/cycle-9/acceptance/scripts/self_in_callbacks.py docs/write-surface-closure/evidence/cycle-6/derive
+src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	Self-in-callback-param
+src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	Self-in-callback-param
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-9/acceptance/scripts/self_positions.py docs/write-surface-closure/evidence/cycle-6/derive
+src/driver/pkg.generated.mbti:93	PostgresDriver::open	in-handout=yes	pub async fn PostgresDriver::open(String, max_connections? : Int32) -> Self raise DriverError
+src/driver/pkg.generated.mbti:129	SqliteDriver::open	in-handout=yes	pub fn SqliteDriver::open(String) -> Self raise DriverError
+src/driver/pkg.generated.mbti:130	SqliteDriver::open_memory	in-handout=yes	pub fn SqliteDriver::open_memory() -> Self raise DriverError
+src/migration/pkg.generated.mbti:363	FaultInjectingDriver::wrap	in-handout=yes	pub fn FaultInjectingDriver::wrap(&@driver.DatabaseDriver, fail_on_call? : Int32, armed? : Bool, intercept_queries? : Bool, intercept_executes? : Bool
+src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	in-handout=yes	pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> BusinessTransactionResult[T] r
+src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	in-handout=yes	pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:235	ComputationContext::new	in-handout=yes	pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_ow
+src/storage/pkg.generated.mbti:292	ERStorage::new	in-handout=yes	pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_in
+src/storage/pkg.generated.mbti:307	ERStorage::with_blob_store	in-handout=yes	pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-9/acceptance/scripts/trait_self_positions.py docs/write-surface-closure/evidence/cycle-6/derive
+traits implemented by handle types:
+  DatabaseDriver <- PostgresDriver (src/driver/pkg.generated.mbti:95), SqliteDriver (src/driver/pkg.generated.mbti:131), FaultInjectingDriver (src/migration/pkg.generated.mbti:364)
+  RecordReader <- ActionWriteContext (src/runtime/pkg.generated.mbti:98), BusinessTransactionScope (src/runtime/pkg.generated.mbti:207), PostCommitContext (src/runtime/pkg.generated.mbti:645), TransactionalAuditContext (src/runtime/pkg.generated.mbti:852)
+  src/driver/pkg.generated.mbti:143	trait DatabaseDriver::dialect	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:144	trait DatabaseDriver::capabilities	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:145	trait DatabaseDriver::query	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:146	trait DatabaseDriver::execute	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:147	trait DatabaseDriver::begin_transaction	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:148	trait DatabaseDriver::commit	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:149	trait DatabaseDriver::rollback	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:150	trait DatabaseDriver::close	Self-beyond-receiver=no
+  src/driver/pkg.generated.mbti:151	trait DatabaseDriver::try_acquire_advisory_lock	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:894	trait RecordReader::find_one	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:895	trait RecordReader::find_records	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:896	trait RecordReader::find_page	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:897	trait RecordReader::find_relations	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:898	trait RecordReader::count	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:899	trait RecordReader::aggregate	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:900	trait RecordReader::get_global_value	Self-beyond-receiver=no
+  src/runtime/pkg.generated.mbti:901	trait RecordReader::now_ms	Self-beyond-receiver=no
+exit=0
+
+## 2. Population-side Self coverage command (population.md 1 (ii)-2), run on cycle-9 population (2a1a535) and on HEAD
+### 2a1a535
+src/driver/pkg.generated.mbti:93 HX-044
+src/driver/pkg.generated.mbti:129 HX-045
+src/driver/pkg.generated.mbti:130 HX-046
+src/migration/pkg.generated.mbti:363 HX-051
+src/runtime/pkg.generated.mbti:203 MISSING
+src/runtime/pkg.generated.mbti:206 MISSING
+src/runtime/pkg.generated.mbti:235 HX-052
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
+### HEAD
+src/driver/pkg.generated.mbti:93 HX-044
+src/driver/pkg.generated.mbti:129 HX-045
+src/driver/pkg.generated.mbti:130 HX-046
+src/migration/pkg.generated.mbti:363 HX-051
+src/runtime/pkg.generated.mbti:203 HX-085
+src/runtime/pkg.generated.mbti:206 HX-086
+src/runtime/pkg.generated.mbti:235 HX-052
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
+
+## 3. handout.py before (2a1a535) and after on :203/:206
+### 2a1a535
+src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	takes-or-receiver
+src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	takes-or-receiver
+#total-mentioning 380 hands-out 103
+### HEAD
+src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	callback-param
+src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	callback-param
+#total-mentioning 380 hands-out 105
+
+## 4. Rows vs cycle-9 accepted population (2a1a535)
+row counts: 374 -> 376
+### first five columns diff
+252a253,254
+>  HX-085 | (ii) | `BusinessTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:203` | 交出句柄：callback-param 
+>  HX-086 | (ii) | `BusinessTransactionScope::with_savepoint` | `src/runtime/pkg.generated.mbti:206` | 交出句柄：callback-param 
+### rows whose full line changed or is new
+HX-001 HX-002 HX-050 HX-051 HX-053 HX-054 HX-055 HX-056 HX-058 HX-060 HX-061 HX-080 HX-081 HX-085 HX-086
+unclassified: 341 -> 328; classified now: 48
+### unclassified per section (section rows unclassified)
+3.1 168 145
+3.2 86 61
+3.3 42 42
+3.4 18 18
+3.5 11 11
+3.6 44 44
+3.7 7 7
+
+## 5. Gates
+atomic symbols in nine .mbti:        0
+REQ-11 one-off downstream-vocabulary grep over added lines 2a1a535..HEAD: 0 hits (word list not recorded in docs)
+
+## 6. Extra out-of-group counter-examples chosen by the acceptor
+(viii)-3: HX-059 Controller::run_in_retryable_framework_transaction hands out a transaction via callback param but no G1 receiver type -> not in (a):
+pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? 
+(viii)-4: HX-078 trait SetupAcceptanceHook::before_setup hands out ERStorage and driver via open-trait-method-param, not returns/public-field -> not in (a):
+102:src/runtime/pkg.generated.mbti:916	trait SetupAcceptanceHook::before_setup	open-trait-method-param
+
+## 7. Row-id pinning, audit-callback grep, ledger ids, label convention
+### HX-084..HX-086 in row-ids.tsv (373 pinned ids)
+0
+gen_population.py:205-213 assigns unpinned rows the next number after the section maximum; classified.py:293 asserts the row symbol equals the classified symbol, so an id shift fails the generator instead of moving a classification.
+### run_transactional_audit_callbacks_in_tx( in non-test src: 3 lines = definition audit.mbt:595 + call sites business_transaction.mbt:1759, controller.mbt:3661 (rerun log lines 351-355)
+### OOS-08 (review ledger line 21) and OOS-10 (line 31) exist
+### rows labelled 本项关闭: bare label = symbol deleted/privatised/gated (TR-002, TR-003, TR-098, TR-099, TR-102..TR-110, TR-133..TR-139, HX-043, HX-053, HX-054, HX-055, HX-060, HX-061); with 前提 = symbol retained, its writes removed by the cited closures (HX-001, HX-058, HX-080, HX-081)
+
+### 01-rerun.sh vs 2a1a535: git diff ... | grep "^-" | grep -v "^---" -> no output (exit 1); --stat: 34 insertions(+), 0 deletions. The original 51 command segments are unchanged; the 9 new segments are the step-3 additions.
