@@ -238,4 +238,5 @@
 - **证据位置**：`docs/write-surface-closure/evidence/cycle-1/`；`docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`、`docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`。
 - **本轮用量**：无（执行环境未报告）。
 - **活动墙钟**：约 15 分钟。
-- **下一步**：起验收者（第 1 圈）。
+- **向主 agent 提出的问题**（降级方式：写在运行记录与「工作者提案」中，会话内未等待回答）：P-7 (a) 与 REQ-06 中的「计划隔离级」，指 Pass 6 的计划值，还是含 `Controller::dispatch_static_isolation` 对写处理器交互的提升在内的实际要求值？依据是 H-3 探针的 `RecordNoteAndLedger`：它的计划值为 `ReadCommitted`，只因注册了处理器才被提到 `Serializable`，在业务事务内同样静默以 `ReadCommitted` 提交。这一问题影响 M-06 第 7 步的修复范围与探针的目标断言，不影响本步 6 格的结论（只依据 `RecordLedger` 即复现）。它涉及对冻结项 P-7 的解释，可能需要独立评审裁定。
+- **下一步**：起验收者（第 1 圈）；主 agent 回答上述问题，或交独立评审。

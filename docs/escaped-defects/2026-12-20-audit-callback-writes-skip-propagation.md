@@ -10,14 +10,14 @@ status: open
 fix-commit: none
 ```
 
-本条是写面关闭任务（`docs/write-surface-closure/`）候选 H-4 的执行结论。四格都在基线上复现：{`TransactionalAuditContext::create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL}。
+本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-4：「`TransactionalAuditContext::create_fact` 丢弃变更事件」。四格都在基线上复现：{`TransactionalAuditContext::create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL}。
 
-所在写面按设计 D-06（价值判断 P-3 及其立项期补充结论）删除，修复的形态就是删除这两个方法。按 P-13 与任务特定说明第 5 条，证明采用删除型形态：
+所在写面要删除，修复的形态就是删除这两个方法。依据是该任务设计的决定 D-06（交互之外的直写入口删除清单），它来自价值判断 P-3 及其立项期补充结论：审计回调改为只读观察者。按该任务价值判断 P-13 与任务特定说明第 5 条，证明采用删除型形态：
 
 - 基线上复现该行为的测试及其输出，存在 `evidence/`，不进入 `src/`；
 - 加上这两个符号从 `src/runtime/pkg.generated.mbti` 消失的差异。
 
-原因是修复之后被测的方法不再存在，回归测试无法引用它；`scripts/escape-proof.sh` 对引用已删除符号的测试只能给出 `red [compile-failure]`，那不构成证明。删除由该任务 M-06 第 2–3 步交付，届时把 `status` 改为 `closed`、`fix-commit` 填删除提交，并补上 `.mbti` 差异的位置。在此之前本条保持 `open`；按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
+原因是修复之后被测的方法不再存在，回归测试无法引用它；`scripts/escape-proof.sh` 对引用已删除符号的测试只能给出 `red [compile-failure]`，那不构成证明。删除由该任务里程碑 M-06 第 2–3 步交付，届时把 `status` 改为 `closed`、`fix-commit` 填删除提交，并补上 `.mbti` 差异的位置。在此之前本条保持 `open`；按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
 
 ## 逐格结论
 
@@ -29,9 +29,11 @@ fix-commit: none
 | H-4 × `create_facts_batch` × PostgreSQL | 复现 | 同上 | 同上 |
 
 - 探针源码：`docs/write-surface-closure/evidence/cycle-1/audit_callback_write_propagation_probe_test.mbt.txt`。
-- 复跑：在产品代码与 `e225a67` 相同的检出上，从仓库根目录运行（本分支在 M-06 删除这两个方法之前的提交都满足这一条，见 `evidence/cycle-1/00-baseline-equivalence.txt`）：
+- 复跑：在产品代码与 `e225a67` 相同的检出上，从仓库根目录运行。本分支在该任务 M-01 第 4 步（首次改动产品代码）之前的提交都满足这一条；也可以直接用 `e225a67` 的检出，从本分支拷入探针文件，见 `evidence/cycle-1/00-baseline-equivalence.txt`。前两行是前置步骤：工具链路径，以及 js 所需的 `node_modules` 和隔离 PostgreSQL 容器（`127.0.0.1:55439`）。
 
   ```bash
+  export PATH="$HOME/.moon/bin:/Users/camus/.nvm/versions/node/v26.11.1/bin:/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:$PATH"
+  bash scripts/ensure-deps.sh
   cp docs/write-surface-closure/evidence/cycle-1/audit_callback_write_propagation_probe_test.mbt.txt src/audit_callback_write_propagation_probe_test.mbt
   NODE_PATH="$PWD/node_modules" moon test --target native ./src/audit_callback_write_propagation_probe_test.mbt   # 也可用 --target js
   rm src/audit_callback_write_propagation_probe_test.mbt
@@ -56,6 +58,7 @@ fix-commit: none
 
   两个方言、native 与 js 结果相同。
 - 证据：对照在同一 schema 上成立，探针才算结论。经交互处理器 `wctx.create_fact` 写入同一实体后，行数 1、计数 1，`DispatchResult.mutations` 中有 1 个该实体的事件。探针一行的输出为 `rows=2, tap_audit_row_count=Some(1), TapAuditRow events in DispatchResult.mutations=0`（`create_facts_batch` 为 `rows=3`）。
+- 同族检索：按 `mechanism: incremental-derivation` 检索，没有更早的条目。
 - 层：runtime。
 - 根因（机制，而不是看得见的失败）：`TransactionalAuditContext::create_fact` 与 `create_facts_batch`（`src/runtime/audit.mbt`）把插入产生的变更事件收进一个局部数组 `local_events`，之后不再使用：不交给调度器传播，不并入派发的事件，也不进入 `DispatchResult.mutations`。另外，回调的调用点在传播与 `after_dispatch` 之后、提交之前：
   - `Controller::dispatch` 一路在 `execute_dispatch_attempt_in_tx_inner` 里调用 `run_transactional_audit_callbacks_in_tx`；

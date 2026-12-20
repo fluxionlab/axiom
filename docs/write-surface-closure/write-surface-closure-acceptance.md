@@ -67,8 +67,8 @@ M-01 第 1 步，工作者（Claude Opus 5.5 high）。
 
 | 格 | 结论 | 目标断言处的实际值 |
 |---|---|---|
-| H-3 × SQLite | 复现 | `["RecordLedger", "RecordNoteAndLedger"] != []`。两种来源的交互都以 `result=ReadCommitted,handler=ReadCommitted` 提交；SQLite 物理事务为 `BEGIN IMMEDIATE` |
-| H-3 × PostgreSQL | 复现 | 同上；物理事务 `read committed`。对照中 `Controller::dispatch` 为 `serializable` |
+| H-3 × SQLite | 复现 | `["RecordLedger", "RecordNoteAndLedger"] != []`。结论只依据 `RecordLedger`：计划隔离级 `Serializable`，派发未被拒绝，并以 `result=ReadCommitted,handler=ReadCommitted` 提交。违约在运行时层面，SQLite 物理事务为 `BEGIN IMMEDIATE` |
+| H-3 × PostgreSQL | 复现 | 同上，只依据 `RecordLedger`。物理事务为 `read committed`；对照中 `Controller::dispatch` 为 `serializable` |
 | H-4 × `create_fact` × SQLite | 复现 | 计数与行数不符（行数 2、计数 1），`mutations` 中 0 个审计行事件 |
 | H-4 × `create_fact` × PostgreSQL | 复现 | 同上 |
 | H-4 × `create_facts_batch` × SQLite | 复现 | 行数 3、计数 1，`mutations` 中 0 个 |
@@ -100,6 +100,16 @@ js 运行时加 `NODE_PATH="$PWD/node_modules"`。探针文件随后移入 `evid
 - 目标断言收集全部违约后一次比较；
 - 每个缺陷一份台账，内含逐格表与复跑命令。
 
-**向主 agent 提过的问题**：无。
+**向主 agent 提过的问题**：本步没有在会话中提问，以下问题按「对话边界」的降级方式写在这里与运行记录中，待主 agent 回答。它不影响本步 6 格的结论。
 
-**检查点提交**：`ab38b05`（台账、证据、本段与运行记录）；本行由随后的一个文档提交补入。
+- 问题：探针里的 `RecordNoteAndLedger` 计划隔离级为 `ReadCommitted`，只因注册了写处理器才被 `Controller::dispatch_static_isolation` 提到 `Serializable`；在业务事务内派发时，它同样以 `ReadCommitted` 静默提交。P-7 (a) 与 REQ-06 中的「计划隔离级」，指 Pass 6 的计划值，还是含处理器提升在内的实际要求值？
+- 它影响 M-06 第 7 步：
+  - 若只指计划值，该探针在修复后仍会因 `RecordNoteAndLedger` 为红，须把它从目标断言中拆出；
+  - 若含处理器提升，修复须调用同一套隔离级推导。
+
+  这关系到对冻结项 P-7 的解释，按「对话边界」可能需要独立评审裁定。
+
+**检查点提交**：
+- `ab38b05`：台账、证据、本段与运行记录；
+- `db606b3`：补记提交号；
+- 随后一个文档提交：台账补写复跑的前置步骤、按 `RecordLedger` 写明逐格依据、展开任务内编号，并补上上面的问题。
