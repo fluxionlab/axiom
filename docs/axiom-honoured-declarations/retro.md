@@ -114,3 +114,31 @@
 
 - 工作者（M-01 第 1 步，Claude Opus 5.5 high）结束：347279 token，131 次工具调用，墙钟约 30 分钟。检查点提交 `3167c06`、`5a0c3be`、`61c99f0`、`ec7d262`，工作树干净；验收记录末尾有「工作者提案」。本步无提问。
 - 派发：验收者，第 1 圈，Claude Opus 5.5 high。
+
+## 第 1 圈 · 验收者（M-01 第 1 步）
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：**接受**。M-01 保持 `开放`。R-01、R-03 退休，`risks` 0/9 → 2/9；`progress` open-reqs 11 → 10（REQ-04 成立；REQ-01 的擦除读取点、REQ-09、REQ-10 仍开放）；`cycle` 0/10 → 1/10；`next-step` 指向 M-01 第 2 步。
+- 对上一轮预期的核对（验收记录「下一步要达成的结果」(a)–(c)）：
+  - (a) 命中：验收者在干净克隆上独立重跑，`src`（native、js）与 `src/core`（native、js、wasm-gc）的红测试均为 `red [test-failure]`，失败落在目标断言上；修复后 `ci.sh` 全绿（`evidence/cycle-1/acceptance/red-*.txt`、`ci-1d73f2b.txt`）。
+  - (b) 命中：验收者独立插桩普查，状态派生视图上 retention 被拒恰 5 次，其中既有测试只有 Invariant B，属「断言了跳过行为」一类；带种子的生成器经结构核对，不可能产生这类声明（`census-native-summary.txt`、`acceptor-probes.txt` §1）。
+  - (c) 命中：快照比对退出 0（`snapcmp-1d73f2b.txt`）。
+  - 投入：工作者实测约 30 分钟，预计 45 分钟；验收实测约 45 分钟，预计 25 分钟，超出部分是独立普查与三项补充探针。
+- 本轮预期：见验收记录「下一步要达成的结果」(a)–(c)。预计投入：工作者约 60 分钟，验收约 40 分钟。
+- 偏离：
+  - `src/runtime` 中 Invariant B 的红证明，验收者是把 `event_folded_classification_test.mbt` 临时移出包目录后重跑的；该文件引用新符号，留在包内会使整包在修复前编译失败。目的「红测试在修复前断言失败」仍由实际运行满足。
+  - 判定器本身未改，下一步要求红证明能在最终树上原样重跑。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-1/acceptance/`。干净克隆位于验收会话临时目录，结束后删除。插桩与探针均为临时改动，已还原，未进入任何提交。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 45 分钟（其中完整 CI 147 秒，7 次 escape-proof，1 次 native 全套插桩普查）。
+- 下一步：主 agent 起 M-01 第 2 步的工作者。
+
+缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交
+---|---|---|---|---|---
+事件折叠实体上的 `Entity.retention` 静默失效；状态派生视图上的同一声明编译通过 | Task 核心目标 1、REQ-04；设计 D-01、D-03 | `compile-validation` · core（症状在 runtime） | 派生分类不看绑定规格，「事件折叠」与「状态派生视图」混为一类 | 台账 `2026-12-20-event-folded-entity-retention.md`，closed，验收者复核成立 | `3167c06`、`5a0c3be`；`evidence/cycle-1/acceptance/`
+
+## 派发 · 主 agent（M-01 第 2 步）
+
+- 第 1 圈验收者（Claude Opus 5.5 high）结束：242661 token，80 次工具调用，墙钟约 16 分钟。结论：接受；M-01 保持开放。
+- 实测替换设计第 7 节的假设：第 1 步工作者约 30 分钟（假设 30–60），验收约 16 分钟（假设 20–30）。
+- 状态头与验收记录「下一步要达成的结果」核对一致（M-01 第 2 步）。
+- 派发：新工作者，M-01 第 2 步，Claude Opus 5.5 high。
