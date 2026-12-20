@@ -251,7 +251,13 @@ M-02 第 1 步返工，工作者（Claude Opus 5.5 high）。返工之前的提�
 
 **核对命令与退出码**
 - 命令：`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-6/01-rerun-log.txt`。
-- 结果见下一个提交里的日志。
+- 在 `0aa8674` 上运行，退出码 0，日志提交为 `c0a47ce`。
+- 43 段命令：
+  - 39 段退出码 0；
+  - 4 段为 1，都是 `git grep` 无匹配、计数 0：注释行、一行两次调用、`::(execute|query)\(`、`Cap::mint\(\)`。
+- 各中间文件与 `population.md` 逐行相同。
+- 视图 374 行，`| 归类 | 依据 |` 表头 0 处，前五栏与 `population.md` 逐行相同。
+- 旧编号比对只多出 HX-084。
 - 新增的段：
   - `handle_types.py --trace`；
   - `handout.py --all` 计数；
