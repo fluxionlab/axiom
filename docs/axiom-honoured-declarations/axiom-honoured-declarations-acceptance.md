@@ -183,7 +183,7 @@ M-03 第 2 步。证据目录 `evidence/cycle-12/`。M-03 标 `待审`（设计�
 - `ebf0649` 第 7 条：`src/core/property.mbt` 中 `DefaultValueSpec::NowMs` 的文档注释；`src/runtime/row_insert.mbt` 文件头注释的同一规则。只改注释，`.mbti` 无变化。
 - `a7e4064` 第 8 条：5 份台账的正文改写（`event-folded-entity-retention`、`event-folded-pii-erasure`、`dedicated-event-entity-erasure`、`rsm-initial-state-on-insert-paths`、`now-ms-default-on-insert-paths`）。`handler-dispatch-isolation` 无命中，未改。元数据块无改动。
 - `ad6bd95` 文档：证据、设计允许变更清单第二行写明这 6 处与提交、M-03 标 `待审`。
-- 其后一个文档提交：本段与 `retro.md`。
+- 其后的文档提交：本段与 `retro.md`；台账第二遍检索的补改（`rsm-initial-state-on-insert-paths.md:39`、`dedicated-event-entity-erasure.md:48`）。
 
 逐条：
 1. REQ-08：`req08-empty-handlers.txt`。
@@ -216,6 +216,7 @@ M-03 第 2 步。证据目录 `evidence/cycle-12/`。M-03 标 `待审`（设计�
 8. 文档注释：见 `ebf0649`。三种时钟来源：派发（含业务事务内的派发）；接受调用方 `now_ms` 或跨多个事务的操作；其它写入取事务开始时的读数。另写入合并记录的声明次序。
 9. 台账术语：`ledger-terminology.txt`。
    - 改写前、改写后的检索输出都在其中，改写后 55 → 9。
+   - 第一遍检索先去掉证据路径，在中文行文中连同路径相邻的整段一起去掉了，漏掉 `rsm-initial-state-on-insert-paths.md:39` 的「第 1 步」。第二遍不去路径重扫（同一文件末节），已改为「第一次修复」；余下的「步」都是「同步 / 异步」。
    - 余下的是通用词「探针」7 处、「托管工作者」1 处，以及 `dedicated-event-entity-erasure.md:60` 的 `REQ-03`：该条目同句写明了设计文件路径。
    - 卡号与圈、步编号改为提交 sha（`03b0194`、`84a132a`、`d457bc2`、`e00e28b`）或自解释描述。
    - `src/**` 与 README 的新增行检索为 0。

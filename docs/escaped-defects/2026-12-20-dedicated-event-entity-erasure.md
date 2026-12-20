@@ -45,7 +45,7 @@ fix-commit: 3dc7203
   | 专用事件实体 | covered | covered |
   | 专用事件实体且自身声明 `@pii`（payload 不含主体 id） | covered：`Erase` 与 `Pseudonymize` 都删除主体行、计入 `interaction_events_erased`，断言全部剩余行（区分删除与假名化后留存） | covered：`Erase` 与 `Pseudonymize` 都保留在途行原样（`user_id` 未被替换），删除主体此前的行 |
 
-  `@pii` 一行的 payload 含主体 id 的情形由事件行路径的 `payload_json` 匹配覆盖，修复前后结果相同（以一次性探针在修复前后各执行一次确认）。人口之外：`EventSource` 写入的事件实体（`es.entity_name`）不是由 `Interaction.event_entity_name` 指名的事件实体，不在本条的范围内，未核查。
+  `@pii` 一行的 payload 含主体 id 的情形由事件行路径的 `payload_json` 匹配覆盖，修复前后结果相同（以一次性探针确认）。人口之外：`EventSource` 写入的事件实体（`es.entity_name`）不是由 `Interaction.event_entity_name` 指名的事件实体，不在本条的范围内，未核查。
 
   效果维度（`src/interaction_event_row_erasure_effects_test.mbt`）。人口：事件实体的三种声明方式 × 事件行是否匹配该实体声明的 `@pii` 列 × {独立, 尾部} × {`Erase`, `Pseudonymize`} × {SQLite, PostgreSQL}；每格观察行的去留、提交的变更事件、`before_commit` 批次、派生计数、blob 存储、hook 快照与 blob 清单、`records` 条目、计数字段。
 

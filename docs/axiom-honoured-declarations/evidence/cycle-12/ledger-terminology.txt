@@ -76,3 +76,27 @@ Remaining hits: 探针 (generic word, 7), 托管工作者 (technical term, 1), R
 
 ## src/** and README.mbt.md lines added since 7a476fd
 (no hit)
+
+## Second scan, without stripping evidence paths (the first scan's path stripping removed whole clauses around a path and hid one hit)
+### grep -noE 'OOS-[0-9]+|[BN]-[0-9]+|C[0-9]+-[0-9]+|[PHKM][0-9]+|[DR]-[0-9]+|REQ-[0-9]+|M-[0-9]+|成员 ?[0-9]+|[圈步轮]|[一二三四五六七八九十]圈' <6 files>, before the fix of this section
+docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md:39: 执行普查（第 1 步，`evidence/cycle-6/...`） -> 改为「第一次修复」
+### After (each 步 hit shown with context)
+docs/escaped-defects/2026-12-20-event-folded-pii-erasure.md:36:表，同步折叠）
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:33:表时同步折叠；
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:33:在途异步返回在
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:39:体；同步与 `
+docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md:77:`、异步任务表
+docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md:60: 节「REQ-03 的口
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:29:`；异步返回路
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:46:应用异步返回时
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:88:应用异步返回：
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:88:改用异步返回上
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:109:应用异步返回（
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:110:| 异步任务清
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:135:- 异步返回组
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:152:- 异步返回的
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:152:数：异步返回组
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:174:应用异步返回时
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:174:传入异步返回上
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:178:应用异步返回的
+All remaining 步 hits are 同步 / 异步 (synchronous / asynchronous); REQ-03 is in the entry that names the design file path. Line dedicated-event-entity-erasure.md:48 now reads 「以一次性探针确认」 (the first-pass wording claimed a run count the original did not state).

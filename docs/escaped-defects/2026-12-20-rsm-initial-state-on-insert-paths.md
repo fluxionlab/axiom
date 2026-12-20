@@ -36,7 +36,7 @@ fix-commit: e00e28b
 - 逃逸证明（escape-proof 命令与结果）：
   - 第一次修复：上述最近测试中与两条路径对应的部分在修复前提交 `7c182b1` 上原样运行，全部 green（`docs/axiom-honoured-declarations/evidence/cycle-6/escape-nearest-tests-pre-fix.txt`）。
   - 第二次修复：与四条路径对应的部分在修复前提交 `9147d1f`（产品代码同 `db8a423`）上原样运行，全部 green（`docs/axiom-honoured-declarations/evidence/cycle-7/escape-nearest-tests-pre-fix.txt`）。
-  - 执行普查（第 1 步，`evidence/cycle-6/r04-census-insert-time-materialization.txt`）：在入口插桩后跑 native 全套，既有测试中没有一个经过这些路径向挂 RSM 的记录建行。
+  - 执行普查（第一次修复，`evidence/cycle-6/r04-census-insert-time-materialization.txt`）：在入口插桩后跑 native 全套，既有测试中没有一个经过这些路径向挂 RSM 的记录建行。
 - 逃逸类别与子类：B2 缺实例。
 - 类别依据：RSM 插入时物化的测试机制正常，断言值、双方言。缺的是建行路径这一族中的成员。既有测试只经处理器、`Controller` 与业务事务的单行、批量、关系建行，向挂 RSM 的记录建行（下表「既有」各行）。其余路径的测试目标上都没有 RSM，其中六处修复前已物化，另外六处不物化。
 - 要补的覆盖（层、推导方法、目标文件）：
