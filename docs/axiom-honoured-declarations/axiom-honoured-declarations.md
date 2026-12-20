@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 2/3
-cycle: 9/14
+cycle: 10/14
 current-milestone: M-03
 milestones: 2/3
-risks: 6/9
-progress: open-reqs(down): 11, 10, 8, 8, 7, 7, 6, 6, 5
+risks: 7/9
+progress: open-reqs(down): 11, 10, 8, 8, 7, 7, 6, 6, 5, 4
 reentries: 0
-next-step: M-03 第 1 步：D-07——已注册处理器的非查询交互在 BEGIN 前取计划隔离级与 schema 级最高要求隔离级的较高者（由 src/core 预先算出）；REQ-07 三项可观察量在 SQLite 与 PostgreSQL 上成立；R-05 退休；红证明（native 与 js）与台账一条；详见验收记录「下一步要达成的结果」
+next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个核实后删除或留档）、全仓门禁（REQ-10 允许变更清单逐项核对、REQ-11 的 .mbti 说明、术语卫生含台账内部轮次代号的核对、快照比对）、推送分支并开指向 main 的 PR；详见验收记录「下一步要达成的结果」
 ```
 
 # 设计：兑现已声明的保证
@@ -49,7 +49,7 @@ next-step: M-03 第 1 步：D-07——已注册处理器的非查询交互在 BE
 |---|---|---|---|---|
 | `External ComputationBinding Invariant B: ...exempts derived entity from EntityRetention` | `src/runtime/v2_properties_and_routing_test.mbt:1860` 起 | schema 编译通过，retention 跳过派生实体 | `Schema::compile` 报 `InvalidRetention` | REQ-04 |
 | `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册 | 同左 | 注册空处理器 | 删除注册（逐个核实后；断言不变） | REQ-08 |
-| `Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL`（候选，M-03 第 1 步提出，待验收核对） | `src/runtime/v2_runtime_contracts_test.mbt:1306` 起 | `WritePlain`（已注册处理器，schema 含 `requires_serializable` 绑定）派发为 `ReadCommitted`：SQLite 的 `r_plain.isolation` 与 `spy.tx_isolations`，PostgreSQL 的 `pg_plain.isolation` 与处理器内 `observed_iso` | 四处改为 `Serializable`；按交互计划的断言（`ReadCommitted`）不变 | REQ-07 |
+| `Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL`（M-03 第 1 步提出，第 10 圈验收核对生效） | `src/runtime/v2_runtime_contracts_test.mbt:1306` 起 | `WritePlain`（已注册处理器，schema 含 `requires_serializable` 绑定）派发为 `ReadCommitted`：SQLite 的 `r_plain.isolation` 与 `spy.tx_isolations`，PostgreSQL 的 `pg_plain.isolation` 与处理器内 `observed_iso` | 四处改为 `Serializable`；按交互计划的断言（`ReadCommitted`）不变 | REQ-07 |
 
 其余候选由 R-03、R-04、R-05 的退休步骤产生。R-03 的统计同时包含在事件折叠实体上声明 retention 且开启派发后自动清理的既有测试（D-03 之后它们清理的行数会变化）。
 
@@ -113,7 +113,7 @@ next-step: M-03 第 1 步：D-07——已注册处理器的非查询交互在 BE
 - **R-02**（已退休，第 5 圈）：自定义事件实体中的主体行在擦除后是否留存（REQ-03）。消除：M-01 第 2 步复现或证伪。分支：见 REQ-03。已复现（第 2 圈）；按第 2 节「REQ-03 的口径」修复并通过验收后退休。
 - **R-03**（已退休，第 1 圈）：既有测试中还有多少个 schema 在状态派生视图上声明了 retention。依赖 D-03。消除：M-01 第 1 步实现拒绝后跑全套测试取得清单。分支：断言了跳过行为的进入允许变更清单；只是顺带声明的，移除该声明并进入清单。
 - **R-04**（已退休，第 6 圈；清单为空：修复后未改任何既有测试，全套 native 734/734、js 733/733 通过，`evidence/cycle-6/acceptance/ci-97969f5.txt`）：既有测试中有多少个断言了「`Create`（状态 NULL）+ `Update`」的事件形态，以及 RSM 首次计算在行已带初值时是否还会发出多余的 `Update`。依赖 D-05。消除：M-02 第 1 步在事件轨 `Transform` 路径上实现后跑全套测试。分支：断言旧形态的进入允许变更清单；多余的 `Update` 属本步缺陷。
-- **R-05**：既有测试中有多少个对带处理器交互断言了 `ReadCommitted` 或特定 `attempts`，且其 schema 含要求 `Serializable` 的绑定。依赖 D-07。消除：M-03 第 1 步实现后跑全套测试（含 PostgreSQL）。分支：进入允许变更清单。PostgreSQL 上既有并发测试因隔离级提高而出现序列化失败时：该测试允许重试的，重试后通过即成立；该测试以 `max_retries=0` 或固定 `attempts` 断言了不重试的，进入允许变更清单并改为断言重试后的结果（`Serializable` 事务需要重试是正确行为）。仅当提高后的隔离级使某条核心目标不可达时提请复评。
+- **R-05**（已退休，第 10 圈；清单一项：`v2_runtime_contracts_test.mbt` 的 Pass 6 直接派发测试，四处断言，已进入允许变更清单；其余既有测试一行未改，干净克隆上全套 native 803/803、js 802/802 通过，`evidence/cycle-10/acceptance/ci-01071de.txt`）：既有测试中有多少个对带处理器交互断言了 `ReadCommitted` 或特定 `attempts`，且其 schema 含要求 `Serializable` 的绑定。依赖 D-07。消除：M-03 第 1 步实现后跑全套测试（含 PostgreSQL）。分支：进入允许变更清单。PostgreSQL 上既有并发测试因隔离级提高而出现序列化失败时：该测试允许重试的，重试后通过即成立；该测试以 `max_retries=0` 或固定 `attempts` 断言了不重试的，进入允许变更清单并改为断言重试后的结果（`Serializable` 事务需要重试是正确行为）。仅当提高后的隔离级使某条核心目标不可达时提请复评。
 - **R-06**：本任务的改动是否使 `AXIOM_Q06_SNAPSHOT` 漂移。依赖 D-01 至 D-07：D-01 触及迁移清单读取的派生判定（`src/migration/manifest.mbt`），D-04、D-05 改变建行的事件形态与列值，D-07 在计划上新增字段。快照只被打印、不被任何测试断言，所以每个里程碑的验收命令都包含快照两行与基线的比对（命令见第 5 节「共同字段」）。消除：三个里程碑各自比对为空后退休。分支：出现漂移时，它是所在步的阻塞缺陷——定位引入漂移的改动；D-01 的分类不进入清单编码，D-07 的字段不进入清单编码与任何被快照的文本；若漂移来自 D-05 对快照场景中某行事件形态的正当改变，记录证据并提请复评（改变快照基线属于改变 REQ-11 的承重条件，不由工作者或验收者决定）。
 - **R-07**（已退休，第 7 圈；`src/storage/upsert_insert_only_fields_test.mbt` 与 `src/runtime/row_insert_wbtest.mbt` 在 SQLite 与 PostgreSQL、native 与 js 上通过，冲突分支的单点变异使其失败，`evidence/cycle-7/acceptance/`）：按键 upsert 的「仅插入字段」在冲突分支上是否如 D-04 表所述。依赖 D-04、D-06。消除：M-02 中以存储层冲突分支上的确定性测试确立（对已存在的键再次 upsert，断言时钟列、状态与版本不变，调用方显式提供的键被更新）；该测试是 M-02 的验收对象。分支：若存储层无法在同一条语句内区分两类字段，改为入口在冲突时回查并只提交调用方字段，仍须通过同一测试。
 - **R-08**（已退休，第 2 圈）：事件折叠目标中未被探针执行过的成员。探针与立项实验只执行了同步的事件轨 `Transform`。`is_event_based()` 为真且目标为实体或关系的还有事件型 `Custom` 与带 `async_config` 的变体；后者的异步返回在返回值为整组记录时会整体删除并重建目标记录（`src/async_computations/handle.mbt:181-205, 295-346`，读码；是否整体替换取决于回调在运行时返回什么，编译期不可知）。依赖 D-01、D-02、D-03。消除：M-01 第 1 步以测试确认这两类成员可达，并确认 retention 与擦除在执行的那一刻对它们的行与对同步成员一致。分支：它们与同步成员同样在核心目标 1 的覆盖之内，覆盖不因本风险缩小；执行时刻行为不一致即为所在步的缺陷。此后的异步返回重新写入记录，是回调产生的新写入，与应用代码在擦除之后再次向事实实体写入同类数据属同一情形，记录事实，不作为缺陷。若测试表明这使某条声明在这类目标上实质无法兑现，记录证据并提请复评；是否限制这类声明属于改变核心目标的覆盖，由负责人决定，不由循环决定。
