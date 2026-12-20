@@ -1,0 +1,100 @@
+## Mutation E (acceptor): entity branch consults merged declarations before own
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index c7a6f11..72da7d3 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -265,9 +265,6 @@ fn clock_default_properties(
+   let table_map = storage.table_map
+   match schema.find_entity(record_name) {
+     Some(entity) => {
+-      for p in entity.declared_properties() {
+-        decide(p)
+-      }
+       match table_map.get_merged_entity_input(record_name) {
+         Some(input) =>
+           for merged in schema.entities {
+@@ -283,6 +280,9 @@ fn clock_default_properties(
+           }
+         None => ()
+       }
++      for p in entity.declared_properties() {
++        decide(p)
++      }
+     }
+     None =>
+       match schema.find_relation(record_name) {
+### native
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:173 ("merged default precedence: input's own declaration over merged entity common property (sqlite)") failed: src/merged_default_precedence_test.mbt:177:7-177:77@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:183 ("merged default precedence: input's own declaration over merged entity common property (pg)") failed: src/merged_default_precedence_test.mbt:187:7-187:77@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+Total tests: 4, passed: 2, failed: 2.
+### js
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:173 ("merged default precedence: input's own declaration over merged entity common property (sqlite)") failed: src/merged_default_precedence_test.mbt:177:7-177:77@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:183 ("merged default precedence: input's own declaration over merged entity common property (pg)") failed: src/merged_default_precedence_test.mbt:187:7-187:77@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+Total tests: 4, passed: 2, failed: 2.
+
+## Mutation R (acceptor)
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index c7a6f11..8bff7a1 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -287,9 +287,6 @@ fn clock_default_properties(
+     None =>
+       match schema.find_relation(record_name) {
+         Some(relation) => {
+-          for p in relation.declared_properties() {
+-            decide(p)
+-          }
+           match table_map.get_merged_relation_input(record_name) {
+             Some(input) =>
+               for merged in schema.relations {
+@@ -305,6 +302,9 @@ fn clock_default_properties(
+               }
+             None => ()
+           }
++          for p in relation.declared_properties() {
++            decide(p)
++          }
+         }
+         None => ()
+       }
+### native
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:193 ("merged default precedence: input's own declaration over merged relation common property (sqlite)") failed: src/merged_default_precedence_test.mbt:197:7-197:79@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:203 ("merged default precedence: input's own declaration over merged relation common property (pg)") failed: src/merged_default_precedence_test.mbt:207:7-207:79@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+Total tests: 4, passed: 2, failed: 2.
+### js
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:193 ("merged default precedence: input's own declaration over merged relation common property (sqlite)") failed: src/merged_default_precedence_test.mbt:197:7-197:79@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:203 ("merged default precedence: input's own declaration over merged relation common property (pg)") failed: src/merged_default_precedence_test.mbt:207:7-207:79@fluxionlab/axiom FAILED: `"own=5|plain=5" != "own=17000|plain=5"`
+Total tests: 4, passed: 2, failed: 2.
+
+## Mutation G (acceptor)
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index c7a6f11..ce8ad39 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -252,7 +252,7 @@ fn clock_default_properties(
+   let out : Array[String] = []
+   let decide = fn(p : @core.Property) {
+     match p.default_value {
+-      Some(spec) if !decided.contains(p.name) => {
++      Some(spec) => {
+         decided.set(p.name, true)
+         if spec == @core.DefaultValueSpec::NowMs {
+           out.push(p.name)
+### native
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:173 ("merged default precedence: input's own declaration over merged entity common property (sqlite)") failed: src/merged_default_precedence_test.mbt:177:7-177:77@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:193 ("merged default precedence: input's own declaration over merged relation common property (sqlite)") failed: src/merged_default_precedence_test.mbt:197:7-197:79@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:183 ("merged default precedence: input's own declaration over merged entity common property (pg)") failed: src/merged_default_precedence_test.mbt:187:7-187:77@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:203 ("merged default precedence: input's own declaration over merged relation common property (pg)") failed: src/merged_default_precedence_test.mbt:207:7-207:79@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+Total tests: 4, passed: 0, failed: 4.
+### js
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:173 ("merged default precedence: input's own declaration over merged entity common property (sqlite)") failed: src/merged_default_precedence_test.mbt:177:7-177:77@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:193 ("merged default precedence: input's own declaration over merged relation common property (sqlite)") failed: src/merged_default_precedence_test.mbt:197:7-197:79@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:183 ("merged default precedence: input's own declaration over merged entity common property (pg)") failed: src/merged_default_precedence_test.mbt:187:7-187:77@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+[fluxionlab/axiom] test merged_default_precedence_test.mbt:203 ("merged default precedence: input's own declaration over merged relation common property (pg)") failed: src/merged_default_precedence_test.mbt:207:7-207:79@fluxionlab/axiom FAILED: `"own=17000|plain=17000" != "own=5|plain=17000"`
+Total tests: 4, passed: 0, failed: 4.
+
+## Restored
+### native
+Total tests: 4, passed: 4, failed: 0.
+### js
+Total tests: 4, passed: 4, failed: 0.

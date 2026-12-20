@@ -1,0 +1,122 @@
+# Acceptor final checks on clean clone of origin/axiom-honoured-declarations = b9af9ac
+
+## git status after ci.sh (moon info && moon fmt inside)
+(end)
+
+## REQ-10: existing tests modified/deleted/renamed since 7a476fd
+M	README.mbt.md
+M	src/mesh_reference_archetype_test.mbt
+M	src/runtime/v2_properties_and_routing_test.mbt
+M	src/runtime/v2_runtime_contracts_test.mbt
+
+## REQ-11: .mbti changed lines since 7a476fd
++  max_binding_isolation : ExecutionIsolation
++pub fn Schema::is_event_folded_entity(Self, String) -> Bool
++pub fn Schema::is_event_folded_relation(Self, String) -> Bool
+-pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
++pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+-pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
++pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent], insert_only_fields? : Map[String, @driver.SqlValue]) -> UpsertOutcome raise StorageError
+
+## M-03 step 2 code delta (a0694b1..HEAD) and non-comment changed lines in row_insert.mbt / property.mbt
+ README.mbt.md                          |   1 -
+ src/core/property.mbt                  |  22 +++-
+ src/merged_default_precedence_test.mbt | 210 +++++++++++++++++++++++++++++++++
+ src/mesh_reference_archetype_test.mbt  |   5 -
+ src/runtime/row_insert.mbt             |   6 +-
+ 5 files changed, 230 insertions(+), 14 deletions(-)
+(end)
+
+## REQ-08 population: register_action in base 7a476fd
+README: 4
+archetype: 23
+empty bodies (base):
+1042:  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+2949:  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
+2950:  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
+2951:  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
+2952:  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
+2977:  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
+HEAD count: 21
+
+## Contract 2 B: storage insert API calls outside src/storage (non-test)
+src/computations/count.mbt:363:  try_coalesce_int_create_batch_delta(
+src/computations/summation.mbt:972:  try_coalesce_int_create_batch_delta(
+src/computations/keyed_projection.mbt:75:      msg.contains("upsert_by_key_in_tx conflict did not find existing record")
+src/runtime/controller.mbt:4918:        lift_runtime_error("create_relation", err),
+src/runtime/row_insert.mbt:50:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:68:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:98:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:131:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:157:  storage.ensure_record_by_key_in_tx(
+src/runtime/business_transaction.mbt:1022:        lift_runtime_error("create_relation", err),
+
+## Contract 1 B: classification reads (non-test, non-mbti)
+src/migration/manifest.mbt:3211:      is_derived: schema.is_derived_entity(e.name),
+src/migration/manifest.mbt:3270:      is_derived: schema.is_derived_relation(r.name),
+src/core/schema.mbt:680:pub fn Schema::is_derived_entity(self : Schema, entity_name : String) -> Bool {
+src/core/schema.mbt:687:pub fn Schema::is_derived_relation(
+src/core/schema.mbt:702:pub fn Schema::is_event_folded_entity(
+src/core/schema.mbt:714:pub fn Schema::is_event_folded_relation(
+src/core/schema.mbt:1843:      BindingTarget::Entity(name) if !schema.is_event_folded_entity(name) =>
+src/runtime/retention.mbt:469:    if self.schema.is_derived_entity(entity.name) &&
+src/runtime/retention.mbt:470:      !self.schema.is_event_folded_entity(entity.name) {
+src/runtime/compliance.mbt:1366:              self.schema.is_derived_relation(rec_name) &&
+src/runtime/compliance.mbt:1367:              !self.schema.is_event_folded_relation(rec_name)
+src/runtime/compliance.mbt:1408:              self.schema.is_derived_entity(rec_name) &&
+src/runtime/compliance.mbt:1409:              !self.schema.is_event_folded_entity(rec_name)
+src/runtime/protocol.mbt:1651:  for name in schema.derived_entities() {
+src/runtime/protocol.mbt:1655:  for name in schema.derived_relations() {
+src/runtime/protocol.mbt:1691:    if schema.is_derived_relation(rel.name) {
+src/runtime/protocol.mbt:1801:pub fn DerivedFieldGuard::is_derived_entity(
+src/runtime/protocol.mbt:1809:pub fn DerivedFieldGuard::is_derived_relation(
+src/runtime/protocol.mbt:1892:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:1934:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:1975:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:2004:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:2019:  if self.is_derived_relation(relation_name) {
+src/runtime/protocol.mbt:2048:  if self.is_derived_relation(relation_name) {
+added/removed classification reads since bce9a18 (cycle-2 classification tree): 0
+
+## non-test raise RequireSerializableRetry: 0
+## closing keyword + issue ref in commit messages 7a476fd..HEAD: 0
+
+## ledger internal-code scan (evidence paths stripped)
+2026-12-20-dedicated-event-entity-erasure.md:60:  schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其 `Delete` 被传播。任务设计（）第 2 节「REQ-03 的口径」的人口最初只写了专用事件实体，这一格在实现中澄清（），后写入该节：「`_InteractionEvent_` 行的处理不变」以任务基线 `7a476fd` 为参照，基线上这类行经事实路径处理、变更事件传播；`84a132a` 曾把它改成不传播。在三棵树上执行的探针输出见 。
+(end)
+
+## sha substitutions used by the ledger rewrite
+03b0194 fix(compliance): erase the subject's rows in dedicated interaction event entities
+84a132a fix(compliance): let the interaction event pass own dedicated event entity rows
+d457bc2 fix(runtime): materialize state machine initial state when a Transform or an event source inserts a row
+e00e28b fix(runtime): route every runtime row insert through the row-insert entry
+
+## internal codes in added lines of src/** and README.mbt.md since 7a476fd
+0
+
+## downstream vocabulary (arch-vocab.txt stems) in added lines excl. the archetype file, task docs (non-evidence, excl. Task text), PR title/body
++  - 其余 retention 测试只覆盖事实实体：`v2_hierarchy_retention_audit_test.mbt`、`async_hook_test.mbt`、`src/pg_retention_and_atomic_test.mbt`、`src/mesh_reference_archetype_test.mbt`。
+docs/axiom-honoured-declarations/axiom-honoured-declarations-review.md:170:   - REQ-08：`README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中的 `register_action` 注册；
+docs/axiom-honoured-declarations/axiom-honoured-declarations.md:51:| `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册（M-03 第 2 步核实�
+(end; hits are the existing file path src/mesh_reference_archetype_test.mbt and the six existing interaction names listed by REQ-10)
+
+## REQ-09: each red test file's last change is an ancestor of the tree its red proof was run on by that cycle's acceptor
+src/event_folded_retention_test.mbt last=5a0c3be acceptance-tree=1d73f2b -> ancestor; changed after: 0 commits
+src/event_folded_async_retention_test.mbt last=3167c06 acceptance-tree=1d73f2b -> ancestor; changed after: 0 commits
+src/core/derived_view_retention_compile_test.mbt last=3167c06 acceptance-tree=1d73f2b -> ancestor; changed after: 0 commits
+src/runtime/v2_properties_and_routing_test.mbt last=3167c06 acceptance-tree=1d73f2b -> ancestor; changed after: 0 commits
+src/event_folded_erase_test.mbt last=97ebe47 acceptance-tree=e5fdf95 -> ancestor; changed after: 0 commits
+src/dedicated_event_entity_erase_test.mbt last=84a132a acceptance-tree=dc66cee -> ancestor; changed after: 0 commits
+src/interaction_event_row_erasure_effects_test.mbt last=b0f4ff3 acceptance-tree=f5f3f53 -> ancestor; changed after: 0 commits
+src/insert_time_rsm_initial_state_test.mbt last=db8a423 acceptance-tree=97969f5 -> ancestor; changed after: 0 commits
+src/insert_time_rsm_initial_state_paths_test.mbt last=0d234a4 acceptance-tree=5be49f5 -> ancestor; changed after: 0 commits
+src/now_ms_default_insert_paths_test.mbt last=2d2abad acceptance-tree=2466151 -> ancestor; changed after: 0 commits
+src/now_ms_migration_rebuild_test.mbt last=556afca acceptance-tree=16429ff -> ancestor; changed after: 0 commits
+src/handler_dispatch_isolation_test.mbt last=3b5e706 acceptance-tree=01071de -> ancestor; changed after: 0 commits
+src/runtime/v2_runtime_contracts_test.mbt last=c99155c acceptance-tree=01071de -> ancestor; changed after: 0 commits
+
+## PR title/body vocabulary scan (case-insensitive substrings)
+to open a remediation issue f
+(end; the only hit is the substring 'media' in 'remediation': false positive)
+
+## record-id-strategy ledger present on base 7a476fd: yes
