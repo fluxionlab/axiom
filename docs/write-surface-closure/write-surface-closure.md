@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 11/71
+cycle: 12/71
 current-milestone: M-02
 milestones: 1/7
 risks: 3/10
-progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328
+progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368
 reentries: 0
-next-step: M-02 第 4 步（复评 c10 改写，派生步，不归类新增的行）。工作者按验收记录「下一步要达成的结果」第 1–7 条执行；第 1–6 条已在 8945464 上交出，第 7 条是复评 c10 对工作者 Q1、Q2 的续答：5 个扩展点 trait 改判「能（经参数）」只进句柄基础集（多 3 行），按契约 1「改绑」一条派生并补行（参考 3 行：两个 set_blob_store、set_read_replica_driver），HX-081 依据不加 D-16 (v) 那句，HX-001、HX-078、HX-080、HX-081 改为以新行 ERStorage::set_blob_store 为条件的带条件锁定，新行钉进 row-ids.tsv。unclassified-rows 预期 = 328 + 新增行数（约 40）。之后起第 12 圈验收者，遵守契约 1 C 类的提交顺序。
+next-step: M-02 第 5 步（按组归类）。必须包含 HX-124、HX-125、HX-126 与 HX-116、HX-118、HX-119（改绑与大对象存储访问器，依 D-15、D-16），并在同一步复核以 HX-126 为条件锁定的 HX-001、HX-078、HX-080、HX-081；其余容量由工作者在 12 个判断、30 行之内按组补足。要求见验收记录「下一步要达成的结果」第 1–6 条；遵守契约 1 C 类的提交顺序。
 ```
 
 # 关闭交互之外的不透明写面：设计
