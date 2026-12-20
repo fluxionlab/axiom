@@ -84,7 +84,9 @@ fix-commit: 556afca
   | `ComputationContext::create_owned_relation` | 关系 | 同上 | relation link inserted by a Transform |
   | `ComputationContext::ensure_group_host_by_key` | 按键 ensure | 同上 | auto-created group host（宿主行只由连接键构造，调用方无法给值，只断言缺省键与已有宿主不变） |
 
-  计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外是应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
+  计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外有两处：
+  - 应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
+  - 迁移重建（`556afca` 起）：同一个迁移事务中重建的计算读到的 `now_ms` 是该事务开始时的读数，此前每个重建条目各读一次。
 
   时钟读数的来源。
   - 人口按调用关系从 `src/**` 全部非测试代码派生，不按包选取：

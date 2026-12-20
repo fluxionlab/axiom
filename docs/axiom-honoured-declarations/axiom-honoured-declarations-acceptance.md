@@ -240,6 +240,7 @@ M-02 第 3 步返工（卡 C8-1），第 9 圈工作者写下。M-02 的验收�
 - 已锁定的成果未改：`src/runtime/**`、`src/async_computations/**`、`src/core/**` 本次无改动，两个既有的 NowMs 测试文件也无改动（`git diff 19cbbdf..556afca --stat` 只有上述三个迁移文件与新测试文件）。
 - 台账 `docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md`：
   - `module` 增加 `migration`，`fix-commit: 556afca`；
+  - 计算读到的时间的例外增加迁移重建；
   - 「时钟读数的来源」一段改为按调用关系派生的人口，表中增加迁移的两行；
   - 补充修复说明与红证明。
 
@@ -260,8 +261,10 @@ M-02 第 3 步返工（卡 C8-1），第 9 圈工作者写下。M-02 的验收�
   - A 段：上下文构造 10 处；
   - B 段：传播调用，按事务的发起方；
   - C 段：入口调用点；
-  - D 段：不经入口的其余读数。
-- 每处都归为 U（该事务内唯一，写明来源）或 N（不经入口建行），没有未知。验收者检索的 14 处都在 A、B 两段中。
+  - D 段：不经入口的其余读数；
+  - E 段：处理器与事务审计两种写上下文的全部构造点。由检索得出，各只有一处构造，审计构造的两个调用方逐一归类；
+  - F 段：验收者 14 处逐行对应到 A、B 段（取自 `evidence/cycle-8/acceptance/b2-and-clock-population-2466151.txt` 末段）。
+- 每处都归为 U（该事务内唯一，写明来源）或 N（不经入口建行），没有未知。
 
 **红证明**（`evidence/cycle-9/`）
 - `bash scripts/escape-proof.sh --target {native,js} src 19cbbdf 'NowMs on rows rebuilt in one migration transaction*'`：两个目标都 `ESCAPE-PROOF: red [test-failure]`，2/2，落在取值断言上：`"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200"`，期望四行都是 `30000`（`red-migration-rebuild-{native,js}.txt`）。
@@ -274,6 +277,8 @@ M-02 第 3 步返工（卡 C8-1），第 9 圈工作者写下。M-02 的验收�
   - 相对第 8 圈多出的 2 个是新测试；既有测试全部通过，无一改动。
   - CI 之后 `git status` 只有未提交的证据，`moon info && moon fmt` 无差异。
 - 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-9/ci-556afca.txt`，退出 0，sqlite 与 postgres 都 identical（`snapcmp-556afca.txt`）。
+- d1 成员 4：`evidence/d1/red/d1_red_slice_test.mbt` 临时放入 `src/`，过滤器 `d1red_m4*`，在 `556afca` 的树上 native 与 js 都是 2/2 通过（`d1-member-4-556afca.txt`）。
+- 台账「不变」一句改为列出两处例外：异步返回与迁移重建。
 - B2 重算（`b2-population.txt`）：仍是 `src/runtime/row_insert.mbt` 的 5 处（`:48`、`:66`、`:96`、`:129`、`:155`）；入口调用点 20 处。
 
 **实际投入**：约 45 分钟，含 1 次完整 CI、2 组 escape-proof（各两个目标）与 1 次探针运行。

@@ -126,3 +126,27 @@ src/runtime/controller.mbt:4978:    self.run_phase1_hooks_and_propagate_once(sch
 ## D. Other clock reads that do not feed the entry
 - migration/recompute_executor.mbt:243 and keyset_batch.mbt:583: NowMs backfill of existing rows (storage update, not the entry); unchanged by requirement.
 - migration lock heartbeats, run-state timestamps, manifest saves; outbox, managed worker, idempotency, post-commit and side-effect contexts, trigger lease reclaim / cancel / cleanup, external-process timeout payloads: framework tables or a later transaction opened through the Controller write APIs (classified above).
+
+## E. Write contexts that insert through the entry (handler and transactional audit), derived by search
+# rg -n 'ActionWriteContext|TransactionalAuditContext' src --glob '!*_test.mbt' --glob '!*_wbtest.mbt' --glob '!*.mbti' | grep -v 'fn ActionWriteContext::\|fn TransactionalAuditContext::'
+# (struct literals are the only constructions; filtered output below shows them)
+src/runtime/controller.mbt:3383:        let write_ctx : ActionWriteContext = {
+src/runtime/audit.mbt:637:  let audit_ctx : TransactionalAuditContext = {
+# callers of the audit-context builder:
+src/runtime/controller.mbt:3661:    self.run_transactional_audit_callbacks_in_tx(
+src/runtime/business_transaction.mbt:1828:      self.run_transactional_audit_callbacks_in_tx(
+| construction | enclosing function | clock field | class |
+|---|---|---|---|
+| runtime/controller.mbt:3383 ActionWriteContext | execute_dispatch_attempt_in_tx_inner (one per dispatch attempt tx) | current_ms = the dispatch now_ms (dispatch_with_post_commit_depth reads it once at controller.mbt:3800, outside the retry loop) | U |
+| runtime/audit.mbt:637 TransactionalAuditContext | run_transactional_audit_callbacks_in_tx (one per call) | insert_clock_ms = argument or occurred_at_ms | U per caller below |
+| caller runtime/controller.mbt:3661 | execute_dispatch_attempt_in_tx_inner | occurred_at_ms = the dispatch now_ms | U |
+| caller runtime/business_transaction.mbt:1828 | run_in_business_transaction commit | insert_clock_ms = tx_started_at_ms | U |
+PostCommitContext (post_commit.mbt:692) and SideEffectContext (post_commit.mbt:789) have no entry-insert method (the 20 entry
+call sites in part C contain none in post_commit.mbt); they write through Controller APIs in later transactions: N.
+No second construction of either write context inside one transaction with its own reading.
+
+## F. Acceptor's 14 sites (evidence/cycle-8/acceptance/b2-and-clock-population-2466151.txt, last section) by line
+controller.mbt:1632 -> A; controller.mbt:2954 -> A; scheduler.mbt:1712 -> A; scheduler.mbt:1893 -> A;
+engine.mbt:820 -> A; engine.mbt:843 -> B; engine.mbt:1133 -> B; external_process.mbt:1896 -> B; scheduled_trigger.mbt:2157 -> B;
+scoped_sequence.mbt:2323 -> A; scoped_sequence.mbt:2400 -> A;
+recompute_executor.mbt:4201 (4207 after the fix: +6 doc lines) -> A; keyset_batch.mbt:1582 -> A; keyset_batch.mbt:1678 -> A.
