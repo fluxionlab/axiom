@@ -1,0 +1,205 @@
+第 8 圈验收者独立核对（HEAD d0fae24 的干净克隆，src/ 与 0a81e35 相同）
+
+== 0. src 未改 ==
+$ git diff --stat 0a81e35 HEAD -- src | wc -l
+       0
+
+== 1. 句柄类型集的闭合（验收者自写的一次性脚本，未读 handle_types.py；脚本原文附在本文件末尾）==
+fixpoint size 14
+ADDED AsyncCleanupHookContext (1, 'src/async_computations/pkg.generated.mbti', 54, 'storage : @storage.ERStorage')
+ADDED AsyncReturnContext (1, 'src/async_computations/pkg.generated.mbti', 140, 'comp_ctx : @runtime.ComputationContext')
+--- members with handle type only inside function types (not value position):
+('src/async_computations/pkg.generated.mbti', 77, 'AsyncComputationDef', 'resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String])?')
+('src/async_computations/pkg.generated.mbti', 78, 'AsyncComputationDef', 'compute : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome')
+('src/async_computations/pkg.generated.mbti', 79, 'AsyncComputationDef', 'async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult')
+('src/computations/pkg.generated.mbti', 79, 'CustomComputationHandlers', 'compute_full : (async (@runtime.ComputationContext, String?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?')
+('src/computations/pkg.generated.mbti', 80, 'CustomComputationHandlers', 'compute_incremental : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?, ResolvedDataDeps) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?')
+('src/computations/pkg.generated.mbti', 81, 'CustomComputationHandlers', 'apply_event : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> @runtime.ComputationOutput raise @runtime.RuntimeError)?')
+('src/computations/pkg.generated.mbti', 82, 'CustomComputationHandlers', 'resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise @runtime.RuntimeError)?')
+
+-- 别名与再导出：pub type / pub using 中涉及句柄类型的行（函数类型别名不在值的位置，不并入；pub using 是同名再导出）
+src/computations/pkg.generated.mbti:268: pub type CustomEventFn = async (@runtime.ComputationContext,
+src/computations/pkg.generated.mbti:270: pub type CustomFullFn = async (@runtime.ComputationContext, 
+src/computations/pkg.generated.mbti:272: pub type CustomIncrementalFn = async (@runtime.ComputationCo
+src/computations/pkg.generated.mbti:276: pub type CustomTargetFn = async (@runtime.ComputationContext
+src/computations/pkg.generated.mbti:278: pub type DictionaryComputeFn = async (@runtime.ComputationCo
+src/computations/pkg.generated.mbti:280: pub type DictionaryIncrementalFn = async (@runtime.Computati
+src/computations/pkg.generated.mbti:284: pub type KeyedProjectionFn = async (@runtime.ComputationCont
+src/computations/pkg.generated.mbti:286: pub type RealTimeNextFn = async (@runtime.ComputationContext
+src/computations/pkg.generated.mbti:288: pub type RealTimeValueFn = async (@runtime.ComputationContex
+src/computations/pkg.generated.mbti:290: pub type RecordStatePatchFn = async (@runtime.ComputationCon
+src/computations/pkg.generated.mbti:292: pub type StateMutationFn = async (@runtime.ComputationContex
+src/computations/pkg.generated.mbti:294: pub type StateTargetFn = async (@runtime.ComputationContext,
+src/computations/pkg.generated.mbti:298: pub type TransformDataFn = async (@runtime.ComputationContex
+src/computations/pkg.generated.mbti:300: pub type TransformEventFn = async (@runtime.ComputationConte
+src/computations/pkg.generated.mbti:302: pub type TransformEventPropertyFn = async (@runtime.Computat
+src/computations/pkg.generated.mbti:304: pub type TransformEventTargetFn = async (@runtime.Computatio
+src/computations/pkg.generated.mbti:306: pub type TransformPropertyFn = async (@runtime.ComputationCo
+src/pkg.generated.mbti:257: pub using @runtime {type ActionWriteContext}
+src/pkg.generated.mbti:283: pub using @async_computations {type AsyncCleanupHookContext}
+src/pkg.generated.mbti:309: pub using @async_computations {type AsyncReturnContext}
+src/pkg.generated.mbti:351: pub using @runtime {type BusinessTransactionScope}
+src/pkg.generated.mbti:397: pub using @runtime {type ComputationContext}
+src/pkg.generated.mbti:455: pub type CustomEventFn = async (@runtime.ComputationContext,
+src/pkg.generated.mbti:457: pub type CustomFullFn = async (@runtime.ComputationContext, 
+src/pkg.generated.mbti:461: pub type CustomIncrementalFn = async (@runtime.ComputationCo
+src/pkg.generated.mbti:469: pub type CustomTargetFn = async (@runtime.ComputationContext
+src/pkg.generated.mbti:499: pub type DictionaryComputeFn = async (@runtime.ComputationCo
+src/pkg.generated.mbti:501: pub type DictionaryIncrementalFn = async (@runtime.Computati
+src/pkg.generated.mbti:531: pub using @storage {type ERStorage}
+src/pkg.generated.mbti:589: pub using @migration {type FaultInjectingDriver}
+src/pkg.generated.mbti:667: pub type KeyedProjectionFn = async (@runtime.ComputationCont
+src/pkg.generated.mbti:845: pub using @runtime {type PostCommitContext}
+src/pkg.generated.mbti:857: pub using @driver {type PostgresDriver}
+src/pkg.generated.mbti:879: pub type RealTimeNextFn = async (@runtime.ComputationContext
+src/pkg.generated.mbti:883: pub type RealTimeValueFn = async (@runtime.ComputationContex
+src/pkg.generated.mbti:905: pub type RecordStatePatchFn = async (@runtime.ComputationCon
+src/pkg.generated.mbti:1015: pub using @driver {type SqliteDriver}
+src/pkg.generated.mbti:1025: pub type StateMutationFn = async (@runtime.ComputationContex
+src/pkg.generated.mbti:1029: pub type StateTargetFn = async (@runtime.ComputationContext,
+src/pkg.generated.mbti:1053: pub using @runtime {type StorageTransactionScope}
+src/pkg.generated.mbti:1073: pub using @runtime {type TransactionalAuditContext}
+src/pkg.generated.mbti:1077: pub type TransformDataFn = async (@runtime.ComputationContex
+src/pkg.generated.mbti:1079: pub type TransformEventFn = async (@runtime.ComputationConte
+src/pkg.generated.mbti:1081: pub type TransformEventPropertyFn = async (@runtime.Computat
+src/pkg.generated.mbti:1083: pub type TransformEventTargetFn = async (@runtime.Computatio
+src/pkg.generated.mbti:1087: pub type TransformPropertyFn = async (@runtime.ComputationCo
+src/pkg.generated.mbti:1127: pub using @driver {trait DatabaseDriver}
+src/pkg.generated.mbti:1141: pub using @driver {trait TransactionConn}
+-- 上面 17 个函数类型别名在任何签名中的引用（除定义行外）：0 行
+
+== 2. 两个包装类型在九份 .mbti 中的全部出现，逐个对到人口 ==
+src/async_computations/pkg.generated.mbti:53:pub(all) struct AsyncCleanupHookContext {
+src/async_computations/pkg.generated.mbti:79:  async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult
+src/async_computations/pkg.generated.mbti:81:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[S
+src/async_computations/pkg.generated.mbti:87:pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? :
+src/async_computations/pkg.generated.mbti:139:pub(all) struct AsyncReturnContext {
+src/pkg.generated.mbti:283:pub using @async_computations {type AsyncCleanupHookContext}
+src/pkg.generated.mbti:309:pub using @async_computations {type AsyncReturnContext}
+对应：:53/:139 类型定义（其公开字段为 HX-001、HX-002、HX-006）；:79 → HX-084；:81 → HX-005（3 个 callback-param）；:87 → TR-014（callback-param）；根门面 :283/:309 为 pub using 再导出，并入原行。
+
+== 3. 覆盖的另一路：九份 .mbti（不含原型包）中提及 14 个句柄类型的 394 行，按「文件:行」在 population.md 中查找 ==
+未出现的 282 行逐行按形态筛：返回值含句柄、回调参数含句柄、公开字段 / trait 成员——筛出 0 行；剩下的是类型与 trait 定义 4 行、pub using 再导出、以句柄为接收者或输入参数的方法（例如 ERStorage 的方法、OutboxEngine 的 &DatabaseDriver 参数）。以 Self 返回句柄的构造函数 7 个（PostgresDriver::open、SqliteDriver::open / open_memory、FaultInjectingDriver::wrap、ComputationContext::new、ERStorage::new / with_blob_store）都在人口里（HX-044–046、HX-051、HX-052、HX-080、HX-081）。
+
+== 4. HX-059 的调用点 ==
+$ git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c
+   3 src/async_computations/engine.mbt
+   1 src/async_computations/external_process.mbt
+   9 src/async_computations/scheduled_trigger.mbt
+   1 src/computations/scoped_sequence.mbt
+$ git grep -n run_in_retryable_framework_transaction -- src（非测试，去掉上一条的命中）
+src/runtime/controller.mbt:1500:pub async fn[T] Controller::run_in_retryable_framework_transaction(
+
+== 5. TR-151 的前提：定属主位置与供给路径 ==
+$ git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l；去掉纯注释行后
+      23
+HEAD:src/async_computations/engine.mbt:824:        active_owner=Some(entry.def.target),
+HEAD:src/migration/keyset_batch.mbt:1586:                active_owner=Some(target),
+HEAD:src/migration/keyset_batch.mbt:1682:                  active_owner=Some(target),
+HEAD:src/migration/recompute_executor.mbt:4211:      active_owner=Some(target),
+HEAD:src/runtime/protocol.mbt:131:  priv active_owner : ComputationTarget?
+HEAD:src/runtime/protocol.mbt:143:  active_owner~ : ComputationTarget? = None,
+HEAD:src/runtime/protocol.mbt:152:    active_owner,
+HEAD:src/runtime/protocol.mbt:175:    active_owner: None,
+HEAD:src/runtime/protocol.mbt:197:    active_owner: None,
+HEAD:src/runtime/protocol.mbt:204:fn ComputationContext::with_owner_scope(
+HEAD:src/runtime/protocol.mbt:215:    active_owner: owner,
+HEAD:src/runtime/scheduler.mbt:1716:    let handle_ctx = ctx.with_owner_scope(Some(target))
+HEAD:src/runtime/scheduler.mbt:1956:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+HEAD:src/runtime/scheduler.mbt:2077:      let handle_ctx = ctx.with_owner_scope(Some(target))
+去掉的 9 行都是以 // 开头的纯注释行（过滤式锚定在行首，不会去掉带行尾注释的代码行）。
+3.3 中 TR-151 依据未点名的行：SC-027 registered_handles、SC-028 resolve_schema_handles、SC-036 已点名；SC-027/028 把 handle 交还调用方（流出，不是供给）；SC-029/030 ComputationSourceMap::build* 以调用方的 handle 建 source map，source map 不是调度器的输入——Scheduler 是 pub struct，模块之外只能经 Scheduler::new / new_with_schema（SC-037/038，D-04）或 Controller::initialize_scheduler_only（内核自己的 handle）取得；SC-041/042 是读计数。没有漏掉的供给路径。
+迁移三处（SC-007–009）的 target：keyset_batch.mbt:789–792、recompute_executor.mbt:3638–3640 为 handle.target() 或 manifest；但在 ComputationContext::new 之前，handle 为 None 时都已抛 UnrebuildableComputation（keyset_batch.mbt 约 :1550 的 match handle_opt、recompute_executor.mbt:4125），manifest 一支到不了定属主位置。
+
+== 6. 命令中的非 POSIX 转义 ==
+01-rerun.sh 与 population.md 第 1 节的 shell 命令中  \s \S \w \W \d \< \> ：命中只在描述旧写法的说明文字里（第 1 节第 20、66、79 行）；gen_population.py / trait_seeds.py 交给 git grep、grep -E 的模式无这些转义。
+
+== 7. 编号稳定与锁定条目（对照 29e27d9）==
+251a252
+>  HX-084 | `AsyncComputationDef.async_return` | `src/async_computations/pkg.generated.mbti:79` 
+TR-135 整行相同
+TR-115 整行相同
+TR-164 整行相同
+HX-078 整行相同
+附录 A 的 368 条登记逐行相同
+附录 A 引言：04-closure-edges.tsv 在全部历史中不存在（git log --all 无结果），改指的 all-edges2.tsv 存在。
+-- 相对 29e27d9 有改动的人口行：
+   2  HX-005 
+   2  HX-059 
+   1  HX-084 
+   2  SC-010 
+   2  TR-014 
+   2  TR-151 
+
+== 8. 计数 ==
+人口行 374
+   1 交互之内的写
+   1 内核跨包管道
+ 368 未归类
+   1 本项关闭
+   2 由声明驱动的框架写
+   1 范围外并已登记
+
+== 9. 一个读码观察（未执行，不阻塞）==
+Controller::build_source_map 与 initialize_scheduler_only 交出控制器缓存的调度器（controller.mbt:1776–1801），ComputationSourceMap 是 pub(all)，topo_order、各 subscribers 是可变的 Array / Map；模块之外可以改动内核在用的路由表与拓扑序。属主不受影响：with_owner_scope 的属主取私有的 handles 数组中 handle 的 target()（scheduler.mbt:1167–1172、:1714–1716），ComputationNode.target 不参与写入（检索 node.target / nodes[..].target 在 runtime 非测试代码中为 0）。
+
+== 附：第 1 节所用脚本 ==
+import re,sys,glob,os
+root=sys.argv[1]
+files=sorted(glob.glob(root+'/src/*/pkg.generated.mbti'))+[root+'/src/pkg.generated.mbti']
+BASE=['ERStorage','TransactionConn','DatabaseDriver','SqliteDriver','PostgresDriver','FaultInjectingDriver','ComputationContext','ActionWriteContext','BusinessTransactionScope','StorageTransactionScope','TransactionalAuditContext','PostCommitContext']
+EXCL={'Controller'}
+hdr=re.compile(r'^(pub(?:\((all|open|readonly)\))? )?(struct|enum|suberror)\s+([A-Za-z0-9_]+)(.*)$')
+types=[]  # (file, line, vis, kind, name, members[(lineno,text)])
+for f in files:
+    L=open(f).read().split('\n')
+    i=0
+    while i<len(L):
+        m=hdr.match(L[i])
+        if m:
+            vis=(m.group(1) or '').strip(); kind=m.group(3); name=m.group(4); rest=m.group(5)
+            mem=[]
+            if rest.rstrip().endswith('{'):
+                j=i+1
+                while j<len(L) and L[j]!='}':
+                    mem.append((j+1,L[j].strip())); j+=1
+                i=j
+            else:
+                # tuple struct or single-line
+                mem.append((i+1,rest.strip()))
+            types.append((os.path.relpath(f,root),m.start() and 0 or i+1 if False else None,vis,kind,name,mem))
+        i+=1
+def strip_fn(t):
+    # remove function types: '(...) -> Ret' greedy approximation
+    if '->' in t: return None
+    return t
+S=set(BASE); rnd={}
+it=0
+flag=[]
+while True:
+    it+=1; new=[]
+    pat=re.compile(r'(?<![A-Za-z0-9_])(?:@[a-z_]+\.)?&?('+'|'.join(sorted(S))+r')\b')
+    for (f,_,vis,kind,name,mem) in types:
+        if name in S or name in EXCL: continue
+        if not vis.startswith('pub'): continue
+        for (ln,t) in mem:
+            if t.startswith('priv ') or t.startswith('//') or not t: continue
+            if kind=='struct':
+                if ':' not in t: 
+                    ty=t
+                else:
+                    ty=t.split(':',1)[1]
+            else:
+                ty=t[t.find('('):] if '(' in t else ''
+            if not ty: continue
+            if '->' in ty:
+                if pat.search(ty): flag.append((f,ln,name,t))
+                continue
+            if pat.search(ty):
+                new.append((name,f,ln,t)); break
+    if not new: break
+    for n in new: S.add(n[0]); rnd[n[0]]=(it,n[1],n[2],n[3])
+print('fixpoint size',len(S))
+for k,v in sorted(rnd.items()): print('ADDED',k,v)
+print('--- members with handle type only inside function types (not value position):')
+for x in sorted(set(flag)): print(x)
