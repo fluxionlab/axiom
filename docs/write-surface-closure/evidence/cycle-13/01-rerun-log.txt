@@ -1,4 +1,4 @@
-# HEAD 4321069; D=docs/write-surface-closure/evidence/cycle-6/derive
+# HEAD 58e8bcc; D=docs/write-surface-closure/evidence/cycle-6/derive
 
 $ git diff --stat 0a81e35 HEAD -- src | wc -l
 0
@@ -58,13 +58,13 @@ $ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_w
 0
 exit=1
 
-$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/probe.out || true
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/probe.out || true
 102
 102
 0
 exit=0
 
-$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
 s12-identical
 exit=0
 
@@ -190,7 +190,7 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.p
 population-identical
 exit=0
 
-$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.6BUzs7sred/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.Z175U8Lijv/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
 416
 0
 view-rows-identical
@@ -840,4 +840,34 @@ exit=0
 
 $ diff <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv | sort) && echo row-ids-identical
 row-ids-identical
+exit=0
+
+$ git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/facade.mbt:651
+src/facade.mbt:662
+src/runtime/controller.mbt:1054
+src/runtime/controller.mbt:1088
+src/runtime/controller.mbt:1095
+src/runtime/controller.mbt:1112
+src/runtime/controller.mbt:1136
+src/runtime/controller.mbt:1140
+src/runtime/controller.mbt:1145
+src/runtime/controller.mbt:1148
+src/runtime/controller.mbt:3792
+src/runtime/controller.mbt:3850
+src/runtime/controller.mbt:3854
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; cut -f1 $D/handout-derived.tsv | while IFS=: read f n; do if sed -n "${n}p" "$f" | grep -q 'ERStorage'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING}"; fi; done
+src/async_computations/pkg.generated.mbti:54 HX-001
+src/runtime/pkg.generated.mbti:235 HX-052
+src/runtime/pkg.generated.mbti:358 HX-053
+src/runtime/pkg.generated.mbti:861 HX-062
+src/runtime/pkg.generated.mbti:905 HX-073
+src/runtime/pkg.generated.mbti:916 HX-078
+src/runtime/pkg.generated.mbti:917 HX-079
+src/storage/pkg.generated.mbti:245 HX-118
+src/storage/pkg.generated.mbti:268 HX-119
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
 exit=0

@@ -182,10 +182,10 @@ M-02 第 5 步工作者（Claude Opus 5.5 high），2026-12-21。只列客观变
    - `evidence/cycle-6/derive/population-head.tmpl`：第 1 节新增 (viii)-5、(viii)-6。
    - `evidence/cycle-6/derive/population-tail.tmpl`：第 6 节新增本步判断数一条。
    - `population.md`：由生成脚本重新生成。
-   - `evidence/cycle-6/01-rerun.sh`：只在末尾追加 12 段（两组的命令、各行引用的检索、416 行前五栏守卫、`row-ids.tsv` 编号守卫），原有各段未改。
+   - `evidence/cycle-6/01-rerun.sh`：只在末尾追加 14 段（两组的命令、各行引用的检索（含不带前缀的 `read_replica_driver` 检索与交出 `ERStorage` 的行的列举）、416 行前五栏守卫、`row-ids.tsv` 编号守卫），原有各段未改。
    - `src/`：未改。
-3. **验证命令与结果**（`evidence/cycle-13/01-rerun-log.txt`，在 `4321069` 上运行，墙钟约 142 秒）：
-   - 109 段，exit=0 95 段、exit=1 14 段。比第 12 圈多 12 段；多出的 exit=1 是 `set_blob_store(` 在测试与可执行文档里的检索（`git grep` 无输出，`wc -l` 为 0）。
+3. **验证命令与结果**（`evidence/cycle-13/01-rerun-log.txt`，在 `58e8bcc` 上运行，墙钟约 142 秒）：
+   - 111 段，exit=0 97 段、exit=1 14 段。比第 12 圈多 14 段；多出的 exit=1 是 `set_blob_store(` 在测试与可执行文档里的检索（`git grep` 无输出，`wc -l` 为 0）。
    - `population-identical`、`view-rows-identical`、`first-five-columns-identical-376`、`first-five-columns-identical-416`、`row-ids-identical` 均输出；原有各段的输出与第 12 圈日志相比，只差临时目录名、未归类计数 368 → 362，以及下一条所述的一段。
    - 日志中隐去了一段输出：第 0 节「处置提取」命令的按处置计数（它由归类栏导出，验收记录第 5 条要求日志不打印归类栏）。原文照录命令与 exit；验收者在提交独立裁定之后可在同一提交上复跑。
    - 处置提取命令在本提交上没有行落入「原样输出整栏」。
