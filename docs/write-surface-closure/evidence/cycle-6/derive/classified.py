@@ -301,6 +301,9 @@ GROUPS += [
 ]
 
 _G5 = '满足 1 节 (viii)-5 的共用条件。'
+_KERNEL_ERS = ('内核把自己持有的 `ERStorage` 交到调用方手里的位置是 HX-001、HX-053、HX-062、HX-073、HX-078、HX-079'
+               '（出处：对 `$D/handout-derived.tsv` 的每一行取 `.mbti` 原行，筛出含 `ERStorage` 的 11 行，'
+               '去掉 `ERStorage` 只作接收者或入参的 HX-052、HX-118、HX-119 与新建句柄的构造函数 HX-080、HX-081；与设计 F-7 的五处加 `Controller.storage` 相同）')
 _G6 = '满足 1 节 (viii)-6 的共用条件。'
 _BLOB_WRITE = ('经它拿到的存储上，`put` 写入载荷、`delete` 删去载荷，都是汇点 S5（第 1 节 (ix)），不经声明、不发事件、不在事务里；'
                '复评 c10 实测经 HX-116 拿到内核自建的存储后 `delete` 删去了一条基础事实的载荷，行里的描述符不变'
@@ -326,7 +329,7 @@ ROWS.update({
         '本方法的定义行 `:1171`、方法体 `:1174` 对 HX-118 的调用与 `src/runtime/compliance.mbt:1279`，后两处的接收者都是 `ERStorage`）。' + _BLOB_TAIL),
     'HX-118': ('大对象存储访问器', 'ERStorage::blob_store', '本项关闭（处置：加闸）',
         _G5 + '本行：`src/storage/er_storage.mbt:94`–`:96` 返回私有字段 `blob_store`（`:14`），即本 `ERStorage` 绑定的存储，未绑定时为 `None`。'
-        '对内核持有的 `ERStorage`——经 `AsyncCleanupHookContext.storage`（HX-001）与开放 trait 方法参数（HX-078 等，设计 F-7）交给模块之外的那一个——它交出内核持有的存储。'
+        '对内核持有的 `ERStorage` 它交出内核持有的存储。' + _KERNEL_ERS + '。'
         + _BLOB_WRITE +
         "不能改为私有：`runtime` 包跨包调用它（`git grep -n -E 'Controller::blob_store|\\.blob_store\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行："
         '`src/runtime/compliance.mbt:1279` 在 `Controller::reclaim_committed_external_blobs` 里提交之后回收载荷，`src/runtime/controller.mbt:1174` 是 HX-116 的方法体，'
@@ -343,8 +346,10 @@ ROWS.update({
     'HX-124': ('改绑', 'Controller::set_read_replica_driver', '范围外并已登记',
         _G6 + '本行：`src/runtime/controller.mbt:1136`–`:1141` 把私有字段 `read_replica_driver`（`:1054`）换成调用方给的 driver 或 `None`（改绑点 `:1140`，附录 E）。'
         '按契约 1「改绑」看被换掉的句柄内核此后用来做什么。'
-        "`git grep -n -E 'self\\.read_replica_driver|read_replica_driver\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行："
-        '`:1140` 本方法的赋值、`:1148` 访问器 HX-055 的方法体（D-15 加闸）、`:3850` 读取。`:3848`–`:3865`：计划为 `ExecutionMode::ReadOnlyQuery` 且 `route_to_read_replica` 时，'
+        "`git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 13 行："
+        '`src/facade.mbt:651`、`:662` 是 `new_managed_controller` 的参数与转交；`src/runtime/controller.mbt:1054` 字段声明，`:1088`、`:3792` 文档注释，'
+        '`:1095`、`:1112` 是 `Controller::new` 的参数与初始化，`:1136`、`:1140` 本方法的声明与赋值，`:1145`、`:1148` 访问器 HX-055 的声明与方法体（D-15 加闸），'
+        '`:3850` 读取，`:3854` 报错文本。所以字段在构造与本方法之外只在 `:3850` 被读。`:3848`–`:3865`：计划为 `ExecutionMode::ReadOnlyQuery` 且 `route_to_read_replica` 时，'
         '把它包成 `ReadExecutor::Driver(target_driver)` 交给 `Controller::execute_readonly_get_dispatch`（`:2998` 起）。'
         '`ReadExecutor` 是 `priv enum`（`src/runtime/read_query.mbt:5`），它的各方法在 `Driver` 分支只调用 `ERStorage` 的读方法'
         '（`find`、`find_one`、`find_relations`、`get_global_value`、`count`、`aggregate`、`find_page`、`hydrate_equi_joins`，`read_query.mbt:23`–`:288`）；'
@@ -364,7 +369,11 @@ ROWS.update({
         '（`src/pkg.generated.mbti:148`）；与 D-16 的三个访问器同在 M-03。REQ-02：转发随被转发者 HX-126 一并删除。删除型处置，由契约 1 B (2) 核对。'),
     'HX-126': ('改绑', 'ERStorage::set_blob_store', '本项关闭（处置：删除）',
         _G6 + '本行：`src/storage/er_storage.mbt:77`–`:90` 把私有字段 `blob_store`（`:14`）换成调用方给的存储；参数为 `None` 且 schema 声明了 `ExternalBlobRef` 时换成内核新建的空 `InMemoryBlobStore`（`:85`）。'
-        '两种情形都换掉已绑定的存储（改绑点 `:81`，附录 E）。持有一个不是自己构造的 `ERStorage` 的代码（HX-001、HX-078 等交出的内核句柄）都能调用它。' + _BLOB_LOSS +
+        '这两种情形都换掉已绑定的存储（改绑点 `:81`，附录 E）。第三种：参数为 `None` 而 schema 没有声明 `ExternalBlobRef` 时解绑为 `None`（`:87`）；'
+        '判定函数 `schema_declares_external_blob_ref`（`src/storage/blob_store.mbt:426`–`:439`）查实体列与交互载荷两处的声明，此时两处都没有，'
+        '内核写进存储的两处（附录 A.3：`ERStorage::offload_external_blob_fields` 与 `Controller::serialize_interaction_payload_json`）都只对声明了 `ExternalBlobRef` 的列或载荷项写，'
+        '所以这时存储里没有内核写进的载荷，解绑不使内核写过的载荷失去解析；本行的归类由前两种情形决定。'
+        '拿到内核持有的 `ERStorage` 的代码都能调用它，' + _KERNEL_ERS + '。' + _BLOB_LOSS +
         "调用方：非测试只有 HX-125（`src/runtime/controller.mbt:1166`；`git grep -n -E 'set_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行，另两行是定义行）；"
         "测试与可执行文档 0（`git grep -n -E 'set_blob_store\\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` → 0 行）。"
         '处置：设计 D-17 (i) 删除，大对象存储只在构造时绑定，经 `ERStorage::new(blob_store~)`（`src/storage/pkg.generated.mbti:292`）与 `ERStorage::with_blob_store`（`:307`）；'

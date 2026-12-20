@@ -179,3 +179,8 @@ run "for f in all-edges2.tsv s5-edges.tsv storage-edges.tsv rebind-edges.tsv; do
 # Guard: the 416 rows of 6151702 keep their ids and first five columns
 run "diff <(git show 6151702:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-416"
 run "diff <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) <(cut -f1 $D/row-ids.tsv | sort) && echo row-ids-identical"
+run "git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; cut -f1 $D/handout-derived.tsv | while IFS=: read f n; do if sed -n "${n}p" "$f" | grep -q 'ERStorage'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING}"; fi; done
+CMD
+)"
