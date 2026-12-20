@@ -1,0 +1,15 @@
+escape-proof: package src, target js, pre-fix ref 19cbbdf (19cbbdf), filter 'NowMs on rows rebuilt in one migration transaction*'
+escape-proof: overlaid 40 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test now_ms_migration_rebuild_test.mbt:178 ("NowMs on rows rebuilt in one migration transaction (sqlite)") failed: src/now_ms_migration_rebuild_test.mbt:171:3-174:4@fluxionlab/axiom FAILED: `"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200" != "NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30000;NmrSecond:b=30000"`
+diff:
+-"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200"
++"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30000;NmrSecond:b=30000"
+[fluxionlab/axiom] test now_ms_migration_rebuild_test.mbt:185 ("NowMs on rows rebuilt in one migration transaction (pg)") failed: src/now_ms_migration_rebuild_test.mbt:171:3-174:4@fluxionlab/axiom FAILED: `"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200" != "NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30000;NmrSecond:b=30000"`
+diff:
+-"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200"
++"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30000;NmrSecond:b=30000"
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+EXIT=0
