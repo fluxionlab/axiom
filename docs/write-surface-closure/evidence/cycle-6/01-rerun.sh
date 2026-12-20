@@ -184,3 +184,36 @@ run "$(cat <<'CMD'
 D=docs/write-surface-closure/evidence/cycle-6/derive; cut -f1 $D/handout-derived.tsv | while IFS=: read f n; do if sed -n "${n}p" "$f" | grep -q 'ERStorage'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING}"; fi; done
 CMD
 )"
+# M-02 step 6: shared conditions (viii)-7 and (viii)-8, facts cited by the step-6 rows; none of these prints the 归类 / 依据 columns
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do l=$(grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1); [ -n "$l" ] || continue; r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "src/storage/pkg.generated.mbti:$l $n ${r:-MISSING}"; done
+CMD
+)"
+run "git grep -n -E 'DerivedFieldGuard|derived_guard' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1 || true; done | while read l; do sed -n "${l}p" src/storage/pkg.generated.mbti | grep -oE '\(Self, &@driver\.(DatabaseDriver|TransactionConn), (String|AtomicTarget|Array\[\(String, String\)\])' || echo "NO-MATCH line $l"; done | sed -E 's/^\(Self, //' | sort | uniq -c
+CMD
+)"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; pubm() { while read n; do grep -qE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti && echo "$n"; done | sort -u; }; comm -23 <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-nondml-edges.tsv; cut -f3 $D/storage-nondml-seeds.tsv; } | sort -u | pubm) <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | pubm) | while read n; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "$n ${r:-MISSING}"; done
+CMD
+)"
+run "grep -E '^\\| \`src/storage/' $P | awk -F'|' '\$4 ~ /DDL|会话|序列/ {print \$2\"|\"\$3\"|\"\$4\"|\"\$5}'"
+run "git grep -n 'hnsw_iterative_scan_sql' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-"
+run "sed -n '3076,3084p' src/storage/sql_compiler.mbt; grep -n -A4 'enum HnswIterativeScan' src/storage/pkg.generated.mbti"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; git grep -n -E 'allocate_id_in_tx\(|allocate_ids_batch_in_tx\(|observe_explicit_id_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B $D/wsc_pop.py enclose . | cut -f2 | sort -u
+CMD
+)"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; grep -cE $'\tERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query_fn|find_page_with_query_fn|setup)\t' $D/storage-edges.tsv
+CMD
+)"
+run "awk '/^## 附录 C/,/^## 附录 D/' $P | grep -oE '\\| (SW|SN)-[0-9]+ \\|' | tr -d '| ' | paste -sd' ' -"
+run "grep -E '^\\| \`src/storage/(er_storage.mbt:(2522|2534|5137)|rich_queries.mbt:(1610|1621|1667))\`' $P"
+run "$(cat <<'CMD'
+git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*//'
+CMD
+)"
+run "grep -n 'table_map: EntityToTableMap::from_schema' src/storage/er_storage.mbt"

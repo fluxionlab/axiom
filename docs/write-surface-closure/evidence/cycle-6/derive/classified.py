@@ -389,6 +389,164 @@ for _rid in ('HX-001', 'HX-080', 'HX-081'):
     assert _b.count(_RECHECK_OLD) == 1, _rid
     ROWS[_rid] = (_g, _s, _c, _b.replace(_RECHECK_OLD, _RECHECK_NEW))
 
+# ================================================================ M-02 step 6
+GROUPS += [
+    ('M-02 第 6 步', '存储写方法',
+     '1 节 (viii)-7 的 (a)(b)(c)',
+     'SN-002 `ERStorage::find_in_tx`：`ERStorage` 的公开方法，经 `.execute(` 发一条语句（`src/storage/er_storage.mbt:2534`），但那是会话设置，它在 (vi)-5 的闭包里、不在 (vi)-4 的闭包里，(a) 的输出里没有它；'
+     'HX-118 `ERStorage::blob_store`：`ERStorage` 的公开方法、在人口里，但不到达 storage 包内任何 DML 调用点，(a) 的输出里没有它',
+    1),
+    ('M-02 第 6 步', 'storage 非 DML',
+     '1 节 (viii)-8 的 (a)(b)',
+     'SW-036 `ERStorage::update_in_tx`：同样在 (vi)-5 的闭包里（`$D/storage-nondml-edges.tsv`，它经 `find_in_tx` 读旧记录），但同时在 (vi)-4 的闭包里，不在 (a) 的差集里，归存储写方法一组',
+    8),
+]
+
+_SW = ('3.6 整组：满足 1 节 (viii)-7 的共用条件，按设计 D-03 机械登记——写方法的名单就是 (vi)-4 的派生结果，不逐个做语义裁定；'
+       '整组计 1 个判断，不受 30 行上限约束（设计第 6 节「上限」末条）。')
+_SW_TAIL = ('storage 包里没有派生字段守卫，本方法也不经任何交互、事件源或计算绑定的声明（(viii)-7 (b)）。'
+            '接收者 `ERStorage` 在模块之外可得：HX-080 `ERStorage::new` 是公开构造函数；内核把自己持有的 `ERStorage` 交给调用方的位置是 HX-001、HX-053、HX-062、HX-073、HX-078、HX-079'
+            '（出处同 HX-118 依据里的那条筛选）。写入对象由调用方选定，按 P-1 口径 (a) 不透明。'
+            '处置：设计 D-03 给本方法加 `@kernel.Cap` 参数（M-03 第 (1) 步），内核内的调用方铸造能力。'
+            '已锁定的 HX-001、HX-080、HX-081 以「SW-001–SW-044 加闸」为前提（契约 1 B (3a)），本行的处置与之一致。')
+_SN = '满足 1 节 (viii)-8 的共用条件：在 (vi)-5 的闭包里、不在 (vi)-4 的闭包里，所以不到达 storage 包内任何 DML 调用点。'
+_SN_READ = ('「除这条设置语句外只读」：附录 A.2 把这六个方法闭包里的 `query` 调用点判为读（`src/storage/er_storage.mbt:2522`、`:5137`，`src/storage/rich_queries.mbt:1610`、`:1667`），'
+            "`grep -cE $'\\tERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query_fn|find_page_with_query_fn|setup)\\t' $D/storage-edges.tsv` → 0，"
+            '即这些声明都不在 (vi)-4 的闭包里；它们也不在 S5 闭包里（附录 C 没有 SN 行）。')
+_SN_TEXT = ('「设置语句的文本不可由调用方控制」：两处 `tx.execute(hnsw_iterative_scan_sql(mode), [])`（`src/storage/er_storage.mbt:2534`、`src/storage/rich_queries.mbt:1621`）不带参数；'
+            '`hnsw_iterative_scan_sql` 是包内私有函数（`src/storage/sql_compiler.mbt:3076`–`:3084`），只按 `mode` 返回三条固定的 `SET LOCAL hnsw.iterative_scan = …` 文本之一，'
+            "`git grep -n 'hnsw_iterative_scan_sql' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行（定义与这两处调用）；"
+            '`mode` 的类型 `HnswIterativeScan` 是三个无载荷变体的 `pub(all) enum`（`src/storage/pkg.generated.mbti:414`）。`SET LOCAL` 只在当前事务内生效。')
+_SN_OOS = ('按设计 D-18（主 agent 依 P-15 代定，回答本步工作者的问题）：读方法里的事务级会话设置不属于本项的写面，'
+           '登记为评审账本 OOS-14（`docs/write-surface-closure/write-surface-closure-review.md` 第 42 行），本项不改动本方法；与 D-03「读方法不加闸」一致。')
+
+ROWS.update({
+    # ---------------------------------------------------------------- storage write methods (D-03, mechanical)
+    'SW-001': ('存储写方法', 'ERStorage::atomic_compare_and_set', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:235`，写入对象由调用方的参数给出（原子目标 `AtomicTarget`（记录字段或全局键）、期望值与新值），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_compare_and_set_in_tx`（`src/storage/atomic.mbt:441`；DML 调用点 `src/storage/atomic.mbt:506`、`src/storage/atomic.mbt:555`、`src/storage/atomic.mbt:620`、`src/storage/atomic.mbt:667`）。' + _SW_TAIL),
+    'SW-002': ('存储写方法', 'ERStorage::atomic_compare_and_set_global', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:236`，写入对象由调用方的参数给出（全局键（`String`）、期望值与新值），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_compare_and_set_in_tx`（`src/storage/atomic.mbt:441`；DML 调用点 `src/storage/atomic.mbt:506`、`src/storage/atomic.mbt:555`、`src/storage/atomic.mbt:620`、`src/storage/atomic.mbt:667`）。' + _SW_TAIL),
+    'SW-003': ('存储写方法', 'ERStorage::atomic_compare_and_set_global_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:237`，写入对象由调用方的参数给出（全局键（`String`）、期望值与新值），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_compare_and_set_in_tx`（`src/storage/atomic.mbt:441`；DML 调用点 `src/storage/atomic.mbt:506`、`src/storage/atomic.mbt:555`、`src/storage/atomic.mbt:620`、`src/storage/atomic.mbt:667`）。' + _SW_TAIL),
+    'SW-004': ('存储写方法', 'ERStorage::atomic_compare_and_set_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:238`，写入对象由调用方的参数给出（原子目标 `AtomicTarget`（记录字段或全局键）、期望值与新值），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::atomic_compare_and_set_in_tx`（`src/storage/atomic.mbt:441`；DML 调用点 `src/storage/atomic.mbt:506`、`src/storage/atomic.mbt:555`、`src/storage/atomic.mbt:620`、`src/storage/atomic.mbt:667`）。' + _SW_TAIL),
+    'SW-005': ('存储写方法', 'ERStorage::atomic_delta', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:239`，写入对象由调用方的参数给出（实体名、`MatchExp` 与各列的增量），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_delta_in_tx`（`src/storage/concurrency_primitives.mbt:1619`；DML 调用点 `src/storage/concurrency_primitives.mbt:1725`、`src/storage/concurrency_primitives.mbt:1840`）。' + _SW_TAIL),
+    'SW-006': ('存储写方法', 'ERStorage::atomic_delta_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:240`，写入对象由调用方的参数给出（实体名、`MatchExp` 与各列的增量），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::atomic_delta_in_tx`（`src/storage/concurrency_primitives.mbt:1619`；DML 调用点 `src/storage/concurrency_primitives.mbt:1725`、`src/storage/concurrency_primitives.mbt:1840`）。' + _SW_TAIL),
+    'SW-007': ('存储写方法', 'ERStorage::atomic_increment', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:241`，写入对象由调用方的参数给出（原子目标 `AtomicTarget`（记录字段或全局键）与增量），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_increment_in_tx`（`src/storage/atomic.mbt:144`；DML 调用点 `src/storage/atomic.mbt:272`、`src/storage/atomic.mbt:343`、`src/storage/atomic.mbt:228`、`src/storage/atomic.mbt:303`、`src/storage/atomic.mbt:383`）。' + _SW_TAIL),
+    'SW-008': ('存储写方法', 'ERStorage::atomic_increment_global', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:242`，写入对象由调用方的参数给出（全局键（`String`）与增量），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_increment_in_tx`（`src/storage/atomic.mbt:144`；DML 调用点 `src/storage/atomic.mbt:272`、`src/storage/atomic.mbt:343`、`src/storage/atomic.mbt:228`、`src/storage/atomic.mbt:303`、`src/storage/atomic.mbt:383`）。' + _SW_TAIL),
+    'SW-009': ('存储写方法', 'ERStorage::atomic_increment_global_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:243`，写入对象由调用方的参数给出（全局键（`String`）与增量），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::atomic_increment_in_tx`（`src/storage/atomic.mbt:144`；DML 调用点 `src/storage/atomic.mbt:272`、`src/storage/atomic.mbt:343`、`src/storage/atomic.mbt:228`、`src/storage/atomic.mbt:303`、`src/storage/atomic.mbt:383`）。' + _SW_TAIL),
+    'SW-010': ('存储写方法', 'ERStorage::atomic_increment_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:244`，写入对象由调用方的参数给出（原子目标 `AtomicTarget`（记录字段或全局键）与增量），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::atomic_increment_in_tx`（`src/storage/atomic.mbt:144`；DML 调用点 `src/storage/atomic.mbt:272`、`src/storage/atomic.mbt:343`、`src/storage/atomic.mbt:228`、`src/storage/atomic.mbt:303`、`src/storage/atomic.mbt:383`）。' + _SW_TAIL),
+    'SW-011': ('存储写方法', 'ERStorage::claim_dispatch_idempotency_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:246`，写入对象由调用方的参数给出（作用域命名空间、幂等键与时间戳；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::claim_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:221`；DML 调用点 `src/storage/idempotency.mbt:263`）。' + _SW_TAIL),
+    'SW-012': ('存储写方法', 'ERStorage::compare_and_set_record', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:247`，写入对象由调用方的参数给出（实体名、记录 id、补丁与期望的状态、版本或围栏），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::compare_and_set_record_in_tx_inner`（`src/storage/concurrency_primitives.mbt:113`；DML 调用点 `src/storage/concurrency_primitives.mbt:247`、`src/storage/concurrency_primitives.mbt:387`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-013': ('存储写方法', 'ERStorage::compare_and_set_record_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:248`，写入对象由调用方的参数给出（实体名、记录 id、补丁与期望的状态、版本或围栏），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::compare_and_set_record_in_tx_inner`（`src/storage/concurrency_primitives.mbt:113`；DML 调用点 `src/storage/concurrency_primitives.mbt:247`、`src/storage/concurrency_primitives.mbt:387`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-014': ('存储写方法', 'ERStorage::compare_and_set_relation', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:249`，写入对象由调用方的参数给出（关系名、连接 id、补丁与期望的状态、版本或围栏），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::compare_and_set_relation_in_tx_inner`（`src/storage/concurrency_primitives.mbt:523`；DML 调用点 `src/storage/concurrency_primitives.mbt:698`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-015': ('存储写方法', 'ERStorage::compare_and_set_relation_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:250`，写入对象由调用方的参数给出（关系名、连接 id、补丁与期望的状态、版本或围栏），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::compare_and_set_relation_in_tx_inner`（`src/storage/concurrency_primitives.mbt:523`；DML 调用点 `src/storage/concurrency_primitives.mbt:698`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-016': ('存储写方法', 'ERStorage::create', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:254`，写入对象由调用方的参数给出（实体名与记录数据），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-017': ('存储写方法', 'ERStorage::create_batch', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:255`，写入对象由调用方的参数给出（实体名与多行记录数据），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_batch_in_tx_with_ledger`（`src/storage/er_storage.mbt:1005`；DML 调用点 `src/storage/er_storage.mbt:1274`）、`ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-018': ('存储写方法', 'ERStorage::create_batch_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:256`，写入对象由调用方的参数给出（实体名与多行记录数据），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_batch_in_tx_with_ledger`（`src/storage/er_storage.mbt:1005`；DML 调用点 `src/storage/er_storage.mbt:1274`）、`ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-019': ('存储写方法', 'ERStorage::create_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:257`，写入对象由调用方的参数给出（实体名与记录数据），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-020': ('存储写方法', 'ERStorage::create_relation', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:258`，写入对象由调用方的参数给出（关系名、源 id、目标 id 与关系属性），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-021': ('存储写方法', 'ERStorage::create_relation_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:259`，写入对象由调用方的参数给出（关系名、源 id、目标 id 与关系属性），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-022': ('存储写方法', 'ERStorage::create_with_relations', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:260`，写入对象由调用方的参数给出（实体名与 `WriteWithRelations`（记录数据连同关联的建立与解除）），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）、`ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-023': ('存储写方法', 'ERStorage::create_with_relations_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:261`，写入对象由调用方的参数给出（实体名与 `WriteWithRelations`（记录数据连同关联的建立与解除）），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）、`ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-024': ('存储写方法', 'ERStorage::delete', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:262`，写入对象由调用方的参数给出（实体名与 `MatchExp`），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::delete_in_tx_with_ledger`（`src/storage/er_storage.mbt:3231`；DML 调用点 `src/storage/er_storage.mbt:3720`、`src/storage/er_storage.mbt:3884`、`src/storage/er_storage.mbt:4005`、`src/storage/er_storage.mbt:4026`、`src/storage/er_storage.mbt:3966`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-025': ('存储写方法', 'ERStorage::delete_beyond_cap_window_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:263`，写入对象由调用方的参数给出（实体名、分区列、保留条数与排序列；删除该实体中窗口之外的行（`src/storage/rich_queries.mbt:1775`–`:1784`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::delete_beyond_cap_window_in_tx`（`src/storage/rich_queries.mbt:1760`；DML 调用点 `src/storage/rich_queries.mbt:1784`）。' + _SW_TAIL),
+    'SW-026': ('存储写方法', 'ERStorage::delete_dispatch_idempotency_entries_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:264`，写入对象由调用方的参数给出（（命名空间, 键）数组；删的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）的行），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::delete_dispatch_idempotency_entries_in_tx`（`src/storage/idempotency.mbt:494`；DML 调用点 `src/storage/idempotency.mbt:532`）。' + _SW_TAIL),
+    'SW-027': ('存储写方法', 'ERStorage::delete_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:265`，写入对象由调用方的参数给出（实体名与 `MatchExp`），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::delete_in_tx_with_ledger`（`src/storage/er_storage.mbt:3231`；DML 调用点 `src/storage/er_storage.mbt:3720`、`src/storage/er_storage.mbt:3884`、`src/storage/er_storage.mbt:4005`、`src/storage/er_storage.mbt:4026`、`src/storage/er_storage.mbt:3966`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-028': ('存储写方法', 'ERStorage::delete_relation', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:266`，写入对象由调用方的参数给出（关系名、源 id 与目标 id），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-029': ('存储写方法', 'ERStorage::delete_relation_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:267`，写入对象由调用方的参数给出（关系名、源 id 与目标 id），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-030': ('存储写方法', 'ERStorage::ensure_record_by_key_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:269`，写入对象由调用方的参数给出（实体名、自然键列与记录数据（按键找不到时插入）），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::ensure_record_by_key_in_tx_inner`（`src/storage/concurrency_primitives.mbt:1193`；DML 调用点 `src/storage/concurrency_primitives.mbt:1405`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-031': ('存储写方法', 'ERStorage::finish_dispatch_idempotency_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:285`，写入对象由调用方的参数给出（作用域命名空间、幂等键、结果与上下文；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::finish_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:335`；DML 调用点 `src/storage/idempotency.mbt:386`）。' + _SW_TAIL),
+    'SW-032': ('存储写方法', 'ERStorage::lock_global_key_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:291`，写入对象由调用方的参数给出（全局键（`String`）；PostgreSQL 上先发 `INSERT … ON CONFLICT DO NOTHING` 写占位行（`src/storage/global_state.mbt:286`）再加锁读取），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::lock_global_key_in_tx`（`src/storage/global_state.mbt:277`；DML 调用点 `src/storage/global_state.mbt:286`）。' + _SW_TAIL),
+    'SW-033': ('存储写方法', 'ERStorage::set_global_value', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:294`，写入对象由调用方的参数给出（全局键与值，upsert `_RealDictionary_`），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::set_global_value`（`src/storage/global_state.mbt:358`；DML 调用点 `src/storage/global_state.mbt:366`）。' + _SW_TAIL),
+    'SW-034': ('存储写方法', 'ERStorage::set_global_value_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:295`，写入对象由调用方的参数给出（全局键与值，upsert `_RealDictionary_`），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::set_global_value_in_tx`（`src/storage/global_state.mbt:343`；DML 调用点 `src/storage/global_state.mbt:351`）。' + _SW_TAIL),
+    'SW-035': ('存储写方法', 'ERStorage::update', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:297`，写入对象由调用方的参数给出（实体名、`MatchExp` 与补丁），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-036': ('存储写方法', 'ERStorage::update_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:298`，写入对象由调用方的参数给出（实体名、`MatchExp` 与补丁），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-037': ('存储写方法', 'ERStorage::update_relation', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:299`，写入对象由调用方的参数给出（关系名、`MatchExp` 与补丁），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-038': ('存储写方法', 'ERStorage::update_relation_by_id', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:300`，写入对象由调用方的参数给出（关系名、连接 id 与补丁），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-039': ('存储写方法', 'ERStorage::update_relation_by_id_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:301`，写入对象由调用方的参数给出（关系名、连接 id 与补丁），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-040': ('存储写方法', 'ERStorage::update_relation_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:302`，写入对象由调用方的参数给出（关系名、`MatchExp` 与补丁），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-041': ('存储写方法', 'ERStorage::update_with_relations', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:303`，写入对象由调用方的参数给出（实体名、`MatchExp` 与 `WriteWithRelations`），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）、`ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）、`ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-042': ('存储写方法', 'ERStorage::update_with_relations_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:304`，写入对象由调用方的参数给出（实体名、`MatchExp` 与 `WriteWithRelations`），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::create_in_tx_with_ledger`（`src/storage/er_storage.mbt:661`；DML 调用点 `src/storage/er_storage.mbt:868`、`src/storage/er_storage.mbt:929`）、`ERStorage::create_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4172`；DML 调用点 `src/storage/er_storage.mbt:4461`）、`ERStorage::delete_relation_in_tx_with_ledger`（`src/storage/er_storage.mbt:4516`；DML 调用点 `src/storage/er_storage.mbt:4695`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）、`ERStorage::update_relation_in_tx_with_ledger`（`src/storage/relation_writes.mbt:428`；DML 调用点 `src/storage/relation_writes.mbt:649`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-043': ('存储写方法', 'ERStorage::upsert_by_key', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:305`，写入对象由调用方的参数给出（实体名、自然键列与记录数据），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）、`ERStorage::upsert_by_key_in_tx_inner`（`src/storage/concurrency_primitives.mbt:833`；DML 调用点 `src/storage/concurrency_primitives.mbt:1060`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+    'SW-044': ('存储写方法', 'ERStorage::upsert_by_key_in_tx', '本项关闭（处置：加闸）',
+        _SW + '本行：`src/storage/pkg.generated.mbti:306`，写入对象由调用方的参数给出（实体名、自然键列与记录数据），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）、`ERStorage::upsert_by_key_in_tx_inner`（`src/storage/concurrency_primitives.mbt:833`；DML 调用点 `src/storage/concurrency_primitives.mbt:1060`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
+
+    # ---------------------------------------------------------------- storage methods reaching only non-DML statements
+    'SN-001': ('storage 非 DML', 'ERStorage::find', '范围外并已登记',
+        _SN + '本行：`src/storage/er_storage.mbt:5108`–`:5146`。PostgreSQL 上且调用方给了 `iterative_scan` 时，在调用方给的 driver 上经 `@driver.with_transaction` 自开一个事务（`:5121`），'
+        '在其中调用 SN-002；会话设置语句由 SN-002 发出，随这个自开事务结束而失效。其余情形经 `find_with_query_fn` 在 driver 上只读查询（`:5135`–`:5144`，`driver.query` 在 `:5137`）。'
+        '它在 SN-002 之上多做的只是代调用方开、关这个短事务，事务里没有别的语句。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-002': ('storage 非 DML', 'ERStorage::find_in_tx', '范围外并已登记',
+        _SN + '本行：`src/storage/er_storage.mbt:2508`–`:2541`，在调用方给的事务上调用 `find_with_query_fn`（`:2362` 起），查询经 `tx.query`（`:2522`）。'
+        '只在方言为 PostgreSQL 且调用方给了 `iterative_scan` 时，把一个 `before_query` 闭包交给它，闭包在查询之前发会话设置语句（`:2531`–`:2539`）。'
+        '`lock_mode` 与 `for_update` 只给 `SELECT` 加行锁，锁随事务释放，不改行数据。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-003': ('storage 非 DML', 'ERStorage::find_one', '范围外并已登记',
+        _SN + '本行：`src/storage/er_storage.mbt:5150`–`:5175` 只调用一次 SN-001（`limit=Some(1)`），取第一行或 `None`；'
+        '会话设置语句只经 SN-001 → SN-002 发出，本方法自身没有别的语句。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-004': ('storage 非 DML', 'ERStorage::find_one_in_tx', '范围外并已登记',
+        _SN + '本行：`src/storage/er_storage.mbt:2547`–`:2576` 在调用方给的事务上只调用一次 SN-002（`limit=Some(1)`），取第一行或 `None`；'
+        '会话设置语句只经 SN-002 发出。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-005': ('storage 非 DML', 'ERStorage::find_page', '范围外并已登记',
+        _SN + '本行：`src/storage/rich_queries.mbt:1636`–`:1677`。PostgreSQL 上且调用方给了 `iterative_scan` 时，在调用方给的 driver 上经 `@driver.with_transaction` 自开一个事务（`:1650`），'
+        '在其中调用 SN-006；会话设置语句由 SN-006 发出，随这个自开事务结束而失效。其余情形经 `find_page_with_query_fn`（`:1203` 起）在 driver 上只读查询（`:1665`–`:1675`，`driver.query` 在 `:1667`）。'
+        '它在 SN-006 之上多做的只是代调用方开、关这个短事务。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-006': ('storage 非 DML', 'ERStorage::find_page_in_tx', '范围外并已登记',
+        _SN + '本行：`src/storage/rich_queries.mbt:1597`–`:1628`，在调用方给的事务上调用 `find_page_with_query_fn`，查询经 `tx.query`（`:1610`）。'
+        '只在方言为 PostgreSQL 且调用方给了 `iterative_scan` 时，把 `before_query` 闭包交给它，闭包在查询之前发会话设置语句（`:1618`–`:1626`）。' + _SN_READ + _SN_TEXT + _SN_OOS),
+    'SN-007': ('storage 非 DML', 'ERStorage::setup', '由声明驱动的框架写',
+        _SN + '本行：`src/storage/er_storage.mbt:541`–`:632` 只发 DDL 与序列同步，不写任何记录行。逐项（附录 A.2）：'
+        '按 `self.table_map` 的实体顺序建表（`:559`），补建延迟外键（`:569`），建实体索引与约束（`:581`），按 `relation_order` 建连接表（`:596`）；'
+        '框架表 `_RealDictionary_`（`setup_real_dictionary_table`，`src/storage/global_state.mbt:37`）与 `_DispatchIdempotency_`（`setup_dispatch_idempotency_table`，`src/storage/idempotency.mbt:81`）；'
+        'PostgreSQL 上 `CREATE SEQUENCE IF NOT EXISTS`（`:612`），再按已有记录的最大 id 推进序列（`:621`，`setval`，附录 A.2 判为序列）；SQLite 上只读出最大 id 同步内存计数。'
+        "这些语句只有建表、建索引（含唯一索引）、建序列，以及只在约束不存在时添加外键的 `DO $$ … IF NOT EXISTS … ALTER TABLE … ADD CONSTRAINT`（`src/storage/sql_compiler.mbt:235`–`:247`）；storage 包的非测试源码里不含 `DROP`，`ALTER` 只出现在这一处（`git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*//'` → 1 行，`src/storage/sql_compiler.mbt:237`）。"
+        '声明与写集来源：`table_map` 由 `ERStorage::new` 从调用方给的 schema 编译而来（`EntityToTableMap::from_schema(schema)`，`src/storage/er_storage.mbt:46`），'
+        '所以建哪些表、列、索引、约束与连接表由 schema 声明静态确定；两张框架表与序列是固定的框架对象；序列推进到的值由已有数据决定。'
+        '调用方只给 driver 与 `ignore_unsupported_index_methods`（后者只决定是否跳过方言不支持的索引方法），选不了写集。按 P-1 口径 (a) 属由声明驱动。'
+        '对内核持有的 `ERStorage`（HX-001、HX-053、HX-062、HX-073、HX-078、HX-079 交出的那些），schema 就是内核编译过的 schema；'
+        '调用方自己构造的 `ERStorage` 配自己的 driver，是应用自己的数据库（OOS-05）。设计 D-03 写明 `setup` 不加闸。'),
+})
+
+
 def ids():
     return set(ROWS)
 
