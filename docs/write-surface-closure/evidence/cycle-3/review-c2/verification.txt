@@ -1,0 +1,53 @@
+# Run-time review c2: how the twelve global-key cells of H-2 get a conclusion
+# Reviewer: independent review, run-time entry, 2026-12-21. Experiment run in a clone outside the repository
+# (clone of 794670d; product code identical to e225a67, see the first lines of run-native.txt).
+
+## 1. The question
+The step-3 worker could not build the positive control that the acceptance record's "next step" item 3 asks for
+(the same downstream computation moves when the same unowned global key changes through a path that emits an
+event) and asked how the 12 cells {Controller, BusinessTransactionScope, ActionWriteContext} x
+{atomic_increment, atomic_compare_and_set} x {unowned GlobalKey read by a DictionaryDep} x {SQLite, PostgreSQL}
+get a conclusion. Its evidence: evidence/cycle-3/h2-global-key-event-paths.txt.
+
+## 2. "Should update" is defined for an unowned key (normative basis, read from the sources)
+- Task candidate table, H-2 row (write-surface-closure-task.md:427): the candidate names both target kinds and
+  notes "GlobalKey targets do not go through the baseline snapshot". Contract 2 (design section 5) fixes the
+  target as an unowned key read by a downstream computation (ledger N-03).
+- AGENTS.md:40, core contract 5: Interaction -> Event -> Computation -> Data.
+- Schema::compile accepts a DictionaryDep on any declared dictionary, owned or not (src/core/schema.mbt:1963,
+  only existence is checked; h2-global-key-event-paths.txt section 5).
+- The trigger for DictionaryDep matches on record name and key only, never on ownership
+  (src/computations/deps_common.mbt:1040; routing src/runtime/scheduler.mbt:979).
+- The migration dependency graph defines the channel "dict:<Dictionary>" as "value mutation of global dictionary
+  <Dictionary>" (src/migration/dependency_graph.mbt:11), again without reference to ownership.
+- Corroboration only (read-only reference, interaqt v4.13.0): the public dict.set writes with events
+  (src/runtime/MonoSystem.ts setDictionaryValue, emitEvents=true -> callWithEvents) for any key, and a global
+  data dependency is triggered by create/update events on the dictionary record filtered by key only
+  (src/runtime/ComputationSourceMap.ts:353 and the 'global' branch near :505-530; src/runtime/Scheduler.ts:716).
+So the expected value of the downstream after a committed change of the key is the declaration re-evaluated on
+the stored value; that the kernel has no non-atomic, event-emitting writer for unowned keys does not make the
+expectation undefined. Item 3's fallback ("not defined under current declaration capability") does not apply.
+
+## 3. The positive control is constructible on the baseline (experiment)
+Source: global_key_positive_control_experiment_test.mbt.txt (schema, mirror callback and handler copied from the
+worker's observation file; only the CAS expectation and the positive control are new).
+Positive control: in its own committed framework transaction, before the write under test, the key is set to 3
+and the kernel's own _RealDictionary_ event shape (src/runtime/scheduler.mbt:1576-1603) is propagated through the
+public pipeline (Controller::run_in_retryable_framework_transaction, Controller.storage,
+Controller::propagate_mutations_in_tx -- all public at the baseline). Predicate used for the control and for the
+target: declared mirror value == stored value of the key (the mirror's declaration is the identity).
+Results (run-native.txt, run-js.txt; exit code 0 on both targets, the probe prints verdicts instead of asserting):
+- positive control PASS in all 18 runs (12 cells + 6 "fix emulated" runs on SQLite);
+- target predicate VIOLATED in all 12 cells (6 SQLite + 6 PostgreSQL): write accepted, key 3 -> 8 (increment)
+  or 3 -> 7 (CAS), mirror stays 3;
+- discrimination: when the probe itself propagates the same event after the atomic write ("fix emulated by the
+  probe", SQLite, 6 runs), the target predicate HOLDS in all 6, so the predicate accepts correct behaviour;
+- native and js lines identical (diff of the verdict lines empty).
+
+## 4. Limits of this experiment
+- It is the reviewer's method check, not the step deliverable: per-cell conclusions, ledger entries and
+  evidence are the worker's, and the acceptor re-runs them.
+- The control injects the event from test code through symbols that D-03 / D-04 gate in M-03 / M-04; a probe
+  that uses it can live in evidence/, not as a long-lived test in src/ (the Controller and
+  BusinessTransactionScope cells are evidence-only anyway; the ActionWriteContext cells are recorded `open`).
+- "Fix emulated" was only run on SQLite; it is a sensitivity check of the predicate, not a per-dialect result.
