@@ -21,7 +21,9 @@ src/async_computations/pkg.generated.mbti:54	AsyncCleanupHookContext.storage	pub
 src/async_computations/pkg.generated.mbti:55	AsyncCleanupHookContext.tx	public-field
 src/async_computations/pkg.generated.mbti:77	AsyncComputationDef.resolve_target_ids	field-callback-param
 src/async_computations/pkg.generated.mbti:78	AsyncComputationDef.compute	field-callback-param
-src/async_computations/pkg.generated.mbti:81	AsyncComputationDef::new	callback-param,callback-param
+src/async_computations/pkg.generated.mbti:79	AsyncComputationDef.async_return	field-callback-param
+src/async_computations/pkg.generated.mbti:81	AsyncComputationDef::new	callback-param,callback-param,callback-param
+src/async_computations/pkg.generated.mbti:87	AsyncComputationEngine::cleanup_async_tasks	callback-param
 src/async_computations/pkg.generated.mbti:140	AsyncReturnContext.comp_ctx	public-field
 src/computations/pkg.generated.mbti:52	ComputationCallbacks::register_dictionary_compute	callback-param
 src/computations/pkg.generated.mbti:53	ComputationCallbacks::register_dictionary_incremental	callback-param

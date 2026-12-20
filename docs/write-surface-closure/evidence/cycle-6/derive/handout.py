@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 # One-off: list every public symbol in the non-internal pkg.generated.mbti files whose signature
 # mentions a handle type, and mark the ones that hand a handle out to code outside the kernel.
-# Not a gate, not maintained. Run from the repository root: python3 <this> [--all]
+# Not a gate, not maintained. Run from the repository root: python3 -B <this> [--all]
 import re, sys, glob
-H = r'(ERStorage|TransactionConn|DatabaseDriver|SqliteDriver|PostgresDriver|FaultInjectingDriver|ComputationContext|ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|PostCommitContext)'
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import handle_types
+# Handle types: the base types closed over public wrapper types (handle_types.py; design contract 1).
+H = '(' + '|'.join(handle_types.fixpoint()) + ')'
 HRE = re.compile(r'(?<![A-Za-z0-9_])(@[a-z_]+\.)?&?' + H + r'\b')
 files = ['src/pkg.generated.mbti'] + sorted(f for f in glob.glob('src/*/pkg.generated.mbti') if '/internal/' not in f)
 show_all = '--all' in sys.argv

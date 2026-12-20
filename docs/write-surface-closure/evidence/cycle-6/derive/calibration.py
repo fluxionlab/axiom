@@ -12,13 +12,23 @@ CAL = {
         '只经 `Controller::register_action` 注册的处理器在 `Controller::dispatch` 的事务内收到（`src/runtime/pkg.generated.mbti:410`）。'
         '形态不在本项改动（P-14 (i)，设计说明第 8 节把交互写集与决策钩子分给第 2、3 项）。'),
     'ComputationContext::create_owned_entity': (
-        '由声明驱动的框架写（前提：D-11、D-12 落地）',
+        '由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12）',
         '声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。写集：该实体的新行；行内取值来自计算。'
         '`src/runtime/protocol.mbt:615` 方法体首句 `require_entity_owner(entity_name)`（`:453`）要求 `active_owner == Some(Entity(entity_name))`。'
-        '前提：属主来自 schema 声明。本提交上前提不成立：调度器以 handle 自报的 `handle.target()` 定属主（`src/runtime/scheduler.mbt:1715`–`:1716`、`:2076`–`:2077`，`:1956` 同类），'
-        '而 `Controller::register_computation`（`src/runtime/controller.mbt:1226`）不带能力参数、不对照 schema，'
-        '`AsyncComputationEngine::attach` 以调用方给的目标注册（`src/async_computations/engine.mbt:81`）（设计 F-10、F-15）。'
-        '保留以 D-11（无声明注册入口加闸、工厂 handle 的属主钉住）与 D-12（异步定义对照 schema）在 M-04 落地为条件；不落地则改判本项关闭。'),
+        '前提（设计 D-04、契约 1「资格化方式」）：3.3 的每个定属主位置 SC-006–SC-017（出处：1 节 (iii)-4 的命令，14 行），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住。逐行：'
+        '(1) SC-010 `ComputationContext::new` 公开并接收 `active_owner~`（`src/runtime/pkg.generated.mbti:235`），`ComputationTarget` 是 `pub(all)`（同文件 `:320`），模块之外可以自造属主任意的上下文；'
+        'SC-006–SC-009 都是对它的跨包调用。D-04 给它加能力参数。'
+        '(2) SC-006：属主取异步定义自带的 `entry.def.target`，定义经引擎的 `register` / `attach` 进入（SC-004）。由 D-12 对照 schema。'
+        '(3) SC-007–SC-009：属主取 `Controller::resolved_handles()`（SC-036）所给 handle 的 `target()`，没有 handle 时取 manifest'
+        '（`src/migration/keyset_batch.mbt:789`–`:792`，`src/migration/recompute_executor.mbt:3638`–`:3640`）。handle 的来源同 (5)。'
+        '(4) SC-011、SC-012 把属主置为 `None`，不放行任何属主校验写。SC-013、SC-014 是私有的 `with_owner_scope`（`src/runtime/protocol.mbt:204`）。'
+        '按 (iii)-4 的输出，它只在 SC-015–SC-017 被调度器调用，属主取 handle 自报的 `target()`（`src/runtime/scheduler.mbt:1715`、`:1955`、`:2076`）。'
+        '(5) 调度器的 handle 有三条来源。'
+        '其一，唯一的构造点 SC-001 经 `resolve_schema_handles` 的两个来源取 handle：SC-002 是直接注册（SC-026、SC-031，非测试调用点 SC-004、SC-005），D-11 (i) 加闸；'
+        'SC-003 是工厂一路（SC-018–SC-025、SC-032–SC-035、SC-039、SC-040），D-11 (ii) 钉住属主。'
+        '其二，公开的 `Scheduler::new`、`Scheduler::new_with_schema`（SC-037、SC-038）以调用方给的 handle 建调度器，再经四个运行方法（TR-165–TR-168）运行。D-04 加闸。'
+        '本提交上这些都没有落地，前提不成立（设计 F-10、F-15）。'
+        'M-04 把 (1)–(5) 全部落地后保留成立；任一条不成立，则改判本项关闭。'),
     'Controller::maintain_entity_retention': (
         '由声明驱动的框架写',
         '声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。'
@@ -27,9 +37,11 @@ CAL = {
         '`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。'),
     'Controller::run_in_retryable_framework_transaction': (
         '内核跨包管道',
-        '`src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；'
-        '本身不对照任何声明。非测试调用方全在 `src/async_computations`（`engine.mbt:572`、`:638`、`:1265`，`external_process.mbt:1598`，'
-        '`scheduled_trigger.mbt:1782`、`:2248`、`:2700`、`:3117`、`:3433`）。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。'),
+        '`src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。'
+        '非测试调用点 14 处，在两个包：`src/async_computations` 13 处（`engine.mbt` 3、`external_process.mbt` 1、`scheduled_trigger.mbt` 9），'
+        '`src/computations` 1 处（`scoped_sequence.mbt`）。'
+        "出处：`git grep -n -E '\\.run_in_retryable_framework_transaction\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c`。"
+        '处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。'),
     'trait SetupAcceptanceHook::before_setup': (
         '范围外并已登记',
         '`src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；'

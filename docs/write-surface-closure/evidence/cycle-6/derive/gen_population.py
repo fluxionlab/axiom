@@ -2,11 +2,14 @@
 # One-off generator for docs/write-surface-closure/population.md (M-02 step 1). Not a gate, not maintained.
 # Inputs are the raw outputs of the derivation commands listed in the document (section 1); it only
 # joins them, numbers the rows and writes the tables. Run from the repository root:
-#   python3 gen_population.py <data-dir> > docs/write-surface-closure/population.md
+#   python3 -B gen_population.py <data-dir> > docs/write-surface-closure/population.md
+#   python3 -B gen_population.py <data-dir> --view > <file>   (row tables without the 归类 / 依据 columns)
 import sys, os, re, subprocess, collections
 DATA = sys.argv[1]
+VIEW = '--view' in sys.argv[2:]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import wsc_pop
+import handle_types
 
 def rd(name):
     return [l.rstrip('\n').split('\t') for l in open(os.path.join(DATA, name), encoding='utf-8') if l.strip() and not l.startswith('#')]
@@ -141,8 +144,14 @@ def tr_symbol(k):
 
 # ---------------------------------------------------------------- hand-out (ii)
 hx = rd('handout.tsv')
-hx.append(['src/pkg.generated.mbti:224', 'ManagedRuntime.controller', 'public-field (Controller, P-4 (d))'])
-hx.append(['src/migration/pkg.generated.mbti:590', 'MigrationHandlerContext.controller', 'public-field (Controller, P-4 (d))'])
+_ctl = subprocess.run("grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\\.)?Controller\\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti", shell=True, capture_output=True, text=True).stdout.strip().split('\n')
+for _l in _ctl:
+    _f, _n, _t = _l.split(':', 2)
+    _owner = None
+    for _i, _x in enumerate(open(_f, encoding='utf-8').read().split('\n')[:int(_n)], 1):
+        _m = re.match(r'^pub(\([a-z]+\))?\s+struct\s+(\w+)', _x)
+        if _m: _owner = _m.group(2)
+    hx.append([f'{_f}:{_n}', f'{_owner}.{_t.strip().split(" ")[0]}', 'public-field (Controller, P-4 (d))'])
 
 def norm_sym(s):
     s = s.replace('trait ', '')
@@ -166,7 +175,8 @@ for r in hx:
 iii_sched = gg(r'Scheduler::(new|build|from)[a-z_]*\(', 'src/*.mbt', *NT)
 iii_reg = gg(r'\.register_computation\(|\.register_handle\(', 'src/*.mbt', *NT)
 iii_mint = gg(r'Cap::mint\(\)', 'src/*.mbt', *NT)
-iii_owner = gg(r'active_owner\s*=|active_owner~|with_owner_scope\(|active_owner\s*:|^\s*active_owner,', 'src/*.mbt', *NT)
+iii_owner_raw = gg(r'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,', 'src/*.mbt', *NT)
+iii_owner = [l for l in iii_owner_raw if not re.match(r'^[^:]+:[0-9]+:[ \t]*//', l)]
 iii_handle_sig = subprocess.run("grep -nE '&(@runtime\\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti", shell=True, capture_output=True, text=True).stdout.strip().split('\n')
 iii_sched_pub = subprocess.run("grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti", shell=True, capture_output=True, text=True).stdout.strip().split('\n')
 
@@ -192,8 +202,19 @@ rows = []  # dict(id, src, sym, loc, reach, cls, basis)
 by_sym = {}
 CAL = {}  # filled below by calibration
 
+# Row ids are stable: a row keeps the id it had at the step commit (row-ids.tsv, keyed by symbol and location);
+# a row without a pinned id takes the next number after the highest id of its section.
+PINNED = {}
+for _p in rd('row-ids.tsv'):
+    PINNED[(_p[1], _p[2])] = _p[0]
+def next_id(prefix):
+    used = [int(r['id'].split('-')[1]) for r in rows if r['id'].startswith(prefix + '-')]
+    used += [int(v.split('-')[1]) for v in PINNED.values() if v.startswith(prefix + '-')]
+    return f'{prefix}-{max(used + [0]) + 1:03d}'
 def add(prefix, src, sym, loc, reach, key=None):
-    rid = f'{prefix}-{sum(1 for r in rows if r["id"].startswith(prefix + "-")) + 1:03d}'
+    rid = PINNED.get((sym, loc))
+    if rid is None or not rid.startswith(prefix + '-'):
+        rid = next_id(prefix)
     r = {'id': rid, 'src': src, 'sym': sym, 'loc': loc, 'reach': reach, 'cls': '未归类', 'basis': ''}
     rows.append(r)
     by_sym[key or sym] = r
@@ -253,9 +274,30 @@ sc('src/runtime/protocol.mbt:1352', 'resolve_schema_handles 第 2 个来源（bu
 for l in iii_reg:
     p, n = l.split(':')[:2]; d = encl(p, int(n))
     sc(f'{p}:{n}', f'{d[1]} 内的注册调用', '直接注册入口的非测试调用点：' + l.split(':', 2)[2].strip())
-for l in iii_owner:
+# A hit without its own pinned row is marked on the row of the same enclosing declaration; the private field
+# declaration of active_owner is marked on the constructor row (it declares the field and sets nothing).
+OWNER_ATTACH = {'src/runtime/protocol.mbt:131': ('src/runtime/protocol.mbt:143', '私有字段 `active_owner` 的声明，不是定属主的位置；字段私有，包外不可写，包内写它的位置是本节各行')}
+owner_att = []
+def _pinned_first(l):
     p, n = l.split(':')[:2]; d = encl(p, int(n))
-    sc(f'{p}:{n}', f'定属主位置（{d[1]}）', '给计算上下文定属主：' + l.split(':', 2)[2].strip())
+    return 0 if (f'定属主位置（{d[1]}）', f'{p}:{n}') in PINNED else 1
+for l in sorted(iii_owner, key=_pinned_first):
+    p, n = l.split(':')[:2]; d = encl(p, int(n))
+    loc, sym = f'{p}:{n}', f'定属主位置（{d[1]}）'
+    text = '给计算上下文定属主：' + l.split(':', 2)[2].strip()
+    if (sym, loc) not in PINNED:
+        target = OWNER_ATTACH.get(loc, (None, None))[0]
+        host = None
+        for rr in rows:
+            if rr['id'].startswith('SC-') and (rr['loc'] == target or (target is None and rr['sym'] == sym)):
+                host = rr
+                break
+        if host is not None:
+            note = OWNER_ATTACH.get(loc, (None, '同一声明内的另一处命中'))[1]
+            host['reach'] += f'；另含 `{loc}`：{note}'
+            owner_att.append((loc, host['id']))
+            continue
+    sc(loc, sym, text)
 for l in iii_handle_sig:
     f, n, rest = l.split(':', 2)
     m = re.match(r'^pub (async )?fn(\[[^\]]*\])? ([\w:]+)|^pub type (\w+)', rest)
@@ -308,6 +350,38 @@ def esc(s):
 total = len(rows)
 uncl = sum(1 for r in rows if r['cls'] == '未归类')
 counts = collections.Counter(r['id'].split('-')[0] for r in rows)
+ORDER = ['TR', 'HX', 'SC', 'OV', 'AD', 'SW', 'SN']
+rows.sort(key=lambda r: (ORDER.index(r['id'].split('-')[0]), int(r['id'].split('-')[1])))
+missing = set(PINNED.values()) - set(r['id'] for r in rows)
+assert not missing, sorted(missing)
+cur = None
+SEC = {'TR': '### 3.1 (i) 汇点追踪到的公开符号', 'HX': '### 3.2 (ii) 交出句柄、且不在 3.1 的公开符号（两路差集补行）', 'SC': '### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的', 'OV': '### 3.4 (iv) 计算输出变体', 'AD': '### 3.5 (v) 异步定义的 id 与任务表名使用点中不在前几节的', 'SW': '### 3.6 (vi) 存储写方法（机械派生的一组）', 'SN': '### 3.7 (vi) 旁注：storage 包内只到达非 DML execute 的公开方法'}
+def tables(view):
+    cur = None
+    for r in rows:
+        p = r['id'].split('-')[0]
+        if p != cur:
+            cur = p
+            print('\n' + SEC[p] + '\n')
+            if view:
+                print('| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 |')
+                print('|---|---|---|---|---|')
+            else:
+                print('| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |')
+                print('|---|---|---|---|---|---|---|')
+        if view:
+            print(f"| {r['id']} | {r['src']} | `{esc(r['sym'])}` | `{r['loc']}` | {esc(r['reach'])} |")
+        else:
+            print(f"| {r['id']} | {r['src']} | `{esc(r['sym'])}` | `{r['loc']}` | {esc(r['reach'])} | {r['cls']} | {esc(r['basis'])} |")
+if VIEW:
+    print('# 写入口人口：无归类视图（REQ-01）\n')
+    print('由 `python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view` 生成。'
+          '行、编号、位置与「到达的汇点 / 交出的句柄」与 `docs/write-surface-closure/population.md` 第 3 节相同，不含「归类」「依据」两栏；'
+          '派生命令、计数与附录见 `population.md`。供验收者先写下自己的裁定。\n')
+    print(f'共 {len(rows)} 行。\n')
+    print('## 3. 行表')
+    tables(True)
+    sys.exit(0)
 print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-head.tmpl'), encoding='utf-8').read().format(
     total=total, uncl=uncl, cal=total - uncl,
     n_tr=counts['TR'], n_hx=counts['HX'], n_sc=counts['SC'], n_ov=counts['OV'], n_ad=counts['AD'], n_sw=counts['SW'], n_sn=counts['SN'],
@@ -316,29 +390,20 @@ print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-
     n_nodes=len(nodes), n_tr_pub=sum(1 for k in TR if nodes[k]['vis'] == 'pub'),
     n_hx_all=len(hx), n_hx_rows=len(hx_rows), n_hx_fold=sum(len(v) for v in hx_folded.values()), n_hx_in_tr=len(hx_in_tr), n_hx_new=len(hx_new),
     n_sched=len(iii_sched), n_reg=len(iii_reg), n_mint=len(iii_mint), n_owner=len(iii_owner), n_hsig=len(iii_handle_sig), n_spub=len(iii_sched_pub),
-    n_sc_xref=len(sc_xref), n_var=len(variants), n_v=len(v_lines), n_v_groups=len(v_groups), n_ad_xref=len(ad_xref),
+    n_sc_xref=len(sc_xref), n_owner_raw=len(iii_owner_raw), n_htypes=len(handle_types.fixpoint()), htypes_added='、'.join(f'`{t}`' for t in handle_types.fixpoint()[12:]), n_owner_att=len(owner_att), owner_att=', '.join(f'`{a}`→{b}' for a, b in owner_att), n_var=len(variants), n_v=len(v_lines), n_v_groups=len(v_groups), n_ad_xref=len(ad_xref),
     n_w=len(W), n_nondml=len(nondml_pub),
     n_a=len(TR), a_minus_b=len(TR) - len(hx_in_tr),
 ))
 print('## 3. 行表\n')
 print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。\n')
-cur = None
-SEC = {'TR': '### 3.1 (i) 汇点追踪到的公开符号', 'HX': '### 3.2 (ii) 交出句柄、且不在 3.1 的公开符号（两路差集补行）', 'SC': '### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的', 'OV': '### 3.4 (iv) 计算输出变体', 'AD': '### 3.5 (v) 异步定义的 id 与任务表名使用点中不在前几节的', 'SW': '### 3.6 (vi) 存储写方法（机械派生的一组）', 'SN': '### 3.7 (vi) 旁注：storage 包内只到达非 DML execute 的公开方法'}
-for r in rows:
-    p = r['id'].split('-')[0]
-    if p != cur:
-        cur = p
-        print('\n' + SEC[p] + '\n')
-        print('| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |')
-        print('|---|---|---|---|---|---|---|')
-    print(f"| {r['id']} | {r['src']} | `{esc(r['sym'])}` | `{r['loc']}` | {esc(r['reach'])} | {r['cls']} | {esc(r['basis'])} |")
+tables(False)
 
 print()
 print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-tail.tmpl'), encoding='utf-8').read().format(
     cal_ids='、'.join(f"{r['id']}（`{r['sym']}`，{r['cls']}）" for r in rows if r['cls'] != '未归类')))
 # appendix: call sites
 print('\n## 附录 A. 汇点调用点逐条登记\n')
-print('每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/04-closure-edges.tsv`。\n')
+print('每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/all-edges2.tsv`。\n')
 print(f'### A.1 storage 包之外（{len(out_sites)} 条 = S1/S2 {len(s12)} + S3 {len(s3)} + S4 {len(s4)}）\n')
 print('| 位置 | 类别 | 判定 | 所在声明 |')
 print('|---|---|---|---|')

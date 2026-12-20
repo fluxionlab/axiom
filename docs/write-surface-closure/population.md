@@ -6,9 +6,19 @@
 - `sinkprobe.sh`：把仓库在给定提交上克隆到临时目录，给指定声明加 `#deprecated`，运行 `moon check --output-json`（native 与 js），列出编译器报告的每个引用点。
 - `wsc_pop.py`：把 `文件:行` 归到它之前最近的、顶格的顶层声明。可识别 `impl … with` 与 `fn[T]`（R-05）。
 - `closure.py`：用前者向上求调用闭包。
-- `handout.py`：扫描 `.mbti`。
+- `handle_types.py`：在 `.mbti` 上求句柄类型集的不动点。
+- `handout.py`：用这个类型集扫描 `.mbti`，列出交出句柄的位置。
+- `trait_seeds.py`：派生 trait 派发的种子。
 
-本文件由 `python3 -B $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成；`calibration.py` 存放校准行的归类与依据，`population-head.tmpl` 与 `population-tail.tmpl` 存放说明文字。
+本文件由 `python3 -B $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成。
+- `calibration.py` 存放校准行的归类与依据。
+- `population-head.tmpl`、`population-tail.tmpl` 存放说明文字。
+- `row-ids.tsv` 固定各行的编号：按符号与位置查找，取 M-02 第 1 步提交 `29e27d9` 上的编号。新增的行接在该节已有的最大编号之后。
+
+**无归类视图**（契约 1 C 类，复评 c6）：`python3 -B $D/gen_population.py $D --view > <输出文件>`。
+- 输出第 3 节的全部行，编号、来源、符号、位置、「到达的汇点 / 交出的句柄」与本文件相同；
+- 不含「归类」「依据」两栏，也不含第 5 节的校准行清单。
+- 验收者先在这份视图上写下自己的裁定，再读本文件的两栏。
 
 ## 0. 口径
 
@@ -27,7 +37,7 @@
   - 每个遇到的公开函数与 `pub impl` 的方法都是一行。
   - 引用包括调用与把函数当值传递，编译器都报告。
 - **trait 派发的边由编译器看不出，单独补。** 做法：
-  - 先检索调用点：被追到的 impl 方法所属 trait 的方法，在非测试代码中的全部调用点，见 (i)-5；
+  - 先检索调用点：被追到的 impl 方法所属 trait 的方法，在非测试代码中的全部调用点，见 (i)-6；
   - 再把这些调用点的所在声明作为种子并入闭包。
 - **根门面的 `pub using` 重导出不另成行**，标在原符号的行上。
 - **storage 包内只到达 DDL 或会话设置的 `execute` 不作为 (vi) 的种子。**
@@ -35,8 +45,17 @@
   - 这类公开方法单列在 3.7，作为待归类的行。
   - PostgreSQL 序列的 `nextval` / `setval` 是 `SELECT`，不是 DML，在附录 A.2 标为序列。它们的所在函数都只被建行路径与 `setup` 调用。
 - **(ii) 的「句柄类型」与「交出」：**
-  - 句柄类型：`ERStorage`，`TransactionConn`，driver（`DatabaseDriver` 及其公开实现 `SqliteDriver`、`PostgresDriver`、`FaultInjectingDriver`），可写上下文。
-  - 可写上下文：`ComputationContext`、`ActionWriteContext`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`，以及 `PostCommitContext`；`PostCommitContext` 的 `dispatch`、`dispatch_event_source`、`erase_subject` 到达汇点，见 3.1。
+  - 基础句柄类型（12 个）：
+    - `ERStorage`；
+    - `TransactionConn`；
+    - driver：`DatabaseDriver` 及其公开实现 `SqliteDriver`、`PostgresDriver`、`FaultInjectingDriver`；
+    - 可写上下文：`ComputationContext`、`ActionWriteContext`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`，以及 `PostCommitContext`。`PostCommitContext` 的 `dispatch`、`dispatch_event_source`、`erase_subject` 到达汇点，见 3.1。
+  - 句柄类型集是基础类型对公开包装类型的闭合（设计契约 1「人口的权威来源」，第 6 圈卡片 1）：
+    - 公开类型（九份 `.mbti` 中的 `pub` 或 `pub(all)` 的 struct 与 enum）有可读成员持有集合内的类型，就并入集合。可读成员指没有标 `priv` 的字段，或枚举变体的载荷。
+    - 「持有」指在值的位置，即任何函数类型之外；`Option`、`Array`、`Map`、元组与引用都穿透看。只在回调参数里出现的不算，那由下面「回调参数交出」一条处理。
+    - 迭代到不动点。
+    - 排除 `Controller`（设计 D-05）：它的公开方法在 3.1 逐个成行，`Controller.storage` 单独成行。所以 `ManagedRuntime`、`MigrationHandlerContext` 不经它并入。
+    - 派生命令与结果见 (ii)-1。
   - 「交出」指以下任一：
     - 返回值含句柄；
     - 公开字段的类型含句柄；
@@ -64,7 +83,7 @@
 2. S4：同上，把 `execute` 换成 `query` → **70**。逐条读 SQL：DML **8**，转发 **3**，读 **59**。
 3. 三项检查，同样范围（`HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*'`），每项 `| wc -l` 都是 0：
    - 限定名写法：`git grep -n -E '::(execute|query)\(' <同上范围>`；
-   - 注释行：`git grep -n -E '^\s*//.*\.(execute|query)\(' <同上范围>`；
+   - 注释行：`git grep -n -E '^[[:space:]]*//.*\.(execute|query)\(' <同上范围>`。第 6 圈写的是 `\s`，本机 `git grep -E` 把它当作字面字符；改用 POSIX 字符类后仍是 0；
    - 一行两次调用：`git grep -n -E '\.(execute|query)\(.*\.(execute|query)\(' <同上范围>`。
 4. S1、S2（编译器）：`bash $D/sinkprobe.sh HEAD $D/targets-s1s2.tsv | awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' | wc -l` → **102**。
    - `targets-s1s2.tsv` 是 (vi) 的 44 个方法加五个助手。
@@ -76,7 +95,11 @@
    - 226 条的所在声明共 140 个（`$D/sink-encl.tsv`）。复跑：`cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | wc -l`。
 6. trait 派发补边：`python3 -B $D/trait_seeds.py count` → **66** 行。脚本检索的方法名单与取舍规则写在脚本头部：
    - 调用点：非测试代码中对 15 个 trait 方法名的全部调用点。
-   - 去掉 13 行：同名函数的定义行 3 行；所在声明本身是 impl 方法的 10 行。去掉的理由：这些 impl 方法已是闭包节点，里面的调用要么是编译器已追踪的静态调用，要么派发到别的节点。
+   - 去掉 13 行：
+     - 同名函数的定义行 3 行；
+     - 所在声明本身是 impl 方法的 10 行，理由分两种：
+       - 9 行在 `MinHandle`、`MaxHandle`、`LatestByHandle` 的 impl 方法里（`src/computations/extremum.mbt:2377`–`:2694`，即 TR-056–TR-064）。这些方法是闭包节点，行内调用的是私有的 `ExtremumCore` 方法，属静态调用，编译器已追踪。
+       - 1 行在 trait 默认实现 `impl PiiErasureHook with fn on_erase_subject_with_context` 里（`src/runtime/protocol.mbt:1632`）。该实现不是闭包节点；但它自身的方法名在名单上，派发到它的调用点 `src/runtime/controller.mbt:1434` 留在种子里，所以不缺边。
    - 余 **53** 行，存为 `$D/trait-seeds-raw.tsv`（`python3 -B $D/trait_seeds.py raw`）。
    - 所在声明共 **28** 个，作为种子，存为 `$D/trait-seeds.tsv`（`python3 -B $D/trait_seeds.py seeds`）。
    - 名单的完备性核对：`python3 -B $D/trait_seeds.py check $D/all-edges2.tsv` 列出闭包里 impl 方法节点的方法名中、不在名单上的那些，结果为 `(none)`。
@@ -87,9 +110,17 @@
 
 ### (ii) 签名交出句柄的公开符号
 
-1. `python3 -B $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 376 行，其中交出句柄的 101 行。九份是根门面与八个包，没有 internal 包。每份交出的行数 / 提及的行数：
-   - `src/pkg.generated.mbti` 19 / 41
-   - `src/async_computations` 6 / 24
+1. 句柄类型集：`python3 -B $D/handle_types.py` → 14 个类型，即 12 个基础类型加 `AsyncCleanupHookContext`、`AsyncReturnContext`。
+   - `--trace` 列出每个类型因哪个成员并入、在第几轮并入，以及被排除的 `Controller.storage`（`src/runtime/pkg.generated.mbti:358`）。
+   - 第 2 轮没有新类型，已到不动点。
+   - 第 6 圈的名单只有 12 个基础类型，漏了这两个包装类型（第 6 圈卡片 1）。
+2. `python3 -B $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 380 行，其中交出句柄的 103 行。九份是根门面与八个包，没有 internal 包。
+   - 与第 6 圈（376 / 101）相比，提及的行多 4 行，交出的行多 2 行：
+     - 提及多出的 4 行：两个包装类型在根门面的重导出（`src/pkg.generated.mbti:283`、`:309`），以及 `AsyncComputationDef.async_return`（`:79`）、`AsyncComputationEngine::cleanup_async_tasks`（`:87`）。
+     - 交出多出的 2 行是后两行。`AsyncComputationDef::new`（`:81`）原本就在交出行里，现在多记一个回调参数 `async_return~`。
+   - 每份交出的行数 / 提及的行数：
+   - `src/pkg.generated.mbti` 19 / 43
+   - `src/async_computations` 8 / 26
    - `src/computations` 35 / 37
    - `src/core` 0 / 0
    - `src/driver` 8 / 17
@@ -97,10 +128,10 @@
    - `src/runtime` 29 / 165
    - `src/storage` 2 / 75
    - `src/write_model_prototype`（原型包） 0 / 0
-   - 存为 `$D/handout.tsv`；`--all` 列出全部 376 行。
-   - 另 `grep -nE '^\s+\w+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti` → 2 行。
-   - 合计 **103** 行。
-2. 其中 19 行是根门面对他包同名符号的重导出（类型别名、`with_transaction`、`with_isolated_pg_db`），并入原行。其余 84 行进入两路对照（第 2 节）。
+   - 存为 `$D/handout.tsv`；`--all` 列出全部 380 行。
+   - 另 `grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti` → 2 行。这两行是 P-4 (d) 的 `Controller` 字段。第 6 圈写的是 `\s`、`\w`，本机 BSD `grep -E` 认这两个写法，条数不变。
+   - 合计 **105** 行。
+3. 其中 19 行是根门面对他包同名符号的重导出（类型别名、`with_transaction`、`with_isolated_pg_db`），并入原行。其余 86 行进入两路对照（第 2 节）。
 
 ### (iii) 调度器 handle 来源、`Cap::mint()` 调用点、定属主位置
 
@@ -110,7 +141,11 @@
    - 立项草稿树上的第三个来源（按声明注册）不存在，见第 4 节。
 2. 直接注册入口的非测试调用点：`git grep -n -E '\.register_computation\(|\.register_handle\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **2** 行。
 3. `Cap::mint()` 的非测试调用点：`git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **0**。`src/internal/kernel` 尚未落地，见第 4 节。
-4. 定属主位置：`git grep -n -E 'active_owner\s*=|active_owner~|with_owner_scope\(|active_owner\s*:|^\s*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **12** 行。
+4. 定属主位置：`` git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v -E '^HEAD:[^:]+:[0-9]+:[[:space:]]*//' | wc -l `` → **14** 行（去掉 `grep -v` 时 23 行，多出的 9 行都是 `///` 文档注释）。
+   - 第 6 圈写的是 `\s`，本机 `git grep -E` 把它当作字面字符，得 12 行。改用 POSIX 字符类后多出 2 行代码行：
+     - `src/runtime/protocol.mbt:131`：私有字段 `active_owner` 的声明，只声明，不赋值；
+     - `src/runtime/protocol.mbt:152`：`ComputationContext::new` 体内的 `active_owner,`，该函数已是 SC-010。
+   - 这两行都不另成行，标在 SC-010 上（`src/runtime/protocol.mbt:131`→SC-010, `src/runtime/protocol.mbt:152`→SC-010）。原有 12 行的行与编号不变。
 5. 签名含 `&ComputationHandle`：`grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行。根门面重导出的同名行并入原行。
 6. `Scheduler` 的公开方法：`grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti` → **8** 行。
 7. 以上各行已在 3.1 或 3.2 的，标在那一行上，共 4 处；其余成为 3.3 的行。
@@ -129,18 +164,18 @@
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
-  - 总 **373** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 83，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
-  - 已归类 6 行（校准），**未归类 367 行**。
-  - `unclassified-rows(down)` 的实测初值为 **367**，由下一圈验收者复核后写入状态头。
+  - 总 **374** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 84，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
+  - 已归类 6 行（校准），**未归类 368 行**。
+  - `unclassified-rows(down)` 的实测初值为 **368**，由下一圈验收者复核后写入状态头。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
   - storage 包之内：30 + 53 条，附录 A.2 登记同样条数。
-- **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 84 行。
-  - B∩A：1 行。交出句柄这一事实标在 3.1 该行。
-  - B\A：83 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
-  - A\B：167 行。签名不交出句柄，留在 3.1。
+- **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 86 行。
+  - B∩A：2 行。交出句柄这一事实标在 3.1 该行。
+  - B\A：84 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
+  - A\B：166 行。签名不交出句柄，留在 3.1。
   - 明细见附录 B。
-- **(ii) 全集的其余行。** 提及句柄、但只把句柄当入参接收的 `.mbti` 行（`handout.py --all` 中没有交出标记的 275 行）不成行，理由与归属如下：
+- **(ii) 全集的其余行。** 提及句柄、但只把句柄当入参接收的 `.mbti` 行（`handout.py --all` 中没有交出标记的 277 行）不成行，理由与归属如下：
   - 写库的已在 3.1。例如 `Scheduler::propagate` 接收存储句柄与事务，在 3.1 成行。
   - 不写库的被汇点追踪排除。例如 `ERStorage::find_in_tx` 只接收事务。
   - 两路对照只对「交出」一侧。
@@ -168,7 +203,7 @@
 | TR-011 | (i) | `AsyncComputationEngine::complete_task_as_worker` | `src/async_computations/engine.mbt:528` | 直接含汇点；execute×1；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:535 | 未归类 |  |
 | TR-012 | (i) | `AsyncComputationEngine::invalidate_unapplied_tasks` | `src/async_computations/engine.mbt:564` | 经调用；execute×2；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:571 | 未归类 |  |
 | TR-013 | (i) | `AsyncComputationEngine::handle_async_return` | `src/async_computations/engine.mbt:624` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:631, src/async_computations/engine.mbt:833, src/async_computations/engine.mbt:846 | 未归类 |  |
-| TR-014 | (i) | `AsyncComputationEngine::cleanup_async_tasks` | `src/async_computations/engine.mbt:1228` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, query-DML×2 …(+3)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:1276, src/async_computations/engine.mbt:1286 | 未归类 |  |
+| TR-014 | (i) | `AsyncComputationEngine::cleanup_async_tasks` | `src/async_computations/engine.mbt:1228` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, query-DML×2 …(+3)；交出句柄：callback-param（src/async_computations/pkg.generated.mbti:87）；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:1276, src/async_computations/engine.mbt:1286 | 未归类 |  |
 | TR-015 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup` | `src/async_computations/external_process.mbt:1019` | 经调用；execute×1 | 未归类 |  |
 | TR-016 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize` | `src/async_computations/external_process.mbt:1057` | 经调用；ERStorage::update_in_tx×1 | 未归类 |  |
 | TR-017 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: before_commit` | `src/async_computations/external_process.mbt:1278` | 经调用；execute×3 | 未归类 |  |
@@ -305,7 +340,7 @@
 | TR-148 | (i) | `ComputationContext::atomic_compare_and_set_internal_state` | `src/runtime/protocol.mbt:566` | 直接含汇点；ERStorage::atomic_compare_and_set_global_in_tx×1 | 未归类 |  |
 | TR-149 | (i) | `ComputationContext::atomic_increment_internal_state` | `src/runtime/protocol.mbt:587` | 直接含汇点；ERStorage::atomic_increment_global_in_tx×1 | 未归类 |  |
 | TR-150 | (i) | `ComputationContext::set_owned_global_value` | `src/runtime/protocol.mbt:601` | 直接含汇点；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
-| TR-151 | (i) | `ComputationContext::create_owned_entity` | `src/runtime/protocol.mbt:615` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 由声明驱动的框架写（前提：D-11、D-12 落地） | 声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。写集：该实体的新行；行内取值来自计算。`src/runtime/protocol.mbt:615` 方法体首句 `require_entity_owner(entity_name)`（`:453`）要求 `active_owner == Some(Entity(entity_name))`。前提：属主来自 schema 声明。本提交上前提不成立：调度器以 handle 自报的 `handle.target()` 定属主（`src/runtime/scheduler.mbt:1715`–`:1716`、`:2076`–`:2077`，`:1956` 同类），而 `Controller::register_computation`（`src/runtime/controller.mbt:1226`）不带能力参数、不对照 schema，`AsyncComputationEngine::attach` 以调用方给的目标注册（`src/async_computations/engine.mbt:81`）（设计 F-10、F-15）。保留以 D-11（无声明注册入口加闸、工厂 handle 的属主钉住）与 D-12（异步定义对照 schema）在 M-04 落地为条件；不落地则改判本项关闭。 |
+| TR-151 | (i) | `ComputationContext::create_owned_entity` | `src/runtime/protocol.mbt:615` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） | 声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。写集：该实体的新行；行内取值来自计算。`src/runtime/protocol.mbt:615` 方法体首句 `require_entity_owner(entity_name)`（`:453`）要求 `active_owner == Some(Entity(entity_name))`。前提（设计 D-04、契约 1「资格化方式」）：3.3 的每个定属主位置 SC-006–SC-017（出处：1 节 (iii)-4 的命令，14 行），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住。逐行：(1) SC-010 `ComputationContext::new` 公开并接收 `active_owner~`（`src/runtime/pkg.generated.mbti:235`），`ComputationTarget` 是 `pub(all)`（同文件 `:320`），模块之外可以自造属主任意的上下文；SC-006–SC-009 都是对它的跨包调用。D-04 给它加能力参数。(2) SC-006：属主取异步定义自带的 `entry.def.target`，定义经引擎的 `register` / `attach` 进入（SC-004）。由 D-12 对照 schema。(3) SC-007–SC-009：属主取 `Controller::resolved_handles()`（SC-036）所给 handle 的 `target()`，没有 handle 时取 manifest（`src/migration/keyset_batch.mbt:789`–`:792`，`src/migration/recompute_executor.mbt:3638`–`:3640`）。handle 的来源同 (5)。(4) SC-011、SC-012 把属主置为 `None`，不放行任何属主校验写。SC-013、SC-014 是私有的 `with_owner_scope`（`src/runtime/protocol.mbt:204`）。按 (iii)-4 的输出，它只在 SC-015–SC-017 被调度器调用，属主取 handle 自报的 `target()`（`src/runtime/scheduler.mbt:1715`、`:1955`、`:2076`）。(5) 调度器的 handle 有三条来源。其一，唯一的构造点 SC-001 经 `resolve_schema_handles` 的两个来源取 handle：SC-002 是直接注册（SC-026、SC-031，非测试调用点 SC-004、SC-005），D-11 (i) 加闸；SC-003 是工厂一路（SC-018–SC-025、SC-032–SC-035、SC-039、SC-040），D-11 (ii) 钉住属主。其二，公开的 `Scheduler::new`、`Scheduler::new_with_schema`（SC-037、SC-038）以调用方给的 handle 建调度器，再经四个运行方法（TR-165–TR-168）运行。D-04 加闸。本提交上这些都没有落地，前提不成立（设计 F-10、F-15）。M-04 把 (1)–(5) 全部落地后保留成立；任一条不成立，则改判本项关闭。 |
 | TR-152 | (i) | `ComputationContext::update_owned_entity` | `src/runtime/protocol.mbt:635` | 直接含汇点；ERStorage::update_in_tx×1 | 未归类 |  |
 | TR-153 | (i) | `ComputationContext::upsert_owned_entity_by_key` | `src/runtime/protocol.mbt:659` | 直接含汇点；ERStorage::upsert_by_key_in_tx×1, upsert_entity_row_by_key_in_tx×1 | 未归类 |  |
 | TR-154 | (i) | `ComputationContext::delete_owned_entity` | `src/runtime/protocol.mbt:681` | 直接含汇点；ERStorage::delete_in_tx×1 | 未归类 |  |
@@ -332,7 +367,7 @@
 | HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 未归类 |  |
 | HX-003 | (ii) | `AsyncComputationDef.resolve_target_ids` | `src/async_computations/pkg.generated.mbti:77` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-004 | (ii) | `AsyncComputationDef.compute` | `src/async_computations/pkg.generated.mbti:78` | 交出句柄：field-callback-param | 未归类 |  |
-| HX-005 | (ii) | `AsyncComputationDef::new` | `src/async_computations/pkg.generated.mbti:81` | 交出句柄：callback-param,callback-param | 未归类 |  |
+| HX-005 | (ii) | `AsyncComputationDef::new` | `src/async_computations/pkg.generated.mbti:81` | 交出句柄：callback-param,callback-param,callback-param | 未归类 |  |
 | HX-006 | (ii) | `AsyncReturnContext.comp_ctx` | `src/async_computations/pkg.generated.mbti:140` | 交出句柄：public-field | 未归类 |  |
 | HX-007 | (ii) | `ComputationCallbacks::register_dictionary_compute` | `src/computations/pkg.generated.mbti:52` | 交出句柄：callback-param | 未归类 |  |
 | HX-008 | (ii) | `ComputationCallbacks::register_dictionary_incremental` | `src/computations/pkg.generated.mbti:53` | 交出句柄：callback-param | 未归类 |  |
@@ -386,7 +421,7 @@
 | HX-056 | (ii) | `Controller::register_action` | `src/runtime/pkg.generated.mbti:410` | 交出句柄：callback-param | 未归类 |  |
 | HX-057 | (ii) | `Controller::register_post_commit` | `src/runtime/pkg.generated.mbti:422` | 交出句柄：callback-param | 未归类 |  |
 | HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 未归类 |  |
-| HX-059 | (ii) | `Controller::run_in_retryable_framework_transaction` | `src/runtime/pkg.generated.mbti:432` | 交出句柄：callback-param | 内核跨包管道 | `src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。非测试调用方全在 `src/async_computations`（`engine.mbt:572`、`:638`、`:1265`，`external_process.mbt:1598`，`scheduled_trigger.mbt:1782`、`:2248`、`:2700`、`:3117`、`:3433`）。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。 |
+| HX-059 | (ii) | `Controller::run_in_retryable_framework_transaction` | `src/runtime/pkg.generated.mbti:432` | 交出句柄：callback-param | 内核跨包管道 | `src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。非测试调用点 14 处，在两个包：`src/async_computations` 13 处（`engine.mbt` 3、`external_process.mbt` 1、`scheduled_trigger.mbt` 9），`src/computations` 1 处（`scoped_sequence.mbt`）。出处：`git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' \| cut -d: -f2 \| sort \| uniq -c`。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。 |
 | HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 未归类 |  |
 | HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 未归类 |  |
 | HX-062 | (ii) | `trait AsyncTaskLifecycleHook::on_setup` | `src/runtime/pkg.generated.mbti:861` | 交出句柄：open-trait-method-param | 未归类 |  |
@@ -411,6 +446,7 @@
 | HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 未归类 |  |
 | HX-082 | (ii) | `ManagedRuntime.controller` | `src/pkg.generated.mbti:224` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-083 | (ii) | `MigrationHandlerContext.controller` | `src/migration/pkg.generated.mbti:590` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
+| HX-084 | (ii) | `AsyncComputationDef.async_return` | `src/async_computations/pkg.generated.mbti:79` | 交出句柄：field-callback-param | 未归类 |  |
 
 ### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的
 
@@ -425,7 +461,7 @@
 | SC-007 | (iii) | `定属主位置（run_batched_short_tx_phase2）` | `src/migration/keyset_batch.mbt:1586` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
 | SC-008 | (iii) | `定属主位置（run_batched_short_tx_phase2）` | `src/migration/keyset_batch.mbt:1682` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
 | SC-009 | (iii) | `定属主位置（run_migration_recomputations_in_tx）` | `src/migration/recompute_executor.mbt:4211` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
-| SC-010 | (iii) | `定属主位置（ComputationContext::new）` | `src/runtime/protocol.mbt:143` | 给计算上下文定属主：active_owner~ : ComputationTarget? = None, | 未归类 |  |
+| SC-010 | (iii) | `定属主位置（ComputationContext::new）` | `src/runtime/protocol.mbt:143` | 给计算上下文定属主：active_owner~ : ComputationTarget? = None,；另含 `src/runtime/protocol.mbt:131`：私有字段 `active_owner` 的声明，不是定属主的位置；字段私有，包外不可写，包内写它的位置是本节各行；另含 `src/runtime/protocol.mbt:152`：同一声明内的另一处命中 | 未归类 |  |
 | SC-011 | (iii) | `定属主位置（ComputationContext::with_full_old_record_entities）` | `src/runtime/protocol.mbt:175` | 给计算上下文定属主：active_owner: None, | 未归类 |  |
 | SC-012 | (iii) | `定属主位置（ComputationContext::for_runtime_hook）` | `src/runtime/protocol.mbt:197` | 给计算上下文定属主：active_owner: None, | 未归类 |  |
 | SC-013 | (iii) | `定属主位置（ComputationContext::with_owner_scope）` | `src/runtime/protocol.mbt:204` | 给计算上下文定属主：fn ComputationContext::with_owner_scope( | 未归类 |  |
@@ -573,15 +609,16 @@
 
 ## 5. 校准行
 
-本步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：TR-115（`ActionWriteContext::update_fact`，交互之内的写（属第 2、3 项））、TR-135（`Controller::update_fact`，本项关闭）、TR-151（`ComputationContext::create_owned_entity`，由声明驱动的框架写（前提：D-11、D-12 落地））、TR-164（`Controller::maintain_entity_retention`，由声明驱动的框架写）、HX-059（`Controller::run_in_retryable_framework_transaction`，内核跨包管道）、HX-078（`trait SetupAcceptanceHook::before_setup`，范围外并已登记）。
-- 其中 `ComputationContext::create_owned_entity` 一行的「保留」以 D-11、D-12 落地为前提，前提在本提交上不成立。依据栏写明了这一点（契约 1「资格化方式」末句）。
+本步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：TR-115（`ActionWriteContext::update_fact`，交互之内的写（属第 2、3 项））、TR-135（`Controller::update_fact`，本项关闭）、TR-151（`ComputationContext::create_owned_entity`，由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12））、TR-164（`Controller::maintain_entity_retention`，由声明驱动的框架写）、HX-059（`Controller::run_in_retryable_framework_transaction`，内核跨包管道）、HX-078（`trait SetupAcceptanceHook::before_setup`，范围外并已登记）。
+- `ComputationContext::create_owned_entity` 一行的「保留」有前提：3.3 的全部定属主位置（SC-006–SC-017），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住（D-04、D-11、D-12）。
+- 这一前提在本提交上不成立。依据栏逐条写出了这些路径和它们的行号（契约 1「资格化方式」末句）。
 - 校准行的编号在第 3 节中以归类栏不是「未归类」识别。
 
 
 
 ## 附录 A. 汇点调用点逐条登记
 
-每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/04-closure-edges.tsv`。
+每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/all-edges2.tsv`。
 
 ### A.1 storage 包之外（285 条 = S1/S2 102 + S3 113 + S4 70）
 
@@ -963,8 +1000,8 @@
 
 ## 附录 B. 两路对照的明细
 
-(ii) 的 103 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 84 行：1 行同时在 3.1（B∩A，标在该行「交出句柄」处），83 行不在 3.1（B\A，补成 3.2 的行）。
-3.1 的 168 行中 167 行不在 (ii)（A\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。
+(ii) 的 105 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 86 行：2 行同时在 3.1（B∩A，标在该行「交出句柄」处），84 行不在 3.1（B\A，补成 3.2 的行）。
+3.1 的 168 行中 166 行不在 (ii)（A\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。
 
-B∩A：`Controller::run_in_business_transaction`→TR-111
+B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::run_in_business_transaction`→TR-111
 
