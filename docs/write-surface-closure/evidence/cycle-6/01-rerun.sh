@@ -87,7 +87,7 @@ D=docs/write-surface-closure/evidence/cycle-6/derive; python3 -B $D/handout.py -
 CMD
 )"
 run "$(cat <<'CMD'
-grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/ {print $2"|"$4"|"$5"|"$7}'
+grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/ {print $2}' | tr -d ' ' | paste -sd' ' -; grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/' | wc -l
 CMD
 )"
 run "$(cat <<'CMD'
@@ -95,3 +95,44 @@ D=docs/write-surface-closure/evidence/cycle-6/derive; awk -F'\t' '$3 ~ /^(return
 CMD
 )"
 run "git grep -n -E 'FaultInjectingDriver::wrap\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'"
+# M-02 step 4: derived sink and handle sets (population.md section 0, section 1 (ix)(x)(xi)); prints ids and counts only
+run "grep -HnE '^pub(\\(open\\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti"
+run "git grep -n -E '\\.(put|delete)\\(|::(put|delete)\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "git grep -n -E '\\.(put|delete)\\(|::(put|delete)\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | diff - <(cut -f1 $D/sites-s5.tsv) && echo s5-identical"
+run "cut -f2 $D/sites-s5.tsv | sort | uniq -c"
+run "awk -F'\\t' '\$2 ~ /^S5:(put|delete)\$/ {print \$1}' $D/sites-s5.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\\t' '{split(\$1,a,\":\"); print a[1]\"\\t\"\$5\"\\t\"\$2}' | sort -u | diff - <(sort -u $D/s5-seeds.tsv) && echo s5-seeds-identical"
+run "python3 -B $D/closure.py HEAD $D/s5-seeds.tsv all src/ | sort | diff - <(sort $D/s5-edges.tsv) && wc -l < $D/s5-edges.tsv && echo s5-edges-identical"
+run "python3 -B $D/trait_seeds.py check $D/s5-edges.tsv"
+run "git grep -n -E '\\.(execute|query)\\(|::(execute|query)\\(' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "git grep -n -E '::(execute|query)\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l"
+run "python3 -B $D/handle_types.py | wc -l"
+run "python3 -B $D/handle_types.py --derived --trace"
+run "python3 -B $D/handout.py --derived | diff - $D/handout-derived.tsv && wc -l < $D/handout-derived.tsv && echo handout-derived-identical"
+run "diff $D/handout.tsv $D/handout-derived.tsv | grep -c '^>'; diff $D/handout.tsv $D/handout-derived.tsv | grep -c '^<'"
+run "$(cat <<'CMD'
+T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+CMD
+)"
+run "$(cat <<'CMD'
+T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.]+ for ($T)\$" src/pkg.generated.mbti src/*/pkg.generated.mbti | awk '{print $3}' | sed 's/.*\.//' | sort -u
+CMD
+)"
+run "$(cat <<'CMD'
+for t in AsyncTaskLifecycleHook ComputationHandle DatabaseDriver ExternalBlobStore PiiErasureHook RecordReader RuntimeHook SetupAcceptanceHook; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | wc -l; for t in AsyncTaskLifecycleHook ComputationHandle DatabaseDriver ExternalBlobStore PiiErasureHook RecordReader RuntimeHook SetupAcceptanceHook; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | sed -E 's/\(Self([,)])/(<receiver>\1/' | grep -cE '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)'
+CMD
+)"
+run "$(cat <<'CMD'
+T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -E "($T)" | grep -v -- '->' | wc -l
+CMD
+)"
+run "grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv | wc -l"
+run "grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | awk -F'|' '\$7 !~ /未归类/ && \$8 ~ /只剩|还剩|剩下|不剩/ {print \$2}' | tr -d ' ' | paste -sd' ' -"
+run "awk '/^### A.3/,/^## 附录 B/' $P | grep -cE '^\\| \`src/'"
+run "$(cat <<'CMD'
+grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort | cut -f1 | uniq -c
+CMD
+)"
+# Guard: the 376 rows of ecaf7c4 keep their ids and first five columns; new ids are listed
+run "diff <(git show ecaf7c4:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376"
+run "diff <(git show ecaf7c4:$P | grep -oE '^\\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -"
+run "git diff --stat ecaf7c4 HEAD -- src | wc -l"

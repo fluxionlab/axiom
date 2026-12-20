@@ -1,0 +1,3 @@
+src/runtime/compliance.mbt	1272	Controller::reclaim_committed_external_blobs
+src/runtime/controller.mbt	2793	Controller::serialize_interaction_payload_json
+src/storage/blob_store.mbt	490	ERStorage::offload_external_blob_fields

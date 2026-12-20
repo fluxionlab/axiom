@@ -1,6 +1,6 @@
 # 写入口人口（REQ-01）
 
-本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与两个附录由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏；第 5 节的校准行与第 6 节所列按组归类的行之外都是「未归类」。
+本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与四个附录（M-02 第 4 步加附录 C、D）由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏；第 5 节的校准行与第 6 节所列按组归类的行之外都是「未归类」。
 
 本节以下的 `$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。全部命令在仓库根目录以 bash 运行。`sinkprobe.sh`、`closure.py`、`wsc_pop.py`、`handout.py` 都是一次性取数脚本，不是门禁，不维护：
 - `sinkprobe.sh`：把仓库在给定提交上克隆到临时目录，给指定声明加 `#deprecated`，运行 `moon check --output-json`（native 与 js），列出编译器报告的每个引用点。
@@ -65,6 +65,31 @@
     - `pub(open)` trait 的方法参数含句柄。
   - 只把句柄当入参接收的符号不算交出。它们若写库，已经在汇点追踪里成行。
   - 另加 P-4 (d) 点名的两个 `Controller` 公开字段。`Controller` 本身不当作句柄：按 D-05，它的每个到达汇点的公开方法都在 3.1 各成一行。
+- **汇点集与句柄基础集按派生定义（M-02 第 4 步；设计契约 1「汇点集与句柄基础集按派生定义」）。** 上面手列的 S1–S4 与 12 个基础类型保持原样，仍是 (i)(ii) 的输入；下面按派生定义补齐，派生命令与结果在 (ix)、(x)，新增的行是 3.2 的 HX-087 起。
+  - **写能力 trait 表。** `grep -HnE '^pub(\(open\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **12** 个，全部是 `pub(open)`，都在 `driver`、`storage`、`runtime` 三份。判定口径：trait 的方法能否经实现方自身持有的状态（`Self`）改动持久化的基础事实数据。只经参数里的句柄写的不算：写由该参数类型的行承担，参数类型都在句柄基础集里。
+
+    | trait | 位置 | 能否改动持久化的基础事实数据 | 依据 |
+    |---|---|---|---|
+    | `DatabaseDriver` | `src/driver/pkg.generated.mbti:142` | 能 | `execute` 与 DML 的 `query`。调用点即 S3、S4 与 storage 包内的 (vi)；driver 包内另有 2 处，见 (ix)-4 |
+    | `TransactionConn` | `src/driver/pkg.generated.mbti:154` | 能 | 同上 |
+    | `ExternalBlobStore` | `src/storage/pkg.generated.mbti:882` | 能 | `put`、`delete` 改动大对象存储里的载荷。基础事实列在 `ExternalBlobRef` 存储形态下只存描述符，载荷只在大对象存储里（设计契约 1；设计 D-16 定载荷是基础事实值）。`get` 是读。调用点成为汇点 S5，见 (ix) |
+    | `AdvisoryLockHandle` | `src/driver/pkg.generated.mbti:136` | 否 | `lock_key`、`is_held` 是读；`release` 释放会话级咨询锁：PostgreSQL 实现发 `SELECT pg_advisory_unlock`（`src/driver/pg_native.mbt:858`、`src/driver/pg_js.mbt:1001`），SQLite 实现只改进程内的表（`src/driver/sqlite_native.mbt:462`、`src/driver/sqlite_js.mbt:558`）；都不改表数据 |
+    | `Clock` | `src/runtime/pkg.generated.mbti:868` | 否 | 只有 `now_ms`，读时间 |
+    | `RecordReader` | `src/runtime/pkg.generated.mbti:893` | 否 | 8 个方法都是读（`find_*`、`count`、`aggregate`、`get_global_value`、`now_ms`） |
+    | `TelemetrySink` | `src/runtime/pkg.generated.mbti:920` | 否 | 只有 `emit`；库内唯一实现 `InMemoryTelemetrySink` 推入进程内数组（`src/runtime/telemetry.mbt:51`） |
+    | `AsyncTaskLifecycleHook` | `src/runtime/pkg.generated.mbti:860` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn` 写 |
+    | `ComputationHandle` | `src/runtime/pkg.generated.mbti:872` | 否（接口本身） | 方法只经参数 `ComputationContext` 写 |
+    | `PiiErasureHook` | `src/runtime/pkg.generated.mbti:888` | 否（接口本身） | 方法只经参数 `&TransactionConn` 写；`PiiErasureHookContext` 的字段只有标识、快照与描述符（`src/runtime/protocol.mbt:1593`–`:1599`），不持有存储 |
+    | `RuntimeHook` | `src/runtime/pkg.generated.mbti:904` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn`、`ComputationContext` 写 |
+    | `SetupAcceptanceHook` | `src/runtime/pkg.generated.mbti:915` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver` 写 |
+
+    - 后五个是扩展点。内核调用它们的方法的位置已是 (i)-6 的 trait 派发种子；库内实现若经调用到达汇点，该实现类型已经是 3.1 的接收者，按下一条进入句柄基础集。
+  - **汇点集。** S1–S4 不变，加上 S5：`ExternalBlobStore` 的 `put`、`delete` 的非测试调用点。`DatabaseDriver`、`TransactionConn` 的改动方法的调用点就是 S3、S4 与 (vi)。S5 按文本检索，同 S3、S4：编译器对 trait 方法加 `#deprecated` 只报告 impl 的定义处，不报告 trait 对象上的调用点。
+  - **句柄基础集**（`python3 -B $D/handle_types.py --derived --trace`）由两部分组成：
+    - (a) 上表中能改动持久化数据的 3 个 trait 及其公开实现 4 个（`PostgresDriver`、`SqliteDriver`、`FaultInjectingDriver`、`InMemoryBlobStore`）；
+    - (b) 3.1 各行与 S5 闭包各节点的接收者类型，即有方法到达汇点的类型，33 个（取 `$D/all-edges2.tsv`、`$D/sink-encl.tsv`、`$D/storage-edges.tsv`、`$D/s5-edges.tsv` 与三份种子里公开声明或 impl 方法的 `类型::方法` 前缀）。
+  - **排除。** 只有 `Controller`，按设计 D-05 与契约 1 的排除一条。其余类型都不排除，所以不需要另写与 D-05 同形的理由。
+  - **处置提取。** `` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort `` 按处置列出全部「本项关闭」行；接 `` | cut -f1 | uniq -c `` 得各处置的行数。没有写处置的行原样输出整栏，会排在最后。
 
 ## 1. 派生命令与原始条数
 
@@ -190,7 +215,7 @@
 2. (b) 依赖：`sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti` → 只导入 `fluxionlab/axiom/core` 与 `moonbitlang/core/debug`（`src/driver/moon.pkg` 另外只导入 `moonbitlang/core/async` 及其子包与 `moonbitlang/core/encoding/utf8`）。driver 包看不到 `storage`、`runtime` 的任何值，它交出的句柄只能是：按调用方给的位置（URL、路径、内存库、环境里的测试库基址）新开的 driver，在调用方给的 driver 上开的事务，或 trait 实现方自己的事务。
 3. 共用条件：句柄由 `src/driver/pkg.generated.mbti` 中的符号交出，即 (a) 的行；(b) 说明这些句柄都不来自内核持有的对象。
 
-**两组共用的归类口径（M-02 第 3 步起，主 agent 对工作者问题的澄清，与已锁定的 HX-078 同一口径）。** 交出句柄、自身不写库的行，按本任务的全部关闭落地之后被交出的句柄还剩下的写能力归类：剩下的写属于哪一类，该行就归哪一类；关闭之后不剩任何写（只剩读、建表）的归本项关闭，依据写明符号按哪条决定保留、它交出的写由哪些行的关闭消除；结论依赖尚未落地的关闭时，依据写成前提并逐条引用所依赖的人口行，这样的行在 M-07 第 (2) 步判为带前提、重新裁定。
+**两组共用的归类口径。** 以设计契约 1 C 类「只交出句柄、自身不到达写汇点的行」一条为准（复评 c10 采纳为契约文字；M-02 第 4 步起本文件不再自行陈述）。
 
 **(viii)-3 G1 接收者的交出途径组。**
 1. (a) 成员：在 (viii)-1 (b) 的另一路对照命令上加编号查找：`` python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n $k ${r:-MISSING}"; fi; done | sort `` → **7** 行：`:203` HX-085、`:206` HX-086、`:410` HX-056、`:426` HX-058、`:431` TR-111、`:433` HX-060、`:771` HX-061，都是 `callback-param`。
@@ -202,15 +227,63 @@
 2. (b) `ERStorage` 不持有 driver：`src/storage/er_storage.mbt:7`–`:17` 的字段是 `schema`、`table_map`、`dialect`、`schema_dialect`、`property_types`、`ignore_unsupported_index_methods` 与私有的 `blob_store`、`next_id`、`id_synced`；它的写方法都要调用方传入 driver 或事务，名单是 3.6 的 SW-001–SW-044（(vi)-4），3.7 的 SN-001–SN-007 只到达 DDL 或会话设置（(vi)-5）。
 3. 共用条件：在 (a) 的输出里，且交出的类型是 `ERStorage`、`TransactionConn` 或 driver 类型（`DatabaseDriver` 及其实现）。满足的是 9 行：HX-001、HX-002、HX-050、HX-051、HX-053、HX-054、HX-055、HX-080、HX-081。
 
+### (ix) 大对象存储汇点 S5（M-02 第 4 步，第 0 节「汇点集」）
+
+1. `git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l` → **13**。逐条判定见附录 A.3，存为 `$D/sites-s5.tsv`：
+   - 汇点 **6** 条：`put` 5 条，`delete` 1 条；接收者都是经 `ensure_blob_store()` 或 `blob_store()` 取得的 `&ExternalBlobStore`。
+   - 非汇点 7 条：同名函数的定义行 3 条，接收者是 `AdmissionSnapshotView`（内存快照）的 3 条，JS 源码字符串里的 `Set.delete` 1 条。
+   - 复跑：`` git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | diff - <(cut -f1 $D/sites-s5.tsv) && echo s5-identical ``。
+2. 种子：6 条汇点的所在声明，共 3 个（`$D/s5-seeds.tsv`）。复跑：`` awk -F'\t' '$2 ~ /^S5:(put|delete)$/ {print $1}' $D/sites-s5.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u $D/s5-seeds.tsv) && echo s5-seeds-identical ``。
+3. `python3 -B $D/closure.py HEAD $D/s5-seeds.tsv all src/ > $D/s5-edges.tsv`。
+   - 结果：节点 203 个，其中公开声明或 impl 方法 121 个，另有根门面 `pub using` 1 个。
+   - 121 个的位置都已是第 3 节某一行的位置，新增 **0** 行；对应关系见附录 C。S5 闭包不另成行。
+   - 闭包里 impl 方法节点的方法名是 `after_propagation_before_finalize`、`apply_event`、`compute_full`、`compute_incremental`、`resolve_target_ids`，都在 (i)-6 的 trait 方法名单上：`python3 -B $D/trait_seeds.py check $D/s5-edges.tsv` → `(none)`。
+4. `DatabaseDriver`、`TransactionConn` 的改动方法的调用点：S3、S4 是 driver 与 storage 两个包之外的 `.execute(`、`.query(`，(vi) 是 storage 包之内的。driver 包之内另有：`` git grep -n -E '\.(execute|query)\(|::(execute|query)\(' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 3 行。
+   - `src/driver/pg_common.mbt:447`（私有 `drop_isolated_pg_db`）发 `DROP DATABASE`，`:491`（HX-042 `with_isolated_pg_db`）发 `CREATE DATABASE`，都是建库删库，不改基础事实数据；
+   - `src/driver/pg_js.mbt:319` 是 JS 源码字符串里的 `client.query`，即 driver 实现自身。
+   - 三行都不进汇点集。另外 `` git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l `` → 0（(i)-3 已列）。
+
+### (x) 派生的句柄基础集与交出位置（M-02 第 4 步，第 0 节「句柄基础集」）
+
+1. 句柄类型集：`python3 -B $D/handle_types.py --derived --trace` → **42** 个类型。
+   - 基础集 40 个：第 0 节 (a) 的 3 个 trait 与 4 个公开实现，(b) 的接收者 33 个；`Controller` 按 D-05 排除，`--trace` 标为 `base excluded`。
+   - 对公开包装类型闭合：第 1 轮并入 `AsyncCleanupHookContext`、`AsyncReturnContext`，第 2 轮没有新类型，到不动点。
+   - 原有的 14 个类型都在其中；`python3 -B $D/handle_types.py` 的输出不变，(ii) 照旧用它。
+2. `python3 -B $D/handout.py --derived > $D/handout-derived.tsv` → 交出句柄的 **141** 行。
+   - `$D/handout.tsv` 的 105 行都在其中（缺 0 行），新增 **36** 行，逐条见附录 D。
+   - 新增的行全是返回值或公开字段，没有新增的回调参数与开放 trait 方法参数位置。
+3. 新增的 36 行的去向：
+   - 位置或符号已是第 3 节某一行的，标在附录 D，不改那一行：2 处（`src/runtime/pkg.generated.mbti:708` `Scheduler::new`→SC-037、`src/runtime/pkg.generated.mbti:709` `Scheduler::new_with_schema`→SC-038）。
+   - 根门面对他包同名符号的重导出，并入原行：0 处。
+   - 其余 **34** 行成为 3.2 的 HX-087–HX-120，来源栏写 `(x)`，归类栏为「未归类」。
+   - 其中返回 `&ExternalBlobStore` 的是 HX-116 `Controller::blob_store`、HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store`，即设计 D-16 (ii) 点名的三个访问器；`InMemoryBlobStore::new`（HX-120）返回存储的公开实现本身。
+4. 另一路覆盖核对：(ii)-2 的 `Self` 覆盖命令把 `handle_types.py` 换成 `handle_types.py --derived`：
+   `` T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done `` → **35** 处，`MISSING` 0 处。
+   - trait 一侧：派生集合内类型实现的 trait 有 8 个（`AsyncTaskLifecycleHook`、`ComputationHandle`、`DatabaseDriver`、`ExternalBlobStore`、`PiiErasureHook`、`RecordReader`、`RuntimeHook`、`SetupAcceptanceHook`），50 个方法里接收者之外出现 `Self` 的为 0（同 (ii)-2 的 trait 一侧命令，把 trait 名单换成这 8 个）。
+   - 在值的位置给派生集合内类型起别名的 `pub type`：同 (ii)-2 的命令换用派生集合 → 0 行。
+5. 不由派生定义成行的相关符号：`Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）只替换句柄绑定的存储：不经 S1–S5，签名不交出句柄（`grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv` → 0 行）。设计 D-16 (v) 写的是「按派生出的行逐行裁定」；`ERStorage::with_blob_store` 已是 HX-081。
+
+### (xi) 定向扫查（M-02 第 4 步）
+
+1. 扫查范围：依据里枚举句柄剩余写的已归类行。`` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 !~ /未归类/ && $8 ~ /只剩|还剩|剩下|不剩/ {print $2}' | tr -d ' ' | paste -sd' ' - `` → 11 行：HX-001、HX-002、HX-050、HX-051、HX-056、HX-058、HX-078、HX-080、HX-081、HX-085、HX-086。
+2. 新的汇点集之下多出的剩余写，只有经 (x) 新增行拿到大对象存储一途：S5 闭包没有新增行（(ix)-3），新增的交出行里经内核对象返回存储的是 HX-116 `Controller::blob_store`、HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store`。逐个交出类型核对：
+   - `ERStorage`（HX-001、HX-080、HX-081，以及 HX-078 的参数）：经 HX-118、HX-119 可取得存储。这 4 行的依据末尾补一句扫查结果；结论不变，前提另含 HX-118、HX-119 加闸（设计 D-16 (ii)）。
+   - `TransactionalAuditContext`（HX-058）：它的方法到达汇点的仍只有 TR-098、TR-099，没有新增的交出行。依据末尾补一句扫查结果；结论不变。
+   - `TransactionConn`（HX-002）与 driver（HX-050、HX-051）：派生集合里它们没有新增的交出行，S5 闭包里没有以它们为接收者的节点。剩余写不变。
+   - `ActionWriteContext`（HX-056）、`BusinessTransactionScope`（HX-085、HX-086）：S5 闭包里以它们为接收者的节点都已是 3.1 的行（附录 C），没有新增的交出行。剩余写不变。
+   - 后 6 行只在本节记录，依据栏不动。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
-  - 总 **376** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 86，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
-  - 已归类 48 行（第 5 节校准 6 行，第 6 节按组 42 行），**未归类 328 行**。
+  - 总 **410** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 120，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
+  - 已归类 48 行（第 5 节校准 6 行，第 6 节按组 42 行），**未归类 362 行**。
   - `unclassified-rows(down)` 的实测初值为 **368**（第 1 步结束时的未归类行数，第 8 圈验收复核后写入状态头）；本文件当前的值即上一项的未归类行数。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
   - storage 包之内：30 + 53 条，附录 A.2 登记同样条数。
+  - 大对象存储 S5（M-02 第 4 步）：原始输出 13 条，附录 A.3 登记同样条数，其中汇点 6 条。
+- **M-02 第 4 步新增的行。** (x) 新增 3.2 的 34 行（HX-087–HX-120），(ix) 新增 0 行；原有各行的编号与前五栏不变。
 - **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 88 行。
   - B∩A：2 行。交出句柄这一事实标在 3.1 该行。
   - B\A：86 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
@@ -232,8 +305,8 @@
 | 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
 |---|---|---|---|---|---|---|
 | TR-001 | (i) | `ManagedRuntime::setup` | `src/facade.mbt:699` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
-| TR-002 | (i) | `ManagedRuntime::create_fact` | `src/facade.mbt:714` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。`src/facade.mbt:714`–`:720` 的方法体只有一句 `self.controller.create_fact(entity_name, data)`（`:719`），把调用方给的实体名与数据原样交给 TR-133，自身不加任何检查；它在 TR-133 之上多给的只是一个从根包可调用的入口。写集由调用方选定，按 P-1 口径 (a) 不透明。REQ-02：转发随被转发者一并关闭，与 TR-133 同在 M-05 第 (11) 步删除。 |
-| TR-003 | (i) | `ManagedRuntime::create_facts_batch` | `src/facade.mbt:726` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。`src/facade.mbt:726`–`:732` 的方法体只有一句 `self.controller.create_facts_batch(entity_name, rows)`（`:731`），把调用方给的实体名与各行数据原样交给 TR-134，自身不加任何检查；它在 TR-134 之上多给的只是一个从根包可调用的入口。写集由调用方选定，按 P-1 口径 (a) 不透明。REQ-02：转发随被转发者一并关闭，与 TR-134 同在 M-05 第 (11) 步删除。 |
+| TR-002 | (i) | `ManagedRuntime::create_fact` | `src/facade.mbt:714` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。`src/facade.mbt:714`–`:720` 的方法体只有一句 `self.controller.create_fact(entity_name, data)`（`:719`），把调用方给的实体名与数据原样交给 TR-133，自身不加任何检查；它在 TR-133 之上多给的只是一个从根包可调用的入口。写集由调用方选定，按 P-1 口径 (a) 不透明。REQ-02：转发随被转发者一并关闭，与 TR-133 同在 M-05 第 (11) 步删除。 |
+| TR-003 | (i) | `ManagedRuntime::create_facts_batch` | `src/facade.mbt:726` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。`src/facade.mbt:726`–`:732` 的方法体只有一句 `self.controller.create_facts_batch(entity_name, rows)`（`:731`），把调用方给的实体名与各行数据原样交给 TR-134，自身不加任何检查；它在 TR-134 之上多给的只是一个从根包可调用的入口。写集由调用方选定，按 P-1 口径 (a) 不透明。REQ-02：转发随被转发者一并关闭，与 TR-134 同在 M-05 第 (11) 步删除。 |
 | TR-004 | (i) | `ManagedRuntime::dispatch` | `src/facade.mbt:976` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
 | TR-005 | (i) | `ManagedRuntime::dispatch_internal` | `src/facade.mbt:988` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
 | TR-006 | (i) | `ManagedRuntime::drain_due_triggers` | `src/facade.mbt:1032` | 经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
@@ -328,19 +401,19 @@
 | TR-095 | (i) | `MigrationEngine::create_migration_baseline` | `src/migration/setup_acceptance.mbt:1059` | 经调用；execute×2 | 未归类 |  |
 | TR-096 | (i) | `MigrationEngine::setup` | `src/migration/setup_acceptance.mbt:1145` | 经调用；execute×4, trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3) | 未归类 |  |
 | TR-097 | (i) | `impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: after_setup` | `src/migration/setup_acceptance.mbt:1464` | 经调用；execute×4 | 未归类 |  |
-| TR-098 | (i) | `TransactionalAuditContext::create_fact` | `src/runtime/audit.mbt:168` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::register_transactional_audit_callback` 的回调参数取得（`src/runtime/pkg.generated.mbti:426`），注册时不带交互名。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`src/runtime/audit.mbt:595`）在 `TransactionalAudit` 交互的派发事务（`src/runtime/controller.mbt:3661`）与业务事务（`src/runtime/business_transaction.mbt:1759`）提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义）。它在派发事务里执行，但一个回调服务于全部这类交互，写什么不由任何交互的声明决定，所以不是交互之内的写。依据 P-3 及其立项期补充结论：两个写方法删除，回调保留为只读观察者。`src/runtime/audit.mbt:168`–`:192`：`entity_name`、`data` 由回调给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:182`），随后在外层事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:184`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。 |
-| TR-099 | (i) | `TransactionalAuditContext::create_facts_batch` | `src/runtime/audit.mbt:197` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::register_transactional_audit_callback` 的回调参数取得（`src/runtime/pkg.generated.mbti:426`），注册时不带交互名。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`src/runtime/audit.mbt:595`）在 `TransactionalAudit` 交互的派发事务（`src/runtime/controller.mbt:3661`）与业务事务（`src/runtime/business_transaction.mbt:1759`）提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义）。它在派发事务里执行，但一个回调服务于全部这类交互，写什么不由任何交互的声明决定，所以不是交互之内的写。依据 P-3 及其立项期补充结论：两个写方法删除，回调保留为只读观察者。`src/runtime/audit.mbt:197`–`:226`：`entity_name`、`rows` 由回调给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:212`），随后在外层事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:218`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。 |
+| TR-098 | (i) | `TransactionalAuditContext::create_fact` | `src/runtime/audit.mbt:168` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::register_transactional_audit_callback` 的回调参数取得（`src/runtime/pkg.generated.mbti:426`），注册时不带交互名。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`src/runtime/audit.mbt:595`）在 `TransactionalAudit` 交互的派发事务（`src/runtime/controller.mbt:3661`）与业务事务（`src/runtime/business_transaction.mbt:1759`）提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义）。它在派发事务里执行，但一个回调服务于全部这类交互，写什么不由任何交互的声明决定，所以不是交互之内的写。依据 P-3 及其立项期补充结论：两个写方法删除，回调保留为只读观察者。`src/runtime/audit.mbt:168`–`:192`：`entity_name`、`data` 由回调给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:182`），随后在外层事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:184`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。 |
+| TR-099 | (i) | `TransactionalAuditContext::create_facts_batch` | `src/runtime/audit.mbt:197` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::register_transactional_audit_callback` 的回调参数取得（`src/runtime/pkg.generated.mbti:426`），注册时不带交互名。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`src/runtime/audit.mbt:595`）在 `TransactionalAudit` 交互的派发事务（`src/runtime/controller.mbt:3661`）与业务事务（`src/runtime/business_transaction.mbt:1759`）提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义）。它在派发事务里执行，但一个回调服务于全部这类交互，写什么不由任何交互的声明决定，所以不是交互之内的写。依据 P-3 及其立项期补充结论：两个写方法删除，回调保留为只读观察者。`src/runtime/audit.mbt:197`–`:226`：`entity_name`、`rows` 由回调给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:212`），随后在外层事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:218`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。 |
 | TR-100 | (i) | `BusinessTransactionScope::dispatch_internal` | `src/runtime/business_transaction.mbt:260` | 经调用；trait dispatch×7, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
 | TR-101 | (i) | `BusinessTransactionScope::dispatch` | `src/runtime/business_transaction.mbt:285` | 经调用；trait dispatch×7, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
-| TR-102 | (i) | `BusinessTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:681` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:681`–`:742`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:687`），随后在业务事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:701`）。另有开头的 `assert_usable()`（`:686`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-103 | (i) | `BusinessTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:749` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:749`–`:818`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:757`），随后在业务事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:775`）。另有开头的 `assert_usable()`（`:754`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-104 | (i) | `BusinessTransactionScope::update_fact` | `src/runtime/business_transaction.mbt:821` | 直接含汇点；ERStorage::update_in_tx×3, trait dispatch×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:821`–`:905`：`entity_name`、`match_exp`、`patch` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:828`），随后在业务事务 `self.tx` 上调 `ERStorage::update_in_tx`（`:856`）。另有开头的 `assert_usable()`（`:827`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-105 | (i) | `BusinessTransactionScope::delete_fact` | `src/runtime/business_transaction.mbt:908` | 直接含汇点；trait dispatch×3, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:908`–`:967`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_delete`（`:914`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_in_tx`（`:922`）。另有开头的 `assert_usable()`（`:913`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-106 | (i) | `BusinessTransactionScope::create_relation` | `src/runtime/business_transaction.mbt:970` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:970`–`:1035`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:978`），随后在业务事务 `self.tx` 上调 `insert_relation_link_in_tx`（`:992`）。另有开头的 `assert_usable()`（`:977`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-107 | (i) | `BusinessTransactionScope::update_relation` | `src/runtime/business_transaction.mbt:1038` | 直接含汇点；ERStorage::update_relation_by_id_in_tx×3, trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:1038`–`:1101`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:1045`），随后在业务事务 `self.tx` 上调 `ERStorage::update_relation_by_id_in_tx`（`:1059`）。另有开头的 `assert_usable()`（`:1044`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-108 | (i) | `BusinessTransactionScope::delete_relation` | `src/runtime/business_transaction.mbt:1104` | 直接含汇点；trait dispatch×3, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:1104`–`:1159`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_delete`（`:1111`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_relation_in_tx`（`:1119`）。另有开头的 `assert_usable()`（`:1110`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
-| TR-109 | (i) | `StorageTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:1435` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_storage_transaction` 的回调参数取得（`src/runtime/pkg.generated.mbti:433`），该入口不带交互名。`src/runtime/business_transaction.mbt:1435`–`:1463`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:1441`），随后在存储事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:1445`）。另有开头的 `assert_active()`（`:1440`），只判存储事务是否仍在进行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。 |
-| TR-110 | (i) | `StorageTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:1466` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_storage_transaction` 的回调参数取得（`src/runtime/pkg.generated.mbti:433`），该入口不带交互名。`src/runtime/business_transaction.mbt:1466`–`:1498`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:1473`），随后在存储事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:1478`）。另有开头的 `assert_active()`（`:1471`），只判存储事务是否仍在进行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。 |
+| TR-102 | (i) | `BusinessTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:681` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:681`–`:742`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:687`），随后在业务事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:701`）。另有开头的 `assert_usable()`（`:686`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-103 | (i) | `BusinessTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:749` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:749`–`:818`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:757`），随后在业务事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:775`）。另有开头的 `assert_usable()`（`:754`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-104 | (i) | `BusinessTransactionScope::update_fact` | `src/runtime/business_transaction.mbt:821` | 直接含汇点；ERStorage::update_in_tx×3, trait dispatch×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:821`–`:905`：`entity_name`、`match_exp`、`patch` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:828`），随后在业务事务 `self.tx` 上调 `ERStorage::update_in_tx`（`:856`）。另有开头的 `assert_usable()`（`:827`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-105 | (i) | `BusinessTransactionScope::delete_fact` | `src/runtime/business_transaction.mbt:908` | 直接含汇点；trait dispatch×3, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:908`–`:967`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_delete`（`:914`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_in_tx`（`:922`）。另有开头的 `assert_usable()`（`:913`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-106 | (i) | `BusinessTransactionScope::create_relation` | `src/runtime/business_transaction.mbt:970` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:970`–`:1035`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:978`），随后在业务事务 `self.tx` 上调 `insert_relation_link_in_tx`（`:992`）。另有开头的 `assert_usable()`（`:977`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-107 | (i) | `BusinessTransactionScope::update_relation` | `src/runtime/business_transaction.mbt:1038` | 直接含汇点；ERStorage::update_relation_by_id_in_tx×3, trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:1038`–`:1101`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:1045`），随后在业务事务 `self.tx` 上调 `ERStorage::update_relation_by_id_in_tx`（`:1059`）。另有开头的 `assert_usable()`（`:1044`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-108 | (i) | `BusinessTransactionScope::delete_relation` | `src/runtime/business_transaction.mbt:1104` | 直接含汇点；trait dispatch×3, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_business_transaction`、`StorageTransactionScope::run_in_business_transaction`、`BusinessTransactionScope::run_in_business_transaction` 与 `with_savepoint` 的回调参数取得（`src/runtime/pkg.generated.mbti:431`、`:771`、`:203`、`:206`），这些入口都不带交互名。`src/runtime/business_transaction.mbt:1104`–`:1159`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_delete`（`:1111`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_relation_in_tx`（`:1119`）。另有开头的 `assert_usable()`（`:1110`），只判作用域是否仍可用。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (4)–(6) 步。 |
+| TR-109 | (i) | `StorageTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:1435` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_storage_transaction` 的回调参数取得（`src/runtime/pkg.generated.mbti:433`），该入口不带交互名。`src/runtime/business_transaction.mbt:1435`–`:1463`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:1441`），随后在存储事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:1445`）。另有开头的 `assert_active()`（`:1440`），只判存储事务是否仍在进行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。 |
+| TR-110 | (i) | `StorageTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:1466` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者只经 `Controller::run_in_storage_transaction` 的回调参数取得（`src/runtime/pkg.generated.mbti:433`），该入口不带交互名。`src/runtime/business_transaction.mbt:1466`–`:1498`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:1473`），随后在存储事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:1478`）。另有开头的 `assert_active()`（`:1471`），只判存储事务是否仍在进行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。 |
 | TR-111 | (i) | `Controller::run_in_business_transaction` | `src/runtime/business_transaction.mbt:1645` | 经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3)；交出句柄：callback-param（src/runtime/pkg.generated.mbti:431） | 未归类 |  |
 | TR-112 | (i) | `Controller::erase_subject` | `src/runtime/compliance.mbt:2279` | 经调用；trait dispatch×6, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
 | TR-113 | (i) | `ActionWriteContext::create_fact` | `src/runtime/controller.mbt:500` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 未归类 |  |
@@ -363,13 +436,13 @@
 | TR-130 | (i) | `Controller::dispatch_internal` | `src/runtime/controller.mbt:3773` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
 | TR-131 | (i) | `Controller::dispatch` | `src/runtime/controller.mbt:3806` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
 | TR-132 | (i) | `Controller::dispatch_event_source` | `src/runtime/controller.mbt:4158` | 经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
-| TR-133 | (i) | `Controller::create_fact` | `src/runtime/controller.mbt:4597` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4597`–`:4656`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:4602`），随后在自开的事务（`with_hooked_transaction`，`:4606`）里调 `insert_entity_row_in_tx`（`:4610`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
-| TR-134 | (i) | `Controller::create_facts_batch` | `src/runtime/controller.mbt:4663` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4663`–`:4754`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:4669`），随后在自开的事务（`with_hooked_transaction`，`:4674`、`:4693`）里调 `insert_entity_rows_in_tx`（`:4675`、`:4695`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
-| TR-135 | (i) | `Controller::update_fact` | `src/runtime/controller.mbt:4759` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。 |
-| TR-136 | (i) | `Controller::delete_fact` | `src/runtime/controller.mbt:4828` | 直接含汇点；trait dispatch×5, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4828`–`:4867`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_delete`（`:4833`），随后在自开的事务（`with_hooked_transaction`，`:4840`）里调 `ERStorage::delete_in_tx`（`:4842`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
-| TR-137 | (i) | `Controller::create_relation` | `src/runtime/controller.mbt:4871` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4871`–`:4932`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4878`），随后在自开的事务（`with_hooked_transaction`，`:4881`）里调 `insert_relation_link_in_tx`（`:4885`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
-| TR-138 | (i) | `Controller::update_relation` | `src/runtime/controller.mbt:4937` | 直接含汇点；trait dispatch×5, ERStorage::update_relation_by_id_in_tx×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4937`–`:4992`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4943`），随后在自开的事务（`with_hooked_transaction`，`:4946`）里调 `ERStorage::update_relation_by_id_in_tx`（`:4950`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
-| TR-139 | (i) | `Controller::delete_relation` | `src/runtime/controller.mbt:4996` | 直接含汇点；trait dispatch×5, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4996`–`:5036`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_delete`（`:5002`），随后在自开的事务（`with_hooked_transaction`，`:5008`）里调 `ERStorage::delete_relation_in_tx`（`:5010`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-133 | (i) | `Controller::create_fact` | `src/runtime/controller.mbt:4597` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4597`–`:4656`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:4602`），随后在自开的事务（`with_hooked_transaction`，`:4606`）里调 `insert_entity_row_in_tx`（`:4610`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-134 | (i) | `Controller::create_facts_batch` | `src/runtime/controller.mbt:4663` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4663`–`:4754`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:4669`），随后在自开的事务（`with_hooked_transaction`，`:4674`、`:4693`）里调 `insert_entity_rows_in_tx`（`:4675`、`:4695`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-135 | (i) | `Controller::update_fact` | `src/runtime/controller.mbt:4759` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。 |
+| TR-136 | (i) | `Controller::delete_fact` | `src/runtime/controller.mbt:4828` | 直接含汇点；trait dispatch×5, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4828`–`:4867`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_delete`（`:4833`），随后在自开的事务（`with_hooked_transaction`，`:4840`）里调 `ERStorage::delete_in_tx`（`:4842`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-137 | (i) | `Controller::create_relation` | `src/runtime/controller.mbt:4871` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4871`–`:4932`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4878`），随后在自开的事务（`with_hooked_transaction`，`:4881`）里调 `insert_relation_link_in_tx`（`:4885`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-138 | (i) | `Controller::update_relation` | `src/runtime/controller.mbt:4937` | 直接含汇点；trait dispatch×5, ERStorage::update_relation_by_id_in_tx×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4937`–`:4992`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4943`），随后在自开的事务（`with_hooked_transaction`，`:4946`）里调 `ERStorage::update_relation_by_id_in_tx`（`:4950`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
+| TR-139 | (i) | `Controller::delete_relation` | `src/runtime/controller.mbt:4996` | 直接含汇点；trait dispatch×5, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 本项关闭（处置：删除） | G1 成员，在设计 D-06 的删除清单上；满足 1 节 (viii)-1 的共用条件。本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。`src/runtime/controller.mbt:4996`–`:5036`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_delete`（`:5002`），随后在自开的事务（`with_hooked_transaction`，`:5008`）里调 `ERStorage::delete_relation_in_tx`（`:5010`）。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05 第 (11) 步。 |
 | TR-140 | (i) | `Controller::claim_idempotency_in_tx` | `src/runtime/idempotency.mbt:983` | 直接含汇点；ERStorage::claim_dispatch_idempotency_in_tx×1 | 未归类 |  |
 | TR-141 | (i) | `Controller::finish_idempotency_in_tx` | `src/runtime/idempotency.mbt:1037` | 直接含汇点；ERStorage::finish_dispatch_idempotency_in_tx×1 | 未归类 |  |
 | TR-142 | (i) | `PostCommitContext::dispatch` | `src/runtime/post_commit.mbt:370` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
@@ -404,7 +477,7 @@
 
 | 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
 |---|---|---|---|---|---|---|
-| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。 |
 | HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，`:1120` 放进上下文），上下文经回调参数 `on_tasks_deleted` 交给调用方的代码（`:1127`）。持有 `&TransactionConn` 就能在内核的事务里执行任意 SQL，不经任何声明。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。本任务不关闭回调参数里的事务连接：它属 P-4 (c)，登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行：开放扩展 trait 与回调参数里的事务连接，可执行原始 SQL，另立任务）。与已锁定的 HX-078 同一处置。 |
 | HX-003 | (ii) | `AsyncComputationDef.resolve_target_ids` | `src/async_computations/pkg.generated.mbti:77` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-004 | (ii) | `AsyncComputationDef.compute` | `src/async_computations/pkg.generated.mbti:78` | 交出句柄：field-callback-param | 未归类 |  |
@@ -446,7 +519,7 @@
 | HX-040 | (ii) | `type TransformEventTargetFn` | `src/computations/pkg.generated.mbti:304` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1083 | 未归类 |  |
 | HX-041 | (ii) | `type TransformPropertyFn` | `src/computations/pkg.generated.mbti:306` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1087 | 未归类 |  |
 | HX-042 | (ii) | `with_isolated_pg_db` | `src/driver/pkg.generated.mbti:20` | 交出句柄：callback-param；根门面同名重导出 src/pkg.generated.mbti:216 | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：`src/driver/pg_common.mbt:461`–`:515`：从环境变量 `AXIOM_PG_URL` 等取测试库基址（`test_pg_base_url()`，`:466`，定义在 `:391`），新建一个 `axiom_test_` 前缀的空库（`:493`），用 `PostgresDriver::open` 在它上面开一个 driver（`:503`）交给回调（`:509`），结束后删库（`:513`）。交出的 driver 是本函数替调用方新开的，连着一个刚建的空库，没有任何内核对象持有它；调用方要让内核在其上运行，得自己把它交给 `Controller::new`，那就是应用自带的 driver。根门面的同名重导出（`src/pkg.generated.mbti:216`）并入本行。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
-| HX-043 | (ii) | `with_transaction` | `src/driver/pkg.generated.mbti:22` | 交出句柄：callback-param；根门面同名重导出 src/pkg.generated.mbti:218 | 本项关闭 | 满足 1 节 (viii)-2 的共用条件，但归类不凭它：P-4 (a) 点名本符号。本行：`src/driver/traits.mbt:45`–`:59`：在调用方给的 driver 上开事务（`:50`），把 `&TransactionConn` 交给回调（`:56`），再提交（`:57`）；它不比调用方直接调同一 driver 的 `begin_transaction`（HX-047）多给能力。P-4 补充结论一定为撤出根门面（`src/pkg.generated.mbti:218` 的重导出）并做到模块之外不可调用。处置：设计 D-03，加 `@kernel.Cap` 参数并撤出根门面，M-03 第 (2) 步。 |
+| HX-043 | (ii) | `with_transaction` | `src/driver/pkg.generated.mbti:22` | 交出句柄：callback-param；根门面同名重导出 src/pkg.generated.mbti:218 | 本项关闭（处置：加闸） | 满足 1 节 (viii)-2 的共用条件，但归类不凭它：P-4 (a) 点名本符号。本行：`src/driver/traits.mbt:45`–`:59`：在调用方给的 driver 上开事务（`:50`），把 `&TransactionConn` 交给回调（`:56`），再提交（`:57`）；它不比调用方直接调同一 driver 的 `begin_transaction`（HX-047）多给能力。P-4 补充结论一定为撤出根门面（`src/pkg.generated.mbti:218` 的重导出）并做到模块之外不可调用。处置：设计 D-03，加 `@kernel.Cap` 参数并撤出根门面，M-03 第 (2) 步。 |
 | HX-044 | (ii) | `PostgresDriver::open` | `src/driver/pkg.generated.mbti:93` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：按调用方给的 `url` 新开连接池并返回（`src/driver/pg_native.mbt:524`、`src/driver/pg_js.mbt:652`）。交出的 driver 由应用自己打开、连到应用指定的库；应用把它交给 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）之后仍持有它。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-045 | (ii) | `SqliteDriver::open` | `src/driver/pkg.generated.mbti:129` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：按调用方给的 `path` 打开 SQLite 库并返回（`src/driver/sqlite_native.mbt:162`、`src/driver/sqlite_js.mbt:307`）。交出的 driver 由应用自己打开、连到应用指定的文件；应用把它交给 `Controller::new` 之后仍持有它。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-046 | (ii) | `SqliteDriver::open_memory` | `src/driver/pkg.generated.mbti:130` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：新开一个内存库，方法体只有 `SqliteDriver::open(":memory:")`（`src/driver/sqlite_native.mbt:156`、`src/driver/sqlite_js.mbt:301`），在 HX-045 之上不多给任何东西。交出的 driver 由应用自己打开；应用把它交给 `Controller::new` 之后仍持有它。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
@@ -456,15 +529,15 @@
 | HX-050 | (ii) | `FaultInjectingDriver::inner` | `src/migration/pkg.generated.mbti:359` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：`src/migration/fault_injector.mbt:473`–`:477` 返回私有字段 `inner`（`:381`）。该字段只在 `FaultInjectingDriver::wrap` 里由调用方给的 driver 赋值（`:394`–`:421`，`:405`）；类型是含私有字段的 `pub struct`（`:380`–`:383`），只经 `wrap`（HX-051）取得。内核的非测试代码不调用 `wrap`（`git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 只有定义行 `:394`）。所以本方法交回的总是调用方自己交给 `wrap` 的 driver，不是内核持有的对象。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。剩下的是应用自带 driver 上的原始 SQL，归评审账本 OOS-05（`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-051 | (ii) | `FaultInjectingDriver::wrap` | `src/migration/pkg.generated.mbti:363` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：`src/migration/fault_injector.mbt:394`–`:421` 用调用方给的 `inner` driver 与故障注入配置构造包装（`:405`），返回类型写作 `Self`（第 9 圈卡片 3 的 `Self` 位置核对里它是 9 处之一）。包装的 `DatabaseDriver` 实现（`:538`–`:629`）把查询、执行、开事务等转给 `inner`，只在配置的位置注入故障。内核的非测试代码不调用本函数（检索同 HX-050）；根门面重导出类型 `FaultInjectingDriver`（`src/facade.mbt:505`）。交出的包装能做的就是调用方自己的 driver 能做的。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。剩下的是应用自带 driver 上的原始 SQL，归评审账本 OOS-05（`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-052 | (ii) | `ComputationContext::new` | `src/runtime/pkg.generated.mbti:235` | 交出句柄：returns | 未归类 |  |
-| HX-053 | (ii) | `Controller.storage` | `src/runtime/pkg.generated.mbti:358` | 交出句柄：public-field | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1050` 的公开只读字段，值是 `Controller::new` 按 schema 为本控制器构造的 `ERStorage`（`:1099`）。在本提交上，它与 `Controller::driver()`（HX-054）组合即可不经声明写基础事实（F-5 的写法，句柄换成内核持有的那一个）。P-4 (a) 点名本符号；设计 D-03：改为私有字段，另设带 `@kernel.Cap` 参数的访问器，M-03 第 (2) 步。处置是改为私有，由契约 1 B (2) 核对。它不依赖 SW-001–SW-044 的加闸才成立：字段从模块之外的 `.mbti` 中消失。 |
-| HX-054 | (ii) | `Controller::driver` | `src/runtime/pkg.generated.mbti:381` | 交出句柄：returns | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1455`–`:1457` 返回控制器的主 driver（`Controller::new` 的参数 `driver`，`:1091`）。经它可以执行原始 SQL、开事务。拿到一个不是自己构造的 `Controller` 的代码（HX-082 `ManagedRuntime.controller`、HX-083 `MigrationHandlerContext.controller`）经它拿到的不是自己开的 driver（设计 D-05）。P-4 (a) 点名本符号；设计 D-03：加 `@kernel.Cap` 参数，M-03 第 (2) 步；内核内的调用方铸造能力。 |
-| HX-055 | (ii) | `Controller::read_replica_driver` | `src/runtime/pkg.generated.mbti:407` | 交出句柄：returns | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1145`–`:1149` 返回控制器持有的只读副本 driver；它来自 `Controller::new` 的参数 `read_replica_driver`（`:1095`）或 `Controller::set_read_replica_driver`（`:1136`–`:1141`），内核只在只读查询的路由里用它（`:3849` 起）。经它可以执行原始 SQL，副本 driver 也可以就是主库的 driver。与 HX-054 同形：拿到一个不是自己构造的 `Controller` 的代码经它拿到的不是自己开的 driver（设计 D-05），所以不归 OOS-05。设计 D-15（主 agent 依 P-15 代定，回答本步工作者的问题）：与 `driver()` 同样关闭，M-03 加 `@kernel.Cap` 参数，与 D-03 的 `driver()` 在同一步。 |
+| HX-053 | (ii) | `Controller.storage` | `src/runtime/pkg.generated.mbti:358` | 交出句柄：public-field | 本项关闭（处置：改为私有） | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1050` 的公开只读字段，值是 `Controller::new` 按 schema 为本控制器构造的 `ERStorage`（`:1099`）。在本提交上，它与 `Controller::driver()`（HX-054）组合即可不经声明写基础事实（F-5 的写法，句柄换成内核持有的那一个）。P-4 (a) 点名本符号；设计 D-03：改为私有字段，另设带 `@kernel.Cap` 参数的访问器，M-03 第 (2) 步。处置是改为私有，由契约 1 B (2) 核对。它不依赖 SW-001–SW-044 的加闸才成立：字段从模块之外的 `.mbti` 中消失。 |
+| HX-054 | (ii) | `Controller::driver` | `src/runtime/pkg.generated.mbti:381` | 交出句柄：returns | 本项关闭（处置：加闸） | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1455`–`:1457` 返回控制器的主 driver（`Controller::new` 的参数 `driver`，`:1091`）。经它可以执行原始 SQL、开事务。拿到一个不是自己构造的 `Controller` 的代码（HX-082 `ManagedRuntime.controller`、HX-083 `MigrationHandlerContext.controller`）经它拿到的不是自己开的 driver（设计 D-05）。P-4 (a) 点名本符号；设计 D-03：加 `@kernel.Cap` 参数，M-03 第 (2) 步；内核内的调用方铸造能力。 |
+| HX-055 | (ii) | `Controller::read_replica_driver` | `src/runtime/pkg.generated.mbti:407` | 交出句柄：returns | 本项关闭（处置：加闸） | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1145`–`:1149` 返回控制器持有的只读副本 driver；它来自 `Controller::new` 的参数 `read_replica_driver`（`:1095`）或 `Controller::set_read_replica_driver`（`:1136`–`:1141`），内核只在只读查询的路由里用它（`:3849` 起）。经它可以执行原始 SQL，副本 driver 也可以就是主库的 driver。与 HX-054 同形：拿到一个不是自己构造的 `Controller` 的代码经它拿到的不是自己开的 driver（设计 D-05），所以不归 OOS-05。设计 D-15（主 agent 依 P-15 代定，回答本步工作者的问题）：与 `driver()` 同样关闭，M-03 加 `@kernel.Cap` 参数，与 D-03 的 `driver()` 在同一步。 |
 | HX-056 | (ii) | `Controller::register_action` | `src/runtime/pkg.generated.mbti:410` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/controller.mbt:1204`–`:1219` 只按调用方给的交互名存处理器（`:1218`），名字对应的交互是 `ActionKind::Get` 时拒绝（`:1209`–`:1217`）；方法体不写库，也不调用处理器。处理器只在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3171` 起）里被取出：该函数收到的是已解析的交互声明（参数 `interaction : @core.Interaction`，`:3174`），按它的名字（`:3188`）取处理器（`:3381`），并在派发事务上构造 `ActionWriteContext` 交给它（`:3383` 起）；注册的名字不对应已声明交互的处理器不会被取到。交出的 `ActionWriteContext` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:71`），只经本行取得（(viii)-1 (b)）。它到达写汇点的方法是 TR-113–TR-121（(viii)-3 (b)），本项不删除其中任何一个（P-14 (i)）。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。关闭落地之后剩下的写仍是 TR-113–TR-121，都只在所派发交互的处理器里可用，属第 2、3 项要建立的交互写集声明与决策钩子。TR-120、TR-121 的已复现缺陷登记为 OOS-08、OOS-10，修复按 P-9 归第 2 项，不改变这一归属。与已锁定的 TR-115 同类。 |
 | HX-057 | (ii) | `Controller::register_post_commit` | `src/runtime/pkg.generated.mbti:422` | 交出句柄：callback-param | 未归类 |  |
-| HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 本项关闭（前提：TR-098、TR-099 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/audit.mbt:338`–`:344` 只把回调存入列表（`:343`），方法体不写库；`name` 是回调自己的名字，不筛选交互。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`:595`）在 `TransactionalAudit` 交互的派发事务与业务事务提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义），收到 `TransactionalAuditContext`（含私有字段的 `pub struct`，`src/runtime/pkg.generated.mbti:826`，模块之外造不出）。该类型到达写汇点的方法只有 TR-098、TR-099（(viii)-3 (b)），两行归本项关闭，在 M-06 第 (2)–(3) 步删除（设计 D-06）；其余公开方法（`src/runtime/pkg.generated.mbti:839`–`:851`）是读、时间与隔离级，其中 `dispatch` 的方法体只抛 `NestedDispatch`（`src/runtime/audit.mbt:230`–`:244`）。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。关闭落地之后交出的上下文不剩任何写，回调成为只读观察者，仍可抛错中止事务；本符号按 P-3 立项期补充结论与设计 D-06 保留，它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 本项关闭（处置：保留；前提：TR-098、TR-099 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/audit.mbt:338`–`:344` 只把回调存入列表（`:343`），方法体不写库；`name` 是回调自己的名字，不筛选交互。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`:595`）在 `TransactionalAudit` 交互的派发事务与业务事务提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义），收到 `TransactionalAuditContext`（含私有字段的 `pub struct`，`src/runtime/pkg.generated.mbti:826`，模块之外造不出）。该类型到达写汇点的方法只有 TR-098、TR-099（(viii)-3 (b)），两行归本项关闭，在 M-06 第 (2)–(3) 步删除（设计 D-06）；其余公开方法（`src/runtime/pkg.generated.mbti:839`–`:851`）是读、时间与隔离级，其中 `dispatch` 的方法体只抛 `NestedDispatch`（`src/runtime/audit.mbt:230`–`:244`）。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。关闭落地之后交出的上下文不剩任何写，回调成为只读观察者，仍可抛错中止事务；本符号按 P-3 立项期补充结论与设计 D-06 保留，它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：`TransactionalAuditContext` 的方法经调用到达写汇点（含新汇点 S5）的仍只有 TR-098、TR-099（附录 C）；派生的句柄基础集上，签名以这个类型为接收者交出句柄的位置没有新增（附录 D）。结论不变。 |
 | HX-059 | (ii) | `Controller::run_in_retryable_framework_transaction` | `src/runtime/pkg.generated.mbti:432` | 交出句柄：callback-param | 内核跨包管道 | `src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。非测试调用点 14 处，在两个包：`src/async_computations` 13 处（`engine.mbt` 3、`external_process.mbt` 1、`scheduled_trigger.mbt` 9），`src/computations` 1 处（`scoped_sequence.mbt`）。出处：`git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' \| cut -d: -f2 \| sort \| uniq -c`。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。 |
-| HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 本项关闭 | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1414`），`run_in_business_transaction` 从不调用回调（HX-061）。设计 D-06 点名删除本符号，连同 `StorageTransactionScope` 类型与根门面对它的重导出（`src/pkg.generated.mbti:1053`），依据 P-3 结论；M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
-| HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 本项关闭 | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1419`–`:1432` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`NestedStorageTransaction`）；签名上交出 `BusinessTransactionScope`，运行时什么也不交出。接收者 `StorageTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:757`），只经 `Controller::run_in_storage_transaction`（`:433`，HX-060）取得。设计 D-06 删除 `StorageTransactionScope` 类型（P-3 结论），本方法随类型删除，M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
+| HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 本项关闭（处置：删除） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1414`），`run_in_business_transaction` 从不调用回调（HX-061）。设计 D-06 点名删除本符号，连同 `StorageTransactionScope` 类型与根门面对它的重导出（`src/pkg.generated.mbti:1053`），依据 P-3 结论；M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
+| HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 本项关闭（处置：删除） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1419`–`:1432` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`NestedStorageTransaction`）；签名上交出 `BusinessTransactionScope`，运行时什么也不交出。接收者 `StorageTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:757`），只经 `Controller::run_in_storage_transaction`（`:433`，HX-060）取得。设计 D-06 删除 `StorageTransactionScope` 类型（P-3 结论），本方法随类型删除，M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
 | HX-062 | (ii) | `trait AsyncTaskLifecycleHook::on_setup` | `src/runtime/pkg.generated.mbti:861` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-063 | (ii) | `trait AsyncTaskLifecycleHook::on_sync_output_produced` | `src/runtime/pkg.generated.mbti:863` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-064 | (ii) | `trait AsyncTaskLifecycleHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:864` | 交出句柄：open-trait-method-param | 未归类 |  |
@@ -481,15 +554,49 @@
 | HX-075 | (ii) | `trait RuntimeHook::before_commit` | `src/runtime/pkg.generated.mbti:907` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-076 | (ii) | `trait RuntimeHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:909` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-077 | (ii) | `trait RuntimeHook::on_schedule_timer` | `src/runtime/pkg.generated.mbti:910` | 交出句柄：open-trait-method-param | 未归类 |  |
-| HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。 |
+| HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：参数里的 `ERStorage` 另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），两行归本项关闭、加闸（M-03）。参数里的 driver 一侧不变。结论不变。`ERStorage::set_blob_store` 按契约 1 的定义不成行，设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。 |
 | HX-079 | (ii) | `trait SetupAcceptanceHook::after_setup` | `src/runtime/pkg.generated.mbti:917` | 交出句柄：open-trait-method-param | 未归类 |  |
-| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
-| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。 |
+| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。 |
 | HX-082 | (ii) | `ManagedRuntime.controller` | `src/pkg.generated.mbti:224` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-083 | (ii) | `MigrationHandlerContext.controller` | `src/migration/pkg.generated.mbti:590` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-084 | (ii) | `AsyncComputationDef.async_return` | `src/async_computations/pkg.generated.mbti:79` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-085 | (ii) | `BusinessTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:203` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:185`–`:197` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`Reentrant`，`:190`）；签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），即接收者自身的类型，运行时什么也不交出，在接收者之上不多给能力。接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出。按 (viii)-3 (a)，签名交出它的有四条：`Controller::run_in_business_transaction`（`:431`，TR-111）、`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）、`BusinessTransactionScope::run_in_business_transaction`（`:203`，HX-085）与 `BusinessTransactionScope::with_savepoint`（`:206`，HX-086）。其中 `:771`、`:203` 的方法体从不调用回调（`src/runtime/business_transaction.mbt:1419`–`:1432`、`:185`–`:197`），`:206` 交出的是接收者自身；所以作用域实际只经 `:431` 从别的接收者交出，`:206` 只把已持有的作用域再交回。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。被交出的类型在人口里到达写汇点的是 TR-100–TR-108（(viii)-3 (b)）。TR-102–TR-108 归本项关闭，在 M-06 第 (4)–(6) 步删除（设计 D-06）；剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:277`），后者按名字查已声明的交互、查不到报 `UnknownInteraction`（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）后派发它，写集由该交互决定；这两行自身另行归类，H-3 的隔离级缺陷在 M-06 第 (7) 步处置。剩下的写是交互派发，归交互之内的写。设计 D-06 保留 `run_in_business_transaction`、作用域的 `dispatch` 与读方法。前提：(1) TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。(2) TR-100、TR-101 归交互之内的写；这两行尚未归类，归类它们的一步须与本行一致，不一致时本行随之改判。本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
 | HX-086 | (ii) | `BusinessTransactionScope::with_savepoint` | `src/runtime/pkg.generated.mbti:206` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:614`–`:678` 在业务事务里开一个保存点（`:629`），把接收者自己交给回调（`let value = f(self)`，`:633`），成功则释放保存点，失败则回滚到保存点并截掉这段里记下的事件与延迟派发，再把错误抛出；方法体自身不经汇点追踪到达写汇点（不在 3.1）。签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），交出的就是调用方已经持有的接收者，不多给能力。接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出。按 (viii)-3 (a)，签名交出它的有四条：`Controller::run_in_business_transaction`（`:431`，TR-111）、`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）、`BusinessTransactionScope::run_in_business_transaction`（`:203`，HX-085）与 `BusinessTransactionScope::with_savepoint`（`:206`，HX-086）。其中 `:771`、`:203` 的方法体从不调用回调（`src/runtime/business_transaction.mbt:1419`–`:1432`、`:185`–`:197`），`:206` 交出的是接收者自身；所以作用域实际只经 `:431` 从别的接收者交出，`:206` 只把已持有的作用域再交回。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。被交出的类型在人口里到达写汇点的是 TR-100–TR-108（(viii)-3 (b)）。TR-102–TR-108 归本项关闭，在 M-06 第 (4)–(6) 步删除（设计 D-06）；剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:277`），后者按名字查已声明的交互、查不到报 `UnknownInteraction`（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）后派发它，写集由该交互决定；这两行自身另行归类，H-3 的隔离级缺陷在 M-06 第 (7) 步处置。剩下的写是交互派发，归交互之内的写。设计 D-06 保留 `run_in_business_transaction`、作用域的 `dispatch` 与读方法。前提：(1) TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。(2) TR-100、TR-101 归交互之内的写；这两行尚未归类，归类它们的一步须与本行一致，不一致时本行随之改判。本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-087 | (x) | `new_managed_controller` | `src/pkg.generated.mbti:148` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-088 | (x) | `ManagedRuntime.outbox` | `src/pkg.generated.mbti:225` | 交出句柄：public-field（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-089 | (x) | `ManagedRuntime.triggers` | `src/pkg.generated.mbti:226` | 交出句柄：public-field（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-090 | (x) | `ManagedRuntime.external_processes` | `src/pkg.generated.mbti:227` | 交出句柄：public-field（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-091 | (x) | `ManagedRuntime::new_worker` | `src/pkg.generated.mbti:246` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-092 | (x) | `AsyncComputationEngine::new` | `src/async_computations/pkg.generated.mbti:93` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-093 | (x) | `AsyncComputationHandle::new` | `src/async_computations/pkg.generated.mbti:102` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-094 | (x) | `ExternalProcessEngine::new` | `src/async_computations/pkg.generated.mbti:212` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-095 | (x) | `ManagedWorker::new` | `src/async_computations/pkg.generated.mbti:232` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-096 | (x) | `OutboxEngine::new` | `src/async_computations/pkg.generated.mbti:282` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-097 | (x) | `ScheduledTriggerEngine::new` | `src/async_computations/pkg.generated.mbti:349` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-098 | (x) | `AnyHandle::new` | `src/computations/pkg.generated.mbti:34` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-099 | (x) | `AverageHandle::new` | `src/computations/pkg.generated.mbti:41` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-100 | (x) | `CountHandle::new` | `src/computations/pkg.generated.mbti:74` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-101 | (x) | `EveryHandle::new` | `src/computations/pkg.generated.mbti:97` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-102 | (x) | `KeyedProjectionHandle::new` | `src/computations/pkg.generated.mbti:125` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-103 | (x) | `LatestByHandle::new` | `src/computations/pkg.generated.mbti:132` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-104 | (x) | `MaxHandle::new` | `src/computations/pkg.generated.mbti:151` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-105 | (x) | `MinHandle::new` | `src/computations/pkg.generated.mbti:158` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-106 | (x) | `RealTimeHandle::new` | `src/computations/pkg.generated.mbti:172` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-107 | (x) | `RecordStateMachineHandle::from_table_map` | `src/computations/pkg.generated.mbti:180` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-108 | (x) | `RecordStateMachineHandle::new` | `src/computations/pkg.generated.mbti:182` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-109 | (x) | `ScopedSequenceHandle::new` | `src/computations/pkg.generated.mbti:221` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-110 | (x) | `StateMachineHandle::new` | `src/computations/pkg.generated.mbti:231` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-111 | (x) | `SummationHandle::new` | `src/computations/pkg.generated.mbti:238` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-112 | (x) | `TransformHandle::new` | `src/computations/pkg.generated.mbti:245` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-113 | (x) | `WeightedSummationHandle::new` | `src/computations/pkg.generated.mbti:260` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-114 | (x) | `MigrationEngine::as_setup_hook` | `src/migration/pkg.generated.mbti:539` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-115 | (x) | `MigrationEngine::new` | `src/migration/pkg.generated.mbti:544` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-116 | (x) | `Controller::blob_store` | `src/runtime/pkg.generated.mbti:364` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-117 | (x) | `Controller::initialize_scheduler_only` | `src/runtime/pkg.generated.mbti:393` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-118 | (x) | `ERStorage::blob_store` | `src/storage/pkg.generated.mbti:245` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-119 | (x) | `ERStorage::ensure_blob_store` | `src/storage/pkg.generated.mbti:268` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-120 | (x) | `InMemoryBlobStore::new` | `src/storage/pkg.generated.mbti:455` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
 
 ### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的
 
@@ -652,7 +759,7 @@
 
 ## 5. 校准行
 
-第 1 步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：TR-115（`ActionWriteContext::update_fact`，交互之内的写（属第 2、3 项））、TR-135（`Controller::update_fact`，本项关闭）、TR-151（`ComputationContext::create_owned_entity`，由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12））、TR-164（`Controller::maintain_entity_retention`，由声明驱动的框架写）、HX-059（`Controller::run_in_retryable_framework_transaction`，内核跨包管道）、HX-078（`trait SetupAcceptanceHook::before_setup`，范围外并已登记）。
+第 1 步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：TR-115（`ActionWriteContext::update_fact`，交互之内的写（属第 2、3 项））、TR-135（`Controller::update_fact`，本项关闭（处置：删除））、TR-151（`ComputationContext::create_owned_entity`，由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12））、TR-164（`Controller::maintain_entity_retention`，由声明驱动的框架写）、HX-059（`Controller::run_in_retryable_framework_transaction`，内核跨包管道）、HX-078（`trait SetupAcceptanceHook::before_setup`，范围外并已登记）。
 - `ComputationContext::create_owned_entity` 一行的「保留」有前提：3.3 的全部定属主位置（SC-006–SC-017），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住（D-04、D-11、D-12）。
 - 这一前提在本提交上不成立。依据栏逐条写出了这些路径和它们的行号（契约 1「资格化方式」末句）。
 - 校准行以本节列出的编号为准；第 3 节里归类栏不是「未归类」的行还包括第 6 节按组归类的行。
@@ -662,21 +769,22 @@
 M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条件命令在第 1 节 (viii)；本节列出各组的行、判断数与组外反例，各行的归类与依据在第 3 节。
 
 - **M-02 第 2 步 · G1 组**（19 行，5 个判断）：共用条件见 1 节 (viii)-1 的 (a)(b)(c)；组外反例：`ActionWriteContext` 的 7 行 TR-113–TR-119（其中 TR-115 已锁定）：在 (a) 的输出里，但接收者在 (b) 里只有 `Controller::register_action` 一条途径，不满足 (b)。
-  - 本项关闭：TR-002、TR-003、TR-098、TR-099、TR-102、TR-103、TR-104、TR-105、TR-106、TR-107、TR-108、TR-109、TR-110、TR-133、TR-134、TR-136、TR-137、TR-138、TR-139（19 行）
+  - 本项关闭（处置：删除）：TR-002、TR-003、TR-098、TR-099、TR-102、TR-103、TR-104、TR-105、TR-106、TR-107、TR-108、TR-109、TR-110、TR-133、TR-134、TR-136、TR-137、TR-138、TR-139（19 行）
 - **M-02 第 2 步 · driver 组**（8 行，3 个判断）：共用条件见 1 节 (viii)-2 的 (a)(b)；组外反例：HX-054 `Controller::driver`：交出 driver，但不在 `src/driver/pkg.generated.mbti`，不满足 (a)；它交出的是 `Controller` 持有的 driver。
   - 范围外并已登记：HX-042、HX-044、HX-045、HX-046、HX-047、HX-048、HX-049（7 行）
-  - 本项关闭：HX-043（1 行）
+  - 本项关闭（处置：加闸）：HX-043（1 行）
 - **M-02 第 3 步 · G1 接收者交出途径 组**（6 行，6 个判断）：共用条件见 1 节 (viii)-3 的 (a)(b) 与两组共用的归类口径；组外反例：TR-111 `Controller::run_in_business_transaction`：在 (a) 的输出里（`src/runtime/pkg.generated.mbti:431`），但它是 3.1 的行，自身经汇点追踪到达写汇点，归类还要裁定它自己的写，不在本组；HX-057 `Controller::register_post_commit`：同样以回调参数交出句柄（`:422`），但交出的是 `PostCommitContext`，不是四个 G1 接收者类型之一，不在 (a) 的输出里。
   - 交互之内的写（属第 2、3 项）：HX-056（1 行）
-  - 本项关闭（前提：TR-098、TR-099 删除，M-06）：HX-058（1 行）
-  - 本项关闭：HX-060、HX-061（2 行）
+  - 本项关闭（处置：保留；前提：TR-098、TR-099 删除，M-06）：HX-058（1 行）
+  - 本项关闭（处置：删除）：HX-060、HX-061（2 行）
   - 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06）：HX-085、HX-086（2 行）
 - **M-02 第 3 步 · 存储与 driver 直接交出 组**（9 行，6 个判断）：共用条件见 1 节 (viii)-4 的 (a)(b) 与两组共用的归类口径；组外反例：HX-006 `AsyncReturnContext.comp_ctx` 与 HX-052 `ComputationContext::new`：在 (a) 的输出里，但交出的是 `ComputationContext`，不满足共用条件的类型要求，留给 `ComputationContext` 一组。
-  - 本项关闭（前提：SW-001–SW-044 加闸，M-03）：HX-001、HX-080、HX-081（3 行）
+  - 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）：HX-001、HX-080、HX-081（3 行）
   - 范围外并已登记：HX-002、HX-050、HX-051（3 行）
-  - 本项关闭：HX-053、HX-054、HX-055（3 行）
+  - 本项关闭（处置：改为私有）：HX-053（1 行）
+  - 本项关闭（处置：加闸）：HX-054、HX-055（2 行）
 
-本节合计 42 行；本文件当前未归类 328 行。
+本节合计 42 行；本文件当前未归类 362 行。
 
 
 ## 附录 A. 汇点调用点逐条登记
@@ -1061,6 +1169,26 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
 | `src/storage/rich_queries.mbt:1667` | query | 读 | `ERStorage::find_page` |
 | `src/storage/sql_compiler.mbt:3391` | query | 读 | `ERStorage::checked_query_tx` |
 
+### A.3 大对象存储汇点 S5（13 条原始输出 = 汇点 6 + 非汇点 7）
+
+第 1 节 (ix)-1 的命令的每一行。判定读该处的接收者：汇点的接收者都是经 `ensure_blob_store()` 或 `blob_store()` 取得的 `&ExternalBlobStore`。
+
+| 位置 | 类别 | 判定 | 所在声明 |
+|---|---|---|---|
+| `src/driver/pg_js.mbt:88` | S5 | 非汇点（JS 源码字符串里的 `Set.delete`） | `extern "js"` |
+| `src/runtime/admission_snapshot.mbt:18` | S5 | 非汇点（同名函数的定义行） | `AdmissionSnapshotView::put` |
+| `src/runtime/admission_snapshot.mbt:819` | S5 | 非汇点（接收者是 `AdmissionSnapshotView`，内存快照） | `acquire_admission_snapshot` |
+| `src/runtime/admission_snapshot.mbt:853` | S5 | 非汇点（接收者是 `AdmissionSnapshotView`，内存快照） | `acquire_admission_snapshot` |
+| `src/runtime/admission_snapshot.mbt:891` | S5 | 非汇点（接收者是 `AdmissionSnapshotView`，内存快照） | `acquire_admission_snapshot` |
+| `src/runtime/compliance.mbt:1285` | S5 | 汇点（`ExternalBlobStore::delete`） | `Controller::reclaim_committed_external_blobs` |
+| `src/runtime/controller.mbt:2864` | S5 | 汇点（`ExternalBlobStore::put`） | `Controller::serialize_interaction_payload_json` |
+| `src/runtime/controller.mbt:2876` | S5 | 汇点（`ExternalBlobStore::put`） | `Controller::serialize_interaction_payload_json` |
+| `src/runtime/controller.mbt:2888` | S5 | 汇点（`ExternalBlobStore::put`） | `Controller::serialize_interaction_payload_json` |
+| `src/runtime/protocol.mbt:1561` | S5 | 非汇点（同名函数的定义行） | `PiiErasureMode::delete` |
+| `src/storage/blob_store.mbt:530` | S5 | 汇点（`ExternalBlobStore::put`） | `ERStorage::offload_external_blob_fields` |
+| `src/storage/blob_store.mbt:553` | S5 | 汇点（`ExternalBlobStore::put`） | `ERStorage::offload_external_blob_fields` |
+| `src/storage/er_storage.mbt:5258` | S5 | 非汇点（同名函数的定义行） | `ERStorage::delete` |
+
 ## 附录 B. 两路对照的明细
 
 (ii) 的 107 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 88 行：2 行同时在 3.1（B∩A，标在该行「交出句柄」处），86 行不在 3.1（B\A，补成 3.2 的行）。
@@ -1068,3 +1196,174 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
 
 B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::run_in_business_transaction`→TR-111
 
+
+## 附录 C. S5 闭包里成行的声明
+
+第 1 节 (ix)-3 的闭包（`$D/s5-edges.tsv`）里公开声明与 impl 方法共 121 个，每个的位置都已是第 3 节某一行的位置；另有根门面 `pub using` 1 个（`src/facade.mbt:428`），按 (i) 的规则不另成行。本附录只列对应关系，不改这些行的任何一栏。
+
+| 位置 | 声明 | 行 |
+|---|---|---|
+| `src/facade.mbt:699` | `ManagedRuntime::setup` | TR-001 |
+| `src/facade.mbt:714` | `ManagedRuntime::create_fact` | TR-002 |
+| `src/facade.mbt:726` | `ManagedRuntime::create_facts_batch` | TR-003 |
+| `src/facade.mbt:976` | `ManagedRuntime::dispatch` | TR-004 |
+| `src/facade.mbt:988` | `ManagedRuntime::dispatch_internal` | TR-005 |
+| `src/facade.mbt:1032` | `ManagedRuntime::drain_due_triggers` | TR-006 |
+| `src/async_computations/engine.mbt:624` | `AsyncComputationEngine::handle_async_return` | TR-013 |
+| `src/async_computations/engine.mbt:1228` | `AsyncComputationEngine::cleanup_async_tasks` | TR-014 |
+| `src/async_computations/external_process.mbt:1057` | `impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize` | TR-016 |
+| `src/async_computations/external_process.mbt:1945` | `ExternalProcessEngine::settle_external_process` | TR-018 |
+| `src/async_computations/external_process.mbt:1966` | `settle_external_process` | TR-019 |
+| `src/async_computations/handle.mbt:521` | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full` | TR-020 |
+| `src/async_computations/handle.mbt:533` | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental` | TR-021 |
+| `src/async_computations/managed_worker.mbt:335` | `ManagedWorker::poll_outbox_once` | TR-022 |
+| `src/async_computations/managed_worker.mbt:520` | `ManagedWorker::poll_triggers_once` | TR-023 |
+| `src/async_computations/managed_worker.mbt:636` | `ManagedWorker::tick_once` | TR-024 |
+| `src/async_computations/scheduled_trigger.mbt:4570` | `ScheduledTriggerEngine::drain_due_triggers` | TR-038 |
+| `src/async_computations/scheduled_trigger.mbt:4703` | `drain_due_triggers` | TR-039 |
+| `src/computations/average.mbt:285` | `impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids` | TR-043 |
+| `src/computations/bool_agg.mbt:421` | `impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids` | TR-046 |
+| `src/computations/bool_agg.mbt:689` | `impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids` | TR-049 |
+| `src/computations/count.mbt:193` | `impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids` | TR-052 |
+| `src/computations/extremum.mbt:2372` | `impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids` | TR-056 |
+| `src/computations/extremum.mbt:2519` | `impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids` | TR-059 |
+| `src/computations/extremum.mbt:2669` | `impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids` | TR-062 |
+| `src/computations/keyed_projection.mbt:3102` | `impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full` | TR-065 |
+| `src/computations/keyed_projection.mbt:3120` | `impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental` | TR-066 |
+| `src/computations/record_state_machine.mbt:944` | `impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event` | TR-069 |
+| `src/computations/summation.mbt:890` | `impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids` | TR-076 |
+| `src/computations/summation.mbt:1306` | `impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids` | TR-080 |
+| `src/computations/transform.mbt:988` | `impl @runtime.ComputationHandle for TransformHandle :: compute_full` | TR-083 |
+| `src/computations/transform.mbt:1130` | `impl @runtime.ComputationHandle for TransformHandle :: compute_incremental` | TR-084 |
+| `src/computations/transform.mbt:1247` | `impl @runtime.ComputationHandle for TransformHandle :: apply_event` | TR-085 |
+| `src/migration/diff.mbt:3963` | `MigrationEngine::generate_migration_diff` | TR-086 |
+| `src/migration/diff_validation.mbt:1459` | `MigrationEngine::validate_approved_diff` | TR-087 |
+| `src/migration/migrate.mbt:389` | `MigrationEngine::migrate` | TR-093 |
+| `src/migration/setup_acceptance.mbt:1145` | `MigrationEngine::setup` | TR-096 |
+| `src/runtime/audit.mbt:168` | `TransactionalAuditContext::create_fact` | TR-098 |
+| `src/runtime/audit.mbt:197` | `TransactionalAuditContext::create_facts_batch` | TR-099 |
+| `src/runtime/business_transaction.mbt:260` | `BusinessTransactionScope::dispatch_internal` | TR-100 |
+| `src/runtime/business_transaction.mbt:285` | `BusinessTransactionScope::dispatch` | TR-101 |
+| `src/runtime/business_transaction.mbt:681` | `BusinessTransactionScope::create_fact` | TR-102 |
+| `src/runtime/business_transaction.mbt:749` | `BusinessTransactionScope::create_facts_batch` | TR-103 |
+| `src/runtime/business_transaction.mbt:821` | `BusinessTransactionScope::update_fact` | TR-104 |
+| `src/runtime/business_transaction.mbt:908` | `BusinessTransactionScope::delete_fact` | TR-105 |
+| `src/runtime/business_transaction.mbt:970` | `BusinessTransactionScope::create_relation` | TR-106 |
+| `src/runtime/business_transaction.mbt:1038` | `BusinessTransactionScope::update_relation` | TR-107 |
+| `src/runtime/business_transaction.mbt:1104` | `BusinessTransactionScope::delete_relation` | TR-108 |
+| `src/runtime/business_transaction.mbt:1435` | `StorageTransactionScope::create_fact` | TR-109 |
+| `src/runtime/business_transaction.mbt:1466` | `StorageTransactionScope::create_facts_batch` | TR-110 |
+| `src/runtime/business_transaction.mbt:1645` | `Controller::run_in_business_transaction` | TR-111 |
+| `src/runtime/compliance.mbt:2279` | `Controller::erase_subject` | TR-112 |
+| `src/runtime/controller.mbt:500` | `ActionWriteContext::create_fact` | TR-113 |
+| `src/runtime/controller.mbt:533` | `ActionWriteContext::create_facts_batch` | TR-114 |
+| `src/runtime/controller.mbt:565` | `ActionWriteContext::update_fact` | TR-115 |
+| `src/runtime/controller.mbt:621` | `ActionWriteContext::delete_fact` | TR-116 |
+| `src/runtime/controller.mbt:646` | `ActionWriteContext::create_relation` | TR-117 |
+| `src/runtime/controller.mbt:676` | `ActionWriteContext::update_relation` | TR-118 |
+| `src/runtime/controller.mbt:704` | `ActionWriteContext::delete_relation` | TR-119 |
+| `src/runtime/controller.mbt:1548` | `Controller::propagate_mutations_in_tx` | TR-124 |
+| `src/runtime/controller.mbt:1590` | `Controller::propagate_mutations_with_phase1_in_tx` | TR-125 |
+| `src/runtime/controller.mbt:1720` | `Controller::recompute_time_dependent` | TR-127 |
+| `src/runtime/controller.mbt:2043` | `Controller::setup_with_mode` | TR-128 |
+| `src/runtime/controller.mbt:2097` | `Controller::setup` | TR-129 |
+| `src/runtime/controller.mbt:3773` | `Controller::dispatch_internal` | TR-130 |
+| `src/runtime/controller.mbt:3806` | `Controller::dispatch` | TR-131 |
+| `src/runtime/controller.mbt:4158` | `Controller::dispatch_event_source` | TR-132 |
+| `src/runtime/controller.mbt:4597` | `Controller::create_fact` | TR-133 |
+| `src/runtime/controller.mbt:4663` | `Controller::create_facts_batch` | TR-134 |
+| `src/runtime/controller.mbt:4759` | `Controller::update_fact` | TR-135 |
+| `src/runtime/controller.mbt:4828` | `Controller::delete_fact` | TR-136 |
+| `src/runtime/controller.mbt:4871` | `Controller::create_relation` | TR-137 |
+| `src/runtime/controller.mbt:4937` | `Controller::update_relation` | TR-138 |
+| `src/runtime/controller.mbt:4996` | `Controller::delete_relation` | TR-139 |
+| `src/runtime/post_commit.mbt:370` | `PostCommitContext::dispatch` | TR-142 |
+| `src/runtime/post_commit.mbt:400` | `PostCommitContext::dispatch_event_source` | TR-143 |
+| `src/runtime/post_commit.mbt:429` | `PostCommitContext::erase_subject` | TR-144 |
+| `src/runtime/protocol.mbt:615` | `ComputationContext::create_owned_entity` | TR-151 |
+| `src/runtime/protocol.mbt:635` | `ComputationContext::update_owned_entity` | TR-152 |
+| `src/runtime/protocol.mbt:659` | `ComputationContext::upsert_owned_entity_by_key` | TR-153 |
+| `src/runtime/protocol.mbt:681` | `ComputationContext::delete_owned_entity` | TR-154 |
+| `src/runtime/protocol.mbt:696` | `ComputationContext::create_owned_relation` | TR-155 |
+| `src/runtime/protocol.mbt:720` | `ComputationContext::update_owned_relation_by_id` | TR-156 |
+| `src/runtime/protocol.mbt:742` | `ComputationContext::delete_owned_relation` | TR-157 |
+| `src/runtime/protocol.mbt:767` | `ComputationContext::ensure_group_host_by_key` | TR-158 |
+| `src/runtime/protocol.mbt:809` | `ComputationContext::update_owned_property` | TR-159 |
+| `src/runtime/protocol.mbt:870` | `ComputationContext::compare_and_set_owned` | TR-161 |
+| `src/runtime/protocol.mbt:900` | `ComputationContext::compare_and_set_relation_owned` | TR-162 |
+| `src/runtime/protocol.mbt:929` | `ComputationContext::advance_external_process_fence` | TR-163 |
+| `src/runtime/retention.mbt:415` | `Controller::maintain_entity_retention` | TR-164 |
+| `src/runtime/scheduler.mbt:1704` | `Scheduler::initialize_all_with_async_hooks` | TR-165 |
+| `src/runtime/scheduler.mbt:1836` | `Scheduler::initialize_all` | TR-166 |
+| `src/runtime/scheduler.mbt:1851` | `Scheduler::propagate_with_async_hooks` | TR-167 |
+| `src/runtime/scheduler.mbt:2351` | `Scheduler::propagate` | TR-168 |
+| `src/storage/concurrency_primitives.mbt:458` | `ERStorage::compare_and_set_record` | SW-012 |
+| `src/storage/concurrency_primitives.mbt:85` | `ERStorage::compare_and_set_record_in_tx` | SW-013 |
+| `src/storage/concurrency_primitives.mbt:752` | `ERStorage::compare_and_set_relation` | SW-014 |
+| `src/storage/concurrency_primitives.mbt:497` | `ERStorage::compare_and_set_relation_in_tx` | SW-015 |
+| `src/storage/er_storage.mbt:5180` | `ERStorage::create` | SW-016 |
+| `src/storage/er_storage.mbt:5203` | `ERStorage::create_batch` | SW-017 |
+| `src/storage/er_storage.mbt:978` | `ERStorage::create_batch_in_tx` | SW-018 |
+| `src/storage/er_storage.mbt:642` | `ERStorage::create_in_tx` | SW-019 |
+| `src/storage/er_storage.mbt:5280` | `ERStorage::create_relation` | SW-020 |
+| `src/storage/er_storage.mbt:4149` | `ERStorage::create_relation_in_tx` | SW-021 |
+| `src/storage/relation_writes.mbt:1561` | `ERStorage::create_with_relations` | SW-022 |
+| `src/storage/relation_writes.mbt:1527` | `ERStorage::create_with_relations_in_tx` | SW-023 |
+| `src/storage/er_storage.mbt:5258` | `ERStorage::delete` | SW-024 |
+| `src/storage/er_storage.mbt:3214` | `ERStorage::delete_in_tx` | SW-027 |
+| `src/storage/er_storage.mbt:5311` | `ERStorage::delete_relation` | SW-028 |
+| `src/storage/er_storage.mbt:4497` | `ERStorage::delete_relation_in_tx` | SW-029 |
+| `src/storage/concurrency_primitives.mbt:1177` | `ERStorage::ensure_record_by_key_in_tx` | SW-030 |
+| `src/storage/er_storage.mbt:5226` | `ERStorage::update` | SW-035 |
+| `src/storage/er_storage.mbt:2765` | `ERStorage::update_in_tx` | SW-036 |
+| `src/storage/relation_writes.mbt:692` | `ERStorage::update_relation` | SW-037 |
+| `src/storage/relation_writes.mbt:783` | `ERStorage::update_relation_by_id` | SW-038 |
+| `src/storage/relation_writes.mbt:718` | `ERStorage::update_relation_by_id_in_tx` | SW-039 |
+| `src/storage/relation_writes.mbt:407` | `ERStorage::update_relation_in_tx` | SW-040 |
+| `src/storage/relation_writes.mbt:1848` | `ERStorage::update_with_relations` | SW-041 |
+| `src/storage/relation_writes.mbt:1587` | `ERStorage::update_with_relations_in_tx` | SW-042 |
+| `src/storage/concurrency_primitives.mbt:1470` | `ERStorage::upsert_by_key` | SW-043 |
+| `src/storage/concurrency_primitives.mbt:797` | `ERStorage::upsert_by_key_in_tx` | SW-044 |
+
+## 附录 D. (x) 新增的交出位置
+
+`python3 -B $D/handout.py --derived` 的 141 行里，不在 `$D/handout.tsv` 的 36 行逐条如下；`handout.tsv` 的 105 行都在其中（缺 0 行）。
+
+| 位置 | 符号 | 交出 | 去向 |
+|---|---|---|---|
+| `src/pkg.generated.mbti:148` | `new_managed_controller` | returns | 新行 HX-087 |
+| `src/pkg.generated.mbti:225` | `ManagedRuntime.outbox` | public-field | 新行 HX-088 |
+| `src/pkg.generated.mbti:226` | `ManagedRuntime.triggers` | public-field | 新行 HX-089 |
+| `src/pkg.generated.mbti:227` | `ManagedRuntime.external_processes` | public-field | 新行 HX-090 |
+| `src/pkg.generated.mbti:246` | `ManagedRuntime::new_worker` | returns | 新行 HX-091 |
+| `src/async_computations/pkg.generated.mbti:93` | `AsyncComputationEngine::new` | returns | 新行 HX-092 |
+| `src/async_computations/pkg.generated.mbti:102` | `AsyncComputationHandle::new` | returns | 新行 HX-093 |
+| `src/async_computations/pkg.generated.mbti:212` | `ExternalProcessEngine::new` | returns | 新行 HX-094 |
+| `src/async_computations/pkg.generated.mbti:232` | `ManagedWorker::new` | returns | 新行 HX-095 |
+| `src/async_computations/pkg.generated.mbti:282` | `OutboxEngine::new` | returns | 新行 HX-096 |
+| `src/async_computations/pkg.generated.mbti:349` | `ScheduledTriggerEngine::new` | returns | 新行 HX-097 |
+| `src/computations/pkg.generated.mbti:34` | `AnyHandle::new` | returns | 新行 HX-098 |
+| `src/computations/pkg.generated.mbti:41` | `AverageHandle::new` | returns | 新行 HX-099 |
+| `src/computations/pkg.generated.mbti:74` | `CountHandle::new` | returns | 新行 HX-100 |
+| `src/computations/pkg.generated.mbti:97` | `EveryHandle::new` | returns | 新行 HX-101 |
+| `src/computations/pkg.generated.mbti:125` | `KeyedProjectionHandle::new` | returns | 新行 HX-102 |
+| `src/computations/pkg.generated.mbti:132` | `LatestByHandle::new` | returns | 新行 HX-103 |
+| `src/computations/pkg.generated.mbti:151` | `MaxHandle::new` | returns | 新行 HX-104 |
+| `src/computations/pkg.generated.mbti:158` | `MinHandle::new` | returns | 新行 HX-105 |
+| `src/computations/pkg.generated.mbti:172` | `RealTimeHandle::new` | returns | 新行 HX-106 |
+| `src/computations/pkg.generated.mbti:180` | `RecordStateMachineHandle::from_table_map` | returns | 新行 HX-107 |
+| `src/computations/pkg.generated.mbti:182` | `RecordStateMachineHandle::new` | returns | 新行 HX-108 |
+| `src/computations/pkg.generated.mbti:221` | `ScopedSequenceHandle::new` | returns | 新行 HX-109 |
+| `src/computations/pkg.generated.mbti:231` | `StateMachineHandle::new` | returns | 新行 HX-110 |
+| `src/computations/pkg.generated.mbti:238` | `SummationHandle::new` | returns | 新行 HX-111 |
+| `src/computations/pkg.generated.mbti:245` | `TransformHandle::new` | returns | 新行 HX-112 |
+| `src/computations/pkg.generated.mbti:260` | `WeightedSummationHandle::new` | returns | 新行 HX-113 |
+| `src/migration/pkg.generated.mbti:539` | `MigrationEngine::as_setup_hook` | returns | 新行 HX-114 |
+| `src/migration/pkg.generated.mbti:544` | `MigrationEngine::new` | returns | 新行 HX-115 |
+| `src/runtime/pkg.generated.mbti:364` | `Controller::blob_store` | returns | 新行 HX-116 |
+| `src/runtime/pkg.generated.mbti:393` | `Controller::initialize_scheduler_only` | returns | 新行 HX-117 |
+| `src/runtime/pkg.generated.mbti:708` | `Scheduler::new` | returns | 已是 SC-037，不改该行 |
+| `src/runtime/pkg.generated.mbti:709` | `Scheduler::new_with_schema` | returns | 已是 SC-038，不改该行 |
+| `src/storage/pkg.generated.mbti:245` | `ERStorage::blob_store` | returns | 新行 HX-118 |
+| `src/storage/pkg.generated.mbti:268` | `ERStorage::ensure_blob_store` | returns | 新行 HX-119 |
+| `src/storage/pkg.generated.mbti:455` | `InMemoryBlobStore::new` | returns | 新行 HX-120 |

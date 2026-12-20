@@ -2,7 +2,7 @@
 # Each basis was written from the source at the step commit (src/ identical to 0a81e35).
 CAL = {
     'Controller::update_fact': (
-        '本项关闭',
+        '本项关闭（处置：删除）',
         'G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，'
         '方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。'
         '写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。'),
@@ -46,7 +46,11 @@ CAL = {
         '范围外并已登记',
         '`src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；'
         '登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。'
-        'D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。'),
+        'D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。'
+        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：参数里的 `ERStorage` 另可取得大对象存储——`ERStorage::blob_store`（HX-118）、'
+        '`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），'
+        '两行归本项关闭、加闸（M-03）。参数里的 driver 一侧不变。结论不变。'
+        '`ERStorage::set_blob_store` 按契约 1 的定义不成行，设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
 }
 
 def apply(rows):

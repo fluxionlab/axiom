@@ -1,0 +1,13 @@
+src/driver/pg_js.mbt:88	S5:not-sink-js-string
+src/runtime/admission_snapshot.mbt:18	S5:not-sink-definition
+src/runtime/admission_snapshot.mbt:819	S5:not-sink-other-receiver
+src/runtime/admission_snapshot.mbt:853	S5:not-sink-other-receiver
+src/runtime/admission_snapshot.mbt:891	S5:not-sink-other-receiver
+src/runtime/compliance.mbt:1285	S5:delete
+src/runtime/controller.mbt:2864	S5:put
+src/runtime/controller.mbt:2876	S5:put
+src/runtime/controller.mbt:2888	S5:put
+src/runtime/protocol.mbt:1561	S5:not-sink-definition
+src/storage/blob_store.mbt:530	S5:put
+src/storage/blob_store.mbt:553	S5:put
+src/storage/er_storage.mbt:5258	S5:not-sink-definition

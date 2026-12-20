@@ -142,7 +142,114 @@ def fixpoint(trace=None):
             return s
         s.extend(a[0] for a in added)
 
+# ---------------------------------------------------------------- derived base (M-02 step 4, run-time review c10)
+# Contract 1 "汇点集与句柄基础集按派生定义": the base is (1) the open traits that can change persisted data
+# (population.md section 0, write-capability table) and their public implementations, plus (2) the receiver
+# types of the rows that reach a write sink (3.1, the storage write methods of 3.6, and the blob-store sink
+# closure). Controller stays excluded (design D-05). The old hand-listed BASE above stays the first pass of
+# population.md (ii); this derived base is the second pass (x).
+import os
+_HERE = os.path.dirname(os.path.abspath(__file__))
+WRITE_CAPABLE_TRAITS = ['DatabaseDriver', 'TransactionConn', 'ExternalBlobStore']  # section 0 table, per trait
+
+def _rd(name):
+    return [l.rstrip('\n').split('\t') for l in open(os.path.join(_HERE, name), encoding='utf-8')
+            if l.strip() and not l.startswith('#')]
+
+def trait_impls():
+    """(trait, implementing type, file:line) for every public impl of a write-capable trait in the .mbti."""
+    out = []
+    for f in FILES:
+        for n, line in enumerate(open(f, encoding='utf-8').read().split('\n'), 1):
+            m = re.match(r'^pub impl(\[[^\]]*\])? @?(?:[a-z_]+\.)?(\w+)(\[[^\]]*\])? for (\w+)', line)
+            if m and m.group(2) in WRITE_CAPABLE_TRAITS:
+                out.append((m.group(2), m.group(4), f'{f}:{n}'))
+    return out
+
+def receiver(name):
+    m = re.match(r'^impl @?[\w.]+ for @?(?:[a-z_]+\.)?(\w+) :: ', name)
+    if m:
+        return m.group(1)
+    if '::' in name:
+        return name.split('::')[0]
+    return None
+
+def sink_receivers():
+    """(receiver type, source file, declaration name) for every row-forming declaration that reaches a sink:
+    public declarations and impl methods of the closures (3.1: all-edges2, sink-encl, trait-seeds; 3.6: storage
+    edges and seeds; blob-store sinks: s5 edges and seeds). Seeds and edges files are the ones population.md
+    section 1 derives; this only reads them."""
+    import wsc_pop
+    seen = {}
+    def take(name, vis, kind, src):
+        if kind == 'using' or not (vis == 'pub' or kind == 'impl-method'):
+            return
+        t = receiver(name)
+        if t:
+            seen.setdefault(t, (src, name))
+    for e in _rd('all-edges2.tsv'):
+        take(e[3], e[4], e[5], 'all-edges2.tsv')
+    for e in _rd('sink-encl.tsv'):
+        take(e[2], e[3], e[4], 'sink-encl.tsv')
+    for e in _rd('storage-edges.tsv'):
+        take(e[3], e[4], e[5], 'storage-edges.tsv')
+    for e in _rd('s5-edges.tsv'):
+        take(e[3], e[4], e[5], 's5-edges.tsv')
+    for name in ('trait-seeds.tsv', 'storage-seeds.tsv', 's5-seeds.tsv'):
+        for s in _rd(name):
+            d = [x for x in wsc_pop.decls(s[0]) if x[0] == int(s[1])][0]
+            take(d[1], d[2], d[3], name)
+    return seen
+
+def derived_base(trace=None):
+    base = []
+    for t in WRITE_CAPABLE_TRAITS:
+        base.append(t)
+        if trace is not None:
+            trace.append(('trait', t, 'section 0 write-capability table'))
+    for tr, ty, loc in trait_impls():
+        if ty not in base:
+            base.append(ty)
+            if trace is not None:
+                trace.append(('impl', ty, f'pub impl {tr} at {loc}'))
+    for ty, (src, name) in sorted(sink_receivers().items()):
+        if ty in EXCLUDED:
+            if trace is not None:
+                trace.append(('excluded', ty, f'{EXCLUDED[ty]} (receiver of {name}, {src})'))
+            continue
+        if ty not in base:
+            base.append(ty)
+            if trace is not None:
+                trace.append(('receiver', ty, f'{name} ({src})'))
+    return base
+
+def fixpoint_from(base, trace=None):
+    global BASE
+    saved = BASE
+    BASE = list(base)
+    try:
+        return fixpoint(trace)
+    finally:
+        BASE = saved
+
+def derived_fixpoint(trace=None, base_trace=None):
+    return fixpoint_from(derived_base(base_trace), trace)
+
 if __name__ == '__main__':
+    if '--derived' in sys.argv:
+        bt, tr = [], []
+        result = derived_fixpoint(tr, bt)
+        for t in result:
+            print(t)
+        if '--trace' in sys.argv:
+            for kind, ty, why in bt:
+                print(f'# base {kind}: {ty}  <- {why}')
+            for rnd, owner, loc, body in tr:
+                print(f'# round {rnd}: {owner} joins via {loc}  {body}')
+            for f, n, owner, body, names in members():
+                if owner in EXCLUDED and any(x in result for x in names):
+                    print(f'# excluded ({EXCLUDED[owner]}): {owner} at {f}:{n}  {body}')
+        sys.exit(0)
     tr = []
     result = fixpoint(tr)
     for t in result:

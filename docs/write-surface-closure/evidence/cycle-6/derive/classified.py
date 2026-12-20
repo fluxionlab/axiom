@@ -33,90 +33,90 @@ _OOS05 = ('归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs
 
 ROWS = {
     # ---------------------------------------------------------------- G1: ManagedRuntime
-    'TR-002': ('G1', 'ManagedRuntime::create_fact', '本项关闭',
+    'TR-002': ('G1', 'ManagedRuntime::create_fact', '本项关闭（处置：删除）',
         _G1 + '本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。'
         '`src/facade.mbt:714`–`:720` 的方法体只有一句 `self.controller.create_fact(entity_name, data)`（`:719`），把调用方给的实体名与数据原样交给 TR-133，'
         '自身不加任何检查；它在 TR-133 之上多给的只是一个从根包可调用的入口。' + _P1 +
         'REQ-02：转发随被转发者一并关闭，与 TR-133 同在 M-05 第 (11) 步删除。'),
-    'TR-003': ('G1', 'ManagedRuntime::create_facts_batch', '本项关闭',
+    'TR-003': ('G1', 'ManagedRuntime::create_facts_batch', '本项关闭（处置：删除）',
         _G1 + '本行：接收者 `ManagedRuntime` 由应用经根门面的 `new_managed_controller`（`src/pkg.generated.mbti:148`）构造。'
         '`src/facade.mbt:726`–`:732` 的方法体只有一句 `self.controller.create_facts_batch(entity_name, rows)`（`:731`），把调用方给的实体名与各行数据原样交给 TR-134，'
         '自身不加任何检查；它在 TR-134 之上多给的只是一个从根包可调用的入口。' + _P1 +
         'REQ-02：转发随被转发者一并关闭，与 TR-134 同在 M-05 第 (11) 步删除。'),
     # ---------------------------------------------------------------- G1: TransactionalAuditContext
-    'TR-098': ('G1', 'TransactionalAuditContext::create_fact', '本项关闭',
+    'TR-098': ('G1', 'TransactionalAuditContext::create_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _AUD_ROUTE +
         '`src/runtime/audit.mbt:168`–`:192`：`entity_name`、`data` 由回调给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:182`），'
         '随后在外层事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:184`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。'),
-    'TR-099': ('G1', 'TransactionalAuditContext::create_facts_batch', '本项关闭',
+    'TR-099': ('G1', 'TransactionalAuditContext::create_facts_batch', '本项关闭（处置：删除）',
         _G1 + '本行：' + _AUD_ROUTE +
         '`src/runtime/audit.mbt:197`–`:226`：`entity_name`、`rows` 由回调给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:212`），'
         '随后在外层事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:218`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。'),
     # ---------------------------------------------------------------- G1: BusinessTransactionScope
-    'TR-102': ('G1', 'BusinessTransactionScope::create_fact', '本项关闭',
+    'TR-102': ('G1', 'BusinessTransactionScope::create_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:681`–`:742`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:687`），'
         '随后在业务事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:701`）。另有开头的 `assert_usable()`（`:686`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-103': ('G1', 'BusinessTransactionScope::create_facts_batch', '本项关闭',
+    'TR-103': ('G1', 'BusinessTransactionScope::create_facts_batch', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:749`–`:818`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:757`），'
         '随后在业务事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:775`）。另有开头的 `assert_usable()`（`:754`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-104': ('G1', 'BusinessTransactionScope::update_fact', '本项关闭',
+    'TR-104': ('G1', 'BusinessTransactionScope::update_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:821`–`:905`：`entity_name`、`match_exp`、`patch` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:828`），'
         '随后在业务事务 `self.tx` 上调 `ERStorage::update_in_tx`（`:856`）。另有开头的 `assert_usable()`（`:827`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-105': ('G1', 'BusinessTransactionScope::delete_fact', '本项关闭',
+    'TR-105': ('G1', 'BusinessTransactionScope::delete_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:908`–`:967`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_delete`（`:914`），'
         '随后在业务事务 `self.tx` 上调 `ERStorage::delete_in_tx`（`:922`）。另有开头的 `assert_usable()`（`:913`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-106': ('G1', 'BusinessTransactionScope::create_relation', '本项关闭',
+    'TR-106': ('G1', 'BusinessTransactionScope::create_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:970`–`:1035`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，'
         '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:978`），随后在业务事务 `self.tx` 上调 `insert_relation_link_in_tx`（`:992`）。另有开头的 `assert_usable()`（`:977`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-107': ('G1', 'BusinessTransactionScope::update_relation', '本项关闭',
+    'TR-107': ('G1', 'BusinessTransactionScope::update_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:1038`–`:1101`：`relation_name`、`link_id`、`properties` 由调用方给，'
         '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:1045`），随后在业务事务 `self.tx` 上调 `ERStorage::update_relation_by_id_in_tx`（`:1059`）。另有开头的 `assert_usable()`（`:1044`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
-    'TR-108': ('G1', 'BusinessTransactionScope::delete_relation', '本项关闭',
+    'TR-108': ('G1', 'BusinessTransactionScope::delete_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:1104`–`:1159`：`relation_name`、`source_id`、`target_id` 由调用方给，'
         '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_delete`（`:1111`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_relation_in_tx`（`:1119`）。另有开头的 `assert_usable()`（`:1110`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     # ---------------------------------------------------------------- G1: StorageTransactionScope
-    'TR-109': ('G1', 'StorageTransactionScope::create_fact', '本项关闭',
+    'TR-109': ('G1', 'StorageTransactionScope::create_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _STS_ROUTE +
         '`src/runtime/business_transaction.mbt:1435`–`:1463`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:1441`），'
         '随后在存储事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:1445`）。另有开头的 `assert_active()`（`:1440`），只判存储事务是否仍在进行。' + _P1 +
         '删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。'),
-    'TR-110': ('G1', 'StorageTransactionScope::create_facts_batch', '本项关闭',
+    'TR-110': ('G1', 'StorageTransactionScope::create_facts_batch', '本项关闭（处置：删除）',
         _G1 + '本行：' + _STS_ROUTE +
         '`src/runtime/business_transaction.mbt:1466`–`:1498`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:1473`），'
         '随后在存储事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:1478`）。另有开头的 `assert_active()`（`:1471`），只判存储事务是否仍在进行。' + _P1 +
         '删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。'),
     # ---------------------------------------------------------------- G1: Controller
-    'TR-133': ('G1', 'Controller::create_fact', '本项关闭',
+    'TR-133': ('G1', 'Controller::create_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4597`–`:4656`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:4602`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4606`）里调 `insert_entity_row_in_tx`（`:4610`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
-    'TR-134': ('G1', 'Controller::create_facts_batch', '本项关闭',
+    'TR-134': ('G1', 'Controller::create_facts_batch', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4663`–`:4754`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:4669`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4674`、`:4693`）里调 `insert_entity_rows_in_tx`（`:4675`、`:4695`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
-    'TR-136': ('G1', 'Controller::delete_fact', '本项关闭',
+    'TR-136': ('G1', 'Controller::delete_fact', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4828`–`:4867`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_delete`（`:4833`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4840`）里调 `ERStorage::delete_in_tx`（`:4842`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
-    'TR-137': ('G1', 'Controller::create_relation', '本项关闭',
+    'TR-137': ('G1', 'Controller::create_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4871`–`:4932`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4878`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4881`）里调 `insert_relation_link_in_tx`（`:4885`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
-    'TR-138': ('G1', 'Controller::update_relation', '本项关闭',
+    'TR-138': ('G1', 'Controller::update_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4937`–`:4992`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4943`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4946`）里调 `ERStorage::update_relation_by_id_in_tx`（`:4950`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
-    'TR-139': ('G1', 'Controller::delete_relation', '本项关闭',
+    'TR-139': ('G1', 'Controller::delete_relation', '本项关闭（处置：删除）',
         _G1 + '本行：' + _RT_NEW +
         '`src/runtime/controller.mbt:4996`–`:5036`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_delete`（`:5002`），'
         '随后在自开的事务（`with_hooked_transaction`，`:5008`）里调 `ERStorage::delete_relation_in_tx`（`:5010`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
@@ -126,7 +126,7 @@ ROWS = {
         '新建一个 `axiom_test_` 前缀的空库（`:493`），用 `PostgresDriver::open` 在它上面开一个 driver（`:503`）交给回调（`:509`），结束后删库（`:513`）。'
         '交出的 driver 是本函数替调用方新开的，连着一个刚建的空库，没有任何内核对象持有它；调用方要让内核在其上运行，得自己把它交给 `Controller::new`，'
         '那就是应用自带的 driver。根门面的同名重导出（`src/pkg.generated.mbti:216`）并入本行。' + _OOS05),
-    'HX-043': ('driver', 'with_transaction', '本项关闭',
+    'HX-043': ('driver', 'with_transaction', '本项关闭（处置：加闸）',
         '满足 1 节 (viii)-2 的共用条件，但归类不凭它：P-4 (a) 点名本符号。本行：`src/driver/traits.mbt:45`–`:59`：在调用方给的 driver 上开事务（`:50`），'
         '把 `&TransactionConn` 交给回调（`:56`），再提交（`:57`）；它不比调用方直接调同一 driver 的 `begin_transaction`（HX-047）多给能力。'
         'P-4 补充结论一定为撤出根门面（`src/pkg.generated.mbti:218` 的重导出）并做到模块之外不可调用。处置：设计 D-03，加 `@kernel.Cap` 参数并撤出根门面，M-03 第 (2) 步。'),
@@ -197,7 +197,7 @@ ROWS.update({
         '它到达写汇点的方法是 TR-113–TR-121（(viii)-3 (b)），本项不删除其中任何一个（P-14 (i)）。' + _RULE +
         '关闭落地之后剩下的写仍是 TR-113–TR-121，都只在所派发交互的处理器里可用，属第 2、3 项要建立的交互写集声明与决策钩子。'
         'TR-120、TR-121 的已复现缺陷登记为 OOS-08、OOS-10，修复按 P-9 归第 2 项，不改变这一归属。与已锁定的 TR-115 同类。'),
-    'HX-058': ('G1 接收者交出途径', 'Controller::register_transactional_audit_callback', '本项关闭（前提：TR-098、TR-099 删除，M-06）',
+    'HX-058': ('G1 接收者交出途径', 'Controller::register_transactional_audit_callback', '本项关闭（处置：保留；前提：TR-098、TR-099 删除，M-06）',
         _G3 + '本行：`src/runtime/audit.mbt:338`–`:344` 只把回调存入列表（`:343`），方法体不写库；`name` 是回调自己的名字，不筛选交互。'
         '回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`:595`）在 `TransactionalAudit` 交互的派发事务与业务事务提交前调用'
         "（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义），"
@@ -205,14 +205,15 @@ ROWS.update({
         '该类型到达写汇点的方法只有 TR-098、TR-099（(viii)-3 (b)），两行归本项关闭，在 M-06 第 (2)–(3) 步删除（设计 D-06）；'
         '其余公开方法（`src/runtime/pkg.generated.mbti:839`–`:851`）是读、时间与隔离级，其中 `dispatch` 的方法体只抛 `NestedDispatch`（`src/runtime/audit.mbt:230`–`:244`）。'
         + _RULE + '关闭落地之后交出的上下文不剩任何写，回调成为只读观察者，仍可抛错中止事务；本符号按 P-3 立项期补充结论与设计 D-06 保留，'
-        '它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。'),
-    'HX-060': ('G1 接收者交出途径', 'Controller::run_in_storage_transaction', '本项关闭',
+        '它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
+        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：`TransactionalAuditContext` 的方法经调用到达写汇点（含新汇点 S5）的仍只有 TR-098、TR-099（附录 C）；派生的句柄基础集上，签名以这个类型为接收者交出句柄的位置没有新增（附录 D）。结论不变。'),
+    'HX-060': ('G1 接收者交出途径', 'Controller::run_in_storage_transaction', '本项关闭（处置：删除）',
         _G3 + '本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），'
         '构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。'
         '交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1414`），'
         '`run_in_business_transaction` 从不调用回调（HX-061）。设计 D-06 点名删除本符号，连同 `StorageTransactionScope` 类型与根门面对它的重导出'
         '（`src/pkg.generated.mbti:1053`），依据 P-3 结论；M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。'),
-    'HX-061': ('G1 接收者交出途径', 'StorageTransactionScope::run_in_business_transaction', '本项关闭',
+    'HX-061': ('G1 接收者交出途径', 'StorageTransactionScope::run_in_business_transaction', '本项关闭（处置：删除）',
         _G3 + '本行：`src/runtime/business_transaction.mbt:1419`–`:1432` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`NestedStorageTransaction`）；'
         '签名上交出 `BusinessTransactionScope`，运行时什么也不交出。接收者 `StorageTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:757`），'
         '只经 `Controller::run_in_storage_transaction`（`:433`，HX-060）取得。设计 D-06 删除 `StorageTransactionScope` 类型（P-3 结论），本方法随类型删除，M-06 第 (1) 步。'
@@ -227,7 +228,7 @@ ROWS.update({
         '签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），交出的就是调用方已经持有的接收者，不多给能力。'
         + _BTS_HOLD_HEAD + _BTS_HOLD_TAIL + _RULE + _BTS_RESIDUAL),
     # ---------------------------------------------------------------- storage and driver handles handed out directly
-    'HX-001': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.storage', '本项关闭（前提：SW-001–SW-044 加闸，M-03）',
+    'HX-001': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.storage', '本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）',
         _G4 + '本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：'
         '`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；'
         '字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），'
@@ -236,7 +237,8 @@ ROWS.update({
         '本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。'
         '不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；'
         '已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。'
-        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'),
+        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
+        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
     'HX-002': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.tx', '范围外并已登记',
         _G4 + '本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，'
         '`:1120` 放进上下文），上下文经回调参数 `on_tasks_deleted` 交给调用方的代码（`:1127`）。持有 `&TransactionConn` 就能在内核的事务里执行任意 SQL，不经任何声明。'
@@ -255,30 +257,32 @@ ROWS.update({
         '只在配置的位置注入故障。内核的非测试代码不调用本函数（检索同 HX-050）；根门面重导出类型 `FaultInjectingDriver`（`src/facade.mbt:505`）。'
         '交出的包装能做的就是调用方自己的 driver 能做的。' + _RULE +
         '剩下的是应用自带 driver 上的原始 SQL，归评审账本 OOS-05（`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。'),
-    'HX-053': ('存储与 driver 直接交出', 'Controller.storage', '本项关闭',
+    'HX-053': ('存储与 driver 直接交出', 'Controller.storage', '本项关闭（处置：改为私有）',
         _G4 + '本行：`src/runtime/controller.mbt:1050` 的公开只读字段，值是 `Controller::new` 按 schema 为本控制器构造的 `ERStorage`（`:1099`）。'
         '在本提交上，它与 `Controller::driver()`（HX-054）组合即可不经声明写基础事实（F-5 的写法，句柄换成内核持有的那一个）。'
         'P-4 (a) 点名本符号；设计 D-03：改为私有字段，另设带 `@kernel.Cap` 参数的访问器，M-03 第 (2) 步。处置是改为私有，由契约 1 B (2) 核对。'
         '它不依赖 SW-001–SW-044 的加闸才成立：字段从模块之外的 `.mbti` 中消失。'),
-    'HX-054': ('存储与 driver 直接交出', 'Controller::driver', '本项关闭',
+    'HX-054': ('存储与 driver 直接交出', 'Controller::driver', '本项关闭（处置：加闸）',
         _G4 + '本行：`src/runtime/controller.mbt:1455`–`:1457` 返回控制器的主 driver（`Controller::new` 的参数 `driver`，`:1091`）。经它可以执行原始 SQL、开事务。'
         '拿到一个不是自己构造的 `Controller` 的代码（HX-082 `ManagedRuntime.controller`、HX-083 `MigrationHandlerContext.controller`）经它拿到的不是自己开的 driver（设计 D-05）。'
         'P-4 (a) 点名本符号；设计 D-03：加 `@kernel.Cap` 参数，M-03 第 (2) 步；内核内的调用方铸造能力。'),
-    'HX-055': ('存储与 driver 直接交出', 'Controller::read_replica_driver', '本项关闭',
+    'HX-055': ('存储与 driver 直接交出', 'Controller::read_replica_driver', '本项关闭（处置：加闸）',
         _G4 + '本行：`src/runtime/controller.mbt:1145`–`:1149` 返回控制器持有的只读副本 driver；它来自 `Controller::new` 的参数 `read_replica_driver`（`:1095`）'
         '或 `Controller::set_read_replica_driver`（`:1136`–`:1141`），内核只在只读查询的路由里用它（`:3849` 起）。经它可以执行原始 SQL，副本 driver 也可以就是主库的 driver。'
         '与 HX-054 同形：拿到一个不是自己构造的 `Controller` 的代码经它拿到的不是自己开的 driver（设计 D-05），所以不归 OOS-05。'
         '设计 D-15（主 agent 依 P-15 代定，回答本步工作者的问题）：与 `driver()` 同样关闭，M-03 加 `@kernel.Cap` 参数，与 D-03 的 `driver()` 在同一步。'),
-    'HX-080': ('存储与 driver 直接交出', 'ERStorage::new', '本项关闭（前提：SW-001–SW-044 加闸，M-03）',
+    'HX-080': ('存储与 driver 直接交出', 'ERStorage::new', '本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）',
         _G4 + '本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。'
         '在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。'
         + _RULE + _ST_GATE + '调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。'
-        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'),
-    'HX-081': ('存储与 driver 直接交出', 'ERStorage::with_blob_store', '本项关闭（前提：SW-001–SW-044 加闸，M-03）',
+        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
+        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
+    'HX-081': ('存储与 driver 直接交出', 'ERStorage::with_blob_store', '本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）',
         _G4 + '本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；'
         '句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。'
         + _RULE + _ST_GATE + '调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。'
-        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'),
+        '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
+        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
 })
 
 def ids():

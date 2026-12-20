@@ -339,6 +339,51 @@ for loc, name in W:
 for loc, name in nondml_pub:
     add('SN', '(vi) 旁注', name, loc, 'storage 包内只到达非 DML 的 execute（DDL 或会话设置）')
 
+# ================================================================ M-02 step 4: derived sink and handle sets (section 0, 1 (ix)(x))
+# Additive: the rows above keep their ids and their first five columns; a position of the second pass that is
+# already a row (same location, or the same symbol) is listed in section 1 (x) and appendix D, never written
+# into that row.
+s5 = rd('sites-s5.tsv')
+s5_sinks = [(a, b) for a, b in s5 if b in ('S5:put', 'S5:delete')]
+s5_seeds = rd('s5-seeds.tsv')
+s5_nodes, s5_term = {}, {}
+for e in rd('s5-edges.tsv'):
+    s5_nodes[e[2]] = (e[3], e[4], e[5])
+for sd in s5_seeds:
+    d = encl(sd[0], int(sd[1]))
+    s5_nodes.setdefault(f'{sd[0]}:{sd[1]}', (d[1], d[2], d[3]))
+row_by_loc = {r['loc']: r for r in rows}
+for k, (name, vis, kind) in s5_nodes.items():
+    if kind == 'using' or not (vis == 'pub' or kind == 'impl-method'):
+        continue
+    s5_term[k] = (name, kind, row_by_loc[k]['id'] if k in row_by_loc else None)
+s5_using = sorted(k for k, v in s5_nodes.items() if v[2] == 'using')
+s5_impl_methods = sorted(set(v[0].split(' :: ')[1] for v in s5_term.values() if v[1] == 'impl-method'))
+hxd = rd('handout-derived.tsv')
+old_lines = set(tuple(r) for r in rd('handout.tsv'))
+hxd_new = [r for r in hxd if tuple(r) not in old_lines]
+hxd_missing_old = [r for r in old_lines if list(r) not in hxd]
+nonroot_hxd = set(r[1] for r in hxd_new if not r[0].startswith('src/pkg.generated.mbti'))
+def row_of_sym(sym):
+    for rr in rows:
+        if rr['sym'].split('（')[0] == sym:
+            return rr
+    return None
+x_rows, x_xref, x_fold = [], [], []
+for loc, sym, why in hxd_new:
+    if loc.startswith('src/pkg.generated.mbti') and sym in nonroot_hxd:
+        x_fold.append((loc, sym))
+        continue
+    hit = row_by_loc.get(loc) or row_of_sym(norm_sym(sym))
+    if hit is not None:
+        x_xref.append((loc, sym, why, hit['id']))
+        continue
+    rr = add('HX', '(x)', sym, loc, f'交出句柄：{why}（按派生的句柄基础集，第 1 节 (x)）')
+    x_rows.append((loc, sym, why, rr['id']))
+    row_by_loc[loc] = rr
+# hand-out rows that hand a blob store out (the accessors named by design D-16)
+blob_rows = [r for r in x_rows if re.search(r'-> &(@storage\.)?ExternalBlobStore', open(r[0].split(':')[0], encoding='utf-8').read().split('\n')[int(r[0].split(':')[1]) - 1])]
+
 # ================================================================ calibration (set by caller module)
 import calibration
 calibration.apply(rows)
@@ -396,6 +441,13 @@ print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-
     n_sc_xref=len(sc_xref), n_owner_raw=len(iii_owner_raw), n_htypes=len(handle_types.fixpoint()), htypes_added='、'.join(f'`{t}`' for t in handle_types.fixpoint()[12:]), n_owner_att=len(owner_att), owner_att=', '.join(f'`{a}`→{b}' for a, b in owner_att), n_var=len(variants), n_v=len(v_lines), n_v_groups=len(v_groups), n_ad_xref=len(ad_xref),
     n_w=len(W), n_nondml=len(nondml_pub),
     n_a=len(TR), a_minus_b=len(TR) - len(hx_in_tr),
+    n_s5_raw=len(s5), n_s5=len(s5_sinks), n_s5_put=sum(1 for a, b in s5_sinks if b == 'S5:put'), n_s5_del=sum(1 for a, b in s5_sinks if b == 'S5:delete'),
+    n_s5_seeds=len(s5_seeds), n_s5_nodes=len(s5_nodes), n_s5_term=len(s5_term), n_s5_new=sum(1 for v in s5_term.values() if v[2] is None), n_s5_using=len(s5_using),
+    s5_impl_methods='、'.join(f'`{m}`' for m in s5_impl_methods),
+    n_dtypes=len(handle_types.derived_fixpoint()), n_hxd=len(hxd), n_hxd_new=len(hxd_new), n_hxd_missing=len(hxd_missing_old),
+    n_x_rows=len(x_rows), n_x_xref=len(x_xref), n_x_fold=len(x_fold), x_first=(x_rows[0][3] if x_rows else '-'), x_last=(x_rows[-1][3] if x_rows else '-'),
+    x_xref='、'.join(f'`{l}` `{s_}`→{i}' for l, s_, w, i in x_xref) or '无',
+    blob_rows='、'.join(f'{i} `{s_}`' for l, s_, w, i in blob_rows),
 ))
 print('## 3. 行表\n')
 print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。\n')
@@ -431,7 +483,32 @@ for k, c, v in st_sites:
     d = encl(p, int(n))
     print(f'| `{k}` | {c} | {v} | `{d[1]}` |')
 
+print(f'\n### A.3 大对象存储汇点 S5（{len(s5)} 条原始输出 = 汇点 {len(s5_sinks)} + 非汇点 {len(s5) - len(s5_sinks)}）\n')
+print('第 1 节 (ix)-1 的命令的每一行。判定读该处的接收者：汇点的接收者都是经 `ensure_blob_store()` 或 `blob_store()` 取得的 `&ExternalBlobStore`。\n')
+print('| 位置 | 类别 | 判定 | 所在声明 |')
+print('|---|---|---|---|')
+_S5V = {'S5:put': '汇点（`ExternalBlobStore::put`）', 'S5:delete': '汇点（`ExternalBlobStore::delete`）', 'S5:not-sink-definition': '非汇点（同名函数的定义行）',
+        'S5:not-sink-other-receiver': '非汇点（接收者是 `AdmissionSnapshotView`，内存快照）', 'S5:not-sink-js-string': '非汇点（JS 源码字符串里的 `Set.delete`）'}
+for site, kind in s5:
+    p, n = site.split(':')[:2]
+    d = encl(p, int(n))
+    print(f'| `{p}:{n}` | S5 | {_S5V[kind]} | `{d[1]}` |')
 print(f'\n## 附录 B. 两路对照的明细\n')
 print(f'(ii) 的 {len(hx)} 行中，{sum(len(v) for v in hx_folded.values())} 行是根门面对他包同名符号的重导出，并入原行；其余 {len(hx_rows)} 行：{len(hx_in_tr)} 行同时在 3.1（B∩A，标在该行「交出句柄」处），{len(hx_new)} 行不在 3.1（B\\A，补成 3.2 的行）。')
 print(f'3.1 的 {len(TR)} 行中 {len(TR) - len(hx_in_tr)} 行不在 (ii)（A\\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。\n')
 print('B∩A：' + '；'.join(f'`{s}`→{i}' for _, s, i in hx_in_tr) + '\n')
+
+print(f'\n## 附录 C. S5 闭包里成行的声明\n')
+print(f'第 1 节 (ix)-3 的闭包（`$D/s5-edges.tsv`）里公开声明与 impl 方法共 {len(s5_term)} 个，每个的位置都已是第 3 节某一行的位置；另有根门面 `pub using` {len(s5_using)} 个（{", ".join("`" + u + "`" for u in s5_using)}），按 (i) 的规则不另成行。本附录只列对应关系，不改这些行的任何一栏。\n')
+print('| 位置 | 声明 | 行 |')
+print('|---|---|---|')
+for k in sorted(s5_term, key=lambda k: (ORDER.index(s5_term[k][2].split('-')[0]) if s5_term[k][2] else 99, int(s5_term[k][2].split('-')[1]) if s5_term[k][2] else 0)):
+    name, kind, rid = s5_term[k]
+    print(f'| `{k}` | `{esc(name)}` | {rid or "（无，新行）"} |')
+print(f'\n## 附录 D. (x) 新增的交出位置\n')
+print(f'`python3 -B $D/handout.py --derived` 的 {len(hxd)} 行里，不在 `$D/handout.tsv` 的 {len(hxd_new)} 行逐条如下；`handout.tsv` 的 {len(old_lines)} 行都在其中（缺 {len(hxd_missing_old)} 行）。\n')
+print('| 位置 | 符号 | 交出 | 去向 |')
+print('|---|---|---|---|')
+for loc, sym, why in hxd_new:
+    dest = [f'新行 {i}' for l, s_, w, i in x_rows if l == loc] + [f'已是 {i}，不改该行' for l, s_, w, i in x_xref if l == loc] + ['根门面重导出，并入原行' for l, s_ in x_fold if l == loc]
+    print(f'| `{loc}` | `{esc(sym)}` | {why} | {dest[0]} |')
