@@ -404,11 +404,14 @@ GROUPS += [
 
 _SW = ('3.6 整组：满足 1 节 (viii)-7 的共用条件，按设计 D-03 机械登记——写方法的名单就是 (vi)-4 的派生结果，不逐个做语义裁定；'
        '整组计 1 个判断，不受 30 行上限约束（设计第 6 节「上限」末条）。')
-_SW_TAIL = ('storage 包里没有派生字段守卫，本方法也不经任何交互、事件源或计算绑定的声明（(viii)-7 (b)）。'
-            '接收者 `ERStorage` 在模块之外可得：HX-080 `ERStorage::new` 是公开构造函数；内核把自己持有的 `ERStorage` 交给调用方的位置是 HX-001、HX-053、HX-062、HX-073、HX-078、HX-079'
-            '（出处同 HX-118 依据里的那条筛选）。写入对象由调用方选定，按 P-1 口径 (a) 不透明。'
+_SW_TAIL_T = ('storage 包里没有派生字段守卫，本方法也不经任何交互、事件源或计算绑定的声明（(viii)-7 (b)）。'
+            '接收者 `ERStorage` 在模块之外可得：HX-080 `ERStorage::new` 是公开构造函数；' + _KERNEL_ERS + '。'
+            + '{opaque}'
             '处置：设计 D-03 给本方法加 `@kernel.Cap` 参数（M-03 第 (1) 步），内核内的调用方铸造能力。'
             '已锁定的 HX-001、HX-080、HX-081 以「SW-001–SW-044 加闸」为前提（契约 1 B (3a)），本行的处置与之一致。')
+_SW_TAIL = _SW_TAIL_T.replace('{opaque}', '写到哪个实体、关系或全局键由调用方的参数选定，不由 schema 声明静态确定，按 P-1 口径 (a) 不透明。')
+_SW_TAIL_IDEM = _SW_TAIL_T.replace('{opaque}', '本方法写的是固定的框架表 `_DispatchIdempotency_`，调用方选的是其中的行键与内容；'
+                                   '归类不靠 P-1 的不透明论断，而靠设计 D-03 与任务文件 P-4 的立项期补充结论三（`docs/write-surface-closure/write-surface-closure-task.md` 第 499 行）：`ERStorage` 的写方法逐个做到模块之外不可调用，名单按 (vi)-4 机械派生、整组加闸，不逐个做语义裁定。')
 _SN = '满足 1 节 (viii)-8 的共用条件：在 (vi)-5 的闭包里、不在 (vi)-4 的闭包里，所以不到达 storage 包内任何 DML 调用点。'
 _SN_READ = ('「除这条设置语句外只读」：附录 A.2 把这六个方法闭包里的 `query` 调用点判为读（`src/storage/er_storage.mbt:2522`、`:5137`，`src/storage/rich_queries.mbt:1610`、`:1667`），'
             "`grep -cE $'\\tERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query_fn|find_page_with_query_fn|setup)\\t' $D/storage-edges.tsv` → 0，"
@@ -443,7 +446,7 @@ ROWS.update({
     'SW-010': ('存储写方法', 'ERStorage::atomic_increment_in_tx', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:244`，写入对象由调用方的参数给出（原子目标 `AtomicTarget`（记录字段或全局键）与增量），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::atomic_increment_in_tx`（`src/storage/atomic.mbt:144`；DML 调用点 `src/storage/atomic.mbt:272`、`src/storage/atomic.mbt:343`、`src/storage/atomic.mbt:228`、`src/storage/atomic.mbt:303`、`src/storage/atomic.mbt:383`）。' + _SW_TAIL),
     'SW-011': ('存储写方法', 'ERStorage::claim_dispatch_idempotency_in_tx', '本项关闭（处置：加闸）',
-        _SW + '本行：`src/storage/pkg.generated.mbti:246`，写入对象由调用方的参数给出（作用域命名空间、幂等键与时间戳；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::claim_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:221`；DML 调用点 `src/storage/idempotency.mbt:263`）。' + _SW_TAIL),
+        _SW + '本行：`src/storage/pkg.generated.mbti:246`，写入对象由调用方的参数给出（作用域命名空间、幂等键与时间戳；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::claim_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:221`；DML 调用点 `src/storage/idempotency.mbt:263`）。' + _SW_TAIL_IDEM),
     'SW-012': ('存储写方法', 'ERStorage::compare_and_set_record', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:247`，写入对象由调用方的参数给出（实体名、记录 id、补丁与期望的状态、版本或围栏），在调用方给的 driver（`&@driver.DatabaseDriver`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::compare_and_set_record_in_tx_inner`（`src/storage/concurrency_primitives.mbt:113`；DML 调用点 `src/storage/concurrency_primitives.mbt:247`、`src/storage/concurrency_primitives.mbt:387`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
     'SW-013': ('存储写方法', 'ERStorage::compare_and_set_record_in_tx', '本项关闭（处置：加闸）',
@@ -473,7 +476,7 @@ ROWS.update({
     'SW-025': ('存储写方法', 'ERStorage::delete_beyond_cap_window_in_tx', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:263`，写入对象由调用方的参数给出（实体名、分区列、保留条数与排序列；删除该实体中窗口之外的行（`src/storage/rich_queries.mbt:1775`–`:1784`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::delete_beyond_cap_window_in_tx`（`src/storage/rich_queries.mbt:1760`；DML 调用点 `src/storage/rich_queries.mbt:1784`）。' + _SW_TAIL),
     'SW-026': ('存储写方法', 'ERStorage::delete_dispatch_idempotency_entries_in_tx', '本项关闭（处置：加闸）',
-        _SW + '本行：`src/storage/pkg.generated.mbti:264`，写入对象由调用方的参数给出（（命名空间, 键）数组；删的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）的行），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::delete_dispatch_idempotency_entries_in_tx`（`src/storage/idempotency.mbt:494`；DML 调用点 `src/storage/idempotency.mbt:532`）。' + _SW_TAIL),
+        _SW + '本行：`src/storage/pkg.generated.mbti:264`，写入对象由调用方的参数给出（（命名空间, 键）数组；删的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）的行），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::delete_dispatch_idempotency_entries_in_tx`（`src/storage/idempotency.mbt:494`；DML 调用点 `src/storage/idempotency.mbt:532`）。' + _SW_TAIL_IDEM),
     'SW-027': ('存储写方法', 'ERStorage::delete_in_tx', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:265`，写入对象由调用方的参数给出（实体名与 `MatchExp`），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::delete_in_tx_with_ledger`（`src/storage/er_storage.mbt:3231`；DML 调用点 `src/storage/er_storage.mbt:3720`、`src/storage/er_storage.mbt:3884`、`src/storage/er_storage.mbt:4005`、`src/storage/er_storage.mbt:4026`、`src/storage/er_storage.mbt:3966`）、`ERStorage::update_in_tx_with_ledger`（`src/storage/er_storage.mbt:2788`；DML 调用点 `src/storage/er_storage.mbt:3117`、`src/storage/er_storage.mbt:2900`、`src/storage/er_storage.mbt:3084`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
     'SW-028': ('存储写方法', 'ERStorage::delete_relation', '本项关闭（处置：加闸）',
@@ -483,7 +486,7 @@ ROWS.update({
     'SW-030': ('存储写方法', 'ERStorage::ensure_record_by_key_in_tx', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:269`，写入对象由调用方的参数给出（实体名、自然键列与记录数据（按键找不到时插入）），在调用方给的事务（`&@driver.TransactionConn`）上执行。在 (vi)-4 的闭包（`$D/storage-edges.tsv`）里，经调用到达种子 `ERStorage::ensure_record_by_key_in_tx_inner`（`src/storage/concurrency_primitives.mbt:1193`；DML 调用点 `src/storage/concurrency_primitives.mbt:1405`）。另在 S5 闭包里（附录 C，`$D/s5-edges.tsv`），即经调用还到达大对象存储的 `put` 或 `delete`（汇点 S5，第 1 节 (ix)）。' + _SW_TAIL),
     'SW-031': ('存储写方法', 'ERStorage::finish_dispatch_idempotency_in_tx', '本项关闭（处置：加闸）',
-        _SW + '本行：`src/storage/pkg.generated.mbti:285`，写入对象由调用方的参数给出（作用域命名空间、幂等键、结果与上下文；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::finish_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:335`；DML 调用点 `src/storage/idempotency.mbt:386`）。' + _SW_TAIL),
+        _SW + '本行：`src/storage/pkg.generated.mbti:285`，写入对象由调用方的参数给出（作用域命名空间、幂等键、结果与上下文；写的是框架表 `_DispatchIdempotency_`（`src/storage/idempotency.mbt:4`）），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::finish_dispatch_idempotency_in_tx`（`src/storage/idempotency.mbt:335`；DML 调用点 `src/storage/idempotency.mbt:386`）。' + _SW_TAIL_IDEM),
     'SW-032': ('存储写方法', 'ERStorage::lock_global_key_in_tx', '本项关闭（处置：加闸）',
         _SW + '本行：`src/storage/pkg.generated.mbti:291`，写入对象由调用方的参数给出（全局键（`String`）；PostgreSQL 上先发 `INSERT … ON CONFLICT DO NOTHING` 写占位行（`src/storage/global_state.mbt:286`）再加锁读取），在调用方给的事务（`&@driver.TransactionConn`）上执行。本方法自身就是 (vi)-3 的种子（`$D/storage-seeds.tsv`），`ERStorage::lock_global_key_in_tx`（`src/storage/global_state.mbt:277`；DML 调用点 `src/storage/global_state.mbt:286`）。' + _SW_TAIL),
     'SW-033': ('存储写方法', 'ERStorage::set_global_value', '本项关闭（处置：加闸）',
@@ -542,8 +545,10 @@ ROWS.update({
         '声明与写集来源：`table_map` 由 `ERStorage::new` 从调用方给的 schema 编译而来（`EntityToTableMap::from_schema(schema)`，`src/storage/er_storage.mbt:46`），'
         '所以建哪些表、列、索引、约束与连接表由 schema 声明静态确定；两张框架表与序列是固定的框架对象；序列推进到的值由已有数据决定。'
         '调用方只给 driver 与 `ignore_unsupported_index_methods`（后者只决定是否跳过方言不支持的索引方法），选不了写集。按 P-1 口径 (a) 属由声明驱动。'
-        '对内核持有的 `ERStorage`（HX-001、HX-053、HX-062、HX-073、HX-078、HX-079 交出的那些），schema 就是内核编译过的 schema；'
-        '调用方自己构造的 `ERStorage` 配自己的 driver，是应用自己的数据库（OOS-05）。设计 D-03 写明 `setup` 不加闸。'),
+        '对内核持有的 `ERStorage`，schema 就是内核编译过的 schema；' + _KERNEL_ERS + '。'
+        '调用方自己构造的 `ERStorage`（任意 schema）配自己的 driver，是应用自己的数据库（OOS-05）；'
+        '配开放 trait 方法参数交来的内核 driver（HX-062、HX-073、HX-078、HX-079）时，那个 driver 上本来就能执行任意原始 SQL（评审账本 OOS-03），`setup` 不增加能力。'
+        '设计 D-03 写明 `setup` 不加闸。'),
 })
 
 
