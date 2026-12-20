@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 3/53
+cycle: 4/53
 current-milestone: M-01
 milestones: 0/7
 risks: 2/10
-progress: h-cells-open(down): 42, 36, 24
+progress: atomic-write-symbols-open(down): 42, 36, 24, 0 || 4
 reentries: 0
-next-step: M-01 第 3 步续做（运行期复评 c2 结论「继续」）：同一步的工作者补完 H-2 无主全局键的 12 格。正对照按验收记录「下一步要达成的结果」第 3 条的改写口径执行，证据放 evidence/cycle-3/；记录字段的 12 格已交付，不重做。之后起验收，一次覆盖本步全部 24 格
+next-step: M-01 第 4 步：删除 Controller 与 BusinessTransactionScope 上的四个原子写方法；编译器报出的受影响单元逐个按第二类裁定并写进新建的 test-changes.md；两条删除型台账关闭（status closed、fix-commit、.mbti 差异位置）；ActionWriteContext H-2 台账第 21 行改指 OOS-10；本步提交上 bash scripts/ci.sh 退出码 0。判据与预期见验收记录「下一步要达成的结果」
 ```
 
 # 关闭交互之外的不透明写面：设计

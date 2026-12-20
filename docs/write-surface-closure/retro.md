@@ -482,3 +482,43 @@
 - **工作者续做的用量**（执行环境报告）：139,996 token，29 次工具调用，墙钟约 6 分钟。
 - **派发**：验收者，第 4 圈，Claude Opus 5.5 high。
 - **下一步**：验收者结束后读验收记录与状态头，按结论处理。
+
+## 第 4 圈验收 · 验收者 · 2026-12-21 · M-01 第 3 步
+
+- **模型与强度**：Claude Opus 5.5，high。
+- **结论**：接受。H-2 的 24 格全部复现，未知 0；契约 2 的 42 格全部有执行结论。M-01 保持 `开放`，剩第 4 步。
+- **对上一轮预期的逐条核对**（运行期复评 c2 写下的三条）：
+  1. 全局键 12 格各有执行结论，每格正对照在目标断言之前通过，两方言都通过：**命中**。验收者复跑，native 与 js 都是 12/12 失败在第 360、368 行，对照行全部是 `gk_mirror 0 → 3`（`evidence/cycle-4/acceptance/rerun-*-atomic_write_unowned_global_key_downstream_probe_test.txt`）。
+  2. 24 格结论都在台账逐格表里，验收者复跑一致，`h-cells-open` 实测为 0：**命中**。四张表 8 + 8 + 4 + 4；6 次复跑按标签排序后与工作者的输出逐行相同。
+  3. 全局键每格两方言结论相同：**命中**。
+- **独立核验**：
+  - 干净克隆 `3bed4ff`，产品代码与 `e225a67` 相同。
+  - 三份探针在 native、js 上各复跑一次。
+  - 验收者自写的全局键产品侧部分补丁：预测 4 通过、8 失败，结果逐个相同。
+  - 复跑工作者的记录字段补丁：2/6 与 4/4，与其预测相同。
+  - 核对了台账的根因与逃逸证明所引的源码与测试。
+  - 两次补丁都已撤销，克隆已删除。
+- **本轮写下的预期与预计投入**：见验收记录「下一步要达成的结果」。三条预期：
+  1. 四个符号从八份 `.mbti` 消失，且 `ci.sh` 退出码 0；
+  2. `test-changes.md` 的单元集合等于编译器报出的集合，且逐单元裁定一致；
+  3. 两条删除型台账 `closed`，`fix-commit` 等于删除提交。
+
+  预计投入：工作者 40–70 分钟，验收 35–50 分钟。
+- **进度量换量**：
+  - `h-cells-open` 本圈实测 0，已到终点，而 M-01 仍有第 4 步（「何时复评」情形 ② 的「已到终点仍有范围内义务」）。
+  - 按「进度量」换为 `atomic-write-symbols-open(down)`，初值 4，即 `src/runtime/pkg.generated.mbti` 第 181、182、366、367 行仍在的四个符号。
+  - runner 把旧序列 `42, 36, 24, 0`（`h-cells-open`）保留在 `||` 之前。
+  - 第二类单元的裁定由这个量反映不了，按设计第 6 节列为量反映不了的完成条件。
+  - 这次换量是到达终点后的正常换量，不构成复评条件。
+- **偏离某项做法**：无。证据放在 `evidence/cycle-4/acceptance/`，按本圈编号存放；工作者本步的证据在 `evidence/cycle-3/`。
+- **缺陷检索行**（新增 2 条台账，同因，按处置拆分）：
+
+  | 缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交 |
+  |---|---|---|---|---|---|
+  | `Controller`、`BusinessTransactionScope` 的原子写不驱动下游计算 | `AGENTS.md` 核心契约第 5 条（单向数据流） | incremental-derivation · runtime | 原子写之后同一事务没有对该行的 `Update`；被写目标有下游读者（含无主全局键） | `2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`，复现 16 格，`open`，待 M-01 第 4 步删除 | `evidence/cycle-3/`、`evidence/cycle-4/acceptance/` |
+  | `ActionWriteContext` 的原子写不驱动下游计算 | 同上 | incremental-derivation · runtime | 同上 | `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`，复现 8 格，`open`（P-9，第 2 项；OOS-10） | 同上 |
+
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-4/acceptance/`。
+- **本轮用量**：无（执行环境未报告）。
+- **活动墙钟**：约 35 分钟。
+- **下一步**：M-01 第 4 步（工作者 Opus 5.5 high）。
