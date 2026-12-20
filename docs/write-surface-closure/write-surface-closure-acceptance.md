@@ -155,7 +155,7 @@
 
 ## 工作者提案
 
-M-02 第 7 步，工作者 Claude Opus 5.5 high。步提交 `f0fe560`（归类）；重跑日志与本段在其后的提交。
+M-02 第 7 步，工作者 Claude Opus 5.5 high。归类提交 `f0fe560`，`b8aa297` 改正 HX-052 依据里的一处行号范围；重跑日志在 `b8aa297` 上，日志与本段在其后的提交。
 
 1. **范围与计量**（只列编号与计数）：
    - 第一组 11 行：TR-150、TR-152、TR-153、TR-154、TR-155、TR-156、TR-157、TR-159、TR-160、TR-161、TR-162；
@@ -168,7 +168,7 @@ M-02 第 7 步，工作者 Claude Opus 5.5 high。步提交 `f0fe560`（归类�
    - `docs/write-surface-closure/evidence/cycle-6/derive/population-tail.tmpl`：第 6 节本步的判断数一条；
    - `docs/write-surface-closure/population.md`：由生成脚本重新生成；
    - `docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：末尾追加本步各段，原有各段不变；
-   - `docs/write-surface-closure/evidence/cycle-16/01-rerun-log.txt`：在 `f0fe560` 上的重跑日志；
+   - `docs/write-surface-closure/evidence/cycle-16/01-rerun-log.txt`：在 `b8aa297` 上的重跑日志；
    - `docs/write-surface-closure/retro.md`：本轮记录；本文件只改本段。
    - `src/` 无改动（`git diff --stat 0a81e35 HEAD -- src | wc -l` → 0）。
 3. **执行的验证与退出码：**
@@ -176,6 +176,6 @@ M-02 第 7 步，工作者 Claude Opus 5.5 high。步提交 `f0fe560`（归类�
      - `population-identical`、`view-rows-identical`、`row-ids-identical`、`first-five-columns-identical-416`、`first-five-columns-identical-13c249f` 都输出；
      - 日志隐去了第 0 节处置提取命令的输出，做法同第 5、6 步。
    - 以 `D` = `13c249f` 为基准的编号差集 → 恰为第 1 条所列 12 个编号，减少 0 个；`D` 上已归类的 105 行整行逐字不变（逐行比对，差异 0）。
-4. **向主 agent 的提问：** 一次，问 TR-158 依据所需的一条设计事实与源码是否相符。答复：交独立评审，见评审账本 N-21；TR-158 本步不归类。本步因此少归 TR-158 一行；依赖同一答复而本步也没有取的行：HX-006。
+4. **向主 agent 的提问：** 一次，问 TR-158 依据所需的一条设计事实与源码是否相符。答复：交独立评审，见评审账本 N-21；TR-158 本步不归类。本步因此少归 TR-158 一行；本步原本会一并取、因依赖同一答复而没有取的行：HX-006。
 5. **实际投入：** 约 55 分钟（自估）。
 6. **下一步：** M-02 第 8 步，按组继续；N-21 的评审结论出来之后归类 TR-158。
