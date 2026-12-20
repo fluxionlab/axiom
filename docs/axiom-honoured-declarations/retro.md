@@ -381,3 +381,29 @@
 
 - 工作者（M-02 第 1 步，Claude Fable 5.2 high）结束：317748 token，74 次工具调用，墙钟约 28 分钟。检查点提交 `d457bc2`、`db8a423`、`2c1ab53`、`498a1ca`、`3d9954c`，工作树干净；验收记录末尾有「工作者提案」。本步无提问。
 - 派发：验收者，第 6 圈，Claude Opus 5.5 high。
+
+## 第 6 圈 · 验收者（M-02 第 1 步）
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：**接受**。M-02 第 1 步的结果 1–5 成立；R-04 退休（清单为空）。M-02 保持 `开放`。
+  - 状态头：`risks` 4/9 → 5/9；`progress` open-reqs 7 → 7（本步没有使任何一条 REQ 整条成立）；`cycle` 5/14 → 6/14。
+  - `next-step`：M-02 第 2 步。
+- 对上一轮预期的核对（第 5 圈验收者写下）：
+  - (a) 命中：在 `7c182b1` 上 native/js × SQLite/PG 四组都是 `red [test-failure]`，各 7/7；失败落在 `NotNullViolation`（`:266`、`:462`、`:630`、`:760`）与 `Create` 事件形态（`:269`、`:465`、`:636`）；修复后在 `ci.sh` 中通过（`evidence/cycle-6/acceptance/red-insert-time-rsm-*.txt`、`ci-97969f5.txt`）。
+  - (b) 命中：B2 重算 19 处，两条路径都经入口；快照比对退出 0（`b2-population-97969f5.txt`、`snapcmp-97969f5.txt`）。
+  - (c) 命中：首次验收即接受。
+  - 投入：工作者约 28 分钟（预计 60–90）；验收约 30 分钟（预计 40）。
+- 本轮预期与投入：见验收记录「下一步要达成的结果」(a)–(c)。预计工作者 60–90 分钟（Opus 5.5 high），验收约 40 分钟。
+- 对抗性探针：`initial_state_rules` 读取带 `Literal` 默认值且调用方未提供的列，事件源与 EventTrack `Transform` 两条路径在 native 与 js 上都得到 `Create(status=escalated,version=0)`（`acceptor-probe-literal-default.txt`）。
+- 偏离：无。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-6/acceptance/`。临时克隆已删除。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`；探针只用 SQLite。本轮未提交，由主 agent 提交。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 30 分钟。
+- 下一步：主 agent 起 M-02 第 2 步的工作者，按「模型放置」用 Opus 5.5 high。
+
+本圈没有新增、复发或关闭的缺陷，不留缺陷检索行。
+
+## 派发 · 主 agent（M-02 第 2 步）
+
+- 第 6 圈验收者（Claude Opus 5.5 high）结束：179651 token，39 次工具调用，墙钟约 7 分钟。结论：接受；R-04 退休；M-02 保持开放。
+- 状态头与验收记录「下一步要达成的结果」核对一致（M-02 第 2 步）。
+- 派发：新工作者，M-02 第 2 步，Claude Opus 5.5 high。
