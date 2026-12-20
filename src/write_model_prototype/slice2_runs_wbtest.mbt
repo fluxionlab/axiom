@@ -370,14 +370,35 @@ async fn slice2_group(
 
 ///|
 test "slice2 compile evidence: set-target rule and its anchor" {
+  // The reopen rule without the guard that ties the child's own parent to the locked anchor.
+  let untied = slice2_model(AnchorWriteRule, AnchorFirst)
+  let untied_rules : Array[Rule] = []
+  for r in untied.rules {
+    if r.name == "reopen_child" {
+      untied_rules.push({ ..r, guards: [r.guards[0]], })
+    } else {
+      untied_rules.push(r)
+    }
+  }
+  let untied_interactions : Array[InteractionDecl] = []
+  for i in untied.interactions {
+    if i.name == "reopen_child" {
+      untied_interactions.push({
+        ..i,
+        rule_aborts: i.rule_aborts.filter(fn(code) { code != "child_moved" }),
+      })
+    } else {
+      untied_interactions.push(i)
+    }
+  }
   let variants : Array[(String, Model)] = [
     (
-      "fenced anchor read + anchor first",
-      slice2_model(FencedAnchorRead, AnchorFirst),
+      "new row writes the anchor (rule) + anchor first",
+      slice2_model(AnchorWriteRule, AnchorFirst),
     ),
     (
-      "anchor-write rule + anchor first",
-      slice2_model(AnchorWriteRule, AnchorFirst),
+      "new row only reads the anchor under a share lock (fenced read) + anchor first",
+      slice2_model(FencedAnchorRead, AnchorFirst),
     ),
     ("advisory read + anchor first", slice2_model(AdvisoryRead, AnchorFirst)),
     (
@@ -385,12 +406,16 @@ test "slice2 compile evidence: set-target rule and its anchor" {
       slice2_model(AdvisoryReadWithForeignKey, AnchorFirst),
     ),
     (
-      "fenced anchor read + set update before anchor",
-      slice2_model(FencedAnchorRead, SetFirst),
+      "new row writes the anchor + set update before anchor",
+      slice2_model(AnchorWriteRule, SetFirst),
     ),
     (
-      "fenced anchor read + reopen without anchor rule",
-      slice2_model(FencedAnchorRead, AnchorFirst, reopen_anchor=false),
+      "new row writes the anchor + reopen without anchor rule",
+      slice2_model(AnchorWriteRule, AnchorFirst, reopen_anchor=false),
+    ),
+    (
+      "new row writes the anchor + reopen whose guard does not tie the child to the anchor",
+      { ..untied, rules: untied_rules, interactions: untied_interactions, },
     ),
   ]
   let counts : Array[Int32] = []
@@ -398,11 +423,9 @@ test "slice2 compile evidence: set-target rule and its anchor" {
     counts.push(print_compile(v.0, v.1))
   }
   assert_eq(counts[0], 0)
-  assert_eq(counts[1], 0)
-  assert_true(counts[2] > 0)
-  assert_true(counts[3] > 0)
-  assert_true(counts[4] > 0)
-  assert_true(counts[5] > 0)
+  for idx = 1; idx < counts.length(); idx = idx + 1 {
+    assert_true(counts[idx] > 0)
+  }
 }
 
 ///|
@@ -480,7 +503,7 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
     ddl(
       admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",
     )
-    create_tables(admin, slice2_model(FencedAnchorRead, AnchorFirst))
+    create_tables(admin, slice2_model(AnchorWriteRule, AnchorFirst))
     for scenario in [ReopenAdvisory, ReopenAnchored, CompleteLeavesSet] {
       for combo in combos {
         let _ = slice2_group(
@@ -488,7 +511,7 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
           da,
           dbb,
           scenario,
-          FencedAnchorRead,
+          AnchorWriteRule,
           AnchorFirst,
           combo.0,
           combo.1,

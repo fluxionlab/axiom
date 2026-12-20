@@ -1796,7 +1796,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | serial other,close
   step other -> 'end'
     other finished
@@ -1818,7 +1818,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other decides; close runs to commit; other continues
   step other -> 'decided'
     other reached 'decided'
@@ -1842,7 +1842,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other writes (uncommitted); close runs; other commits
   step other -> 'written'
     other reached 'written'
@@ -1867,7 +1867,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close writes (uncommitted); other runs; close commits
   step close -> 'written'
     close reached 'written'
@@ -1892,7 +1892,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close applies its first step; other runs to commit; close continues
   step close -> 'rule:close_parent'
     close reached 'rule:close_parent'
@@ -1917,7 +1917,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
   step close -> 'decided'
     close reached 'decided'
@@ -1941,7 +1941,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; close commits first
   step close -> 'decided'
     close reached 'decided'
@@ -1967,7 +1967,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; other commits first
   step close -> 'decided'
     close reached 'decided'
@@ -1993,8 +1993,8 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
-SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial close,other
   step close -> 'end'
     close finished
@@ -2013,7 +2013,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial other,close
   step other -> 'end'
     other finished
@@ -2035,7 +2035,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other decides; close runs to commit; other continues
   step other -> 'decided'
     other reached 'decided'
@@ -2060,7 +2060,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other writes (uncommitted); close runs; other commits
   step other -> 'written'
     other reached 'written'
@@ -2091,7 +2091,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close writes (uncommitted); other runs; close commits
   step close -> 'written'
     close reached 'written'
@@ -2117,7 +2117,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close applies its first step; other runs to commit; close continues
   step close -> 'rule:close_parent'
     close reached 'rule:close_parent'
@@ -2143,7 +2143,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
   step close -> 'decided'
     close reached 'decided'
@@ -2173,7 +2173,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; close commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2200,7 +2200,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; other commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2232,8 +2232,8 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; other commits first | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
-SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | both decide; other commits first | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial close,other
   step close -> 'end'
     close finished
@@ -2252,7 +2252,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial other,close
   step other -> 'end'
     other finished
@@ -2274,7 +2274,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other decides; close runs to commit; other continues
   step other -> 'decided'
     other reached 'decided'
@@ -2298,7 +2298,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other writes (uncommitted); close runs; other commits
   step other -> 'written'
     other reached 'written'
@@ -2323,7 +2323,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=1 | equals-serial=NONE
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=1 | equals-serial=NONE
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close writes (uncommitted); other runs; close commits
   step close -> 'written'
     close reached 'written'
@@ -2348,7 +2348,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close applies its first step; other runs to commit; close continues
   step close -> 'rule:close_parent'
     close reached 'rule:close_parent'
@@ -2373,7 +2373,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
   step close -> 'decided'
     close reached 'decided'
@@ -2397,7 +2397,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=1 | equals-serial=NONE
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=1 | equals-serial=NONE
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; close commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2423,7 +2423,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other : fenced read stale under lock: decision re-run in place
     other = aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; other commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2449,8 +2449,8 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=1 | equals-serial=NONE
-SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0 orders-not-reachable=0
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=1 | equals-serial=NONE
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=SER other=RC | model-compiles=false | schedules=9 schedules-with-missed-row=3 not-equal-to-any-serial-order=3 failed=0 transaction-retries=0 orders-not-reachable=0
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial close,other
   step close -> 'end'
     close finished
@@ -2469,7 +2469,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial other,close
   step other -> 'end'
     other finished
@@ -2491,7 +2491,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other decides; close runs to commit; other continues
   step other -> 'decided'
     other reached 'decided'
@@ -2516,7 +2516,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other writes (uncommitted); close runs; other commits
   step other -> 'written'
     other reached 'written'
@@ -2541,7 +2541,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close writes (uncommitted); other runs; close commits
   step close -> 'written'
     close reached 'written'
@@ -2567,7 +2567,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close applies its first step; other runs to commit; close continues
   step close -> 'rule:close_parent'
     close reached 'rule:close_parent'
@@ -2593,7 +2593,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
   step close -> 'decided'
     close reached 'decided'
@@ -2617,7 +2617,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; close commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2644,7 +2644,7 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ begin
     other = aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:parent_closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=close,other
 CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first
   step close -> 'decided'
     close reached 'decided'
@@ -2670,8 +2670,8 @@ CASE insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor 
     other @ written
     other = committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
   observed: parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added
-RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
-SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+RESULT insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:added attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=false | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY insert enters set | add: fenced read of anchor (FOR SHARE) | close: anchor lock, then set update | close=RC other=SER | model-compiles=false | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
 CASE insert enters set | add: rule writes anchor + re-asserts | close: anchor lock, then set update | close=RC other=RC | serial close,other
   step close -> 'end'
     close finished

@@ -474,32 +474,41 @@ fn Model::compile(self : Model) -> Array[String] {
             "\{place}: no earlier rule on anchor \{anchor} fired by \{r.trigger}; the set would be selected before its anchor row is locked",
           )
         }
-        // Every way a row can enter the set must resolve to the same anchor.
+        // Every way a row can enter the set must write the same anchor row. A fenced read of
+        // the anchor is not enough: it only takes a share lock, which leaves no trace that a
+        // Serializable set transfer on an older snapshot could conflict with.
+        let creators : Array[String] = []
         for i in self.interactions {
           if i.appends.contains(r.host) {
-            let mut resolves = false
-            for gr in i.guard_reads {
-              match gr {
-                Fenced(entity~, ..) => if entity == anchor { resolves = true }
-                Advisory(..) => ()
-              }
+            creators.push("interaction \{i.name}: appends")
+          }
+        }
+        for other in self.rules {
+          for birth in other.births {
+            if birth.entity == r.host {
+              creators.push("rule \{other.name}: gives birth to")
             }
-            for other in self.rules {
-              if other.trigger == r.host && other.host == anchor {
-                match other.target {
-                  ById(event_col~, ..) =>
-                    if event_col == host_fk {
-                      resolves = true
-                    }
-                  _ => ()
+          }
+        }
+        let mut creation_writes_anchor = false
+        for other in self.rules {
+          if other.trigger == r.host &&
+            other.host == anchor &&
+            other.when_ is None {
+            match other.target {
+              ById(event_col~, ..) =>
+                if event_col == host_fk {
+                  creation_writes_anchor = true
                 }
-              }
+              _ => ()
             }
-            if !resolves {
-              errs.push(
-                "interaction \{i.name}: appends \{r.host} rows that can enter the set selected by rule \{r.name}, but neither holds a fenced read on anchor \{anchor} nor fires a rule that writes it",
-              )
-            }
+          }
+        }
+        if !creation_writes_anchor {
+          for creator in creators {
+            errs.push(
+              "\{creator} \{r.host} rows that can enter the set selected by rule \{r.name}, but no unconditional rule fired by a new \{r.host} row writes anchor \{anchor} keyed by \{r.host}.\{host_fk} (a fenced read of the anchor only takes a share lock)",
+            )
           }
         }
         let pred_cols : Array[String] = []
@@ -515,22 +524,51 @@ fn Model::compile(self : Model) -> Array[String] {
           }
           let mut touches = false
           for p in other.patch {
-            if pred_cols.contains(p.0) || p.0 == host_fk {
+            if p.0 == host_fk {
+              errs.push(
+                "rule \{other.name}: patches \{r.host}.\{host_fk}, the key of the set selected by rule \{r.name}; moving a row between sets is outside this prototype",
+              )
+            }
+            if pred_cols.contains(p.0) {
               touches = true
             }
           }
           if !touches || patch_cannot_enter(where_, other.patch) {
             continue
           }
+          // The anchor rule must fire first, unconditionally, and the patching rule must tie the
+          // anchor id carried by the trigger row to the row's own set key.
           let mut resolves = false
+          let mut tied = false
           for third in self.rules {
-            if third.trigger == other.trigger && third.host == anchor {
-              resolves = true
+            if third.name == other.name {
+              break
+            }
+            if third.trigger == other.trigger &&
+              third.host == anchor &&
+              third.when_ is None {
+              match third.target {
+                ById(event_col~, ..) => {
+                  resolves = true
+                  for g in other.guards {
+                    let refs = refs_of(g.cond)
+                    if refs.contains("host." + host_fk) &&
+                      refs.contains("event." + event_col) {
+                      tied = true
+                    }
+                  }
+                }
+                _ => ()
+              }
             }
           }
           if !resolves {
             errs.push(
-              "rule \{other.name}: patches columns of the set selected by rule \{r.name} without a rule on anchor \{anchor} fired by the same trigger",
+              "rule \{other.name}: patches columns of the set selected by rule \{r.name} without an earlier rule on anchor \{anchor} fired by the same trigger",
+            )
+          } else if !tied {
+            errs.push(
+              "rule \{other.name}: can move a row into the set selected by rule \{r.name}, but no guard ties host.\{host_fk} to the anchor id its trigger row carries",
             )
           }
         }
