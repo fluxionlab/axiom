@@ -116,10 +116,14 @@
    - `--trace` 列出每个类型因哪个成员并入、在第几轮并入，以及被排除的 `Controller.storage`（`src/runtime/pkg.generated.mbti:358`）。
    - 第 2 轮没有新类型，已到不动点。
    - 第 6 圈的名单只有 12 个基础类型，漏了这两个包装类型（第 6 圈卡片 1）。
-2. `python3 -B $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 380 行，其中交出句柄的 103 行。九份是根门面与八个包，没有 internal 包。
+2. `python3 -B $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 380 行，其中交出句柄的 105 行。九份是根门面与八个包，没有 internal 包。
    - 与第 6 圈（376 / 101）相比，提及的行多 4 行，交出的行多 2 行：
      - 提及多出的 4 行：两个包装类型在根门面的重导出（`src/pkg.generated.mbti:283`、`:309`），以及 `AsyncComputationDef.async_return`（`:79`）、`AsyncComputationEngine::cleanup_async_tasks`（`:87`）。
      - 交出多出的 2 行是后两行。`AsyncComputationDef::new`（`:81`）原本就在交出行里，现在多记一个回调参数 `async_return~`。
+   - 与第 9 圈（380 / 103）相比，提及的行不变，交出的行多 2 行（第 9 圈卡片 3）：
+     - `handout.py` 现在先把方法签名里接收者之外的每个 `Self`（回调参数、回调返回值、返回值）换成接收者类型，再判断是否交出。
+     - 多出的 2 行是 `src/runtime/pkg.generated.mbti:203` `BusinessTransactionScope::run_in_business_transaction` 与 `:206` `BusinessTransactionScope::with_savepoint`：回调参数写作 `async (Self)`，此前被当作该类型自身的方法，没有标为交出。它们成为 3.2 的 HX-085、HX-086。
+     - `--all` 的输出只有这两行的标记从 `takes-or-receiver` 变为 `callback-param`，其余 378 行逐行相同。
    - 每份交出的行数 / 提及的行数：
    - `src/pkg.generated.mbti` 19 / 43
    - `src/async_computations` 8 / 26
@@ -127,13 +131,17 @@
    - `src/core` 0 / 0
    - `src/driver` 8 / 17
    - `src/migration` 2 / 17
-   - `src/runtime` 29 / 165
+   - `src/runtime` 31 / 165
    - `src/storage` 2 / 75
    - `src/write_model_prototype`（原型包） 0 / 0
    - 存为 `$D/handout.tsv`；`--all` 列出全部 380 行。
    - 另 `grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti` → 2 行。这两行是 P-4 (d) 的 `Controller` 字段。第 6 圈写的是 `\s`、`\w`，本机 BSD `grep -E` 认这两个写法，条数不变。
-   - 合计 **105** 行。
-3. 其中 19 行是根门面对他包同名符号的重导出（类型别名、`with_transaction`、`with_isolated_pg_db`），并入原行。其余 86 行进入两路对照（第 2 节）。
+   - 合计 **107** 行。
+   - 另一路覆盖核对：句柄类型的方法签名里接收者之外出现 `Self` 的位置，每一处都对上人口的一行（按位置栏或「交出的句柄」栏里的 `文件:行` 匹配）。命令不经 `handout.py`，只用 `handle_types.py` 的类型集与 `grep`：
+     `` T=$(python3 -B $D/handle_types.py | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done `` → **9** 处，`MISSING` 0 处：7 个返回 `Self` 的构造函数（HX-044、HX-045、HX-046、HX-051、HX-052、HX-080、HX-081）与上面两条回调参数（HX-085、HX-086）。在第 9 圈的 `population.md` 上同一命令报出 `:203`、`:206` 两处 `MISSING`。
+     - trait 一侧：句柄类型实现的 trait 只有 `DatabaseDriver` 与 `RecordReader`（`` grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.]+ for ($T)\$" src/pkg.generated.mbti src/*/pkg.generated.mbti | awk '{print $3}' | sed 's/.*\.//' | sort -u ``），两个 trait 的 17 个方法里接收者之外出现 `Self` 的为 0（`` for t in DatabaseDriver RecordReader; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | sed -E 's/\(Self([,)])/(<receiver>\1/' | grep -cE '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' `` → 0）。`pub(open)` trait 方法里的 `Self` 指实现方，不是句柄类型，不替换。
+     - 句柄类型的另一种拼法：`` grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -E "($T)" | grep -v -- '->' `` → 0 行，没有在值的位置给句柄类型起别名的 `pub type`。
+3. 其中 19 行是根门面对他包同名符号的重导出（类型别名、`with_transaction`、`with_isolated_pg_db`），并入原行。其余 88 行进入两路对照（第 2 节）。
 
 ### (iii) 调度器 handle 来源、`Cap::mint()` 调用点、定属主位置
 
@@ -170,7 +178,7 @@
 **(viii)-1 G1 组。**
 1. (a) 方法签名：`grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行：`Controller`、`BusinessTransactionScope`、`ActionWriteContext` 各 7 行，`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime` 各 2 行。第一个参数是调用方给的实体名或关系名。`ERStorage` 的同名写方法第一个参数是 driver，不在输出里（它们是 3.6 的行）。
 2. (b) 接收者的取得途径：`grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **9** 行。
-   - 命令覆盖九份 `.mbti`，看回调参数位置与返回值位置两处。另一路对照：`` python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo "$f:$n $k"; fi; done | sort `` → 5 行，`:410`、`:426`、`:431`、`:433`、`:771`，都标为 `callback-param`，都在上面的 9 行里。`handout.py` 把 `:203`、`:206`（回调参数写作 `async (Self)`）记作 `BusinessTransactionScope` 自身的方法，不标为交出（见本步提案）。
+   - 命令覆盖九份 `.mbti`，看回调参数位置与返回值位置两处。另一路对照：`` python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo "$f:$n $k"; fi; done | sort `` → 7 行，`:203`、`:206`、`:410`、`:426`、`:431`、`:433`、`:771`，都标为 `callback-param`，都在上面的 9 行里。第 9 圈时这条命令只输出 5 行：`handout.py` 把 `:203`、`:206`（回调参数写作 `async (Self)`）记作 `BusinessTransactionScope` 自身的方法，不标为交出；第 9 圈卡片 3 修正之后两行都在（见 (ii)-2）。
    - 四个作用域与上下文类型是 `pub struct`（不是 `pub(all) struct`）且含私有字段（`src/runtime/pkg.generated.mbti:71`、`:174`、`:757`、`:826`），包之外不能构造，只能经这 9 行取得。
    - `ActionWriteContext` 只有 `Controller::register_action`（`:410`）一条途径，它的 `String` 参数是交互名。处理器按交互名取出并调用的位置：`` git grep -n -E 'action_handlers\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 1 行，`src/runtime/controller.mbt:3381`，在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3171` 起）里按 `interaction_name` 取，`:3383` 构造上下文（已锁定的 TR-115 同此）。
    - 其余五个类型的途径都不带交互名：`Controller::new`（`:398`）、根门面 `new_managed_controller`（`src/pkg.generated.mbti:148`）、三处 `run_in_business_transaction` 与 `with_savepoint`（`:431`、`:771`、`:203`、`:206`）、`run_in_storage_transaction`（`:433`）、`register_transactional_audit_callback`（`:426`）。`register_transactional_audit_callback` 也有一个 `name? : String`，它是回调自己的名字，不用来筛选交互：注册时存入（`src/runtime/audit.mbt:343`），运行时只有 `let _ = entry.name`（`:656`），列表里的回调逐个运行，不按名字挑选。
@@ -182,21 +190,33 @@
 2. (b) 依赖：`sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti` → 只导入 `fluxionlab/axiom/core` 与 `moonbitlang/core/debug`（`src/driver/moon.pkg` 另外只导入 `moonbitlang/core/async` 及其子包与 `moonbitlang/core/encoding/utf8`）。driver 包看不到 `storage`、`runtime` 的任何值，它交出的句柄只能是：按调用方给的位置（URL、路径、内存库、环境里的测试库基址）新开的 driver，在调用方给的 driver 上开的事务，或 trait 实现方自己的事务。
 3. 共用条件：句柄由 `src/driver/pkg.generated.mbti` 中的符号交出，即 (a) 的行；(b) 说明这些句柄都不来自内核持有的对象。
 
+**两组共用的归类口径（M-02 第 3 步起，主 agent 对工作者问题的澄清，与已锁定的 HX-078 同一口径）。** 交出句柄、自身不写库的行，按本任务的全部关闭落地之后被交出的句柄还剩下的写能力归类：剩下的写属于哪一类，该行就归哪一类；关闭之后不剩任何写（只剩读、建表）的归本项关闭，依据写明符号按哪条决定保留、它交出的写由哪些行的关闭消除；结论依赖尚未落地的关闭时，依据写成前提并逐条引用所依赖的人口行，这样的行在 M-07 第 (2) 步判为带前提、重新裁定。
+
+**(viii)-3 G1 接收者的交出途径组。**
+1. (a) 成员：在 (viii)-1 (b) 的另一路对照命令上加编号查找：`` python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n $k ${r:-MISSING}"; fi; done | sort `` → **7** 行：`:203` HX-085、`:206` HX-086、`:410` HX-056、`:426` HX-058、`:431` TR-111、`:433` HX-060、`:771` HX-061，都是 `callback-param`。
+2. (b) 被交出的四个类型在人口里的行：`` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/ {print $2"|"$4"|"$5"|"$7}' `` → **25** 行：`TransactionalAuditContext` TR-098、TR-099；`BusinessTransactionScope` TR-100–TR-108 与 HX-085、HX-086；`StorageTransactionScope` TR-109、TR-110 与 HX-061；`ActionWriteContext` TR-113–TR-121。这四个类型的其余公开方法不在人口里：汇点追踪没有从写汇点追到它们，签名也不交出句柄。
+3. 共用条件：在 (a) 的输出里，且是 3.2 的行（签名交出四个 G1 接收者类型之一、自身不经汇点追踪到达写汇点）。满足的恰是 (a) 中除 TR-111 外的 6 行。被交出的句柄还剩什么写，由 (b) 列出的该类型的行减去其中归本项关闭的行给出。
+
+**(viii)-4 存储与 driver 句柄的直接交出组。**
+1. (a) 成员：`` awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; do t=$(sed -n "${n}p" "$f" | sed -E 's/^pub (async )?fn(\[[^]]*\])? ([[:alnum:]_]+)(::.*-> )Self/pub fn \3\4\3/; s/ raise .*$//; s/^.*(-> |: )//'); r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING} hands-out: $t"; done `` → **11** 行，列出 `src/driver` 之外以返回值或公开字段（不经回调）交出句柄的行及交出的类型（返回 `Self` 的换成接收者类型）。
+2. (b) `ERStorage` 不持有 driver：`src/storage/er_storage.mbt:7`–`:17` 的字段是 `schema`、`table_map`、`dialect`、`schema_dialect`、`property_types`、`ignore_unsupported_index_methods` 与私有的 `blob_store`、`next_id`、`id_synced`；它的写方法都要调用方传入 driver 或事务，名单是 3.6 的 SW-001–SW-044（(vi)-4），3.7 的 SN-001–SN-007 只到达 DDL 或会话设置（(vi)-5）。
+3. 共用条件：在 (a) 的输出里，且交出的类型是 `ERStorage`、`TransactionConn` 或 driver 类型（`DatabaseDriver` 及其实现）。满足的是 9 行：HX-001、HX-002、HX-050、HX-051、HX-053、HX-054、HX-055、HX-080、HX-081。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
-  - 总 **374** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 84，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
-  - 已归类 33 行（第 5 节校准 6 行，第 6 节按组 27 行），**未归类 341 行**。
+  - 总 **376** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 86，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
+  - 已归类 48 行（第 5 节校准 6 行，第 6 节按组 42 行），**未归类 328 行**。
   - `unclassified-rows(down)` 的实测初值为 **368**（第 1 步结束时的未归类行数，第 8 圈验收复核后写入状态头）；本文件当前的值即上一项的未归类行数。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
   - storage 包之内：30 + 53 条，附录 A.2 登记同样条数。
-- **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 86 行。
+- **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 88 行。
   - B∩A：2 行。交出句柄这一事实标在 3.1 该行。
-  - B\A：84 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
+  - B\A：86 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
   - A\B：166 行。签名不交出句柄，留在 3.1。
   - 明细见附录 B。
-- **(ii) 全集的其余行。** 提及句柄、但只把句柄当入参接收的 `.mbti` 行（`handout.py --all` 中没有交出标记的 277 行）不成行，理由与归属如下：
+- **(ii) 全集的其余行。** 提及句柄、但只把句柄当入参接收的 `.mbti` 行（`handout.py --all` 中没有交出标记的 275 行）不成行，理由与归属如下：
   - 写库的已在 3.1。例如 `Scheduler::propagate` 接收存储句柄与事务，在 3.1 成行。
   - 不写库的被汇点追踪排除。例如 `ERStorage::find_in_tx` 只接收事务。
   - 两路对照只对「交出」一侧。
@@ -384,8 +404,8 @@
 
 | 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
 |---|---|---|---|---|---|---|
-| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 未归类 |  |
-| HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 未归类 |  |
+| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，`:1120` 放进上下文），上下文经回调参数 `on_tasks_deleted` 交给调用方的代码（`:1127`）。持有 `&TransactionConn` 就能在内核的事务里执行任意 SQL，不经任何声明。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。本任务不关闭回调参数里的事务连接：它属 P-4 (c)，登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行：开放扩展 trait 与回调参数里的事务连接，可执行原始 SQL，另立任务）。与已锁定的 HX-078 同一处置。 |
 | HX-003 | (ii) | `AsyncComputationDef.resolve_target_ids` | `src/async_computations/pkg.generated.mbti:77` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-004 | (ii) | `AsyncComputationDef.compute` | `src/async_computations/pkg.generated.mbti:78` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-005 | (ii) | `AsyncComputationDef::new` | `src/async_computations/pkg.generated.mbti:81` | 交出句柄：callback-param,callback-param,callback-param | 未归类 |  |
@@ -433,18 +453,18 @@
 | HX-047 | (ii) | `trait DatabaseDriver::begin_transaction` | `src/driver/pkg.generated.mbti:147` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：`pub(open)` trait 的方法（`DatabaseDriver`，`src/driver/traits.mbt:25`），在 `Self` 上开事务并返回事务连接。能调用它的是已持有该 driver 的一方，它不扩大持有者的能力：持有者本可直接调同一 trait 的 `execute`、`query`（`src/driver/pkg.generated.mbti:145`–`:146`）。内核把自己持有的 driver 交出去的公开符号（例如 HX-054）各有自己的行，按各自的依据归类，不在本行。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-048 | (ii) | `trait DatabaseDriver::commit` | `src/driver/pkg.generated.mbti:148` | 交出句柄：open-trait-method-param | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：`pub(open)` trait 的方法参数交出 `&TransactionConn`，收到它的是 `DatabaseDriver` 的实现方。实现方就是 driver 本身，已能在 `execute`、`query`（`src/driver/pkg.generated.mbti:145`–`:146`）上执行任意 SQL；参数里的事务连接不给它更多能力。应用可以自己实现这个 trait，这正是 OOS-05 登记的对象。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-049 | (ii) | `trait DatabaseDriver::rollback` | `src/driver/pkg.generated.mbti:149` | 交出句柄：open-trait-method-param | 范围外并已登记 | 满足 1 节 (viii)-2 的共用条件。本行：`pub(open)` trait 的方法参数交出 `&TransactionConn`，收到它的是 `DatabaseDriver` 的实现方，用来回滚该事务。实现方就是 driver 本身，已能在 `execute`、`query`（`src/driver/pkg.generated.mbti:145`–`:146`）上执行任意 SQL；参数里的事务连接不给它更多能力。应用可以自己实现这个 trait，这正是 OOS-05 登记的对象。归评审账本 OOS-05（应用自带 driver 上的原始 SQL，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
-| HX-050 | (ii) | `FaultInjectingDriver::inner` | `src/migration/pkg.generated.mbti:359` | 交出句柄：returns | 未归类 |  |
-| HX-051 | (ii) | `FaultInjectingDriver::wrap` | `src/migration/pkg.generated.mbti:363` | 交出句柄：returns | 未归类 |  |
+| HX-050 | (ii) | `FaultInjectingDriver::inner` | `src/migration/pkg.generated.mbti:359` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：`src/migration/fault_injector.mbt:473`–`:477` 返回私有字段 `inner`（`:381`）。该字段只在 `FaultInjectingDriver::wrap` 里由调用方给的 driver 赋值（`:394`–`:421`，`:405`）；类型是含私有字段的 `pub struct`（`:380`–`:383`），只经 `wrap`（HX-051）取得。内核的非测试代码不调用 `wrap`（`git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 只有定义行 `:394`）。所以本方法交回的总是调用方自己交给 `wrap` 的 driver，不是内核持有的对象。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。剩下的是应用自带 driver 上的原始 SQL，归评审账本 OOS-05（`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
+| HX-051 | (ii) | `FaultInjectingDriver::wrap` | `src/migration/pkg.generated.mbti:363` | 交出句柄：returns | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：`src/migration/fault_injector.mbt:394`–`:421` 用调用方给的 `inner` driver 与故障注入配置构造包装（`:405`），返回类型写作 `Self`（第 9 圈卡片 3 的 `Self` 位置核对里它是 9 处之一）。包装的 `DatabaseDriver` 实现（`:538`–`:629`）把查询、执行、开事务等转给 `inner`，只在配置的位置注入故障。内核的非测试代码不调用本函数（检索同 HX-050）；根门面重导出类型 `FaultInjectingDriver`（`src/facade.mbt:505`）。交出的包装能做的就是调用方自己的 driver 能做的。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。剩下的是应用自带 driver 上的原始 SQL，归评审账本 OOS-05（`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行），即 P-4 补充结论一所定的 P-14 (ii) 残余。 |
 | HX-052 | (ii) | `ComputationContext::new` | `src/runtime/pkg.generated.mbti:235` | 交出句柄：returns | 未归类 |  |
-| HX-053 | (ii) | `Controller.storage` | `src/runtime/pkg.generated.mbti:358` | 交出句柄：public-field | 未归类 |  |
-| HX-054 | (ii) | `Controller::driver` | `src/runtime/pkg.generated.mbti:381` | 交出句柄：returns | 未归类 |  |
-| HX-055 | (ii) | `Controller::read_replica_driver` | `src/runtime/pkg.generated.mbti:407` | 交出句柄：returns | 未归类 |  |
-| HX-056 | (ii) | `Controller::register_action` | `src/runtime/pkg.generated.mbti:410` | 交出句柄：callback-param | 未归类 |  |
+| HX-053 | (ii) | `Controller.storage` | `src/runtime/pkg.generated.mbti:358` | 交出句柄：public-field | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1050` 的公开只读字段，值是 `Controller::new` 按 schema 为本控制器构造的 `ERStorage`（`:1099`）。在本提交上，它与 `Controller::driver()`（HX-054）组合即可不经声明写基础事实（F-5 的写法，句柄换成内核持有的那一个）。P-4 (a) 点名本符号；设计 D-03：改为私有字段，另设带 `@kernel.Cap` 参数的访问器，M-03 第 (2) 步。处置是改为私有，由契约 1 B (2) 核对。它不依赖 SW-001–SW-044 的加闸才成立：字段从模块之外的 `.mbti` 中消失。 |
+| HX-054 | (ii) | `Controller::driver` | `src/runtime/pkg.generated.mbti:381` | 交出句柄：returns | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1455`–`:1457` 返回控制器的主 driver（`Controller::new` 的参数 `driver`，`:1091`）。经它可以执行原始 SQL、开事务。拿到一个不是自己构造的 `Controller` 的代码（HX-082 `ManagedRuntime.controller`、HX-083 `MigrationHandlerContext.controller`）经它拿到的不是自己开的 driver（设计 D-05）。P-4 (a) 点名本符号；设计 D-03：加 `@kernel.Cap` 参数，M-03 第 (2) 步；内核内的调用方铸造能力。 |
+| HX-055 | (ii) | `Controller::read_replica_driver` | `src/runtime/pkg.generated.mbti:407` | 交出句柄：returns | 本项关闭 | 满足 1 节 (viii)-4 的共用条件。本行：`src/runtime/controller.mbt:1145`–`:1149` 返回控制器持有的只读副本 driver；它来自 `Controller::new` 的参数 `read_replica_driver`（`:1095`）或 `Controller::set_read_replica_driver`（`:1136`–`:1141`），内核只在只读查询的路由里用它（`:3849` 起）。经它可以执行原始 SQL，副本 driver 也可以就是主库的 driver。与 HX-054 同形：拿到一个不是自己构造的 `Controller` 的代码经它拿到的不是自己开的 driver（设计 D-05），所以不归 OOS-05。设计 D-15（主 agent 依 P-15 代定，回答本步工作者的问题）：与 `driver()` 同样关闭，M-03 加 `@kernel.Cap` 参数，与 D-03 的 `driver()` 在同一步。 |
+| HX-056 | (ii) | `Controller::register_action` | `src/runtime/pkg.generated.mbti:410` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/controller.mbt:1204`–`:1220` 只按调用方给的交互名存处理器（`:1219`），名字对应的交互是 `ActionKind::Get` 时拒绝（`:1209`–`:1216`）；方法体不写库，也不调用处理器。处理器只在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3171` 起）里被取出：该函数收到的是已解析的交互声明（参数 `interaction : @core.Interaction`，`:3174`），按它的名字（`:3188`）取处理器（`:3381`），并在派发事务上构造 `ActionWriteContext` 交给它（`:3383` 起）；注册的名字不对应已声明交互的处理器不会被取到。交出的 `ActionWriteContext` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:71`），只经本行取得（(viii)-1 (b)）。它到达写汇点的方法是 TR-113–TR-121（(viii)-3 (b)），本项不删除其中任何一个（P-14 (i)）。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。关闭落地之后剩下的写仍是 TR-113–TR-121，都只在所派发交互的处理器里可用，属第 2、3 项要建立的交互写集声明与决策钩子。TR-120、TR-121 的已复现缺陷登记为 OOS-08、OOS-10，修复按 P-9 归第 2 项，不改变这一归属。与已锁定的 TR-115 同类。 |
 | HX-057 | (ii) | `Controller::register_post_commit` | `src/runtime/pkg.generated.mbti:422` | 交出句柄：callback-param | 未归类 |  |
-| HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 未归类 |  |
+| HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 本项关闭（前提：TR-098、TR-099 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/audit.mbt:338`–`:344` 只把回调存入列表（`:343`），方法体不写库；`name` 是回调自己的名字，不筛选交互。回调由 `Controller::run_transactional_audit_callbacks_in_tx`（`:595`）在 `TransactionalAudit` 交互的派发事务与业务事务提交前调用（出处：`git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`，3 行，含定义），收到 `TransactionalAuditContext`（含私有字段的 `pub struct`，`src/runtime/pkg.generated.mbti:826`，模块之外造不出）。该类型到达写汇点的方法只有 TR-098、TR-099（(viii)-3 (b)），两行归本项关闭，在 M-06 第 (2)–(3) 步删除（设计 D-06）；其余公开方法（`src/runtime/pkg.generated.mbti:839`–`:851`）是读、时间与隔离级，其中 `dispatch` 的方法体只抛 `NestedDispatch`（`src/runtime/audit.mbt:230`–`:244`）。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。关闭落地之后交出的上下文不剩任何写，回调成为只读观察者，仍可抛错中止事务；本符号按 P-3 立项期补充结论与设计 D-06 保留，它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
 | HX-059 | (ii) | `Controller::run_in_retryable_framework_transaction` | `src/runtime/pkg.generated.mbti:432` | 交出句柄：callback-param | 内核跨包管道 | `src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。非测试调用点 14 处，在两个包：`src/async_computations` 13 处（`engine.mbt` 3、`external_process.mbt` 1、`scheduled_trigger.mbt` 9），`src/computations` 1 处（`scoped_sequence.mbt`）。出处：`git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' \| cut -d: -f2 \| sort \| uniq -c`。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。 |
-| HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 未归类 |  |
-| HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 未归类 |  |
+| HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 本项关闭 | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1413`），`run_in_business_transaction` 从不调用回调（HX-061）。设计 D-06 点名删除本符号，连同 `StorageTransactionScope` 类型与根门面对它的重导出（`src/pkg.generated.mbti:1053`），依据 P-3 结论；M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
+| HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 本项关闭 | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:1419`–`:1432` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`NestedStorageTransaction`）；签名上交出 `BusinessTransactionScope`，运行时什么也不交出。接收者 `StorageTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:757`），只经 `Controller::run_in_storage_transaction`（`:433`，HX-060）取得。设计 D-06 删除 `StorageTransactionScope` 类型（P-3 结论），本方法随类型删除，M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。 |
 | HX-062 | (ii) | `trait AsyncTaskLifecycleHook::on_setup` | `src/runtime/pkg.generated.mbti:861` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-063 | (ii) | `trait AsyncTaskLifecycleHook::on_sync_output_produced` | `src/runtime/pkg.generated.mbti:863` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-064 | (ii) | `trait AsyncTaskLifecycleHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:864` | 交出句柄：open-trait-method-param | 未归类 |  |
@@ -463,11 +483,13 @@
 | HX-077 | (ii) | `trait RuntimeHook::on_schedule_timer` | `src/runtime/pkg.generated.mbti:910` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。 |
 | HX-079 | (ii) | `trait SetupAcceptanceHook::after_setup` | `src/runtime/pkg.generated.mbti:917` | 交出句柄：open-trait-method-param | 未归类 |  |
-| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 未归类 |  |
-| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 未归类 |  |
+| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 本项关闭（前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
 | HX-082 | (ii) | `ManagedRuntime.controller` | `src/pkg.generated.mbti:224` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-083 | (ii) | `MigrationHandlerContext.controller` | `src/migration/pkg.generated.mbti:590` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-084 | (ii) | `AsyncComputationDef.async_return` | `src/async_computations/pkg.generated.mbti:79` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-085 | (ii) | `BusinessTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:203` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:185`–`:197` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`Reentrant`，`:190`）；签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），即接收者自身的类型，运行时什么也不交出，在接收者之上不多给能力。接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出；按 (viii)-3 (a)，交出它的途径里只有 `Controller::run_in_business_transaction`（`:431`，TR-111）从别的接收者交出它，另外两条（本行与 `with_savepoint`）交出的都是接收者自身，`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）的方法体从不调用回调。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。被交出的类型在人口里到达写汇点的是 TR-100–TR-108（(viii)-3 (b)）。TR-102–TR-108 归本项关闭，在 M-06 第 (4)–(6) 步删除（设计 D-06）；剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:276`），后者按名字查已声明的交互、查不到报 `UnknownInteraction`（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）后派发它，写集由该交互决定；这两行自身另行归类，H-3 的隔离级缺陷在 M-06 第 (7) 步处置。剩下的写是交互派发，归交互之内的写。设计 D-06 保留 `run_in_business_transaction`、作用域的 `dispatch` 与读方法。前提：TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
+| HX-086 | (ii) | `BusinessTransactionScope::with_savepoint` | `src/runtime/pkg.generated.mbti:206` | 交出句柄：callback-param | 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06） | 满足 1 节 (viii)-3 的共用条件。本行：`src/runtime/business_transaction.mbt:614`–`:678` 在业务事务里开一个保存点（`:629`），把接收者自己交给回调（`let value = f(self)`，`:633`），成功则释放保存点，失败则回滚到保存点并截掉这段里记下的事件与延迟派发，再把错误抛出；方法体自身不经汇点追踪到达写汇点（不在 3.1）。签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），交出的就是调用方已经持有的接收者，不多给能力。接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出；按 (viii)-3 (a)，交出它的途径里只有 `Controller::run_in_business_transaction`（`:431`，TR-111）从别的接收者交出它，另外两条（本行与 `with_savepoint`）交出的都是接收者自身，`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）的方法体从不调用回调。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。被交出的类型在人口里到达写汇点的是 TR-100–TR-108（(viii)-3 (b)）。TR-102–TR-108 归本项关闭，在 M-06 第 (4)–(6) 步删除（设计 D-06）；剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:276`），后者按名字查已声明的交互、查不到报 `UnknownInteraction`（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）后派发它，写集由该交互决定；这两行自身另行归类，H-3 的隔离级缺陷在 M-06 第 (7) 步处置。剩下的写是交互派发，归交互之内的写。设计 D-06 保留 `run_in_business_transaction`、作用域的 `dispatch` 与读方法。前提：TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。本行在 M-07 第 (2) 步判为带前提、重新裁定。 |
 
 ### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的
 
@@ -644,8 +666,17 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
 - **M-02 第 2 步 · driver 组**（8 行，3 个判断）：共用条件见 1 节 (viii)-2 的 (a)(b)；组外反例：HX-054 `Controller::driver`：交出 driver，但不在 `src/driver/pkg.generated.mbti`，不满足 (a)；它交出的是 `Controller` 持有的 driver。
   - 范围外并已登记：HX-042、HX-044、HX-045、HX-046、HX-047、HX-048、HX-049（7 行）
   - 本项关闭：HX-043（1 行）
+- **M-02 第 3 步 · G1 接收者交出途径 组**（6 行，6 个判断）：共用条件见 1 节 (viii)-3 的 (a)(b) 与两组共用的归类口径；组外反例：TR-111 `Controller::run_in_business_transaction`：在 (a) 的输出里（`src/runtime/pkg.generated.mbti:431`），但它是 3.1 的行，自身经汇点追踪到达写汇点，归类还要裁定它自己的写，不在本组；HX-057 `Controller::register_post_commit`：同样以回调参数交出句柄（`:422`），但交出的是 `PostCommitContext`，不是四个 G1 接收者类型之一，不在 (a) 的输出里。
+  - 交互之内的写（属第 2、3 项）：HX-056（1 行）
+  - 本项关闭（前提：TR-098、TR-099 删除，M-06）：HX-058（1 行）
+  - 本项关闭：HX-060、HX-061（2 行）
+  - 交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06）：HX-085、HX-086（2 行）
+- **M-02 第 3 步 · 存储与 driver 直接交出 组**（9 行，6 个判断）：共用条件见 1 节 (viii)-4 的 (a)(b) 与两组共用的归类口径；组外反例：HX-006 `AsyncReturnContext.comp_ctx` 与 HX-052 `ComputationContext::new`：在 (a) 的输出里，但交出的是 `ComputationContext`，不满足共用条件的类型要求，留给 `ComputationContext` 一组。
+  - 本项关闭（前提：SW-001–SW-044 加闸，M-03）：HX-001、HX-080、HX-081（3 行）
+  - 范围外并已登记：HX-002、HX-050、HX-051（3 行）
+  - 本项关闭：HX-053、HX-054、HX-055（3 行）
 
-本节合计 27 行；本文件当前未归类 341 行。
+本节合计 42 行；本文件当前未归类 328 行。
 
 
 ## 附录 A. 汇点调用点逐条登记
@@ -1032,7 +1063,7 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
 
 ## 附录 B. 两路对照的明细
 
-(ii) 的 105 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 86 行：2 行同时在 3.1（B∩A，标在该行「交出句柄」处），84 行不在 3.1（B\A，补成 3.2 的行）。
+(ii) 的 107 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 88 行：2 行同时在 3.1（B∩A，标在该行「交出句柄」处），86 行不在 3.1（B\A，补成 3.2 的行）。
 3.1 的 168 行中 166 行不在 (ii)（A\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。
 
 B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::run_in_business_transaction`→TR-111

@@ -70,6 +70,8 @@ src/driver/pkg.generated.mbti:148	trait DatabaseDriver::commit	open-trait-method
 src/driver/pkg.generated.mbti:149	trait DatabaseDriver::rollback	open-trait-method-param
 src/migration/pkg.generated.mbti:359	FaultInjectingDriver::inner	returns
 src/migration/pkg.generated.mbti:363	FaultInjectingDriver::wrap	returns
+src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	callback-param
+src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	callback-param
 src/runtime/pkg.generated.mbti:235	ComputationContext::new	returns
 src/runtime/pkg.generated.mbti:358	Controller.storage	public-field
 src/runtime/pkg.generated.mbti:381	Controller::driver	returns

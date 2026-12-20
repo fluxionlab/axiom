@@ -101,8 +101,18 @@ for f in files:
         if not m and re.match(r'^pub (async )?fn(\[[^\]]*\])? ' + H + r'::', line):
             m = re.match(r'^pub (async )?fn(\[[^\]]*\])? ([\w:]+)', line)
         if m:
-            reasons = classify_fn(line)
             tyname = m.group(3).split('::')[0] if '::' in m.group(3) else ''
+            # A method signature spells its own type as Self. Resolve every Self outside the receiver
+            # (callback parameters, callback returns, the return value) to the receiver type before
+            # classifying, so that `async (Self) -> T` on a handle type counts as handing the handle out
+            # (cycle 9 card 3). The receiver itself is never a hand-out: classify_fn only looks at
+            # callback parameters and the return value.
+            resolved = line
+            if tyname:
+                head, sep, tail = line.partition('(')
+                tail = re.sub(r'^Self(?=[,)])', '\x00', tail)
+                resolved = head + sep + re.sub(r'(?<![A-Za-z0-9_])Self(?![A-Za-z0-9_])', tyname, tail).replace('\x00', 'Self')
+            reasons = classify_fn(resolved)
             if re.fullmatch(H, tyname) and re.search(r'->\s*(Self|' + H + r')\b', fn_parts(line)[1] and '-> ' + fn_parts(line)[1] or '') and 'returns' not in reasons:
                 reasons.append('returns')
             rows.append((f, n, m.group(3), ','.join(reasons) or 'takes-or-receiver', s))
