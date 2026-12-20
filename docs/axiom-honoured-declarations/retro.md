@@ -721,3 +721,11 @@
 - 证据：`docs/axiom-honoured-declarations/evidence/cycle-12/`。PostgreSQL 只经既有夹具连接隔离容器 `55439`。
 - 用量：无（由执行环境报告）。活动墙钟：约 55 分钟。
 - 下一步：第 12 圈验收。
+
+## 派发 · 主 agent（第 12 圈验收）
+
+- 第 12 圈工作者（Claude Opus 5.5 high）结束：271500 token，81 次工具调用，墙钟约 18 分钟。
+- 核对：工作树干净；检查点提交 `0dc14cb`、`978a92c`、`ebf0649`、`a7e4064` 及文档提交在分支上；本地 HEAD 与 `origin/axiom-honoured-declarations` 同为 `b76868a`；验收记录末尾有「工作者提案」；工作者标 M-03 `待审`，无向主 agent 的问题。
+- PR：`gh pr view 25 --repo fluxionlab/axiom` 显示指向 `main`、`OPEN`、未开自动合并。
+- 工作者留给验收者判定（主 agent 不判定）：下游业务词汇的检索只覆盖了参考仓库名，工作者不掌握下游项目的词汇。
+- 派发：新验收者，第 12 圈，Claude Opus 5.5 high。本条提交后推送到 `origin/axiom-honoured-declarations`，使验收者的干净克隆与远端一致。
