@@ -132,6 +132,8 @@ run "$(cat <<'CMD'
 grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort | cut -f1 | uniq -c
 CMD
 )"
+run "git grep -n 'drop_isolated_pg_db\\|with_isolated_pg_db' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D | diff $D/handout-derived.tsv - | grep '^>' | cut -f1,2"
 # Guard: the 376 rows of ecaf7c4 keep their ids and first five columns; new ids are listed
 run "diff <(git show ecaf7c4:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376"
 run "diff <(git show ecaf7c4:$P | grep -oE '^\\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -"

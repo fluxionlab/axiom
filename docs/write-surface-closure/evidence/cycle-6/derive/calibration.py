@@ -47,10 +47,9 @@ CAL = {
         '`src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；'
         '登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。'
         'D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。'
-        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：参数里的 `ERStorage` 另可取得大对象存储——`ERStorage::blob_store`（HX-118）、'
-        '`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），'
-        '两行归本项关闭、加闸（M-03）。参数里的 driver 一侧不变。结论不变。'
-        '`ERStorage::set_blob_store` 按契约 1 的定义不成行，设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
+        '定向扫查（M-02 第 4 步）：参数里的 `ERStorage` 另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，'
+        '其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，'
+        '所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。'),
 }
 
 def apply(rows):

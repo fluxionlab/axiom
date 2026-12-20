@@ -239,9 +239,9 @@
    - {n_s5_term} 个的位置都已是第 3 节某一行的位置，新增 **{n_s5_new}** 行；对应关系见附录 C。S5 闭包不另成行。
    - 闭包里 impl 方法节点的方法名是 {s5_impl_methods}，都在 (i)-6 的 trait 方法名单上：`python3 -B $D/trait_seeds.py check $D/s5-edges.tsv` → `(none)`。
 4. `DatabaseDriver`、`TransactionConn` 的改动方法的调用点：S3、S4 是 driver 与 storage 两个包之外的 `.execute(`、`.query(`，(vi) 是 storage 包之内的。driver 包之内另有：`` git grep -n -E '\.(execute|query)\(|::(execute|query)\(' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 3 行。
-   - `src/driver/pg_common.mbt:447`（私有 `drop_isolated_pg_db`）发 `DROP DATABASE`，`:491`（HX-042 `with_isolated_pg_db`）发 `CREATE DATABASE`，都是建库删库，不改基础事实数据；
+   - `src/driver/pg_common.mbt:447` 在私有的 `drop_isolated_pg_db` 里，发 `DROP DATABASE`；`:491` 在 `with_isolated_pg_db` 里，发 `CREATE DATABASE`。`drop_isolated_pg_db` 的非测试调用点只在 `with_isolated_pg_db` 里（`:499`、`:513`）；`` git grep -n 'drop_isolated_pg_db\|with_isolated_pg_db' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 5 行，另两行是定义与根门面的 `using`（`src/facade.mbt:158`）。到达这两处的公开符号只有 `with_isolated_pg_db`，它已是 HX-042。
    - `src/driver/pg_js.mbt:319` 是 JS 源码字符串里的 `client.query`，即 driver 实现自身。
-   - 三行都不进汇点集。另外 `` git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l `` → 0（(i)-3 已列）。
+   - 三行都不另加种子：前两行到达的公开符号已是一行，第三行不是调用点。另外 `` git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l `` → 0（(i)-3 已列）。
 
 ### (x) 派生的句柄基础集与交出位置（M-02 第 4 步，第 0 节「句柄基础集」）
 
@@ -261,7 +261,11 @@
    `` T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{{2}}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{{print $2"|"$5"|"$6}}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${{r:-MISSING}}"; done `` → **35** 处，`MISSING` 0 处。
    - trait 一侧：派生集合内类型实现的 trait 有 8 个（`AsyncTaskLifecycleHook`、`ComputationHandle`、`DatabaseDriver`、`ExternalBlobStore`、`PiiErasureHook`、`RecordReader`、`RuntimeHook`、`SetupAcceptanceHook`），50 个方法里接收者之外出现 `Self` 的为 0（同 (ii)-2 的 trait 一侧命令，把 trait 名单换成这 8 个）。
    - 在值的位置给派生集合内类型起别名的 `pub type`：同 (ii)-2 的命令换用派生集合 → 0 行。
-5. 不由派生定义成行的相关符号：`Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）只替换句柄绑定的存储：不经 S1–S5，签名不交出句柄（`grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv` → 0 行）。设计 D-16 (v) 写的是「按派生出的行逐行裁定」；`ERStorage::with_blob_store` 已是 HX-081。
+5. 敏感性核对（第 0 节写能力 trait 表的口径）：把表中「否（接口本身）」的 5 个 trait 也当作能改动持久化数据，并入基础集再闭合、再扫交出位置：`python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D | diff $D/handout-derived.tsv -`。
+   - 类型集 {n_dtypes} → 50 个：多出这 5 个 trait 与 `CustomHandle`、`LookupHandle`、`RealDictionaryHandle`（只实现 `ComputationHandle`，自身不到达汇点）。
+   - 交出的行 {n_hxd} → 153 行，多 12 行：已是 SC-018–SC-021、SC-027、SC-028、SC-036 的 7 行，根门面对 SC-018、SC-019 的 2 行重导出，以及不在人口里的 3 行：`CustomHandle::new`（`src/computations/pkg.generated.mbti:90`）、`LookupHandle::new`（`:144`）、`RealDictionaryHandle::new`（`:165`）。
+   - 按本文件采用的口径这 3 行不成行；口径换成「经参数能写也算」时它们成行。这一口径是待主 agent 答复的开放项（第 12 圈工作者提案）。
+6. 不由派生定义成行的相关符号：`Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）只替换句柄绑定的存储：不经 S1–S5，签名不交出句柄（`grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv` → 0 行）。设计 D-16 (v) 要求 M-02 逐行裁定这两个符号与 `ERStorage::with_blob_store`（已是 HX-081），并把「替换存储会使既有描述符失去载荷」写进依据。两个 `set_blob_store` 是否成行，是待主 agent 答复的开放项（第 12 圈工作者提案）；本文件未把它们列为行。
 
 ### (xi) 定向扫查（M-02 第 4 步）
 

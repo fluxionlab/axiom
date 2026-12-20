@@ -206,7 +206,7 @@ ROWS.update({
         '其余公开方法（`src/runtime/pkg.generated.mbti:839`–`:851`）是读、时间与隔离级，其中 `dispatch` 的方法体只抛 `NestedDispatch`（`src/runtime/audit.mbt:230`–`:244`）。'
         + _RULE + '关闭落地之后交出的上下文不剩任何写，回调成为只读观察者，仍可抛错中止事务；本符号按 P-3 立项期补充结论与设计 D-06 保留，'
         '它交出的写由 TR-098、TR-099 的删除消除。前提：TR-098、TR-099 删除；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
-        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：`TransactionalAuditContext` 的方法经调用到达写汇点（含新汇点 S5）的仍只有 TR-098、TR-099（附录 C）；派生的句柄基础集上，签名以这个类型为接收者交出句柄的位置没有新增（附录 D）。结论不变。'),
+        '定向扫查（M-02 第 4 步）：`TransactionalAuditContext` 经调用到达写汇点（含 S5）的方法仍只有 TR-098、TR-099（附录 C），派生的句柄基础集上没有以它为接收者的新增交出位置（附录 D），所以结论不变。'),
     'HX-060': ('G1 接收者交出途径', 'Controller::run_in_storage_transaction', '本项关闭（处置：删除）',
         _G3 + '本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），'
         '构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。'
@@ -238,7 +238,7 @@ ROWS.update({
         '不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；'
         '已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。'
         '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
-        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
+        '定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。'),
     'HX-002': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.tx', '范围外并已登记',
         _G4 + '本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，'
         '`:1120` 放进上下文），上下文经回调参数 `on_tasks_deleted` 交给调用方的代码（`:1127`）。持有 `&TransactionConn` 就能在内核的事务里执行任意 SQL，不经任何声明。'
@@ -276,13 +276,13 @@ ROWS.update({
         '在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。'
         + _RULE + _ST_GATE + '调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。'
         '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
-        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
+        '定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。'),
     'HX-081': ('存储与 driver 直接交出', 'ERStorage::with_blob_store', '本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）',
         _G4 + '本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；'
         '句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。'
         + _RULE + _ST_GATE + '调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。'
         '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'
-        '定向扫查（M-02 第 4 步，按第 0 节派生的汇点集与句柄基础集）：经这个句柄另可取得大对象存储——`ERStorage::blob_store`（HX-118）、`ERStorage::ensure_blob_store`（HX-119）——其 `put`、`delete` 是汇点 S5（第 1 节 (ix)）；`ERStorage` 的方法经调用到达 S5 的都已是 SW 行（附录 C 中 storage 包的 27 行）。N-16 已由主 agent 依 P-15 定为本项的写面（设计 D-16），HX-118、HX-119 归本项关闭、加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸。`ERStorage::set_blob_store` 只改句柄绑定的存储、不经 S1–S5、签名不交出句柄，按契约 1 的定义不成行；设计 D-16 (v) 要求裁定它，见第 1 节 (x) 末条。'),
+        '定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。'),
 })
 
 def ids():
