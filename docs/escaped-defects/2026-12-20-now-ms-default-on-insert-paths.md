@@ -85,7 +85,9 @@ fix-commit: 2d2abad
 
   计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外是应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
 
-  时钟读数的来源（按事务的发起方；人口：`src/runtime`、`src/computations`、`src/async_computations` 非测试代码中的时钟读取，以及从 `src/runtime` 之外到达入口的三种方式：`ComputationContext::new`、两个公开的 `Controller::propagate_mutations*_in_tx`、`Controller` 与作用域的写入 API）：
+  时钟读数的来源，按事务的发起方列出（`docs/axiom-honoured-declarations/evidence/cycle-8/clock-source-census.txt`）。
+  - 人口：`src/runtime`、`src/computations`、`src/async_computations` 非测试代码中的时钟读取。
+  - 从 `src/runtime` 之外到达入口只有三种方式：`ComputationContext::new`、两个公开的 `Controller::propagate_mutations*_in_tx`、`Controller` 与作用域的写入 API。
 
   | 发起方 | 读数 | 一个事务内只有一个值 |
   |---|---|---|
@@ -97,9 +99,10 @@ fix-commit: 2d2abad
   | `erase_subject` | 开事务前读一次，重试沿用 | 是 |
   | 应用异步返回（`AsyncComputationEngine::handle_async_return`） | 事务内建上下文时读一次 | 是（`2d2abad` 起；此前传播时另读一次） |
   | 异步任务清理（`async_computations/engine.mbt` 的删除传播） | 传播时读一次；该事务不经其它路径建行 | 是 |
-  | 外部流程结算 | 调用方给出，或结算开始时读一次，传给 `propagate_mutations_with_phase1_in_tx` | 是 |
-  | 定时触发执行 | 调用方给出，或一次排空开始时读一次，传给传播；派发型触发按派发规则 | 是。读数早于后续触发事务的开始 |
+  | 外部流程结算（`settle_external_process_impl`，`external_process.mbt:1598` 自行开事务） | 调用方给出，或结算开始时读一次，传给 `propagate_mutations_with_phase1_in_tx` | 是 |
+  | 定时触发执行（四个 `execute_*_trigger*`，`scheduled_trigger.mbt:2700`、`3590`、`4001`、`4212` 各自开事务） | 调用方给出，或一次排空开始时读一次，传给传播；派发型触发的派发是 `Controller::dispatch` 自己的事务，按派发规则 | 是。读数早于后续触发事务的开始 |
   | 有序号预留（`computations/scoped_sequence.mbt`） | 建上下文时读一次 | 不经入口建行 |
+  | 其余读数：`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
 
   人口之外的建行与第 2 步的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
   - `src/async_computations` 与 `src/migration` 直写的 `INSERT` 写框架内部表、影子表与字典表，不是 schema 声明的新行；

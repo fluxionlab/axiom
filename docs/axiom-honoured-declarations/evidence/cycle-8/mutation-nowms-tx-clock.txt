@@ -1,4 +1,5 @@
 # single-point mutations of the transaction insert clock, the merged lookup rule and batch ordering; each restored from backup afterwards. Filter: 'NowMs default on insert paths*', native
+# Note: the group renamed in 2d2abad to "dispatch rows and commit-time audit rows of a business transaction" appears below under its earlier name "transactional audit rows when a business transaction commits".
 ## M6
 [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:811 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)") FAILED: `"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL" != "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"`
 [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:816 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)") FAILED: `"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL" != "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"`
