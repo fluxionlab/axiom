@@ -1,0 +1,12 @@
+# src/write_model_prototype at 1ad923a
+## moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+} for "wbtest"
+
+supported_targets = "native"
+## hits for symbols to be closed (expected: none)
+hits: 0

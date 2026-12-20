@@ -1,0 +1,25 @@
+# uses of a controller reached through a public field, at 1ad923a
+## inside migration handlers and other handler contexts (all files)
+   6 hctx.controller.get_global_value
+   5 hctx.controller.now_ms
+   2 hctx.controller.driver
+## root facade, non-test files: methods called on self.controller
+   1 .controller.setup_with_mode
+   1 .controller.setup
+   1 .controller.now_ms
+   1 .controller.hydrate_lookups
+   1 .controller.get_global_value
+   1 .controller.find_relations
+   1 .controller.find_records
+   1 .controller.find_page
+   1 .controller.find_one
+   1 .controller.encode_record_json
+   1 .controller.driver
+   1 .controller.dispatch_internal
+   1 .controller.dispatch
+   1 .controller.decode_interaction_payload_json
+   1 .controller.decode_entity_patch_json
+   1 .controller.create_facts_batch
+   1 .controller.create_fact
+   1 .controller.count
+   1 .controller.aggregate
