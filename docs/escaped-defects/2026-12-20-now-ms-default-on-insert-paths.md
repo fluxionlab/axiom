@@ -4,10 +4,10 @@
 issue: #24
 tier: full
 mechanism: ddl-generation
-module: runtime
+module: runtime, async_computations
 lanes: facade-e2e, pg, wbtest
 status: closed
-fix-commit: 4dc835f
+fix-commit: 2d2abad
 ```
 
 ## Escaped defect
@@ -20,13 +20,13 @@ fix-commit: 4dc835f
   该默认值此前唯一成文、实现的语义是迁移回填已有行。
 - 证据：
   - 立项探针 H5（`docs/axiom-honoured-declarations/evidence/d0/probe/run.log`）与立项红测试成员 4（`docs/axiom-honoured-declarations/evidence/d1/red/d1_red_slice_test.mbt`）：处理器内 `create_fact` 得到 `Some(Null) != Some(Int(5000))`。
-  - `src/now_ms_default_insert_paths_test.mbt` 在修复前提交 `938290b` 上 34/34 失败，native 与 js 相同（`docs/axiom-honoured-declarations/evidence/cycle-8/red-nowms-full-{native,js}.txt`）：
-    - 30 个失败在第一条断言，缺省键的行存 NULL，如 `"h-batch-1=NULL;h-batch-2=NULL;h-batch-explicit=42;h-default=NULL;..."`；
+  - `src/now_ms_default_insert_paths_test.mbt` 在修复前提交 `938290b` 上 36/36 失败，native 与 js 相同（`docs/axiom-honoured-declarations/evidence/cycle-8/red-nowms-full-{native,js}.txt`）：
+    - 32 个失败在第一条断言，缺省键的行存 NULL，如 `"h-batch-1=NULL;h-batch-2=NULL;h-batch-explicit=42;h-default=NULL;..."`；
     - 规则与检查约束的两个变体也失败在第一条断言，得到 `"o-default=NULL:open;..."`，即规则没有看到时钟值；
     - 交互事件行的两个变体（时钟列非空）在第一次派发时报 `NOT NULL constraint failed: NmdPingEvent.received_at`（PostgreSQL 为 `null value in column "received_at" of relation "NmdPingEvent" violates not-null constraint`）。
 - 层：runtime。存储层只为 `Literal` 生成列默认值（`src/storage/table_map.mbt` 的 `default_sql_value_for_property` 对其它规格返回 `None`），存储层没有时钟，也不应有（设计 D-06）。时钟是运行时端口，运行时的建行入口是唯一能取得写入时钟值的位置。
 - 根因（机制，而不是看得见的失败）：列默认值的解析只有两处实现。表列映射为 `Literal` 生成插入时默认值；迁移回填为 `Literal` 与 `NowMs` 填充已有行。新行上的 `NowMs` 没有任何实现。表列映射把 `NowMs` 当作「没有默认值」：可空列存 NULL，非空列进入「必填」（合并实体的输入还进入 `required_properties`），插入失败。
-- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`。按 `mechanism: ddl-generation` 检索台账，只有本条。
+- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`；异步返回路径的时钟取值在 `async_computations` 中修复，一并列入。按 `mechanism: ddl-generation` 检索台账，只有本条。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
   - `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` 的 `Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)`：只覆盖迁移回填已有行，不经运行时建行；
   - `src/storage/v21_cross_dialect_decode_and_batch_test.mbt` 的 `ERStorage create_batch enforces constraints, defaults, blobs, views, and identity (SQLite & Postgres)`：只覆盖 `Literal` 默认值；
@@ -42,7 +42,8 @@ fix-commit: 4dc835f
     - 每组第一条断言含缺省键的行，修复前必红。同一断言还覆盖显式值与显式 Null 保持原样（调用方无法给值的路径除外，见下表）。
     - 时钟取值的断言：
       - 处理器与事务审计中途推进时钟，行仍取派发的 `now_ms`；
-      - 业务事务与存储事务中途推进时钟，行仍取事务开始时的读数。这包括作用域自身写入的行、这些写入触发的计算建出的行、业务事务提交时第 1 阶段钩子波次中计算建出的行，以及业务事务提交时事务审计回调写入的行；
+      - 业务事务与存储事务中途推进时钟，行仍取事务开始时的读数。这包括作用域自身写入的行、这些写入触发的计算建出的行、业务事务提交时第 1 阶段钩子波次中计算建出的行，以及业务事务提交时事务审计回调写入的行；业务事务内的派发仍取该次派发的 `now_ms`；
+      - 应用异步返回时，回调写入的行与其变更传播中计算建出的行取同一个值；
       - `Controller` 直接写入每次调用取各自事务开始时的读数，同一批量的行取同一个值。
     - 另有三组：
       - `initial_state_rules` 与 `CheckConstraint` 看到时钟值，单行与批量各一次；
@@ -76,13 +77,29 @@ fix-commit: 4dc835f
   | `Controller::create_facts_batch`（空数组分支） | 批量 | 读数（不插入行） | 不适用 |
   | `BusinessTransactionScope::create_fact` / `create_facts_batch` / `create_relation` | 单行 / 批量 / 关系 | 事务开始时的读数 | business transaction create_fact, batch and relation |
   | `StorageTransactionScope::create_fact` / `create_facts_batch` | 单行 / 批量 | 事务开始时的读数 | storage transaction create_fact and batch |
-  | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 单行 / 批量 | 审计上下文的插入时钟：派发内为本次派发的 `now_ms`；业务事务提交时为事务开始时的读数 | transactional audit create_fact and batch；transactional audit rows when a business transaction commits |
-  | `ComputationContext::create_owned_entity` | 单行 | 计算上下文的插入时钟：等于其 `now_ms`，业务事务与存储事务作用域写入的传播及业务事务提交时的第 1 阶段波次中为事务开始时的读数 | EventTrack Transform rows；commit-time phase 1 wave of a business transaction |
+  | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 单行 / 批量 | 审计上下文的插入时钟：派发内为本次派发的 `now_ms`；业务事务提交时为事务开始时的读数 | transactional audit create_fact and batch；dispatch rows and commit-time audit rows of a business transaction |
+  | `ComputationContext::create_owned_entity` | 单行 | 计算上下文的插入时钟：等于其 `now_ms`，业务事务与存储事务作用域写入的传播及业务事务提交时的第 1 阶段波次中为事务开始时的读数 | EventTrack Transform rows；commit-time phase 1 wave of a business transaction；async return and its propagation |
   | `ComputationContext::upsert_owned_entity_by_key` | 按键 upsert | 同上 | KeyedProjection rows；computation rows inside business and storage transactions；冲突分支见白盒测试 |
   | `ComputationContext::create_owned_relation` | 关系 | 同上 | relation link inserted by a Transform |
   | `ComputationContext::ensure_group_host_by_key` | 按键 ensure | 同上 | auto-created group host（宿主行只由连接键构造，调用方无法给值，只断言缺省键与已有宿主不变） |
 
-  计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。
+  计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外是应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
+
+  时钟读数的来源（按事务的发起方；人口：`src/runtime`、`src/computations`、`src/async_computations` 非测试代码中的时钟读取，以及从 `src/runtime` 之外到达入口的三种方式：`ComputationContext::new`、两个公开的 `Controller::propagate_mutations*_in_tx`、`Controller` 与作用域的写入 API）：
+
+  | 发起方 | 读数 | 一个事务内只有一个值 |
+  |---|---|---|
+  | 交互派发（含业务事务内的派发）、`dispatch_event_source` | 本次派发的 `now_ms` | 是 |
+  | `Controller` 直接写入 | 开事务前读一次 | 是 |
+  | 业务事务、存储事务 | 建作用域时读一次 | 是（`4dc835f` 起） |
+  | `Controller::setup` / `setup_with_mode` 的计算初始化、`recompute_time_dependent` | 开事务前读一次 | 是 |
+  | `maintain_entity_retention` | 调用方给出，或整次维护开始时读一次；各批次事务共用 | 是。读数早于后续批次事务的开始 |
+  | `erase_subject` | 开事务前读一次，重试沿用 | 是 |
+  | 应用异步返回（`AsyncComputationEngine::handle_async_return`） | 事务内建上下文时读一次 | 是（`2d2abad` 起；此前传播时另读一次） |
+  | 异步任务清理（`async_computations/engine.mbt` 的删除传播） | 传播时读一次；该事务不经其它路径建行 | 是 |
+  | 外部流程结算 | 调用方给出，或结算开始时读一次，传给 `propagate_mutations_with_phase1_in_tx` | 是 |
+  | 定时触发执行 | 调用方给出，或一次排空开始时读一次，传给传播；派发型触发按派发规则 | 是。读数早于后续触发事务的开始 |
+  | 有序号预留（`computations/scoped_sequence.mbt`） | 建上下文时读一次 | 不经入口建行 |
 
   人口之外的建行与第 2 步的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
   - `src/async_computations` 与 `src/migration` 直写的 `INSERT` 写框架内部表、影子表与字典表，不是 schema 声明的新行；
@@ -99,22 +116,26 @@ fix-commit: 4dc835f
 
   三处作用于不相交的行集，不是同一事实的副本，取值规则不同（写入时钟与迁移时钟），所以不合并为一个写者。迁移回填的现有行为按 Task 不变。两处迁移实现对合并输入只看记录自身的声明，与新行的解析不同，属迁移范围内的既有行为，本任务不改。
 - red-first 证明（修复后；命令与结果）：
-  - `bash scripts/escape-proof.sh --target {native,js} src 938290b 'NowMs default on insert paths*'`：两个目标都是 `ESCAPE-PROOF: red [test-failure]`，34/34 失败（`docs/axiom-honoured-declarations/evidence/cycle-8/red-nowms-{native,js}.txt`）。失败逐个归因在 `red-nowms-full-{native,js}.txt`。
-  - 事务内一个值的三组在第一个修复提交 `37243a7` 上：`bash scripts/escape-proof.sh --target {native,js} src 37243a7 'NowMs default on insert paths: {computation rows inside business and storage transactions,transactional audit rows when a business transaction commits,commit-time phase 1 wave of a business transaction}*'`，两个目标都是 `ESCAPE-PROOF: red [test-failure]`，6/6 失败，值为事务中途的读数（`red-nowms-tx-clock-{native,js}.txt`）。
-  - 在修复提交 `4dc835f` 上同一过滤器为 `ESCAPE-PROOF: green`，34/34（`green-nowms-{native,js}.txt`）。
+  - `bash scripts/escape-proof.sh --target {native,js} src 938290b 'NowMs default on insert paths*'`：两个目标都是 `ESCAPE-PROOF: red [test-failure]`，36/36 失败（`docs/axiom-honoured-declarations/evidence/cycle-8/red-nowms-{native,js}.txt`）。失败逐个归因在 `red-nowms-full-{native,js}.txt`。
+  - 事务内一个值的三组在第一个修复提交 `37243a7` 上：`bash scripts/escape-proof.sh --target {native,js} src 37243a7 'NowMs default on insert paths: {computation rows inside business and storage transactions,dispatch rows and commit-time audit rows of a business transaction,commit-time phase 1 wave of a business transaction}*'`，两个目标都是 `ESCAPE-PROOF: red [test-failure]`，6/6 失败，值为事务中途的读数（`red-nowms-tx-clock-{native,js}.txt`）。
+  - 异步返回组在第二个修复提交 `4dc835f` 上：`bash scripts/escape-proof.sh --target {native,js} src 4dc835f 'NowMs default on insert paths: async return and its propagation*'`，两个目标都是 `ESCAPE-PROOF: red [test-failure]`，2/2 失败，传播中建出的行取传播时另读的值（`red-nowms-async-return-{native,js}.txt`）。
+  - 在修复提交 `2d2abad` 上同一过滤器为 `ESCAPE-PROOF: green`，36/36（`green-nowms-{native,js}.txt`）。
   - 白盒测试用到修复才引入的入口参数，不做 red-first。它与根包测试的判别力由单点变异给出。第一组变异做在 `37243a7` 的树上（`docs/axiom-honoured-declarations/evidence/cycle-8/mutation-nowms.txt`）：
     - 事务作用域改为逐次读时钟：业务事务、存储事务两组失败；
     - 按键 upsert 入口把解析值混进调用方字段：两个白盒测试失败；
     - 先求状态机初值再解析时钟默认值：规则组失败；
     - 显式 Null 被时钟值替换：显式 Null 断言所在的 20 个测试失败；
     - 合并输入不看同一物理表的合并声明：合并组失败。
-  - 第二组变异做在 `4dc835f` 的树上（`mutation-nowms-tx-clock.txt`）。每处变异恰使对应的一组失败（sqlite 与 pg 各一）：
+  - 第二组变异做在 `4dc835f` 修订前的树上，与 `4dc835f` 只差测试文件中一处 `Ref::new` 写法（`mutation-nowms-tx-clock.txt`）。每处变异恰使对应的一组失败（sqlite 与 pg 各一）：
     - 作用域写入的传播不传插入时钟：事务内计算建行组；
     - 业务事务提交时的审计不传插入时钟：业务事务审计组；
     - 业务事务提交时的第 1 阶段波次不传插入时钟：第 1 阶段组；
     - 不带默认值的声明也作决定：合并实体组；
     - 合并关系分支停用：合并关系组；
     - 批量先求状态机初值再解析时钟默认值：规则组的批量断言。
+  - 第三组变异做在 `2d2abad` 的工作树上（`mutation-nowms-async-return.txt`）：
+    - 异步返回的传播不传上下文的读数：异步返回组失败；
+    - 业务事务内的派发改取事务开始时的读数：派发与提交时审计组失败。
 - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
 - 依赖缺陷（仅 C2）：不适用。
 
@@ -134,6 +155,12 @@ fix-commit: 4dc835f
     - 业务事务提交时的第 1 阶段波次；
     - 业务事务提交时的事务审计上下文（私有字段 `insert_clock_ms`）。
   - 事务内的派发仍取本次派发的 `now_ms`。
-- 修复分两个提交。`37243a7` 让入口解析 `NowMs`，并给全部 20 处调用点接上时钟值。`4dc835f` 把业务事务与存储事务中由计算、提交时第 1 阶段波次和提交时审计写入的行也统一为事务开始时的读数，并把合并记录的声明查找改为与存储层相同的规则。元数据块的 `fix-commit` 取后者。
+- async_computations：应用异步返回时，变更传播传入异步返回上下文的读数（`Controller::propagate_mutations_in_tx` 新增可选参数 `now_ms`，与 `propagate_mutations_with_phase1_in_tx` 一致）。
+- 修复分三个提交：
+  - `37243a7` 让入口解析 `NowMs`，并给全部 20 处调用点接上时钟值；
+  - `4dc835f` 把业务事务与存储事务中由计算、提交时第 1 阶段波次和提交时审计写入的行也统一为事务开始时的读数，并把合并记录的声明查找改为与存储层相同的规则；
+  - `2d2abad` 让应用异步返回的事务只取一个值。
+
+  元数据块的 `fix-commit` 取最后一个。
 - core：`DefaultValueSpec` 的文档注释写明三种变体各由谁、对哪些行解析。直接调用 `ERStorage` 不解析 `NowMs`。
-- 接口：`pkg.generated.mbti` 无变化。入口函数、`Scheduler::propagate_with_insert_clock` 与新字段都是包内私有。
+- 接口：`src/runtime/pkg.generated.mbti` 一行变化，`Controller::propagate_mutations_in_tx` 末尾增加可选参数 `now_ms? : Int64?`，既有调用点不变。入口函数、`Scheduler::propagate_with_insert_clock` 与新字段都是包内私有。
