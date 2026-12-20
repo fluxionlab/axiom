@@ -1,6 +1,6 @@
 # 写入口人口（REQ-01）
 
-本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与四个附录（M-02 第 4 步加附录 C、D）由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏；第 5 节的校准行与第 6 节所列按组归类的行之外都是「未归类」。
+本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与五个附录（M-02 第 4 步加附录 C、D、E）由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏；第 5 节的校准行与第 6 节所列按组归类的行之外都是「未归类」。
 
 本节以下的 `$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。全部命令在仓库根目录以 bash 运行。`sinkprobe.sh`、`closure.py`、`wsc_pop.py`、`handout.py` 都是一次性取数脚本，不是门禁，不维护：
 - `sinkprobe.sh`：把仓库在给定提交上克隆到临时目录，给指定声明加 `#deprecated`，运行 `moon check --output-json`（native 与 js），列出编译器报告的每个引用点。
@@ -66,7 +66,7 @@
   - 只把句柄当入参接收的符号不算交出。它们若写库，已经在汇点追踪里成行。
   - 另加 P-4 (d) 点名的两个 `Controller` 公开字段。`Controller` 本身不当作句柄：按 D-05，它的每个到达汇点的公开方法都在 3.1 各成一行。
 - **汇点集与句柄基础集按派生定义（M-02 第 4 步；设计契约 1「汇点集与句柄基础集按派生定义」）。** 上面手列的 S1–S4 与 12 个基础类型保持原样，仍是 (i)(ii) 的输入；下面按派生定义补齐，派生命令与结果在 (ix)、(x)，新增的行是 3.2 的 HX-087 起。
-  - **写能力 trait 表。** `grep -HnE '^pub(\(open\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **12** 个，全部是 `pub(open)`，都在 `driver`、`storage`、`runtime` 三份。判定口径：trait 的方法能否经实现方自身持有的状态（`Self`）改动持久化的基础事实数据。只经参数里的句柄写的不算：写由该参数类型的行承担，参数类型都在句柄基础集里。
+  - **写能力 trait 表。** `grep -HnE '^pub(\(open\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **12** 个，全部是 `pub(open)`，都在 `driver`、`storage`、`runtime` 三份。判定口径按设计契约 1「写能力的判定口径」（复评 c10 续答）：trait 的方法经实现方自身持有的状态（`Self`），或经参数里句柄基础集的类型，能改动持久化的基础事实数据，即为「能」。两种「能」分开处理：经 `Self` 能写的，改动方法的调用点进入汇点集；只经参数能写的，只进入句柄基础集，不给汇点集增加调用点。
 
     | trait | 位置 | 能否改动持久化的基础事实数据 | 依据 |
     |---|---|---|---|
@@ -77,17 +77,18 @@
     | `Clock` | `src/runtime/pkg.generated.mbti:868` | 否 | 只有 `now_ms`，读时间 |
     | `RecordReader` | `src/runtime/pkg.generated.mbti:893` | 否 | 8 个方法都是读（`find_*`、`count`、`aggregate`、`get_global_value`、`now_ms`） |
     | `TelemetrySink` | `src/runtime/pkg.generated.mbti:920` | 否 | 只有 `emit`；库内唯一实现 `InMemoryTelemetrySink` 推入进程内数组（`src/runtime/telemetry.mbt:51`） |
-    | `AsyncTaskLifecycleHook` | `src/runtime/pkg.generated.mbti:860` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn` 写 |
-    | `ComputationHandle` | `src/runtime/pkg.generated.mbti:872` | 否（接口本身） | 方法只经参数 `ComputationContext` 写 |
-    | `PiiErasureHook` | `src/runtime/pkg.generated.mbti:888` | 否（接口本身） | 方法只经参数 `&TransactionConn` 写；`PiiErasureHookContext` 的字段只有标识、快照与描述符（`src/runtime/protocol.mbt:1593`–`:1599`），不持有存储 |
-    | `RuntimeHook` | `src/runtime/pkg.generated.mbti:904` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn`、`ComputationContext` 写 |
-    | `SetupAcceptanceHook` | `src/runtime/pkg.generated.mbti:915` | 否（接口本身） | 方法只经参数 `ERStorage`、`&DatabaseDriver` 写 |
+    | `AsyncTaskLifecycleHook` | `src/runtime/pkg.generated.mbti:860` | 能（经参数） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn` 写 |
+    | `ComputationHandle` | `src/runtime/pkg.generated.mbti:872` | 能（经参数） | 方法只经参数 `ComputationContext` 写 |
+    | `PiiErasureHook` | `src/runtime/pkg.generated.mbti:888` | 能（经参数） | 方法只经参数 `&TransactionConn` 写；`PiiErasureHookContext` 的字段只有标识、快照与描述符（`src/runtime/protocol.mbt:1593`–`:1599`），不持有存储 |
+    | `RuntimeHook` | `src/runtime/pkg.generated.mbti:904` | 能（经参数） | 方法只经参数 `ERStorage`、`&DatabaseDriver`、`&TransactionConn`、`ComputationContext` 写 |
+    | `SetupAcceptanceHook` | `src/runtime/pkg.generated.mbti:915` | 能（经参数） | 方法只经参数 `ERStorage`、`&DatabaseDriver` 写 |
 
-    - 后五个是扩展点。内核调用它们的方法的位置已是 (i)-6 的 trait 派发种子；库内实现若经调用到达汇点，该实现类型已经是 3.1 的接收者，按下一条进入句柄基础集。
+    - 后五个是扩展点，判为「能（经参数）」：它们的写落在参数类型自己的汇点上，已由 S1–S5 追踪；内核调用它们的方法的位置已是 (i)-6 的 trait 派发种子；内核把句柄交给实现方的位置是开放 trait 方法参数的交出行（(ii)）。M-02 第 4 步初交时这 5 个判为「否（接口本身）」，复评 c10 续答改判（第 1 节 (x)-5）。
   - **汇点集。** S1–S4 不变，加上 S5：`ExternalBlobStore` 的 `put`、`delete` 的非测试调用点。`DatabaseDriver`、`TransactionConn` 的改动方法的调用点就是 S3、S4 与 (vi)。S5 按文本检索，同 S3、S4：编译器对 trait 方法加 `#deprecated` 只报告 impl 的定义处，不报告 trait 对象上的调用点。
   - **句柄基础集**（`python3 -B $D/handle_types.py --derived --trace`）由两部分组成：
-    - (a) 上表中能改动持久化数据的 3 个 trait 及其公开实现 4 个（`PostgresDriver`、`SqliteDriver`、`FaultInjectingDriver`、`InMemoryBlobStore`）；
-    - (b) 3.1 各行与 S5 闭包各节点的接收者类型，即有方法到达汇点的类型，33 个（取 `$D/all-edges2.tsv`、`$D/sink-encl.tsv`、`$D/storage-edges.tsv`、`$D/s5-edges.tsv` 与三份种子里公开声明或 impl 方法的 `类型::方法` 前缀）。
+    - (a) 上表中「能」与「能（经参数）」的 8 个 trait 及其公开实现 28 个：前 3 个 trait 的 4 个（`PostgresDriver`、`SqliteDriver`、`FaultInjectingDriver`、`InMemoryBlobStore`），5 个扩展点 trait 的 24 个（`--trace` 中标为 `base impl` 的其余各行）；
+    - (b) 3.1 各行与 S5 闭包各节点的接收者类型，即有方法到达汇点的类型，33 个，其中 21 个已在 (a)，另加 12 个（取 `$D/all-edges2.tsv`、`$D/sink-encl.tsv`、`$D/storage-edges.tsv`、`$D/s5-edges.tsv` 与三份种子里公开声明或 impl 方法的 `类型::方法` 前缀）。
+  - **改绑**（设计契约 1「改绑」一条，复评 c10 续答）：非测试代码中对字段的赋值，字段的声明类型含句柄基础集的类型，且公开调用方能借它换掉已经绑定的句柄，即为改绑点；改绑点的所在声明沿引用闭包到的公开符号各成一行，已在人口里的标在原行。派生命令与结果见 (xii)。
   - **排除。** 只有 `Controller`，按设计 D-05 与契约 1 的排除一条。其余类型都不排除，所以不需要另写与 D-05 同形的理由。
   - **处置提取。** `` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort `` 按处置列出全部「本项关闭」行；接 `` | cut -f1 | uniq -c `` 得各处置的行数。没有写处置的行原样输出整栏，会排在最后。
 
@@ -245,49 +246,61 @@
 
 ### (x) 派生的句柄基础集与交出位置（M-02 第 4 步，第 0 节「句柄基础集」）
 
-1. 句柄类型集：`python3 -B $D/handle_types.py --derived --trace` → **42** 个类型。
-   - 基础集 40 个：第 0 节 (a) 的 3 个 trait 与 4 个公开实现，(b) 的接收者 33 个；`Controller` 按 D-05 排除，`--trace` 标为 `base excluded`。
+1. 句柄类型集：`python3 -B $D/handle_types.py --derived --trace` → **50** 个类型。
+   - 基础集 48 个：第 0 节 (a) 的 8 个 trait 与 28 个公开实现，(b) 的接收者另加 12 个；`Controller` 按 D-05 排除，`--trace` 标为 `base excluded`。
    - 对公开包装类型闭合：第 1 轮并入 `AsyncCleanupHookContext`、`AsyncReturnContext`，第 2 轮没有新类型，到不动点。
    - 原有的 14 个类型都在其中；`python3 -B $D/handle_types.py` 的输出不变，(ii) 照旧用它。
-2. `python3 -B $D/handout.py --derived > $D/handout-derived.tsv` → 交出句柄的 **141** 行。
-   - `$D/handout.tsv` 的 105 行都在其中（缺 0 行），新增 **36** 行，逐条见附录 D。
+2. `python3 -B $D/handout.py --derived > $D/handout-derived.tsv` → 交出句柄的 **153** 行。
+   - `$D/handout.tsv` 的 105 行都在其中（缺 0 行），新增 **48** 行，逐条见附录 D。
    - 新增的行全是返回值或公开字段，没有新增的回调参数与开放 trait 方法参数位置。
-3. 新增的 36 行的去向：
-   - 位置或符号已是第 3 节某一行的，标在附录 D，不改那一行：2 处（`src/runtime/pkg.generated.mbti:708` `Scheduler::new`→SC-037、`src/runtime/pkg.generated.mbti:709` `Scheduler::new_with_schema`→SC-038）。
-   - 根门面对他包同名符号的重导出，并入原行：0 处。
-   - 其余 **34** 行成为 3.2 的 HX-087–HX-120，来源栏写 `(x)`，归类栏为「未归类」。
+3. 新增的 48 行的去向：
+   - 位置或符号已是第 3 节某一行的，标在附录 D，不改那一行：9 处（`src/computations/pkg.generated.mbti:13` `build_computation_handle`→SC-018、`src/computations/pkg.generated.mbti:15` `build_computation_handle_from_binding`→SC-019、`src/runtime/pkg.generated.mbti:276` `ComputationRegistry::build_handle`→SC-020、`src/runtime/pkg.generated.mbti:277` `ComputationRegistry::build_handle_from_binding`→SC-021、`src/runtime/pkg.generated.mbti:285` `ComputationRegistry::registered_handles`→SC-027、`src/runtime/pkg.generated.mbti:286` `ComputationRegistry::resolve_schema_handles`→SC-028、`src/runtime/pkg.generated.mbti:430` `Controller::resolved_handles`→SC-036、`src/runtime/pkg.generated.mbti:708` `Scheduler::new`→SC-037、`src/runtime/pkg.generated.mbti:709` `Scheduler::new_with_schema`→SC-038）。
+   - 根门面对他包同名符号的重导出，并入原行：2 处。
+   - 其余 **37** 行成为 3.2 的 HX-087–HX-120，来源栏写 `(x)`，归类栏为「未归类」。
    - 其中返回 `&ExternalBlobStore` 的是 HX-116 `Controller::blob_store`、HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store`，即设计 D-16 (ii) 点名的三个访问器；`InMemoryBlobStore::new`（HX-120）返回存储的公开实现本身。
 4. 另一路覆盖核对：(ii)-2 的 `Self` 覆盖命令把 `handle_types.py` 换成 `handle_types.py --derived`：
-   `` T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done `` → **35** 处，`MISSING` 0 处。
+   `` T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done `` → **38** 处，`MISSING` 0 处（初交时 35 处；多出的 3 处是 HX-121–HX-123）。
    - trait 一侧：派生集合内类型实现的 trait 有 8 个（`AsyncTaskLifecycleHook`、`ComputationHandle`、`DatabaseDriver`、`ExternalBlobStore`、`PiiErasureHook`、`RecordReader`、`RuntimeHook`、`SetupAcceptanceHook`），50 个方法里接收者之外出现 `Self` 的为 0（同 (ii)-2 的 trait 一侧命令，把 trait 名单换成这 8 个）。
    - 在值的位置给派生集合内类型起别名的 `pub type`：同 (ii)-2 的命令换用派生集合 → 0 行。
-5. 敏感性核对（第 0 节写能力 trait 表的口径）：把表中「否（接口本身）」的 5 个 trait 也当作能改动持久化数据，并入基础集再闭合、再扫交出位置：`python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D | diff $D/handout-derived.tsv -`。
+5. 写能力 trait 表的口径变更（复评 c10 续答，回答第 12 圈工作者 Q2）。M-02 第 4 步初交（`8945464`）时 5 个扩展点 trait 判为「否（接口本身）」，派生类型集 42 个、交出 141 行、新增 34 行；改判为「能（经参数）」后：
    - 类型集 42 → 50 个：多出这 5 个 trait 与 `CustomHandle`、`LookupHandle`、`RealDictionaryHandle`（只实现 `ComputationHandle`，自身不到达汇点）。
-   - 交出的行 141 → 153 行，多 12 行：已是 SC-018–SC-021、SC-027、SC-028、SC-036 的 7 行，根门面对 SC-018、SC-019 的 2 行重导出，以及不在人口里的 3 行：`CustomHandle::new`（`src/computations/pkg.generated.mbti:90`）、`LookupHandle::new`（`:144`）、`RealDictionaryHandle::new`（`:165`）。
-   - 按本文件采用的口径这 3 行不成行；口径换成「经参数能写也算」时它们成行。这一口径是待主 agent 答复的开放项（第 12 圈工作者提案）。
-6. 不由派生定义成行的相关符号：`Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）只替换句柄绑定的存储：不经 S1–S5，签名不交出句柄（`grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv` → 0 行）。设计 D-16 (v) 要求 M-02 逐行裁定这两个符号与 `ERStorage::with_blob_store`（已是 HX-081），并把「替换存储会使既有描述符失去载荷」写进依据。两个 `set_blob_store` 是否成行，是待主 agent 答复的开放项（第 12 圈工作者提案）；本文件未把它们列为行。
+   - 交出的行 141 → 153 行，多 12 行：已是 SC-018–SC-021、SC-027、SC-028、SC-036 的 7 行，根门面对 SC-018、SC-019 的 2 行重导出，以及 3 行新行 HX-121–HX-123（`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`）。
+   - 初交时的敏感性核对（把这 5 个 trait 加进初交的基础集）现在与 `--derived` 相同：`python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D 2>/dev/null | diff $D/handout-derived.tsv - && echo sens-identical`。
+6. `Controller::set_blob_store`、`ERStorage::set_blob_store` 不经 S1–S5、签名不交出句柄，由 (x) 不成行；按契约 1「改绑」一条，由 (xii) 成行（HX-125、HX-126）。
 
 ### (xi) 定向扫查（M-02 第 4 步）
 
 1. 扫查范围：依据里枚举句柄剩余写的已归类行。`` grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 !~ /未归类/ && $8 ~ /只剩|还剩|剩下|不剩/ {print $2}' | tr -d ' ' | paste -sd' ' - `` → 11 行：HX-001、HX-002、HX-050、HX-051、HX-056、HX-058、HX-078、HX-080、HX-081、HX-085、HX-086。
-2. 新的汇点集之下多出的剩余写，只有经 (x) 新增行拿到大对象存储一途：S5 闭包没有新增行（(ix)-3），新增的交出行里经内核对象返回存储的是 HX-116 `Controller::blob_store`、HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store`。逐个交出类型核对：
-   - `ERStorage`（HX-001、HX-080、HX-081，以及 HX-078 的参数）：经 HX-118、HX-119 可取得存储。这 4 行的依据末尾补一句扫查结果；结论不变，前提另含 HX-118、HX-119 加闸（设计 D-16 (ii)）。
-   - `TransactionalAuditContext`（HX-058）：它的方法到达汇点的仍只有 TR-098、TR-099，没有新增的交出行。依据末尾补一句扫查结果；结论不变。
-   - `TransactionConn`（HX-002）与 driver（HX-050、HX-051）：派生集合里它们没有新增的交出行，S5 闭包里没有以它们为接收者的节点。剩余写不变。
-   - `ActionWriteContext`（HX-056）、`BusinessTransactionScope`（HX-085、HX-086）：S5 闭包里以它们为接收者的节点都已是 3.1 的行（附录 C），没有新增的交出行。剩余写不变。
+2. 新的汇点集与句柄基础集之下多出的剩余写有两途：经 (x) 新增行拿到大对象存储（S5 闭包没有新增行，(ix)-3；新增的交出行里经内核对象返回存储的是 HX-116 `Controller::blob_store`、HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store`），以及 (xii) 的改绑行 HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`。逐个交出类型核对：
+   - `ERStorage`（HX-001、HX-080、HX-081，以及 HX-078 的参数）：经 HX-118、HX-119 可取得存储，经 HX-126 `ERStorage::set_blob_store` 可改绑存储。这 4 行的依据末尾补一句扫查结果，带条件锁定（做法同第 10 圈的 HX-085、HX-086）：
+     - HX-001、HX-080、HX-081：结论不变，前提另含 HX-118、HX-119 加闸（设计 D-16 (ii)），且 HX-126 归本项关闭、处置为删除、改为私有或加闸（契约 1 B (3a)）；归类 HX-126 的那一步复核这 3 行。
+     - HX-078：结论不变，前提另含 HX-118、HX-119 加闸；经参数可到达 HX-126，本行结论在归类 HX-126 的那一步复核。
+   - `TransactionalAuditContext`（HX-058）：它的方法到达汇点的仍只有 TR-098、TR-099，没有新增的交出行，(xii) 的改绑行不以它为接收者。依据末尾补一句扫查结果；结论不变。
+   - `TransactionConn`（HX-002）与 driver（HX-050、HX-051）：派生集合里它们没有新增的交出行，S5 闭包与 (xii) 闭包里没有以它们为接收者的节点。剩余写不变。
+   - `ActionWriteContext`（HX-056）、`BusinessTransactionScope`（HX-085、HX-086）：S5 闭包里以它们为接收者的节点都已是 3.1 的行（附录 C），(xii) 闭包里没有以它们为接收者的节点，没有新增的交出行。剩余写不变。
    - 后 6 行只在本节记录，依据栏不动。
+
+### (xii) 改绑（复评 c10 续答，第 0 节「改绑」）
+
+1. 字段：声明类型含派生句柄类型集（(x)-1）中类型的可变字段。`` T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); git grep -nE "^[[:space:]]*(priv )?mut [a-z_0-9]+ *:.*(^|[^A-Za-z0-9_])($T)([^A-Za-z0-9_]|$)" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → **5** 个：`storage_cache`（`src/async_computations/external_process.mbt:419`、`src/async_computations/scheduled_trigger.mbt:174`）、`read_replica_driver`（`src/runtime/controller.mbt:1054`）、`scheduler`（`:1058`）、`blob_store`（`src/storage/er_storage.mbt:14`）。
+2. 对这些字段的赋值：`` git grep -nE "\.(blob_store|read_replica_driver|scheduler|storage_cache) = " HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 `` → **7** 处，逐处判定见附录 E，存为 `$D/rebind-sites.tsv`：改绑点 4 处，不是改绑点 3 处（各写明换掉也不丢基础事实值的理由）。
+   - 另一路检索，不限 `.字段 =` 的写法：`` git grep -nE "(^|[^A-Za-z0-9_])(blob_store|read_replica_driver|scheduler|storage_cache)[[:space:]]*=[^=]" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v 'let ' | grep -vE '\.(blob_store|read_replica_driver|scheduler|storage_cache) = ' `` → 1 行，`src/storage/er_storage.mbt:70`：`ERStorage::with_blob_store` 调 `ERStorage::new` 时的具名实参 `blob_store=`，构造新对象，不是对已有字段的赋值。
+3. 种子：4 处改绑点的所在声明，共 4 个（`$D/rebind-seeds.tsv`）。复跑：`` awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $D/rebind-sites.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u $D/rebind-seeds.tsv) && echo rebind-seeds-identical ``。
+4. `python3 -B $D/closure.py HEAD $D/rebind-seeds.tsv all src/ > $D/rebind-edges.tsv` → 1 条边。
+   - 两个 `on_setup` 是 impl 方法，派发到它们的调用点已是 (i)-6 的 trait 派发种子（`on_setup` 在名单上），所以向上不缺边；`python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv` → `(none)`。
+   - 种子与闭包里的公开声明或 impl 方法：已是行的 2 个（TR-015 `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup`、TR-035 `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup`），标在附录 E，不改那些行；其余 **3** 个成为 3.2 的新行：HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`，来源栏写 `(xii)`，归类栏为「未归类」。
 
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
-  - 总 **410** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 120，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
-  - 已归类 48 行（第 5 节校准 6 行，第 6 节按组 42 行），**未归类 362 行**。
+  - 总 **416** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 126，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
+  - 已归类 48 行（第 5 节校准 6 行，第 6 节按组 42 行），**未归类 368 行**。
   - `unclassified-rows(down)` 的实测初值为 **368**（第 1 步结束时的未归类行数，第 8 圈验收复核后写入状态头）；本文件当前的值即上一项的未归类行数。
 - **B (1)：汇点调用点条数相等。**
   - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
   - storage 包之内：30 + 53 条，附录 A.2 登记同样条数。
   - 大对象存储 S5（M-02 第 4 步）：原始输出 13 条，附录 A.3 登记同样条数，其中汇点 6 条。
-- **M-02 第 4 步新增的行。** (x) 新增 3.2 的 34 行（HX-087–HX-120），(ix) 新增 0 行；原有各行的编号与前五栏不变。
+- **M-02 第 4 步新增的行。** 共 40 行（HX-087–HX-126）：(x) 新增 3.2 的 37 行（HX-087–HX-120），(xii) 新增 3 行，(ix) 新增 0 行；原有各行的编号与前五栏不变。
 - **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 88 行。
   - B∩A：2 行。交出句柄这一事实标在 3.1 该行。
   - B\A：86 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
@@ -481,7 +494,7 @@
 
 | 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
 |---|---|---|---|---|---|---|
-| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。 |
+| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：`src/async_computations/engine.mbt:1265`–`:1272` 在框架的可重试事务里调用 `cleanup_single_task_table_in_tx`，后者在 `:1118`–`:1126` 构造上下文、`:1127` 调用回调；字段 `storage` 填的是内核持有的 `controller.storage`（`:1119`）。类型是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`），模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），还可经 HX-126 `ERStorage::set_blob_store` 改绑存储（第 1 节 (xii)），设计 D-16 (ii) 已把前两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸，且 HX-126 归本项关闭、处置为删除、改为私有或加闸（契约 1 B (3a)；这三行本步未归类），归类 HX-126 的那一步须复核本行，不一致时随之改判。 |
 | HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 范围外并已登记 | 满足 1 节 (viii)-4 的共用条件。本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，`:1120` 放进上下文），上下文经回调参数 `on_tasks_deleted` 交给调用方的代码（`:1127`）。持有 `&TransactionConn` 就能在内核的事务里执行任意 SQL，不经任何声明。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。本任务不关闭回调参数里的事务连接：它属 P-4 (c)，登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行：开放扩展 trait 与回调参数里的事务连接，可执行原始 SQL，另立任务）。与已锁定的 HX-078 同一处置。 |
 | HX-003 | (ii) | `AsyncComputationDef.resolve_target_ids` | `src/async_computations/pkg.generated.mbti:77` | 交出句柄：field-callback-param | 未归类 |  |
 | HX-004 | (ii) | `AsyncComputationDef.compute` | `src/async_computations/pkg.generated.mbti:78` | 交出句柄：field-callback-param | 未归类 |  |
@@ -558,10 +571,10 @@
 | HX-075 | (ii) | `trait RuntimeHook::before_commit` | `src/runtime/pkg.generated.mbti:907` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-076 | (ii) | `trait RuntimeHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:909` | 交出句柄：open-trait-method-param | 未归类 |  |
 | HX-077 | (ii) | `trait RuntimeHook::on_schedule_timer` | `src/runtime/pkg.generated.mbti:910` | 交出句柄：open-trait-method-param | 未归类 |  |
-| HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。定向扫查（M-02 第 4 步）：参数里的 `ERStorage` 另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。 |
+| HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。定向扫查（M-02 第 4 步）：参数里的 `ERStorage` 另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）；经参数 `ERStorage` 另可到达 HX-126 `ERStorage::set_blob_store`（改绑，第 1 节 (xii)，本步未归类），本行结论在归类 HX-126 的那一步复核。 |
 | HX-079 | (ii) | `trait SetupAcceptanceHook::after_setup` | `src/runtime/pkg.generated.mbti:917` | 交出句柄：open-trait-method-param | 未归类 |  |
-| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。 |
-| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）。 |
+| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:24`–`:55` 按调用方给的 schema 与方言新建句柄（`:44`–`:54`），句柄不持有 driver（(viii)-4 (b)）。在本提交上，配合调用方自己的 driver 与 `with_transaction` 即可不经 `Controller` 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），还可经 HX-126 `ERStorage::set_blob_store` 改绑存储（第 1 节 (xii)），设计 D-16 (ii) 已把前两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸，且 HX-126 归本项关闭、处置为删除、改为私有或加闸（契约 1 B (3a)；这三行本步未归类），归类 HX-126 的那一步须复核本行，不一致时随之改判。 |
+| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 满足 1 节 (viii)-4 的共用条件。本行：`src/storage/er_storage.mbt:59`–`:73` 的方法体只有一次 `ERStorage::new(...)` 调用（`:66`），多绑定一个调用方给的大对象存储；句柄不持有 driver（(viii)-4 (b)）。在本提交上它与 HX-080 一样能配合调用方自己的 driver 写基础事实（F-5）。设计 D-03 保留本符号、不加闸。按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。调用方 driver 上的原始 SQL 不经这个句柄（OOS-05）。所以本行交出的写由 SW-001–SW-044 的加闸消除，不剩写。前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），还可经 HX-126 `ERStorage::set_blob_store` 改绑存储（第 1 节 (xii)），设计 D-16 (ii) 已把前两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸，且 HX-126 归本项关闭、处置为删除、改为私有或加闸（契约 1 B (3a)；这三行本步未归类），归类 HX-126 的那一步须复核本行，不一致时随之改判。 |
 | HX-082 | (ii) | `ManagedRuntime.controller` | `src/pkg.generated.mbti:224` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-083 | (ii) | `MigrationHandlerContext.controller` | `src/migration/pkg.generated.mbti:590` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
 | HX-084 | (ii) | `AsyncComputationDef.async_return` | `src/async_computations/pkg.generated.mbti:79` | 交出句柄：field-callback-param | 未归类 |  |
@@ -601,6 +614,12 @@
 | HX-118 | (x) | `ERStorage::blob_store` | `src/storage/pkg.generated.mbti:245` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
 | HX-119 | (x) | `ERStorage::ensure_blob_store` | `src/storage/pkg.generated.mbti:268` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
 | HX-120 | (x) | `InMemoryBlobStore::new` | `src/storage/pkg.generated.mbti:455` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-121 | (x) | `CustomHandle::new` | `src/computations/pkg.generated.mbti:90` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-122 | (x) | `LookupHandle::new` | `src/computations/pkg.generated.mbti:144` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-123 | (x) | `RealDictionaryHandle::new` | `src/computations/pkg.generated.mbti:165` | 交出句柄：returns（按派生的句柄基础集，第 1 节 (x)） | 未归类 |  |
+| HX-124 | (xii) | `Controller::set_read_replica_driver` | `src/runtime/controller.mbt:1136` | 改绑：字段 `read_replica_driver`（`src/runtime/controller.mbt:1140`）（第 1 节 (xii)） | 未归类 |  |
+| HX-125 | (xii) | `Controller::set_blob_store` | `src/runtime/controller.mbt:1162` | 改绑：字段 `blob_store`（`src/storage/er_storage.mbt:81`）（第 1 节 (xii)） | 未归类 |  |
+| HX-126 | (xii) | `ERStorage::set_blob_store` | `src/storage/er_storage.mbt:77` | 改绑：字段 `blob_store`（`src/storage/er_storage.mbt:81`）（第 1 节 (xii)） | 未归类 |  |
 
 ### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的
 
@@ -788,7 +807,7 @@ M-02 第 2 步起按组推进（设计第 6 节 M-02 (2)）。每组的共用条
   - 本项关闭（处置：改为私有）：HX-053（1 行）
   - 本项关闭（处置：加闸）：HX-054、HX-055（2 行）
 
-本节合计 42 行；本文件当前未归类 362 行。
+本节合计 42 行；本文件当前未归类 368 行。
 
 
 ## 附录 A. 汇点调用点逐条登记
@@ -1331,10 +1350,12 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 
 ## 附录 D. (x) 新增的交出位置
 
-`python3 -B $D/handout.py --derived` 的 141 行里，不在 `$D/handout.tsv` 的 36 行逐条如下；`handout.tsv` 的 105 行都在其中（缺 0 行）。
+`python3 -B $D/handout.py --derived` 的 153 行里，不在 `$D/handout.tsv` 的 48 行逐条如下；`handout.tsv` 的 105 行都在其中（缺 0 行）。
 
 | 位置 | 符号 | 交出 | 去向 |
 |---|---|---|---|
+| `src/pkg.generated.mbti:24` | `build_computation_handle` | returns | 根门面重导出，并入原行 |
+| `src/pkg.generated.mbti:26` | `build_computation_handle_from_binding` | returns | 根门面重导出，并入原行 |
 | `src/pkg.generated.mbti:148` | `new_managed_controller` | returns | 新行 HX-087 |
 | `src/pkg.generated.mbti:225` | `ManagedRuntime.outbox` | public-field | 新行 HX-088 |
 | `src/pkg.generated.mbti:226` | `ManagedRuntime.triggers` | public-field | 新行 HX-089 |
@@ -1346,14 +1367,19 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 | `src/async_computations/pkg.generated.mbti:232` | `ManagedWorker::new` | returns | 新行 HX-095 |
 | `src/async_computations/pkg.generated.mbti:282` | `OutboxEngine::new` | returns | 新行 HX-096 |
 | `src/async_computations/pkg.generated.mbti:349` | `ScheduledTriggerEngine::new` | returns | 新行 HX-097 |
+| `src/computations/pkg.generated.mbti:13` | `build_computation_handle` | returns | 已是 SC-018，不改该行 |
+| `src/computations/pkg.generated.mbti:15` | `build_computation_handle_from_binding` | returns | 已是 SC-019，不改该行 |
 | `src/computations/pkg.generated.mbti:34` | `AnyHandle::new` | returns | 新行 HX-098 |
 | `src/computations/pkg.generated.mbti:41` | `AverageHandle::new` | returns | 新行 HX-099 |
 | `src/computations/pkg.generated.mbti:74` | `CountHandle::new` | returns | 新行 HX-100 |
+| `src/computations/pkg.generated.mbti:90` | `CustomHandle::new` | returns | 新行 HX-121 |
 | `src/computations/pkg.generated.mbti:97` | `EveryHandle::new` | returns | 新行 HX-101 |
 | `src/computations/pkg.generated.mbti:125` | `KeyedProjectionHandle::new` | returns | 新行 HX-102 |
 | `src/computations/pkg.generated.mbti:132` | `LatestByHandle::new` | returns | 新行 HX-103 |
+| `src/computations/pkg.generated.mbti:144` | `LookupHandle::new` | returns | 新行 HX-122 |
 | `src/computations/pkg.generated.mbti:151` | `MaxHandle::new` | returns | 新行 HX-104 |
 | `src/computations/pkg.generated.mbti:158` | `MinHandle::new` | returns | 新行 HX-105 |
+| `src/computations/pkg.generated.mbti:165` | `RealDictionaryHandle::new` | returns | 新行 HX-123 |
 | `src/computations/pkg.generated.mbti:172` | `RealTimeHandle::new` | returns | 新行 HX-106 |
 | `src/computations/pkg.generated.mbti:180` | `RecordStateMachineHandle::from_table_map` | returns | 新行 HX-107 |
 | `src/computations/pkg.generated.mbti:182` | `RecordStateMachineHandle::new` | returns | 新行 HX-108 |
@@ -1364,10 +1390,39 @@ B∩A：`AsyncComputationEngine::cleanup_async_tasks`→TR-014；`Controller::ru
 | `src/computations/pkg.generated.mbti:260` | `WeightedSummationHandle::new` | returns | 新行 HX-113 |
 | `src/migration/pkg.generated.mbti:539` | `MigrationEngine::as_setup_hook` | returns | 新行 HX-114 |
 | `src/migration/pkg.generated.mbti:544` | `MigrationEngine::new` | returns | 新行 HX-115 |
+| `src/runtime/pkg.generated.mbti:276` | `ComputationRegistry::build_handle` | returns | 已是 SC-020，不改该行 |
+| `src/runtime/pkg.generated.mbti:277` | `ComputationRegistry::build_handle_from_binding` | returns | 已是 SC-021，不改该行 |
+| `src/runtime/pkg.generated.mbti:285` | `ComputationRegistry::registered_handles` | returns | 已是 SC-027，不改该行 |
+| `src/runtime/pkg.generated.mbti:286` | `ComputationRegistry::resolve_schema_handles` | returns | 已是 SC-028，不改该行 |
 | `src/runtime/pkg.generated.mbti:364` | `Controller::blob_store` | returns | 新行 HX-116 |
 | `src/runtime/pkg.generated.mbti:393` | `Controller::initialize_scheduler_only` | returns | 新行 HX-117 |
+| `src/runtime/pkg.generated.mbti:430` | `Controller::resolved_handles` | returns | 已是 SC-036，不改该行 |
 | `src/runtime/pkg.generated.mbti:708` | `Scheduler::new` | returns | 已是 SC-037，不改该行 |
 | `src/runtime/pkg.generated.mbti:709` | `Scheduler::new_with_schema` | returns | 已是 SC-038，不改该行 |
 | `src/storage/pkg.generated.mbti:245` | `ERStorage::blob_store` | returns | 新行 HX-118 |
 | `src/storage/pkg.generated.mbti:268` | `ERStorage::ensure_blob_store` | returns | 新行 HX-119 |
 | `src/storage/pkg.generated.mbti:455` | `InMemoryBlobStore::new` | returns | 新行 HX-120 |
+
+## 附录 E. (xii) 改绑点与闭包
+
+第 1 节 (xii)-2 的 7 处赋值逐条如下（`$D/rebind-sites.tsv`）。
+
+| 位置 | 判定 | 字段 | 所在声明 | 理由 |
+|---|---|---|---|---|
+| `src/async_computations/external_process.mbt:1024` | 改绑点 | `storage_cache` | `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup` | 换上的 `ERStorage` 是公开方法 `on_setup` 的参数 `storage` |
+| `src/async_computations/scheduled_trigger.mbt:969` | 改绑点 | `storage_cache` | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup` | 换上的 `ERStorage` 是公开方法 `on_setup` 的参数 `storage` |
+| `src/runtime/controller.mbt:1140` | 改绑点 | `read_replica_driver` | `Controller::set_read_replica_driver` | 换上的 driver 是公开方法的参数 `driver` |
+| `src/runtime/controller.mbt:1471` | 不是改绑点 | `scheduler` | `Controller::reset_scheduler` | 只置空并标脏；调度器由内核按注册表重建（`:1776`–`:1790`），调度器不持有基础事实值，改路由不改写集（OOS-11） |
+| `src/runtime/controller.mbt:1785` | 不是改绑点 | `scheduler` | `Controller::ensure_scheduler` | 私有函数；换上的调度器由内核按注册表新建，理由同上一行 |
+| `src/storage/blob_store.mbt:479` | 不是改绑点 | `blob_store` | `ERStorage::ensure_blob_store` | 只在未绑定（`None`）时赋值，不换掉已绑定的存储（`:474`–`:484`） |
+| `src/storage/er_storage.mbt:81` | 改绑点 | `blob_store` | `ERStorage::set_blob_store` | 换上的存储是公开方法的参数 `blob_store`；参数为 `None` 时内核新建空存储，同样换掉已绑定的存储 |
+
+闭包里成行的声明（公开声明或 impl 方法）：
+
+| 位置 | 声明 | 行 |
+|---|---|---|
+| `src/async_computations/external_process.mbt:1019` | `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup` | 已是 TR-015，不改该行 |
+| `src/async_computations/scheduled_trigger.mbt:964` | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup` | 已是 TR-035，不改该行 |
+| `src/runtime/controller.mbt:1136` | `Controller::set_read_replica_driver` | 新行 HX-124 |
+| `src/runtime/controller.mbt:1162` | `Controller::set_blob_store` | 新行 HX-125 |
+| `src/storage/er_storage.mbt:77` | `ERStorage::set_blob_store` | 新行 HX-126 |

@@ -151,6 +151,9 @@ def fixpoint(trace=None):
 import os
 _HERE = os.path.dirname(os.path.abspath(__file__))
 WRITE_CAPABLE_TRAITS = ['DatabaseDriver', 'TransactionConn', 'ExternalBlobStore']  # section 0 table, per trait
+# Review c10 follow-up (answer to Q2): traits that can change persisted data only through a parameter of the
+# handle base set join the base set (not the sink set); section 0 table, verdict 能（经参数）.
+PARAM_WRITE_TRAITS = ['AsyncTaskLifecycleHook', 'ComputationHandle', 'PiiErasureHook', 'RuntimeHook', 'SetupAcceptanceHook']
 
 def _rd(name):
     return [l.rstrip('\n').split('\t') for l in open(os.path.join(_HERE, name), encoding='utf-8')
@@ -162,7 +165,7 @@ def trait_impls():
     for f in FILES:
         for n, line in enumerate(open(f, encoding='utf-8').read().split('\n'), 1):
             m = re.match(r'^pub impl(\[[^\]]*\])? @?(?:[a-z_]+\.)?(\w+)(\[[^\]]*\])? for (\w+)', line)
-            if m and m.group(2) in WRITE_CAPABLE_TRAITS:
+            if m and (m.group(2) in WRITE_CAPABLE_TRAITS or m.group(2) in PARAM_WRITE_TRAITS):
                 out.append((m.group(2), m.group(4), f'{f}:{n}'))
     return out
 
@@ -204,9 +207,15 @@ def sink_receivers():
 def derived_base(trace=None):
     base = []
     for t in WRITE_CAPABLE_TRAITS:
-        base.append(t)
-        if trace is not None:
-            trace.append(('trait', t, 'section 0 write-capability table'))
+        if t not in base:
+            base.append(t)
+            if trace is not None:
+                trace.append(('trait', t, 'section 0 write-capability table'))
+    for t in PARAM_WRITE_TRAITS:
+        if t not in base:
+            base.append(t)
+            if trace is not None:
+                trace.append(('trait', t, 'section 0 write-capability table, through a parameter'))
     for tr, ty, loc in trait_impls():
         if ty not in base:
             base.append(ty)

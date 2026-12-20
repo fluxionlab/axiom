@@ -384,6 +384,41 @@ for loc, sym, why in hxd_new:
 # hand-out rows that hand a blob store out (the accessors named by design D-16)
 blob_rows = [r for r in x_rows if re.search(r'-> &(@storage\.)?ExternalBlobStore', open(r[0].split(':')[0], encoding='utf-8').read().split('\n')[int(r[0].split(':')[1]) - 1])]
 
+# ================================================================ review c10 follow-up: rebinding (section 1 (xii); contract 1 改绑)
+# Additive, like (x): a node of the rebinding closure that is already a row is listed in appendix E, never written into it.
+rb_sites = rd('rebind-sites.tsv')
+rb_seeds = rd('rebind-seeds.tsv')
+rb_edges = rd('rebind-edges.tsv')
+rb_reach = collections.defaultdict(set)          # declaration loc -> rebinding sites it reaches
+for site, kind, why in rb_sites:
+    if kind.startswith('REBIND:'):
+        d = encl(site.split(':')[0], int(site.split(':')[1]))
+        rb_reach[f"{site.split(':')[0]}:{d[0]}"].add((site, kind.split(':')[1]))
+rb_nodes = {}
+for sd in rb_seeds:
+    d = encl(sd[0], int(sd[1]))
+    rb_nodes[f'{sd[0]}:{sd[1]}'] = (d[1], d[2], d[3])
+changed = True
+while changed:
+    changed = False
+    for e in rb_edges:
+        rb_nodes.setdefault(e[2], (e[3], e[4], e[5]))
+        before = len(rb_reach[e[2]])
+        rb_reach[e[2]] |= rb_reach[e[0]]
+        changed |= len(rb_reach[e[2]]) != before
+rb_rows, rb_xref = [], []
+for k in sorted(rb_nodes, key=lambda k: (k.split(':')[0], int(k.split(':')[1]))):
+    name, vis, kind = rb_nodes[k]
+    if kind == 'using' or not (vis == 'pub' or kind == 'impl-method'):
+        continue
+    if k in row_by_loc:
+        rb_xref.append((k, name, row_by_loc[k]['id']))
+        continue
+    reach = '改绑：' + '；'.join(f'字段 `{f}`（`{st}`）' for st, f in sorted(rb_reach[k])) + '（第 1 节 (xii)）'
+    rr = add('HX', '(xii)', name, k, reach)
+    rb_rows.append((k, name, rr['id']))
+    row_by_loc[k] = rr
+
 # ================================================================ calibration (set by caller module)
 import calibration
 calibration.apply(rows)
@@ -448,6 +483,11 @@ print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-
     n_x_rows=len(x_rows), n_x_xref=len(x_xref), n_x_fold=len(x_fold), x_first=(x_rows[0][3] if x_rows else '-'), x_last=(x_rows[-1][3] if x_rows else '-'),
     x_xref='、'.join(f'`{l}` `{s_}`→{i}' for l, s_, w, i in x_xref) or '无',
     blob_rows='、'.join(f'{i} `{s_}`' for l, s_, w, i in blob_rows),
+    n_rb_sites=len(rb_sites), n_rb=sum(1 for a in rb_sites if a[1].startswith('REBIND:')), n_rb_not=sum(1 for a in rb_sites if a[1].startswith('NOT-REBIND:')),
+    n_rb_seeds=len(rb_seeds), n_rb_edges=len(rb_edges), n_rb_rows=len(rb_rows), n_rb_xref=len(rb_xref),
+    rb_rows='、'.join(f'{i} `{n}`' for k, n, i in rb_rows), rb_xref='、'.join(f'{i} `{n}`' for k, n, i in rb_xref) or '无',
+    hx_new_total=len(x_rows) + len(rb_rows), hx_last=sorted([r['id'] for r in rows if r['id'].startswith('HX-')])[-1],
+    erst_set_blob=next(i for k, n, i in rb_rows if n == 'ERStorage::set_blob_store'),
 ))
 print('## 3. 行表\n')
 print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。\n')
@@ -512,3 +552,19 @@ print('|---|---|---|---|')
 for loc, sym, why in hxd_new:
     dest = [f'新行 {i}' for l, s_, w, i in x_rows if l == loc] + [f'已是 {i}，不改该行' for l, s_, w, i in x_xref if l == loc] + ['根门面重导出，并入原行' for l, s_ in x_fold if l == loc]
     print(f'| `{loc}` | `{esc(sym)}` | {why} | {dest[0]} |')
+print(f'\n## 附录 E. (xii) 改绑点与闭包\n')
+print(f'第 1 节 (xii)-2 的 {len(rb_sites)} 处赋值逐条如下（`$D/rebind-sites.tsv`）。\n')
+print('| 位置 | 判定 | 字段 | 所在声明 | 理由 |')
+print('|---|---|---|---|---|')
+for site, kind, why in rb_sites:
+    p_, n_ = site.split(':')
+    d = encl(p_, int(n_))
+    verdict = '改绑点' if kind.startswith('REBIND:') else '不是改绑点'
+    print(f'| `{site}` | {verdict} | `{kind.split(":")[1]}` | `{esc(d[1])}` | {why} |')
+print(f'\n闭包里成行的声明（公开声明或 impl 方法）：\n')
+print('| 位置 | 声明 | 行 |')
+print('|---|---|---|')
+for k, n, i in rb_xref:
+    print(f'| `{k}` | `{esc(n)}` | 已是 {i}，不改该行 |')
+for k, n, i in rb_rows:
+    print(f'| `{k}` | `{esc(n)}` | 新行 {i} |')

@@ -1,3 +1,5 @@
+src/pkg.generated.mbti:24	build_computation_handle	returns
+src/pkg.generated.mbti:26	build_computation_handle_from_binding	returns
 src/pkg.generated.mbti:148	new_managed_controller	returns
 src/pkg.generated.mbti:216	with_isolated_pg_db	callback-param
 src/pkg.generated.mbti:218	with_transaction	callback-param
@@ -36,6 +38,8 @@ src/async_computations/pkg.generated.mbti:212	ExternalProcessEngine::new	returns
 src/async_computations/pkg.generated.mbti:232	ManagedWorker::new	returns
 src/async_computations/pkg.generated.mbti:282	OutboxEngine::new	returns
 src/async_computations/pkg.generated.mbti:349	ScheduledTriggerEngine::new	returns
+src/computations/pkg.generated.mbti:13	build_computation_handle	returns
+src/computations/pkg.generated.mbti:15	build_computation_handle_from_binding	returns
 src/computations/pkg.generated.mbti:34	AnyHandle::new	returns
 src/computations/pkg.generated.mbti:41	AverageHandle::new	returns
 src/computations/pkg.generated.mbti:52	ComputationCallbacks::register_dictionary_compute	callback-param
@@ -57,11 +61,14 @@ src/computations/pkg.generated.mbti:80	CustomComputationHandlers.compute_increme
 src/computations/pkg.generated.mbti:81	CustomComputationHandlers.apply_event	field-callback-param
 src/computations/pkg.generated.mbti:82	CustomComputationHandlers.resolve_target_ids	field-callback-param
 src/computations/pkg.generated.mbti:84	CustomComputationHandlers::new	callback-param,callback-param,callback-param,callback-param
+src/computations/pkg.generated.mbti:90	CustomHandle::new	returns
 src/computations/pkg.generated.mbti:97	EveryHandle::new	returns
 src/computations/pkg.generated.mbti:125	KeyedProjectionHandle::new	returns
 src/computations/pkg.generated.mbti:132	LatestByHandle::new	returns
+src/computations/pkg.generated.mbti:144	LookupHandle::new	returns
 src/computations/pkg.generated.mbti:151	MaxHandle::new	returns
 src/computations/pkg.generated.mbti:158	MinHandle::new	returns
+src/computations/pkg.generated.mbti:165	RealDictionaryHandle::new	returns
 src/computations/pkg.generated.mbti:172	RealTimeHandle::new	returns
 src/computations/pkg.generated.mbti:180	RecordStateMachineHandle::from_table_map	returns
 src/computations/pkg.generated.mbti:182	RecordStateMachineHandle::new	returns
@@ -102,6 +109,10 @@ src/migration/pkg.generated.mbti:544	MigrationEngine::new	returns
 src/runtime/pkg.generated.mbti:203	BusinessTransactionScope::run_in_business_transaction	callback-param
 src/runtime/pkg.generated.mbti:206	BusinessTransactionScope::with_savepoint	callback-param
 src/runtime/pkg.generated.mbti:235	ComputationContext::new	returns
+src/runtime/pkg.generated.mbti:276	ComputationRegistry::build_handle	returns
+src/runtime/pkg.generated.mbti:277	ComputationRegistry::build_handle_from_binding	returns
+src/runtime/pkg.generated.mbti:285	ComputationRegistry::registered_handles	returns
+src/runtime/pkg.generated.mbti:286	ComputationRegistry::resolve_schema_handles	returns
 src/runtime/pkg.generated.mbti:358	Controller.storage	public-field
 src/runtime/pkg.generated.mbti:364	Controller::blob_store	returns
 src/runtime/pkg.generated.mbti:381	Controller::driver	returns
@@ -110,6 +121,7 @@ src/runtime/pkg.generated.mbti:407	Controller::read_replica_driver	returns
 src/runtime/pkg.generated.mbti:410	Controller::register_action	callback-param
 src/runtime/pkg.generated.mbti:422	Controller::register_post_commit	callback-param
 src/runtime/pkg.generated.mbti:426	Controller::register_transactional_audit_callback	callback-param
+src/runtime/pkg.generated.mbti:430	Controller::resolved_handles	returns
 src/runtime/pkg.generated.mbti:431	Controller::run_in_business_transaction	callback-param
 src/runtime/pkg.generated.mbti:432	Controller::run_in_retryable_framework_transaction	callback-param
 src/runtime/pkg.generated.mbti:433	Controller::run_in_storage_transaction	callback-param

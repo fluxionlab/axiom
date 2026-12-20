@@ -408,3 +408,9 @@ HX-117	Controller::initialize_scheduler_only	src/runtime/pkg.generated.mbti:393
 HX-118	ERStorage::blob_store	src/storage/pkg.generated.mbti:245
 HX-119	ERStorage::ensure_blob_store	src/storage/pkg.generated.mbti:268
 HX-120	InMemoryBlobStore::new	src/storage/pkg.generated.mbti:455
+HX-121	CustomHandle::new	src/computations/pkg.generated.mbti:90
+HX-122	LookupHandle::new	src/computations/pkg.generated.mbti:144
+HX-123	RealDictionaryHandle::new	src/computations/pkg.generated.mbti:165
+HX-124	Controller::set_read_replica_driver	src/runtime/controller.mbt:1136
+HX-125	Controller::set_blob_store	src/runtime/controller.mbt:1162
+HX-126	ERStorage::set_blob_store	src/storage/er_storage.mbt:77

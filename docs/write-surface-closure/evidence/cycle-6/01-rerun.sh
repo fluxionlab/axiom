@@ -134,6 +134,25 @@ CMD
 )"
 run "git grep -n 'drop_isolated_pg_db\\|with_isolated_pg_db' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
 run "python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D | diff $D/handout-derived.tsv - | grep '^>' | cut -f1,2"
+# Review c10 follow-up (answers to Q1, Q2): rebinding (population.md section 1 (xii)) and the adopted trait reading ((x)-5)
+run "python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D 2>/dev/null | diff $D/handout-derived.tsv - && echo sens-identical"
+run "$(cat <<'CMD'
+T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); git grep -nE "^[[:space:]]*(priv )?mut [a-z_0-9]+ *:.*(^|[^A-Za-z0-9_])($T)([^A-Za-z0-9_]|$)" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+CMD
+)"
+run "git grep -nE \"\\.(blob_store|read_replica_driver|scheduler|storage_cache) = \" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | diff - <(cut -f1 $D/rebind-sites.tsv) && echo rebind-sites-identical"
+run "cut -f2 $D/rebind-sites.tsv | sort | uniq -c"
+run "$(cat <<'CMD'
+git grep -nE "(^|[^A-Za-z0-9_])(blob_store|read_replica_driver|scheduler|storage_cache)[[:space:]]*=[^=]" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v 'let ' | grep -vE '\.(blob_store|read_replica_driver|scheduler|storage_cache) = ' | cut -d: -f2,3
+CMD
+)"
+run "$(cat <<'CMD'
+D=docs/write-surface-closure/evidence/cycle-6/derive; awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $D/rebind-sites.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u $D/rebind-seeds.tsv) && echo rebind-seeds-identical
+CMD
+)"
+run "python3 -B $D/closure.py HEAD $D/rebind-seeds.tsv all src/ | sort | diff - <(sort $D/rebind-edges.tsv) && wc -l < $D/rebind-edges.tsv && echo rebind-edges-identical"
+run "python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv"
+run "awk '/^## 附录 E/,0' $P | grep -cE '^\\| \`src/'"
 # Guard: the 376 rows of ecaf7c4 keep their ids and first five columns; new ids are listed
 run "diff <(git show ecaf7c4:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376"
 run "diff <(git show ecaf7c4:$P | grep -oE '^\\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -"
