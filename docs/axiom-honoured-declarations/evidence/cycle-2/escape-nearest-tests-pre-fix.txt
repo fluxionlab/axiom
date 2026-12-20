@@ -1,0 +1,12 @@
+### bash scripts/escape-proof.sh --target native src/runtime f771a49 '*erase_subject*'
+Total tests: 13, passed: 13, failed: 0.
+ESCAPE-PROOF: green
+### bash scripts/escape-proof.sh --target native src/runtime f771a49 'Controller::erase_subject*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+### bash scripts/escape-proof.sh --target native src f771a49 'v21 E2E ManagedRuntime*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+### bash scripts/escape-proof.sh --target native src/runtime 97ebe47 '*auto*erase*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

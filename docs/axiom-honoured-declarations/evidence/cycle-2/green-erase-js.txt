@@ -1,0 +1,6 @@
+escape-proof: package src, target js, pre-fix ref HEAD (2253038), filter 'event-folded erase*'
+escape-proof: overlaid 34 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 10, passed: 10, failed: 0.
+ESCAPE-PROOF: green

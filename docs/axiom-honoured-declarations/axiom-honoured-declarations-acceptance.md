@@ -102,95 +102,82 @@
 
 ## 工作者提案
 
-M-01 第 1 步。里程碑状态保持 `开放`：第 2 步（擦除）未做，本步不标 `待审`。
+M-01 第 2 步。工作者侧契约 1 的全部命令通过且自查完成，M-01 标 `待审`（由验收者判定）。
 
 **提交**
 
-- `3167c06`：修复与测试。
-- `5a0c3be`：补整实体 `StateMachine` 成员的覆盖。
-- 其后一个文档提交：台账、证据、本段、运行记录。修复前提交（red 基准）为 `7ac7a79`。
+- `97ebe47`：擦除修复（事件折叠的实体与关系）与测试 `src/event_folded_erase_test.mbt`。红证明的修复前提交为 `f771a49`。
+- `03b0194`：REQ-03 复现后的修复（专用交互事件实体）与测试 `src/dedicated_event_entity_erase_test.mbt`。红证明的修复前提交为 `97ebe47`。
+- `bce9a18`：`validate_state_derived_view_retention` 改读 `Schema::is_event_folded_entity`（B 类归类 #6）。
+- `2253038`：补专用事件实体自身声明 `@pii` 的非退化用例。
+- 其后一个文档提交：两条台账、`evidence/cycle-2/`、本段、运行记录。
 
 **修改与新增的文件**
 
 - 产品代码
-  - `src/core/schema.mbt`：新增私有字段 `event_folded_entity_set` / `event_folded_relation_set`、`compute_event_folded_target_sets`、公开的 `Schema::is_event_folded_entity` / `Schema::is_event_folded_relation`，以及 `validate_state_derived_view_retention`。
-  - `src/core/compile.mbt`：填充上述字段；在唯一拥有者校验之后调用该校验。
-  - `src/runtime/retention.mbt:466`：跳过条件改为 `is_derived_entity && !is_event_folded_entity`。
-- 新测试
-  - `src/core/derived_view_retention_compile_test.mbt`：7 个，编译期拒绝与 R-01。
-  - `src/event_folded_retention_test.mbt`：12 个，事件轨 `Transform` / 事件型 `Custom` / 整实体 `StateMachine` × `Ttl` / `Cap` × SQLite / PostgreSQL。
-  - `src/event_folded_async_retention_test.mbt`：6 个，R-08 的 `async_config` 成员。
-  - `src/runtime/event_folded_classification_test.mbt`：1 个，单一判定的实体与关系两面，以及 `is_derived_*` 不变。
-- 既有测试的改动：`src/runtime/v2_properties_and_routing_test.mbt`，Invariant B，见下方候选。
-- 台账：`docs/escaped-defects/2026-12-20-event-folded-entity-retention.md`，tier full，`fix-commit: 3167c06`。
-- `pkg.generated.mbti` 的差异只有 `src/core` 两行新增：`pub fn Schema::is_event_folded_entity(Self, String) -> Bool` 与 `pub fn Schema::is_event_folded_relation(Self, String) -> Bool`。其它包无变化。
+  - `src/runtime/compliance.mbt`：
+    - 实体桶与关系桶的跳过条件改为 filtered / merged，或 `schema.is_derived_* && !schema.is_event_folded_*`；原读 `derived_guard.is_derived_*`。
+    - Phase D.1 遍历默认 `_InteractionEvent_` 与 `schema.interactions` 中出现的每个 `event_entity_name`。
+    - 私有参数 `skip_event_id : String?` 改为 `skip_event : (String, String)?`，即事件实体名与 id。
+  - `src/runtime/controller.mbt`：尾部擦除改传 `(interaction.event_entity_name, ev_id)`。
+  - `src/core/schema.mbt`：`validate_state_derived_view_retention` 的条件改为 `!schema.is_event_folded_entity(name)`。
+- 新测试（均在根包 `src`，只用 `f771a49` 已有的公开符号）
+  - `src/event_folded_erase_test.mbt`：
+    - 10 个擦除测试，覆盖 {事件轨 `Transform`、仅事件 `Custom`、整记录 `StateMachine`、`async_config` `Transform` 走内置注册表} × {SQLite, PG}，每个测试含实体与关系、`Erase` 与 `Pseudonymize`；另有 `AsyncComputationEngine` 接管 × {SQLite, PG}，只测实体。
+    - 每例与同 schema 的事实对照逐项比较：剩余行与列值、`report.records`、`after_commit("erase_subject")` 捕获的变更事件、下游全局 `Count`、`include_old_record` 的 `OutboxSpec` 条目。事实对照先单独断言。
+    - 2 个状态派生视图测试（数据轨 `Transform` 的实体与关系 × 两种模式 × {SQLite, PG}）：视图不出现在 `report.records`，行跟随源。
+  - `src/dedicated_event_entity_erase_test.mbt`，6 个：
+    - 独立擦除 × 两种模式 × 两方言；
+    - 尾部擦除（`auto_erase_subject`）保留在途事件行 × 两方言；
+    - 专用事件实体自身声明 `@pii` × 两种模式 × 两方言。
+- 台账
+  - `docs/escaped-defects/2026-12-20-event-folded-pii-erasure.md`：tier full，mechanism `admission-policy`，`fix-commit: 97ebe47`。
+  - `docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md`：tier full，mechanism `admission-policy`，`fix-commit: 03b0194`。REQ-03 以复现并修复闭合。
+- `pkg.generated.mbti`：本步无差异，`git diff f771a49..HEAD -- '*.mbti'` 为空。
 
-**允许变更清单候选（R-03）**
+**REQ-03 / R-02**
 
-| 测试 | 文件 | 原断言 | 新断言 | REQ |
-|---|---|---|---|---|
-| 原名 `External ComputationBinding Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention`，改名为 `External ComputationBinding Invariant B: Schema::compile rejects EntityRetention on a state-derived ComputationBinding(Entity) target` | `src/runtime/v2_properties_and_routing_test.mbt:1860` | schema 编译通过；对派生实体的 retention 返回 `removed == 0`，事实实体被清理 | `Schema::compile` 报 `InvalidRetention(entity="DerivedLog")`，detail 含绑定 id `entity:DerivedLog`；测试由 `async test` 改为同步 `test`（schema 不再编译，原运行时部分无法执行） | REQ-04 |
+已复现：修复前，独立擦除后专用事件实体剩 `["u1","u2"]`；尾部擦除后剩此前的 `Ping` 行与在途的 `Forget` 行。两者都已修复，输出见 `red-dedicated-event-entity-*.txt`。
 
-R-03 的实测：
+修复后 Phase D.1 删除的专用事件实体行与 `_InteractionEvent_` 行一样不在擦除中传播。这一点照 REQ-03「与 `_InteractionEvent_` 行相同的处理」的字面执行；挂在事件实体上的计算（如 `Count`）在擦除后不随之更新，默认事件实体本来如此。
 
-- 实现拒绝后跑全套测试：native 666/666（`evidence/cycle-1/` 中的 CI 日志）。除 Invariant B 外，没有既有测试因状态派生视图上的 retention 声明而失败。
-- 「全套通过」看不见被 `catch` 吞掉的拒绝，例如禁忌矩阵与随机 schema 生成器。为此在 `validate_state_derived_view_retention` 抛错前临时插桩，跑 native 全套 676/676 后还原（`evidence/cycle-1/r03-census-state-derived-view-rejections.txt`）。全套恰好触发 5 次拒绝：4 个新 core 测试，加改写后的 Invariant B。没有其它 schema 在状态派生视图上顺带声明 retention。
-- 在事件折叠实体上声明 retention 的既有 schema，以 native 全套插桩普查（`evidence/cycle-1/r03-census-event-folded-retention.txt`）只找到一个：`src/core/core_test.mbt` 的 `valid full schema covers all downstream concepts ...`（实体 `AuditLog`）。它只编译、不运行 retention，行为不受影响。
-- 普查中，在事件折叠实体上实际执行 retention 的只有本步新增的测试。因此没有派发后自动清理、行数因 D-03 变化的既有测试。三处派发后清理入口（`controller.mbt:3986`、`4504`，`business_transaction.mbt:1974`）都直接调用 `maintain_entity_retention`，没有各自的派生过滤。`controller.mbt:3986` 另受计划字段 `run_retention_hook` 约束，该字段在 `src/core/compiler_passes.mbt:1358-1377` 只按交互种类与持久化方式求值，不按实体或派生分类过滤。
-- 插桩代码已还原：`git diff 7ac7a79..HEAD` 中没有 `EFR-CENSUS`。
+**R-08（擦除部分）**
 
-**R-01**
+- 内置注册表执行的 `async_config` 成员（实体与关系），以及引擎接管的成员（实体），在擦除执行的那一刻与事实对照逐项一致。
+- 引擎接管的关系没有单独测试。理由：引擎句柄按绑定 id 取代内置句柄，与目标种类无关；擦除路径只按记录名与 D-01 分类选择处理方式，不看写入者。
 
-`derived owner uniqueness: an entity cannot be both event-folded and state-derived` 覆盖三种组合，修复前后均通过，均报 `DuplicateDerivedOwner(target="entity:View")`：
+**契约 1 B 类**
 
-- 两个外部绑定；
-- 内联事件折叠声明 + 外部 `KeyedProjection`；
-- filtered 实体 + 事件折叠绑定。
+- 人口：`evidence/cycle-2/b-population-rg.txt`，一次性 `rg` 原始输出。
+- 归类：`evidence/cycle-2/b-classification.txt`，共 26 处：
+  - 定义或权威本身 5；
+  - 取决于可重建性 4，全部读取 `is_event_folded_*`：`schema.mbt:1843`、`retention.mbt:469`、`compliance.mbt:1347`、`1389`；
+  - 不取决于 15：属性级 DataBased 列分类，以及写守卫的单一写者检查；
+  - 迁移清单 2 处（`manifest.mbt:3211`、`3270`）：自身编码写权，不取决于可重建性。下游接管检查假定可重建，属 Task 范围外，按 R-06 不改。
+  - 未归类 0。
 
-**R-08**（本步只覆盖可达性与 retention）
+**允许变更清单候选（REQ-10）**
 
-- 成员普查（`evidence/cycle-1/census-event-based-specs-on-record-targets.txt`）：
-  - 在 `Entity` / `Relation` 目标上能编译通过的事件规格有事件轨 `Transform`、事件型 `Custom`、整记录 `StateMachine`。
-  - `RecordStateMachine` 与 `ScopedSequence` 被编译拒绝。
-  - 整记录 `StateMachine` 不在 R-08 原列的成员内，本步一并覆盖了它的 retention。
-- 带 `async_config` 的事件轨 `Transform`，执行事实：
-  - runtime / computations / async_computations 的非测试代码不读取 `async_config`。只用内置注册表时，绑定由内置 `Transform` 句柄在派发事务内同步折叠，retention 与事实对照一致。
-  - 以绑定 id 注册 `AsyncComputationDef` 并 `attach` 后，执行的是引擎句柄：派发后只有 worker 结果被应用时才出现行，内置句柄的行没有出现。清理时刻，事件折叠行与事实对照一致。
-- 在途异步任务在清理之后返回，测试记录的事实：
-  - `Mutations` 形态追加该行，剩余 `["fresh","late"]`；
-  - `EntityRecords` 形态以回调返回的行整体替换目标，剩余 `["fresh","late","old"]`。被清理的 `old` 之所以重现，是因为测试中的回调在返回值里带上了它；替换后的内容完全由回调返回值决定，框架本身不会恢复被清理的行。
-  - 按 R-08 的分支，这属于回调的新写入，只记录事实。本步未提请复评。这一事实是否使声明「实质无法兑现」，交验收者判断。
-- 带 `async_config` 的成员只测了事件轨 `Transform`，没有另测事件型 `Custom` + `async_config`。依据如下：
-  - 内置注册表按规格种类建句柄，不读 `async_config`（`src/computations/computations.mbt:97-117`；`async_config` 在 runtime、computations、async_computations 的非测试代码中没有读取点），所以 `Custom` + `async_config` 由同步的 `CustomHandle` 执行。同步 `Custom` 已由 `event_folded_retention_test.mbt` 覆盖。
-  - 引擎句柄按绑定 id 注册，取代内置句柄，与规格种类无关。
-- 擦除部分随第 2 步。
+无。本步没有修改任何既有测试，`git diff 7a476fd..HEAD` 中被修改的既有测试仍只有第 1 步的 Invariant B。
 
-**其它说明**
+插桩普查（`req10-census-erase.txt`）：在新的非跳过分支与专用事件实体分支临时打点，跑 native 全套 692/692。进入这两个分支的只有本步新增的测试，打点次数与新增测试的擦除次数一致。插桩已还原。
 
-- `Forever`：状态派生视图上的 `Forever` 同样被拒。依据是 `validate_entity_retention` 对 filtered / merged 拒绝任何 `Some(_)`，本步与之一致；测试 `derived view retention: Forever on a state-derived entity is rejected ...` 固定了这一点。
-- `src/runtime` 的红证明只在新增 `event_folded_classification_test.mbt` 之前有效。该文件引用新符号，在最终树上对 `src/runtime` 重跑 `escape-proof.sh 7ac7a79` 得到 `red [compile-failure]`（`evidence/cycle-1/rerun-runtime-pre-fix-after-classification-test.txt`）。指定的红证明（第 2、3 项）在 `src` 与 `src/core`，这两个包在最终树上可以重跑（`red-src-all-final-tree-*.txt`、`red-core-final-tree-native.txt`）。
+**验证命令与退出码**（输出在 `docs/axiom-honoured-declarations/evidence/cycle-2/`）
 
-**验证命令与退出码**（输出在 `docs/axiom-honoured-declarations/evidence/cycle-1/`）
+- 红证明，均为 `ESCAPE-PROOF: red [test-failure]`，在最终树上运行：
+  - `bash scripts/escape-proof.sh --target {native,js} src f771a49 'event-folded erase*'`：10/10 失败。失败都在逐项比较的断言上，事实对照断言已先通过。见 `red-erase-{native,js}.txt`。
+  - `bash scripts/escape-proof.sh --target {native,js} src 97ebe47 'dedicated event entity erase*'`：4 个失败，2 个 `@pii` 非退化用例通过。见 `red-dedicated-event-entity-{native,js}.txt`。
+- 状态派生视图在修复前为 green：`escape-proof.sh --target native src f771a49 'state-derived view erase*'`，见 `view-pre-fix-native.txt`。
+- 绿证明 `escape-proof.sh --target {native,js} src HEAD '<同上过滤器>'`：三组均为 `ESCAPE-PROOF: green`，见 `green-{erase,view,dedicated-event-entity}-{native,js}.txt`。
+- 最近既有测试在修复前为 green：`escape-nearest-tests-pre-fix.txt`，覆盖 `src/runtime` 的 `*erase_subject*` 与 `Controller::erase_subject*`、`src` 的 `v21 E2E ManagedRuntime*`，以及 `97ebe47` 上的 `*auto*erase*`。
+- `bash scripts/ci.sh` 在 `2253038` 上退出 0，墙钟 129 秒：wasm-gc 81/81、native 694/694、js 693/693，见 `ci-2253038.txt`。在 `bce9a18` 上同样退出 0，见 `ci-bce9a18.txt`。
+- 快照比对 `bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-2/ci-2253038.txt`：退出 0，sqlite 与 postgres 均 identical，见 `snapcmp-2253038.txt`。
+- `moon info && moon fmt` 后 `git status` 干净；`moon check --deny-warn` native 通过；`moon test --target wasm-gc` `src/core` 81/81 由 `ci.sh` 覆盖。
 
-- 修复前 `7ac7a79` 上的红证明，均为 `ESCAPE-PROOF: red [test-failure]`：
-  - `bash scripts/escape-proof.sh --target {native,js} src 7ac7a79 'event-folded*'`，最终树，18/18 失败，`red-src-all-final-tree-{native,js}.txt`。
-  - `bash scripts/escape-proof.sh --target {native,js,wasm-gc} src/core 7ac7a79 'derived view retention*'`：4 个失败，2 个对照通过，`red-core-reject-*.txt`。
-  - `bash scripts/escape-proof.sh --target {native,js} src/runtime 7ac7a79 'External ComputationBinding Invariant B*'`：`red-runtime-invariant-b-*.txt`。**这两份输出取于 `event_folded_classification_test.mbt` 加入之前，在最终树上不可复跑**：最终树上重跑得到 `red [compile-failure]`（`rerun-runtime-pre-fix-after-classification-test.txt`）。
-- 修复提交 `3167c06` 上的绿证明，均为 `ESCAPE-PROOF: green`：
-  - `src` 的 native / js；
-  - `src/core` 的 native / js / wasm-gc；
-  - `src/runtime` 的 Invariant B（native）。
-  - 输出在 `green-*.txt`。
-- `bash scripts/ci.sh` 在 `5a0c3be` 上退出 0，墙钟 136 秒：wasm-gc 81/81、native 676/676、js 675/675（`ci-5a0c3be.txt`）。在 `3167c06` 上同样退出 0（`ci-3167c06.txt`）。
-- 快照比对 `bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-1/ci-5a0c3be.txt` 退出 0，sqlite 与 postgres 均 identical（`snapcmp-5a0c3be.txt`）。
-- `moon info && moon fmt` 之后 `git status` 干净；`moon check --deny-warn` 在 native 与 js 上均通过。
+**进度量**：`open-reqs` 的本步实测值由验收者判定。工作者侧，本步交付 REQ-01 的擦除读取点与 B 类归类、REQ-02、REQ-03，以及 M-01 范围内 REQ-09 的两条台账。
 
-- 文档：检索 `docs/architecture/`、`docs/agent-project-profile.md`、`README.mbt.md` 中与 retention 相关的段落，没有把「派生实体豁免 retention」写成不变量的表述，无需留给文档清理步。
+**实际投入**：工作者一次会话。按提交时间，从派发提交 12:17 到最后一个代码提交 12:37，另加证据、台账与文档约 15 分钟；含 2 次完整 CI，分别约 200 秒与 130 秒。
 
-**进度量**：`open-reqs` 的本步实测值由验收者判定。工作者侧，本步交付的是 REQ-04 的全部与 REQ-01 的 retention 部分；REQ-01（擦除调用点）、REQ-02、REQ-03 随第 2 步。
-
-**实际投入**：工作者一次会话。按提交时间，从派发提交 11:31 到最后一个代码提交 11:51，加上文档约 10 分钟。
-
-**下一步**：M-01 第 2 步（擦除，REQ-02 / REQ-03，契约 1 的 B 类归类，R-02 退休，R-08 的擦除部分）。
+**下一步**：M-01 验收（`待审`）。通过后进入 M-02 第 1 步。
 
 **向主 agent 提过的问题**：无。

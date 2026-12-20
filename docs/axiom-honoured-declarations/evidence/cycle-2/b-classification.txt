@@ -1,0 +1,44 @@
+契约 1 B 类：单一权威判定的读取人口与逐点归类（M-01 第 2 步，树 bce9a18）
+
+人口来源：b-population-rg.txt 中两条一次性 rg 的原始输出（非测试代码）。
+  (1) `is_derived_entity(` / `is_derived_relation(` / `derived_entities()` / `derived_relations()` /
+      `is_event_folded_entity(` / `is_event_folded_relation(` 的全部出现；
+  (2) `src/core` 中 `is_event_based()` 的全部出现（按绑定规格自行判定事件折叠的位置）。
+排除：`pkg.generated.mbti` 的声明行（由 moon info 生成，不是读取点）；文档注释行（schema.mbt:456、697、712、739）。
+
+归类标准：该处的语义是否取决于「行能否由其它现存状态重建」（事件折叠目标 vs 状态派生视图）。
+通过标准：判为「取决于」的点全部读取 D-01 的判定（`Schema::is_event_folded_entity` / `is_event_folded_relation`）。
+
+| # | 位置 | 读取 | 用途 | 归类 | 依据 | 是否读取 D-01 |
+|---|---|---|---|---|---|---|
+| 1 | src/core/schema.mbt:465 | `b.spec.is_event_based()` | `compute_event_folded_target_sets`：D-01 判定本身的定义 | 定义（权威） | 这就是单一权威；其余点读取它算出的集合 | 不适用（权威本身） |
+| 2 | src/core/schema.mbt:680 | `Schema::is_derived_entity` 定义 | 派生实体的公开判定 | 定义 | REQ-01 要求对外行为不变；本步未改 | 不适用 |
+| 3 | src/core/schema.mbt:687 | `Schema::is_derived_relation` 定义 | 同上，关系 | 定义 | 同上 | 不适用 |
+| 4 | src/core/schema.mbt:702 | `Schema::is_event_folded_entity` 定义 | D-01 实体判定 | 定义（权威） | — | 不适用 |
+| 5 | src/core/schema.mbt:714 | `Schema::is_event_folded_relation` 定义 | D-01 关系判定 | 定义（权威） | — | 不适用 |
+| 6 | src/core/schema.mbt:1843 | `!schema.is_event_folded_entity(name)` | `validate_state_derived_view_retention`：状态派生视图上的 retention 编译期拒绝 | 取决于 | 视图的行由源重算，单独清理会被推翻；事件折叠实体不能重建，保留声明 | 是。本步提交 bce9a18 把原先按 `!b.spec.is_event_based()` 自行重算的条件改为读取 `is_event_folded_entity`；绑定循环只用于在报错中给出拥有者绑定 id。该校验在 compile.mbt:3947 运行，判定集合在 compile.mbt:3929-3944 填入 `cached_draft` 之后 |
+| 7 | src/core/schema.mbt:495 | `!spec.is_event_based()`（内联属性计算） | `compute_data_based_derived_fields_cache`：属性级 DataBased 派生列 | 不取决于 | 针对属性列（`(record, property)`），不是整记录目标；区分的是「列由纯数据计算拥有」与「列由事件折叠 / 状态机拥有」，用于 `@pii` 声明校验与 `Pseudonymize` 跳过纯 DataBased 列。整记录目标（`BindingTarget::Entity/Relation`）不进入此缓存 | 不适用 |
+| 8 | src/core/schema.mbt:503 | 同上（关系属性） | 同上 | 不取决于 | 同 #7 | 不适用 |
+| 9 | src/core/schema.mbt:509 | `b.spec.is_event_based()`（绑定） | 同上，只处理 `Property` / `Properties` 目标 | 不取决于 | 同 #7；`match b.target` 对 `Entity` / `Relation` 目标走 `_ => ()` | 不适用 |
+| 10 | src/core/compile.mbt:2376 | `!b.spec.is_event_based()` | `enforce_theorem_1_unique_owners`：属性级 `data_based_owners` | 不取决于 | 只对 `binding_owned_property_pairs(b)` 的属性对生效，用于属性级写者冲突检查，不涉及整记录目标的可重建性 | 不适用 |
+| 11 | src/runtime/retention.mbt:469-470 | `is_derived_entity && !is_event_folded_entity` | `maintain_entity_retention` 的跳过条件 | 取决于 | 事件折叠实体按事实执行 retention，状态派生视图跳过（编译期已拒绝其声明） | 是（第 1 步） |
+| 12 | src/runtime/compliance.mbt:1347-1348 | `schema.is_derived_relation && !schema.is_event_folded_relation` | `erase_subject_in_tx` 关系桶的跳过条件 | 取决于 | 事件折叠关系的行在源事件被擦除后无法重建，按事实关系擦除；状态派生关系跟随源重算 | 是（本步 97ebe47；原读 `derived_guard.is_derived_relation`） |
+| 13 | src/runtime/compliance.mbt:1389-1390 | `schema.is_derived_entity && !schema.is_event_folded_entity` | `erase_subject_in_tx` 实体桶的跳过条件 | 取决于 | 同 #12，实体 | 是（本步 97ebe47；原读 `derived_guard.is_derived_entity`） |
+| 14 | src/runtime/protocol.mbt:1635 | `schema.derived_entities()` | `DerivedFieldGuard::from_schema` 填写写守卫的派生实体集合 | 不取决于 | 写守卫执行单向数据流的单一写者约束：任何派生实体（包括事件折叠实体）的行都只由其绑定写入，外部事实写入一律拒绝，与能否重建无关。本步之前它还经 `derived_guard.is_derived_*` 供给擦除跳过判定（设计第 5 节记为「下游取决于」）；本步之后擦除改读 `Schema` 的 D-01 判定，守卫集合不再有取决于可重建性的消费者 | 不适用 |
+| 15 | src/runtime/protocol.mbt:1639 | `schema.derived_relations()` | 同上，关系 | 不取决于 | 同 #14 | 不适用 |
+| 16 | src/runtime/protocol.mbt:1675 | `schema.is_derived_relation(rel.name)` | 守卫派生关系映射到宿主实体上的内联外键属性 | 不取决于 | 单一写者约束：派生关系的内联外键列只由其绑定写入 | 不适用 |
+| 17 | src/runtime/protocol.mbt:1785 | `DerivedFieldGuard::is_derived_entity` 定义 | 读守卫集合 | 不取决于 | 同 #14。非测试代码中的调用者只剩 #19-#22（rg 输出；compliance 已不再调用） | 不适用 |
+| 18 | src/runtime/protocol.mbt:1793 | `DerivedFieldGuard::is_derived_relation` 定义 | 同上，关系 | 不取决于 | 同 #14；调用者只剩 #23-#24 | 不适用 |
+| 19 | src/runtime/protocol.mbt:1876 | `self.is_derived_entity` | `DerivedFieldGuard::check_action_create`：拒绝处理器对派生实体的直接建行 | 不取决于 | 单一写者约束；事件折叠实体同样只能由其绑定写入（直接写入会绕过事件折叠） | 不适用 |
+| 20 | src/runtime/protocol.mbt:1918 | `self.is_derived_entity` | `check_action_update` | 不取决于 | 同 #19（擦除与 retention 不经守卫，直接调用存储层，属框架自身的权威删除） | 不适用 |
+| 21 | src/runtime/protocol.mbt:1959 | `self.is_derived_entity` | `check_write`（`Controller` 直接写入与业务事务写入） | 不取决于 | 同 #19 | 不适用 |
+| 22 | src/runtime/protocol.mbt:1988 | `self.is_derived_entity` | `check_delete` | 不取决于 | 同 #19 | 不适用 |
+| 23 | src/runtime/protocol.mbt:2003 | `self.is_derived_relation` | `check_relation_write` | 不取决于 | 同 #19，关系 | 不适用 |
+| 24 | src/runtime/protocol.mbt:2032 | `self.is_derived_relation` | `check_relation_delete` | 不取决于 | 同 #19，关系 | 不适用 |
+| 25 | src/migration/manifest.mbt:3211 | `schema.is_derived_entity(e.name)` | 迁移清单 `EntityManifest.is_derived`：记录「派生写权」 | 自身不取决于；下游一个消费者取决于，属 Task 范围外 | 字段编码的是写权（谁写这些行），被 diff.mbt:2676-2681 用于「derived authority」变更检测，与可重建性无关。另一个消费者 diff.mbt:2438 / 4132-4148 的 fact-to-computation 接管检查（「existing output must be discarded before rebuild」）假定目标可重建；Task 价值判断把「迁移重建与擦除的交互」划在范围外，且 R-06 要求 D-01 的分类不进入清单编码（快照不漂移），本步不改 | 不读取（范围外，按设计第 5 节与 R-06 记录） |
+| 26 | src/migration/manifest.mbt:3270 | `schema.is_derived_relation(r.name)` | 同上，关系（diff.mbt:2459、2764） | 同 #25 | 同 #25 | 同 #25 |
+
+计数：26 处。定义 / 权威本身 5（#1-#5）；取决于 4（#6、#11、#12、#13），全部读取 D-01；
+不取决于 15（#7-#10、#14-#24）；自身不取决于、下游消费者取决于且属 Task 范围外 2（#25、#26），记录不改。未归类 0。
+
+与设计第 5 节立项实测（19 处）的对应：立项人口 = 检索 16 + 读取点 3。本表另加 `src/core` 中按规格判定的 5 处（#1、#7-#10；第 1 圈验收者要求列入）与第 1 步新增的 #4、#5、#6、#11 的现形；compliance 两处由 `derived_guard` 改为 `schema`。
