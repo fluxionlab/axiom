@@ -3533,9 +3533,15 @@ async fn apply_event_rebuild_properties_row_in_tx(
 /// - Keyset cursor pagination (`WHERE id > $last_id ORDER BY id ASC LIMIT $batch_size`) for
 ///   all host scans (never pulling unbounded full tables into memory);
 /// - Real storage `RecordMutationEvent` emission (including filtered-view enter/leave events).
+///
+/// `tx_now_ms` is the `Controller` clock reading the caller took when it opened
+/// `tx`. Every rebuild item's `ComputationContext` uses it, so that every row the
+/// rebuild inserts in this transaction gets one value for a
+/// `DefaultValueSpec::NowMs` column.
 async fn run_migration_recomputations_in_tx(
   controller : @runtime.Controller,
   tx : &@driver.TransactionConn,
+  tx_now_ms : Int64,
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   approved_diff : MigrationDiff,
@@ -4201,7 +4207,7 @@ async fn run_migration_recomputations_in_tx(
     let comp_ctx = @runtime.ComputationContext::new(
       storage=controller.storage,
       tx~,
-      now_ms=controller.now_ms(),
+      now_ms=tx_now_ms,
       active_owner=Some(target),
     )
 
