@@ -571,3 +571,9 @@
 - 证据：`docs/axiom-honoured-declarations/evidence/cycle-9/`。PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。
 - 用量：无（由执行环境报告）。活动墙钟：约 45 分钟。
 - 下一步：第 9 圈验收（局部续验）。
+
+## 派发 · 主 agent（第 9 圈验收）
+
+- 第 8 圈工作者续用（Claude Opus 5.5 high）结束返工：118348 token，39 次工具调用，墙钟约 12 分钟。
+- 核对：工作树干净；检查点提交 `556afca` 及证据提交在分支上；验收记录末尾有新的「工作者提案」；工作者标 M-02 `待审`，无向主 agent 的问题。
+- 派发：新验收者，第 9 圈（局部续验），Claude Opus 5.5 high。
