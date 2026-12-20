@@ -27,6 +27,8 @@ pub struct Schema {
   priv derived_entity_set : Map[String, Bool]
   priv derived_relations_cache : Array[String]
   priv derived_relation_set : Map[String, Bool]
+  priv event_folded_entity_set : Map[String, Bool]
+  priv event_folded_relation_set : Map[String, Bool]
   priv non_wildcard_interaction_subscribers : Map[String, Array[String]]
 }
 
@@ -448,6 +450,31 @@ fn compute_derived_relations_cache(
 }
 
 ///|
+/// Single authoritative classification of whole-record derived targets by their
+/// binding spec: an entity / relation is event-folded when it is the target of an
+/// `Entity` / `Relation` `ComputationBinding` (inline computations are desugared
+/// into bindings) whose spec `is_event_based()`. Such rows are folded from events
+/// and cannot be rebuilt from other live state; every other derived target is a
+/// state-derived view whose rows are recomputed from its sources.
+fn compute_event_folded_target_sets(
+  schema : Schema,
+) -> (Map[String, Bool], Map[String, Bool]) {
+  let entities : Map[String, Bool] = Map([])
+  let relations : Map[String, Bool] = Map([])
+  for b in schema.computation_bindings {
+    if !b.spec.is_event_based() {
+      continue
+    }
+    match b.target {
+      BindingTarget::Entity(name) => entities[name] = true
+      BindingTarget::Relation(name) => relations[name] = true
+      _ => ()
+    }
+  }
+  (entities, relations)
+}
+
+///|
 fn compute_data_based_derived_fields_cache(
   schema : Schema,
 ) -> (Array[(String, String)], Map[String, Bool]) {
@@ -662,6 +689,33 @@ pub fn Schema::is_derived_relation(
   relation_name : String,
 ) -> Bool {
   self.derived_relation_set.contains(relation_name)
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `entity_name` is an event-folded
+/// entity: the target of an `Entity` `ComputationBinding` (inline or external) whose
+/// spec `is_event_based()`. Its rows are folded from events and cannot be rebuilt
+/// from other live state, so they are authoritative state (subject to `@pii`
+/// erasure and `Entity.retention` like fact rows). A derived entity that is not
+/// event-folded is a state-derived view whose rows are recomputed from its sources.
+/// Every event-folded entity is also `is_derived_entity`.
+pub fn Schema::is_event_folded_entity(
+  self : Schema,
+  entity_name : String,
+) -> Bool {
+  self.event_folded_entity_set.contains(entity_name)
+}
+
+///|
+/// Authoritative compiled O(1) check for whether `relation_name` is an event-folded
+/// relation: the target of a `Relation` `ComputationBinding` (inline or external)
+/// whose spec `is_event_based()`. See `Schema::is_event_folded_entity`.
+/// Every event-folded relation is also `is_derived_relation`.
+pub fn Schema::is_event_folded_relation(
+  self : Schema,
+  relation_name : String,
+) -> Bool {
+  self.event_folded_relation_set.contains(relation_name)
 }
 
 ///|
@@ -1768,6 +1822,32 @@ fn validate_entity_retention(
           validate_retention_ttl(entity.name, ttl, prop_map)
         }
       }
+    }
+  }
+}
+
+///|
+/// Rejects `Entity.retention` on a state-derived view: an entity owned by an
+/// `Entity` `ComputationBinding` whose spec is not event-based. Its rows are
+/// recomputed from source state, so pruning them would be undone by the next
+/// recomputation and the declaration cannot be honoured. Event-folded entities
+/// keep their retention (their rows are authoritative state). Runs after the
+/// unique derived owner check so the owning binding is unambiguous.
+fn validate_state_derived_view_retention(
+  schema : Schema,
+) -> Unit raise SchemaError {
+  for b in schema.computation_bindings {
+    match b.target {
+      BindingTarget::Entity(name) if !b.spec.is_event_based() =>
+        match schema.find_entity(name) {
+          Some(e) if e.retention is Some(_) =>
+            raise SchemaError::InvalidRetention(
+              entity=name,
+              detail="entity '\{name}' is a state-derived view of ComputationBinding '\{b.id}' (its rows are recomputed from source state) and cannot declare retention",
+            )
+          _ => ()
+        }
+      _ => ()
     }
   }
 }

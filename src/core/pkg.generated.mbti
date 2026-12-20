@@ -1211,6 +1211,8 @@ pub fn Schema::is_data_based_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_entity(Self, String) -> Bool
 pub fn Schema::is_derived_field(Self, String, String) -> Bool
 pub fn Schema::is_derived_relation(Self, String) -> Bool
+pub fn Schema::is_event_folded_entity(Self, String) -> Bool
+pub fn Schema::is_event_folded_relation(Self, String) -> Bool
 pub fn Schema::merged_record_owners(Self, String) -> Array[String]
 pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
 pub fn Schema::non_wildcard_subscribers_for_interaction(Self, String) -> Array[String]

@@ -3880,6 +3880,8 @@ pub fn Schema::compile(
     derived_entity_set: Map([]),
     derived_relations_cache: [],
     derived_relation_set: Map([]),
+    event_folded_entity_set: Map([]),
+    event_folded_relation_set: Map([]),
     non_wildcard_interaction_subscribers: Map([]),
   }
 
@@ -3924,6 +3926,9 @@ pub fn Schema::compile(
   let (derived_relations_cache, derived_relation_set) = compute_derived_relations_cache(
     draft,
   )
+  let (event_folded_entity_set, event_folded_relation_set) = compute_event_folded_target_sets(
+    draft,
+  )
   let cached_draft : Schema = {
     ..draft,
     derived_fields_cache,
@@ -3934,7 +3939,12 @@ pub fn Schema::compile(
     derived_entity_set,
     derived_relations_cache,
     derived_relation_set,
+    event_folded_entity_set,
+    event_folded_relation_set,
   }
+
+  // 7a. Retention is only honoured on fact and event-folded entities
+  validate_state_derived_view_retention(cached_draft)
 
   // 7b. Compliance invariants: reject @pii/@secret_pii on pure DataBased derived columns
   //     and optionally enforce declared subject_kind entities
