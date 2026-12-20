@@ -1,0 +1,43 @@
+# Discrimination check for the H-3 probe: a TEMPORARY, uncommitted patch to BusinessTransactionScope::dispatch that raises when the required isolation (Pass 6 plan raised by dispatch_static_isolation) is Serializable and the scope is not. The patch was reverted immediately after this run; it is not a proposed fix.
+$ git diff -- src/runtime/business_transaction.mbt
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index c32f04d..4624521 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -385,6 +385,19 @@ pub async fn BusinessTransactionScope::dispatch(
+       _ => ()
+     }
+ 
++    match plan_opt {
++      Some(plan) => {
++        let required = self.controller.dispatch_static_isolation(
++          interaction,
++          plan.isolation,
++        )
++        if required == @core.ExecutionIsolation::Serializable &&
++          self.isolation != @driver.IsolationLevel::Serializable {
++          raise RuntimeError::Unsupported("TEMPORARY discrimination patch")
++        }
++      }
++      None => ()
++    }
+     let participation = resolve_idempotency_participation(
+       self.controller.schema,
+       interaction,
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/bt_dispatch_planned_isolation_probe_test.mbt
+[SQLite] control plan(RecordLedger)=Some(Serializable)
+[SQLite] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[SQLite] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] probe bt.dispatch RecordLedger: rejected by bt.dispatch: Unsupported("TEMPORARY discrimination patch") | business transaction raised: Unsupported("TEMPORARY discrimination patch")
+[SQLite] probe bt.dispatch RecordNoteAndLedger: rejected by bt.dispatch: Unsupported("TEMPORARY discrimination patch") | business transaction raised: Unsupported("TEMPORARY discrimination patch")
+[SQLite] rows BtpiLedger=2, btpi_ledger_count=Some(Int(2))
+[PostgreSQL] control plan(RecordLedger)=Some(Serializable)
+[PostgreSQL] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[PostgreSQL] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] probe bt.dispatch RecordLedger: rejected by bt.dispatch: Unsupported("TEMPORARY discrimination patch") | business transaction raised: Unsupported("TEMPORARY discrimination patch")
+[PostgreSQL] probe bt.dispatch RecordNoteAndLedger: rejected by bt.dispatch: Unsupported("TEMPORARY discrimination patch") | business transaction raised: Unsupported("TEMPORARY discrimination patch")
+[PostgreSQL] rows BtpiLedger=2, btpi_ledger_count=Some(Int(2))
+Total tests: 2, passed: 2, failed: 0.
+exit=0

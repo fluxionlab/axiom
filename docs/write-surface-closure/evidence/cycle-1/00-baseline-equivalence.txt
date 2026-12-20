@@ -1,0 +1,7 @@
+# Baseline equivalence: product code under src/ at the probe commit vs main e225a67
+$ git rev-parse HEAD
+7cf20320e4d2422056a336128f116c8960d02b6a
+$ git diff --stat e225a67 HEAD -- src scripts moon.mod (empty output = identical)
+(end of diff)
+$ moon version
+moon 0.1.20261126 (ccd306a 2026-11-26)

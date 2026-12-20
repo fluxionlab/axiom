@@ -1,0 +1,25 @@
+# Probe run at 7cf2032 (product code identical to e225a67, see 00-baseline-equivalence.txt); probe file placed at src/bt_dispatch_planned_isolation_probe_test.mbt (source kept as docs/write-surface-closure/evidence/cycle-1/bt_dispatch_planned_isolation_probe_test.mbt.txt)
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/bt_dispatch_planned_isolation_probe_test.mbt
+[SQLite] control plan(RecordLedger)=Some(Serializable)
+[SQLite] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[SQLite] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=sqlite BEGIN IMMEDIATE,attempts=1
+[SQLite] probe bt.dispatch RecordLedger: ran: result=ReadCommitted,handler=ReadCommitted,tx=sqlite BEGIN IMMEDIATE,attempts=1 | committed, scope isolation=ReadCommitted
+[SQLite] probe bt.dispatch RecordNoteAndLedger: ran: result=ReadCommitted,handler=ReadCommitted,tx=sqlite BEGIN IMMEDIATE,attempts=1 | committed, scope isolation=ReadCommitted
+[SQLite] rows BtpiLedger=4, btpi_ledger_count=Some(Int(4))
+[PostgreSQL] control plan(RecordLedger)=Some(Serializable)
+[PostgreSQL] control plan(RecordNoteAndLedger)=Some(ReadCommitted)
+[PostgreSQL] control Controller::dispatch RecordLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] control Controller::dispatch RecordNoteAndLedger: ran: result=Serializable,handler=Serializable,tx=serializable,attempts=1
+[PostgreSQL] probe bt.dispatch RecordLedger: ran: result=ReadCommitted,handler=ReadCommitted,tx=read committed,attempts=1 | committed, scope isolation=ReadCommitted
+[PostgreSQL] probe bt.dispatch RecordNoteAndLedger: ran: result=ReadCommitted,handler=ReadCommitted,tx=read committed,attempts=1 | committed, scope isolation=ReadCommitted
+[PostgreSQL] rows BtpiLedger=4, btpi_ledger_count=Some(Int(4))
+[fluxionlab/axiom] test bt_dispatch_planned_isolation_probe_test.mbt:293 ("business transaction dispatch below the required isolation is rejected or runs at the required isolation (SQLite)") failed: src/bt_dispatch_planned_isolation_probe_test.mbt:289:3-289:24@fluxionlab/axiom FAILED: `["RecordLedger", "RecordNoteAndLedger"] != []`
+diff:
+-["RecordLedger", "RecordNoteAndLedger"] +[]
+[fluxionlab/axiom] test bt_dispatch_planned_isolation_probe_test.mbt:300 ("business transaction dispatch below the required isolation is rejected or runs at the required isolation (PostgreSQL)") failed: src/bt_dispatch_planned_isolation_probe_test.mbt:289:3-289:24@fluxionlab/axiom FAILED: `["RecordLedger", "RecordNoteAndLedger"] != []`
+diff:
+-["RecordLedger", "RecordNoteAndLedger"] +[]
+Total tests: 2, passed: 0, failed: 2.
+exit=2
+wall_seconds=10

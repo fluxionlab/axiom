@@ -49,4 +49,55 @@
 
 ## 工作者提案
 
-（待第 1 步的工作者填写。）
+M-01 第 1 步，工作者（Claude Opus 5.5 high）。
+
+**交付的文件与条目**
+
+- 台账：
+  - `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`（H-3，`status: open`）
+  - `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`（H-4，`status: open`，删除型证明形态）
+- 证据：`docs/write-surface-closure/evidence/cycle-1/`
+  - `00-baseline-equivalence.txt`：`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空
+  - `bt_dispatch_planned_isolation_probe_test.mbt.txt`、`audit_callback_write_propagation_probe_test.mbt.txt`：探针源码
+  - `h3-native-output.txt`、`h3-js-output.txt`、`h4-native-output.txt`、`h4-js-output.txt`：基线运行输出
+  - `h3-discrimination-temporary-patch.txt`：H-3 探针的判别对照。临时补丁打上后探针 2/2 通过，补丁已撤销
+- `src/` 没有新增或修改文件，生产代码未改动。
+
+**逐格结论**（复跑命令见各台账条目的「复跑」）
+
+| 格 | 结论 | 目标断言处的实际值 |
+|---|---|---|
+| H-3 × SQLite | 复现 | `["RecordLedger", "RecordNoteAndLedger"] != []`。两种来源的交互都以 `result=ReadCommitted,handler=ReadCommitted` 提交；SQLite 物理事务为 `BEGIN IMMEDIATE` |
+| H-3 × PostgreSQL | 复现 | 同上；物理事务 `read committed`。对照中 `Controller::dispatch` 为 `serializable` |
+| H-4 × `create_fact` × SQLite | 复现 | 计数与行数不符（行数 2、计数 1），`mutations` 中 0 个审计行事件 |
+| H-4 × `create_fact` × PostgreSQL | 复现 | 同上 |
+| H-4 × `create_facts_batch` × SQLite | 复现 | 行数 3、计数 1，`mutations` 中 0 个 |
+| H-4 × `create_facts_batch` × PostgreSQL | 复现 | 同上 |
+
+未知 0。各格的对照（计划隔离级、`Controller::dispatch` 的隔离级、处理器写入推动计数并进入 `mutations`）都在目标断言之前断言并通过。H-3 的 SQLite 与 PostgreSQL 结论相同；方言差异（SQLite 单连接 `BEGIN IMMEDIATE`）写在 H-3 台账里。
+
+**执行的命令与退出码**
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `moon test --target native ./src/bt_dispatch_planned_isolation_probe_test.mbt` | 2 | 2 failed |
+| `moon test --target js ./src/bt_dispatch_planned_isolation_probe_test.mbt` | 2 | 2 failed |
+| `moon test --target native ./src/audit_callback_write_propagation_probe_test.mbt` | 2 | 4 failed |
+| `moon test --target js ./src/audit_callback_write_propagation_probe_test.mbt` | 2 | 4 failed |
+| 带临时补丁的 H-3 探针（native） | 0 | 2 passed |
+| `moon check --deny-warn --target native`（探针在 `src/` 时） | 0 | 无警告 |
+
+js 运行时加 `NODE_PATH="$PWD/node_modules"`。探针文件随后移入 `evidence/`；按台账写的复跑命令从 `evidence/` 拷回再运行一次，结果相同。本步没有改动 `src/`，按门禁段未运行 `bash scripts/ci.sh`。
+
+**进度量**：`h-cells-open` 本步实测 36，即 42 减本步有执行结论的 6 格。来源是两份台账的逐格表。状态头未改动。
+
+**实际投入**：约 15 分钟墙钟。
+
+**下一步**：按设计 M-01 第 2 步（H-1 的 12 格，含立项期 6 格的重新交付，账本 N-13）。本步定下的写法如下，第 2、3 步可以沿用：
+- 每个探针测试名用描述行为的技术名，单元格编号只写在文件头注释；
+- 每行输出带格标签；
+- 对照断言放在目标断言之前；
+- 目标断言收集全部违约后一次比较；
+- 每个缺陷一份台账，内含逐格表与复跑命令。
+
+**向主 agent 提过的问题**：无。
