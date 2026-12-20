@@ -1,0 +1,53 @@
+# Review c10 follow-up (answers to the M-02 step 4 worker's Q1, Q2) — verification, 2026-12-21
+Tree: 481450d; src/ identical to 0a81e35: 0 diff lines.
+
+## 1. Rebinding sites (Q1): mutable fields whose declared type names a derived handle type, and every assignment to them
+cmd: T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); git grep -nE "^[[:space:]]*(priv )?mut [a-z_0-9]+ *:.*(^|[^A-Za-z0-9_])($T)([^A-Za-z0-9_]|$)" 481450d -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+481450d:src/async_computations/external_process.mbt:419:  priv mut storage_cache : @storage.ERStorage?
+481450d:src/async_computations/scheduled_trigger.mbt:174:  priv mut storage_cache : @storage.ERStorage?
+481450d:src/runtime/controller.mbt:1054:  priv mut read_replica_driver : &@driver.DatabaseDriver?
+481450d:src/runtime/controller.mbt:1058:  priv mut scheduler : Scheduler?
+481450d:src/storage/er_storage.mbt:14:  priv mut blob_store : &ExternalBlobStore?
+(same 5 fields when the five extension-point traits and CustomHandle/LookupHandle/RealDictionaryHandle are added to T, i.e. under the Q2 answer; Ref[...] wrappers of these types: 0)
+cmd: git grep -nE "\.(blob_store|read_replica_driver|scheduler|storage_cache) = " 481450d -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+481450d:src/async_computations/external_process.mbt:1024:  self.storage_cache = Some(storage)
+481450d:src/async_computations/scheduled_trigger.mbt:969:  self.storage_cache = Some(storage)
+481450d:src/runtime/controller.mbt:1140:  self.read_replica_driver = driver
+481450d:src/runtime/controller.mbt:1471:  self.scheduler = None
+481450d:src/runtime/controller.mbt:1785:      self.scheduler = Some(sched)
+481450d:src/storage/blob_store.mbt:479:      self.blob_store = Some(s)
+481450d:src/storage/er_storage.mbt:81:  self.blob_store = match blob_store {
+Enclosing declarations and whether the assigned value is decided by a parameter of a public symbol (read):
+  er_storage.mbt:81       ERStorage::set_blob_store (pub)            parameter (None -> kernel provisions a fresh empty InMemoryBlobStore)   not a row
+  controller.mbt:1140     Controller::set_read_replica_driver (pub)  parameter                                                            not a row
+  controller.mbt:1166     Controller::set_blob_store (pub) forwards to ERStorage::set_blob_store                                          not a row
+  external_process.mbt:1024  impl RuntimeHook for ExternalProcessEngine::on_setup   parameter `storage`                                    TR-015
+  scheduled_trigger.mbt:969  impl RuntimeHook for ScheduledTriggerEngine::on_setup  parameter `storage`                                    TR-035
+  blob_store.mbt:479      ERStorage::ensure_blob_store: provisions only when unbound; value built by the kernel                           HX-119
+  controller.mbt:1471     Controller::reset_scheduler: sets None, rebuilt later from the kernel's registry                                not chosen by the caller
+  controller.mbt:1785     ensure_scheduler (private): value built from the kernel's registry                                              not chosen by the caller
+
+## 2. Probe (Q1): Controller::set_blob_store rebinds the kernel-held store; existing payloads stop resolving
+Source: rebind-probe_test.mbt.txt, placed as src/runtime/zz_rebind_probe_test.mbt in a scratch clone of 481450d (deleted afterwards).
+Command: moon test --target native src/runtime/zz_rebind_probe_test.mbt
+Output (native):
+  stored column: {"__axiom_blob_ref__":true,"uri":"axiom-blob://sha256/000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","sha256":"000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","byte_length":35}
+  before rebind: kernel store resolves uri = true
+  after rebind: kernel store resolves uri = false
+  row column unchanged: true
+  Total tests: 1, passed: 1, failed: 0.
+Reading: the kernel-provisioned store was the only holder of the payload; after set_blob_store(None) the kernel binds a fresh
+empty store, the old one is no longer referenced by the kernel, and every existing descriptor resolves to nothing through the
+kernel. Under D-16 (i) (payload is part of the column value) this changes base-fact values with no declaration involved.
+ERStorage::with_blob_store (HX-081) builds a new ERStorage around the caller's own store and rebinds no kernel-held object
+(er_storage.mbt:59-73 calls ERStorage::new); the kernel's descriptors keep resolving through the kernel's store.
+
+## 3. Q2: why the trait criterion must match (b)
+- (b) takes the receiver types of 3.1. The 42 built-in computation handle implementations are 3.1 rows only because their path
+  to a sink passes through the public methods of the ComputationContext they receive as a parameter
+  (evidence/cycle-7/review-c6/verification.txt section 2). So (b) already admits types whose writes go only through a parameter.
+- CustomHandle, LookupHandle, RealDictionaryHandle implement the same trait ComputationHandle; their implementations reach no
+  sink in the closure (population.md (x)-5; for CustomHandle the work is done by application callbacks the closure does not
+  follow; the other two were not read here). Under the worker's criterion
+  ("only via Self") they are out, the built-ins are in: the population would depend on what the closure can see, not on the
+  capability. Worker's sensitivity run: evidence/cycle-12/sens_hook_traits.py (population.md (x)-5): +3 rows.

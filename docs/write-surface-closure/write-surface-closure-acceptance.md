@@ -150,15 +150,28 @@
    - 重跑日志不打印归类栏与第 6 节；
    - 验收者用编号差集命令取得本步的行，先在只含独立裁定文件的提交里提交裁定，再读其余材料。
 
+7. **对工作者 Q1、Q2 的回答**（复评 c10 续答，账本「续答 · 运行期复评 · c10」；设计契约 1「写能力的判定口径」「改绑」两条，D-16 (v) 修订）。工作者在本步内补做：
+   - **Q2。** 第 0 节写能力 trait 表里 5 个扩展点 trait 改判为「能（经参数）」，口径句照契约改写。重新派生后的变化应与 (x)-5 敏感性核对的结果相同：
+     - 类型集 50 个；
+     - `CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new` 成行；
+     - 根门面的 2 处重导出并入原行。
+   - **Q1。** 按「改绑」一条加一节派生命令（参考 `evidence/cycle-12/review-c10-reply/verification.txt` 第 1 节）：
+     - 改绑点的所在声明闭包到的公开符号成行，已在人口的标在原行；
+     - 参考结果是新增 `Controller::set_blob_store`、`ERStorage::set_blob_store`、`Controller::set_read_replica_driver` 3 行，实际以命令为准；
+     - (x)-6 改为引用这一节。
+   - **HX-081 的依据。** 不加「替换存储会使既有描述符失去载荷」这句；这句留给归类两个 `set_blob_store` 行的那一步。
+   - **定向扫查。** HX-001、HX-078、HX-080、HX-081 的扫查句补上 `ERStorage::set_blob_store` 对应的新行，写法同 HX-118、HX-119；结论不变。这是第 5 条「锁定不动」的又一个例外，在提案里列出。
+   - **编号。** 新增的行接在 HX-120 之后，写进 `row-ids.tsv`。
+
 **完成条件：**
 
-- 第 1–6 条成立，检查点提交存在；
+- 第 1–7 条成立，检查点提交存在；
 - 验收者对写能力 trait 表、类型排除与定向扫查的独立裁定先于读材料提交，与工作者全部一致；不一致的按未知处理并退回。
 
 **下一圈的预期**（可二元判定；推进类的预期已三次未命中，下面只给区间）：
 
 1. `row-ids.tsv` 与人口的编号差集为空；原 376 行前五栏不变。
-2. 新增行数在 25–45 之间。`Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store`、`Controller::initialize_scheduler_only` 四个符号，每个要么成行，要么出现在第 0 节某个类型的排除理由里。
+2. 新增行数在 25–45 之间（第 7 条之后参考值约 40）。`Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store`、`Controller::initialize_scheduler_only` 四个符号，每个要么成行，要么出现在第 0 节某个类型的排除理由里。
 3. 按处置提取的命令输出：删除 + 改为私有 + 加闸 + 保留 = 30，即本步之前的「本项关闭」行数。本步不新增归类。
 4. `unclassified-rows` = 328 + 新增行数（本步不归类，进度量上升是预期内的）。
 5. 验收者独立裁定的提交早于其读取提案细节；首验接受，没有新的阻塞卡片。
