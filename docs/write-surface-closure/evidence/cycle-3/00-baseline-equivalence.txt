@@ -1,0 +1,4 @@
+# product code of this branch vs baseline main e225a67
+$ git diff --stat e225a67 HEAD -- src scripts moon.mod
+(empty = identical)
+HEAD=c2af03b

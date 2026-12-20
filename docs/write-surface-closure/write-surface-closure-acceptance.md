@@ -137,69 +137,86 @@
 
 ## 工作者提案
 
-M-01 第 2 步，工作者（Claude Opus 5.5 high）。
+M-01 第 3 步，工作者（Claude Opus 5.5 high）。
 
 **交付的文件与条目**
 
 - 台账（按处置拆成两条）：
-  - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`：`Controller` 与 `BusinessTransactionScope` 的 8 格，`status: open`，删除型证明，待 M-01 第 4 步关闭。
-  - `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`：`ActionWriteContext` 的 4 格，`status: open`（P-9，修复归第 2 项；去向 OOS-08）。
-- 证据：`docs/write-surface-closure/evidence/cycle-2/`
+  - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`：`Controller` 与 `BusinessTransactionScope` 的记录字段 8 格，复现，`status: open`，删除型证明，待 M-01 第 4 步关闭。
+  - `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`：`ActionWriteContext` 的记录字段 4 格，复现，`status: open`（P-9，修复归第 2 项）。
+  - 两条末尾各有一节「未得出结论的格子」，记全局键的格子与提问。
+- 证据：`docs/write-surface-closure/evidence/cycle-3/`
   - `00-baseline-equivalence.txt`：`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空。
   - 探针源码：
-    - `atomic_write_owned_target_holder_probe_test.mbt.txt`：8 格；
-    - `action_context_atomic_write_owned_target_probe_test.mbt.txt`：4 格。播种与对照只走交互派发，不引用 D-06 删除清单中的符号。
-  - 基线输出：`h1-{native,js}-atomic_write_owned_target_holder_probe_test.txt`、`h1-{native,js}-action_context_atomic_write_owned_target_probe_test.txt`。
-  - `h1-discrimination-temporary-patch.txt`：判别对照。临时补丁在六个原子写方法开头加归属检查，打上后 12 格全部通过；文件含补丁差异与输出，补丁已撤销、未提交。
-  - `h1-rerun-from-evidence.txt`：按台账的复跑命令从 `evidence/` 拷回再跑一次的结果。
+    - `atomic_write_downstream_holder_probe_test.mbt.txt`：8 格；
+    - `action_context_atomic_write_downstream_probe_test.mbt.txt`：4 格。播种、正对照与被测写入都走交互派发，不引用 D-06 删除清单中的符号。
+  - 基线输出：`h2-{native,js}-atomic_write_downstream_holder_probe_test.txt`、`h2-{native,js}-action_context_atomic_write_downstream_probe_test.txt`；`h2-moon-check.txt`。
+  - `h2-discrimination-temporary-patch.txt`：部分补丁判别对照（含补丁差异、运行前写下的预测与 native、js 输出）。补丁已撤销、未提交。
+  - `h2-rerun-from-evidence.txt`：按台账复跑命令从 `evidence/` 拷回再跑一次。
+  - 全局键：`h2-global-key-event-paths.txt`（源码检索原始输出）；`global_key_downstream_observation_test.mbt.txt` 与 `h2-{native,js}-global_key_downstream_observation.txt`（只断言夹具事实的观察，不是结论）。
 - `src/` 结束时无改动，没有测试留在 `src/`。
 
-**逐格结论**（SQLite；复跑命令见两条台账的「复跑」）
+**逐格结论**
 
-| 格 | 结论 | 目标断言处：调用结果；存储值 写前 → 提交后 |
+| 格 | 结论 | 目标断言处：调用结果；存储值；提交后下游值 / 按存储行重算 |
 |---|---|---|
-| `Controller` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`；`Some(Int(0))` → `Some(Int(5))` |
-| `Controller` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`；`Some(Int(0))` → `Some(Int(7))` |
-| `Controller` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`；`Some(Int(2))` → `Some(Int(7))` |
-| `Controller` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`；`Some(Int(2))` → `Some(Int(7))` |
-| `BusinessTransactionScope` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`；`Some(Int(0))` → `Some(Int(5))` |
-| `BusinessTransactionScope` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`；`Some(Int(0))` → `Some(Int(7))` |
-| `BusinessTransactionScope` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`；`Some(Int(2))` → `Some(Int(7))` |
-| `BusinessTransactionScope` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`；`Some(Int(2))` → `Some(Int(7))` |
-| `ActionWriteContext` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`，派发无错误；`Some(Int(0))` → `Some(Int(5))` |
-| `ActionWriteContext` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`，派发无错误；`Some(Int(0))` → `Some(Int(7))` |
-| `ActionWriteContext` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`，派发无错误；`Some(Int(2))` → `Some(Int(7))` |
-| `ActionWriteContext` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`，派发无错误；`Some(Int(2))` → `Some(Int(7))` |
+| `Controller` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`；`3 → 8`；`Float(3)` / 8 |
+| `Controller` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`；`3 → 7`；`Float(3)` / 7 |
+| `BusinessTransactionScope` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`Int(8)`；`3 → 8`；`Float(3)` / 8 |
+| `BusinessTransactionScope` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受、事务提交，`true`；`3 → 7`；`Float(3)` / 7 |
+| `ActionWriteContext` × `atomic_increment` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`Int(8)`，派发无错误，`NcItem` 事件 0 条；`3 → 8`；`Float(3)` / 8 |
+| `ActionWriteContext` × `atomic_compare_and_set` × 记录字段 × {SQLite、PostgreSQL} | 复现 ×2 | 接受，`true`，派发无错误，`NcItem` 事件 0 条；`3 → 7`；`Float(3)` / 7 |
+| 三个持有者 × 两个操作 × 无主全局键 × {SQLite、PostgreSQL}，12 格 | 无结论，已提问（见下） | 观察：接受、键值改变，下游镜像不变，处理器派发里 `_RealDictionary_` 事件 0 条 |
 
-- 未知 0。
-- 失败位置：12 个失败都落在各自文件的目标断言 `assert_eq(violations, [])` 上，8 格文件第 415 行，4 格文件第 422 行。每格两条违约都出现：未被拒绝，且存储值改变。
-- 「声明拥有」：记录字段取定时触发器补丁写的列，全局键取 `Count` 声明的全局值。
-- 对照：每格自带两条，都在目标断言之前断言并通过。
-  - 声明生效：记录字段格是同一持有者的 `update_fact` 写该列被 `DerivedFieldWriteForbidden` 拒绝；全局键格是先读到 `Some(Int(2))`。
-  - 调用合法：同一持有者、同一操作作用于无主列或无主键，被接受，存储值改变。
-- 与立项期 F-9 重叠的 6 格结论都是复现，与 F-9 相同。F-9 的探针只断言调用结果；本步的目标断言另加「存储值不变」，并给每格补了上面两条对照。
+- 失败位置：12 个失败都落在目标断言 `assert_eq(violations, [])` 上。持有者文件 SQLite 第 341 行、PostgreSQL 第 349 行；`ActionWriteContext` 文件 SQLite 第 319 行、PostgreSQL 第 327 行。native 与 js 相同，两种方言结论相同。
+- 下游计算：`Summation` 到全局值，读取没有声明写者的 `hits` 列。
+- 对照：每格在目标断言之前断言并通过。
+  - 正对照：处理器 `update_fact` 把同一行同一列设为 3，在它自己的派发里提交，下游 `Float(0) → Float(3)`，等于重算值。正对照与目标断言用同一个谓词（声明值等于按存储行重算的值）。
+  - 原子写被接受，比较设置返回 `true`；存储值改变。
+  - 事务内的持有者：原子写是该事务内对这一行的唯一写入，提交后读取。
+- 判别：部分补丁（`ActionWriteContext` 两个方法、`BusinessTransactionScope::atomic_increment` 在原子写后追加同值 `update_fact`）。预测打补丁的 6 格通过、其余 6 格失败；native 与 js 结果逐格与预测相同。
 
-**执行的命令与退出码**（js 运行时加 `NODE_PATH="$PWD/node_modules"`）
+**执行的命令与退出码**（js 加 `NODE_PATH="$PWD/node_modules"`）
 
 | 命令 | 退出码 | 结果 |
 |---|---|---|
-| `moon check --deny-warn --target native`（两个探针在 `src/` 时） | 0 | 无警告 |
-| `moon check --deny-warn --target js`（同上） | 0 | 无警告 |
-| `moon test --target native ./src/atomic_write_owned_target_holder_probe_test.mbt` | 2 | 8 failed |
-| `moon test --target js ./src/atomic_write_owned_target_holder_probe_test.mbt` | 2 | 8 failed |
-| `moon test --target native ./src/action_context_atomic_write_owned_target_probe_test.mbt` | 2 | 4 failed |
-| `moon test --target js ./src/action_context_atomic_write_owned_target_probe_test.mbt` | 2 | 4 failed |
-| 带临时补丁的两个探针（native） | 0、0 | 8 passed、4 passed |
-| 从 `evidence/` 拷回复跑（native） | — | 8 failed、4 failed，失败行同上 |
+| `moon check --deny-warn --target native` / `--target js`（三个文件在 `src/` 时） | 0 / 0 | 无警告 |
+| `moon test --target native ./src/atomic_write_downstream_holder_probe_test.mbt` | 2 | 8 failed |
+| `moon test --target js ./src/atomic_write_downstream_holder_probe_test.mbt` | 2 | 8 failed |
+| `moon test --target native ./src/action_context_atomic_write_downstream_probe_test.mbt` | 2 | 4 failed |
+| `moon test --target js ./src/action_context_atomic_write_downstream_probe_test.mbt` | 2 | 4 failed |
+| `moon test --target {native,js} ./src/global_key_downstream_observation_test.mbt` | 0 / 0 | 2 passed（只断言夹具事实） |
+| 带临时补丁：持有者文件 / `ActionWriteContext` 文件（native、js 各一次） | 2 / 0 | 2 passed、6 failed / 4 passed |
+| 从 `evidence/` 拷回复跑（native） | 2、2、0 | 8 failed、4 failed、2 passed |
+| `moon fmt --check`（三个文件在 `src/` 时） | 0 | — |
 
 本步没有改动 `src/`，按门禁段未运行 `bash scripts/ci.sh`。
 
-**进度量**：`h-cells-open` 本步实测 24，即 36 减本步有执行结论的 12 格。来源是两条台账的逐格表。状态头未改动。
+**进度量**：`h-cells-open` 本步实测 12，即 24 减本步有执行结论的 12 格。来源是两条台账的逐格表。剩下的 12 格是全局键的格子，等待下面问题的回答。状态头未改动。
 
-**实际投入**：约 45 分钟墙钟。
+**向主 agent 提出的问题**（降级方式：写在这里与 `retro.md`，会话内未等待回答）：
 
-**下一步**：按设计 M-01 第 3 步（H-2 的 12 个探针，各在 SQLite 与 PostgreSQL 上运行，共 24 格）。
+H-2 的 12 个全局键格子（三个持有者 × 两个操作 × 无主全局键 × 两个方言）该怎样取得结论？按验收记录「下一步要达成的结果」第 3 条，正对照建不起来，所以本步不记复现或证伪。
 
-**向主 agent 提过的问题**：无。
+依据（`evidence/cycle-3/h2-global-key-event-paths.txt`）：
 
-**检查点提交**：`afd8356`（台账、证据、本段与运行记录）；`462987f`（补记提交号）；`c9022b8`（两条台账补同族检索，根因措辞按源码收紧）；随后一个文档提交补记本行。
+- 构造 `_RealDictionary_` 变更事件的位置只有三处：`src/runtime/scheduler.mbt`、`src/async_computations/handle.mbt`、`src/migration/recompute_executor.mbt`。三处都在 `ComputationTarget::Global(key)` 分支里，即只对由计算拥有的键发事件。
+- 交互一侧写全局键的公开方法只有被测的原子写。
+- `DictionaryDep` 只被该键的 `_RealDictionary_` 事件触发。
+- `Schema::compile` 只检查被依赖的字典存在，所以「无主键 + `DictionaryDep` 下游」是合法 schema。观察文件证实它能编译、能 setup。
+
+可选的处置（只列出，不替主 agent 选）：
+
+1. 不再要求「经发事件的路径」的正对照，改以声明本身定义「应当更新」：下游值应等于其计算在当前存储输入上重新求值的结果（例如经全量重算或新起 setup 验证）。这样 12 格可以得出结论，按观察大概率为复现。
+2. 把目标改为一个由声明拥有、被下游读取的全局键（唯一有发事件写路径的一类）。这与 H-1 的目标重叠：修复后原子写会被拒绝。
+3. 判定「无主全局键被下游读取」在现有声明能力下没有定义应有行为：把这 12 格移出契约 2 的人口（42 → 30），并把「无主全局键可被 `DictionaryDep` 读取，却没有发事件的写者」登记为范围外发现。
+
+1 与 3 都改变契约 2（冻结项），可能需要独立评审。
+
+**范围外登记的缺口**：`ActionWriteContext` 原子写不发事件（本步复现 4 格）尚未出现在设计 D-09 的 OOS 清单里。OOS-08 只写了守卫旁路（H-1）。按 P-9、P-13 需要一行登记，本步不改设计与评审账本。
+
+**实际投入**：约 70 分钟墙钟。
+
+**下一步**：按设计进入 M-01 第 4 步（删除四个原子写方法、裁定受影响测试），或先按上面问题的回答完成 12 个全局键格子。由主 agent 与验收者决定。
+
+**检查点提交**：见 `retro.md` 本步记录。

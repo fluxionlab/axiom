@@ -1,0 +1,103 @@
+# Global-key cells of H-2: is there a write path for an unowned global key that emits a mutation event?
+# Raw command output on the baseline product code (identical to e225a67, see 00-baseline-equivalence.txt).
+
+## 1. Sites outside the driver and storage packages that build a mutation event on _RealDictionary_
+$ rg -n "record_name=.*real_dictionary_table_name" src -g "*.mbt" -g "!*_test.mbt" -g "!*_wbtest.mbt"
+src/migration/recompute_executor.mbt:2652:            record_name=@storage.real_dictionary_table_name,
+src/runtime/scheduler.mbt:1597:                record_name=real_dictionary_table_name,
+src/async_computations/handle.mbt:230:                record_name=@runtime.real_dictionary_table_name,
+
+## 1a. The enclosing match arm of each site (the target is ComputationTarget::Global, i.e. a key that a computation owns)
+$ sed -n 1568,1576p src/runtime/scheduler.mbt
+      }
+      match target {
+        ComputationTarget::Global(key) => {
+          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+            err => raise RuntimeError::Storage(err)
+          }
+          if old_val != Some(new_val) {
+            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
+              err => raise RuntimeError::Storage(err)
+$ sed -n 205,214p src/async_computations/handle.mbt
+    AsyncReturnApplyResult::Value(new_val) =>
+      match target {
+        @runtime.ComputationTarget::Global(key) => {
+          let old_val = ctx.get_global_value(key)
+          if old_val != Some(new_val) {
+            ctx.set_owned_global_value(key, new_val)
+            let new_fields : Map[String, @driver.SqlValue] = Map([])
+            new_fields.set("key", @driver.SqlValue::Text(key))
+            new_fields.set("value", new_val)
+            let old_rec = match old_val {
+$ sed -n 2624,2632p src/migration/recompute_executor.mbt
+  match target {
+    @runtime.ComputationTarget::Global(key) => {
+      let old_val = storage.get_global_value_in_tx(tx, key) catch {
+        err => raise MigrationError::Storage(err)
+      }
+      if old_val != Some(new_val) {
+        storage.set_global_value_in_tx(tx, key, new_val) catch {
+          err => raise MigrationError::Storage(err)
+        }
+
+## 2. Every non-test writer of a _RealDictionary_ key outside the storage package
+$ rg -n "set_global_value|atomic_increment_global|atomic_compare_and_set_global|\.atomic_increment(_in_tx)?\(|\.atomic_compare_and_set(_in_tx)?\(" src -g "*.mbt" -g "!*_test.mbt" -g "!*_wbtest.mbt" -g "!src/storage/**"
+src/migration/state_machine_migration.mbt:52:  storage.set_global_value_in_tx(tx, key, @driver.SqlValue::Text(state_name)) catch {
+src/migration/recompute_executor.mbt:2630:        storage.set_global_value_in_tx(tx, key, new_val) catch {
+src/migration/recompute_executor.mbt:4927:          storage.set_global_value_in_tx(
+src/computations/scoped_sequence.mbt:17:///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
+src/async_computations/external_process.mbt:1870:      controller.storage.set_global_value_in_tx(
+src/async_computations/scheduled_trigger.mbt:4504:      controller.storage.set_global_value_in_tx(
+src/runtime/business_transaction.mbt:1376:  let next_val = self.controller.storage.atomic_increment_in_tx(
+src/runtime/business_transaction.mbt:1409:  let ok = self.controller.storage.atomic_compare_and_set_in_tx(
+src/runtime/scheduler.mbt:1575:            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
+src/runtime/protocol.mbt:559:  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+src/runtime/protocol.mbt:574:  self.storage.atomic_compare_and_set_global_in_tx(
+src/runtime/protocol.mbt:593:  self.storage.atomic_increment_global_in_tx(self.tx, key, delta) catch {
+src/runtime/protocol.mbt:607:  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+src/runtime/controller.mbt:923:  let next_val = self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+src/runtime/controller.mbt:951:  let ok = self.storage.atomic_compare_and_set_in_tx(
+src/runtime/controller.mbt:5189:  self.storage.atomic_increment(self.driver, target, delta) catch {
+src/runtime/controller.mbt:5203:  self.storage.atomic_compare_and_set(
+
+## 3. Public write methods on interaction-side holders: none writes a global key except the atomic writes under test
+$ rg -n "pub async fn (ActionWriteContext|BusinessTransactionScope|Controller)::(set_|atomic_)" src/runtime/pkg.generated.mbti
+75:pub async fn ActionWriteContext::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+76:pub async fn ActionWriteContext::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+181:pub async fn BusinessTransactionScope::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+182:pub async fn BusinessTransactionScope::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+366:pub async fn Controller::atomic_compare_and_set(Self, @storage.AtomicTarget, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+367:pub async fn Controller::atomic_increment(Self, @storage.AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+
+## 4. DictionaryDep is triggered only by a mutation event on _RealDictionary_ with record_id == the key
+$ sed -n 1038,1045p src/computations/deps_common.mbt
+  for d in data_deps {
+    match d.dep {
+      @core.DataDepKind::DictionaryDep(dictionary_name~) =>
+        if event.record_name == @runtime.real_dictionary_table_name &&
+          event.record_id == dictionary_name {
+          hits_all = true
+        }
+      @core.DataDepKind::RecordDep(record_name~, attribute_query~, match_exp~) => {
+$ sed -n 979,986p src/runtime/scheduler.mbt
+    None => {
+      let rec = event.record_name
+      if rec == real_dictionary_table_name {
+        let dict_keys = [
+          "global:" + event.record_id,
+          "dict:" + event.record_id,
+          event.record_id,
+        ]
+
+## 5. Schema::compile accepts DictionaryDep on any declared dictionary, owned or not (only existence is checked)
+$ sed -n 1963,1972p src/core/schema.mbt
+      DictionaryDep(dictionary_name~) =>
+        if !dict_map.contains(dictionary_name) {
+          raise SchemaError::UnknownReference(
+            owner_kind="Computation",
+            owner_name=owner,
+            ref_kind="RealDictionary",
+            ref_name=dictionary_name,
+          )
+        }
+    }

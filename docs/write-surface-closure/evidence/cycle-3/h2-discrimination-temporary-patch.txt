@@ -1,0 +1,184 @@
+# Temporary discrimination patch (applied, run, then reverted with git checkout; never committed)
+# Patched: ActionWriteContext atomic_increment and atomic_compare_and_set; BusinessTransactionScope atomic_increment only.
+# Unpatched: Controller (both ops); BusinessTransactionScope atomic_compare_and_set.
+# The patch follows each RecordField atomic write with an update_fact of the same value in the same transaction,
+# so the merged baseline snapshot turns it into an Update event (old_record = pre-atomic row).
+# Prediction written before the run: ActionWriteContext 4/4 pass; BusinessTransactionScope atomic_increment 2 pass and
+# atomic_compare_and_set 2 fail; Controller 4 fail; every failure on the target assertion line.
+
+$ git diff -- src/runtime
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index c32f04d..514edc7 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -1386,6 +1386,17 @@ pub async fn BusinessTransactionScope::atomic_increment(
+     target,
+     pre_read,
+   )
++  // TEMPORARY DISCRIMINATION PATCH (not committed): emit an Update event.
++  match target {
++    @storage.AtomicTarget::RecordField(entity~, record_id~, property~) => {
++      let _ = self.update_fact(
++        entity,
++        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
++        Map([(property, next_val)]),
++      )
++    }
++    _ => ()
++  }
+   next_val
+ }
+ 
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index 6b0ffed..9deac90 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -929,6 +929,17 @@ pub async fn ActionWriteContext::atomic_increment(
+     target,
+     pre_read,
+   )
++  // TEMPORARY DISCRIMINATION PATCH (not committed): emit an Update event.
++  match target {
++    @storage.AtomicTarget::RecordField(entity~, record_id~, property~) => {
++      let _ = self.update_fact(
++        entity,
++        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
++        Map([(property, next_val)]),
++      )
++    }
++    _ => ()
++  }
+   next_val
+ }
+ 
+@@ -965,6 +976,17 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
+       target,
+       pre_read,
+     )
++    // TEMPORARY DISCRIMINATION PATCH (not committed): emit an Update event.
++    match target {
++      @storage.AtomicTarget::RecordField(entity~, record_id~, property~) => {
++        let _ = self.update_fact(
++          entity,
++          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
++          Map([(property, next)]),
++        )
++      }
++      _ => ()
++    }
+   }
+   ok
+ }
+
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/atomic_write_downstream_holder_probe_test.mbt
+[Controller, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_increment, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned Int(8); stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8
+[Controller, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned true; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned Int(8); business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned true; business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[Controller, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_increment, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned Int(8); stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8
+[Controller, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned true; business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned Int(8); business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[Controller, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned true; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:354 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:364 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:384 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:359 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:369 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:389 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+Total tests: 8, passed: 2, failed: 6.
+exit code: 2
+
+$ NODE_PATH="$PWD/node_modules" moon test --target native ./src/action_context_atomic_write_downstream_probe_test.mbt
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, SQLite] probe handler atomic write on row a: accepted, returned Int(8); dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nc_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe handler atomic write on row a: accepted, returned true; dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nc_hits_total=Some(Float(7)), sum recomputed from stored rows=7
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe handler atomic write on row a: accepted, returned true; dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nc_hits_total=Some(Float(7)), sum recomputed from stored rows=7
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, PostgreSQL] probe handler atomic write on row a: accepted, returned Int(8); dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nc_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+Total tests: 4, passed: 4, failed: 0.
+exit code: 0
+
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/atomic_write_downstream_holder_probe_test.mbt
+[Controller, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_increment, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned Int(8); stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8
+[Controller, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned true; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned Int(8); business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe atomic write on row a: accepted, returned true; business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None; declared nd_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[Controller, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned true; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[Controller, atomic_increment, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned Int(8); stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8
+[BusinessTransactionScope, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned true; business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7
+[BusinessTransactionScope, atomic_increment, RecordField read by a Summation, PostgreSQL] probe atomic write on row a: accepted, returned Int(8); business transaction committed with 0 dispatch results; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nd_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:354 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:364 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:384 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (SQLite)") failed: src/atomic_write_downstream_holder_probe_test.mbt:341:3-341:28@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:369 ("Controller atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:359 ("Controller atomic_increment on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=8"]
++[]
+[fluxionlab/axiom] test atomic_write_downstream_holder_probe_test.mbt:389 ("BusinessTransactionScope atomic_compare_and_set on a fact column read downstream updates the downstream computation (PostgreSQL)") failed: src/atomic_write_downstream_holder_probe_test.mbt:349:5-349:30@fluxionlab/axiom FAILED: `["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"] != []`
+diff:
+-["downstream Summation not updated after the committed atomic write: declared nd_hits_total=Some(Float(3)), sum recomputed from stored rows=7"]
++[]
+Total tests: 8, passed: 2, failed: 6.
+exit code: 2
+
+$ NODE_PATH="$PWD/node_modules" moon test --target js ./src/action_context_atomic_write_downstream_probe_test.mbt
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, SQLite] probe handler atomic write on row a: accepted, returned Int(8); dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nc_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, SQLite] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, SQLite] probe handler atomic write on row a: accepted, returned true; dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nc_hits_total=Some(Float(7)), sum recomputed from stored rows=7
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, PostgreSQL] control handler update_fact hits=3 on row a: dispatch error=None, NcItem events in DispatchResult.mutations=1; declared nc_hits_total=Some(Float(0)), sum recomputed from stored rows=0 -> declared nc_hits_total=Some(Float(3)), sum recomputed from stored rows=3
+[ActionWriteContext, atomic_compare_and_set, RecordField read by a Summation, PostgreSQL] probe handler atomic write on row a: accepted, returned true; dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(7)); after commit declared nc_hits_total=Some(Float(7)), sum recomputed from stored rows=7
+[ActionWriteContext, atomic_increment, RecordField read by a Summation, PostgreSQL] probe handler atomic write on row a: accepted, returned Int(8); dispatch error=None, NcItem events in DispatchResult.mutations=1; stored hits Some(Int(3)) -> Some(Int(8)); after commit declared nc_hits_total=Some(Float(8)), sum recomputed from stored rows=8
+Total tests: 4, passed: 4, failed: 0.
+exit code: 0
+
