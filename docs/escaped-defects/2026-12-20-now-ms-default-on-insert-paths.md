@@ -4,10 +4,10 @@
 issue: #24
 tier: full
 mechanism: ddl-generation
-module: runtime, async_computations
+module: runtime, async_computations, migration
 lanes: facade-e2e, pg, wbtest
 status: closed
-fix-commit: 2d2abad
+fix-commit: 556afca
 ```
 
 ## Escaped defect
@@ -26,7 +26,7 @@ fix-commit: 2d2abad
     - 交互事件行的两个变体（时钟列非空）在第一次派发时报 `NOT NULL constraint failed: NmdPingEvent.received_at`（PostgreSQL 为 `null value in column "received_at" of relation "NmdPingEvent" violates not-null constraint`）。
 - 层：runtime。存储层只为 `Literal` 生成列默认值（`src/storage/table_map.mbt` 的 `default_sql_value_for_property` 对其它规格返回 `None`），存储层没有时钟，也不应有（设计 D-06）。时钟是运行时端口，运行时的建行入口是唯一能取得写入时钟值的位置。
 - 根因（机制，而不是看得见的失败）：列默认值的解析只有两处实现。表列映射为 `Literal` 生成插入时默认值；迁移回填为 `Literal` 与 `NowMs` 填充已有行。新行上的 `NowMs` 没有任何实现。表列映射把 `NowMs` 当作「没有默认值」：可空列存 NULL，非空列进入「必填」（合并实体的输入还进入 `required_properties`），插入失败。
-- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`；异步返回路径的时钟取值在 `async_computations` 中修复，一并列入。按 `mechanism: ddl-generation` 检索台账，只有本条。
+- `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`；异步返回路径与迁移重建的时钟取值分别在 `async_computations` 与 `migration` 中修复，一并列入。按 `mechanism: ddl-generation` 检索台账，只有本条。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
   - `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` 的 `Set-based SQL backfill for Literal (Decimal) & NowMs fact defaults + downstream parity (SQLite + PG)`：只覆盖迁移回填已有行，不经运行时建行；
   - `src/storage/v21_cross_dialect_decode_and_batch_test.mbt` 的 `ERStorage create_batch enforces constraints, defaults, blobs, views, and identity (SQLite & Postgres)`：只覆盖 `Literal` 默认值；
@@ -49,6 +49,7 @@ fix-commit: 2d2abad
       - `initial_state_rules` 与 `CheckConstraint` 看到时钟值，单行与批量各一次；
       - 合并实体的具体输入取 `common_properties` 上的声明，输入自身声明同名属性但不带默认值时仍取；
       - 合并关系的具体输入取 `common_properties` 上的声明。
+  - facade-e2e + pg：`src/now_ms_migration_rebuild_test.mbt`。一个迁移事务内重建两个数据轨 `Transform` 目标、各两行，回调中推进时钟；断言四行取同一个值，即该事务开始时的读数。
   - wbtest + pg：`src/runtime/row_insert_clock_default_wbtest.mbt`。
     - 入口的按键 upsert 在已有键上不改写时钟列，调用方显式给出的时钟列（含显式 Null）照写；
     - 按键 ensure 在已有键上原样返回；
@@ -85,24 +86,32 @@ fix-commit: 2d2abad
 
   计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外是应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
 
-  时钟读数的来源，按事务的发起方列出（`docs/axiom-honoured-declarations/evidence/cycle-8/clock-source-census.txt`）。
-  - 人口：`src/runtime`、`src/computations`、`src/async_computations` 非测试代码中的时钟读取。
-  - 从 `src/runtime` 之外到达入口只有三种方式：`ComputationContext::new`、两个公开的 `Controller::propagate_mutations*_in_tx`、`Controller` 与作用域的写入 API。
+  时钟读数的来源。
+  - 人口按调用关系从 `src/**` 全部非测试代码派生，不按包选取：
+    - `ComputationContext` 的全部构造函数；
+    - `Controller::propagate_mutations_in_tx` / `propagate_mutations_with_phase1_in_tx` 与 `Scheduler` 的传播、初始化函数；
+    - `Controller` 与作用域的写入 API，即入口的 20 处调用点。
+  - 检索命令、输出与逐点归类在 `docs/axiom-honoured-declarations/evidence/cycle-9/clock-population.txt`。每处都归为「该事务内唯一」或「不经入口建行」，没有未知。
+  - 第 8 圈的普查只取了三个包，漏掉 `src/migration` 中 `ComputationContext::new` 的 3 个调用方。迁移重建事务内每个条目各读一次时钟（卡 C8-1）。`556afca` 修复了这一处。
+
+  按事务的发起方汇总：
 
   | 发起方 | 读数 | 一个事务内只有一个值 |
   |---|---|---|
-  | 交互派发（含业务事务内的派发）、`dispatch_event_source` | 本次派发的 `now_ms` | 是 |
-  | `Controller` 直接写入 | 开事务前读一次 | 是 |
+  | 交互派发（含业务事务内的派发、派发内的擦除与事务审计）、`dispatch_event_source` | 本次派发的 `now_ms`，在重试循环之外读一次 | 是 |
+  | `Controller` 直接写入（建行、更新、删除） | 开事务前读一次 | 是 |
   | 业务事务、存储事务 | 建作用域时读一次 | 是（`4dc835f` 起） |
   | `Controller::setup` / `setup_with_mode` 的计算初始化、`recompute_time_dependent` | 开事务前读一次 | 是 |
   | `maintain_entity_retention` | 调用方给出，或整次维护开始时读一次；各批次事务共用 | 是。读数早于后续批次事务的开始 |
   | `erase_subject` | 开事务前读一次，重试沿用 | 是 |
   | 应用异步返回（`AsyncComputationEngine::handle_async_return`） | 事务内建上下文时读一次 | 是（`2d2abad` 起；此前传播时另读一次） |
-  | 异步任务清理（`async_computations/engine.mbt` 的删除传播） | 传播时读一次；该事务不经其它路径建行 | 是 |
-  | 外部流程结算（`settle_external_process_impl`，`external_process.mbt:1598` 自行开事务） | 调用方给出，或结算开始时读一次，传给 `propagate_mutations_with_phase1_in_tx` | 是 |
-  | 定时触发执行（四个 `execute_*_trigger*`，`scheduled_trigger.mbt:2700`、`3590`、`4001`、`4212` 各自开事务） | 调用方给出，或一次排空开始时读一次，传给传播；派发型触发的派发是 `Controller::dispatch` 自己的事务，按派发规则 | 是。读数早于后续触发事务的开始 |
+  | 异步任务清理 | 传播时读一次；清理回调的上下文没有经入口建行的方法 | 是 |
+  | 外部流程结算（`external_process.mbt:1598` 自行开事务） | 调用方给出，或结算开始时读一次，传给 `propagate_mutations_with_phase1_in_tx` | 是 |
+  | 定时触发执行（`scheduled_trigger.mbt:2700`、`3590`、`4001`、`4212` 各自开事务） | 调用方给出，或一次排空开始时读一次，传给传播；派发型触发的派发是 `Controller::dispatch` 自己的事务 | 是。读数早于后续触发事务的开始 |
+  | 迁移的原子事务（`migrate.mbt` 第 2–4 阶段）与破坏性审计的试运行事务 | 开事务时读一次，传给 `run_migration_recomputations_in_tx`，每个重建条目的上下文都用它 | 是（`556afca` 起；此前每个条目各读一次） |
+  | 迁移的分批短事务（`keyset_batch.mbt:1582`、`:1678`） | 每个短事务建一个上下文，读一次 | 是 |
   | 有序号预留（`computations/scoped_sequence.mbt`） | 建上下文时读一次 | 不经入口建行 |
-  | 其余读数：`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
+  | 其余读数：迁移回填已有行、迁移锁心跳与运行状态、`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：改写已有行或写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
 
   人口之外的建行与第 2 步的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
   - `src/async_computations` 与 `src/migration` 直写的 `INSERT` 写框架内部表、影子表与字典表，不是 schema 声明的新行；
@@ -123,6 +132,7 @@ fix-commit: 2d2abad
   - 事务内一个值的三组在第一个修复提交 `37243a7` 上：`bash scripts/escape-proof.sh --target {native,js} src 37243a7 'NowMs default on insert paths: {computation rows inside business and storage transactions,dispatch rows and commit-time audit rows of a business transaction,commit-time phase 1 wave of a business transaction}*'`，两个目标都是 `ESCAPE-PROOF: red [test-failure]`，6/6 失败，值为事务中途的读数（`red-nowms-tx-clock-{native,js}.txt`）。
   - 异步返回组在第二个修复提交 `4dc835f` 上：`bash scripts/escape-proof.sh --target {native,js} src 4dc835f 'NowMs default on insert paths: async return and its propagation*'`，两个目标都是 `ESCAPE-PROOF: red [test-failure]`，2/2 失败，传播中建出的行取传播时另读的值（`red-nowms-async-return-{native,js}.txt`）。
   - 在修复提交 `2d2abad` 上同一过滤器为 `ESCAPE-PROOF: green`，36/36（`green-nowms-{native,js}.txt`）。
+  - 迁移重建组以返工前的提交 `19cbbdf` 为参照：`bash scripts/escape-proof.sh --target {native,js} src 19cbbdf 'NowMs on rows rebuilt in one migration transaction*'`。两个目标都是 `ESCAPE-PROOF: red [test-failure]`，2/2 失败，落在取值断言上：`"NmrFirst:a=30000;NmrFirst:b=30000;NmrSecond:a=30200;NmrSecond:b=30200"`，期望四行都是 `30000`（`docs/axiom-honoured-declarations/evidence/cycle-9/red-migration-rebuild-{native,js}.txt`）。在 `556afca` 上为 `ESCAPE-PROOF: green`，2/2（`green-migration-rebuild-{native,js}.txt`）。
   - 白盒测试用到修复才引入的入口参数，不做 red-first。它与根包测试的判别力由单点变异给出。第一组变异做在 `37243a7` 的树上（`docs/axiom-honoured-declarations/evidence/cycle-8/mutation-nowms.txt`）：
     - 事务作用域改为逐次读时钟：业务事务、存储事务两组失败；
     - 按键 upsert 入口把解析值混进调用方字段：两个白盒测试失败；
@@ -158,11 +168,13 @@ fix-commit: 2d2abad
     - 业务事务提交时的第 1 阶段波次；
     - 业务事务提交时的事务审计上下文（私有字段 `insert_clock_ms`）。
   - 事务内的派发仍取本次派发的 `now_ms`。
+- migration：迁移重建的执行器接收调用方开事务时的时钟读数（包内私有函数 `run_migration_recomputations_in_tx` 新增参数），不再每个条目各读一次。
 - async_computations：应用异步返回时，变更传播传入异步返回上下文的读数（`Controller::propagate_mutations_in_tx` 新增可选参数 `now_ms`，与 `propagate_mutations_with_phase1_in_tx` 一致）。
-- 修复分三个提交：
+- 修复分四个提交：
   - `37243a7` 让入口解析 `NowMs`，并给全部 20 处调用点接上时钟值；
   - `4dc835f` 把业务事务与存储事务中由计算、提交时第 1 阶段波次和提交时审计写入的行也统一为事务开始时的读数，并把合并记录的声明查找改为与存储层相同的规则；
-  - `2d2abad` 让应用异步返回的事务只取一个值。
+  - `2d2abad` 让应用异步返回的事务只取一个值；
+  - `556afca` 让迁移重建的事务只取一个值：调用方开事务时读一次时钟，传给 `run_migration_recomputations_in_tx`，每个条目的上下文都用它。该事务中重建的计算读到的 `now_ms` 随之是同一个值。迁移回填已有行不变。
 
   元数据块的 `fix-commit` 取最后一个。
 - core：`DefaultValueSpec` 的文档注释写明三种变体各由谁、对哪些行解析。直接调用 `ERStorage` 不解析 `NowMs`。
