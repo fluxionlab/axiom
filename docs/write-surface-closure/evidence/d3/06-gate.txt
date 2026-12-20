@@ -1,0 +1,22 @@
+# bash scripts/ci.sh on the scratch clone at commit 48b3db2 (1ad923a + d0 slices 1+2 + slice3-6.diff); test counts against the baseline (82 / 839 / 806): wasm-gc 83 = 82 + the hard-deletion declaration probe in the core package; native 841 = 839 + that probe + the owner-scope probe; js 808 = 806 + the same two
+1:==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+2:==> [1/6] Checking formatting (moon fmt --check)...
+4:==> [2/6] Updating & verifying package interfaces (.mbti)...
+6:==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+9:==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+13:Total tests: 83, passed: 83, failed: 0.
+14:==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+266375:Total tests: 841, passed: 839, failed: 2.
+266376:real 88.04
+266379:exit=2
+## failing tests (native): the fixture whose state machine handle writes four undeclared columns (R-07)
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalPr
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and s
+## the gate stops at the first failing stage; its js stage command run separately: NODE_PATH=$PWD/node_modules moon test --target js
+Total tests: 808, passed: 806, failed: 2.
+exit=2
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4038 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalPr
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4088 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and s
+## the one test that hard-deleted through a patch without declaring it (runtime/v2_properties_and_routing_test.mbt:866) fails once the exemption is removed (gate at scratch commit 8a041a4: native 837 / 840, the two above plus this one, RuntimeError.ComputationFailed) and passes at this commit with its handle's target declaring the hard-deletion property:
+-      "state", "note",
++      "state", "note", @core.hard_deletion_property_name,

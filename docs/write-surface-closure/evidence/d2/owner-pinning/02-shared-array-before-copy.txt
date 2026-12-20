@@ -119,4 +119,4 @@ owner kept by the kernel after the check: properties:Acct.[name]
 owner kept by the kernel after the application grows its array: properties:Acct.[name]
 owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name,note]
 Total tests: 1, passed: 1, failed: 0.
-## both paths closed: 01-four-attacks-after-pinning.txt
+## both paths closed: 01-five-attacks-after-pinning.txt

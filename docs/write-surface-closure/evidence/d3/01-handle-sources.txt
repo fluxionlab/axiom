@@ -1,0 +1,42 @@
+# who can put a computation handle into the scheduler — derived on the scratch clone at commit 48b3db2 (1ad923a + d0 slices 1+2 + slice3-6.diff)
+# method: start at every non-test construction of a Scheduler, follow the handle list back to its sources
+## 1. non-test Scheduler construction sites: git grep -nE 'Scheduler::(new|build|from)[a-z_]*\(' -- src | non-test
+HEAD:src/runtime/controller.mbt:1797:      let sched = Scheduler::new_with_schema(handles, self.schema)
+HEAD:src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+HEAD:src/runtime/scheduler.mbt:1190:pub fn Scheduler::new_with_schema(
+#    controller.mbt:1797 is the only call; its handle list is Controller -> ComputationRegistry::resolve_schema_handles.
+#    Scheduler::new and Scheduler::new_with_schema are public: an outside module can build its own Scheduler around its own handles.
+#    What such a Scheduler can do is run its methods (initialize_*, propagate_*), which take a storage handle and a transaction: those methods are D-04 members (gated in M-04 step 1).
+## 2. the sources of resolve_schema_handles (src/runtime/protocol.mbt), three and only three pushes into its result:
+  protocol.mbt:1557:       out.push(h)
+  protocol.mbt:1573:     out.push(PinnedHandle::{
+  protocol.mbt:1591:       out.push(handle)
+#    (a) self.handles with needs_declaration=false: pushed by ComputationRegistry::register_handle(Cap, ..) only
+#    (b) self.handles with needs_declaration=true: pushed by register_declared_handle; target and id read once, an asynchronous binding on that target required, pinned
+#    (c) build_handle_from_binding: factory-built; declaration fixed before the factory runs, target read once, checked, pinned
+## 3. non-test callers of the gated registration entrance (a): git grep -nE '\.register_computation\(|\.register_handle\(' -- src | non-test
+HEAD:src/runtime/controller.mbt:1228:  self.registry.register_handle(cap, handle)
+#    one line: Controller::register_computation forwarding its own Cap parameter. No kernel code calls the gated entrance on a caller's behalf any more (on the slice 4 tree engine.mbt:82 did: see 02-mint-sites.txt).
+## 4. callers of (b): git grep -nE 'register_declared_(handle|computation)\(' -- src | non-test
+HEAD:src/async_computations/engine.mbt:85:    controller.register_declared_computation(
+HEAD:src/runtime/controller.mbt:1235:pub fn Controller::register_declared_computation(
+HEAD:src/runtime/controller.mbt:1239:  self.registry.register_declared_handle(handle)
+HEAD:src/runtime/protocol.mbt:1223:pub fn ComputationRegistry::register_declared_handle(
+## 5. the four engines' attach functions and what each registers on the controller
+-- src/async_computations/engine.mbt:79
+     controller.register_async_hook(self)
+     controller.register_declared_computation(
+-- src/async_computations/outbox.mbt:127
+     controller.register_hook(self)
+     controller.register_pii_erasure_hook(self)
+-- src/async_computations/scheduled_trigger.mbt:212
+     controller.register_hook(self)
+-- src/async_computations/external_process.mbt:458
+     controller.register_hook(self)
+#    outbox, scheduled_trigger and external_process register hooks only (class (c), OOS-03); their constructors take the schema (src/facade.mbt:674-689) and they register no computation handle.
+## 6. other readers of the unresolved handle list (registered_handles()), non-test
+HEAD:src/runtime/controller.mbt:1361:  for h in self.registry.registered_handles() {
+HEAD:src/runtime/controller.mbt:1783:    _ => self.registry.registered_handles()
+HEAD:src/runtime/controller.mbt:3435:    self.registry.registered_handles().length() == 0
+HEAD:src/runtime/controller.mbt:4396:          self.registry.registered_handles().length() == 0
+#    controller.mbt:1361 marks entities for full pre-update snapshots (reads only); computation_count falls back to it for a count; two length()==0 tests decide whether propagation can be skipped. None of them runs a handle or scopes a write.

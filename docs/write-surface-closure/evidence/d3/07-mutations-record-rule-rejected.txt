@@ -1,0 +1,71 @@
+# a candidate rule for the event output channel, tried and rejected: every event in ComputationOutput::Mutations must be on the record of the computation's declared target
+## the change (on scratch commit 8a041a4)
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index 2f165d2..f681c34 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -1529,7 +1529,22 @@ async fn apply_computation_output(
+       for ahook in async_hooks {
+         ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+       }
++      let target_record : String? = match target {
++        ComputationTarget::Entity(name) | ComputationTarget::Relation(name) =>
++          Some(name)
++        ComputationTarget::Property(entity~, ..) => Some(entity)
++        ComputationTarget::Properties(record~, ..) => Some(record)
++        ComputationTarget::Global(_) => None
++      }
+       for m in muts {
++        if Some(m.record_name) != target_record {
++          raise RuntimeError::ComputationFailed(
++            computation=handle.id(),
++            message="Mutations output reports an event on '" +
++              m.record_name +
++              "', outside the computation's declared target",
++          )
++        }
+         emitted_out.push(m)
+       }
+     }
+## bash scripts/ci.sh
+11:Total tests: 82, passed: 82, failed: 0.
+266408:Total tests: 840, passed: 804, failed: 36.
+266409:exit=2
+## failing tests: 36, of which 33 are new (the first two are the known fixture; hard deletion accounts for none here because that test fails earlier for the other reason)
+async_computations/managed_effects_generative_fuzz_test.mbt:4038 | fluxionlab/axiom/runtime.RuntimeError.Unsupported
+async_computations/managed_effects_generative_fuzz_test.mbt:4088 | src/async_computations/managed_effects_generative_fuzz_test.mbt:4165:5
+merged_and_downstream_freeze_test.mbt:1173 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+merged_and_downstream_freeze_test.mbt:1822 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+merged_and_downstream_freeze_test.mbt:2221 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+merged_and_downstream_freeze_test.mbt:2228 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+merged_and_downstream_freeze_test.mbt:1829 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+merged_and_downstream_freeze_test.mbt:1180 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:1095 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:1730 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:2399 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:1102 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:2406 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/transform_contract_test.mbt:1737 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/state_machine_contract_test.mbt:2042 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/state_machine_contract_test.mbt:2049 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/numeric_agg_contract_test.mbt:829 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/numeric_agg_contract_test.mbt:1656 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/numeric_agg_contract_test.mbt:836 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/numeric_agg_contract_test.mbt:1663 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/computation_generative_fuzz_test.mbt:3050 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/computation_generative_fuzz_test.mbt:3147 | src/computations/computation_generative_fuzz_test.mbt:3192:5-3198:6@fl
+computations/computation_generative_fuzz_test.mbt:3096 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/agg_differential_oracle_test.mbt:2897 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+computations/agg_differential_oracle_test.mbt:2911 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:4628 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt:856 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/v2_column_promotion_and_takeover_wbtest.mbt:5046 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/v2_column_promotion_and_takeover_wbtest.mbt:5061 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/v2_column_promotion_and_takeover_wbtest.mbt:5078 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/state_machine_and_audit_contract_wbtest.mbt:6221 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/migration_qualification_wbtest.mbt:303 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/migration_destructive_fuzz_wbtest.mbt:3047 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+migration/kill_resume_contract_wbtest.mbt:2094 | ComputationFailed(
+migration/execution_contract_wbtest.mbt:3745 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+runtime/v2_properties_and_routing_test.mbt:866 | fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+## reading: built-in computations (transform, aggregates, state machines, migration recompute) legitimately report events on records other than their target's; record equality is the wrong rule. The change is not part of slice3-6.diff.

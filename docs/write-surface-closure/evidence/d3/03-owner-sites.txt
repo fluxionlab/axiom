@@ -1,0 +1,18 @@
+# every non-test place where kernel code decides the owner a computation context writes under — scratch commit 48b3db2
+# command: git grep -nE 'active_owner|with_owner_scope\(' HEAD -- src | non-test
+src/async_computations/engine.mbt:845:        active_owner=Some(entry.def.target),
+src/migration/keyset_batch.mbt:1586:                active_owner=Some(target),
+src/migration/keyset_batch.mbt:1682:                  active_owner=Some(target),
+src/migration/recompute_executor.mbt:4212:      active_owner=Some(target),
+src/runtime/protocol.mbt:143:  active_owner~ : ComputationTarget? = None,
+src/runtime/protocol.mbt:204:fn ComputationContext::with_owner_scope(
+src/runtime/scheduler.mbt:1716:    let handle_ctx = ctx.with_owner_scope(Some(target))
+src/runtime/scheduler.mbt:1956:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+src/runtime/scheduler.mbt:2077:      let handle_ctx = ctx.with_owner_scope(Some(target))
+## where each owner value comes from
+src/runtime/protocol.mbt  ComputationContext::new(.., active_owner?)   public constructor: a D-04 member (gated in M-04 step 2); copies the owner it is given
+src/runtime/protocol.mbt  ComputationContext::with_owner_scope          private; copies the owner it is given
+src/runtime/scheduler.mbt three with_owner_scope(Some(handle.target())) calls: the handle comes from the scheduler's list, i.e. from resolve_schema_handles (01-handle-sources.txt): pinned for sources (b) and (c)
+src/async_computations/engine.mbt handle_async_return: active_owner=Some(entry.def.target) — the definition is the engine's own copy taken at register(); the engine may never have been attached, so the target is checked against the schema in this function (before the fix: 05-async-return-before-fix.txt)
+src/migration/recompute_executor.mbt:4212, src/migration/keyset_batch.mbt:1586, :1682: active_owner=Some(target), target = h.target() of a handle looked up in the controller's resolved handles (controller.resolve_handles -> resolve_schema_handles); when no handle is found the function raises MigrationError::UnrebuildableComputation before it reaches these lines (recompute_executor.mbt:4126, keyset_batch.mbt:1550), so the manifest-derived target (computation_target_from_manifest) never scopes a context
+src/computations/scoped_sequence.mbt:2323, :2400: ComputationContext::new without an owner (no owner-checked write is possible through it)

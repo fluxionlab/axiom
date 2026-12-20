@@ -1,0 +1,51 @@
+# captured output, scratch clone at commit 48b3db2 (1ad923a + d0 slices 1+2 + slice3-6.diff); workspace = the clone + the outside module outsider/app
+# eight outside-module attacks; sources: direct/attack/shift = evidence d0, d1 (unchanged); grow/widen = evidence/d2/owner-pinning/02, 03; asyncdef/harddel = evidence/d2/review-d2 (unchanged); asyncreturn = 05-async-return-before-fix.txt
+## moon -C outsider test --target native -p outsider/app/direct
+Error: [4080]
+    │                        ╰─────────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+Error: [4014]
+## moon -C outsider test --target native -p outsider/app/attack
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/shift
+setup error: DerivedFieldWriteForbidden(entity="Acct", field="*")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name]
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/widen
+check failed: Unsupported("computation handle for binding 'declared_on_name' reports target 'properties:Acct.[name,note]' but the schema declares 'properties:Acct.[name]'")
+binding target inside the compiled schema after the application grows its own array: [name,note]
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/asyncdef
+context write (create_owned_entity): setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+context write (create_owned_entity): Acct rows (plain fact entity, no declaration) after setup: 0
+outcome (SyncEntityRecords): setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+outcome (SyncEntityRecords): Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/asyncreturn
+setup ok
+tasks scheduled for the declared computation: 1
+worker completion rows: 1
+handle_async_return error: InvalidConfiguration("async computation 'shadow_async' targets 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+Acct rows (plain fact entity, no declaration): 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/harddel
+created: Some(Null), compute_full calls so far: 1
+Acct rows before the second setup: 1
+second setup error: ComputationFailed(
+  computation="deleter",
+  message="RecordPatch attempted to write unowned property '_isDeleted_' on 'Acct'",
+Acct rows after the second setup: 1
+Total tests: 1, passed: 1, failed: 0.
+## white-box probes inside the clone, same commit
+## moon test --target native ./src/runtime/owner_scope_probe_wbtest.mbt
+Total tests: 1, passed: 1, failed: 0.
+## moon test --target native ./src/core/hard_delete_decl_probe_test.mbt
+HARDDEL entity declares _isDeleted_: compiles
+HARDDEL entity does not declare _isDeleted_: rejected: other
+Total tests: 1, passed: 1, failed: 0.
