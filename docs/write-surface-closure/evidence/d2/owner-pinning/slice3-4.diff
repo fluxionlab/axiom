@@ -346,6 +346,50 @@ index 8fd0762..2fd64df 100644
    self.scheduler_dirty = true
  }
  
+diff --git a/src/runtime/owner_scope_probe_wbtest.mbt b/src/runtime/owner_scope_probe_wbtest.mbt
+new file mode 100644
+index 0000000..31bbcc4
+--- /dev/null
++++ b/src/runtime/owner_scope_probe_wbtest.mbt
+@@ -0,0 +1,38 @@
++///|
++/// Probe: the owner a context keeps must not share its property array with the
++/// value the scheduler also hands to hooks (`on_async_scheduled`,
++/// `on_sync_output_produced` receive the same `target` value).
++async test "owner_scope_probe: a context's owner does not grow when the caller's target value grows" {
++  let schema = @core.Schema::compile([
++    @core.SchemaModule::new("m", entities=[
++      @core.Entity::new("Acct", properties=[
++        @core.Property::string("name"),
++        @core.Property::string("note"),
++      ]),
++    ]),
++  ])
++  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
++  let storage = @storage.ERStorage::new(
++    @kernel.Cap::mint(),
++    schema,
++    drv.dialect(),
++  )
++  storage.setup(drv)
++  let seen = @driver.with_transaction(drv, fn(tx) {
++    let ctx = ComputationContext::new(storage~, tx~, now_ms=0L)
++    let target = ComputationTarget::Properties(record="Acct", properties=[
++      "name",
++    ])
++    let scoped = ctx.with_owner_scope(Some(target))
++    match target {
++      ComputationTarget::Properties(properties~, ..) => properties.push("note")
++      _ => ()
++    }
++    match scoped.active_owner {
++      Some(t) => t.source_key()
++      None => "none"
++    }
++  })
++  drv.close()
++  assert_eq(seen, "properties:Acct.[name]")
++}
 diff --git a/src/runtime/pg_business_tx_and_post_commit_test.mbt b/src/runtime/pg_business_tx_and_post_commit_test.mbt
 index 6f65ab0..2d94c95 100644
 --- a/src/runtime/pg_business_tx_and_post_commit_test.mbt
@@ -399,7 +443,7 @@ index ac01304..aff47ca 100644
  pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
  pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
 diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
-index 1e87901..f503e43 100644
+index 1e87901..291f21d 100644
 --- a/src/runtime/protocol.mbt
 +++ b/src/runtime/protocol.mbt
 @@ -212,7 +212,7 @@ fn ComputationContext::with_owner_scope(
@@ -419,24 +463,36 @@ index 1e87901..f503e43 100644
    handle : &ComputationHandle,
  ) -> Unit {
    self.handles.push(handle)
-@@ -1263,6 +1264,178 @@ pub fn ComputationRegistry::build_handle_from_binding(
+@@ -1263,6 +1264,186 @@ pub fn ComputationRegistry::build_handle_from_binding(
    id : String,
    target : ComputationTarget,
    binding : @core.ComputationBinding,
 +) -> &ComputationHandle raise RuntimeError {
-+  let handle = self.build_handle_from_binding_unchecked(id, target, binding)
++  // What the binding declares is fixed before any application code runs: the
++  // factory receives its own copy of the target, never the value checked against.
++  let declared = target.owned_copy()
++  let state_machine_owned : Array[String]? = match binding.spec {
++    @core.ComputationSpec::RecordStateMachine(rsm) =>
++      Some(rsm.all_owned_properties().copy())
++    _ => None
++  }
++  let handle = self.build_handle_from_binding_unchecked(
++    id,
++    target.owned_copy(),
++    binding,
++  )
 +  // The owner of every write a handle performs is its target. Read the reported
 +  // target once, require that the binding declares it, and pin it: the scheduler
 +  // never asks the handle again.
 +  let reported = handle.target().owned_copy()
-+  if !reported_target_is_declared(reported, target, binding) {
++  if !reported_target_is_declared(reported, declared, state_machine_owned) {
 +    raise RuntimeError::Unsupported(
 +      "computation handle for binding '" +
 +      id +
 +      "' reports target '" +
 +      reported.source_key() +
 +      "' but the schema declares '" +
-+      target.source_key() +
++      declared.source_key() +
 +      "'",
 +    )
 +  }
@@ -556,35 +612,31 @@ index 1e87901..f503e43 100644
 +fn reported_target_is_declared(
 +  reported : ComputationTarget,
 +  declared : ComputationTarget,
-+  binding : @core.ComputationBinding,
++  state_machine_owned : Array[String]?,
 +) -> Bool {
 +  if reported.source_key() == declared.source_key() {
 +    return true
 +  }
-+  match (binding.spec, reported, declared) {
++  match (state_machine_owned, reported, declared) {
 +    (
-+      @core.ComputationSpec::RecordStateMachine(rsm),
++      Some(owned),
 +      ComputationTarget::Properties(record~, properties~),
 +      ComputationTarget::Property(entity~, property~),
-+    ) => {
-+      let owned = rsm.all_owned_properties()
++    ) =>
 +      record == entity &&
 +      properties.iter().all(fn(p) { p == property || owned.contains(p) })
-+    }
 +    (
-+      @core.ComputationSpec::RecordStateMachine(rsm),
++      Some(owned),
 +      ComputationTarget::Properties(record~, properties~),
 +      ComputationTarget::Properties(
 +        record=declared_record,
 +        properties=declared_properties,
 +      ),
-+    ) => {
-+      let owned = rsm.all_owned_properties()
++    ) =>
 +      record == declared_record &&
 +      properties
 +      .iter()
 +      .all(fn(p) { declared_properties.contains(p) || owned.contains(p) })
-+    }
 +    _ => false
 +  }
 +}

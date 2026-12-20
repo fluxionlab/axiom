@@ -1,0 +1,52 @@
+# white-box probe in the runtime package of the scratch clone: src/runtime/owner_scope_probe_wbtest.mbt
+///|
+/// Probe: the owner a context keeps must not share its property array with the
+/// value the scheduler also hands to hooks (`on_async_scheduled`,
+/// `on_sync_output_produced` receive the same `target` value).
+async test "owner_scope_probe: a context's owner does not grow when the caller's target value grows" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[
+      @core.Entity::new("Acct", properties=[
+        @core.Property::string("name"),
+        @core.Property::string("note"),
+      ]),
+    ]),
+  ])
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let storage = @storage.ERStorage::new(
+    @kernel.Cap::mint(),
+    schema,
+    drv.dialect(),
+  )
+  storage.setup(drv)
+  let seen = @driver.with_transaction(drv, fn(tx) {
+    let ctx = ComputationContext::new(storage~, tx~, now_ms=0L)
+    let target = ComputationTarget::Properties(record="Acct", properties=[
+      "name",
+    ])
+    let scoped = ctx.with_owner_scope(Some(target))
+    match target {
+      ComputationTarget::Properties(properties~, ..) => properties.push("note")
+      _ => ()
+    }
+    match scoped.active_owner {
+      Some(t) => t.source_key()
+      None => "none"
+    }
+  })
+  drv.close()
+  assert_eq(seen, "properties:Acct.[name]")
+}
+## red: scratch commit 8c5edb1 with the copy in ComputationContext::with_owner_scope removed (active_owner: owner)
+## moon test --target native ./src/runtime/owner_scope_probe_wbtest.mbt   (output copied from the run before the last scratch commit)
+[fluxionlab/axiom] test runtime/owner_scope_probe_wbtest.mbt:5 ("owner_scope_probe: a context's owner does not grow when the caller's target value grows") failed: src/runtime/owner_scope_probe_wbtest.mbt:37:3-37:44@fluxionlab/axiom FAILED: `"properties:Acct.[name,note]" != "properties:Acct.[name]"`
+Total tests: 1, passed: 0, failed: 1.
+## green: scratch commit 8c5edb1 as committed
+Total tests: 1, passed: 1, failed: 0.
+## where the scheduler hands the same target value to hooks after scoping a context with it (src/runtime/scheduler.mbt at this commit):
+1716:    let handle_ctx = ctx.with_owner_scope(Some(target))
+1956:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+2077:      let handle_ctx = ctx.with_owner_scope(Some(target))
+2183:                  ahook.on_sync_output_produced(
+2213:                    hook.on_async_scheduled(
+2222:                    ahook.on_async_scheduled(

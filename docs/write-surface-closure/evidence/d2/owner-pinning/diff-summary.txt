@@ -1,10 +1,10 @@
-# git diff --stat b9a6591 HEAD (d0 slices 1+2 -> slices 3 and 4); apply slice3-4.diff on top of the two d0 slice diffs at 1ad923a
- 25 files changed, 269 insertions(+), 66 deletions(-)
+# git diff --stat b9a6591 HEAD (d0 slices 1+2 -> slices 3 and 4, scratch commit 8c5edb1); apply slice3-4.diff on top of the two d0 slice diffs at 1ad923a
+ 26 files changed, 315 insertions(+), 66 deletions(-)
 ## non-test files
  src/async_computations/engine.mbt                  |   5 +-
  src/runtime/controller.mbt                         |   3 +-
  src/runtime/pkg.generated.mbti                     |   5 +-
- src/runtime/protocol.mbt                           | 175 ++++++++++++++++++++-
+ src/runtime/protocol.mbt                           | 183 ++++++++++++++++++++-
 ## interface changes (pkg.generated.mbti)
 -pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
 +pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
