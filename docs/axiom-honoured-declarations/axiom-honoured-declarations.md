@@ -117,7 +117,7 @@ next-step: 待评审
 ### 契约 3（核心目标 3）
 
 - A 类：新增测试断言带处理器的非查询交互在含要求 `Serializable` 的绑定的 schema 中 `DispatchResult.isolation == Serializable`、处理器内 `current_isolation()` 一致、`attempts == 1`；无处理器的交互与查询交互隔离级不变；`isolation_override` 仍然生效。SQLite 与 PostgreSQL 各一。
-- B 类：`bash scripts/ci.sh` 退出码 0；`moon info && moon fmt` 后 `git status` 干净；`git diff 7a476fd..HEAD` 中被修改的既有测试与允许变更清单逐项一致；快照比对退出码 0；增量中无下游业务词汇；`gh pr view` 显示 PR 指向 `main`、未合入。
+- B 类：`bash scripts/ci.sh` 退出码 0；`moon info && moon fmt` 后 `git status` 干净；`git diff 7a476fd..HEAD` 中被修改的既有测试与允许变更清单逐项一致；快照比对退出码 0；增量中无下游业务词汇；`gh pr view axiom-honoured-declarations --repo fluxionlab/axiom --json baseRefName,state` 显示 PR 指向 `main`、未合入。最后一圈的干净克隆取自推送后的 `origin/axiom-honoured-declarations`，其余各圈取自任务 worktree 的最后一个提交。
 - 真实切片上的运行：成员 5（隔离级）3 次运行全部 `red [test-failure]`（`ReadCommitted`≠`Serializable`）；测试在第一条断言处失败，处理器内 `current_isolation()` 的断言在基线上未执行到（该值在基线上为 `ReadCommitted`，见 `evidence/d0/probe/run.log`）。完整 CI 与快照比对见上方实测。
 
 ## 6. 圈计划
