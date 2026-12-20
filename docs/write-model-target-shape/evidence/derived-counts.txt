@@ -206,6 +206,15 @@ slice1-review-no-copied-columns-return-rows: credit committed:credited: [7]; fir
   lock after the decision: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=54 retries=150 cases with a lock wait=104 statements=5840
   cases whose statuses or serial-order verdict differ between the two=68
 
+# The recommended pieces as one model (no copied columns, rejection confirmed by a rule, lock
+# strength from the declaration), 448 cases each: lock after the decision, and lock when first
+# read. 'differ' counts cases whose statuses or serial-order verdict differ from the births-only
+# style of the note (return-rows convention).
+  lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule]: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=54 retries=168 cases with a lock wait=112 statements=6190
+    aborted:rejection_not_justified=0 differ=0
+  lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]: cases=448 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=0 retries=168 cases with a lock wait=232 statements=6040
+    aborted:rejection_not_justified=0 differ=68
+
 # Amounts equal to the balance (4 pairs x 8 schedules x 4 isolation combinations = 128 cases
 # per implementation).
   lifecycle/return-rows [write-back] [amounts equal to the balance]: cases=128 invariants not OK=0 equals-serial=NONE=0 failed=0 re-runs=36 retries=42 cases with a lock wait=32 statements=1750

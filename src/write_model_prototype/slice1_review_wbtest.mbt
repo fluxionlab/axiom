@@ -575,3 +575,35 @@ async test "slice1 review: matrix with fenced reads locking when first read / re
   )
   assert_eq(t.violations + t.non_serial + t.failed, 0)
 }
+
+///|
+/// The pieces the note recommends, as one model: births-only without copied columns, every
+/// rejection confirmed by a rule, the lock on a fenced row taken from the declaration. Run once
+/// with the lock taken after the decision and once with the lock taken when first read.
+async test "slice1 review: the recommended pieces as one model / return rows and outcome" {
+  let model = review_model(BirthsOnly, lean=true, confirm_rejection=true)
+  assert_eq(model.compile(reassert_birth_states=true).length(), 0)
+  let t1 = slice1_matrix(
+    LifecycleReturning,
+    "wm_rv_all_1",
+    style=BirthsOnly,
+    extended=true,
+    lean=true,
+    static_lock=true,
+    variant=" [no copied columns, rejection confirmed by a rule]",
+    model_override=Some(model),
+  )
+  assert_eq(t1.violations + t1.non_serial + t1.failed, 0)
+  let t2 = slice1_matrix(
+    LifecycleReturning,
+    "wm_rv_all_2",
+    style=BirthsOnly,
+    extended=true,
+    lean=true,
+    static_lock=true,
+    lock_reads_first=true,
+    variant=" [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]",
+    model_override=Some(model),
+  )
+  assert_eq(t2.violations + t2.non_serial + t2.failed, 0)
+}

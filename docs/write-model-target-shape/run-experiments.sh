@@ -93,6 +93,7 @@ run slice1-review-no-copied-columns-write-context-optimistic "slice1 review: bir
 run slice1-review-no-copied-columns-write-context-locking "slice1 review: births-only without copied columns / restricted write context (locking*"
 run slice1-review-boundary-amounts "slice1 review: amounts equal to the balance"
 run slice1-review-lock-on-first-read-return-rows "slice1 review: matrix with fenced reads locking when first read*"
+run slice1-review-recommended-pieces-together "slice1 review: the recommended pieces as one model*"
 
 # Static evidence for the lifecycle shape: what the opaque decisions contain.
 DOMAIN="src/write_model_prototype/slice1_domain_wbtest.mbt"
@@ -497,6 +498,22 @@ first = loaded["slice1-review-lock-on-first-read-return-rows"][0]
 print("  " + summarise("lock when first read", first))
 print("  " + summarise("lock after the decision", plain))
 print(f"  cases whose statuses or serial-order verdict differ between the two={differing(plain, first)}")
+
+print()
+print("# The recommended pieces as one model (no copied columns, rejection confirmed by a rule, lock")
+print("# strength from the declaration), 448 cases each: lock after the decision, and lock when first")
+print("# read. 'differ' counts cases whose statuses or serial-order verdict differ from the births-only")
+print("# style of the note (return-rows convention).")
+together = {}
+for line in open(f"{out}/slice1-review-recommended-pieces-together.txt"):
+    if line.startswith("RESULT"):
+        parts = line.rstrip("\n").split(" | ")
+        together.setdefault(parts[0][len("RESULT "):], {})[" | ".join(parts[1:4])] = parts[4:]
+for shape, rows in together.items():
+    statuses = [status(s) for v in rows.values() for s in v[:2]]
+    print("  " + summarise(shape, rows))
+    print(f"    aborted:rejection_not_justified={statuses.count('aborted:rejection_not_justified')}"
+          f" differ={differing(plain, rows)}")
 
 print()
 print("# Amounts equal to the balance (4 pairs x 8 schedules x 4 isolation combinations = 128 cases")
