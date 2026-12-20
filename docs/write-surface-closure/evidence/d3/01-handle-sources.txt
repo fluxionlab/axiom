@@ -40,3 +40,59 @@ HEAD:src/runtime/controller.mbt:1783:    _ => self.registry.registered_handles()
 HEAD:src/runtime/controller.mbt:3435:    self.registry.registered_handles().length() == 0
 HEAD:src/runtime/controller.mbt:4396:          self.registry.registered_handles().length() == 0
 #    controller.mbt:1361 marks entities for full pre-update snapshots (reads only); computation_count falls back to it for a count; two length()==0 tests decide whether propagation can be skipped. None of them runs a handle or scopes a write.
+
+## 7. what an outside module can do with a handle of its own — every public Scheduler method (grep -nE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti, commit 48b3db2)
+714:pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+715:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+716:pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
+717:pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
+718:pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
+719:pub fn Scheduler::new_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+720:pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+721:pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHoo
+#    new, new_with_schema: build a scheduler around any handles (no storage, no transaction; they only build the source map)
+#    initialize_all, initialize_all_with_async_hooks, propagate, propagate_with_async_hooks: the four methods that run handles; each takes a storage handle and a transaction -> D-04 members, gated in M-04 step 1
+#    last_routed_candidate_count, last_routed_computation_ids: read counters
+## 8. every public symbol whose signature mentions &ComputationHandle (grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti, internal packages excluded)
+src/pkg.generated.mbti:24: pub fn build_computation_handle
+src/pkg.generated.mbti:26: pub fn build_computation_handle_from_binding
+src/pkg.generated.mbti:389: pub type ComputationBindingBuilder
+src/pkg.generated.mbti:391: pub type ComputationBuilder
+src/computations/pkg.generated.mbti:13: pub fn build_computation_handle
+src/computations/pkg.generated.mbti:15: pub fn build_computation_handle_from_binding
+src/runtime/pkg.generated.mbti:281: pub fn ComputationRegistry::build_handle
+src/runtime/pkg.generated.mbti:282: pub fn ComputationRegistry::build_handle_from_binding
+src/runtime/pkg.generated.mbti:285: pub fn ComputationRegistry::register_binding_factory
+src/runtime/pkg.generated.mbti:286: pub fn ComputationRegistry::register_custom_binding_factory
+src/runtime/pkg.generated.mbti:287: pub fn ComputationRegistry::register_custom_factory
+src/runtime/pkg.generated.mbti:288: pub fn ComputationRegistry::register_declared_handle
+src/runtime/pkg.generated.mbti:289: pub fn ComputationRegistry::register_factory
+src/runtime/pkg.generated.mbti:290: pub fn ComputationRegistry::register_handle
+src/runtime/pkg.generated.mbti:291: pub fn ComputationRegistry::registered_handles
+src/runtime/pkg.generated.mbti:292: pub fn ComputationRegistry::resolve_schema_handles
+src/runtime/pkg.generated.mbti:315: pub fn ComputationSourceMap::build
+src/runtime/pkg.generated.mbti:316: pub fn ComputationSourceMap::build_with_schema
+src/runtime/pkg.generated.mbti:422: pub fn Controller::register_computation
+src/runtime/pkg.generated.mbti:423: pub fn Controller::register_computation_binding_factory
+src/runtime/pkg.generated.mbti:424: pub fn Controller::register_computation_factory
+src/runtime/pkg.generated.mbti:426: pub fn Controller::register_custom_computation_binding_factory
+src/runtime/pkg.generated.mbti:427: pub fn Controller::register_custom_computation_factory
+src/runtime/pkg.generated.mbti:428: pub fn Controller::register_declared_computation
+src/runtime/pkg.generated.mbti:440: pub fn Controller::resolved_handles
+src/runtime/pkg.generated.mbti:718: pub fn Scheduler::new
+src/runtime/pkg.generated.mbti:719: pub fn Scheduler::new_with_schema
+src/runtime/pkg.generated.mbti:865: pub type ComputationBindingBuilder
+src/runtime/pkg.generated.mbti:867: pub type ComputationBuilder
+#    disposition of each group (30 lines):
+#    takes a handle and can lead to running it:
+#      ComputationRegistry::register_handle, Controller::register_computation            gated (D-11 (i))
+#      ComputationRegistry::register_declared_handle, Controller::register_declared_computation   checked against the schema when handles are resolved, pinned (D-12)
+#      Scheduler::new, Scheduler::new_with_schema                                         running the scheduler needs its four gated methods (section 7)
+#      ComputationSourceMap::build, build_with_schema                                     builds a dependency graph; runs nothing
+#    takes a factory that returns a handle:
+#      the four ComputationRegistry::register_*factory and the four Controller::register_*computation*factory functions, the two builder type aliases (re-exported by the root package)
+#                                                                                         the handle a factory returns enters only through build_handle_from_binding: declaration fixed first, target read once, checked, pinned (D-11 (ii))
+#    returns a handle to the caller:
+#      ComputationRegistry::build_handle, build_handle_from_binding, registered_handles, resolve_schema_handles, Controller::resolved_handles,
+#      build_computation_handle, build_computation_handle_from_binding (computations and root packages)
+#                                                                                         a handle in the caller's hands can only be run with a ComputationContext, whose constructor is a D-04 member, or through a Scheduler (section 7)
