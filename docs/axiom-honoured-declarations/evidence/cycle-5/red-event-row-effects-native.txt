@@ -1,0 +1,54 @@
+escape-proof: package src, target native, pre-fix ref dc66cee (dc66cee), filter 'interaction event row erasure effects*'
+escape-proof: overlaid 35 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:601 ("interaction event row erasure effects sqlite: standalone Erase matches the fact twin") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:615 ("interaction event row erasure effects sqlite: standalone Pseudonymize matches the fact twin except for deleting the row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:629 ("interaction event row erasure effects sqlite: tail Erase matches the fact twin and keeps the in-flight row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:643 ("interaction event row erasure effects sqlite: tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:841 ("interaction event row erasure effects sqlite: standalone erasure propagates the deletion of event rows without matched @pii columns") failed: src/interaction_event_row_erasure_effects_test.mbt:759:3-759:76@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:851 ("interaction event row erasure effects sqlite: tail erasure propagates the deletion of event rows without matched @pii columns") failed: src/interaction_event_row_erasure_effects_test.mbt:759:3-759:76@fluxionlab/axiom FAILED: `2 != 1`
+diff:
+-2 +1
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:971 ("interaction event row erasure effects sqlite: standalone erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:924:3-924:55@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:981 ("interaction event row erasure effects sqlite: tail erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:924:3-924:55@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:856 ("interaction event row erasure effects pg: tail erasure propagates the deletion of event rows without matched @pii columns") failed: src/interaction_event_row_erasure_effects_test.mbt:759:3-759:76@fluxionlab/axiom FAILED: `2 != 1`
+diff:
+-2 +1
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:986 ("interaction event row erasure effects pg: tail erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:924:3-924:55@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:846 ("interaction event row erasure effects pg: standalone erasure propagates the deletion of event rows without matched @pii columns") failed: src/interaction_event_row_erasure_effects_test.mbt:759:3-759:76@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:976 ("interaction event row erasure effects pg: standalone erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:924:3-924:55@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:608 ("interaction event row erasure effects pg: standalone Erase matches the fact twin") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:636 ("interaction event row erasure effects pg: tail Erase matches the fact twin and keeps the in-flight row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:650 ("interaction event row erasure effects pg: tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:622 ("interaction event row erasure effects pg: standalone Pseudonymize matches the fact twin except for deleting the row") failed: src/interaction_event_row_erasure_effects_test.mbt:485:3-488:4@fluxionlab/axiom FAILED: `true != false`
+diff:
+-true +false
+Total tests: 16, passed: 0, failed: 16.
+ESCAPE-PROOF: red [test-failure]
