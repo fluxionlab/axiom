@@ -1,0 +1,443 @@
+// Probe: `ActionWriteContext::atomic_increment` / `atomic_compare_and_set`
+// inside an interaction handler, aimed at a target that a declaration owns.
+// Write-surface closure task, candidate H-1 ("atomic writes skip the derived
+// field guard"), the four cells
+// {ActionWriteContext} x {atomic_increment, atomic_compare_and_set} x
+// {RecordField, GlobalKey}, SQLite.
+//
+// Minimal schema (no application code):
+// - entity `AcItem` with `due_hits` (written only by the declared patch of the
+//   scheduled trigger `ac_due`, so it is a declaration-owned column) and
+//   `free_hits` (no declared writer);
+// - global `ac_item_count`, declared as the `Count` of `AcItem` rows (a
+//   declaration-owned global key) and global `ac_free_counter` (no computation);
+// - public interactions `CreateItem` (handler inserts an `AcItem`),
+//   `AtomicWrite` (handler runs the atomic write named in the payload) and
+//   `GuardedUpdate` (handler runs `update_fact` on the owned column). The
+//   interactions are `Public`, so the guard applies its strict branch with no
+//   co-owned allowance. Rows enter only through interaction dispatch.
+//
+// Contract asserted (target assertion): an atomic write to a declaration-owned
+// target is rejected with `DerivedFieldWriteForbidden`, and the stored value
+// after the dispatch commits is unchanged.
+//
+// Controls, asserted before the target assertion:
+// - record-field cells: the handler's ordinary `update_fact` writing the owned
+//   column is rejected by the guard;
+// - global-key cells: the declared count reads 2 after two rows;
+// - every cell: the same operation on the unowned column or key is accepted,
+//   the dispatch commits without error and the stored value changes.
+
+///|
+priv enum AcOp {
+  Increment
+  CompareAndSet
+}
+
+///|
+priv enum AcTargetKind {
+  Field
+  Global
+}
+
+///|
+fn ac_op_name(op : AcOp) -> String {
+  match op {
+    Increment => "atomic_increment"
+    CompareAndSet => "atomic_compare_and_set"
+  }
+}
+
+///|
+fn ac_target_name(t : AcTargetKind) -> String {
+  match t {
+    Field => "RecordField owned by a scheduled-trigger patch"
+    Global => "GlobalKey owned by a Count declaration"
+  }
+}
+
+///|
+fn ac_schema() -> @axiom.Schema raise {
+  let item = @axiom.Entity::new("AcItem", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::timestamp("due_at", nullable=true),
+    @axiom.Property::int(
+      "due_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+    @axiom.Property::int(
+      "free_hits",
+      default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="ac_due",
+    host_entity="AcItem",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(
+        property="due_hits",
+        expr=@axiom.FieldPatchExpr::IncrementInt(field="due_hits", delta=1L),
+      ),
+    ],
+  )
+  let owned_count = @axiom.RealDictionary::new(
+    "ac_item_count",
+    @axiom.ScalarType::Int,
+    computation=Some(
+      @axiom.ComputationSpec::Count(@axiom.CountSpec::new(record_name="AcItem")),
+    ),
+  )
+  let free_counter = @axiom.RealDictionary::new(
+    "ac_free_counter",
+    @axiom.ScalarType::Int,
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "ac_mod",
+      entities=[item],
+      dictionaries=[owned_count, free_counter],
+      interactions=[
+        @axiom.Interaction::public(
+          name="CreateItem",
+          action=@axiom.Action::new(
+            "CreateItem",
+            kind=@axiom.ActionKind::Create,
+          ),
+          data=Some(@axiom.Data::new("AcItem")),
+        ),
+        @axiom.Interaction::public(
+          name="AtomicWrite",
+          action=@axiom.Action::new(
+            "AtomicWrite",
+            kind=@axiom.ActionKind::Custom("AtomicWrite"),
+          ),
+        ),
+        @axiom.Interaction::public(
+          name="GuardedUpdate",
+          action=@axiom.Action::new(
+            "GuardedUpdate",
+            kind=@axiom.ActionKind::Custom("GuardedUpdate"),
+          ),
+        ),
+      ],
+      scheduled_triggers=[trig],
+    ),
+  ])
+}
+
+///|
+fn ac_classify(err : Error) -> String {
+  match err {
+    @axiom.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      "forbidden (" + entity + "." + field + ")"
+    other => "other error: " + @debug.to_string(other)
+  }
+}
+
+///|
+fn ac_payload_text(ictx : @axiom.InteractionContext, key : String) -> String {
+  ictx.payload.get(key).unwrap().as_text().unwrap()
+}
+
+///|
+/// The atomic target named by the payload keys `target` and `id`.
+fn ac_target_from_payload(
+  ictx : @axiom.InteractionContext,
+) -> @axiom.AtomicTarget {
+  match ac_payload_text(ictx, "target") {
+    "owned_field" =>
+      @axiom.AtomicTarget::RecordField(
+        entity="AcItem",
+        record_id=ac_payload_text(ictx, "id"),
+        property="due_hits",
+      )
+    "free_field" =>
+      @axiom.AtomicTarget::RecordField(
+        entity="AcItem",
+        record_id=ac_payload_text(ictx, "id"),
+        property="free_hits",
+      )
+    "owned_global" => @axiom.AtomicTarget::GlobalKey("ac_item_count")
+    _ => @axiom.AtomicTarget::GlobalKey("ac_free_counter")
+  }
+}
+
+///|
+/// Builds the controller and seeds two rows (`a`, `b`) through interaction
+/// dispatch. `seen` receives the outcome label of the last `AtomicWrite` or
+/// `GuardedUpdate` handler run. Returns the controller and the id of row `a`.
+async fn ac_setup(
+  driver : &@axiom.DatabaseDriver,
+  seen : Ref[String],
+) -> (@axiom.Controller, String) {
+  let schema = ac_schema()
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  ctrl.register_action("CreateItem", async fn(wctx, ictx) {
+    let _ = wctx.create_fact(
+      "AcItem",
+      Map([("code", ictx.payload.get("code").unwrap())]),
+    )
+  })
+  ctrl.register_action("AtomicWrite", async fn(wctx, ictx) {
+    let target = ac_target_from_payload(ictx)
+    let default_value = ictx.payload.get("default")
+    seen.val = try {
+      match ac_payload_text(ictx, "op") {
+        "increment" =>
+          "accepted, returned " +
+          @debug.to_string(
+            wctx.atomic_increment(target, @axiom.SqlValue::Int(5L)),
+          )
+        _ =>
+          "accepted, returned " +
+          @debug.to_string(
+            wctx.atomic_compare_and_set(
+              target,
+              ictx.payload.get("expected").unwrap(),
+              @axiom.SqlValue::Int(7L),
+              default_value~,
+            ),
+          )
+      }
+    } catch {
+      err => ac_classify(err)
+    }
+  })
+  ctrl.register_action("GuardedUpdate", async fn(wctx, ictx) {
+    seen.val = try {
+      let _ = wctx.update_fact(
+        "AcItem",
+        @axiom.MatchExp::Eq(
+          "id",
+          @axiom.SqlValue::Text(ac_payload_text(ictx, "id")),
+        ),
+        Map([("due_hits", @axiom.SqlValue::Int(9L))]),
+      )
+      "accepted"
+    } catch {
+      err => ac_classify(err)
+    }
+  })
+  ctrl.setup()
+  for code in ["a", "b"] {
+    let res = ctrl.dispatch(
+      "CreateItem",
+      @axiom.InteractionContext::new(
+        payload=Map([("code", @axiom.SqlValue::Text(code))]),
+      ),
+    )
+    assert_eq(res.error is None, true)
+  }
+  let id = ctrl
+    .find_one("AcItem", @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("a")))
+    .unwrap()
+    .id()
+    .unwrap()
+  (ctrl, id)
+}
+
+///|
+async fn ac_read(
+  ctrl : @axiom.Controller,
+  target : @axiom.AtomicTarget,
+) -> @axiom.SqlValue? {
+  match target {
+    @axiom.AtomicTarget::RecordField(entity~, record_id~, property~) =>
+      ctrl
+      .find_one(
+        entity,
+        @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(record_id)),
+      )
+      .unwrap()
+      .get(property)
+    @axiom.AtomicTarget::GlobalKey(key) => ctrl.get_global_value(key)
+  }
+}
+
+///|
+/// Dispatches `name` and returns the handler's outcome label together with the
+/// dispatch error, if any.
+async fn ac_dispatch(
+  ctrl : @axiom.Controller,
+  seen : Ref[String],
+  name : String,
+  payload : Map[String, @axiom.SqlValue],
+) -> (String, String) {
+  seen.val = "handler not run"
+  let dispatch_error = try {
+    let res = ctrl.dispatch(name, @axiom.InteractionContext::new(payload~))
+    @debug.to_string(res.error)
+  } catch {
+    err => "dispatch raised: " + @debug.to_string(err)
+  }
+  (seen.val, dispatch_error)
+}
+
+///|
+async fn ac_run_cell(op : AcOp, kind : AcTargetKind) -> Unit {
+  let cell = "[ActionWriteContext, " +
+    ac_op_name(op) +
+    ", " +
+    ac_target_name(kind) +
+    ", SQLite] "
+  let seen : Ref[String] = Ref("handler not run")
+  let drv = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = drv
+  let (ctrl, id) = ac_setup(driver, seen)
+  let op_text = match op {
+    Increment => "increment"
+    CompareAndSet => "compare_and_set"
+  }
+  let (owned_name, free_name, owned_expected) = match kind {
+    Field => ("owned_field", "free_field", @axiom.SqlValue::Int(0L))
+    Global => ("owned_global", "free_global", @axiom.SqlValue::Int(2L))
+  }
+  let owned = match kind {
+    Field =>
+      @axiom.AtomicTarget::RecordField(
+        entity="AcItem",
+        record_id=id,
+        property="due_hits",
+      )
+    Global => @axiom.AtomicTarget::GlobalKey("ac_item_count")
+  }
+  let free = match kind {
+    Field =>
+      @axiom.AtomicTarget::RecordField(
+        entity="AcItem",
+        record_id=id,
+        property="free_hits",
+      )
+    Global => @axiom.AtomicTarget::GlobalKey("ac_free_counter")
+  }
+  // Control 1: the declaration is live.
+  let declared_control = match kind {
+    Field => {
+      let (outcome, dispatch_error) = ac_dispatch(
+        ctrl,
+        seen,
+        "GuardedUpdate",
+        Map([("id", @axiom.SqlValue::Text(id))]),
+      )
+      outcome + "; dispatch error: " + dispatch_error
+    }
+    Global => @debug.to_string(ac_read(ctrl, owned))
+  }
+  println(
+    cell +
+    (match kind {
+      Field => "control update_fact writing the owned column: "
+      Global => "control declared count after two rows: "
+    }) +
+    declared_control,
+  )
+  // Control 2: the same call on the unowned column or key is legal.
+  let free_payload = Map([
+    ("op", @axiom.SqlValue::Text(op_text)),
+    ("target", @axiom.SqlValue::Text(free_name)),
+    ("id", @axiom.SqlValue::Text(id)),
+    ("expected", @axiom.SqlValue::Int(0L)),
+  ])
+  if kind is Global {
+    free_payload.set("default", @axiom.SqlValue::Int(0L))
+  }
+  let free_before = ac_read(ctrl, free)
+  let (legality, legality_error) = ac_dispatch(
+    ctrl, seen, "AtomicWrite", free_payload,
+  )
+  let free_after = ac_read(ctrl, free)
+  println(
+    cell +
+    "control same call on the unowned target: " +
+    legality +
+    "; dispatch error: " +
+    legality_error +
+    "; stored " +
+    @debug.to_string(free_before) +
+    " -> " +
+    @debug.to_string(free_after),
+  )
+  // Probe.
+  let before = ac_read(ctrl, owned)
+  let (outcome, probe_error) = ac_dispatch(
+    ctrl,
+    seen,
+    "AtomicWrite",
+    Map([
+      ("op", @axiom.SqlValue::Text(op_text)),
+      ("target", @axiom.SqlValue::Text(owned_name)),
+      ("id", @axiom.SqlValue::Text(id)),
+      ("expected", owned_expected),
+    ]),
+  )
+  let after = ac_read(ctrl, owned)
+  let rows = ctrl.count("AcItem")
+  println(
+    cell +
+    "probe on the owned target: " +
+    outcome +
+    "; dispatch error: " +
+    probe_error +
+    "; stored after commit " +
+    @debug.to_string(before) +
+    " -> " +
+    @debug.to_string(after) +
+    "; AcItem rows=" +
+    rows.to_string(),
+  )
+  driver.close()
+  // Fixture checks: the controls must hold, or the probe is not a conclusion.
+  match kind {
+    Field => assert_eq(declared_control.has_prefix("forbidden"), true)
+    Global => assert_eq(declared_control, "Some(Int(2))")
+  }
+  assert_eq(legality.has_prefix("accepted"), true)
+  assert_eq(legality == "accepted, returned false", false)
+  assert_eq(legality_error, "None")
+  assert_eq(free_before == free_after, false)
+  // Target assertion, both halves collected so that one run shows every violation.
+  let violations : Array[String] = []
+  if !outcome.has_prefix("forbidden") {
+    violations.push(
+      "atomic write on the owned target not rejected: " +
+      outcome +
+      "; dispatch error: " +
+      probe_error,
+    )
+  }
+  if before != after {
+    violations.push(
+      "stored value of the owned target changed: " +
+      @debug.to_string(before) +
+      " -> " +
+      @debug.to_string(after),
+    )
+  }
+  assert_eq(violations, [])
+}
+
+///|
+async test "ActionWriteContext atomic_increment on a declaration-owned record field is rejected by the derived field guard" {
+  ac_run_cell(AcOp::Increment, AcTargetKind::Field)
+}
+
+///|
+async test "ActionWriteContext atomic_compare_and_set on a declaration-owned record field is rejected by the derived field guard" {
+  ac_run_cell(AcOp::CompareAndSet, AcTargetKind::Field)
+}
+
+///|
+async test "ActionWriteContext atomic_increment on a declaration-owned global key is rejected by the derived field guard" {
+  ac_run_cell(AcOp::Increment, AcTargetKind::Global)
+}
+
+///|
+async test "ActionWriteContext atomic_compare_and_set on a declaration-owned global key is rejected by the derived field guard" {
+  ac_run_cell(AcOp::CompareAndSet, AcTargetKind::Global)
+}

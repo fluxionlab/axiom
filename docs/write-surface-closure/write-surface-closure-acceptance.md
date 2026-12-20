@@ -102,67 +102,69 @@
 
 ## 工作者提案
 
-M-01 第 1 步，工作者（Claude Opus 5.5 high）。
+M-01 第 2 步，工作者（Claude Opus 5.5 high）。
 
 **交付的文件与条目**
 
-- 台账：
-  - `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`（H-3，`status: open`）
-  - `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`（H-4，`status: open`，删除型证明形态）
-- 证据：`docs/write-surface-closure/evidence/cycle-1/`
-  - `00-baseline-equivalence.txt`：`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空
-  - `bt_dispatch_planned_isolation_probe_test.mbt.txt`、`audit_callback_write_propagation_probe_test.mbt.txt`：探针源码
-  - `h3-native-output.txt`、`h3-js-output.txt`、`h4-native-output.txt`、`h4-js-output.txt`：基线运行输出
-  - `h3-discrimination-temporary-patch.txt`：H-3 探针的判别对照。临时补丁打上后探针 2/2 通过，补丁已撤销
-- `src/` 没有新增或修改文件，生产代码未改动。
+- 台账（按处置拆成两条）：
+  - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`：`Controller` 与 `BusinessTransactionScope` 的 8 格，`status: open`，删除型证明，待 M-01 第 4 步关闭。
+  - `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`：`ActionWriteContext` 的 4 格，`status: open`（P-9，修复归第 2 项；去向 OOS-08）。
+- 证据：`docs/write-surface-closure/evidence/cycle-2/`
+  - `00-baseline-equivalence.txt`：`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空。
+  - 探针源码：
+    - `atomic_write_owned_target_holder_probe_test.mbt.txt`：8 格；
+    - `action_context_atomic_write_owned_target_probe_test.mbt.txt`：4 格。播种与对照只走交互派发，不引用 D-06 删除清单中的符号。
+  - 基线输出：`h1-{native,js}-atomic_write_owned_target_holder_probe_test.txt`、`h1-{native,js}-action_context_atomic_write_owned_target_probe_test.txt`。
+  - `h1-discrimination-temporary-patch.txt`：判别对照。临时补丁在六个原子写方法开头加归属检查，打上后 12 格全部通过；文件含补丁差异与输出，补丁已撤销、未提交。
+  - `h1-rerun-from-evidence.txt`：按台账的复跑命令从 `evidence/` 拷回再跑一次的结果。
+- `src/` 结束时无改动，没有测试留在 `src/`。
 
-**逐格结论**（复跑命令见各台账条目的「复跑」）
+**逐格结论**（SQLite；复跑命令见两条台账的「复跑」）
 
-| 格 | 结论 | 目标断言处的实际值 |
+| 格 | 结论 | 目标断言处：调用结果；存储值 写前 → 提交后 |
 |---|---|---|
-| H-3 × SQLite | 复现 | `["RecordLedger", "RecordNoteAndLedger"] != []`。结论只依据 `RecordLedger`：计划隔离级 `Serializable`，派发未被拒绝，并以 `result=ReadCommitted,handler=ReadCommitted` 提交。违约在运行时层面，SQLite 物理事务为 `BEGIN IMMEDIATE` |
-| H-3 × PostgreSQL | 复现 | 同上，只依据 `RecordLedger`。物理事务为 `read committed`；对照中 `Controller::dispatch` 为 `serializable` |
-| H-4 × `create_fact` × SQLite | 复现 | 计数与行数不符（行数 2、计数 1），`mutations` 中 0 个审计行事件 |
-| H-4 × `create_fact` × PostgreSQL | 复现 | 同上 |
-| H-4 × `create_facts_batch` × SQLite | 复现 | 行数 3、计数 1，`mutations` 中 0 个 |
-| H-4 × `create_facts_batch` × PostgreSQL | 复现 | 同上 |
+| `Controller` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`；`Some(Int(0))` → `Some(Int(5))` |
+| `Controller` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`；`Some(Int(0))` → `Some(Int(7))` |
+| `Controller` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`；`Some(Int(2))` → `Some(Int(7))` |
+| `Controller` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`；`Some(Int(2))` → `Some(Int(7))` |
+| `BusinessTransactionScope` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`；`Some(Int(0))` → `Some(Int(5))` |
+| `BusinessTransactionScope` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`；`Some(Int(0))` → `Some(Int(7))` |
+| `BusinessTransactionScope` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`；`Some(Int(2))` → `Some(Int(7))` |
+| `BusinessTransactionScope` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`；`Some(Int(2))` → `Some(Int(7))` |
+| `ActionWriteContext` × `atomic_increment` × `RecordField` | 复现 | 接受，`Int(5)`，派发无错误；`Some(Int(0))` → `Some(Int(5))` |
+| `ActionWriteContext` × `atomic_compare_and_set` × `RecordField` | 复现 | 接受，`true`，派发无错误；`Some(Int(0))` → `Some(Int(7))` |
+| `ActionWriteContext` × `atomic_increment` × `GlobalKey` | 复现 | 接受，`Int(7)`，派发无错误；`Some(Int(2))` → `Some(Int(7))` |
+| `ActionWriteContext` × `atomic_compare_and_set` × `GlobalKey` | 复现 | 接受，`true`，派发无错误；`Some(Int(2))` → `Some(Int(7))` |
 
-未知 0。各格的对照（计划隔离级、`Controller::dispatch` 的隔离级、处理器写入推动计数并进入 `mutations`）都在目标断言之前断言并通过。H-3 的 SQLite 与 PostgreSQL 结论相同；方言差异（SQLite 单连接 `BEGIN IMMEDIATE`）写在 H-3 台账里。
+- 未知 0。
+- 失败位置：12 个失败都落在各自文件的目标断言 `assert_eq(violations, [])` 上，8 格文件第 415 行，4 格文件第 422 行。每格两条违约都出现：未被拒绝，且存储值改变。
+- 「声明拥有」：记录字段取定时触发器补丁写的列，全局键取 `Count` 声明的全局值。
+- 对照：每格自带两条，都在目标断言之前断言并通过。
+  - 声明生效：记录字段格是同一持有者的 `update_fact` 写该列被 `DerivedFieldWriteForbidden` 拒绝；全局键格是先读到 `Some(Int(2))`。
+  - 调用合法：同一持有者、同一操作作用于无主列或无主键，被接受，存储值改变。
+- 与立项期 F-9 重叠的 6 格结论都是复现，与 F-9 相同。F-9 的探针只断言调用结果；本步的目标断言另加「存储值不变」，并给每格补了上面两条对照。
 
-**执行的命令与退出码**
+**执行的命令与退出码**（js 运行时加 `NODE_PATH="$PWD/node_modules"`）
 
 | 命令 | 退出码 | 结果 |
 |---|---|---|
-| `moon test --target native ./src/bt_dispatch_planned_isolation_probe_test.mbt` | 2 | 2 failed |
-| `moon test --target js ./src/bt_dispatch_planned_isolation_probe_test.mbt` | 2 | 2 failed |
-| `moon test --target native ./src/audit_callback_write_propagation_probe_test.mbt` | 2 | 4 failed |
-| `moon test --target js ./src/audit_callback_write_propagation_probe_test.mbt` | 2 | 4 failed |
-| 带临时补丁的 H-3 探针（native） | 0 | 2 passed |
-| `moon check --deny-warn --target native`（探针在 `src/` 时） | 0 | 无警告 |
+| `moon check --deny-warn --target native`（两个探针在 `src/` 时） | 0 | 无警告 |
+| `moon check --deny-warn --target js`（同上） | 0 | 无警告 |
+| `moon test --target native ./src/atomic_write_owned_target_holder_probe_test.mbt` | 2 | 8 failed |
+| `moon test --target js ./src/atomic_write_owned_target_holder_probe_test.mbt` | 2 | 8 failed |
+| `moon test --target native ./src/action_context_atomic_write_owned_target_probe_test.mbt` | 2 | 4 failed |
+| `moon test --target js ./src/action_context_atomic_write_owned_target_probe_test.mbt` | 2 | 4 failed |
+| 带临时补丁的两个探针（native） | 0、0 | 8 passed、4 passed |
+| 从 `evidence/` 拷回复跑（native） | — | 8 failed、4 failed，失败行同上 |
 
-js 运行时加 `NODE_PATH="$PWD/node_modules"`。探针文件随后移入 `evidence/`；按台账写的复跑命令从 `evidence/` 拷回再运行一次，结果相同。本步没有改动 `src/`，按门禁段未运行 `bash scripts/ci.sh`。
+本步没有改动 `src/`，按门禁段未运行 `bash scripts/ci.sh`。
 
-**进度量**：`h-cells-open` 本步实测 36，即 42 减本步有执行结论的 6 格。来源是两份台账的逐格表。状态头未改动。
+**进度量**：`h-cells-open` 本步实测 24，即 36 减本步有执行结论的 12 格。来源是两条台账的逐格表。状态头未改动。
 
-**实际投入**：约 15 分钟墙钟。
+**实际投入**：约 45 分钟墙钟。
 
-**下一步**：按设计 M-01 第 2 步（H-1 的 12 格，含立项期 6 格的重新交付，账本 N-13）。本步定下的写法如下，第 2、3 步可以沿用：
-- 每个探针测试名用描述行为的技术名，单元格编号只写在文件头注释；
-- 每行输出带格标签；
-- 对照断言放在目标断言之前；
-- 目标断言收集全部违约后一次比较；
-- 每个缺陷一份台账，内含逐格表与复跑命令。
+**下一步**：按设计 M-01 第 3 步（H-2 的 12 个探针，各在 SQLite 与 PostgreSQL 上运行，共 24 格）。
 
-**向主 agent 提过的问题**：本步没有在会话中提问，以下问题按「对话边界」的降级方式写在这里与运行记录中，待主 agent 回答。它不影响本步 6 格的结论。
+**向主 agent 提过的问题**：无。
 
-- 问题：探针里的 `RecordNoteAndLedger` 计划隔离级为 `ReadCommitted`，只因注册了写处理器才被 `Controller::dispatch_static_isolation` 提到 `Serializable`；在业务事务内派发时，它同样以 `ReadCommitted` 静默提交。P-7 (a) 与 REQ-06 中的「计划隔离级」，指 Pass 6 的计划值，还是含处理器提升在内的实际要求值？
-- 它影响 M-06 第 7 步：
-  - 若只指计划值，该探针在修复后仍会因 `RecordNoteAndLedger` 为红，须把它从目标断言中拆出；
-  - 若含处理器提升，修复须调用同一套隔离级推导。
-
-  这关系到对冻结项 P-7 的解释，按「对话边界」可能需要独立评审裁定。
-
-**检查点提交**：
-- `ab38b05`：台账、证据、本段与运行记录；
-- `db606b3`：补记提交号；
-- 随后一个文档提交：台账补写复跑的前置步骤、按 `RecordLedger` 写明逐格依据、展开任务内编号，并补上上面的问题。
+**检查点提交**：见运行记录本步条目。

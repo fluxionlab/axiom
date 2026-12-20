@@ -296,3 +296,25 @@
   - 委托：此后运行期的价值判断由主 agent 按「架构正确优先、不计工作量」代定，写入任务文件 P-15；不在委托之内的事项见该条。
 - **派发**：工作者，M-01 第 2 步，Claude Opus 5.5 high。
 - **下一步**：工作者结束后核对检查点提交与提案，起第 2 圈验收者。
+
+## M-01 第 2 步 · 工作者 · 2026-12-20
+
+- **模型与强度**：Claude Opus 5.5，high。
+- **结论**：H-1 的 12 格全部在基线产品代码上复现，未知 0。
+  - 台账两条，按处置拆分：
+    - `Controller` 与 `BusinessTransactionScope` 的 8 格为一条，删除型，待 M-01 第 4 步；
+    - `ActionWriteContext` 的 4 格为一条，`open`，按 P-9 与 OOS-08 处置。
+  - 证据在 `evidence/cycle-2/`。`src/` 未改动。交给验收者判定。
+- **对上一轮预期的核对**：本步的预期由验收者核对，此处不自评。
+- **本轮写下的预期**：见验收记录「工作者提案」；下一步是 M-01 第 3 步。
+- **偏离**：
+  - 探针在本分支工作树上运行，不在 `e225a67` 的独立检出上。本分支的产品代码与 `e225a67` 相同（`evidence/cycle-2/00-baseline-equivalence.txt`），所以「在基线产品代码上运行」的目的已满足。
+  - 判别对照用了一个临时补丁，运行后立即撤销，未提交。补丁差异与输出都存在 `evidence/cycle-2/h1-discrimination-temporary-patch.txt`。
+- **证据位置**：
+  - `docs/write-surface-closure/evidence/cycle-2/`
+  - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`
+  - `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`
+- **本轮用量**：无（执行环境未报告）。
+- **活动墙钟**：约 45 分钟。
+- **向主 agent 提出的问题**：无。
+- **下一步**：主 agent 起验收者（第 2 圈）。
