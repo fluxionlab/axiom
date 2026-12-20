@@ -1,23 +1,17 @@
-// Run-time review experiment (not for src/). Observation only, not a verdict: atomic writes on a global key that no
-// declaration owns and that a downstream computation reads through
-// `DataDepKind::DictionaryDep`.
-// Write-surface closure task, candidate H-2, the twelve global-key cells
-// {Controller, BusinessTransactionScope, ActionWriteContext} x
-// {atomic_increment, atomic_compare_and_set} x {unowned GlobalKey read
-// downstream} x {SQLite, PostgreSQL}.
-//
-// These cells have no conclusion in this step. The positive control that the
-// step requires (the same downstream computation updated by a change of the same
-// unowned key that enters through a write path which emits events) could not be
-// built: every site in the kernel that emits a `_RealDictionary_` mutation event
-// writes a key that a computation owns. The question is raised with the main
-// agent. This file records what the kernel does today, so the answer can be
-// applied without re-running exploration. It asserts only fixture facts:
-// - the schema with a `DictionaryDep` on an unowned key compiles and sets up;
-// - the dependency mechanism is live: a mirror reading a key that a `Count`
-//   owns moves when a row is inserted through interaction dispatch;
-// - the atomic write is accepted and changes the stored value of the key.
-// The value of the mirror of the unowned key is printed, never asserted.
+// Run-time review c2 method experiment (evidence only, not for src/; not a step deliverable).
+// Checks that a positive control can be built on the baseline for the twelve H-2 cells
+// {Controller, BusinessTransactionScope, ActionWriteContext} x {atomic_increment,
+// atomic_compare_and_set} x {unowned GlobalKey read through `DataDepKind::DictionaryDep`}
+// x {SQLite, PostgreSQL}, and that the target predicate discriminates.
+// Schema, mirror callback and handler are copied from the step-3 worker's observation file
+// (evidence/cycle-3/global_key_downstream_observation_test.mbt.txt).
+// - Positive control (`rv_push_global`): in its own committed framework transaction, set the
+//   key and propagate the kernel's own `_RealDictionary_` event shape
+//   (src/runtime/scheduler.mbt:1576-1603) through the public pipeline.
+// - Target predicate: declared mirror value == stored value of the key, after the atomic write.
+// - "fix emulated by the probe": the probe propagates the same event after the atomic write;
+//   the predicate must then hold.
+// Verdicts are printed, not asserted; results in run-native.txt and run-js.txt.
 //
 // Minimal schema (no application code):
 // - entity `NgItem` with `code`;
