@@ -8,6 +8,7 @@ src/runtime/controller.mbt	1688	Controller::notify_before_commit_in_tx
 src/runtime/controller.mbt	1720	Controller::recompute_time_dependent
 src/runtime/controller.mbt	2043	Controller::setup_with_mode
 src/runtime/controller.mbt	2097	Controller::setup
+src/runtime/controller.mbt	2939	Controller::run_phase1_hooks_and_propagate_once
 src/runtime/controller.mbt	3171	Controller::execute_dispatch_attempt_in_tx_inner
 src/runtime/controller.mbt	4173	Controller::dispatch_event_source_with_post_commit_depth
 src/runtime/controller.mbt	4597	Controller::create_fact

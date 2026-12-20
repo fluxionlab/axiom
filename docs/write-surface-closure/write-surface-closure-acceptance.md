@@ -167,9 +167,13 @@ M-01 处置的六条台账，当前状态如下：
 
 M-02 第 1 步，工作者（Claude Opus 5.5 high）。M-01 第 4 步的提案见提交 `e6e3945` 中本文件的版本。
 
-**提交**：本段所在的检查点提交。新增：
-- `docs/write-surface-closure/population.md`
-- `docs/write-surface-closure/evidence/cycle-6/`（`01-rerun.sh`、`01-rerun-log.txt`、`derive/`）
+**提交**
+- `7ce3456`：新增 `population.md` 与 `evidence/cycle-6/`。
+- 随后一个文档提交（步提交）：
+  - trait 派发种子改由脚本 `derive/trait_seeds.py` 派生，方法名单补上 `after_propagation_before_finalize` 与 `on_erase_subject_with_context`，种子 27 → 28。全量闭包的边不变。
+  - 补 (iv) 与 (i)-3 的命令。
+  - 一行校准依据补读源码后改写。
+  - 在步提交上重跑核对。
 
 **各来源类别的派生命令与原始条数**：命令原文见 `population.md` 第 1 节。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。
 
@@ -178,7 +182,7 @@ M-02 第 1 步，工作者（Claude Opus 5.5 high）。M-01 第 4 步的提案�
 | (vi) storage 包内 `.execute(` / `.query(` | 30 / 53（DML 21 + 16） | DML 所在声明 21 个 → 闭包得 `ERStorage` 写方法 44 个（3.6，SW-001–044）；只到非 DML 的公开方法 7 个（3.7，SN-001–007） |
 | (i) S1+S2（编译器，native = js） | 102 | 一并计入下一行 |
 | (i) S3 `.execute(` | 113 | 一并计入下一行 |
-| (i) S4 `.query(` | 70（DML 8、转发 3、读 59） | 汇点 226 条，所在声明 140 个；trait 派发种子 27 个（原始 63 行）；闭包节点 327 个 → 公开符号与 impl 方法 168 行（3.1，TR-001–168；其中 impl 方法 60 行） |
+| (i) S4 `.query(` | 70（DML 8、转发 3、读 59） | 汇点 226 条，所在声明 140 个；trait 派发 66 行 → 53 行 → 种子 28 个；全量种子 153 个；闭包节点 327 个 → 公开符号与 impl 方法 168 行（3.1，TR-001–168；其中 impl 方法 60 行） |
 | (ii) `.mbti` 交出句柄 | 101 + `Controller` 字段 2 = 103 | 根门面重导出 19 行并入原行；84 行进对照 |
 | (iii) 调度器构造 / 注册调用 / `Cap::mint()` / 定属主 / `&ComputationHandle` / `Scheduler` 公开方法 | 3 / 2 / 0 / 12 / 27 / 8 | 3.3（SC-001–042）；已在 3.1、3.2 的 4 处标在原行 |
 | (iv) 三个枚举的变体 | 18 | 3.4（OV-001–018） |
@@ -192,22 +196,38 @@ M-02 第 1 步，工作者（Claude Opus 5.5 high）。M-01 第 4 步的提案�
 
 **行数**
 - 总 373 行，未归类 367 行。
-- 校准 6 行：TR-135 本项关闭；TR-115 交互之内的写；TR-151 由声明驱动的框架写（前提 D-11、D-12）；TR-164 由声明驱动的框架写；HX-059 内核跨包管道；HX-078 范围外并已登记（OOS-03）。
+- 跨节符号名与位置的重复检查：0 个重复。同名的只有「定属主位置」类的 12 行，它们位置各不相同。
+- 校准 6 行：
+
+  | 行 | 归类 |
+  |---|---|
+  | TR-135 | 本项关闭 |
+  | TR-115 | 交互之内的写 |
+  | TR-151 | 由声明驱动的框架写（前提 D-11、D-12） |
+  | TR-164 | 由声明驱动的框架写 |
+  | HX-059 | 内核跨包管道 |
+  | HX-078 | 范围外并已登记（OOS-03） |
 
 **进度量**：`unclassified-rows(down)` 实测初值 367。来源：`population.md` 第 2 节，复跑命令见 `01-rerun-log.txt` 末两段。本步没有运行 `progress` / `state`。
 
-**运行的核对命令与退出码**（`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，退出码 0，输出 `01-rerun-log.txt`）
-- 31 段命令逐段记录退出码。
-- 29 段为 0。
-- 2 段为 1：`::(execute|query)\(` 与 `Cap::mint\(\)` 两次 `git grep` 无匹配，计数 0。
-- 其中各中间文件（storage 种子与闭包边、S1/S2/S3/S4 调用点、所在声明、全量闭包边、交出句柄）与复跑输出逐行相同。`population.md` 与生成脚本的输出逐字节相同。
+**运行的核对命令与退出码**：`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，在步提交的树上运行（`src/` 与 `0a81e35` 相同），退出码 0，输出 `01-rerun-log.txt`。
+- 37 段命令逐段记录退出码：33 段为 0，4 段为 1。
+- 为 1 的 4 段是 `git grep` 无匹配（计数 0）：
+  - 注释行检查；
+  - 一行两次调用检查；
+  - `::(execute|query)\(`；
+  - `Cap::mint\(\)`。
+- 各中间文件与复跑输出逐行相同：storage 种子与闭包边、S1/S2/S3/S4 调用点、所在声明、trait 派发种子、全量种子与闭包边、交出句柄。
+- 名单完备性核对（`trait_seeds.py check`）为 `(none)`。
+- `population.md` 与生成脚本的输出逐字节相同。
+- 复跑后 `git status` 无新增文件。
 - `git diff --stat 0a81e35 HEAD -- src` 为空。
 - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索为 0。
-- REQ-11 检索（`01-rerun.sh` 之外，`grep -rniE 'mesh|medeo|iris|patient|clinic|hospital|doctor|medical|diagnos|prescri' docs/write-surface-closure/population.md docs/write-surface-closure/evidence/cycle-6`）为 0 行。
+- REQ-11：对本步新增与改写的文本做了一次下游业务词检索，词表不写入任务文档。唯一命中是 `derive/sinkprobe.sh` 里编译器 JSON 输出的字段名 `diagnostic`，属通用技术词。
 
-**实际投入**：约 190 分钟（含上下文压缩后的续做）。
+**实际投入**：约 210 分钟（含一次上下文压缩后的续做）。
 
-**提请**：总行数 373 不在预期 3 的 100–250 之内（设计估算约 145）。各节行数：
+**提请**：总行数 373 不在预期 3 的 100–250 之内（设计估算约 145）。按预期 3，提请下一次复评据实测修正 M-02 的步数与 `C`。
 
 | 节 | 内容 | 行数 |
 |---|---|---|
@@ -219,6 +239,9 @@ M-02 第 1 步，工作者（Claude Opus 5.5 high）。M-01 第 4 步的提案�
 | 3.6 | 存储写方法 | 44 |
 | 3.7 | storage 非 DML | 7 |
 
-按预期 3，提请下一次复评据实测修正 M-02 的步数与 `C`。
+供复评对照的实测：
+- 闭包只穿过非公开声明、遇到第一个公开符号即停时，终点公开符号 96 个（中间结果，未作为人口）。
+- 取字面读法、穿过公开声明继续时为 168 个，本文件取后者。
+- 168 行中 impl 方法 60 行，其中 `ComputationHandle` 的实现 42 行。
 
 **向主 agent 的提问**：无。

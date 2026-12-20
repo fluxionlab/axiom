@@ -23,7 +23,7 @@ CAL = {
         '由声明驱动的框架写',
         '声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。'
         '写集：只删除声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None | Forever` 跳过，'
-        '`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`）及审计事件行。调用方给的 `now_ms`、`batch_size` 是取值，'
+        '`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`），以及声明了 `audit_retention_ttl_ms` 的交互的事件行（同文件 `:526` 起遍历 `interaction_plans`，走 `delete_expired_audit_for_interaction`）；三条删除路径都在同一事务里调 `Scheduler::propagate_with_async_hooks`（同文件 `:198`、`:284`、`:369`）驱动下游派生计算。调用方给的 `now_ms`、`batch_size` 是取值，'
         '`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。'),
     'Controller::run_in_retryable_framework_transaction': (
         '内核跨包管道',

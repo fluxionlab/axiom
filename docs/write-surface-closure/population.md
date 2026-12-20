@@ -8,7 +8,7 @@
 - `closure.py`：用前者向上求调用闭包。
 - `handout.py`：扫描 `.mbti`。
 
-本文件由 `python3 $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成；`calibration.py` 存放校准行的归类与依据，`population-head.tmpl` 与 `population-tail.tmpl` 存放说明文字。
+本文件由 `python3 -B $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成；`calibration.py` 存放校准行的归类与依据，`population-head.tmpl` 与 `population-tail.tmpl` 存放说明文字。
 
 ## 0. 口径
 
@@ -51,21 +51,21 @@
 
 1. `git grep -n -E '\.execute\(|::execute\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l` → **30**。其中 DDL 7 条、会话设置 2 条，其余 21 条是 DML。逐条判定见附录 A.2。
 2. 同上，把 `execute` 换成 `query` → **53**。其中 DML（`UPDATE`/`INSERT`/`DELETE … RETURNING`）16 条，序列 4 条，其余是读。读包括转发闭包：转发闭包的调用方 SQL 已逐个核对为 `SELECT`。
-3. 种子：上面 37 条 DML 调用点的所在声明，共 21 个（`$D/storage-seeds.tsv`）。复跑：`` grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$2); print $2}' | python3 $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u ``。
-4. `python3 $D/closure.py HEAD $D/storage-seeds.tsv all src/storage/ > $D/storage-edges.tsv`。在 storage 包内穿过全部声明求闭包；公开方法是种子或调用方中的 `pub`。
+3. 种子：上面 37 条 DML 调用点的所在声明，共 21 个（`$D/storage-seeds.tsv`）。复跑：`` grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$2); print $2}' | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u ``。
+4. `python3 -B $D/closure.py HEAD $D/storage-seeds.tsv all src/storage/ > $D/storage-edges.tsv`。在 storage 包内穿过全部声明求闭包；公开方法是种子或调用方中的 `pub`。
    - 结果：**44** 个 `ERStorage` 公开方法（3.6），全是 `ERStorage` 的方法。
    - 与立项按方法名初判的 43 个相比，多出 `ERStorage::lock_global_key_in_tx`：它先 `INSERT … ON CONFLICT DO NOTHING` 写占位行，再加锁读取（`src/storage/global_state.mbt:286`）。
    - 没有少的。
-5. 只到达非 DML 调用点的公开方法：以 9 条非 DML `execute` 的所在声明为种子，共 5 个（`$D/storage-nondml-seeds.tsv`；复跑同第 3 条，把 `/DML/` 换成 `/DDL|会话/`）。`python3 $D/closure.py HEAD $D/storage-nondml-seeds.tsv all src/storage/ > $D/storage-nondml-edges.tsv`，取公开方法，再减去第 4 条的那些 → **7** 个（3.7）。
+5. 只到达非 DML 调用点的公开方法：以 9 条非 DML `execute` 的所在声明为种子，共 5 个（`$D/storage-nondml-seeds.tsv`；复跑同第 3 条，把 `/DML/` 换成 `/DDL|会话/`）。`python3 -B $D/closure.py HEAD $D/storage-nondml-seeds.tsv all src/storage/ > $D/storage-nondml-edges.tsv`，取公开方法，再减去第 4 条的那些 → **7** 个（3.7）。
 
 ### (i) 汇点调用点与追到的公开符号
 
 1. S3：`git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l` → **113**。
 2. S4：同上，把 `execute` 换成 `query` → **70**。逐条读 SQL：DML **8**，转发 **3**，读 **59**。
-3. 三项检查，结果都是 0：
-   - 同范围内的 `::execute(` / `::query(` 写法：`git grep -n -E '::(execute|query)\(' …`；
-   - 注释行；
-   - 一行两次调用。
+3. 三项检查，同样范围（`HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*'`），每项 `| wc -l` 都是 0：
+   - 限定名写法：`git grep -n -E '::(execute|query)\(' <同上范围>`；
+   - 注释行：`git grep -n -E '^\s*//.*\.(execute|query)\(' <同上范围>`；
+   - 一行两次调用：`git grep -n -E '\.(execute|query)\(.*\.(execute|query)\(' <同上范围>`。
 4. S1、S2（编译器）：`bash $D/sinkprobe.sh HEAD $D/targets-s1s2.tsv | awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' | wc -l` → **102**。
    - `targets-s1s2.tsv` 是 (vi) 的 44 个方法加五个助手。
    - native 与 js 的引用集合逐条相同。
@@ -73,21 +73,21 @@
 5. 汇点调用点合计 102 + 113 + 70 条，全部登记在附录 A.1。
    - 其中非汇点（读）59 条，其余 226 条是汇点。
    - S3、S4 的原始输出连同逐条判定存为 `$D/sites-s3.tsv`、`$D/sites-s4.tsv`。前一栏与第 1、2 条的命令输出逐行相同；S4 的判定栏是逐条读 SQL 的结果。
-   - 226 条的所在声明共 140 个（`$D/sink-encl.tsv`）。复跑：`cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | wc -l`。
-6. trait 派发补边：`git grep -n -E '(\.|::)(before_commit|on_setup|on_schedule_timer|on_sync_output_produced|on_async_scheduled|on_mutations_propagated|on_erase_subject|after_setup|compute_full|compute_incremental|compute_batch_incremental|apply_event|resolve_target_ids)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 63 行。
-   - 去掉 13 行，余 50 行：
-     - `ExtremumCore` 的同名私有函数定义行 3 行（`src/computations/extremum.mbt:1119`、`:1765`、`:1939`）；
-     - impl 方法里转发给 `self.core` 的调用 9 行（同文件 `:2377`–`:2694`），这些 impl 方法本身已是节点；
-     - trait 默认实现里转发给本 trait 方法的 1 行（`src/runtime/protocol.mbt:1632`）。
-   - 另加 `on_erase_subject_with_context(` 的调用 1 处（`src/runtime/controller.mbt:1434`），共 51 行（`$D/trait-seeds-raw.tsv`）。
-   - 这些行的所在函数共 27 个，作为种子（`$D/trait-seeds.tsv`）。
-7. `python3 $D/closure.py HEAD $D/all-seeds.tsv all src/ > $D/all-edges2.tsv`。
-   - 种子 152 个，即上两项的并集。
+   - 226 条的所在声明共 140 个（`$D/sink-encl.tsv`）。复跑：`cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | wc -l`。
+6. trait 派发补边：`python3 -B $D/trait_seeds.py count` → **66** 行。脚本检索的方法名单与取舍规则写在脚本头部：
+   - 调用点：非测试代码中对 15 个 trait 方法名的全部调用点。
+   - 去掉 13 行：同名函数的定义行 3 行；所在声明本身是 impl 方法的 10 行。去掉的理由：这些 impl 方法已是闭包节点，里面的调用要么是编译器已追踪的静态调用，要么派发到别的节点。
+   - 余 **53** 行，存为 `$D/trait-seeds-raw.tsv`（`python3 -B $D/trait_seeds.py raw`）。
+   - 所在声明共 **28** 个，作为种子，存为 `$D/trait-seeds.tsv`（`python3 -B $D/trait_seeds.py seeds`）。
+   - 名单的完备性核对：`python3 -B $D/trait_seeds.py check $D/all-edges2.tsv` 列出闭包里 impl 方法节点的方法名中、不在名单上的那些，结果为 `(none)`。
+   - `execute` / `query` 不在名单上：它们的调用点就是 S3、S4 与 storage 包内的调用点，已是种子或属于 (vi)。
+7. `python3 -B $D/closure.py HEAD $D/all-seeds.tsv all src/ > $D/all-edges2.tsv`。
+   - 种子 153 个，即第 5、6 条所在声明的并集（`$D/all-seeds.tsv`）。
    - 结果：节点 327 个，其中公开声明或 impl 方法 168 个（不含 3 个根门面 `pub using`）。这 168 个是 3.1 的行。
 
 ### (ii) 签名交出句柄的公开符号
 
-1. `python3 $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 376 行，其中交出句柄的 101 行。九份是根门面与八个包，没有 internal 包。每份交出的行数 / 提及的行数：
+1. `python3 -B $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 376 行，其中交出句柄的 101 行。九份是根门面与八个包，没有 internal 包。每份交出的行数 / 提及的行数：
    - `src/pkg.generated.mbti` 19 / 41
    - `src/async_computations` 6 / 24
    - `src/computations` 35 / 37
@@ -117,7 +117,7 @@
 
 ### (iv) 输出变体
 
-对三个枚举在各自的 `.mbti` 中取 `pub(all) enum <名> {` 与 `}` 之间的行 → **18** 个变体（`ComputationOutput` 6、`AsyncComputeOutcome` 7、`AsyncReturnApplyResult` 5），各一行（3.4）。
+`` for e in ComputationOutput AsyncComputeOutcome AsyncReturnApplyResult; do awk -v e="$e" '$0 ~ ("^pub\\(all\\) enum " e " \\{") {f=1; next} f && /^}/ {f=0} f {print FILENAME":"FNR": "$0}' src/*/pkg.generated.mbti; done | wc -l `` → **18** 个变体（`ComputationOutput` 6、`AsyncComputeOutcome` 7、`AsyncReturnApplyResult` 5），各一行（3.4）。
 
 ### (v) 异步引擎点名函数与异步定义的 id、任务表名使用点
 
@@ -156,11 +156,11 @@
 | 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
 |---|---|---|---|---|---|---|
 | TR-001 | (i) | `ManagedRuntime::setup` | `src/facade.mbt:699` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
-| TR-002 | (i) | `ManagedRuntime::create_fact` | `src/facade.mbt:714` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
-| TR-003 | (i) | `ManagedRuntime::create_facts_batch` | `src/facade.mbt:726` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
-| TR-004 | (i) | `ManagedRuntime::dispatch` | `src/facade.mbt:976` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
-| TR-005 | (i) | `ManagedRuntime::dispatch_internal` | `src/facade.mbt:988` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
-| TR-006 | (i) | `ManagedRuntime::drain_due_triggers` | `src/facade.mbt:1032` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-002 | (i) | `ManagedRuntime::create_fact` | `src/facade.mbt:714` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-003 | (i) | `ManagedRuntime::create_facts_batch` | `src/facade.mbt:726` | 经调用；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
+| TR-004 | (i) | `ManagedRuntime::dispatch` | `src/facade.mbt:976` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-005 | (i) | `ManagedRuntime::dispatch_internal` | `src/facade.mbt:988` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-006 | (i) | `ManagedRuntime::drain_due_triggers` | `src/facade.mbt:1032` | 经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
 | TR-007 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_setup` | `src/async_computations/engine.mbt:343` | 经调用；execute×4 | 未归类 |  |
 | TR-008 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_sync_output_produced` | `src/async_computations/engine.mbt:371` | 经调用；execute×2 | 未归类 |  |
 | TR-009 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_async_scheduled` | `src/async_computations/engine.mbt:399` | 经调用；query-DML×2, execute×1 | 未归类 |  |
@@ -177,8 +177,8 @@
 | TR-020 | (i) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full` | `src/async_computations/handle.mbt:521` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:527 | 未归类 |  |
 | TR-021 | (i) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental` | `src/async_computations/handle.mbt:533` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:541 | 未归类 |  |
 | TR-022 | (i) | `ManagedWorker::poll_outbox_once` | `src/async_computations/managed_worker.mbt:335` | 经调用；execute×5, trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2 …(+5) | 未归类 |  |
-| TR-023 | (i) | `ManagedWorker::poll_triggers_once` | `src/async_computations/managed_worker.mbt:520` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
-| TR-024 | (i) | `ManagedWorker::tick_once` | `src/async_computations/managed_worker.mbt:636` | 经调用；trait dispatch×12, execute×11, ERStorage::delete_in_tx×5, ERStorage::compare_and_set_record_in_tx×4 …(+11) | 未归类 |  |
+| TR-023 | (i) | `ManagedWorker::poll_triggers_once` | `src/async_computations/managed_worker.mbt:520` | 经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-024 | (i) | `ManagedWorker::tick_once` | `src/async_computations/managed_worker.mbt:636` | 经调用；trait dispatch×13, execute×11, ERStorage::delete_in_tx×5, ERStorage::compare_and_set_record_in_tx×4 …(+11) | 未归类 |  |
 | TR-025 | (i) | `impl @runtime.RuntimeHook for OutboxEngine :: on_setup` | `src/async_computations/outbox.mbt:1951` | 经调用；execute×1 | 未归类 |  |
 | TR-026 | (i) | `impl @runtime.RuntimeHook for OutboxEngine :: before_commit` | `src/async_computations/outbox.mbt:1983` | 经调用；execute×1 | 未归类 |  |
 | TR-027 | (i) | `impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject` | `src/async_computations/outbox.mbt:2387` | 直接含汇点；execute×2 | 未归类 |  |
@@ -192,8 +192,8 @@
 | TR-035 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup` | `src/async_computations/scheduled_trigger.mbt:964` | 经调用；execute×1 | 未归类 |  |
 | TR-036 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer` | `src/async_computations/scheduled_trigger.mbt:1006` | 经调用；execute×2 | 未归类 |  |
 | TR-037 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit` | `src/async_computations/scheduled_trigger.mbt:1042` | 经调用；execute×3 | 未归类 |  |
-| TR-038 | (i) | `ScheduledTriggerEngine::drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4570` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
-| TR-039 | (i) | `drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4703` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11)；根门面重导出（src/facade.mbt:428） | 未归类 |  |
+| TR-038 | (i) | `ScheduledTriggerEngine::drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4570` | 经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-039 | (i) | `drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4703` | 经调用；trait dispatch×13, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11)；根门面重导出（src/facade.mbt:428） | 未归类 |  |
 | TR-040 | (i) | `ScheduledTriggerEngine::reclaim_expired_leases` | `src/async_computations/scheduled_trigger.mbt:4861` | 直接含汇点；execute×1 | 未归类 |  |
 | TR-041 | (i) | `ScheduledTriggerEngine::cancel_trigger` | `src/async_computations/scheduled_trigger.mbt:4906` | 直接含汇点；execute×1 | 未归类 |  |
 | TR-042 | (i) | `ScheduledTriggerEngine::cleanup_terminal_triggers` | `src/async_computations/scheduled_trigger.mbt:4957` | 直接含汇点；execute×1 | 未归类 |  |
@@ -254,8 +254,8 @@
 | TR-097 | (i) | `impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: after_setup` | `src/migration/setup_acceptance.mbt:1464` | 经调用；execute×4 | 未归类 |  |
 | TR-098 | (i) | `TransactionalAuditContext::create_fact` | `src/runtime/audit.mbt:168` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 未归类 |  |
 | TR-099 | (i) | `TransactionalAuditContext::create_facts_batch` | `src/runtime/audit.mbt:197` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 未归类 |  |
-| TR-100 | (i) | `BusinessTransactionScope::dispatch_internal` | `src/runtime/business_transaction.mbt:260` | 经调用；trait dispatch×6, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
-| TR-101 | (i) | `BusinessTransactionScope::dispatch` | `src/runtime/business_transaction.mbt:285` | 经调用；trait dispatch×6, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
+| TR-100 | (i) | `BusinessTransactionScope::dispatch_internal` | `src/runtime/business_transaction.mbt:260` | 经调用；trait dispatch×7, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
+| TR-101 | (i) | `BusinessTransactionScope::dispatch` | `src/runtime/business_transaction.mbt:285` | 经调用；trait dispatch×7, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
 | TR-102 | (i) | `BusinessTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:681` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
 | TR-103 | (i) | `BusinessTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:749` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 未归类 |  |
 | TR-104 | (i) | `BusinessTransactionScope::update_fact` | `src/runtime/business_transaction.mbt:821` | 直接含汇点；ERStorage::update_in_tx×3, trait dispatch×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
@@ -265,8 +265,8 @@
 | TR-108 | (i) | `BusinessTransactionScope::delete_relation` | `src/runtime/business_transaction.mbt:1104` | 直接含汇点；trait dispatch×3, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
 | TR-109 | (i) | `StorageTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:1435` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
 | TR-110 | (i) | `StorageTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:1466` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 未归类 |  |
-| TR-111 | (i) | `Controller::run_in_business_transaction` | `src/runtime/business_transaction.mbt:1645` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3)；交出句柄：callback-param（src/runtime/pkg.generated.mbti:431） | 未归类 |  |
-| TR-112 | (i) | `Controller::erase_subject` | `src/runtime/compliance.mbt:2279` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-111 | (i) | `Controller::run_in_business_transaction` | `src/runtime/business_transaction.mbt:1645` | 经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3)；交出句柄：callback-param（src/runtime/pkg.generated.mbti:431） | 未归类 |  |
+| TR-112 | (i) | `Controller::erase_subject` | `src/runtime/compliance.mbt:2279` | 经调用；trait dispatch×6, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
 | TR-113 | (i) | `ActionWriteContext::create_fact` | `src/runtime/controller.mbt:500` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 未归类 |  |
 | TR-114 | (i) | `ActionWriteContext::create_facts_batch` | `src/runtime/controller.mbt:533` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 未归类 |  |
 | TR-115 | (i) | `ActionWriteContext::update_fact` | `src/runtime/controller.mbt:565` | 直接含汇点；ERStorage::update_in_tx×1 | 交互之内的写（属第 2、3 项） | `src/runtime/controller.mbt:565`：只在处理器里拿得到——`ActionWriteContext` 没有公开构造函数，只经 `Controller::register_action` 注册的处理器在 `Controller::dispatch` 的事务内收到（`src/runtime/pkg.generated.mbti:410`）。形态不在本项改动（P-14 (i)，设计说明第 8 节把交互写集与决策钩子分给第 2、3 项）。 |
@@ -284,21 +284,21 @@
 | TR-127 | (i) | `Controller::recompute_time_dependent` | `src/runtime/controller.mbt:1720` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
 | TR-128 | (i) | `Controller::setup_with_mode` | `src/runtime/controller.mbt:2043` | 经 trait 派发；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
 | TR-129 | (i) | `Controller::setup` | `src/runtime/controller.mbt:2097` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
-| TR-130 | (i) | `Controller::dispatch_internal` | `src/runtime/controller.mbt:3773` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
-| TR-131 | (i) | `Controller::dispatch` | `src/runtime/controller.mbt:3806` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
-| TR-132 | (i) | `Controller::dispatch_event_source` | `src/runtime/controller.mbt:4158` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
-| TR-133 | (i) | `Controller::create_fact` | `src/runtime/controller.mbt:4597` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
-| TR-134 | (i) | `Controller::create_facts_batch` | `src/runtime/controller.mbt:4663` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
-| TR-135 | (i) | `Controller::update_fact` | `src/runtime/controller.mbt:4759` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。 |
-| TR-136 | (i) | `Controller::delete_fact` | `src/runtime/controller.mbt:4828` | 直接含汇点；trait dispatch×4, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
-| TR-137 | (i) | `Controller::create_relation` | `src/runtime/controller.mbt:4871` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 未归类 |  |
-| TR-138 | (i) | `Controller::update_relation` | `src/runtime/controller.mbt:4937` | 直接含汇点；trait dispatch×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
-| TR-139 | (i) | `Controller::delete_relation` | `src/runtime/controller.mbt:4996` | 直接含汇点；trait dispatch×4, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-130 | (i) | `Controller::dispatch_internal` | `src/runtime/controller.mbt:3773` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-131 | (i) | `Controller::dispatch` | `src/runtime/controller.mbt:3806` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-132 | (i) | `Controller::dispatch_event_source` | `src/runtime/controller.mbt:4158` | 经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
+| TR-133 | (i) | `Controller::create_fact` | `src/runtime/controller.mbt:4597` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-134 | (i) | `Controller::create_facts_batch` | `src/runtime/controller.mbt:4663` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
+| TR-135 | (i) | `Controller::update_fact` | `src/runtime/controller.mbt:4759` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。 |
+| TR-136 | (i) | `Controller::delete_fact` | `src/runtime/controller.mbt:4828` | 直接含汇点；trait dispatch×5, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-137 | (i) | `Controller::create_relation` | `src/runtime/controller.mbt:4871` | 直接含汇点；trait dispatch×5, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 未归类 |  |
+| TR-138 | (i) | `Controller::update_relation` | `src/runtime/controller.mbt:4937` | 直接含汇点；trait dispatch×5, ERStorage::update_relation_by_id_in_tx×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-139 | (i) | `Controller::delete_relation` | `src/runtime/controller.mbt:4996` | 直接含汇点；trait dispatch×5, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
 | TR-140 | (i) | `Controller::claim_idempotency_in_tx` | `src/runtime/idempotency.mbt:983` | 直接含汇点；ERStorage::claim_dispatch_idempotency_in_tx×1 | 未归类 |  |
 | TR-141 | (i) | `Controller::finish_idempotency_in_tx` | `src/runtime/idempotency.mbt:1037` | 直接含汇点；ERStorage::finish_dispatch_idempotency_in_tx×1 | 未归类 |  |
-| TR-142 | (i) | `PostCommitContext::dispatch` | `src/runtime/post_commit.mbt:370` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
-| TR-143 | (i) | `PostCommitContext::dispatch_event_source` | `src/runtime/post_commit.mbt:400` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
-| TR-144 | (i) | `PostCommitContext::erase_subject` | `src/runtime/post_commit.mbt:429` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-142 | (i) | `PostCommitContext::dispatch` | `src/runtime/post_commit.mbt:370` | 经调用；trait dispatch×10, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-143 | (i) | `PostCommitContext::dispatch_event_source` | `src/runtime/post_commit.mbt:400` | 经调用；trait dispatch×8, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
+| TR-144 | (i) | `PostCommitContext::erase_subject` | `src/runtime/post_commit.mbt:429` | 经调用；trait dispatch×6, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
 | TR-145 | (i) | `ComputationContext::schedule_timer` | `src/runtime/protocol.mbt:305` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
 | TR-146 | (i) | `ComputationContext::lock_internal_state` | `src/runtime/protocol.mbt:540` | 直接含汇点；ERStorage::lock_global_key_in_tx×1 | 未归类 |  |
 | TR-147 | (i) | `ComputationContext::set_internal_state` | `src/runtime/protocol.mbt:553` | 直接含汇点；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
@@ -318,7 +318,7 @@
 | TR-161 | (i) | `ComputationContext::compare_and_set_owned` | `src/runtime/protocol.mbt:870` | 直接含汇点；ERStorage::compare_and_set_record_in_tx×1 | 未归类 |  |
 | TR-162 | (i) | `ComputationContext::compare_and_set_relation_owned` | `src/runtime/protocol.mbt:900` | 直接含汇点；ERStorage::compare_and_set_relation_in_tx×1 | 未归类 |  |
 | TR-163 | (i) | `ComputationContext::advance_external_process_fence` | `src/runtime/protocol.mbt:929` | 直接含汇点；ERStorage::update_in_tx×1 | 未归类 |  |
-| TR-164 | (i) | `Controller::maintain_entity_retention` | `src/runtime/retention.mbt:415` | 经调用；trait dispatch×6, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3) | 由声明驱动的框架写 | 声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。写集：只删除声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None \| Forever` 跳过，`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`）及审计事件行。调用方给的 `now_ms`、`batch_size` 是取值，`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。 |
+| TR-164 | (i) | `Controller::maintain_entity_retention` | `src/runtime/retention.mbt:415` | 经调用；trait dispatch×6, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3) | 由声明驱动的框架写 | 声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。写集：只删除声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None \| Forever` 跳过，`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`），以及声明了 `audit_retention_ttl_ms` 的交互的事件行（同文件 `:526` 起遍历 `interaction_plans`，走 `delete_expired_audit_for_interaction`）；三条删除路径都在同一事务里调 `Scheduler::propagate_with_async_hooks`（同文件 `:198`、`:284`、`:369`）驱动下游派生计算。调用方给的 `now_ms`、`batch_size` 是取值，`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。 |
 | TR-165 | (i) | `Scheduler::initialize_all_with_async_hooks` | `src/runtime/scheduler.mbt:1704` | 经 trait 派发；ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, trait dispatch×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
 | TR-166 | (i) | `Scheduler::initialize_all` | `src/runtime/scheduler.mbt:1836` | 经调用；ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, trait dispatch×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
 | TR-167 | (i) | `Scheduler::propagate_with_async_hooks` | `src/runtime/scheduler.mbt:1851` | 经调用；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
