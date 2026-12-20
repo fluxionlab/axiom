@@ -1,0 +1,38 @@
+Contract 1 class B, acceptor's independent classification (cycle 2, tree e5fdf95; product code identical to 2253038).
+
+Population commands (one-off, non-test code):
+  rg -n "is_derived_entity\(|is_derived_relation\(|derived_entities\(\)|derived_relations\(\)|is_event_based\(\)|is_event_folded_(entity|relation)\(|event_folded_(entity|relation)_set" src -g '*.mbt' -g '!*_test.mbt' -g '!*_wbtest.mbt'
+  rg -n "\.is_derived\b|is_derived :|is_derived:|derived_entity_set|derived_relation_set|derived_entities_cache" (same globs)
+  rg -n "BindingTarget::(Entity|Relation)" src/runtime src/storage src/async_computations (same globs)
+Criterion: does the site's meaning depend on "can the rows be rebuilt from other live state"
+(event-folded target vs state-derived view)? Sites that depend must read Schema::is_event_folded_*.
+
+A. The worker's 26 sites (b-classification.txt, #1-#26): re-read each site. Agree with every class.
+   Depends (4), all read D-01:
+     core/schema.mbt:1843  validate_state_derived_view_retention -> !schema.is_event_folded_entity(name)
+     runtime/retention.mbt:469-470  skip only is_derived && !is_event_folded
+     runtime/compliance.mbt:1347-1348 (relation bucket), 1389-1390 (entity bucket)  same form
+   Definitions (5): schema.mbt:465 (compute_event_folded_target_sets), 680, 687, 702, 714.
+   Does not depend (15): schema.mbt:495/503/509 and compile.mbt:2376 are property-level DataBased
+     owner bookkeeping (Entity/Relation targets fall to `_ => ()`); protocol.mbt:1635/1639/1675/1785/1793/
+     1876/1918/1959/1988/2003/2032 are the DerivedFieldGuard single-writer checks. After 97ebe47 the
+     erasure no longer reads derived_guard (rg: no `derived_guard.is_derived_` caller in compliance.mbt).
+   Self not dependent, downstream consumer dependent and out of Task scope (2): migration/manifest.mbt:3211,
+     3270 -> diff.mbt:2438/2459 takeover check ("migration rebuild" is out of scope per Task; R-06 forbids
+     encoding the class in the manifest).
+
+B. Sites the worker's population did not list (found by the broader searches above), classified here:
+   core/schema.mbt:413, 439   compute_derived_{entities,relations}_cache: definition of is_derived_* (inline
+                              Entity.is_derived() plus every Entity/Relation binding target). Definition.
+   core/compile.mbt:1454      auto_create_host host must not be derived (host_ent.is_derived() ||
+                              derived_entity_targets): single-writer constraint on who creates host rows.
+                              Does not depend.
+   migration/manifest.mbt:1626  build_computation_manifest: per-computation `is_event_based` manifest field
+                              (a property of the spec, not a classification of a record). Feeds migration
+                              rebuild decisions, out of Task scope. Does not depend (record-level).
+   runtime/protocol.mbt:1371, 1379, 1413, 1437  ComputationSourceMap construction (binding -> handle target).
+                              Routing, not skip decisions. Does not depend.
+   storage/table_map.mbt:2986, 3041  KeyedProjection key_properties automatic unique index. DDL. Does not depend.
+
+Result: 26 + 9 = 35 sites classified, 0 unknown. Every site whose meaning depends on rebuildability reads
+Schema::is_event_folded_entity / is_event_folded_relation. Contract 1 class B: PASS.

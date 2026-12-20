@@ -1,0 +1,18 @@
+escape-proof: package src, target native, pre-fix ref 97ebe47 (97ebe47), filter 'dedicated event entity erase*'
+escape-proof: overlaid 34 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:110 ("dedicated event entity erase sqlite: subject rows are erased like _InteractionEvent_ rows") failed: src/dedicated_event_entity_erase_test.mbt:105:3-105:64@fluxionlab/axiom FAILED: `["u1", "u2"] != ["u2"]`
+diff:
+-["u1", "u2"] +["u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:199 ("dedicated event entity erase sqlite: tail erasure keeps the in-flight event row") failed: src/dedicated_event_entity_erase_test.mbt:191:3-193:5@fluxionlab/axiom FAILED: `[("rec_1", "Ping"), ("rec_5", "Forget")] != [("rec_5", "Forget")]`
+diff:
+-[("rec_1", "Ping"), ("rec_5", "Forget")] +[("rec_5", "Forget")]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:206 ("dedicated event entity erase pg: tail erasure keeps the in-flight event row") failed: src/dedicated_event_entity_erase_test.mbt:191:3-193:5@fluxionlab/axiom FAILED: `[("rec_1", "Ping"), ("rec_5", "Forget")] != [("rec_5", "Forget")]`
+diff:
+-[("rec_1", "Ping"), ("rec_5", "Forget")] +[("rec_5", "Forget")]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:120 ("dedicated event entity erase pg: subject rows are erased like _InteractionEvent_ rows") failed: src/dedicated_event_entity_erase_test.mbt:105:3-105:64@fluxionlab/axiom FAILED: `["u1", "u2"] != ["u2"]`
+diff:
+-["u1", "u2"] +["u2"]
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]

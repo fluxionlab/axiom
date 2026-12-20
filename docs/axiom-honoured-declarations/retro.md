@@ -165,3 +165,23 @@
 
 - 工作者（M-01 第 2 步，Claude Opus 5.5 high）结束：320923 token，95 次工具调用，墙钟约 28 分钟。检查点提交 `97ebe47`、`03b0194`、`bce9a18`、`2253038`、`1246e92`，工作树干净；验收记录末尾有「工作者提案」。本步无提问。
 - 派发：验收者，第 2 圈，Claude Opus 5.5 high。
+
+## 第 2 圈 · 验收者（M-01 第 2 步）
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：**不接受**。M-01 由 `待审` 恢复为 `开放`；阻塞缺陷 C2-1（专用事件实体自身声明 `@pii` 时，主体的事件行处理与 `_InteractionEvent_` 不同）。本步首次不接受，不提请复评。R-08 退休，`risks` 2/9 → 3/9；R-02 不退休（REQ-03 已复现，修复不完整）。`progress` open-reqs 10 → 8（REQ-01、REQ-02 成立）。`cycle` 1/10 → 2/10。`next-step` 指向 M-01 第 2 步返工。
+- 对上一轮预期的核对：(a) 命中（`evidence/cycle-2/acceptance/red-erase-*.txt`，10/10 失败在 `:697`；`ci-e5fdf95.txt`）；(b) 命中（`b-classification-acceptor.txt`，35 处，未知 0）；(c) 未命中（`acceptor-probes.txt` P2、P3）。投入：工作者实测约 28 分钟（预计 60）；验收约 35 分钟（预计 40）。用时低于预计而 (c) 未命中，不算投入预计准确。
+- 本轮预期：见验收记录「下一步要达成的结果」(a)–(c)。预计投入：工作者约 30 分钟，验收约 25 分钟。
+- 偏离：C2-1 的复现用临时探针测试（放在第二个临时克隆的 `src/` 下，未入库），源码与输出存为 `.txt`。目的「以具体输入发现确定性行为漏检并留下可复现证据」由此满足；红测试由返工的工作者按 REQ-09 编写。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-2/acceptance/`。两个临时克隆已删除。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 35 分钟（完整 CI 149 秒，6 次 escape-proof，3 次探针运行）。
+- 下一步：主 agent 续用 M-01 第 2 步的工作者返工 C2-1。
+
+缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交
+---|---|---|---|---|---
+专用事件实体自身声明 `@pii` 时，`Pseudonymize` 留下主体行（payload 原样）、尾部擦除删掉在途行 | Task REQ-03；`erase_subject_in_tx` 文档注释（保留在途事件行） | 多副本漂移（`admission-policy`）· runtime | 同一实体的行由 Phase B（事实路径）与 Phase D.1（事件行路径）各自处理，未约定归属；测试缺「自身 `@pii`」×「payload 不含主体 id」×「尾部擦除」维度 | C2-1，开放，阻塞 | `evidence/cycle-2/acceptance/acceptor-probes.txt`；基线 `f771a49` 同样复现
+
+## 派发 · 主 agent（M-01 第 2 步返工）
+
+- 第 2 圈验收者（Claude Opus 5.5 high）结束：235566 token，56 次工具调用，墙钟约 13 分钟。结论：不接受（C2-1，REQ-03）。本步第一次不接受，不提请复评。
+- 派发：续用第 2 步的同一工作者（Claude Opus 5.5 high，第 1 次续用），只修 C2-1；已锁定通过的部分不改。
