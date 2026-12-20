@@ -42,6 +42,9 @@ fn efr_doc_properties() -> Array[@core.Property] {
 priv enum EfrFolder {
   EventTrackTransform
   EventCustom
+  /// Whole-entity `StateMachine`: every `CreateDoc` event takes the transition
+  /// `open -> open`, whose state mutation callback writes the row.
+  EventStateMachine
 }
 
 ///|
@@ -58,6 +61,32 @@ fn efr_doc_binding(folder : EfrFolder) -> @core.ComputationBinding {
     EventCustom =>
       @core.ComputationSpec::Custom(
         @core.CustomComputationSpec::new(name="efr_custom_doc", event_deps=deps),
+      )
+    EventStateMachine =>
+      @core.ComputationSpec::StateMachine(
+        @core.StateMachineSpec::new(
+          states=[
+            @core.StateNodeSpec::new(
+              "open",
+              compute_value_name=Some("efr_sm_make_doc"),
+            ),
+          ],
+          initial_state="open",
+          transfers=[
+            @core.StateTransferSpec::new(
+              current="open",
+              next="open",
+              trigger_record=@core.interaction_event_entity_name,
+              target_id_path="id",
+              trigger_match=Some(
+                @core.BoolExp::atom(
+                  "interaction_name",
+                  @core.MatchOp::Eq(Json::string("CreateDoc")),
+                ),
+              ),
+            ),
+          ],
+        ),
       )
   }
   @core.ComputationBinding::new(
@@ -150,6 +179,22 @@ fn efr_controller(
       }),
     ),
   )
+  cbs.register_state_mutation("efr_sm_make_doc", async fn(
+    ctx,
+    _from,
+    _to,
+    ev,
+  ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    match ev {
+      // Initialization at setup carries no event and writes no row.
+      None => ()
+      Some(e) => {
+        let _ = ctx.create_owned_entity("Doc", efr_doc_fields(e), emitted)
+      }
+    }
+    emitted
+  })
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
@@ -323,5 +368,29 @@ async test "event-folded retention sqlite: Cap keeps the latest rows of an event
 async test "event-folded retention pg: Cap keeps the latest rows of an event-based Custom entity like a fact entity" {
   efr_on_pg("efr_cap_cu", async fn(drv) {
     efr_cap_run(drv, EfrFolder::EventCustom)
+  })
+}
+
+///|
+async test "event-folded retention sqlite: Ttl prunes a whole-entity StateMachine entity like a fact entity" {
+  efr_on_sqlite(async fn(drv) { efr_ttl_run(drv, EfrFolder::EventStateMachine) })
+}
+
+///|
+async test "event-folded retention pg: Ttl prunes a whole-entity StateMachine entity like a fact entity" {
+  efr_on_pg("efr_ttl_sm", async fn(drv) {
+    efr_ttl_run(drv, EfrFolder::EventStateMachine)
+  })
+}
+
+///|
+async test "event-folded retention sqlite: Cap keeps the latest rows of a whole-entity StateMachine entity like a fact entity" {
+  efr_on_sqlite(async fn(drv) { efr_cap_run(drv, EfrFolder::EventStateMachine) })
+}
+
+///|
+async test "event-folded retention pg: Cap keeps the latest rows of a whole-entity StateMachine entity like a fact entity" {
+  efr_on_pg("efr_cap_sm", async fn(drv) {
+    efr_cap_run(drv, EfrFolder::EventStateMachine)
   })
 }
