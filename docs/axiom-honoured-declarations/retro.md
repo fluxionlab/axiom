@@ -355,3 +355,24 @@
 - 第 5 圈验收者（Claude Opus 5.5 high）结束：261186 token，52 次工具调用，墙钟约 15 分钟。结论：接受；M-01 完成。
 - 状态头与验收记录「下一步要达成的结果」核对一致（M-02 第 1 步）。
 - 派发：新工作者，M-02 第 1 步，Claude Fable 5.2 high（「模型放置」对本步的例外）。
+
+## 第 6 圈 · 工作者（M-02 第 1 步）
+
+- 模型与强度：Claude Fable 5.2 high（新工作者）。
+- 结论：`src/runtime` 的建行入口已建立（`src/runtime/row_insert.mbt`），`ComputationContext::create_owned_entity` 与 `Controller::dispatch_event_source` 的行插入经由它，RSM 初始状态与初始版本在插入时物化（`d457bc2`、`db8a423`）。M-02 保持 `开放`，由第 6 圈验收者判定本步。
+- 对上一轮预期的核对（工作者侧自查，结论由验收者判定）：
+  - (a) 新测试在 `7c182b1` 上 `red [test-failure]`，14/14，native 与 js 相同；失败落在 `NotNullViolation`（`:266`、`:462`、`:630`、`:760`）与 `Create` 事件形态（`:269`、`:465`、`:636`）；修复后在 `ci.sh` 中通过（`evidence/cycle-6/red-insert-time-rsm-{sqlite,pg}-{native,js}.txt`、`ci-db8a423.txt`）。
+  - (b) B2 检索在新 HEAD 上为 19 处；`protocol.mbt` 的 `create_owned_entity` 与 `controller.mbt` 的 `dispatch_event_source` 建行不再出现，改为调用 `insert_entity_row_in_tx`；快照比对退出 0（`b2-population-db8a423.txt`、`snapcmp-db8a423.txt`）。
+  - (c) 由验收者判定。
+  - 投入：约 30 分钟，预计 60–90。
+- 本轮预期：不新写；沿用验收记录「下一步要达成的结果」(a)–(c)。
+- R-04：断言旧事件形态的既有测试为 0 个；修复后未改任何既有测试，全套 native 与 js 通过；插桩普查显示既有测试没有经这两条路径向挂 RSM 的记录建行（`r04-census-insert-time-materialization.txt`）。退休与否由验收者判定。
+- 偏离：
+  - 入口没有留时钟参数，只在函数体内以注释标出时钟默认值的位置：未使用的参数在 `--deny-warn` 下报错。目的（入口内三步的次序固定）由函数体的次序与文档注释满足；第 3 步需要改入口签名与调用点。
+  - 在要求的两条路径之外，为 `create_owned_entity` 的另一组调用方（DataTrack `Transform`）与事件源实体声明自然键的情形各加了测试，并做了两个单点变异。目的是确认每个接入点各自被测试约束、入口补入的值不改已有行。
+  - R-04 的普查除跑全套测试外，另在入口临时插桩后跑了一次 native 全套；插桩未进入任何提交。
+  - 立项红测试成员 3 没有入库，临时放入 `src/` 运行后删除（成员 4、5 在本步之后仍为红）。
+- 向主 agent 的问题：无。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-6/`。PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 30 分钟。
+- 下一步：第 6 圈验收。

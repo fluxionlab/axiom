@@ -1,0 +1,7 @@
+escape-proof: package src, target js, pre-fix ref db8a423 (db8a423), filter 'insert-time RSM initial state*'
+escape-proof: overlaid 36 test file(s) from the working tree
+escape-proof: building tests...
+scripts/escape-proof.sh: child setpgid (29995 to 29995): Operation not permitted
+escape-proof: running tests...
+Total tests: 14, passed: 14, failed: 0.
+ESCAPE-PROOF: green

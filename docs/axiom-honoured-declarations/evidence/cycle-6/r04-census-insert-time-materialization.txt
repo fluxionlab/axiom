@@ -1,0 +1,16 @@
+# R-04 census: rows whose insert was changed by insert-time RSM materialization at the runtime row-insert entry,
+# over the whole native suite (moon test --target native; Total tests: 728, passed: 728, failed: 0.).
+# Method: temporary println in insert_entity_row_in_tx (src/runtime/row_insert.mbt) for every call where the
+# materialized row carries a non-null value on a key the caller left absent or Null; the file was restored
+# byte-for-byte afterwards (diff against the saved copy was empty). The run was made with the 8 EventTrack and
+# event-source tests of src/insert_time_rsm_initial_state_test.mbt in the tree (before the DataTrack tests were added).
+# Lines: <count> RSM-INSERT-MATERIALIZED entity=<entity> added=<keys>
+   8 RSM-INSERT-MATERIALIZED entity=Doc added=status,version
+   8 RSM-INSERT-MATERIALIZED entity=Ticket added=status,version
+# 16 calls = 8 new tests x 2 inserted rows (Doc: 4 tests, Ticket: 4 tests). No existing test inserts a row
+# through ComputationContext::create_owned_entity or Controller::dispatch_event_source into a record whose
+# RecordStateMachine state or version the caller left unset.
+#
+# Full suites on the fixed tree before any existing test was touched (no existing test was touched in this step):
+# native: Total tests: 728, passed: 728, failed: 0. MOON_EXIT=0 
+# js:     Total tests: 727, passed: 727, failed: 0. MOON_EXIT=0 

@@ -152,56 +152,62 @@ M-02 第 1 步（竖切）。
 
 ## 工作者提案
 
-M-01 第 2 步第二次返工（新工作者）。本次修改的阻塞条目：C3-1 与账本 B-06。工作者侧契约 1 的全部命令通过、自查完成，M-01 标 `待审`，由验收者判定。
+M-02 第 1 步（竖切），首次交验。M-02 保持 `开放`（还有第 2、3 步），本步不标 `待审`。
 
 **提交**
-- `3dc7203`：修复与测试。
-- `b0f4ff3`：主 agent 回答之后补的 4 个传播测试（只追加在测试文件末尾，产品代码未改）。
-- `14ae646`、`136a714` 与 `b0f4ff3` 之后的一个文档提交：台账、`evidence/cycle-5/`、本段、运行记录。
+- `d457bc2`：入口、两处接入、12 个测试。
+- `db8a423`：2 个自然键测试（只改测试文件）。
+- 其后的一个文档提交：`evidence/cycle-6/`、本段、运行记录。
 
 **修改或交付的文件**
-- `src/runtime/compliance.mbt`（只改 `erase_subject_in_tx` 与两处注释 / 字段注释）：
-  - `MatchedPiiEntityRow` 增加 `is_interaction_event`；
-  - Phase A.0 只给行定类别（交互事件行、在途行），不再把行从 Phase A 中排除；Phase A 只排除在途行；
-  - 无匹配 `@pii` 列的交互事件行以空的 `matched_columns` 并入同一份按实体的行清单；未声明该主体类别 `@pii` 的事件实体排在声明了的实体之后；
-  - Phase B 的实体部分改为单个循环，原 Phase D.1 的删除循环已删除；
-  - `SubjectErasureReport` 的四个字段加了文档注释。
-- `src/interaction_event_row_erasure_effects_test.mbt`（新文件，20 个测试，过滤器 `interaction event row erasure effects*`）：
-  - 8 个对照测试：`AuditEvent` 与同构事实实体 `AuditFact`，{独立, 尾部} × {`Erase`, `Pseudonymize`} × {SQLite, PG}；
-  - 4 个无匹配 `@pii` 列的事件行测试：{独立, 尾部} × {SQLite, PG}，每个测试内跑 {实体未声明 `@pii`, `@pii` 声明在事件行未填的列上并另有一行事实行} × 两种模式；
-  - 4 个 schema 声明的默认事件实体测试：{独立, 尾部} × {SQLite, PG}，每个测试内跑两种模式。
-  - 4 个 schema 声明的默认事件实体的传播测试（`b0f4ff3`）：同一网格，schema 另挂一个对该实体的数据型计数；断言派生计数、提交的变更事件与 `before_commit` 批次。
-- `docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md`：症状、证据、根因、逃逸证明、类别依据、效果维度的普查表、red-first、修复；`fix-commit: 3dc7203`。
-- `docs/axiom-honoured-declarations/evidence/cycle-5/`。
-- 未修改：`src/dedicated_event_entity_erase_test.mbt` 及其它既有测试（`git diff 2d1fc78..HEAD --stat -- src` 只有上面两个源文件）；`git diff 2d1fc78..HEAD -- '*.mbti'` 为空。
+- `src/runtime/row_insert.mbt`（新文件）：包内函数 `insert_entity_row_in_tx(storage, tx, entity_name, fields, events)`。函数体依次是：时钟默认值的位置（只有注释，没有实现）、`materialize_rsm_initial_fields`、`storage.create_in_tx`，存储层错误包成 `RuntimeError::Storage`。
+- `src/runtime/protocol.mbt`：`ComputationContext::create_owned_entity` 改为调用入口。
+- `src/runtime/controller.mbt`：`dispatch_event_source` 的行插入改为调用入口；它之前的 `derived_guard.check_write` 未动。
+- `src/insert_time_rsm_initial_state_test.mbt`（新文件，14 个测试，过滤器 `insert-time RSM initial state*`）：
+  - EventTrack `Transform` 建行：{状态列非空, 可空} × {SQLite, PG}；
+  - DataTrack `Transform` 建行（`create_owned_entity` 的另一组调用方）：同一网格；
+  - `dispatch_event_source` 建行：同一网格；
+  - 事件源实体声明 `Entity.identity`、自然键已存在时再次派发：{SQLite, PG}。
+- 未修改：任何既有测试（`git diff 7c182b1..HEAD --stat -- src` 只有上面四个文件）；`git diff 7c182b1..HEAD -- '*.mbti'` 为空；设计文档。
 
-**验证命令与退出码**（输出在 `evidence/cycle-5/`）
-- 红证明：`bash scripts/escape-proof.sh --target {native,js} src dc66cee 'interaction event row erasure effects*'`，退出 0，`ESCAPE-PROOF: red [test-failure]`，20/20 失败，native 与 js 相同（`red-event-row-effects-{native,js}.txt`）。首个失败断言：
-  - `:485`（blob 存储，事件行对事实行）：8 个对照测试，`true != false`；
-  - `:759`（派生计数）：4 个无匹配列测试，独立 `1 != 0`，尾部 `2 != 1`；
-  - `:924`（blob 存储）：4 个默认事件实体测试，`true != false`；
-  - `:1057`（派生计数）：4 个默认事件实体的传播测试，独立 `1 != 0`，尾部 `2 != 1`。
-- 传播测试的红证明，参照提交取把该行为从传播改为不传播的 `84a132a`：`bash scripts/escape-proof.sh --target {native,js} src 84a132a 'interaction event row erasure effects*matched @pii event rows on a schema-declared default event entity'`，退出 0，`ESCAPE-PROOF: red [test-failure]`，4/4 失败，都在 `:1057`（`red-declared-default-propagation-{native,js}.txt`）。
-- 完整 CI：`bash scripts/ci.sh` 在 `b0f4ff3` 的树上退出 0；wasm-gc 81/81、native 720/720、js 719/719（`ci-b0f4ff3.txt`）。CI 之后 `git status` 中没有源码或 `.mbti` 差异。`3dc7203` 的树上（16 个新测试时）同样退出 0，716/716、715/715（`ci-3dc7203.txt`）。
-- 只改内核、尚未加入新测试时的完整 CI：退出 0，wasm-gc 81/81、native 700/700、js 699/699（`ci-kernel-change-existing-tests-only.txt`）。
-- 快照比对：三份 CI 日志都退出 0，sqlite 与 postgres 均 identical（`snapcmp-b0f4ff3.txt`、`snapcmp-3dc7203.txt`、`snapcmp-kernel-change-existing-tests-only.txt`）。
-- 探针重跑（临时克隆，native + SQLite；`probes-rerun.txt`）：P7、P8 为验收记录预期 (b) 的原样源码；另有 P4、P5、P6、P9 与本圈新增的 P10（源码 `probe-zz_p10_test.txt`，在新树、`7a476fd`、`dc66cee` 上各跑一次）。
-- 变异检验（临时克隆，8 个单点变异，`mutation-qualification.txt`）：每个变异下失败的测试与首个失败断言行。M8（默认事件实体的事件行一律不传播）只被 `b0f4ff3` 的传播测试拒收。
+**验证命令与退出码**（输出在 `evidence/cycle-6/`）
+- 本步开始前的完整 CI：`7c182b1` 的树上 `bash scripts/ci.sh` 退出 0，wasm-gc 81/81、native 720/720、js 719/719（`ci-pre-step-7c182b1.txt`）。
+- 红证明，参照提交 `7c182b1`：`bash scripts/escape-proof.sh --target {native,js} src 7c182b1 'insert-time RSM initial state*({sqlite,pg})'`，四次都退出 0、`ESCAPE-PROOF: red [test-failure]`、7/7 失败（`red-insert-time-rsm-{sqlite,pg}-{native,js}.txt`）。首个失败位置（测试文件行）：
+  - `:266`、`:462`、`:630`、`:760`：派发抛出 `NotNullViolation`（状态列非空的变体与自然键测试）；
+  - `:269`、`:465`、`:636`：事件形态，`"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`（状态列可空的变体）。
+- 修复后：`bash scripts/escape-proof.sh --target {native,js} src db8a423 'insert-time RSM initial state*'`，`ESCAPE-PROOF: green`，14/14（`green-insert-time-rsm-{native,js}.txt`）。
+- 最近的既有测试在 `7c182b1` 上：四组过滤器都是 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。
+- 立项红测试成员 3（`evidence/d1/red/d1_red_slice_test.mbt`，`d1red_m3*`）在修复后的树上：native 2/2、js 2/2 通过。文件临时放入 `src/` 运行后删除，未入库（`green-d1-member3-after-fix.txt`）。
+- 完整 CI：`bash scripts/ci.sh` 在 `db8a423` 的树上退出 0；wasm-gc 81/81、native 734/734、js 733/733；墙钟 142 秒（`ci-db8a423.txt`）。CI 之后 `git status` 中没有源码或 `.mbti` 差异。`d457bc2` 的树上（12 个新测试时）退出 0，native 732/732、js 731/731（`ci-d457bc2.txt`）。
+- 快照比对：`ci-db8a423.txt` 与 `ci-d457bc2.txt` 对基线日志都退出 0，sqlite 与 postgres 均 identical（`snapcmp-db8a423.txt`、`snapcmp-d457bc2.txt`）。
+- 单点变异（native，`mutation-qualification.txt`）：只把 `create_owned_entity` 改回直接调用存储层，8 个 `Transform` 测试失败、6 个事件源测试通过；只把 `dispatch_event_source` 改回，6 个事件源测试失败、8 个 `Transform` 测试通过。
 
-**同类定向扫查**：做过。按「被事件行规则认领的行」这一人口，在专用事件实体之外另有一个成员：schema 自己声明默认事件实体 `_InteractionEvent_` 并在其上声明 `@pii`。P10 在 `dc66cee` 上显示同样的四项缺失（blob、快照、`records`、变更事件），在 `7a476fd` 上四项俱在。修复前后证据：`probes-rerun.txt` 的 P10 三节，`red-event-row-effects-*.txt` 的 `:924`。
+**R-04 的清单**
+- 断言旧事件形态的既有测试：0 个。依据：修复后、未改任何既有测试时跑全套，native 728/728、js 727/727 通过（`r04-full-{native,js}-after-fix.txt`，当时树上有 8 个新测试）。
+- 执行普查（`r04-census-insert-time-materialization.txt`）：在入口临时插桩后跑 native 全套，入口实际补入状态或版本的调用共 16 次，全部来自新测试；既有测试中没有一个经这两条路径向挂 RSM 的记录建行。插桩未进入任何提交。
+- 允许变更清单无新增候选。
+- 新测试对三条调用路径都断言建行那次派发中该记录的变更事件恰为一条 `Create`，其后没有 `Update`。
 
-**供验收者核对的事实**（设计「REQ-03 的口径」没有逐字规定的三处）
-1. schema 声明的默认事件实体中，匹配 `@pii` 列的事件行：两种模式都删除、计入 `interaction_events_erased`、blob 回收、有快照、计入 `records`，`Delete` 被传播。传播一项的依据是主 agent 的澄清（见下方问题）；六项都有测试断言。
-2. `_InteractionEvent_` 中无匹配 `@pii` 列的行，删除照旧不传播，但删除的时刻从传播之后移到了传播之前（与其它行在同一个循环里）。既有测试无一因此改变结果。
-3. 匹配 `@pii` 列的事件行在 `Pseudonymize` 下被删除，其快照的 `affected_columns` 取匹配到的全部 `@pii` 列（与 `Erase` 相同），不经改写路径对数据型派生列的过滤。
+**契约 2 B 类人口在本步之后的计数**（`b2-population-db8a423.txt`，检索命令同 `evidence/d1/slice-report.md` B2）：19 处（本步前 20 处）。
 
-**进度量**：由验收者判定。工作者侧，C3-1 与 B-06 的完成条件 1–6 均有对应证据；R-02 的退休条件随之满足。
+| 归类 | 处数 | 位置 |
+|---|---|---|
+| 入口内部 | 1 | `row_insert.mbt:39` |
+| 已经过入口（不再出现在检索结果中） | 2 | `protocol.mbt:611`（B2 #15）、`controller.mbt:4318`（#5） |
+| 留待第 2 步，之前已有物化调用 | 13 | `controller.mbt:520`、`555`、`668`、`4563`、`4643`、`4839`；`business_transaction.mbt:700`、`778`、`1001`、`1521`、`1558`；`audit.mbt:185`、`220` |
+| 留待第 2 步，之前没有物化调用 | 4 | `controller.mbt:3353`（#4）、`protocol.mbt:649`（#16）、`687`（#17）、`767`（#18） |
+| 不插入行 | 1 | `controller.mbt:4623`（#7，空数组分支） |
 
-**实际投入**：一次工作会话加一次续用，合计约 60 分钟：4 次完整 CI、3 组红证明、2 轮变异检验加 M8、探针在三棵树上运行。
+**供验收者核对的事实**
+1. 入口没有时钟参数。未使用的函数参数在 `moon check --deny-warn` 下报 `unused_value`，所以时钟默认值的位置只是函数体内的一段注释；第 3 步需要给入口及其调用点加上时钟读数。
+2. `create_owned_entity` 的调用方共四处：`computations/transform.mbt:449`、`457`（DataTrack）、`1278`（EventTrack）与 `async_computations/handle.mbt:134`（异步计算的实体输出）。前三处有测试；第四处经同一函数，本步没有为它写测试。
+3. 本步只建了单行实体建行这一种入口函数；批量、关系、按键 upsert、按键 ensure 的入口函数没有建。
+4. 没有写台账条目：设计第 6 节把 RSM 初值的台账放在 M-02 第 2 步。
 
-**下一步**：第 5 圈验收（M-01 `待审`）。通过后进入 M-02 第 1 步。
+**进度量**：由验收者判定。工作者侧，本步没有使任何一条 REQ 整条成立（REQ-05 还差其余路径）。
 
-**向主 agent 提过的问题**：1 个。
-- 问题：schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其删除是否传播。
-- 回答（`retro.md`「回答工作者提问 · 主 agent」，提交 `ed54059`）：传播。属澄清，不是新决定：「`_InteractionEvent_` 行的处理不变」以任务基线 `7a476fd` 为参照；取舍第 1 条的「不传播」说的是无匹配 `@pii` 列的默认事件行。
-- 处置：实现原本即取基线行为，产品代码未改；补了 4 个传播测试与对 `84a132a` 的红证明（`b0f4ff3`）。
+**实际投入**：一次工作会话，约 30 分钟：3 次完整 CI、4 组红证明、2 次修复后全套测试、1 次插桩普查、2 个单点变异。
+
+**下一步**：第 6 圈验收。通过后进入 M-02 第 2 步。
+
+**向主 agent 提过的问题**：无。
