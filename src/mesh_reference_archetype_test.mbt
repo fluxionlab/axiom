@@ -1690,10 +1690,6 @@ fn wire_mesh_controller(
       ]),
     )
   })
-  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
-  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
-  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
-  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
 
   // Media LRO & Canvas Companion actions (wired for complete 6-module compilation)
   ctrl.register_action("StartMediaJob", async fn(wctx, ictx) {
@@ -1718,7 +1714,6 @@ fn wire_mesh_controller(
     }
     let _ = wctx.create_fact("MediaJob", fields)
   })
-  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
   ctrl.register_action("SaveCanvasSnapshot", async fn(wctx, ictx) {
     let fields : Map[String, @axiom.SqlValue] = Map([
       ("workspace_id", ictx.payload.get("workspace_id").unwrap()),
