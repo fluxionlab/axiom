@@ -168,4 +168,29 @@
 
 验收者在提交独立裁定之前只读到本行为止。
 
-（第 12 圈验收时的提案是 M-02 第 4 步工作者写的，见 `513c19f` 上的本文件。下一步的工作者在本段覆盖写入。）
+M-02 第 5 步工作者（Claude Opus 5.5 high），2026-12-21。只列客观变更与验证索引；归类与依据只在 `population.md` 第 3 节，判断的划分在第 6 节。
+
+1. **范围与计量。**
+   - (viii)-5 组：HX-116、HX-118、HX-119，3 行，4 个判断。
+   - (viii)-6 组：HX-124、HX-125、HX-126，3 行，4 个判断。
+   - 条件锁定行的复核：HX-001、HX-078、HX-080、HX-081，4 行，4 个判断（依据末尾的复核句，归类栏未改）。
+   - 合计：本步归类 6 行，12 个判断。`unclassified-rows`：368 → **362**（来源：`population.md` 第 2 节；`01-rerun-log.txt` 中 `--view` 一段的未归类计数）。
+   - 本步行集可用复评 c10 的编号差集命令（`evidence/cycle-11/review-c10/verification.txt` 第 2 节）在 `6151702` 与本步提交之间取得。
+2. **修改的文件。**
+   - `evidence/cycle-6/derive/classified.py`：第 5 步的两组与 6 行；HX-001、HX-080、HX-081 依据末句的替换。
+   - `evidence/cycle-6/derive/calibration.py`：HX-078 依据末句的替换。
+   - `evidence/cycle-6/derive/population-head.tmpl`：第 1 节新增 (viii)-5、(viii)-6。
+   - `evidence/cycle-6/derive/population-tail.tmpl`：第 6 节新增本步判断数一条。
+   - `population.md`：由生成脚本重新生成。
+   - `evidence/cycle-6/01-rerun.sh`：只在末尾追加 12 段（两组的命令、各行引用的检索、416 行前五栏守卫、`row-ids.tsv` 编号守卫），原有各段未改。
+   - `src/`：未改。
+3. **验证命令与结果**（`evidence/cycle-13/01-rerun-log.txt`，在 `4321069` 上运行，墙钟约 142 秒）：
+   - 109 段，exit=0 95 段、exit=1 14 段。比第 12 圈多 12 段；多出的 exit=1 是 `set_blob_store(` 在测试与可执行文档里的检索（`git grep` 无输出，`wc -l` 为 0）。
+   - `population-identical`、`view-rows-identical`、`first-five-columns-identical-376`、`first-five-columns-identical-416`、`row-ids-identical` 均输出；原有各段的输出与第 12 圈日志相比，只差临时目录名、未归类计数 368 → 362，以及下一条所述的一段。
+   - 日志中隐去了一段输出：第 0 节「处置提取」命令的按处置计数（它由归类栏导出，验收记录第 5 条要求日志不打印归类栏）。原文照录命令与 exit；验收者在提交独立裁定之后可在同一提交上复跑。
+   - 处置提取命令在本提交上没有行落入「原样输出整栏」。
+4. **向主 agent 提过的问题及回答。**
+   - 问：HX-124 归哪一类（D-15 末句把它排除在外）；HX-125、HX-126 若归本项关闭，处置取什么（D-16 未定）。
+   - 答：登记为设计 D-17（提交 `4feb67c`），并在评审账本加 OOS-13。主 agent 写明两行的归类与依据仍由工作者按源码写出、验收者独立裁定。
+5. **实际投入**：约 55 分钟（自估，执行环境未报告用量）。
+6. **下一步**：M-02 第 6 步（按组归类）。设计第 6 节写明第 6 步判断上限是否升为 16 取决于第 4、5 步的提交顺序，由验收者判定。
