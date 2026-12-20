@@ -46,79 +46,79 @@ ROWS = {
     # ---------------------------------------------------------------- G1: TransactionalAuditContext
     'TR-098': ('G1', 'TransactionalAuditContext::create_fact', '本项关闭',
         _G1 + '本行：' + _AUD_ROUTE +
-        '`src/runtime/audit.mbt:168`–`:192`：`entity_name`、`data` 由回调给，方法体只查 `self.derived_guard.check_write`（`:182`），'
+        '`src/runtime/audit.mbt:168`–`:192`：`entity_name`、`data` 由回调给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:182`），'
         '随后在外层事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:184`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。'),
     'TR-099': ('G1', 'TransactionalAuditContext::create_facts_batch', '本项关闭',
         _G1 + '本行：' + _AUD_ROUTE +
-        '`src/runtime/audit.mbt:197`–`:226`：`entity_name`、`rows` 由回调给，方法体对每行只查 `self.derived_guard.check_write`（`:212`），'
+        '`src/runtime/audit.mbt:197`–`:226`：`entity_name`、`rows` 由回调给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:212`），'
         '随后在外层事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:218`）。写集由回调选定，按 P-1 口径 (a) 不透明。删除在 M-06 第 (2)–(3) 步。'),
     # ---------------------------------------------------------------- G1: BusinessTransactionScope
     'TR-102': ('G1', 'BusinessTransactionScope::create_fact', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
-        '`src/runtime/business_transaction.mbt:681`–`:742`：`entity_name`、`data` 由调用方给，方法体只查 `self.controller.derived_guard.check_write`（`:687`），'
-        '随后在业务事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:701`）。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
+        '`src/runtime/business_transaction.mbt:681`–`:742`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:687`），'
+        '随后在业务事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:701`）。另有开头的 `assert_usable()`（`:686`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-103': ('G1', 'BusinessTransactionScope::create_facts_batch', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
-        '`src/runtime/business_transaction.mbt:749`–`:818`：`entity_name`、`rows` 由调用方给，方法体对每行只查 `self.controller.derived_guard.check_write`（`:757`），'
-        '随后在业务事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:775`）。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
+        '`src/runtime/business_transaction.mbt:749`–`:818`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:757`），'
+        '随后在业务事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:775`）。另有开头的 `assert_usable()`（`:754`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-104': ('G1', 'BusinessTransactionScope::update_fact', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
-        '`src/runtime/business_transaction.mbt:821`–`:905`：`entity_name`、`match_exp`、`patch` 由调用方给，方法体只查 `self.controller.derived_guard.check_write`（`:828`），'
-        '随后在业务事务 `self.tx` 上调 `ERStorage::update_in_tx`（`:856`）。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
+        '`src/runtime/business_transaction.mbt:821`–`:905`：`entity_name`、`match_exp`、`patch` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:828`），'
+        '随后在业务事务 `self.tx` 上调 `ERStorage::update_in_tx`（`:856`）。另有开头的 `assert_usable()`（`:827`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-105': ('G1', 'BusinessTransactionScope::delete_fact', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
-        '`src/runtime/business_transaction.mbt:908`–`:967`：`entity_name`、`match_exp` 由调用方给，方法体只查 `self.controller.derived_guard.check_delete`（`:914`），'
-        '随后在业务事务 `self.tx` 上调 `ERStorage::delete_in_tx`（`:922`）。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
+        '`src/runtime/business_transaction.mbt:908`–`:967`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_delete`（`:914`），'
+        '随后在业务事务 `self.tx` 上调 `ERStorage::delete_in_tx`（`:922`）。另有开头的 `assert_usable()`（`:913`），只判作用域是否仍可用。' + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-106': ('G1', 'BusinessTransactionScope::create_relation', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:970`–`:1035`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，'
-        '方法体只查 `self.controller.derived_guard.check_relation_write`（`:978`），随后在业务事务 `self.tx` 上调 `insert_relation_link_in_tx`（`:992`）。'
+        '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:978`），随后在业务事务 `self.tx` 上调 `insert_relation_link_in_tx`（`:992`）。另有开头的 `assert_usable()`（`:977`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-107': ('G1', 'BusinessTransactionScope::update_relation', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:1038`–`:1101`：`relation_name`、`link_id`、`properties` 由调用方给，'
-        '方法体只查 `self.controller.derived_guard.check_relation_write`（`:1045`），随后在业务事务 `self.tx` 上调 `ERStorage::update_relation_by_id_in_tx`（`:1059`）。'
+        '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_write`（`:1045`），随后在业务事务 `self.tx` 上调 `ERStorage::update_relation_by_id_in_tx`（`:1059`）。另有开头的 `assert_usable()`（`:1044`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     'TR-108': ('G1', 'BusinessTransactionScope::delete_relation', '本项关闭',
         _G1 + '本行：' + _BTS_ROUTE +
         '`src/runtime/business_transaction.mbt:1104`–`:1159`：`relation_name`、`source_id`、`target_id` 由调用方给，'
-        '方法体只查 `self.controller.derived_guard.check_relation_delete`（`:1111`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_relation_in_tx`（`:1119`）。'
+        '方法体对所写对象的检查只有 `self.controller.derived_guard.check_relation_delete`（`:1111`），随后在业务事务 `self.tx` 上调 `ERStorage::delete_relation_in_tx`（`:1119`）。另有开头的 `assert_usable()`（`:1110`），只判作用域是否仍可用。'
         + _P1 + '删除在 M-06 第 (4)–(6) 步。'),
     # ---------------------------------------------------------------- G1: StorageTransactionScope
     'TR-109': ('G1', 'StorageTransactionScope::create_fact', '本项关闭',
         _G1 + '本行：' + _STS_ROUTE +
-        '`src/runtime/business_transaction.mbt:1435`–`:1463`：`entity_name`、`data` 由调用方给，方法体只查 `self.controller.derived_guard.check_write`（`:1441`），'
-        '随后在存储事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:1445`）。' + _P1 +
+        '`src/runtime/business_transaction.mbt:1435`–`:1463`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.controller.derived_guard.check_write`（`:1441`），'
+        '随后在存储事务 `self.tx` 上调 `insert_entity_row_in_tx`（`:1445`）。另有开头的 `assert_active()`（`:1440`），只判存储事务是否仍在进行。' + _P1 +
         '删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。'),
     'TR-110': ('G1', 'StorageTransactionScope::create_facts_batch', '本项关闭',
         _G1 + '本行：' + _STS_ROUTE +
-        '`src/runtime/business_transaction.mbt:1466`–`:1498`：`entity_name`、`rows` 由调用方给，方法体对每行只查 `self.controller.derived_guard.check_write`（`:1473`），'
-        '随后在存储事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:1478`）。' + _P1 +
+        '`src/runtime/business_transaction.mbt:1466`–`:1498`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.controller.derived_guard.check_write`（`:1473`），'
+        '随后在存储事务 `self.tx` 上调 `insert_entity_rows_in_tx`（`:1478`）。另有开头的 `assert_active()`（`:1471`），只判存储事务是否仍在进行。' + _P1 +
         '删除在 M-06 第 (1) 步，`StorageTransactionScope` 与 `run_in_storage_transaction` 随之删除（P-3）。'),
     # ---------------------------------------------------------------- G1: Controller
     'TR-133': ('G1', 'Controller::create_fact', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4597`–`:4656`：`entity_name`、`data` 由调用方给，方法体只查 `self.derived_guard.check_write`（`:4602`），'
+        '`src/runtime/controller.mbt:4597`–`:4656`：`entity_name`、`data` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_write`（`:4602`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4606`）里调 `insert_entity_row_in_tx`（`:4610`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     'TR-134': ('G1', 'Controller::create_facts_batch', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4663`–`:4754`：`entity_name`、`rows` 由调用方给，方法体对每行只查 `self.derived_guard.check_write`（`:4669`），'
+        '`src/runtime/controller.mbt:4663`–`:4754`：`entity_name`、`rows` 由调用方给，方法体对所写对象的检查只有逐行的 `self.derived_guard.check_write`（`:4669`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4674`、`:4693`）里调 `insert_entity_rows_in_tx`（`:4675`、`:4695`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     'TR-136': ('G1', 'Controller::delete_fact', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4828`–`:4867`：`entity_name`、`match_exp` 由调用方给，方法体只查 `self.derived_guard.check_delete`（`:4833`），'
+        '`src/runtime/controller.mbt:4828`–`:4867`：`entity_name`、`match_exp` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_delete`（`:4833`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4840`）里调 `ERStorage::delete_in_tx`（`:4842`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     'TR-137': ('G1', 'Controller::create_relation', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4871`–`:4932`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体只查 `self.derived_guard.check_relation_write`（`:4878`），'
+        '`src/runtime/controller.mbt:4871`–`:4932`：`relation_name`、`source_id`、`target_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4878`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4881`）里调 `insert_relation_link_in_tx`（`:4885`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     'TR-138': ('G1', 'Controller::update_relation', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4937`–`:4992`：`relation_name`、`link_id`、`properties` 由调用方给，方法体只查 `self.derived_guard.check_relation_write`（`:4943`），'
+        '`src/runtime/controller.mbt:4937`–`:4992`：`relation_name`、`link_id`、`properties` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_write`（`:4943`），'
         '随后在自开的事务（`with_hooked_transaction`，`:4946`）里调 `ERStorage::update_relation_by_id_in_tx`（`:4950`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     'TR-139': ('G1', 'Controller::delete_relation', '本项关闭',
         _G1 + '本行：' + _RT_NEW +
-        '`src/runtime/controller.mbt:4996`–`:5036`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体只查 `self.derived_guard.check_relation_delete`（`:5002`），'
+        '`src/runtime/controller.mbt:4996`–`:5036`：`relation_name`、`source_id`、`target_id` 由调用方给，方法体对所写对象的检查只有 `self.derived_guard.check_relation_delete`（`:5002`），'
         '随后在自开的事务（`with_hooked_transaction`，`:5008`）里调 `ERStorage::delete_relation_in_tx`（`:5010`）。' + _P1 + '删除在 M-05 第 (11) 步。'),
     # ---------------------------------------------------------------- driver package
     'HX-042': ('driver', 'with_isolated_pg_db', '范围外并已登记',

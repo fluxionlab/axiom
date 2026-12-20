@@ -54,9 +54,10 @@ run "grep -cE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' $P; grep -cE '^\\| (TR|HX|SC
 run "awk '/^### A.1/,/^### A.2/' $P | grep -cE '^\\| \`src/'; awk '/^### A.2/,/^## 附录 B/' $P | grep -cE '^\\| \`src/'"
 # M-02 step 2: shared-condition commands of the groups (population.md section 1 (viii))
 run "grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti"
-run "grep -nE 'async \\((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> ManagedRuntime\$|^pub fn Controller::new\\(' src/pkg.generated.mbti src/runtime/pkg.generated.mbti | cut -c1-160"
+run "grep -nE 'async \\((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|\$)|^pub fn Controller::new\\(' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -c1-160"
+run "python3 -B $D/handout.py --all | awk -F'\\t' 'NF==3 && \$3!=\"takes-or-receiver\" && \$3!=\"impl\" && \$3!=\"re-export\" {split(\$1,a,\":\"); print a[1], a[2], \$3}' | while read f n k; do if sed -n \"\${n}p\" \"\$f\" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo \"\$f:\$n \$k\"; fi; done | sort"
+run "git grep -n -E 'action_handlers\\.get\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'"
 run "bash $D/g1_bodies.sh"
 run "git grep -n -E 'run_transactional_audit_callbacks_in_tx\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'"
 run "awk -F'\\t' '\$1 ~ /^src\\/driver\\//' $D/handout.tsv"
 run "sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti"
-run "grep -oE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ \\|.*\\| (本项关闭|交互之内的写[^|]*|由声明驱动的框架写[^|]*|内核跨包管道|范围外并已登记) \\|' $P | awk -F'|' '{print \$(NF-1)}' | sort | uniq -c"
