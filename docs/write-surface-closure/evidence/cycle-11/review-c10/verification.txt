@@ -80,7 +80,8 @@ HEAD:src/storage/blob_store.mbt:553:              let desc = store.put(b)
 ## 6. Probe: kernel-provisioned blob store reached through Controller::blob_store() deletes a base-fact payload
 Source: blob-store-probe_test.mbt.txt (placed as src/runtime/zz_blob_probe_test.mbt in a scratch clone of 65e19f5; not in the repository).
 Command: moon test --target native src/runtime/zz_blob_probe_test.mbt (SQLite in-memory; Controller::new without blob_store, so ERStorage::new provisions an InMemoryBlobStore when the schema declares an ExternalBlobRef column, src/storage/er_storage.mbt:35-40).
-Output (native):
+Provisioning path: Controller::new calls @storage.ERStorage::new (controller.mbt:1099), which provisions the store (er_storage.mbt:35-40); the create path then reaches it through ensure_blob_store (controller.mbt:2863, 2875, 2887).
+Output (native; pasted from a second run in the same clone after the review commit, identical to the first run; the clone's only change is the untracked probe file, whose source is byte-identical to blob-store-probe_test.mbt.txt):
   stored column: {"__axiom_blob_ref__":true,"uri":"axiom-blob://sha256/000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","sha256":"000d3fc0eab62180b045082757e96b64d001824fb31abaefa7b11239cb7170b3","byte_length":35}
   before delete get = true
   delete returned true
@@ -88,7 +89,7 @@ Output (native):
   row column unchanged: true
   Total tests: 1, passed: 1, failed: 0.
 Reading: the base-fact column keeps only the descriptor (the kernel does not dereference it; no non-test hydration call site,
-`git grep -n -iE 'store\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt'` -> 0); the payload lives only in the blob store. A holder of
+`git grep -n -iE 'store\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt'` -> 0; broader: every non-test `.get(` on a line naming blob/store is a Map lookup or descriptor parsing, plus InMemoryBlobStore's own get implementation at blob_store.mbt:412); the payload lives only in the blob store. A holder of
 the Controller deletes it through the public accessor with no declaration involved. What this shows and does not show:
   - shown: Controller::blob_store() hands out the kernel-provisioned store; its delete removes a base-fact payload.
   - not run: the same through ERStorage::blob_store()/ensure_blob_store() on a hook-provided handle (read: both return the

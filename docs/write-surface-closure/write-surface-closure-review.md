@@ -30,7 +30,7 @@
 | N-13 | d3 | note | 契约 2「一次真实切片上的运行」与第 6 节 M-01 的步划分 | 契约 2 写立项期 H-1 的 6 格「M-01 第 1 步由工作者按台账要求重新交付」，而第 6 节 M-01 第 1 步是 H-3 与 H-4 的 6 格、H-1 的 12 格在第 2 步。按步划分执行即可：立项期的 6 格随第 2 步重新交付，不计入进度量；契约 2 的步号顺手更正 | closed | c6: 已更正契约 2 的步号（第 1 步 → 第 2 步）；M-01 已完成，不影响任何结论 |
 | OOS-10 | c2 | out-of-scope | ActionWriteContext 的原子写（H-2 一侧） | ActionWriteContext::atomic_increment / atomic_compare_and_set 提交后不驱动读取目标的下游计算：记录字段 4 格已在基线复现（docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md，open）；无主全局键 4 格由 M-01 第 3 步补完结论（复评 c2 的方法实验在这 4 格上同样观察到下游不动，evidence/cycle-3/review-c2/）。OOS-08 只登记了 H-1 的守卫旁路，本行补 H-2 一侧。按 P-9 台账记 open、修复归第 2 项，登记去向按 P-13（D-09）。附带事实：基线上应用写无主全局键的入口，除 ERStorage 的写方法（M-03 加闸）外，只有三个持有者的原子写；M-01 第 4 步删除 Controller 与 BusinessTransactionScope 的四个之后，只剩这两个，第 2 项的修复覆盖整条路 | note |  |
 | N-14 | c5 | note | 契约 3 B 类的文件核对命令 | 第 5 圈验收记录：契约 3 B 类的命令（git diff --name-only e225a67..HEAD -- *_test.mbt *_wbtest.mbt *.mbt.md）的字面输出还包含 evidence/d0/visibility/toy/ 下两个玩具测试文件，它们不是产品测试。去向：契约是冻结项，主 agent 不自行改；在 M-03 第 1 步派发之前，与 N-10、N-11、N-13 的契约文字更正一并提请独立评审裁定（把命令收窄到 src/ 与 README.mbt.md，或另定口径） | closed | c6: 契约 3 B 类的文件核对命令加 ':!docs/**'。本树上由 5 个文件收窄为 3 个，都是 M-01 第 4 步改写的产品测试；两份可执行文档 README.mbt.md、src/README.mbt.md 仍在范围内（evidence/cycle-7/review-c6/verification.txt 第 4 节） |
-| N-15 | c8 | note | Controller::build_source_map 与 initialize_scheduler_only 交出的调度器路由表 | 第 8 圈验收记录的不阻塞记录（读码，未运行）：这两个公开函数交出控制器缓存的调度器；ComputationSourceMap 是 pub(all)，topo_order 与各订阅表是可变的 Array 与 Map，模块之外可以改动路由。属主不受影响；这两个符号不在 population.md 的任何一行里（ComputationSourceMap 不属于契约 1 定义的句柄类型）。去向：下一次独立评审裁定它是否属于本项的人口（改动路由能让声明的计算不运行，但不直接写存储）；验收记录每圈覆盖，故记在此处 | closed | c10: 复评 c10 裁定，拆成两半：(a) 路由表的可变性不是写入口，登记为 OOS-11；(b) initialize_scheduler_only 交出控制器缓存的 Scheduler，是写能力类型的交出位置，按契约 1 新的句柄基础集定义（3.1 的接收者类型）在第 4 步作为人口行补入，Scheduler 自身的写方法已是人口行，D-04 加闸。证据 evidence/cycle-11/review-c10/verification.txt 第 7、8 节 |
+| N-15 | c8 | note | Controller::build_source_map 与 initialize_scheduler_only 交出的调度器路由表 | 第 8 圈验收记录的不阻塞记录（读码，未运行）：这两个公开函数交出控制器缓存的调度器；ComputationSourceMap 是 pub(all)，topo_order 与各订阅表是可变的 Array 与 Map，模块之外可以改动路由。属主不受影响；这两个符号不在 population.md 的任何一行里（ComputationSourceMap 不属于契约 1 定义的句柄类型）。去向：下一次独立评审裁定它是否属于本项的人口（改动路由能让声明的计算不运行，但不直接写存储）；验收记录每圈覆盖，故记在此处 | closed | c10: 复评 c10 裁定，拆成两半：(a) 路由表的可变性不是写入口，登记为 OOS-11；(b) initialize_scheduler_only 交出控制器缓存的 Scheduler，是写能力类型的交出位置，按契约 1 新的句柄基础集定义（3.1 的接收者类型）在第 4 步补入人口，或在第 0 节按 D-05 同形的排除理由写明（须考虑这一内核持有的实例），Scheduler 自身的写方法已是人口行，D-04 加闸。证据 evidence/cycle-11/review-c10/verification.txt 第 7、8 节 |
 | OOS-11 | c10 | out-of-scope | 内核编译出的调度结构在编译之后可变（ComputationSourceMap 经 Controller::build_source_map 与 Scheduler.source_map 交出） | 复评 c10 裁定 N-15 的路由表一半（读码，未运行；evidence/cycle-11/review-c10/verification.txt 第 8 节）：ComputationSourceMap 是 pub(all)，模块之外可改路由与拓扑序，使声明的计算不运行、乱序或按错误的事件运行，或越界崩溃；写的属主与目标取自私有 handles 的 handle.target()（scheduler.mbt:1307、1516、1715、1955、2076），不读路由表，写集不变，按 P-1 (a) 不是写入口。与 OOS-09 同族（编译产物的事后可变性）。处置建议：另立一项把 ComputationSourceMap 改为只读视图或不交出 | note | |
 | N-16 | c10 | note | 大对象存储的载荷是否属于本项的基础事实写（ExternalBlobStore 的 put/delete；Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store） | 复评 c10 实测（verification.txt 第 6 节，原生目标）：未传入大对象存储时内核自建 InMemoryBlobStore，经 Controller::blob_store() 取得后 delete 删去 ExternalBlobRef 列的载荷，行里的描述符不变；内核不解引用描述符。这些访问器不在人口里，因为汇点集只含 SQL、句柄基础集不含 ExternalBlobStore。复评 c10 已把两者改为按派生定义（契约 1），第 4 步补入这些行。是否属于本项的写面是范围判定，由主 agent 依 P-15 在第 4 步归类这些行之前定出，写进 population.md 与本账本；应用自己传入的存储按 OOS-05 的同理处理，与 D-15 区分驱动的方式相同。期限：M-02 第 4 步验收之前 | note | |
 
@@ -304,7 +304,9 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
 **继续。** 下一步是 M-02 第 4 步，内容已扩大：
 - 按派生定义补齐汇点集与句柄基础集，重新派生人口；
 - 给「本项关闭」行写上处置；
-- 对已锁定的句柄行做定向扫查，然后归类。
+- 对已锁定的句柄行做定向扫查。
+
+第 4 步是派生步，不归类新增的行；新增行从第 5 步起按组归类。
 
 **本次的改动：**
 - 修订契约 1 的 B 类与 C 类；
@@ -328,7 +330,7 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
      - 每个「本项关闭」行写明处置；
      - B (2) 管删除与改为私有，B (3) 管加闸；
      - 新增 B (3a) 管保留：前提行必须是非保留的本项关闭行，并在同一提交上通过 (2) 或 (3)；结论在 M-07 (2) 重新裁定。
-     - M-03 的验收补上 B (2)(3a)。
+     - M-03 的验收补上 B (2)(3a)，只核对处置或前提在 M-03 落地的行；全量核对在 M-07 终验。
    - 第 3 步工作者的 Q2，主 agent 回答为「澄清」，写进了 `population.md` 第 1 节 (viii)。实际上它给契约 1 C 类加了一条裁定口径，属于改冻结项，按 P-15 应先复评。
      - 这次没有造成损害：只涉及 4 行，都带前提，验收者独立得出相同结论，口径与已锁定的 HX-078 一致。
      - 评审采纳它的实质，写进契约 1 C 类，并补了一条：口径依赖当时的汇点集，汇点集扩大时，已锁定的这类行要做定向扫查。
@@ -344,7 +346,7 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
    - 「步的大小」禁止的是二十条以上，16 在它之内。
 3. **N-15：拆成两半，关闭。**
    - **路由表。** `ComputationSourceMap` 是 `pub(all)` 可变的。但写的属主与目标取自私有 handles 的 `handle.target()`，不读路由表（第 8 节，读码，未运行）。所以改动路由只能让声明的计算不运行、乱序或按错误的事件运行，写集不变，按 P-1 (a) 不是写入口。登记为 OOS-11，与 OOS-09 同族。
-   - **`initialize_scheduler_only`。** 它交出控制器缓存的 `Scheduler`，这是写能力类型的交出位置，第 4 步按新定义补入人口。`Scheduler` 的写方法已经是人口行，由 D-04 加闸。
+   - **`initialize_scheduler_only`。** 它交出控制器缓存的 `Scheduler`，这是写能力类型的交出位置。第 4 步按新定义补入人口；若按排除规则不成行，排除理由须考虑这一内核持有的实例。`Scheduler` 的写方法已经是人口行，由 D-04 加闸。
 4. **锚定在第 8、9、10 圈都复发：契约 1 C 类改为按提交顺序证明独立性。**
    - c6 只要求「先在视图上写裁定」，但没有说本步有哪些行怎样不经标签取得。第 10 圈的标签来源是提案、`population.md` 非行文字的差异与重跑日志。
    - 改为：
