@@ -4315,14 +4315,13 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
         let ev_id = match prepared_event_data {
           Some(event_data) => {
-            let event_rec = self.storage.create_in_tx(
+            let event_rec = insert_entity_row_in_tx(
+              self.storage,
               tx,
               es.entity_name,
               event_data,
               events,
-            ) catch {
-              err => raise RuntimeError::Storage(err)
-            }
+            )
             match event_rec.id() {
               Some(id) => id
               None => ""

@@ -608,9 +608,7 @@ pub async fn ComputationContext::create_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
   self.require_entity_owner(entity_name)
-  self.storage.create_in_tx(self.tx, entity_name, fields, emitted) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  insert_entity_row_in_tx(self.storage, self.tx, entity_name, fields, emitted)
 }
 
 ///|
