@@ -58,3 +58,10 @@ Total tests: 8, passed: 7, failed: 1.
 Total tests: 8, passed: 4, failed: 4.
 ## unmutated
 Total tests: 8, passed: 8, failed: 0.
+
+## M8（主 agent 回答之后补做；测试文件已含 4 个传播测试，sqlite 过滤器下共 10 个测试）
+变异：`_InteractionEvent_` 中的交互事件行一律不传播，不论是否匹配 @pii 列。
+断言行：1057 派生计数（schema 声明的默认事件实体，匹配 @pii 列的事件行）。
+("standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: :1057
+("tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: :1057
+Total tests: 10, passed: 8, failed: 2.

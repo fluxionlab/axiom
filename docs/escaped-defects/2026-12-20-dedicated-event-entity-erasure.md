@@ -24,7 +24,7 @@ fix-commit: 3dc7203
   - 尾部擦除：专用事件实体中 `u1` 的行为 `[("rec_1", "Ping"), ("rec_5", "Forget")]`，期望只剩在途的 `[("rec_5", "Forget")]`。
   - 输出：`docs/axiom-honoured-declarations/evidence/cycle-2/red-dedicated-event-entity-{native,js}.txt`。
   - 自身声明 `@pii`：独立 `Pseudonymize` 剩 `["Ping|ANON-U1", "Ping|u2"]`，期望 `["Ping|u2"]`；独立 `Erase` 的 `interaction_events_erased` 为 1，期望 2；尾部 `Erase` 剩 `["Ping|u2"]`，期望 `["Forget|u1", "Ping|u2"]`；尾部 `Pseudonymize` 剩 `["Forget|ANON-U1", "Ping|ANON-U1", "Ping|u2"]`（`docs/axiom-honoured-declarations/evidence/cycle-3/red-dee-pii-{native,js}.txt`；验收者探针 `evidence/cycle-2/acceptance/acceptor-probes.txt`）。
-  - 副作用（`dc66cee` 上）：`src/interaction_event_row_erasure_effects_test.mbt` 的 16 个测试全部断言失败。事件行与同构事实行的对照中，事件行的 blob 仍在存储中而事实行的已回收（`true != false`）；无匹配 `@pii` 列的事件行被删除后，派生计数为 1，期望 0（尾部擦除为 2，期望 1）。输出：`docs/axiom-honoured-declarations/evidence/cycle-5/red-event-row-effects-{native,js}.txt`；三棵树上的探针：`evidence/cycle-3/acceptance/acceptor-probes-blob.txt`、`evidence/cycle-4/review/review-probes.txt`、`evidence/cycle-5/probes-rerun.txt`。
+  - 副作用（`dc66cee` 上）：`src/interaction_event_row_erasure_effects_test.mbt` 的 20 个测试全部断言失败。事件行与同构事实行的对照中，事件行的 blob 仍在存储中而事实行的已回收（`true != false`）；无匹配 `@pii` 列的事件行被删除后，派生计数为 1，期望 0（尾部擦除为 2，期望 1）。输出：`docs/axiom-honoured-declarations/evidence/cycle-5/red-event-row-effects-{native,js}.txt`；三棵树上的探针：`evidence/cycle-3/acceptance/acceptor-probes-blob.txt`、`evidence/cycle-4/review/review-probes.txt`、`evidence/cycle-5/probes-rerun.txt`。
 - 层：runtime。
 - 根因（机制，而不是看得见的失败）：`erase_subject_in_tx` 的 Phase D.1 只查找并删除 `@core.interaction_event_entity_name` 一个实体。派发写事件行时用的是 `interaction.event_entity_name`（`controller.mbt` 的事件行插入），即交互事件的存放位置是按交互声明的，而擦除只认默认位置：两处对「交互事件存在哪里」各有一份推导。另外，尾部擦除用来保留在途事件行的 `skip_event_id` 只有 id，不带实体，无法表达「专用实体中的这一行」。专用事件实体自身声明 `@pii` 时，同一行又被两条路径各自处理（多副本漂移）：Phase B 的事实路径按 `@pii` 声明先执行、不看 `skip_event`；Phase D.1 的事件行路径按 `user_id` / `payload_json` / `result_ids_json` 匹配、看 `skip_event`。两者没有约定谁拥有这些行，Phase B 的写入改变或删除了 Phase D.1 依赖的行。`84a132a` 约定了归属，却没有消除「两套实现」本身：一行被擦除时产生哪些效果（擦除前快照、blob 回收、`records` 计数、可传播的变更事件），仍由认领它的那套实现决定，而事件行路径只有删除这一项。同一机制第三次出现时，根因才落到结构上：效果应当只由行的类别决定，并且只实现一次。
 - 最近的现有测试（路径；没有则写「无」和应负责的 lane）：
@@ -54,17 +54,18 @@ fix-commit: 3dc7203
   | 专用事件实体，自身声明 `@pii`（含 `ExternalBlobRef` 列） | 匹配 `@pii` 列 | covered：与同构事实实体逐项对照，两种模式 | covered：同左，另断言在途行及其 blob 原样保留 |
   | 专用事件实体，自身未声明 `@pii` | 无匹配列 | covered：`Delete` 被传播、派生计数归位、无快照、blob 不进入回收清单、无 `records` 条目 | covered（无报告可观察，其余同左） |
   | 专用事件实体，`@pii` 声明在事件行未填的列上 | 无匹配列；另有一行只经该 `@pii` 列属于主体（事实行处理） | covered：同上一行；`records` 条目只计事实行 | covered |
-  | schema 声明的默认 `_InteractionEvent_`，自身声明 `@pii`（含 `ExternalBlobRef` 列） | 匹配 `@pii` 列 | covered：blob 回收、快照、`records` 条目、计数字段，两种模式 | covered：blob 回收、快照，在途行及其 blob 原样保留，两种模式 |
+  | schema 声明的默认 `_InteractionEvent_`，自身声明 `@pii`（含 `ExternalBlobRef` 列） | 匹配 `@pii` 列 | covered：blob 回收、快照、`records` 条目、计数字段；`Delete` 被传播（派生计数归位、交给 `before_commit`、提交），两种模式 | covered：blob 回收、快照，在途行及其 blob 原样保留；`Delete` 被传播，两种模式 |
   | 框架默认的 `_InteractionEvent_` | 无匹配列 | covered（既有测试）：删除、不传播，行为不变 | covered（既有测试） |
 
-  没有成文口径的一格：schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其 `Delete` 目前被传播（基线 `7a476fd` 上这类行经事实路径处理，同样传播；`dc66cee` 上不传播），测试未断言这一点。探针 P10 在三棵树上的输出见 `evidence/cycle-5/probes-rerun.txt`。
+  schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其 `Delete` 被传播。设计「REQ-03 的口径」的人口只写了专用事件实体，这一格由主 agent 澄清（`docs/axiom-honoured-declarations/retro.md`「回答工作者提问」）：「`_InteractionEvent_` 行的处理不变」以任务基线 `7a476fd` 为参照，基线上这类行经事实路径处理、变更事件传播；`84a132a` 曾把它改成不传播。探针 P10 在三棵树上的输出见 `evidence/cycle-5/probes-rerun.txt`。
 
 - red-first 证明（修复后；命令与结果）：
   - `bash scripts/escape-proof.sh --target native src 97ebe47 'dedicated event entity erase*'`：`ESCAPE-PROOF: red [test-failure]`，失败均在专用事件实体的断言上（控制组断言在它之前，已通过）；`--target js` 相同（`evidence/cycle-2/red-dedicated-event-entity-*.txt`，第 2 圈运行时该过滤器下另有 2 个无判别力的 `@pii` 用例，已删除）。
   - `bash scripts/escape-proof.sh --target {native,js} src e5fdf95 'dedicated event entity with @pii erase*'`：`ESCAPE-PROOF: red [test-failure]`，8/8 失败：独立 `Pseudonymize` 落在剩余行断言（假名化后留存），独立 `Erase` 落在 `interaction_events_erased` 断言，两种尾部擦除落在在途行断言（`evidence/cycle-3/red-dee-pii-{native,js}.txt`）。
   - 在修复后的树上 `'dedicated event entity*'` 的 native 与 js 均为 `ESCAPE-PROOF: green`，12/12（`evidence/cycle-3/green-dee-*.txt`）。
-  - `bash scripts/escape-proof.sh --target {native,js} src dc66cee 'interaction event row erasure effects*'`：`ESCAPE-PROOF: red [test-failure]`，16/16 失败。8 个对照测试与 4 个默认事件实体测试落在 blob 存储断言上，4 个无匹配列的测试落在派生计数断言上（`evidence/cycle-5/red-event-row-effects-{native,js}.txt`）。修复后同一过滤器 16/16 通过（`evidence/cycle-5/ci-3dc7203.txt`）。
-  - 新增测试的判别力另以 7 个单点变异检验：每个变异至少使一个测试在对应的断言上失败（`evidence/cycle-5/mutation-qualification.txt`）。
+  - `bash scripts/escape-proof.sh --target {native,js} src dc66cee 'interaction event row erasure effects*'`：`ESCAPE-PROOF: red [test-failure]`，20/20 失败。8 个对照测试与 4 个默认事件实体测试落在 blob 存储断言上，4 个无匹配列的测试与 4 个默认事件实体的传播测试落在派生计数断言上（`evidence/cycle-5/red-event-row-effects-{native,js}.txt`）。修复后同一过滤器 20/20 通过（`evidence/cycle-5/ci-b0f4ff3.txt`）。
+  - `bash scripts/escape-proof.sh --target {native,js} src 84a132a 'interaction event row erasure effects*matched @pii event rows on a schema-declared default event entity'`：`ESCAPE-PROOF: red [test-failure]`，4/4 失败，都落在派生计数断言上（独立 `1 != 0`，尾部 `2 != 1`）。参照提交 `84a132a` 是把这一行为从传播改为不传播的那个提交（`evidence/cycle-5/red-declared-default-propagation-{native,js}.txt`）。
+  - 新增测试的判别力另以 8 个单点变异检验：每个变异至少使一个测试在对应的断言上失败（`evidence/cycle-5/mutation-qualification.txt`）。
 - 最小 schema 复现（下游报告时必填）：不适用。本缺陷是任务 REQ-03 要求「先复现或证伪」的读码推断，在本仓库最小 schema 上复现。
 - 依赖缺陷（仅 C2）：不适用。
 
