@@ -200,8 +200,9 @@ M-02 第 3 步，首次交验。M-02 的验收命令（契约 2 A 类、B 类、
 
 **提交**
 - `37243a7`：入口解析 `NowMs`，20 处调用点接上时钟值，新测试。
-- `4dc835f`：业务事务与存储事务内所有建行取同一个值，即事务开始时的读数；合并记录的声明查找与存储层同规则；补测试。最后一个代码提交。
-- `d63adf4`、`5289cbf`：台账条目与 `evidence/cycle-8/`。
+- `4dc835f`：业务事务与存储事务内所有建行取同一个值，即事务开始时的读数；合并记录的声明查找与存储层同规则；补测试。
+- `2d2abad`：应用异步返回的事务只取一个值；补测试。最后一个代码提交。
+- `d63adf4`、`5289cbf`、`f3c0690`：台账条目与 `evidence/cycle-8/`。
 - 其后的文档提交：本段与运行记录。
 
 **修改或交付的文件**
@@ -223,20 +224,24 @@ M-02 第 3 步，首次交验。M-02 的验收命令（契约 2 A 类、B 类、
     - 这些写入的 9 处传播（经 `Scheduler::propagate_with_insert_clock`）；
     - 业务事务提交时的第 1 阶段波次与事务审计回调。
 - `src/runtime/scheduler.mbt`：新增包内私有的 `Scheduler::propagate_with_insert_clock`，原 `propagate_with_async_hooks` 委托它，签名不变。
-- `src/runtime/controller.mbt` 的 `run_phase1_hooks_and_propagate_once`（包内私有）增加可选参数 `insert_clock_ms`。
-- 计算与审计回调读到的时间不变（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）。
+- `src/runtime/controller.mbt`：
+  - `run_phase1_hooks_and_propagate_once`（包内私有）增加可选参数 `insert_clock_ms`；
+  - 公开的 `Controller::propagate_mutations_in_tx` 末尾增加可选参数 `now_ms? : Int64?`，省略时照旧读时钟。
+- `src/async_computations/engine.mbt`：应用异步返回时，传播传入异步返回上下文的 `now_ms`。
+- 计算与审计回调读到的时间，除下一条外不变（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）。
+- 应用异步返回时，传播中的计算读到的 `now_ms` 改为异步返回上下文的读数。此前是传播时另读的一次，与上下文的读数同在一个事务内。
 - `src/core/property.mbt`：`DefaultValueSpec` 的文档注释，写明三种变体各由谁、对哪些行解析，以及直接调用 `ERStorage` 不解析 `NowMs`（D-06）。
 - `src/runtime/row_insert_wbtest.mbt`（第 2 步新增、已锁定）：只因入口签名改变补一个实参 `0L`，断言未改。
-- `pkg.generated.mbti`：本步无差异（`git diff 0d234a4..HEAD -- '*.mbti'` 为空）。
+- `pkg.generated.mbti`：本步一行差异（`git diff 0d234a4..HEAD -- '*.mbti'`）。`src/runtime/pkg.generated.mbti` 中 `Controller::propagate_mutations_in_tx` 增加 `now_ms? : Int64?`，与同文件 `propagate_mutations_with_phase1_in_tx` 的同名参数一致；native 与 js 由 `ci.sh` 第 2 步校验无分叉。
 - 允许变更清单：无新增候选。
   - `git diff 7a476fd..HEAD --diff-filter=M` 中被修改的既有测试仍只有 `src/runtime/v2_properties_and_routing_test.mbt`。
-  - 两次修复后 native 全套都一次通过，没有既有测试改变结果。
+  - 三次修复后 native 全套都一次通过，没有既有测试改变结果。
 - 台账：`docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md`。
-  - `tier: full`、`issue: #24`、`fix-commit: 4dc835f`；
-  - 含建行路径普查表、`DefaultValueSpec` 变体普查与「第二写者」核查。
+  - `tier: full`、`issue: #24`、`module: runtime, async_computations`、`fix-commit: 2d2abad`；
+  - 含建行路径普查表、时钟读数来源普查表、`DefaultValueSpec` 变体普查与「第二写者」核查。
 
 **新测试**
-- `src/now_ms_default_insert_paths_test.mbt`：34 个，过滤器 `NowMs default on insert paths*`，只用修复前已有的公开接口。17 组 × {sqlite, pg}，每组第一条断言含缺省键的行。
+- `src/now_ms_default_insert_paths_test.mbt`：36 个，过滤器 `NowMs default on insert paths*`，只用修复前已有的公开接口。18 组 × {sqlite, pg}，每组第一条断言含缺省键的行。
 
   | 组（测试名中的路径） | 覆盖的调用点 | 断言 |
   |---|---|---|
@@ -245,12 +250,13 @@ M-02 第 3 步，首次交验。M-02 的验收命令（契约 2 A 类、B 类、
   | business transaction create_fact, batch and relation | 业务事务单行、批量、关系 | 同上三项；事务中途推进时钟，仍取事务开始时的读数 |
   | storage transaction create_fact and batch | 存储事务单行、批量 | 同上三项与同一读数 |
   | transactional audit create_fact and batch | 派发内审计上下文单行、批量 | 同上三项；回调中途推进时钟，仍取派发 `now_ms` |
-  | transactional audit rows when a business transaction commits | 业务事务提交时的审计上下文 | 同上三项；取事务开始时的读数 |
+  | dispatch rows and commit-time audit rows of a business transaction | 业务事务提交时的审计上下文；业务事务内的派发 | 审计行三项，取事务开始时的读数；事务内派发的处理器行取该次派发的 `now_ms` |
   | dispatch_event_source row | 事件源行 | 三项；每次派发各自的 `now_ms` |
   | EventTrack Transform rows | `create_owned_entity` | 三项；同一派发的两行同值 |
   | KeyedProjection rows | `upsert_owned_entity_by_key` | 三项；已有键重投影只改投影列，时钟列不变 |
   | computation rows inside business and storage transactions | 业务事务、存储事务作用域写入（单行、批量、更新）触发的计算建行 | 三项；事务中途推进时钟，仍取事务开始时的读数 |
   | commit-time phase 1 wave of a business transaction | 业务事务提交时第 1 阶段波次中的计算建行 | 缺省键；取事务开始时的读数 |
+  | async return and its propagation | 异步返回回调的 `create_owned_entity` 与其传播中的计算建行 | 缺省键；回调中途推进时钟，两行取同一个值 |
   | auto-created group host | `ensure_group_host_by_key` | 缺省键；已有宿主不变 |
   | relation link inserted by a Transform | `create_owned_relation` | 三项 |
   | interaction event row of a dedicated event entity | 交互事件行 | 非空时钟列取派发 `now_ms`，等于 `created_at` |
@@ -258,20 +264,21 @@ M-02 第 3 步，首次交验。M-02 的验收命令（契约 2 A 类、B 类、
   | concrete input of a merged entity | 合并实体的具体输入 | `common_properties` 上的 `NowMs` 与 `Literal` 都到达输入；输入自身声明同名属性但不带默认值时仍取时钟值 |
   | concrete input of a merged relation | 合并关系的具体输入 | `common_properties` 上的 `NowMs` 到达两个输入；显式值保持 |
 
-  交互事件行、分组宿主与第 1 阶段组的行由运行时或测试钩子构造，调用方无法提供该列，所以只断言缺省键。
+  交互事件行、分组宿主、第 1 阶段组与异步返回组的行由运行时或测试回调构造，调用方无法提供该列，所以只断言缺省键。
 - `src/runtime/row_insert_clock_default_wbtest.mbt`：2 个，sqlite 与 pg。
   - 按键 upsert：新键插入取时钟值；已有键再 upsert 只写调用方字段，时钟列保持插入时的值；调用方显式给出的时钟列（含显式 Null）照写。
   - 按键 ensure：新键取时钟值，已有键原样返回。
   - 入口不修改调用方的映射。
 
 **红证明与归因**（`evidence/cycle-8/`）
-- `bash scripts/escape-proof.sh --target {native,js} src 938290b 'NowMs default on insert paths*'`：两个目标都 `ESCAPE-PROOF: red [test-failure]`，34/34 失败（`red-nowms-{native,js}.txt`）。`938290b` 的产品代码同 `0d234a4`。
-- 完整归因（`red-nowms-full-{native,js}.txt`）：在 `938290b` 的临时 worktree 中放入 `4dc835f` 的测试文件，完整运行同一过滤器。两个目标都是：
-  - 32 个失败在各自的第一条断言，值为 `NULL`；
+- `bash scripts/escape-proof.sh --target {native,js} src 938290b 'NowMs default on insert paths*'`：两个目标都 `ESCAPE-PROOF: red [test-failure]`，36/36 失败（`red-nowms-{native,js}.txt`）。`938290b` 的产品代码同 `0d234a4`。
+- 完整归因（`red-nowms-full-{native,js}.txt`）：在 `938290b` 的临时 worktree 中放入 `2d2abad` 的测试文件，完整运行同一过滤器。两个目标都是：
+  - 34 个失败在各自的第一条断言，值为 `NULL`；
   - 交互事件行 2 个失败在第一次派发，报 `NotNullViolation`。
-- 事务内一个值的三组以第一个修复提交为参照：`bash scripts/escape-proof.sh --target {native,js} src 37243a7 'NowMs default on insert paths: {computation rows inside business and storage transactions,transactional audit rows when a business transaction commits,commit-time phase 1 wave of a business transaction}*'`。两个目标都 `red [test-failure]`，6/6 失败，得到的是事务中途的读数，如 `pb-default=18100`、`a-default=20200`、`ph-default=22200`（`red-nowms-tx-clock-{native,js}.txt`）。
-- 修复后：以 `4dc835f` 为参照，同一过滤器为 `ESCAPE-PROOF: green`，34/34（`green-nowms-{native,js}.txt`）。
-- 立项红测试成员 4：修复后 native 与 js 都通过，2/2（`d1-member-4-after-fix.txt`，文件临时放入 `src/` 后删除）。
+- 事务内一个值的三组以第一个修复提交为参照：`bash scripts/escape-proof.sh --target {native,js} src 37243a7 'NowMs default on insert paths: {computation rows inside business and storage transactions,dispatch rows and commit-time audit rows of a business transaction,commit-time phase 1 wave of a business transaction}*'`。两个目标都 `red [test-failure]`，6/6 失败，得到的是事务中途的读数，如 `pb-default=18100`、`a-default=20200`、`ph-default=22200`（`red-nowms-tx-clock-{native,js}.txt`）。
+- 异步返回组以第二个修复提交为参照：`bash scripts/escape-proof.sh --target {native,js} src 4dc835f 'NowMs default on insert paths: async return and its propagation*'`。两个目标都 `red [test-failure]`，2/2 失败，得到 `copy-as-default=23200`，期望 `23100`（`red-nowms-async-return-{native,js}.txt`）。
+- 修复后：以 `2d2abad` 为参照，同一过滤器为 `ESCAPE-PROOF: green`，36/36（`green-nowms-{native,js}.txt`）。
+- 立项红测试成员 4：在 `2d2abad` 的树上 native 与 js 都通过，2/2（`d1-member-4-after-fix.txt`，文件临时放入 `src/` 后删除）。
 - 逃逸证明：最近的三个既有测试在 `938290b` 上原样运行，全部 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。三个测试是：迁移的 `NowMs` 回填、存储层的 `Literal` 默认值、计算层的 `Literal` 默认值。
 - 单点变异（每处都已还原）：
   - `mutation-nowms.txt`，在 `37243a7` 的树上：
@@ -280,39 +287,48 @@ M-02 第 3 步，首次交验。M-02 的验收命令（契约 2 A 类、B 类、
     - M3 先物化 RSM 初值再解析时钟：规则组 2 个失败；
     - M4 显式 Null 被时钟值替换：20 个失败；
     - M5 合并输入不看同一物理表的合并声明：合并组 2 个失败。
-  - `mutation-nowms-tx-clock.txt`，在 `4dc835f` 的代码上。每处恰使对应一组的 2 个测试失败：
+  - `mutation-nowms-tx-clock.txt`，在 `4dc835f` 修订前的树上（与 `4dc835f` 只差测试文件中一处 `Ref::new` 写法）。每处恰使对应一组的 2 个测试失败：
     - M6 作用域写入的传播不传插入时钟；
     - M7 业务事务提交时的审计不传插入时钟；
     - M8 业务事务提交时的第 1 阶段波次不传插入时钟；
     - M9 不带默认值的声明也作决定；
     - M10 合并关系分支停用；
     - M11 批量先物化 RSM 初值再解析时钟。
+  - `mutation-nowms-async-return.txt`，在 `2d2abad` 的工作树上。每处恰使对应一组的 2 个测试失败：
+    - M12 异步返回的传播不传上下文的读数；
+    - M13 业务事务内的派发改取事务开始时的读数。
 
-**契约 2 B 类**（`b2-population.txt`，在 `4dc835f` 上重算）
+**契约 2 B 类**（`b2-population.txt`，在 `2d2abad` 上重算）
 - 检索命令同 `evidence/d1/slice-report.md` B2。结果仍是 5 处，全部在 `src/runtime/row_insert.mbt` 的入口函数内部：`:48` 单行、`:66` 批量、`:96` 关系、`:129` 按键 upsert、`:155` 按键 ensure。
 - 入口的 20 处调用点同文件列出。时钟值是必填参数，没有缺省。
 
 **验证命令与退出码**
-- `bash scripts/ci.sh` 在 `4dc835f` 的树上退出 0，墙钟 144 秒（`ci-4dc835f.txt`）。
-  - wasm-gc 81/81、native 792/792、js 791/791。
-  - 相对第 7 圈的 756 / 755，多出的 36 个都是本步新测试（根包 34、白盒 2）。
+- `bash scripts/ci.sh` 在 `2d2abad` 的树上退出 0，墙钟 146 秒（`ci-2d2abad.txt`）。
+  - wasm-gc 81/81、native 794/794、js 793/793。
+  - 相对第 7 圈的 756 / 755，多出的 38 个都是本步新测试（根包 36、白盒 2）。
   - CI 后 `git status` 只有未提交的证据与台账，没有源码或 `.mbti` 差异。
-- 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-8/ci-4dc835f.txt`，退出 0，sqlite 与 postgres 都 identical（`snapcmp-4dc835f.txt`）。
-- `ci-37243a7.txt` 与 `snapcmp-37243a7.txt` 是第一个修复提交上的同一组命令，也都退出 0。
+- 快照比对：`bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-8/ci-2d2abad.txt`，退出 0，sqlite 与 postgres 都 identical（`snapcmp-2d2abad.txt`）。
+- `ci-37243a7.txt`、`ci-4dc835f.txt` 与对应的 `snapcmp-*.txt` 是前两个修复提交上的同一组命令，也都退出 0。
 
 **时钟取值**（实现所依的口径，与 REQ-06、D-06 对照）
-- 交互派发内，含派发内的计算与事务审计：本次派发的 `now_ms`。
-- `Controller` 直接写入：开事务前的一次读数，同一调用内的计算建行同值。
-- 业务事务与存储事务：建作用域时的一次读数。作用域写入、这些写入触发的计算建行、提交时第 1 阶段波次的计算建行、提交时事务审计写入的行，都取这一个值。
-- 业务事务内的派发按第一条取本次派发的 `now_ms`。
+- 人口：`src/runtime`、`src/computations`、`src/async_computations` 非测试代码中的时钟读取。从 `src/runtime` 之外到达入口只有三种方式：`ComputationContext::new`、两个公开的 `Controller::propagate_mutations*_in_tx`、`Controller` 与作用域的写入 API。
+- 逐个发起方的读数见台账「时钟读数的来源」表，每个事务内只有一个值：
+  - 交互派发内，含派发内的计算与事务审计、业务事务内的派发：本次派发的 `now_ms`；
+  - `Controller` 直接写入、计算初始化、`recompute_time_dependent`、`erase_subject`：开事务前读一次；
+  - 业务事务与存储事务：建作用域时读一次。作用域写入、这些写入触发的计算建行、提交时第 1 阶段波次的计算建行、提交时事务审计写入的行，都取这一个值；
+  - 应用异步返回：事务内建上下文时读一次，传播沿用；
+  - 异步任务清理：传播时读一次；
+  - 外部流程结算、定时触发：调用方给出或开始时读一次，传给传播；
+  - 有序号预留：不经入口建行。
+- 实体保留维护与定时触发的一次排空横跨多个事务，读数在第一个事务之前读一次，各事务共用。后续事务的值因此早于它自己开始的时刻，但每个事务内仍只有一个值。
 
 **进度量**：由验收者判定。工作者侧，REQ-06 覆盖的路径都已有测试并经入口。
 
-**实际投入**：一次工作会话，约 120 分钟。包括：
-- 2 次完整 CI；
-- 2 轮按过滤器运行的单点变异，共 11 处；
-- 6 组 escape-proof 红 / 绿；
-- 2 次完整归因；
+**实际投入**：一次工作会话，约 160 分钟。包括：
+- 3 次完整 CI；
+- 3 轮按过滤器运行的单点变异，共 13 处；
+- 4 组 escape-proof 红 / 绿，每组两个目标；
+- 完整归因；
 - 3 组最近测试的逃逸证明。
 
 **下一步**：第 8 圈验收（M-02 `待审`）。通过后进入 M-03 第 1 步（D-07 隔离级）。
