@@ -430,3 +430,8 @@
 - 证据：`docs/axiom-honoured-declarations/evidence/cycle-7/`。PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。
 - 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 110 分钟。
 - 下一步：第 7 圈验收。
+
+## 派发 · 主 agent（第 7 圈验收）
+
+- 工作者（M-02 第 2 步，Claude Opus 5.5 high）结束：136589 token（执行环境报告值），140 次工具调用，墙钟约 48 分钟。检查点提交 `e00e28b`、`0d234a4`、`cac4ebb`、`3a8e0ba`，工作树干净；验收记录末尾有「工作者提案」。本步无提问。
+- 派发：验收者，第 7 圈，Claude Opus 5.5 high。
