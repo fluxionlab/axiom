@@ -123,3 +123,12 @@ settle_external_process_impl: find_external_process_spec(controller.schema, ..) 
 drain of due triggers: find_scheduled_trigger_spec(controller.schema, ..) / find_external_process_spec(controller.schema, ..) (scheduled_trigger.mbt:2275, 2401, 4649, 4671)
 ExternalProcessEngine stages attempts from its own schema but bumps the fence through ComputationContext::advance_external_process_fence, which looks the process up in the controller's storage schema and refuses an unknown name (protocol.mbt:929-956)
 the engines' own-schema paths write only _Outbox_ and _ScheduledTrigger_ rows
+
+## 9. read on the d3 slice: ComputationContext::schedule_timer
+protocol.mbt:304-311 forwards the TimerScheduleRequest to every RuntimeHook::on_schedule_timer
+scheduled_trigger.mbt:1006-1034 ScheduledTriggerEngine::on_schedule_timer: cancels or upserts a _ScheduledTrigger_ row (RealTime kind) only
+scheduled_trigger.mbt:3989-4145 execute_realtime_trigger: checks the host row and optional fence, marks the trigger fired and injects one clock-tick event into propagation; no host-row write of its own
+
+## 10. read on the d3 slice: the task table an async definition names
+ddl.mbt:5-21 resolve_task_table_name: a non-empty AsyncConfig.task_record_name is used verbatim; the engine's task-table writes (complete_task_as_worker, invalidate_unapplied_tasks, cleanup_async_tasks, mark_task_status_in_tx) go to that name
+D-12 checks target and the async marker only; whether a definition's task table may name a table other than its binding's is carved out of D-12 and is R-07's branch for M-04 step 4 (fail closed, add the contrast). Not run here.

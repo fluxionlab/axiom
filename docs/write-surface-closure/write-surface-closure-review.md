@@ -26,7 +26,7 @@
 | N-09 | d2 | note | 设计第 5、6 节与证据文件的残留文字 | M-07 的验收写「A 类对照的四段」，契约 1 的 A 类现为五段；契约 1「一次真实切片上的运行」中模块之外对照仍记 10 次，未计入 d2 的五条攻击与探针；evidence/d2/owner-pinning/02-shared-array-before-copy.txt 末行与 retro.md 再设计 d2 记录正文仍引用旧文件名 01-four-attacks-after-pinning.txt（补充段已说明以新文件名为准）。顺手更正即可 | note | d3: 已更正：M-07 的验收改为七段；契约 1 的运行计数按 d2、d3 的运行重写；evidence/d2/owner-pinning/02 末行的文件名已改。retro.md 再设计 d2 记录正文里的旧文件名不回改，其补充段已注明 |
 | N-10 | d3 | note | 设计 D-11 与 F-10、契约 1 单位成本，evidence/d3/01-handle-sources.txt 第 8 节 | 文字与计数残留：(1) D-11 与 01 第 8 节写签名含 &ComputationHandle 的公开符号 30 行，01 自己列出的与在 d3 切片上重跑的都是 29 行；(2) 契约 1「单位成本」仍写「M-02 约 10 步」，第 6、7 节已按约 145 行改为 15 圈；(3) F-10 把 advance_external_process_fence 列入「方法体开头校验属主」的一组，实际它校验的是 allow_external_process_fence 标志与控制器 schema 里是否有该名字的外部过程（protocol.mbt:929–956），属主为 None 的钩子上下文正是靠这个标志通过。三处都不改变结论；第 (3) 处在 M-02 归类该方法时按源码写明依据（evidence/d3/review-d3/verification.txt 第 4、8 节） | note | |
 | N-11 | d3 | note | 契约 3「两类的划分」与 C 类人口 | D-11 与 D-13 (i) 要求改写的 3 个既有测试（external_process_test 中补 owned_properties 的夹具、managed_effects_generative_fuzz_test 的 2 个测试、v2_properties_and_routing_test.mbt:866）不调用任何被删除符号，按契约 3 的划分规则不进入第二类人口，而设计正文要求它们「按第二类逐个裁定」，B 类判据也要求差异落在 test-changes.md 所列第二类单元内。建议契约 3 写明：设计决定点名改写的单元并入第二类人口，与规则派生的单元同样逐个裁定；否则 M-04 的 B 类核对与 C 类人口口径不一 | note | |
-| N-12 | d3 | note | R-10 第三个分支的前提 | R-10 写「读下来事件只驱动下游重算、不构成对任何存储对象的写→归为保留」。读码：ComputationOutput::Mutations 的事件不经核对进入 emitted_out，随后 OutboxEngine 的 before_commit 为 source_record 匹配的事件写 _Outbox_ 行（对 _InteractionEvent_ 记录的事件还会决定同事务其它事件的交互名），ScheduledTriggerEngine 按 Delete 事件取消宿主的定时行、按 Create/Update 排定，ExternalProcessEngine 按宿主事件决定是否发出命令（evidence/d3/review-d3/verification.txt 第 7 节，未运行）。即 handle 编造的事件会作为一条对外投递的消息落库，而没有任何基础事实行变化。这些写落在框架表上，是否算本项的写面是范围判定；M-02 归类这三个事件变体时须把钩子一侧的落库写进依据，第三个分支的前提按原文不成立。不阻塞：P-4 补充结论七已把 Mutations 等通道排给 M-02 归类，R-10 的第二个分支（需要改写内建计算）已指向复评 | note | |
+| N-12 | d3 | note | R-10 第三个分支的前提 | R-10 写「读下来事件只驱动下游重算、不构成对任何存储对象的写→归为保留」。读码：ComputationOutput::Mutations 的事件不经核对进入 emitted_out，随后 OutboxEngine 的 before_commit 为 source_record 匹配的事件写 _Outbox_ 行（对 _InteractionEvent_ 记录的事件还会决定同事务其它事件的交互名），ScheduledTriggerEngine 按 Delete 事件取消宿主的定时行、按 Create/Update 排定，ExternalProcessEngine 按宿主事件决定是否发出命令（evidence/d3/review-d3/verification.txt 第 7 节，未运行）。即 handle 编造的事件会作为一条对外投递的消息落库，而没有任何基础事实行变化。这些写落在框架表上，是否算本项的写面是范围判定；M-02 归类这三个事件变体时须把钩子一侧的落库写进依据，第三个分支的前提按原文不成立。不阻塞：P-4 补充结论七已把 Mutations 等通道排给 M-02 归类，R-10 的第二个分支（需要改写内建计算）已指向复评 | note | c0: 去向：这是范围判定（handle 编造的事件经钩子写进框架表，算不算本项的写面），按固定约束 5 由负责人定，先例 N-08；须在 M-02 归类三个事件变体之前取得，由主 agent 交回 |
 | N-13 | d3 | note | 契约 2「一次真实切片上的运行」与第 6 节 M-01 的步划分 | 契约 2 写立项期 H-1 的 6 格「M-01 第 1 步由工作者按台账要求重新交付」，而第 6 节 M-01 第 1 步是 H-3 与 H-4 的 6 格、H-1 的 12 格在第 2 步。按步划分执行即可：立项期的 6 格随第 2 步重新交付，不计入进度量；契约 2 的步号顺手更正 | note | |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
@@ -151,5 +151,5 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
 
 **交给实现的事项**（不规定做法）：
 - N-10 至 N-13 由作者或相应步顺手处理。
-- N-12 须在 M-02 归类三个事件变体之前读到。
+- N-12 是范围判定，按固定约束 5 由主 agent 交回负责人，在 M-02 归类三个事件变体之前取得结论（先例 N-08）。
 - M-01 第 1 步的预期写在验收记录「下一步要达成的结果」。
