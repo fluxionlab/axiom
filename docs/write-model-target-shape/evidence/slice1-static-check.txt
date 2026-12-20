@@ -1,0 +1,24 @@
+# Static check of src/write_model_prototype/slice1_domain_wbtest.mbt
+# lock / compare-and-set pattern: LOCK_|FOR UPDATE|FOR SHARE|FOR NO KEY|version|expect|savepoint|\.sql\.|tx\.update
+# arithmetic pattern:             ScalarExpr::add|ScalarExpr::sub|row_int\([^)]*\) *[-+]|[-+] *row_int|[-+] *amount
+
+lifecycle decisions (both calling conventions): 121 lines
+  lines matching the lock / compare-and-set pattern: 0
+  lines matching the arithmetic pattern:             0
+
+lifecycle rules (declared on Account): 86 lines
+  lines matching the arithmetic pattern:
+    2:  let next_seq = @core.ScalarExpr::add(c("host.seq"), lit_i(1L))
+    22:        ("balance", @core.ScalarExpr::add(c("host.balance"), c("event.amount"))),
+    42:          @core.ScalarExpr::add(c("host.withdrawn_total"), c("host.balance")),
+
+transaction-function bodies: 226 lines
+  lines matching the lock / compare-and-set pattern (explicit expected-version updates): 4
+  lines matching the arithmetic pattern:
+    65:  let balance_after = row_int(account, "balance") + amount
+    66:  let seq = row_int(account, "seq") + 1L
+    112:  let seq = row_int(account, "seq") + 1L
+    118:      ("withdrawn_total", vint(row_int(account, "withdrawn_total") + amount)),
+    162:  let seq = row_int(account, "seq") + 1L
+    168:      ("withdrawn_total", vint(row_int(account, "withdrawn_total") + amount)),
+    209:  let seq = row_int(account, "seq") + 1L

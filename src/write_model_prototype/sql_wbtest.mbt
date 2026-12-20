@@ -2,7 +2,7 @@
 /// Thin statement-counting wrapper over one transaction connection.
 priv struct Sql {
   tx : &@driver.TransactionConn
-  mut stmts : Int
+  mut stmts : Int32
 }
 
 ///|
@@ -152,19 +152,11 @@ fn ddl_type(t : ColType) -> String {
 /// Creates one table per entity: `id TEXT PRIMARY KEY`, `version BIGINT`, declared columns,
 /// a unique index for the natural key, declared foreign keys and indexes.
 async fn ddl(db : &@driver.DatabaseDriver, sql : String) -> Unit {
-  let _ = db.execute(sql, []) catch {
-    e => {
-      println("DDL FAILED: " + sql + " -- " + err_text(e))
-      raise e
-    }
-  }
+  let _ = db.execute(sql, [])
 }
 
 ///|
-async fn create_tables(
-  db : &@driver.DatabaseDriver,
-  model : Model,
-) -> Unit {
+async fn create_tables(db : &@driver.DatabaseDriver, model : Model) -> Unit {
   for ent in model.entities {
     let cols : Array[String] = [
       "id TEXT PRIMARY KEY", "version BIGINT NOT NULL DEFAULT 0",
@@ -220,10 +212,7 @@ async fn create_tables(
 }
 
 ///|
-async fn truncate_tables(
-  db : &@driver.DatabaseDriver,
-  model : Model,
-) -> Unit {
+async fn truncate_tables(db : &@driver.DatabaseDriver, model : Model) -> Unit {
   let names : Array[String] = []
   for ent in model.entities {
     names.push(qi(ent.table))

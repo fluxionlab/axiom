@@ -10,7 +10,7 @@ async fn run_schedule(
   monitor : &@driver.DatabaseDriver,
   actors : Array[Actor],
   bodies : Array[async () -> Unit],
-  steps : Array[(Int, String)],
+  steps : Array[(Int32, String)],
   olog : Array[String],
 ) -> Unit {
   @async.with_task_group(async fn(g) {
@@ -28,7 +28,7 @@ async fn run_schedule(
       pending.push("")
       ended.push(false)
     }
-    async fn settle(i : Int, point : String) -> Unit {
+    async fn settle(i : Int32, point : String) -> Unit {
       let state = wait_actor(monitor, actors[i], point)
       match state {
         "reached" => {
@@ -42,7 +42,9 @@ async fn run_schedule(
         }
         _ => {
           pending[i] = point
-          olog.push("  \{actors[i].name} is blocked on a lock (PostgreSQL pg_blocking_pids)")
+          olog.push(
+            "  \{actors[i].name} is blocked on a lock (PostgreSQL pg_blocking_pids)",
+          )
         }
       }
     }
@@ -50,12 +52,16 @@ async fn run_schedule(
     for step in steps {
       let (i, point) = step
       if ended[i] {
-        olog.push("step \{actors[i].name} -> '\{point}' skipped: already finished")
+        olog.push(
+          "step \{actors[i].name} -> '\{point}' skipped: already finished",
+        )
         continue
       }
       if pending[i] != "" {
         let earlier = pending[i]
-        olog.push("step \{actors[i].name}: collecting earlier run towards '\{earlier}'")
+        olog.push(
+          "step \{actors[i].name}: collecting earlier run towards '\{earlier}'",
+        )
         settle(i, earlier)
         if pending[i] != "" {
           // The actor cannot move before the lock holder does: this order is not reachable.
@@ -85,23 +91,38 @@ async fn run_schedule(
         break
       }
       rounds = rounds + 1
-      if rounds > 8 {
+      if rounds > 400 {
         raise HarnessError("drain did not converge")
       }
+      let mut progressed = false
       for i = 0; i < actors.length(); i = i + 1 {
         if ended[i] {
           continue
         }
         if pending[i] != "" {
           let earlier = pending[i]
-          settle(i, earlier)
-          if pending[i] != "" || ended[i] || earlier == "end" {
+          let state = wait_actor(monitor, actors[i], earlier)
+          if state == "blocked" {
             continue
           }
+          progressed = true
+          pending[i] = ""
+          if state == "ended" {
+            ended[i] = true
+            olog.push("drain: \{actors[i].name} finished")
+            continue
+          }
+          olog.push("drain: \{actors[i].name} reached '\{earlier}'")
         }
         olog.push("drain \{actors[i].name} -> 'end'")
         actors[i].cmds.put("end")
         settle(i, "end")
+        progressed = true
+      }
+      if !progressed {
+        // Every open actor waits on a lock held by another open actor: PostgreSQL resolves
+        // this by its deadlock detector. Wait for that observable outcome.
+        @async.sleep(50)
       }
     }
   })
@@ -133,12 +154,7 @@ async fn wait_actor(
       let rows = monitor.query(
         "SELECT cardinality(pg_blocking_pids($1::int)) AS n",
         [@driver.SqlValue::Int(actor.pid)],
-      ) catch {
-        e => {
-          println("MONITOR QUERY FAILED: " + err_text(e))
-          raise e
-        }
-      }
+      )
       let n = match rows[0].get("n") {
         Some(v) => v.as_int().unwrap_or(0L)
         None => 0L
@@ -163,6 +179,7 @@ async fn wait_actor(
     @async.sleep(2)
     waited = waited + 2
   }
-  raise HarnessError("actor \{actor.name} neither progressed nor blocked within 30s")
+  raise HarnessError(
+    "actor \{actor.name} neither progressed nor blocked within 30s",
+  )
 }
-

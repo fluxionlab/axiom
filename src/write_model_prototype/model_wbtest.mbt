@@ -9,10 +9,11 @@ priv enum ColType {
 /// Who is allowed to set a column.
 /// - `ByDecision`: supplied once by the opaque decision when it appends the row; immutable after.
 /// - `ByRule`: only white-box rules declared on entities may write it.
+#derive(Eq)
 priv enum Owner {
   ByDecision
   ByRule
-} derive(Eq)
+}
 
 ///|
 priv struct Col {
@@ -26,7 +27,7 @@ priv struct Col {
 
 ///|
 fn col_decided(name : String, ty : ColType, nullable~ : Bool = false) -> Col {
-  { name, ty, nullable, owner: ByDecision, initial: @driver.SqlValue::Null }
+  { name, ty, nullable, owner: ByDecision, initial: @driver.SqlValue::Null, }
 }
 
 ///|
@@ -36,7 +37,7 @@ fn col_ruled(
   initial : @driver.SqlValue,
   nullable~ : Bool = false,
 ) -> Col {
-  { name, ty, nullable, owner: ByRule, initial }
+  { name, ty, nullable, owner: ByRule, initial, }
 }
 
 ///|
@@ -81,7 +82,7 @@ fn EntityDecl::new(
   references~ : Array[(String, String)] = [],
   indexes~ : Array[Array[String]] = [],
 ) -> EntityDecl {
-  { name, table, cols, unique_key, state_graph, gates, references, indexes }
+  { name, table, cols, unique_key, state_graph, gates, references, indexes, }
 }
 
 ///|
@@ -106,7 +107,7 @@ priv enum Target {
     host_fk~ : String,
     event_key~ : String,
     where_~ : @core.ScalarExpr,
-    anchor~ : String
+    anchor~ : String,
   )
 }
 
@@ -319,15 +320,32 @@ fn Model::compile(self : Model) -> Array[String] {
     }
     guard host is Some(host_e) && trig is Some(trig_e) else { continue }
     match r.when_ {
-      Some(w) => check_refs(self, errs, place + " when", w, None, Some(r.trigger), false)
+      Some(w) =>
+        check_refs(self, errs, place + " when", w, None, Some(r.trigger), false)
       None => ()
     }
     for g in r.guards {
-      check_refs(self, errs, place + " guard", g.cond, Some(r.host), Some(r.trigger), false)
+      check_refs(
+        self,
+        errs,
+        place + " guard",
+        g.cond,
+        Some(r.host),
+        Some(r.trigger),
+        false,
+      )
     }
     for p in r.patch {
       let (pcol, pexpr) = p
-      check_refs(self, errs, place + " patch", pexpr, Some(r.host), Some(r.trigger), false)
+      check_refs(
+        self,
+        errs,
+        place + " patch",
+        pexpr,
+        Some(r.host),
+        Some(r.trigger),
+        false,
+      )
       match host_e.col(pcol) {
         None => errs.push("\{place}: patches unknown column \{r.host}.\{pcol}")
         Some(cd) =>
@@ -342,7 +360,15 @@ fn Model::compile(self : Model) -> Array[String] {
     }
     for wb in r.write_back {
       let (wcol, wexpr) = wb
-      check_refs(self, errs, place + " write_back", wexpr, Some(r.host), Some(r.trigger), true)
+      check_refs(
+        self,
+        errs,
+        place + " write_back",
+        wexpr,
+        Some(r.host),
+        Some(r.trigger),
+        true,
+      )
       match trig_e.col(wcol) {
         None =>
           errs.push("\{place}: writes back unknown column \{r.trigger}.\{wcol}")
@@ -358,14 +384,33 @@ fn Model::compile(self : Model) -> Array[String] {
     }
     for b in r.births {
       match self.entity(b.entity) {
-        None => errs.push("\{place}: gives birth to unknown entity '\{b.entity}'")
+        None =>
+          errs.push("\{place}: gives birth to unknown entity '\{b.entity}'")
         Some(born) => {
-          check_refs(self, errs, place + " birth id", b.id, Some(r.host), Some(r.trigger), true)
+          check_refs(
+            self,
+            errs,
+            place + " birth id",
+            b.id,
+            Some(r.host),
+            Some(r.trigger),
+            true,
+          )
           for v in b.values {
             let (bcol, bexpr) = v
-            check_refs(self, errs, place + " birth", bexpr, Some(r.host), Some(r.trigger), true)
+            check_refs(
+              self,
+              errs,
+              place + " birth",
+              bexpr,
+              Some(r.host),
+              Some(r.trigger),
+              true,
+            )
             if born.col(bcol) is None {
-              errs.push("\{place}: birth sets unknown column \{b.entity}.\{bcol}")
+              errs.push(
+                "\{place}: birth sets unknown column \{b.entity}.\{bcol}",
+              )
             }
             written.push(b.entity + "." + bcol)
           }
@@ -375,7 +420,9 @@ fn Model::compile(self : Model) -> Array[String] {
     match r.target {
       ById(event_col~, ..) => {
         if event_col != "id" && trig_e.col(event_col) is None {
-          errs.push("\{place}: target id column \{r.trigger}.\{event_col} unknown")
+          errs.push(
+            "\{place}: target id column \{r.trigger}.\{event_col} unknown",
+          )
         }
         if r.missing_code == "" && !(r.target is ById(birth=true, ..)) {
           errs.push(
@@ -384,14 +431,24 @@ fn Model::compile(self : Model) -> Array[String] {
         }
       }
       SetWhere(host_fk~, event_key~, where_~, anchor~) => {
-        check_refs(self, errs, place + " set predicate", where_, Some(r.host), Some(r.trigger), false)
+        check_refs(
+          self,
+          errs,
+          place + " set predicate",
+          where_,
+          Some(r.host),
+          Some(r.trigger),
+          false,
+        )
         if host_e.col(host_fk) is None {
           errs.push("\{place}: set key \{r.host}.\{host_fk} unknown")
         }
         if event_key != "id" && trig_e.col(event_key) is None {
           errs.push("\{place}: set key \{r.trigger}.\{event_key} unknown")
         }
-        if r.guards.length() > 0 || r.write_back.length() > 0 || r.births.length() > 0 {
+        if r.guards.length() > 0 ||
+          r.write_back.length() > 0 ||
+          r.births.length() > 0 {
           errs.push(
             "\{place}: a set-target rule supports only a predicate and a patch in this prototype",
           )
@@ -404,7 +461,10 @@ fn Model::compile(self : Model) -> Array[String] {
           }
           if other.trigger == r.trigger && other.host == anchor {
             match other.target {
-              ById(event_col~, ..) => if event_col == event_key { anchored = true }
+              ById(event_col~, ..) =>
+                if event_col == event_key {
+                  anchored = true
+                }
               _ => ()
             }
           }
@@ -427,7 +487,10 @@ fn Model::compile(self : Model) -> Array[String] {
             for other in self.rules {
               if other.trigger == r.host && other.host == anchor {
                 match other.target {
-                  ById(event_col~, ..) => if event_col == host_fk { resolves = true }
+                  ById(event_col~, ..) =>
+                    if event_col == host_fk {
+                      resolves = true
+                    }
                   _ => ()
                 }
               }
@@ -525,7 +588,9 @@ fn Model::compile(self : Model) -> Array[String] {
           }
           for col in columns {
             if ent.col(col) is None {
-              errs.push("\{place}: fenced read of unknown column \{entity}.\{col}")
+              errs.push(
+                "\{place}: fenced read of unknown column \{entity}.\{col}",
+              )
             }
           }
           // A fenced read of a row that this interaction's own rules write must be re-asserted

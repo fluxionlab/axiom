@@ -1,0 +1,77 @@
+# Commands, exit codes and determinism check
+# PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
+# moon: moon 0.1.20261126 (ccd306a 2026-11-26)
+# base commit of the engine: 7a476fd3cd4ebe63c0cf59a37f4b9d1e2c8d0570
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 compile evidence*"
+  output: docs/write-model-target-shape/evidence/slice1-compile.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  0 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 matrix: lifecycle / return rows*"
+  output: docs/write-model-target-shape/evidence/slice1-lifecycle-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  224 RESULT line(s), 112 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 matrix: lifecycle / restricted write context (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-lifecycle-write-context-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  224 RESULT line(s), 112 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 matrix: lifecycle / restricted write context (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-lifecycle-write-context-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  224 RESULT line(s), 112 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 matrix: transaction function (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-tx-function-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  224 RESULT line(s), 112 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 matrix: transaction function (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-tx-function-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  224 RESULT line(s), 112 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 negative controls"
+  output: docs/write-model-target-shape/evidence/slice1-negative-controls.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  7 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 calling conventions*"
+  output: docs/write-model-target-shape/evidence/slice1-calling-conventions.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  4 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice2 compile evidence*"
+  output: docs/write-model-target-shape/evidence/slice2-compile.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  0 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice2 matrix*"
+  output: docs/write-model-target-shape/evidence/slice2-matrix.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  369 RESULT line(s), 369 CASE log(s)
+
+# isolated databases created by these experiments still present afterwards: 0
+# overall: all commands exited 0 and every second run was identical

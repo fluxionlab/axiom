@@ -27,7 +27,7 @@ fn slice1_entities(with_gate~ : Bool = true) -> Array[EntityDecl] {
         col_ruled("seq", TInt, vint(0L)),
       ],
       gates=if with_gate {
-        [{ column: "frozen", triggers: ["WithdrawalRequest"] }]
+        [{ column: "frozen", triggers: ["WithdrawalRequest"], }]
       } else {
         []
       },
@@ -62,16 +62,12 @@ fn slice1_entities(with_gate~ : Bool = true) -> Array[EntityDecl] {
         birth_states: ["requested", "rejected"],
       }),
     ),
-    EntityDecl::new(
-      "Freeze",
-      "account_freeze",
-      [
-        col_decided("account_id", TText),
-        col_decided("reason", TText),
-        col_ruled("balance_at_freeze", TInt, null, nullable=true),
-        col_ruled("seq", TInt, null, nullable=true),
-      ],
-    ),
+    EntityDecl::new("Freeze", "account_freeze", [
+      col_decided("account_id", TText),
+      col_decided("reason", TText),
+      col_ruled("balance_at_freeze", TInt, null, nullable=true),
+      col_ruled("seq", TInt, null, nullable=true),
+    ]),
   ]
 }
 
@@ -87,7 +83,10 @@ fn slice1_rules(with_freeze_guard~ : Bool = true) -> Array[Rule] {
   let next_seq = @core.ScalarExpr::add(c("host.seq"), lit_i(1L))
   let debit_guards : Array[Guard] = []
   if with_freeze_guard {
-    debit_guards.push({ cond: eq(c("host.frozen"), lit_b(false)), code: "account_frozen" })
+    debit_guards.push({
+      cond: eq(c("host.frozen"), lit_b(false)),
+      code: "account_frozen",
+    })
   }
   debit_guards.push({
     cond: @core.ScalarExpr::gt(c("host.balance"), lit_i(0L)),
@@ -153,7 +152,9 @@ fn slice1_rules(with_freeze_guard~ : Bool = true) -> Array[Rule] {
       trigger="Freeze",
       target=ById(event_col="account_id", birth=false),
       missing_code="account_not_found",
-      guards=[{ cond: eq(c("host.frozen"), lit_b(false)), code: "already_frozen" }],
+      guards=[
+        { cond: eq(c("host.frozen"), lit_b(false)), code: "already_frozen", },
+      ],
       patch=[("frozen", lit_b(true)), ("seq", next_seq)],
       write_back=[
         ("balance_at_freeze", c("host.balance")),
@@ -167,6 +168,7 @@ fn slice1_rules(with_freeze_guard~ : Bool = true) -> Array[Rule] {
 fn slice1_interactions(
   with_frozen_read~ : Bool = true,
   with_frozen_abort~ : Bool = true,
+  frozen_read_advisory~ : Bool = false,
 ) -> Array[InteractionDecl] {
   let withdraw_aborts = ["account_not_found", "nothing_to_withdraw"]
   if with_frozen_abort {
@@ -182,9 +184,19 @@ fn slice1_interactions(
       rule_aborts: [],
     },
     {
+      name: "credit_pair",
+      appends: ["LedgerEntry"],
+      guard_reads: [],
+      outcomes: ["credited"],
+      decision_aborts: [],
+      rule_aborts: [],
+    },
+    {
       name: "withdraw_all",
       appends: ["WithdrawalRequest"],
-      guard_reads: if with_frozen_read {
+      guard_reads: if frozen_read_advisory {
+        [Advisory(entity="Account")]
+      } else if with_frozen_read {
         [Fenced(entity="Account", columns=["frozen"])]
       } else {
         []
@@ -218,12 +230,15 @@ fn slice1_model() -> Model {
 // ---------------------------------------------------------------------------------------------
 
 ///|
-fn new_row(entity : String, pairs : Array[(String, @driver.SqlValue)]) -> NewRow {
+fn new_row(
+  entity : String,
+  pairs : Array[(String, @driver.SqlValue)],
+) -> NewRow {
   let values : Row = Map([])
   for p in pairs {
     values[p.0] = p.1
   }
-  { entity, values }
+  { entity, values, }
 }
 
 ///|
@@ -233,6 +248,7 @@ fn pay(payload : Row, key : String) -> @driver.SqlValue {
 
 ///|
 async fn decide_credit_returning(_ctx : Ctx, payload : Row) -> Decision {
+  no_reads()
   {
     outcome: "credited",
     rows: [
@@ -280,6 +296,7 @@ async fn decide_withdraw_returning(ctx : Ctx, payload : Row) -> Decision {
 
 ///|
 async fn decide_freeze_returning(_ctx : Ctx, payload : Row) -> Decision {
+  no_reads()
   {
     outcome: "frozen",
     rows: [

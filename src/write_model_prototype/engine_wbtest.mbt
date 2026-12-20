@@ -10,12 +10,14 @@ priv struct FencedObs {
 ///|
 priv struct Report {
   mut status : String
-  mut attempts : Int
-  mut decision_runs : Int
-  mut savepoint_rollbacks : Int
-  mut stmts : Int
+  mut attempts : Int32
+  mut decision_runs : Int32
+  mut savepoint_rollbacks : Int32
+  mut stmts : Int32
   mut isolation : String
   mut replayed : Bool
+  /// Post-rule images of the rows the interaction appended (what the caller gets back).
+  appended : Array[Row]
 }
 
 ///|
@@ -28,6 +30,7 @@ fn Report::new() -> Report {
     stmts: 0,
     isolation: "",
     replayed: false,
+    appended: [],
   }
 }
 
@@ -63,7 +66,7 @@ priv struct Ctx {
   write_entities : Array[String]
   obs : Array[FencedObs]
   lock_on_read : Bool
-  mut appended : Int
+  mut appended : Int32
 }
 
 ///|
@@ -131,7 +134,7 @@ async fn Ctx::read_fenced(self : Ctx, entity : String, id : String) -> Row? {
     Some(r) => Some(project(r, columns))
     None => None
   }
-  self.obs.push({ entity, id, columns, observed })
+  self.obs.push({ entity, id, columns, observed, })
   observed
 }
 
@@ -182,8 +185,7 @@ fn check_and_complete_row(
       continue
     }
     match ent.col(k) {
-      None =>
-        raise FootprintViolation("\{nr.entity} has no column '\{k}'")
+      None => raise FootprintViolation("\{nr.entity} has no column '\{k}'")
       Some(cd) =>
         if cd.owner == ByRule {
           let birth_ok = match ent.state_graph {
@@ -231,12 +233,16 @@ fn full_initial_row(ent : EntityDecl, id : String) -> Row {
 }
 
 ///|
-fn rule_fires(rule : Rule, entity : String, row : Row) -> Bool raise PrototypeError {
+fn rule_fires(
+  rule : Rule,
+  entity : String,
+  row : Row,
+) -> Bool raise PrototypeError {
   if rule.trigger != entity {
     return false
   }
   match rule.when_ {
-    Some(w) => eval_bool(w, { host: None, host_after: None, event: Some(row) })
+    Some(w) => eval_bool(w, { host: None, host_after: None, event: Some(row), })
     None => true
   }
 }
@@ -251,7 +257,9 @@ fn check_obs_fresh(
   for o in obs {
     if o.entity == entity && o.id == id {
       if !same_projection(o.observed, current, o.columns) {
-        raise StaleGuardRead("\{entity} '\{id}' changed after the decision read it")
+        raise StaleGuardRead(
+          "\{entity} '\{id}' changed after the decision read it",
+        )
       }
     }
   }
@@ -289,7 +297,11 @@ async fn apply_rules(
           None => raise BusinessAbort(rule.missing_code)
         }
         check_obs_fresh(obs, rule.host, host_id, Some(host))
-        let env : ExprEnv = { host: Some(host), host_after: None, event: Some(row) }
+        let env : ExprEnv = {
+          host: Some(host),
+          host_after: None,
+          event: Some(row),
+        }
         for g in rule.guards {
           if !eval_bool(g.cond, env) {
             raise BusinessAbort(g.code)
@@ -405,7 +417,7 @@ async fn Ctx::append(self : Ctx, entity : String, values : Row) -> Row {
     self.sql,
     self.actor,
     self.obs,
-    { entity, values },
+    { entity, values, },
   )
   if !inserted {
     self.report.replayed = true
@@ -414,7 +426,10 @@ async fn Ctx::append(self : Ctx, entity : String, values : Row) -> Row {
 }
 
 ///|
-fn direct_write_entities(model : Model, interaction : InteractionDecl) -> Array[String] {
+fn direct_write_entities(
+  model : Model,
+  interaction : InteractionDecl,
+) -> Array[String] {
   let out : Array[String] = []
   for r in model.rules {
     if interaction.appends.contains(r.trigger) && !out.contains(r.host) {
@@ -425,7 +440,10 @@ fn direct_write_entities(model : Model, interaction : InteractionDecl) -> Array[
 }
 
 ///|
-fn check_outcome(interaction : InteractionDecl, outcome : String) -> Unit raise PrototypeError {
+fn check_outcome(
+  interaction : InteractionDecl,
+  outcome : String,
+) -> Unit raise PrototypeError {
   if !interaction.outcomes.contains(outcome) {
     raise FootprintViolation(
       "interaction \{interaction.name} returned undeclared outcome '\{outcome}'",
@@ -469,7 +487,7 @@ async fn run_transaction(
   for ;; {
     report.attempts = report.attempts + 1
     let tx = db.begin_transaction(isolation.level())
-    let sql : Sql = { tx, stmts: 0 }
+    let sql : Sql = { tx, stmts: 0, }
     let result : Result[String, Error] = try {
       actor.pid = backend_pid(tx)
       report.isolation = show_isolation(tx)
@@ -624,10 +642,25 @@ async fn dispatch_returning(
           locks.push((o.entity, o.id, LOCK_SHARE))
         }
       }
+      // Canonical lock order: entity declaration order (anchors are declared before the
+      // entities whose sets they serialise), then id.
+      fn rank(entity : String) -> Int32 {
+        for idx = 0; idx < model.entities.length(); idx = idx + 1 {
+          if model.entities[idx].name == entity {
+            return idx
+          }
+        }
+        model.entities.length()
+      }
+
       locks.sort_by(fn(a, b) {
-        let ka = a.0 + "/" + a.1
-        let kb = b.0 + "/" + b.1
-        ka.compare(kb)
+        let ra = rank(a.0)
+        let rb = rank(b.0)
+        if ra != rb {
+          ra.compare(rb)
+        } else {
+          a.1.compare(b.1)
+        }
       })
       let images : Map[String, Row?] = Map([])
       for l in locks {
@@ -667,10 +700,20 @@ async fn dispatch_returning(
       report.decision_runs = report.decision_runs + 1
       d = decision(ctx, payload)
     }
+    report.appended.clear()
     for nr in d.rows {
-      let (inserted, _) = insert_and_fold(model, interaction, sql, actor, ctx.obs, nr)
+      let (inserted, image) = insert_and_fold(
+        model,
+        interaction,
+        sql,
+        actor,
+        ctx.obs,
+        nr,
+      )
       if !inserted {
         report.replayed = true
+      } else {
+        report.appended.push(image)
       }
     }
     d.outcome
@@ -757,4 +800,11 @@ async fn dispatch_context(
   })
   actor.finish(report.show())
   report
+}
+
+///|
+/// Marks a decision that performs no read at all. Decisions are async functions; this is the
+/// only suspension point of such a decision.
+async fn no_reads() -> Unit {
+  @async.pause()
 }

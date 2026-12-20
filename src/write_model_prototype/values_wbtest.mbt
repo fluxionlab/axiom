@@ -178,8 +178,7 @@ fn eval_expr(
           }
       }
     }
-    @core.ScalarExpr::And(a, b) =>
-      vbool(eval_bool(a, env) && eval_bool(b, env))
+    @core.ScalarExpr::And(a, b) => vbool(eval_bool(a, env) && eval_bool(b, env))
     @core.ScalarExpr::Or(a, b) => vbool(eval_bool(a, env) || eval_bool(b, env))
     @core.ScalarExpr::Not(a) => vbool(!eval_bool(a, env))
     @core.ScalarExpr::IsNull(a) => vbool(eval_expr(a, env).is_null())
@@ -255,7 +254,10 @@ fn expr_to_sql(
             }
             None => raise Internal("event column '\{col}' missing")
           }
-        _ => raise Internal("set-target expressions may only use host.* and event.*")
+        _ =>
+          raise Internal(
+            "set-target expressions may only use host.* and event.*",
+          )
       }
     }
     @core.ScalarExpr::IntLit(i) => i.to_string()
@@ -339,9 +341,12 @@ fn err_text(e : Error) -> String {
       "QueryFailed sqlstate=" + sqlstate.unwrap_or("?") + " " + message
     @driver.DriverError::RetryableConflict(sqlstate~, message~) =>
       "RetryableConflict sqlstate=" + sqlstate.unwrap_or("?") + " " + message
-    @driver.DriverError::UniqueViolation(message~, ..) => "UniqueViolation " + message
-    @driver.DriverError::ForeignKeyViolation(message~) => "ForeignKeyViolation " + message
-    @driver.DriverError::NotNullViolation(message~, ..) => "NotNullViolation " + message
+    @driver.DriverError::UniqueViolation(message~, ..) =>
+      "UniqueViolation " + message
+    @driver.DriverError::ForeignKeyViolation(message~) =>
+      "ForeignKeyViolation " + message
+    @driver.DriverError::NotNullViolation(message~, ..) =>
+      "NotNullViolation " + message
     Internal(m) => "Internal " + m
     FootprintViolation(m) => "FootprintViolation " + m
     StaleGuardRead(m) => "StaleGuardRead " + m

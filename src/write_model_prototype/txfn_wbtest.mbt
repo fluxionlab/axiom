@@ -17,15 +17,18 @@ priv struct TxCtx {
   decl : TxDecl
   sql : Sql
   actor : Actor
-  report : Report
   lock_on_read : Bool
   /// Version of every row read through `read_fenced`, keyed by `entity/id`.
   versions : Map[String, Int64]
-  mut writes : Int
+  mut writes : Int32
 }
 
 ///|
-fn TxCtx::require(self : TxCtx, entity : String, kind : String) -> Unit raise PrototypeError {
+fn TxCtx::require(
+  self : TxCtx,
+  entity : String,
+  kind : String,
+) -> Unit raise PrototypeError {
   for f in self.decl.footprint {
     if f.0 == entity && f.1 == kind {
       return
@@ -96,7 +99,12 @@ async fn TxCtx::create(self : TxCtx, entity : String, values : Row) -> Bool {
 ///|
 /// Updates a row previously obtained through `read_fenced`, with the expectation that its
 /// version is unchanged. Fails closed when the row was not read first.
-async fn TxCtx::update(self : TxCtx, entity : String, id : String, sets : Row) -> Unit {
+async fn TxCtx::update(
+  self : TxCtx,
+  entity : String,
+  id : String,
+  sets : Row,
+) -> Unit {
   self.require(entity, "update")
   guard self.model.entity(entity) is Some(ent) else {
     raise Internal("unknown entity \{entity}")
@@ -117,6 +125,27 @@ async fn TxCtx::update(self : TxCtx, entity : String, id : String, sets : Row) -
     raise StaleGuardRead("\{entity} '\{id}' changed after the function read it")
   }
   self.versions[key] = version + 1L
+}
+
+///|
+/// NEGATIVE CONTROL ONLY: an update with no expectation, i.e. what a hand-written handler does
+/// when it forgets the compare-and-set.
+async fn TxCtx::update_without_expectation(
+  self : TxCtx,
+  entity : String,
+  id : String,
+  sets : Row,
+) -> Unit {
+  self.require(entity, "update")
+  guard self.model.entity(entity) is Some(ent) else {
+    raise Internal("unknown entity \{entity}")
+  }
+  self.before_write()
+  let pairs : Array[(String, @driver.SqlValue)] = []
+  for k, v in sets {
+    pairs.push((k, v))
+  }
+  let _ = self.sql.update(ent, id, pairs)
 }
 
 ///|
@@ -145,7 +174,6 @@ async fn dispatch_tx(
         decl,
         sql,
         actor,
-        report,
         lock_on_read,
         versions: Map([]),
         writes: 0,

@@ -67,29 +67,53 @@ async fn run_op(
     LifecycleReturning =>
       match op {
         OpCredit(_, _) =>
-          dispatch_returning(model, db, isolation, actor, "credit", payload, decide_credit_returning)
+          dispatch_returning(
+            model, db, isolation, actor, "credit", payload, decide_credit_returning,
+          )
         OpWithdraw =>
           dispatch_returning(
             model, db, isolation, actor, "withdraw_all", payload, decide_withdraw_returning,
           )
         OpFreeze =>
-          dispatch_returning(model, db, isolation, actor, "freeze", payload, decide_freeze_returning)
+          dispatch_returning(
+            model, db, isolation, actor, "freeze", payload, decide_freeze_returning,
+          )
       }
     LifecycleContextOptimistic | LifecycleContextLocking => {
       let pessimistic = impl_ is LifecycleContextLocking
       match op {
         OpCredit(_, _) =>
           dispatch_context(
-            model, db, isolation, actor, "credit", payload, decide_credit_context, pessimistic~,
+            model,
+            db,
+            isolation,
+            actor,
+            "credit",
+            payload,
+            decide_credit_context,
+            pessimistic~,
           )
         OpWithdraw =>
           dispatch_context(
-            model, db, isolation, actor, "withdraw_all", payload, decide_withdraw_context,
+            model,
+            db,
+            isolation,
+            actor,
+            "withdraw_all",
+            payload,
+            decide_withdraw_context,
             pessimistic~,
           )
         OpFreeze =>
           dispatch_context(
-            model, db, isolation, actor, "freeze", payload, decide_freeze_context, pessimistic~,
+            model,
+            db,
+            isolation,
+            actor,
+            "freeze",
+            payload,
+            decide_freeze_context,
+            pessimistic~,
           )
       }
     }
@@ -98,17 +122,35 @@ async fn run_op(
       match op {
         OpCredit(_, _) =>
           dispatch_tx(
-            model, db, isolation, actor, slice1_tx_decl("credit"), payload, tx_credit,
+            model,
+            db,
+            isolation,
+            actor,
+            slice1_tx_decl("credit"),
+            payload,
+            tx_credit,
             pessimistic~,
           )
         OpWithdraw =>
           dispatch_tx(
-            model, db, isolation, actor, slice1_tx_decl("withdraw_all"), payload, tx_withdraw,
+            model,
+            db,
+            isolation,
+            actor,
+            slice1_tx_decl("withdraw_all"),
+            payload,
+            tx_withdraw,
             pessimistic~,
           )
         OpFreeze =>
           dispatch_tx(
-            model, db, isolation, actor, slice1_tx_decl("freeze"), payload, tx_freeze,
+            model,
+            db,
+            isolation,
+            actor,
+            slice1_tx_decl("freeze"),
+            payload,
+            tx_freeze,
             pessimistic~,
           )
       }
@@ -121,21 +163,11 @@ async fn seed_account(db : &@driver.DatabaseDriver, balance : Int64) -> Unit {
   let _ = db.execute(
     "INSERT INTO account (id, version, balance, withdrawn_total, frozen, seq) VALUES ($1, 1, $2, 0, FALSE, 1)",
     [vtext(ACCOUNT_ID), vint(balance)],
-  ) catch {
-    e => {
-      println("SEED FAILED: " + err_text(e))
-      raise e
-    }
-  }
+  )
   let _ = db.execute(
     "INSERT INTO ledger_entry (id, version, account_id, kind, amount, ledger_key, request_id, balance_after, seq) VALUES ('seed', 1, $1, 'credit', $2, 'seed', NULL, $3, 1)",
     [vtext(ACCOUNT_ID), vint(balance), vint(balance)],
-  ) catch {
-    e => {
-      println("SEED FAILED: " + err_text(e))
-      raise e
-    }
-  }
+  )
 }
 
 ///|
@@ -145,12 +177,7 @@ async fn db_rows(
   params : Array[@driver.SqlValue],
 ) -> Array[Row] {
   let out : Array[Row] = []
-  let rows = db.query(sql, params) catch {
-    e => {
-      println("QUERY FAILED: " + sql + " -- " + err_text(e))
-      raise e
-    }
-  }
+  let rows = db.query(sql, params)
   for r in rows {
     out.push(to_row(r))
   }
@@ -162,7 +189,9 @@ async fn db_rows(
 /// account row and the request rows. Returns every violation found.
 async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
   let v : Array[String] = []
-  let accounts = db_rows(db, "SELECT * FROM account WHERE id = $1", [vtext(ACCOUNT_ID)])
+  let accounts = db_rows(db, "SELECT * FROM account WHERE id = $1", [
+    vtext(ACCOUNT_ID),
+  ])
   let entries = db_rows(
     db,
     "SELECT * FROM ledger_entry WHERE account_id = $1 ORDER BY seq NULLS FIRST, id",
@@ -199,10 +228,14 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
           running = running + amount
         } else {
           if frozen_at != 0L {
-            v.push("debit at seq \{s} after the account was frozen at seq \{frozen_at}")
+            v.push(
+              "debit at seq \{s} after the account was frozen at seq \{frozen_at}",
+            )
           }
           if amount != running || amount <= 0L {
-            v.push("debit at seq \{s} moved \{amount} while the balance was \{running}")
+            v.push(
+              "debit at seq \{s} moved \{amount} while the balance was \{running}",
+            )
           }
           running = running - amount
           debits = debits + amount
@@ -236,14 +269,21 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
     match e.get("seq") {
       Some(@driver.SqlValue::Int(es)) =>
         if es > last_seq {
-          v.push("ledger entry with seq \{es} beyond the account seq \{last_seq}")
+          v.push(
+            "ledger entry with seq \{es} beyond the account seq \{last_seq}",
+          )
         }
-      _ => v.push("ledger entry '\{row_text(e, "id")}' was committed without being applied")
+      _ =>
+        v.push(
+          "ledger entry '\{row_text(e, "id")}' was committed without being applied",
+        )
     }
   }
   for f in freezes {
     if !(f.get("seq") is Some(@driver.SqlValue::Int(_))) {
-      v.push("freeze '\{row_text(f, "id")}' was committed without being applied")
+      v.push(
+        "freeze '\{row_text(f, "id")}' was committed without being applied",
+      )
     }
   }
   if running != row_int(account, "balance") {
@@ -278,7 +318,9 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
       }
       "rejected" =>
         if !row_bool(account, "frozen") {
-          v.push("request '\{id}' was rejected as frozen but the account is not frozen")
+          v.push(
+            "request '\{id}' was rejected as frozen but the account is not frozen",
+          )
         }
       other => v.push("request '\{id}' was committed in state '\{other}'")
     }
@@ -293,7 +335,9 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
         }
       }
       if !matched {
-        v.push("debit ledger entry '\{row_text(e, "id")}' has no debited request")
+        v.push(
+          "debit ledger entry '\{row_text(e, "id")}' has no debited request",
+        )
       }
     }
   }
@@ -314,16 +358,23 @@ async fn slice1_outcome_consistency(
       let rows = db_rows(db, "SELECT seq FROM ledger_entry WHERE id = $1", [
         vtext("entry-" + who),
       ])
-      let applied = rows.length() == 1 && rows[0].get("seq") is Some(@driver.SqlValue::Int(_))
+      let applied = rows.length() == 1 &&
+        rows[0].get("seq") is Some(@driver.SqlValue::Int(_))
       if (status == "committed:credited") != applied {
         v.push("\{who}: status '\{status}' but entry applied=\{applied}")
       }
     }
     OpWithdraw => {
-      let rows = db_rows(db, "SELECT status FROM withdrawal_request WHERE id = $1", [
-        vtext("request-" + who),
-      ])
-      let state = if rows.length() == 1 { row_text(rows[0], "status") } else { "absent" }
+      let rows = db_rows(
+        db,
+        "SELECT status FROM withdrawal_request WHERE id = $1",
+        [vtext("request-" + who)],
+      )
+      let state = if rows.length() == 1 {
+        row_text(rows[0], "status")
+      } else {
+        "absent"
+      }
       let expected = match status {
         "committed:withdrawn" => "debited"
         "committed:balance_frozen" => "rejected"
@@ -334,9 +385,13 @@ async fn slice1_outcome_consistency(
       }
     }
     OpFreeze => {
-      let rows = db_rows(db, "SELECT seq FROM account_freeze WHERE id = $1", [vtext("freeze-" + who)])
+      let rows = db_rows(db, "SELECT seq FROM account_freeze WHERE id = $1", [
+        vtext("freeze-" + who),
+      ])
       if (status == "committed:frozen") != (rows.length() == 1) {
-        v.push("\{who}: status '\{status}' but freeze row count is \{rows.length()}")
+        v.push(
+          "\{who}: status '\{status}' but freeze row count is \{rows.length()}",
+        )
       }
     }
   }
@@ -399,7 +454,11 @@ fn ref_apply(st : RefState, op : Op) -> String {
 fn ref_serial(seeded : Bool, first : Op, second : Op, swap : Bool) -> String {
   let st : RefState = {
     exists: seeded,
-    balance: if seeded { 100L } else { 0L },
+    balance: if seeded {
+      100L
+    } else {
+      0L
+    },
     frozen: false,
     withdrawn: 0L,
     keys: [],
@@ -416,7 +475,9 @@ async fn observed_summary(
   status_a : String,
   status_b : String,
 ) -> String {
-  let accounts = db_rows(db, "SELECT * FROM account WHERE id = $1", [vtext(ACCOUNT_ID)])
+  let accounts = db_rows(db, "SELECT * FROM account WHERE id = $1", [
+    vtext(ACCOUNT_ID),
+  ])
   if accounts.length() == 0 {
     return "exists=false balance=0 frozen=false withdrawn=0 A=\{status_a} B=\{status_b}"
   }
@@ -435,11 +496,31 @@ priv struct Pair {
 ///|
 fn slice1_pairs() -> Array[Pair] {
   [
-    { name: "credit||credit", seeded: true, a: OpCredit(30L, "k-A"), b: OpCredit(50L, "k-B") },
-    { name: "credit||withdraw_all", seeded: true, a: OpCredit(40L, "k-A"), b: OpWithdraw },
-    { name: "withdraw_all||withdraw_all", seeded: true, a: OpWithdraw, b: OpWithdraw },
-    { name: "freeze||withdraw_all", seeded: true, a: OpFreeze, b: OpWithdraw },
-    { name: "freeze||credit", seeded: true, a: OpFreeze, b: OpCredit(40L, "k-B") },
+    {
+      name: "credit||credit",
+      seeded: true,
+      a: OpCredit(30L, "k-A"),
+      b: OpCredit(50L, "k-B"),
+    },
+    {
+      name: "credit||withdraw_all",
+      seeded: true,
+      a: OpCredit(40L, "k-A"),
+      b: OpWithdraw,
+    },
+    {
+      name: "withdraw_all||withdraw_all",
+      seeded: true,
+      a: OpWithdraw,
+      b: OpWithdraw,
+    },
+    { name: "freeze||withdraw_all", seeded: true, a: OpFreeze, b: OpWithdraw, },
+    {
+      name: "freeze||credit",
+      seeded: true,
+      a: OpFreeze,
+      b: OpCredit(40L, "k-B"),
+    },
     {
       name: "first-credit||first-credit(no account yet)",
       seeded: false,
@@ -456,14 +537,26 @@ fn slice1_pairs() -> Array[Pair] {
 }
 
 ///|
-fn schedules() -> Array[(String, Array[(Int, String)])] {
+fn schedules() -> Array[(String, Array[(Int32, String)])] {
   [
     ("serial A,B", [(0, "end"), (1, "end")]),
     ("serial B,A", [(1, "end"), (0, "end")]),
-    ("A decides; B runs to commit; A continues", [(0, "decided"), (1, "end"), (0, "end")]),
-    ("B decides; A runs to commit; B continues", [(1, "decided"), (0, "end"), (1, "end")]),
-    ("A writes (uncommitted); B runs; A commits", [(0, "written"), (1, "end"), (0, "end")]),
-    ("B writes (uncommitted); A runs; B commits", [(1, "written"), (0, "end"), (1, "end")]),
+    (
+      "A decides; B runs to commit; A continues",
+      [(0, "decided"), (1, "end"), (0, "end")],
+    ),
+    (
+      "B decides; A runs to commit; B continues",
+      [(1, "decided"), (0, "end"), (1, "end")],
+    ),
+    (
+      "A writes (uncommitted); B runs; A commits",
+      [(0, "written"), (1, "end"), (0, "end")],
+    ),
+    (
+      "B writes (uncommitted); A runs; B commits",
+      [(1, "written"), (0, "end"), (1, "end")],
+    ),
     (
       "both decide; A commits first",
       [(0, "decided"), (1, "decided"), (0, "end"), (1, "end")],
@@ -477,14 +570,14 @@ fn schedules() -> Array[(String, Array[(Int, String)])] {
 
 ///|
 priv struct Tally {
-  mut cases : Int
-  mut violations : Int
-  mut non_serial : Int
-  mut failed : Int
-  mut blocked_cases : Int
-  mut retries : Int
-  mut reruns : Int
-  mut rollbacks : Int
+  mut cases : Int32
+  mut violations : Int32
+  mut non_serial : Int32
+  mut failed : Int32
+  mut blocked_cases : Int32
+  mut retries : Int32
+  mut reruns : Int32
+  mut rollbacks : Int32
 }
 
 ///|
@@ -498,7 +591,7 @@ async fn slice1_case(
   iso_a : Isolation,
   iso_b : Isolation,
   pair : Pair,
-  schedule : (String, Array[(Int, String)]),
+  schedule : (String, Array[(Int32, String)]),
   tally : Tally,
   verbose : Bool,
 ) -> Unit {
@@ -542,13 +635,13 @@ async fn slice1_case(
     "NONE"
   }
   let mut blocked = false
-  let mut unreachable = false
+  let mut not_reachable = false
   for line in olog {
     if line.contains("is blocked") {
       blocked = true
     }
     if line.contains("ORDER NOT REACHABLE") {
-      unreachable = true
+      not_reachable = true
     }
   }
   tally.cases = tally.cases + 1
@@ -558,13 +651,16 @@ async fn slice1_case(
   if serial == "NONE" {
     tally.non_serial = tally.non_serial + 1
   }
-  if reports[0].status.has_prefix("failed") || reports[1].status.has_prefix("failed") {
+  if reports[0].status.has_prefix("failed") ||
+    reports[1].status.has_prefix("failed") {
     tally.failed = tally.failed + 1
   }
   if blocked {
     tally.blocked_cases = tally.blocked_cases + 1
   }
-  tally.retries = tally.retries + (reports[0].attempts - 1) + (reports[1].attempts - 1)
+  tally.retries = tally.retries +
+    (reports[0].attempts - 1) +
+    (reports[1].attempts - 1)
   tally.reruns = tally.reruns +
     (reports[0].decision_runs - reports[0].attempts) +
     (reports[1].decision_runs - reports[1].attempts)
@@ -585,13 +681,24 @@ async fn slice1_case(
       println("    " + line)
     }
     println("  observed: " + observed)
+    for who in [0, 1] {
+      for image in reports[who].appended {
+        match image.get("amount") {
+          Some(@driver.SqlValue::Int(amount)) =>
+            println(
+              "  returned to caller \{if who == 0 { "A" } else { "B" }}: appended row '\{row_text(image, "id")}' after rules: amount=\{amount} balance_after=\{row_int(image, "balance_after")} seq=\{row_int(image, "seq")}",
+            )
+          _ => ()
+        }
+      }
+    }
     for x in violations {
       println("  VIOLATION: " + x)
     }
   }
   let inv = if violations.length() == 0 { "OK" } else { "VIOLATED" }
   println(
-    "RESULT \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | lock-wait=\{blocked} | order-as-written-reachable=\{!unreachable} | invariants=\{inv} | equals-serial=\{serial}",
+    "RESULT \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | lock-wait=\{blocked} | order-as-written-reachable=\{!not_reachable} | invariants=\{inv} | equals-serial=\{serial}",
   )
 }
 
@@ -638,7 +745,17 @@ async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
       for pair in slice1_pairs() {
         for schedule in schedules() {
           slice1_case(
-            admin, da, dbb, model, impl_, combo.0, combo.1, pair, schedule, tally, combo.2,
+            admin,
+            da,
+            dbb,
+            model,
+            impl_,
+            combo.0,
+            combo.1,
+            pair,
+            schedule,
+            tally,
+            combo.2,
           )
         }
       }

@@ -1,0 +1,119 @@
+CONTROL lifecycle, all freeze declarations stripped, RC, freeze then withdraw_all (serial)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+  B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  VIOLATION: debit at seq 3 after the account was frozen at seq 2
+RESULT control | lifecycle, all freeze declarations stripped, RC, freeze then withdraw_all (serial) | invariants=VIOLATED
+CONTROL tx-function, body omits the freeze check (declaration unchanged), RC, freeze then withdraw_all (serial)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+  A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+  VIOLATION: debit at seq 3 after the account was frozen at seq 2
+RESULT control | tx-function, body omits the freeze check (declaration unchanged), RC, freeze then withdraw_all (serial) | invariants=VIOLATED
+CONTROL tx-function, update without expectation, RC, credit||credit, both decide then A commits first
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  VIOLATION: ledger entry at seq 2 records balance_after=150 but the replayed balance is 180
+  VIOLATION: seq 2 is stamped on 2 rows (expected exactly 1)
+  VIOLATION: account balance 150 differs from the replayed ledger balance 180
+RESULT control | tx-function, update without expectation, RC, credit||credit, both decide then A commits first | invariants=VIOLATED
+CONTROL tx-function, update without expectation, SER, credit||credit, both decide then A commits first
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+  A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+RESULT control | tx-function, update without expectation, SER, credit||credit, both decide then A commits first | invariants=OK
+MODEL read of Account.frozen declared advisory: 0 compile error(s)
+CONTROL lifecycle, read of frozen misdeclared as advisory, RC, withdraw decides; freeze commits; withdraw continues
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B = aborted:account_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+  B: aborted:account_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+RESULT control | lifecycle, read of frozen misdeclared as advisory, RC, withdraw decides; freeze commits; withdraw continues | invariants=OK
+RESULT control | misdeclared advisory read | withdraw status=aborted:account_frozen (a serial execution after the freeze would be committed:balance_frozen)
+RESULT control | captured handle | interaction status=aborted:nothing_to_withdraw | rows written outside the declared footprint that survived=1
+Total tests: 1, passed: 1, failed: 0.

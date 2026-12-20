@@ -1,0 +1,73 @@
+FOOTPRINT return-rows
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A = failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=1
+RESULT footprint | return-rows | failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint | statements executed before the transaction was rolled back=1 | committed requests=0 balance=100
+FOOTPRINT write-context
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A = failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+RESULT footprint | write-context | failed:footprint violation: interaction withdraw_all appended a Freeze row outside its declared footprint | statements executed before the transaction was rolled back=7 | committed requests=0 balance=100
+LOCK-ORDER return-rows
+  step A -> 'rule:apply_credit'
+    A reached 'rule:apply_credit'
+  step B -> 'rule:apply_credit'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  step B: collecting earlier run towards 'rule:apply_credit'
+    B reached 'rule:apply_credit'
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:apply_credit
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=12
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B @ rule:apply_credit
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=12
+RESULT lock-order | return-rows | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=12 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=12 | balances acct-1=20 acct-2=20
+LOCK-ORDER write-context
+  step A -> 'rule:apply_credit'
+    A reached 'rule:apply_credit'
+  step B -> 'rule:apply_credit'
+    B reached 'rule:apply_credit'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  drain: A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A : retryable conflict sqlstate=40P01, transaction rolled back
+    A : attempt 2 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=19
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=11
+RESULT lock-order | write-context | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=19 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=11 | balances acct-1=20 acct-2=20
+Total tests: 1, passed: 1, failed: 0.
