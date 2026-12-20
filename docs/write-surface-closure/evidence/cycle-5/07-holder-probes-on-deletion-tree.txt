@@ -1,0 +1,135 @@
+# The three probe files that contain Controller / BusinessTransactionScope cells, compiled on 0a81e35
+# (copied from evidence/cycle-2 and evidence/cycle-3 into src/, checked, then removed; git status clean afterwards)
+
+## moon check --target native (without --deny-warn)
+Warning: [0023]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:208:7 ]
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:213:20 ]
+     │                            ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:218:20 ]
+     │                               ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:232:11 ]
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:238:25 ]
+     │                                 ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:243:25 ]
+     │                                    ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Warning: [0023]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:209:7 ]
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:214:20 ]
+     │                            ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:219:20 ]
+     │                               ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:234:11 ]
+Warning: [0023]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:235:13 ]
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:240:27 ]
+     │                                   ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:245:27 ]
+     │                                      ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:29 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:51 ]
+     │                                                           ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:77 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:265:14 ]
+     │                         ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:25 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:48 ]
+     │                                                        ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:74 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:278:19 ]
+     │                              ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Failed with 9 warnings, 12 errors.
+exit=1
+
+## moon check --target js (without --deny-warn)
+Warning: [0023]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:208:7 ]
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:213:20 ]
+     │                            ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:218:20 ]
+     │                               ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:232:11 ]
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:238:25 ]
+     │                                 ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_downstream_holder_probe_test.mbt:243:25 ]
+     │                                    ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Warning: [0023]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:209:7 ]
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:214:20 ]
+     │                            ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:219:20 ]
+     │                               ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:234:11 ]
+Warning: [0023]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:235:13 ]
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:240:27 ]
+     │                                   ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+     ╭─[ src/atomic_write_owned_target_holder_probe_test.mbt:245:27 ]
+     │                                      ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:29 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:51 ]
+     │                                                           ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:77 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:265:14 ]
+     │                         ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:25 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:48 ]
+     │                                                        ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:74 ]
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:278:19 ]
+     │                              ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+Failed with 9 warnings, 12 errors.
+exit=1
+
+## moon check --deny-warn --target native: error codes
+   3 Error: [0023]
+   6 Error: [0067]
+  12 Error: [4015]
+   1 Failed with 0 warnings, 21 errors.
+
+## Reading
+Errors: 12 x [4015], each "Type ...Controller / ...BusinessTransactionScope has no method atomic_increment /
+atomic_compare_and_set" (6 Controller, 6 BusinessTransactionScope), on both targets; no other error code.
+Warnings: 3 x [0023] (try body never raises) and 6 x [0067] (async annotation useless). Each warning position
+is the `try {` or `async fn` that directly encloses the deleted calls listed right after it (e.g. holder probe
+line 209 `try {` wrapping the Controller calls at 214/219; global-key probe line 260 `async fn(t, d) {
+ctrl.atomic_increment(t, d) }`): once the deleted call no longer type-checks, the enclosing try/async has nothing
+left that raises or awaits. Under --deny-warn these 9 become errors as a consequence of the same 12 deletions.
+Conclusion: the probes that hold Controller / BusinessTransactionScope cells fail to compile on 0a81e35 only
+because the four methods are gone (deletion-form proof; not a red [test-failure]).

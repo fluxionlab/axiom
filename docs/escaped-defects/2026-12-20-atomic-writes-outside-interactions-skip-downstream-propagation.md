@@ -19,7 +19,7 @@ fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2
 - 基线上复现该行为的测试及其输出，存在 `evidence/`，不进入 `src/`；
 - 加上这四个符号从 `src/runtime/pkg.generated.mbti` 消失的差异。
 
-原因是修复之后被测的方法不再存在，回归测试无法引用它。删除由该任务里程碑 M-01 第 4 步交付（与 `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 同一个删除提交），届时把 `status` 改为 `closed`、`fix-commit` 填删除提交，并补上 `.mbti` 差异的位置。在此之前本条保持 `open`；按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
+原因是修复之后被测的方法不再存在，回归测试无法引用它。删除由该任务里程碑 M-01 第 4 步交付（与 `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 同一个删除提交 `0a81e35`）；本条随之 `closed`，`.mbti` 差异的位置见下文「red-first 证明」。按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
 
 ## 逐格结论
 
@@ -123,18 +123,19 @@ fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常。缺的维度有两个：「原子写之后同一事务内没有对该行的 `Update`」，以及「被原子写的列或全局键有下游读者」。
 - 要补的覆盖（层、推导方法、目标文件）：不补回归测试。修复是删除这四个方法（D-06），删除后没有可被测试引用的对象。
-- 类别普查（修复后；A / B）：权威登记处是删除提交上八份非内部 `pkg.generated.mbti` 对 `atomic_` 的检索（`docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`）。
-  | 持有者上的原子写符号 | 删除提交上的状态 | 去向 |
+- 类别普查（修复后；B）：权威登记处是删除提交上八份非内部 `pkg.generated.mbti` 对 `atomic_` 的检索（`docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`）。`debt` 的跟踪去向按该任务价值判断 P-13 写评审账本的行号或该任务的里程碑，不开 issue。
+
+  | 公开的原子写符号 | 删除提交上的状态 | 覆盖 |
   |---|---|---|
-  | `Controller::atomic_increment`、`Controller::atomic_compare_and_set` | 已删除（检索为 0） | 本条 `closed` |
-  | `BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set` | 已删除（检索为 0） | 本条 `closed` |
-  | `ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` | 保留（交互之内的写面） | 同样不产生事件，已复现，`open`，见 `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（修复归写入模型内核改造第 2 项；该任务评审账本 OOS-10） |
-  | `ComputationContext::atomic_increment_internal_state`、`ComputationContext::atomic_compare_and_set_internal_state` | 保留 | 计算上下文写自己的内部状态键，不是交互之外的应用入口；按该任务设计 D-04 由人口归类（M-02）决定加闸或保留，不属于本条的持有者 |
-  | `ComputationContext::atomic_delta_owned` | 保留 | 写属主声明的目标，按该任务设计 D-04、D-11 归类（M-02），不属于本条的持有者 |
-  | `ERStorage::atomic_*`（`storage` 包 10 个） | 保留 | 存储句柄的写方法，按该任务设计 D-03 加闸（M-03），不属于本条的持有者 |
+  | `Controller::atomic_increment`、`Controller::atomic_compare_and_set` | 已删除（检索为 0） | covered（本条，删除） |
+  | `BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set` | 已删除（检索为 0） | covered（本条，删除） |
+  | `ActionWriteContext::atomic_increment`、`ActionWriteContext::atomic_compare_and_set` | 保留（交互之内的写面） | debt → 评审账本 OOS-10（`docs/write-surface-closure/write-surface-closure-review.md` 第 31 行）；同样不产生事件，已复现，台账 `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（`open`，修复归写入模型内核改造第 2 项） |
+  | `ComputationContext::atomic_increment_internal_state`、`ComputationContext::atomic_compare_and_set_internal_state` | 保留 | debt → 该任务 M-02 的人口归类（设计 D-04）。计算上下文写自己的内部状态键，不是交互之外的应用入口，同类与否由归类定 |
+  | `ComputationContext::atomic_delta_owned` | 保留 | debt → 该任务 M-02 的人口归类（设计 D-04、D-11）。写属主声明的目标 |
+  | `ERStorage::atomic_*`（`storage` 包 10 个） | 保留 | debt → 该任务 M-03（设计 D-03，存储写方法加闸） |
 
   `Controller` 与 `BusinessTransactionScope` 的公开方法里不再有原子写。
-- red-first 证明（修复后；命令与结果）：删除型形态（该任务价值判断 P-13、任务特定说明第 5 条）。修复提交 `0a81e350d60005e616f703dc8d0610ac442e72b2` 删除这四个方法；`src/runtime/pkg.generated.mbti` 的差异是删除这四行（父提交 `b62855c` 上第 181、182、366、367 行），没有新增行，见 `docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`。基线上的复现是本文件「逐格结论」所列的探针与输出（`evidence/cycle-3/`）。在修复提交上，引用这四个方法的探针编译失败（`[4015]`），这是删除型证明的预期形态，不是 `red [test-failure]`。受删除影响的既有测试的逐单元裁定见 `docs/write-surface-closure/test-changes.md`。
+- red-first 证明（修复后；命令与结果）：删除型形态（该任务价值判断 P-13、任务特定说明第 5 条）。修复提交 `0a81e350d60005e616f703dc8d0610ac442e72b2` 删除这四个方法；`src/runtime/pkg.generated.mbti` 的差异是删除这四行（父提交 `b62855c` 上第 181、182、366、367 行），没有新增行，见 `docs/write-surface-closure/evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`。基线上的复现是本文件「逐格结论」所列的探针与输出（`evidence/cycle-3/`）。在修复提交上，含 `Controller` 与 `BusinessTransactionScope` 格子的三份探针编译失败，错误只有对这四个方法的 12 处 `[4015]`，另有 9 处警告是包住这些调用的 `try` / `async fn` 因此不再抛错或挂起（`docs/write-surface-closure/evidence/cycle-5/07-holder-probes-on-deletion-tree.txt`）；这是删除型证明的预期形态，不是 `red [test-failure]`。受删除影响的既有测试的逐单元裁定见 `docs/write-surface-closure/test-changes.md`。
 - 最小 schema 复现（下游报告时必填）：不适用。候选来自 issue #23 最后一条评论的读码推断，复现用的是本仓库的最小 schema：记录字段的格子是一个实体、一个 `Summation` 全局值、两个交互；全局键的格子是一个无主全局键、一个以它为 `DictionaryDep` 的 `RealDictionary` 计算、一个交互。
 - 依赖缺陷（仅 C2）：不适用。
 

@@ -1,0 +1,29 @@
+# ActionWriteContext-only probes (open entries, not fixed in this task) run on 0a81e35 (copied into src/, run, removed)
+
+## action_context_atomic_write_owned_target_probe_test --target native
+action_context_atomic_write_owned_target_probe_test.mbt:426 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:431 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:436 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:441 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+Total tests: 4, passed: 0, failed: 4.
+
+## action_context_atomic_write_owned_target_probe_test --target js
+action_context_atomic_write_owned_target_probe_test.mbt:426 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:431 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:436 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+action_context_atomic_write_owned_target_probe_test.mbt:441 -> src/action_context_atomic_write_owned_target_probe_test.mbt:422:3-422:28@fluxionlab/axiom
+Total tests: 4, passed: 0, failed: 4.
+
+## action_context_atomic_write_downstream_probe_test --target native
+action_context_atomic_write_downstream_probe_test.mbt:332 -> src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:342 -> src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:347 -> src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:337 -> src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+Total tests: 4, passed: 0, failed: 4.
+
+## action_context_atomic_write_downstream_probe_test --target js
+action_context_atomic_write_downstream_probe_test.mbt:332 -> src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:342 -> src/action_context_atomic_write_downstream_probe_test.mbt:319:3-319:28@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:337 -> src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+action_context_atomic_write_downstream_probe_test.mbt:347 -> src/action_context_atomic_write_downstream_probe_test.mbt:327:5-327:30@fluxionlab/axiom
+Total tests: 4, passed: 0, failed: 4.
