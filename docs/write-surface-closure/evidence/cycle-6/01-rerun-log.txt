@@ -1,4 +1,4 @@
-# HEAD 7ce3456; D=docs/write-surface-closure/evidence/cycle-6/derive
+# HEAD 29e27d9; D=docs/write-surface-closure/evidence/cycle-6/derive
 
 $ git diff --stat 0a81e35 HEAD -- src | wc -l
 0
@@ -58,13 +58,13 @@ $ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_w
 0
 exit=1
 
-$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.i0bvkDZcCD/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.i0bvkDZcCD/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.i0bvkDZcCD/probe.out || true
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.IHDygkqPjm/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.IHDygkqPjm/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.IHDygkqPjm/probe.out || true
 102
 102
 0
 exit=0
 
-$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.i0bvkDZcCD/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.IHDygkqPjm/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
 s12-identical
 exit=0
 
