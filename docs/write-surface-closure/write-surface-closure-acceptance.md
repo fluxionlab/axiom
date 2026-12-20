@@ -201,40 +201,69 @@
 
 ## 工作者提案
 
-M-02 第 4 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。本段只列变更、编号、计数与命令位置。
+M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10 对 Q1、Q2 的续答）。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。本段只列变更、编号、计数与命令位置。
 
 **提交**
 - `d922587`（检查点）：派生汇点集与句柄基础集，新增 34 行，30 行标处置。
 - `358f62c`（检查点）：自查后的修改，见第 5 条。
-- 随后一个提交：`evidence/cycle-12/01-rerun-log.txt`（在 `358f62c` 上运行）、本段与 `retro.md`。
+- `46e826d`、`567374e`、`8945464`：初交的重跑日志、提案与 `retro.md`。
+- `519bb03`（检查点）：第 7 条。扩展点 trait 改判，加改绑一节，新增 6 行，4 行扫查句改为带条件锁定。
+- 随后一个提交：`evidence/cycle-12/01-rerun-log.txt`（在 `519bb03` 上运行，覆盖初交的日志）、本段与 `retro.md`。
 - `src/` 未改：`git diff --stat ecaf7c4 HEAD -- src` 为空（日志末段）。
 
 **1. 改动的文件**
-- `$D/handle_types.py`：追加 `--derived [--trace]`，即第 0 节的写能力 trait、公开实现与接收者类型，排除 `Controller`，再闭合。不带参数时输出不变（日志 `python3 -B $D/handle_types.py | wc -l` → 14）。
+- `$D/handle_types.py`：
+  - 追加 `--derived [--trace]`：取第 0 节的写能力 trait 与其公开实现，加上接收者类型，排除 `Controller`，再闭合。
+  - 第 7 条加 `PARAM_WRITE_TRAITS`，即 5 个经参数能写的 trait。
+  - 不带参数时输出不变（日志 `python3 -B $D/handle_types.py | wc -l` → 14）。
 - `$D/handout.py`：追加 `--derived`；不带参数时输出不变（日志 `handout-identical`）。
-- `$D/gen_population.py`：追加第二遍。只为 `handout-derived.tsv` 里不在第 3 节的位置添行；位置或符号已是行的记在附录 D。另加附录 A.3、C、D。
-- `$D/population-head.tmpl`：第 0 节追加一段；第 1 节追加 (ix)、(x)、(xi)；(viii) 共用口径一段改为引用契约；第 2 节追加两条；首段「两个附录」改为「四个附录」。
+- `$D/gen_population.py`：
+  - 追加第二遍 (x) 与第三遍 (xii)。只为不在第 3 节的位置添行；已是行的记在附录 D、E。
+  - 另加附录 A.3、C、D、E。
+- `$D/population-head.tmpl`：
+  - 第 0 节追加一段：写能力 trait 表、汇点集、句柄基础集、改绑、排除、处置提取。
+  - 第 1 节追加 (ix)、(x)、(xi)、(xii)。
+  - (viii) 的共用口径一段改为引用契约。
+  - 第 2 节追加两条。
+  - 首段「两个附录」改为「五个附录」。
 - `$D/classified.py`、`$D/calibration.py`：处置标记与扫查句，见第 3、4 条。
-- `$D/row-ids.tsv`：376 → 410 行，追加 HX-084–HX-086 与 HX-087–HX-120。
-- 新增 `$D/sites-s5.tsv`（13 行）、`$D/s5-seeds.tsv`（3 行）、`$D/s5-edges.tsv`（398 行）、`$D/handout-derived.tsv`（141 行）、`evidence/cycle-12/sens_hook_traits.py`（一次性取数，不维护）。
-- `evidence/cycle-6/01-rerun.sh`：删 1 行、改为打印编号与计数；追加 26 段。
+- `$D/row-ids.tsv`：376 → 416 行，追加 HX-084–HX-086 与 HX-087–HX-126。
+- 新增的数据文件：
+  - `$D/sites-s5.tsv`（13 行）、`$D/s5-seeds.tsv`（3 行）、`$D/s5-edges.tsv`（398 行）；
+  - `$D/handout-derived.tsv`（153 行）；
+  - `$D/rebind-sites.tsv`（7 行）、`$D/rebind-seeds.tsv`（4 行）、`$D/rebind-edges.tsv`（1 行）；
+  - `evidence/cycle-12/sens_hook_traits.py`（一次性取数，不维护）。
+- `evidence/cycle-6/01-rerun.sh`：删 1 行，改为打印编号与计数；追加 35 段。
 - `population.md`：重新生成。
 
 **2. 范围与计量**
-- 人口 376 → **410** 行。新增 34 行：HX-087–HX-120，都在 3.2，来源 `(x)`，都未归类。原 376 行的编号与前五栏不变（日志 `first-five-columns-identical-376`）。
+- 人口 376 → **416** 行。新增 40 行，都在 3.2，都未归类：
+  - HX-087–HX-123，来源 `(x)`，37 行；
+  - HX-124–HX-126，来源 `(xii)`，3 行。
+- 原 376 行的编号与前五栏不变（日志 `first-five-columns-identical-376`）。
 - `row-ids.tsv` 与人口的编号差集为空（日志第 41 段无输出）。
-- `unclassified-rows`：328 → **362**（= 328 + 34）。出处：`population.md` 第 2 节、第 6 节末行。
+- `unclassified-rows`：328 → **368**（= 328 + 40）。出处：`population.md` 第 2 节、第 6 节末行。
 - 第 0 节写能力 trait 表 12 个 trait，12 个判断。
 - 排除：只有 `Controller`。
 - 处置 30 行。第 0 节的处置提取命令输出：删除 22、改为私有 1、加闸 3、保留 4。
-- 定向扫查：(xi)-1 的命令 → 11 行。依据加一句的 5 行：HX-001、HX-058、HX-078、HX-080、HX-081。只在 (xi)-2 记录的 6 行：HX-002、HX-050、HX-051、HX-056、HX-085、HX-086。
+- 定向扫查：
+  - (xi)-1 的命令 → 11 行。
+  - 依据加一句的 5 行：HX-001、HX-058、HX-078、HX-080、HX-081。其中带条件锁定的 4 行是 HX-001、HX-078、HX-080、HX-081，以 HX-126 为条件。
+  - 只在 (xi)-2 记录的 6 行：HX-002、HX-050、HX-051、HX-056、HX-085、HX-086。
 - 派生数：
-  - S5 原始输出 13 条、汇点 6 条；种子 3 个。
-  - S5 闭包节点 203 个，其中公开声明或 impl 方法 121 个，已是行的 121 个；另有根门面 `using` 1 个。
-  - 派生类型集 42 个：基础集 40 个加闭合 2 个。基础集的 33 个接收者 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 7 个。
-  - `handout.py --derived` 141 行，比 `handout.tsv` 多 36 行、少 0 行。36 行中：34 行成新行；2 行已是 SC-037、SC-038（`Scheduler::new`、`Scheduler::new_with_schema`），记在附录 D。
-  - 与 `evidence/cycle-11/review-c10/verification.txt` 第 7 节对照：36 行 = 该节的 32 个位置 + `src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:245`、`:268`、`:455`。该节的「29」不计 `new_managed_controller`；本步它成为 HX-087。
-  - 新的 `Self` 覆盖核对 35 处，`MISSING` 0 处。
+  - S5：原始输出 13 条、汇点 6 条；种子 3 个。
+  - S5 闭包：节点 203 个，其中公开声明或 impl 方法 121 个，已是行的 121 个；另有根门面 `using` 1 个。
+  - 派生类型集 50 个：基础集 48 个，即 8 个 trait、28 个公开实现、另 12 个接收者；闭合再加 2 个。
+  - 接收者共 33 个 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 7 个。
+  - `handout.py --derived` 153 行，比 `handout.tsv` 多 48 行、少 0 行。这 48 行中：
+    - 37 行成新行；
+    - 9 行已是 SC-018–SC-021、SC-027、SC-028、SC-036、SC-037、SC-038；
+    - 2 行是根门面重导出，并入 SC-018、SC-019。
+  - 初交时的 36 行 = `evidence/cycle-11/review-c10/verification.txt` 第 7 节的 32 个位置 + `src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:245`、`:268`、`:455`。
+  - 改绑：字段 5 个，赋值 7 处，其中改绑点 4 处、不是改绑点 3 处；种子 4 个，闭包 1 条边。
+    - 已是行的：TR-015、TR-035。
+    - 新行：HX-124 `Controller::set_read_replica_driver`、HX-125 `Controller::set_blob_store`、HX-126 `ERStorage::set_blob_store`。
+  - 派生集合上的 `Self` 覆盖核对 38 处，`MISSING` 0 处。
 - 设计点名的四个符号对应的行：`Controller::blob_store` HX-116、`Controller::initialize_scheduler_only` HX-117、`ERStorage::blob_store` HX-118、`ERStorage::ensure_blob_store` HX-119。
 
 **3. 处置标记（30 行，只改归类栏文字）**
@@ -244,39 +273,48 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
 
 **4. 锁定文字的改动（逐条）**
 - 30 行的归类栏，见第 3 条。
-- 依据末尾各加一句扫查结果：HX-001、HX-058、HX-078、HX-080、HX-081。其中 HX-001、HX-078、HX-080、HX-081 这句写入新前提「HX-118、HX-119 加闸」。
+- 依据末尾各加一句扫查结果：HX-001、HX-058、HX-078、HX-080、HX-081。
+  - HX-001、HX-080、HX-081 的这句写入两项新前提：HX-118、HX-119 加闸；HX-126 归本项关闭，处置为删除、改为私有或加闸。另写明归类 HX-126 的那一步复核本行。这是第 7 条的带条件锁定。
+  - HX-078 的这句写入新前提 HX-118、HX-119 加闸，并写明本行结论在归类 HX-126 的那一步复核。
+  - HX-081 的依据没有加「替换存储会使既有描述符失去载荷」这句（第 7 条）。
 - 第 1 节 (viii)：两组共用的归类口径一段改为引用契约 1 C 类。
 - `01-rerun.sh`：打印 `$7` 的一段改为打印编号与行数。
 - 随标签与新定义改变的计数与汇总：
-  - 第 2 节：行数，3.2 的 86 → 120，未归类 328 → 362；
+  - 第 2 节：行数，3.2 的 86 → 126，未归类 328 → 368；
   - 第 5 节：TR-135 的标签；
-  - 第 6 节：组内按标签的汇总行。HX-053 与 HX-054/HX-055 因标签不同分成两行；末行 328 → 362；
-  - 首段「两个附录」→「四个附录」。
+  - 第 6 节：组内按标签的汇总行，HX-053 与 HX-054/HX-055 因标签不同分成两行；末行 328 → 368；
+  - 首段「两个附录」→「五个附录」。
 - 原有派生命令都未改，新命令都是追加的。
 
-**5. 自查后的修改（`358f62c`）**
-- `set_blob_store` 的说法从 HX-001、HX-078、HX-080、HX-081 的依据里移出，改记在第 1 节 (x)-6，作为开放项。
-- 追加 (x)-5 敏感性核对。
-- (ix)-4 写明到达 driver 包内两处 `execute` 的公开符号是 HX-042。
-- 五行扫查句各改为一句。
+**5. 自查与第 7 条带来的修改**
+- `358f62c`：
+  - `set_blob_store` 的说法从 HX-001、HX-078、HX-080、HX-081 的依据里移出；
+  - 追加敏感性核对；
+  - (ix)-4 写明到达 driver 包内两处 `execute` 的公开符号是 HX-042；
+  - 五行扫查句各改为一句。
+- `519bb03`（第 7 条）：
+  - 写能力 trait 表的口径句照契约改写，5 个扩展点 trait 改判「能（经参数）」；
+  - (x)-5 改记口径变更前后的计数，(x)-6 改为引用 (xii)；
+  - 加 (xii) 与附录 E；
+  - (xi) 补入改绑一途。
 
 **核对命令与退出码**
-- 在 `358f62c` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`：脚本退出码 0，墙钟 132 秒。
-- 共 86 段（原 60 段加本步 26 段）。73 段退出码 0；13 段退出码 1：
+- 在 `519bb03` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`：脚本退出码 0，墙钟 141 秒。
+- 共 95 段（原 60 段加本步 35 段）。82 段退出码 0，13 段退出码 1：
   - 原有 6 段：检索无匹配，计数为 0。
   - 本步 7 段：
-    - 5 段计数为 0：`::(execute|query)(` 复查、`handout.tsv` 相对新表缺的行、派生 trait 侧 `Self`、派生 `pub type` 别名、`set_blob_store`；
-    - 2 段是有差异的 `diff`：敏感性核对多出 12 行；新编号列表 34 个。
-- 日志里归类栏与第 6 节都不出现。处置只出现计数。
-- 无归类视图：`--view` 输出 410 行，不含附录与第 1 节文字（日志 `view-rows-identical`）。
+    - 6 段无匹配，计数为 0 或输出为空：`::(execute|query)(` 复查、`handout.tsv` 相对新表缺的行、派生 trait 侧 `Self`、派生 `pub type` 别名、`set_blob_store` 在三份表中的检索、初交敏感性段多出的行；
+    - 1 段是有差异的 `diff`：新编号列表 40 个。
+- 本步各 `identical` 核对都输出了：`population-identical`、`view-rows-identical`、`s5-*`、`handout-derived-identical`、`sens-identical`、`rebind-sites-identical`、`rebind-seeds-identical`、`rebind-edges-identical`。
+- 日志里不出现归类栏，也不出现第 6 节。处置只出现计数。
+- 无归类视图：`--view` 输出 416 行，不含附录与第 1 节文字。
 
-**向主 agent 的提问**（已发出，等待回答；在回答之前，人口按各问的现状派生）
-- Q1 设计 D-16 (v) 要求 M-02 逐行裁定 `Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）、`ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）与 `ERStorage::with_blob_store`（HX-081）。
-  - 按契约 1 的派生定义，两个 `set_blob_store` 都不成行：不经 S1–S5，签名也不交出句柄。替换存储算不算写（若算，两者成行），还是修订 D-16 (v)？
-  - D-16 (v) 还要求把「替换存储会使既有描述符失去载荷」写进依据。HX-081 的依据已锁定，本步只补了扫查句，没有写这句。这句在本步补，还是在以后的步补？
-  - 现状：两个 `set_blob_store` 不在人口里，记在 (x)-6；HX-081 的依据没有这句。
-- Q2 第 0 节写能力 trait 表对 5 个扩展点 trait（`AsyncTaskLifecycleHook`、`ComputationHandle`、`PiiErasureHook`、`RuntimeHook`、`SetupAcceptanceHook`）的口径是「经实现方自身持有的状态能否改动」。
-  - 换成「经参数能改动也算」时，人口多 3 行：`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`。命令与输出见 (x)-5。
-  - 本次派生用的是前一种口径。用哪一种？
+**向主 agent 的提问与回答**
+- 问题：
+  - Q1 是两个 `set_blob_store` 是否成行，以及 HX-081 的依据要不要加 D-16 (v) 的那句；
+  - Q2 是写能力 trait 表对 5 个扩展点 trait 的口径。
+- 两问由复评 c10 续答（评审账本「续答 · 运行期复评 · c10」；设计契约 1「写能力的判定口径」「改绑」两条、D-16 (v)）。
+- 本步按验收记录第 7 条执行，结果见第 2、4、5 条。
+- 初交时问题经会话消息发到了 `local_9b0e44f8-…`。
 
-**实际投入**：执行环境未报告；自估约 110 分钟。
+**实际投入**：执行环境未报告；自估约 150 分钟（含第 7 条约 40 分钟）。
