@@ -73,5 +73,96 @@ $ moon test --target native ./src/write_model_prototype -f "slice2 matrix*"
   second run output vs first: identical
   558 RESULT line(s), 558 CASE log(s)
 
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended compile evidence"
+  output: docs/write-model-target-shape/evidence/slice1-extended-compile.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  0 RESULT line(s), 0 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: write-back / lifecycle / return rows*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-write-back-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: write-back / lifecycle / restricted write context (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-write-back-write-context-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: write-back / lifecycle / restricted write context (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-write-back-write-context-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: transaction function (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-tx-function-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: transaction function (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-tx-function-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: births-only / lifecycle / return rows and*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-births-only-return-rows.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: births-only / lifecycle / restricted write context (optimistic*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-births-only-write-context-optimistic.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: births-only / lifecycle / restricted write context (locking*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-births-only-write-context-locking.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended matrix: births-only / lifecycle / return rows, fenced*"
+  output: docs/write-model-target-shape/evidence/slice1-extended-births-only-return-rows-declared-lock.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  448 RESULT line(s), 448 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 extended negative controls"
+  output: docs/write-model-target-shape/evidence/slice1-extended-negative-controls.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  9 RESULT line(s), 9 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice1 three transactions"
+  output: docs/write-model-target-shape/evidence/slice1-three-transactions.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  78 RESULT line(s), 78 CASE log(s)
+
+$ moon test --target native ./src/write_model_prototype -f "slice2 three transactions"
+  output: docs/write-model-target-shape/evidence/slice2-three-transactions.txt
+  exit code (run 1): 0
+  exit code (run 2): 0
+  second run output vs first: identical
+  240 RESULT line(s), 240 CASE log(s)
+
 # isolated databases created by these experiments still present afterwards: 0
 # overall: all commands exited 0 and every second run was identical

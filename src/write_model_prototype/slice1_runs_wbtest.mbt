@@ -3,6 +3,8 @@ priv enum Op {
   OpCredit(Int64, String)
   OpWithdraw
   OpFreeze
+  /// Withdraws the given amount; commits a rejected request when the balance is too small.
+  OpWithdrawPartial(Int64)
 }
 
 ///|
@@ -11,6 +13,7 @@ fn Op::label(self : Op) -> String {
     OpCredit(a, k) => "credit(\{a},key=\{k})"
     OpWithdraw => "withdraw_all"
     OpFreeze => "freeze"
+    OpWithdrawPartial(a) => "withdraw_partial(\{a})"
   }
 }
 
@@ -49,11 +52,17 @@ fn op_payload(op : Op, who : String) -> Row {
     }
     OpWithdraw => p["request_id"] = vtext("request-" + who)
     OpFreeze => p["freeze_id"] = vtext("freeze-" + who)
+    OpWithdrawPartial(amount) => {
+      p["request_id"] = vtext("request-" + who)
+      p["amount"] = vint(amount)
+    }
   }
   p
 }
 
 ///|
+/// Runs one interaction in the given implementation. `style` selects which rows the lifecycle
+/// decisions append (see `Style`); transaction functions ignore it.
 async fn run_op(
   impl_ : Impl,
   model : Model,
@@ -61,99 +70,74 @@ async fn run_op(
   isolation : Isolation,
   actor : Actor,
   op : Op,
+  style~ : Style = WriteBack,
+  static_lock~ : Bool = false,
 ) -> Report {
   let payload = op_payload(op, actor.name)
+  let name = match op {
+    OpCredit(_, _) => "credit"
+    OpWithdraw => "withdraw_all"
+    OpFreeze => "freeze"
+    OpWithdrawPartial(_) => "withdraw_partial"
+  }
   match impl_ {
-    LifecycleReturning =>
-      match op {
-        OpCredit(_, _) =>
-          dispatch_returning(
-            model, db, isolation, actor, "credit", payload, decide_credit_returning,
-          )
-        OpWithdraw =>
-          dispatch_returning(
-            model, db, isolation, actor, "withdraw_all", payload, decide_withdraw_returning,
-          )
-        OpFreeze =>
-          dispatch_returning(
-            model, db, isolation, actor, "freeze", payload, decide_freeze_returning,
-          )
+    LifecycleReturning => {
+      let decision : async (Ctx, Row) -> Decision = match (op, style) {
+        (OpCredit(_, _), WriteBack) => decide_credit_returning
+        (OpCredit(_, _), BirthsOnly) => decide_credit_instruction_returning
+        (OpWithdraw, _) => decide_withdraw_returning
+        (OpFreeze, WriteBack) => decide_freeze_returning
+        (OpFreeze, BirthsOnly) => decide_freeze_order_returning
+        (OpWithdrawPartial(_), _) => decide_withdraw_partial_returning
       }
+      dispatch_returning(
+        model,
+        db,
+        isolation,
+        actor,
+        name,
+        payload,
+        decision,
+        static_lock~,
+      )
+    }
     LifecycleContextOptimistic | LifecycleContextLocking => {
-      let pessimistic = impl_ is LifecycleContextLocking
-      match op {
-        OpCredit(_, _) =>
-          dispatch_context(
-            model,
-            db,
-            isolation,
-            actor,
-            "credit",
-            payload,
-            decide_credit_context,
-            pessimistic~,
-          )
-        OpWithdraw =>
-          dispatch_context(
-            model,
-            db,
-            isolation,
-            actor,
-            "withdraw_all",
-            payload,
-            decide_withdraw_context,
-            pessimistic~,
-          )
-        OpFreeze =>
-          dispatch_context(
-            model,
-            db,
-            isolation,
-            actor,
-            "freeze",
-            payload,
-            decide_freeze_context,
-            pessimistic~,
-          )
+      let decision : async (Ctx, Row) -> String = match (op, style) {
+        (OpCredit(_, _), WriteBack) => decide_credit_context
+        (OpCredit(_, _), BirthsOnly) => decide_credit_instruction_context
+        (OpWithdraw, _) => decide_withdraw_context
+        (OpFreeze, WriteBack) => decide_freeze_context
+        (OpFreeze, BirthsOnly) => decide_freeze_order_context
+        (OpWithdrawPartial(_), _) => decide_withdraw_partial_context
       }
+      dispatch_context(
+        model,
+        db,
+        isolation,
+        actor,
+        name,
+        payload,
+        decision,
+        pessimistic=impl_ is LifecycleContextLocking,
+      )
     }
     TxFunctionOptimistic | TxFunctionLocking => {
-      let pessimistic = impl_ is TxFunctionLocking
-      match op {
-        OpCredit(_, _) =>
-          dispatch_tx(
-            model,
-            db,
-            isolation,
-            actor,
-            slice1_tx_decl("credit"),
-            payload,
-            tx_credit,
-            pessimistic~,
-          )
-        OpWithdraw =>
-          dispatch_tx(
-            model,
-            db,
-            isolation,
-            actor,
-            slice1_tx_decl("withdraw_all"),
-            payload,
-            tx_withdraw,
-            pessimistic~,
-          )
-        OpFreeze =>
-          dispatch_tx(
-            model,
-            db,
-            isolation,
-            actor,
-            slice1_tx_decl("freeze"),
-            payload,
-            tx_freeze,
-            pessimistic~,
-          )
+      let body : async (TxCtx, Row) -> String = match op {
+        OpCredit(_, _) => tx_credit
+        OpWithdraw => tx_withdraw
+        OpFreeze => tx_freeze
+        OpWithdrawPartial(_) => tx_withdraw_partial
       }
+      dispatch_tx(
+        model,
+        db,
+        isolation,
+        actor,
+        ext_tx_decl(name),
+        payload,
+        body,
+        pessimistic=impl_ is TxFunctionLocking,
+      )
     }
   }
 }
@@ -232,7 +216,22 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
               "debit at seq \{s} after the account was frozen at seq \{frozen_at}",
             )
           }
-          if amount != running || amount <= 0L {
+          // A debit for a request that names an amount moves exactly that amount and never
+          // more than the balance; a debit for any other request moves the whole balance.
+          let mut named : Int64? = None
+          for r in requests {
+            if row_text(r, "id") == row_text(e, "request_id") {
+              match r.get("requested_amount") {
+                Some(@driver.SqlValue::Int(n)) => named = Some(n)
+                _ => ()
+              }
+            }
+          }
+          let sound = match named {
+            Some(n) => amount == n && amount <= running && amount > 0L
+            None => amount == running && amount > 0L
+          }
+          if !sound {
             v.push(
               "debit at seq \{s} moved \{amount} while the balance was \{running}",
             )
@@ -317,7 +316,10 @@ async fn slice1_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
         }
       }
       "rejected" =>
-        if !row_bool(account, "frozen") {
+        // A request rejected for an insufficient balance says nothing about the final state:
+        // only the comparison with the two serial orders judges it.
+        if row_text(r, "reject_reason") != "insufficient" &&
+          !row_bool(account, "frozen") {
           v.push(
             "request '\{id}' was rejected as frozen but the account is not frozen",
           )
@@ -378,6 +380,27 @@ async fn slice1_outcome_consistency(
       let expected = match status {
         "committed:withdrawn" => "debited"
         "committed:balance_frozen" => "rejected"
+        _ => "absent"
+      }
+      if state != expected {
+        v.push("\{who}: status '\{status}' but request row is '\{state}'")
+      }
+    }
+    OpWithdrawPartial(_) => {
+      let rows = db_rows(
+        db,
+        "SELECT status, reject_reason FROM withdrawal_request WHERE id = $1",
+        [vtext("request-" + who)],
+      )
+      let state = if rows.length() == 1 {
+        row_text(rows[0], "status") + "/" + row_text(rows[0], "reject_reason")
+      } else {
+        "absent"
+      }
+      let expected = match status {
+        "committed:withdrawn" => "debited/"
+        "committed:balance_frozen" => "rejected/frozen"
+        "committed:insufficient_funds" => "rejected/insufficient"
         _ => "absent"
       }
       if state != expected {
@@ -447,7 +470,51 @@ fn ref_apply(st : RefState, op : Op) -> String {
       st.frozen = true
       "committed:frozen"
     }
+    OpWithdrawPartial(amount) => {
+      if !st.exists {
+        return "aborted:account_not_found"
+      }
+      if st.frozen {
+        return "committed:balance_frozen"
+      }
+      if st.balance < amount {
+        return "committed:insufficient_funds"
+      }
+      st.withdrawn = st.withdrawn + amount
+      st.balance = st.balance - amount
+      "committed:withdrawn"
+    }
   }
+}
+
+///|
+/// The serial result of running `ops` in the given order (a permutation of their indexes),
+/// written like `observed_summary_of`: statuses are listed by actor, not by position.
+fn ref_run(seeded : Bool, ops : Array[Op], order : Array[Int32]) -> String {
+  let st : RefState = {
+    exists: seeded,
+    balance: if seeded {
+      100L
+    } else {
+      0L
+    },
+    frozen: false,
+    withdrawn: 0L,
+    keys: [],
+  }
+  let statuses : Array[String] = []
+  for _op in ops {
+    statuses.push("")
+  }
+  for i in order {
+    statuses[i] = ref_apply(st, ops[i])
+  }
+  let names = ["A", "B", "C", "D", "E", "F", "G", "H"]
+  let mut text = "exists=\{st.exists} balance=\{st.balance} frozen=\{st.frozen} withdrawn=\{st.withdrawn}"
+  for i = 0; i < ops.length(); i = i + 1 {
+    text = text + " \{names[i]}=\{statuses[i]}"
+  }
+  text
 }
 
 ///|
@@ -594,6 +661,9 @@ async fn slice1_case(
   schedule : (String, Array[(Int32, String)]),
   tally : Tally,
   verbose : Bool,
+  style~ : Style = WriteBack,
+  extended~ : Bool = false,
+  static_lock~ : Bool = false,
 ) -> Unit {
   truncate_tables(admin, model)
   if pair.seeded {
@@ -609,13 +679,40 @@ async fn slice1_case(
     admin,
     [a, b],
     [
-      async fn() { reports[0] = run_op(impl_, model, da, iso_a, a, pair.a) },
-      async fn() { reports[1] = run_op(impl_, model, dbb, iso_b, b, pair.b) },
+      async fn() {
+        reports[0] = run_op(
+          impl_,
+          model,
+          da,
+          iso_a,
+          a,
+          pair.a,
+          style~,
+          static_lock~,
+        )
+      },
+      async fn() {
+        reports[1] = run_op(
+          impl_,
+          model,
+          dbb,
+          iso_b,
+          b,
+          pair.b,
+          style~,
+          static_lock~,
+        )
+      },
     ],
     schedule.1,
     olog,
   )
   let violations = slice1_invariants(admin)
+  if style is BirthsOnly {
+    for x in births_only_invariants(admin) {
+      violations.push(x)
+    }
+  }
   for x in slice1_outcome_consistency(admin, pair.a, "A", reports[0].status) {
     violations.push(x)
   }
@@ -667,7 +764,8 @@ async fn slice1_case(
   tally.rollbacks = tally.rollbacks +
     reports[0].savepoint_rollbacks +
     reports[1].savepoint_rollbacks
-  let head = "\{impl_.tag()} | A=\{iso_a.tag()} B=\{iso_b.tag()} | \{pair.name} | \{schedule.0}"
+  let shape = shape_tag(impl_, style, extended, static_lock)
+  let head = "\{shape} | A=\{iso_a.tag()} B=\{iso_b.tag()} | \{pair.name} | \{schedule.0}"
   if verbose {
     println("CASE \{head}")
     println("  A = \{pair.a.label()}   B = \{pair.b.label()}")
@@ -681,7 +779,23 @@ async fn slice1_case(
       println("    " + line)
     }
     println("  observed: " + observed)
+    if extended {
+      println("  final rows: " + final_rows(admin))
+    }
     for who in [0, 1] {
+      // Births-only style: the derived values are on rows a rule gave birth to, so those are
+      // what the caller is handed.
+      for born in reports[who].born {
+        if style is BirthsOnly && born.entity == "LedgerEntry" {
+          let image = born.values
+          println(
+            "  returned to caller \{if who == 0 { "A" } else { "B" }}: born row '\{row_text(image, "id")}': amount=\{row_int(image, "amount")} balance_after=\{row_int(image, "balance_after")} seq=\{row_int(image, "seq")}",
+          )
+        }
+      }
+      if style is BirthsOnly {
+        continue
+      }
       for image in reports[who].appended {
         match image.get("amount") {
           Some(@driver.SqlValue::Int(amount)) =>
@@ -697,13 +811,168 @@ async fn slice1_case(
     }
   }
   let inv = if violations.length() == 0 { "OK" } else { "VIOLATED" }
+  let tail = if extended {
+    " | outcome-changing-reruns=\{reports[0].outcome_changes + reports[1].outcome_changes}"
+  } else {
+    ""
+  }
   println(
-    "RESULT \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | lock-wait=\{blocked} | order-as-written-reachable=\{!not_reachable} | invariants=\{inv} | equals-serial=\{serial}",
+    "RESULT \{head} | A: \{reports[0].show()} | B: \{reports[1].show()} | lock-wait=\{blocked} | order-as-written-reachable=\{!not_reachable} | invariants=\{inv} | equals-serial=\{serial}\{tail}",
   )
 }
 
 ///|
-async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
+fn shape_tag(
+  impl_ : Impl,
+  style : Style,
+  extended : Bool,
+  static_lock : Bool,
+) -> String {
+  if !extended {
+    impl_.tag()
+  } else if impl_ is (TxFunctionOptimistic | TxFunctionLocking) {
+    impl_.tag() + " [extended domain]"
+  } else if static_lock {
+    impl_.tag() + " [" + style.tag() + ", fenced-row lock from the declaration]"
+  } else {
+    impl_.tag() + " [" + style.tag() + "]"
+  }
+}
+
+///|
+/// Canonical text of every committed row of the shared tables, ordered by id. The two styles of
+/// the extended domain have the same tables, so their final rows can be compared as text.
+async fn final_rows(db : &@driver.DatabaseDriver) -> String {
+  let tables : Array[(String, Array[String])] = [
+    ("account", ["balance", "withdrawn_total", "frozen", "seq"]),
+    (
+      "ledger_entry",
+      [
+        "account_id", "kind", "amount", "entry_key", "request_id", "balance_after",
+        "seq",
+      ],
+    ),
+    (
+      "withdrawal_request",
+      [
+        "account_id", "requested_amount", "reject_reason", "status", "amount", "balance_after",
+        "seq",
+      ],
+    ),
+    ("account_freeze", ["account_id", "reason", "balance_at_freeze", "seq"]),
+  ]
+  let parts : Array[String] = []
+  for t in tables {
+    let rows = db_rows(db, "SELECT * FROM " + qi(t.0) + " ORDER BY id", [])
+    let texts : Array[String] = []
+    for r in rows {
+      let cells : Array[String] = [row_text(r, "id")]
+      for col in t.1 {
+        cells.push(
+          col + "=" + show_value(r.get(col).unwrap_or(@driver.SqlValue::Null)),
+        )
+      }
+      texts.push(cells.join(" "))
+    }
+    parts.push(t.0 + "[" + texts.join("; ") + "]")
+  }
+  parts.join(" ")
+}
+
+///|
+/// Births-only style: every committed instruction has the row a rule gives birth to for it.
+async fn births_only_invariants(db : &@driver.DatabaseDriver) -> Array[String] {
+  let v : Array[String] = []
+  let orphans = db_rows(
+    db,
+    "SELECT i.id FROM credit_instruction i LEFT JOIN ledger_entry e ON e.id = i.id AND e.kind = 'credit' AND e.amount = i.amount AND e.entry_key = i.entry_key WHERE e.id IS NULL ORDER BY i.id",
+    [],
+  )
+  for r in orphans {
+    v.push(
+      "credit instruction '\{row_text(r, "id")}' was committed without the ledger entry a rule gives birth to",
+    )
+  }
+  let unordered = db_rows(
+    db,
+    "SELECT e.id FROM ledger_entry e LEFT JOIN credit_instruction i ON i.id = e.id WHERE e.kind = 'credit' AND e.id <> 'seed' AND i.id IS NULL ORDER BY e.id",
+    [],
+  )
+  for r in unordered {
+    v.push(
+      "credit ledger entry '\{row_text(r, "id")}' exists without an instruction",
+    )
+  }
+  let freezes = db_rows(
+    db,
+    "SELECT o.id FROM freeze_order o LEFT JOIN account_freeze f ON f.id = o.id WHERE f.id IS NULL ORDER BY o.id",
+    [],
+  )
+  for r in freezes {
+    v.push(
+      "freeze order '\{row_text(r, "id")}' was committed without the freeze row a rule gives birth to",
+    )
+  }
+  v
+}
+
+///|
+/// Pairs that exercise the balance-dependent committed failure. The account starts at 100.
+fn partial_pairs() -> Array[Pair] {
+  [
+    {
+      name: "credit||withdraw_partial(covered only after the credit)",
+      seeded: true,
+      a: OpCredit(40L, "k-A"),
+      b: OpWithdrawPartial(120L),
+    },
+    {
+      name: "credit||withdraw_partial(covered either way)",
+      seeded: true,
+      a: OpCredit(40L, "k-A"),
+      b: OpWithdrawPartial(60L),
+    },
+    {
+      name: "withdraw_partial||withdraw_partial(only one fits)",
+      seeded: true,
+      a: OpWithdrawPartial(70L),
+      b: OpWithdrawPartial(60L),
+    },
+    {
+      name: "withdraw_partial||withdraw_partial(both fit)",
+      seeded: true,
+      a: OpWithdrawPartial(30L),
+      b: OpWithdrawPartial(40L),
+    },
+    {
+      name: "withdraw_partial||withdraw_partial(neither fits)",
+      seeded: true,
+      a: OpWithdrawPartial(120L),
+      b: OpWithdrawPartial(130L),
+    },
+    {
+      name: "withdraw_partial||withdraw_all",
+      seeded: true,
+      a: OpWithdrawPartial(60L),
+      b: OpWithdraw,
+    },
+    {
+      name: "freeze||withdraw_partial",
+      seeded: true,
+      a: OpFreeze,
+      b: OpWithdrawPartial(60L),
+    },
+  ]
+}
+
+///|
+async fn slice1_matrix(
+  impl_ : Impl,
+  suite : String,
+  style~ : Style = WriteBack,
+  extended~ : Bool = false,
+  static_lock~ : Bool = false,
+) -> Tally {
   let tally : Tally = {
     cases: 0,
     violations: 0,
@@ -716,13 +985,19 @@ async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
   }
   @driver.with_isolated_pg_db(suite, max_connections=2, async fn(pg) {
     let admin : &@driver.DatabaseDriver = pg
-    let model = slice1_model()
+    let model = if extended { ext_model(style) } else { slice1_model() }
     let errs = model.compile()
     for e in errs {
       println("COMPILE ERROR: " + e)
     }
     assert_eq(errs.length(), 0)
     create_tables(admin, model)
+    let pairs = slice1_pairs()
+    if extended {
+      for extra in partial_pairs() {
+        pairs.push(extra)
+      }
+    }
     let pa = @driver.PostgresDriver::open(pg.url(), max_connections=1)
     let pb = @driver.PostgresDriver::open(pg.url(), max_connections=1)
     let da : &@driver.DatabaseDriver = pa
@@ -742,7 +1017,7 @@ async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
       (SER, RC, true),
     ]
     for combo in combos {
-      for pair in slice1_pairs() {
+      for pair in pairs {
         for schedule in schedules() {
           slice1_case(
             admin,
@@ -756,13 +1031,17 @@ async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
             schedule,
             tally,
             combo.2,
+            style~,
+            extended~,
+            static_lock~,
           )
         }
       }
     }
   })
+  let shape = shape_tag(impl_, style, extended, static_lock)
   println(
-    "SUMMARY \{impl_.tag()}: cases=\{tally.cases} invariant-violations=\{tally.violations} not-equal-to-any-serial-order=\{tally.non_serial} failed=\{tally.failed} cases-with-lock-wait=\{tally.blocked_cases} transaction-retries=\{tally.retries} in-place-decision-reruns-or-savepoint-reruns=\{tally.reruns} savepoint-rollbacks=\{tally.rollbacks}",
+    "SUMMARY \{shape}: cases=\{tally.cases} invariant-violations=\{tally.violations} not-equal-to-any-serial-order=\{tally.non_serial} failed=\{tally.failed} cases-with-lock-wait=\{tally.blocked_cases} transaction-retries=\{tally.retries} in-place-decision-reruns-or-savepoint-reruns=\{tally.reruns} savepoint-rollbacks=\{tally.rollbacks}",
   )
   tally
 }
@@ -794,5 +1073,86 @@ async test "slice1 matrix: transaction function (optimistic reads)" {
 ///|
 async test "slice1 matrix: transaction function (locking reads)" {
   let t = slice1_matrix(TxFunctionLocking, "wm_s1_txl")
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: write-back / lifecycle / return rows and outcome" {
+  let t = slice1_matrix(LifecycleReturning, "wm_x_w_ret", extended=true)
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: write-back / lifecycle / restricted write context (optimistic reads)" {
+  let t = slice1_matrix(
+    LifecycleContextOptimistic,
+    "wm_x_w_ctxo",
+    extended=true,
+  )
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: write-back / lifecycle / restricted write context (locking reads)" {
+  let t = slice1_matrix(LifecycleContextLocking, "wm_x_w_ctxl", extended=true)
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: transaction function (optimistic reads)" {
+  let t = slice1_matrix(TxFunctionOptimistic, "wm_x_txo", extended=true)
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: transaction function (locking reads)" {
+  let t = slice1_matrix(TxFunctionLocking, "wm_x_txl", extended=true)
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: births-only / lifecycle / return rows and outcome" {
+  let t = slice1_matrix(
+    LifecycleReturning,
+    "wm_x_b_ret",
+    style=BirthsOnly,
+    extended=true,
+  )
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: births-only / lifecycle / restricted write context (optimistic reads)" {
+  let t = slice1_matrix(
+    LifecycleContextOptimistic,
+    "wm_x_b_ctxo",
+    style=BirthsOnly,
+    extended=true,
+  )
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+async test "slice1 extended matrix: births-only / lifecycle / restricted write context (locking reads)" {
+  let t = slice1_matrix(
+    LifecycleContextLocking,
+    "wm_x_b_ctxl",
+    style=BirthsOnly,
+    extended=true,
+  )
+  assert_eq(t.violations + t.non_serial + t.failed, 0)
+}
+
+///|
+/// The return-rows convention with the lock on a fenced row chosen from what the interaction is
+/// declared to write, instead of from the rows this run of the decision returned.
+async test "slice1 extended matrix: births-only / lifecycle / return rows, fenced-row lock from the declaration" {
+  let t = slice1_matrix(
+    LifecycleReturning,
+    "wm_x_b_decl",
+    style=BirthsOnly,
+    extended=true,
+    static_lock=true,
+  )
   assert_eq(t.violations + t.non_serial + t.failed, 0)
 }

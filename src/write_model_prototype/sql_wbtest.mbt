@@ -3,6 +3,8 @@
 priv struct Sql {
   tx : &@driver.TransactionConn
   mut stmts : Int32
+  /// Rows given birth by rules in this transaction attempt, in order.
+  born : Array[NewRow]
 }
 
 ///|

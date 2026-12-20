@@ -18,6 +18,11 @@ priv struct Report {
   mut replayed : Bool
   /// Post-rule images of the rows the interaction appended (what the caller gets back).
   appended : Array[Row]
+  /// Rows given birth by rules in the committed attempt.
+  born : Array[NewRow]
+  /// In-place decision re-runs (return-rows convention) whose outcome differed from the run
+  /// they replaced.
+  mut outcome_changes : Int32
 }
 
 ///|
@@ -31,6 +36,8 @@ fn Report::new() -> Report {
     isolation: "",
     replayed: false,
     appended: [],
+    born: [],
+    outcome_changes: 0,
   }
 }
 
@@ -347,6 +354,7 @@ async fn apply_rules(
             born[v.0] = eval_expr(v.1, env_after)
           }
           let _ = sql.insert(born_e, born, [])
+          sql.born.push({ entity: b.entity, values: born, })
           apply_rules(model, sql, actor, obs, b.entity, born)
         }
       }
@@ -485,9 +493,12 @@ async fn run_transaction(
   body : async (Sql) -> String,
 ) -> Unit {
   for ;; {
+    if report.attempts > 0 {
+      actor.retry_gate()
+    }
     report.attempts = report.attempts + 1
     let tx = db.begin_transaction(isolation.level())
-    let sql : Sql = { tx, stmts: 0, }
+    let sql : Sql = { tx, stmts: 0, born: [], }
     let result : Result[String, Error] = try {
       actor.pid = backend_pid(tx)
       report.isolation = show_isolation(tx)
@@ -503,6 +514,9 @@ async fn run_transaction(
     report.stmts = report.stmts + sql.stmts
     match result {
       Ok(outcome) => {
+        for b in sql.born {
+          report.born.push(b)
+        }
         report.status = if report.replayed {
           "committed:replayed"
         } else {
@@ -578,6 +592,7 @@ async fn dispatch_returning(
   decision : async (Ctx, Row) -> Decision,
   prelock~ : Bool = true,
   fenced_write~ : Bool = false,
+  static_lock~ : Bool = false,
 ) -> Report {
   let report = Report::new()
   guard model.interaction(interaction_name) is Some(interaction) else {
@@ -648,8 +663,12 @@ async fn dispatch_returning(
           }
         }
         if !covered {
+          // `static_lock`: the strength is decided by what the interaction can write (its
+          // declaration), not by what this run of the decision happened to return.
+          let strong = fenced_write ||
+            (static_lock && write_entities.contains(o.entity))
           locks.push(
-            (o.entity, o.id, if fenced_write { LOCK_WRITE } else { LOCK_SHARE }),
+            (o.entity, o.id, if strong { LOCK_WRITE } else { LOCK_SHARE }),
           )
         }
       }
@@ -712,7 +731,11 @@ async fn dispatch_returning(
         appended: 0,
       }
       report.decision_runs = report.decision_runs + 1
+      let before = d.outcome
       d = decision(ctx, payload)
+      if d.outcome != before {
+        report.outcome_changes = report.outcome_changes + 1
+      }
     }
     if fenced_write {
       // Re-assertion that leaves a trace: every fenced row is modified (version bump), so a
@@ -810,6 +833,7 @@ async fn dispatch_context(
             "fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads",
           )
           sql.tx.rollback_to_savepoint("decision")
+          sql.born.clear()
           sql.stmts = sql.stmts + 1
           report.savepoint_rollbacks = report.savepoint_rollbacks + 1
           report.replayed = false

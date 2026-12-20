@@ -238,39 +238,114 @@ fn guards_mention(rule : Rule, reference : String) -> Bool {
 }
 
 ///|
+/// `true` when a row born with these values provably does not satisfy `when_`: the condition
+/// requires `event.<col> = <literal>` (possibly inside a conjunction) and the birth assigns a
+/// different literal to that column.
+fn birth_cannot_fire(
+  when_ : @core.ScalarExpr,
+  values : Array[(String, @core.ScalarExpr)],
+) -> Bool {
+  match when_ {
+    @core.ScalarExpr::And(a, b) =>
+      birth_cannot_fire(a, values) || birth_cannot_fire(b, values)
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Eq,
+      lhs=@core.ScalarExpr::Column(name),
+      rhs=@core.ScalarExpr::StringLit(required),
+    ) => {
+      let (ns, col) = split_ref(name)
+      if ns != "event" {
+        return false
+      }
+      for v in values {
+        if v.0 == col {
+          match v.1 {
+            @core.ScalarExpr::StringLit(assigned) => return assigned != required
+            _ => return false
+          }
+        }
+      }
+      false
+    }
+    _ => false
+  }
+}
+
+///|
+/// Rules that a row of `entity` can fire, followed through the rows those rules give birth to.
+/// With `literal_aware`, a rule whose `when_` is provably false for a born row (see
+/// `birth_cannot_fire`) is not followed. Returns the rules and the entities born on the way.
+fn Model::cascade(
+  self : Model,
+  roots : Array[String],
+  literal_aware : Bool,
+) -> (Array[Rule], Array[String]) {
+  let seen : Array[String] = []
+  let queue : Array[(String, String, Array[(String, @core.ScalarExpr)]?)] = []
+  for e in roots {
+    queue.push((e, "appended:" + e, None))
+  }
+  let out : Array[Rule] = []
+  let born : Array[String] = []
+  while queue.length() > 0 {
+    let (e, key, values) = queue.remove(0)
+    if seen.contains(key) {
+      continue
+    }
+    seen.push(key)
+    for r in self.rules {
+      if r.trigger != e {
+        continue
+      }
+      if literal_aware &&
+        values is Some(vals) &&
+        r.when_ is Some(w) &&
+        birth_cannot_fire(w, vals) {
+        continue
+      }
+      let mut known = false
+      for o in out {
+        if o.name == r.name {
+          known = true
+        }
+      }
+      if !known {
+        out.push(r)
+      }
+      for idx = 0; idx < r.births.length(); idx = idx + 1 {
+        let b = r.births[idx]
+        if !born.contains(b.entity) {
+          born.push(b.entity)
+        }
+        queue.push((b.entity, "born:\{r.name}#\{idx}", Some(b.values)))
+      }
+    }
+  }
+  (out, born)
+}
+
+///|
 /// Rules reachable from an interaction: those triggered by an appended entity, plus those
 /// triggered by rows that reachable rules give birth to.
 fn Model::reachable_rules(
   self : Model,
   interaction : InteractionDecl,
+  literal_aware~ : Bool = true,
 ) -> Array[Rule] {
-  let seen_entities : Array[String] = []
-  let queue : Array[String] = []
-  for e in interaction.appends {
-    queue.push(e)
-  }
-  let out : Array[Rule] = []
-  while queue.length() > 0 {
-    let e = queue.remove(0)
-    if seen_entities.contains(e) {
-      continue
-    }
-    seen_entities.push(e)
-    for r in self.rules {
-      if r.trigger == e {
-        out.push(r)
-        for b in r.births {
-          queue.push(b.entity)
-        }
-      }
-    }
-  }
-  out
+  self.cascade(interaction.appends, literal_aware).0
 }
 
 ///|
 /// Closed-world checks. Returns every violation; an empty array means the model compiles.
-fn Model::compile(self : Model) -> Array[String] {
+///
+/// `literal_aware=false` follows every rule triggered by a born entity regardless of the literal
+/// values of the birth; `reassert_every=false` accepts a fenced read as re-asserted when any one
+/// directly fired rule mentions the column. Both exist only to show what the precise checks buy.
+fn Model::compile(
+  self : Model,
+  literal_aware~ : Bool = true,
+  reassert_every~ : Bool = true,
+) -> Array[String] {
   let errs : Array[String] = []
   fn check_refs(
     model : Model,
@@ -654,6 +729,15 @@ fn Model::compile(self : Model) -> Array[String] {
     }
   }
 
+  // A birth cascade must end: no entity may, through rules and births, give birth to itself.
+  for e in self.entities {
+    if self.cascade([e.name], literal_aware).1.contains(e.name) {
+      errs.push(
+        "entity \{e.name}: a row of this entity can, through rules and births, give birth to another \{e.name} row (unbounded cascade)",
+      )
+    }
+  }
+
   // Interactions: footprint, guarding reads, outcome and abort closure.
   for i in self.interactions {
     let place = "interaction \{i.name}"
@@ -695,14 +779,21 @@ fn Model::compile(self : Model) -> Array[String] {
           if direct.length() > 0 {
             for col in columns {
               let mut asserted = false
+              let silent : Array[String] = []
               for r in direct {
                 if guards_mention(r, "host." + col) {
                   asserted = true
+                } else {
+                  silent.push(r.name)
                 }
               }
               if !asserted {
                 errs.push(
                   "\{place}: fenced read of \{entity}.\{col} is not re-asserted by any guard of the rules this interaction fires on \{entity}",
+                )
+              } else if reassert_every && silent.length() > 0 {
+                errs.push(
+                  "\{place}: fenced read of \{entity}.\{col} is not re-asserted by rule(s) \{silent.join(", ")}, which this interaction can fire on \{entity}",
                 )
               }
             }
@@ -711,7 +802,7 @@ fn Model::compile(self : Model) -> Array[String] {
       }
     }
     let producible : Array[String] = []
-    for r in self.reachable_rules(i) {
+    for r in self.reachable_rules(i, literal_aware~) {
       match r.target {
         ById(birth=false, ..) => producible.push(r.missing_code)
         _ => ()

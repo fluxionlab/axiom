@@ -1,0 +1,33 @@
+# Static check of src/write_model_prototype/slice1_ext_domain_wbtest.mbt
+# lock / compare-and-set pattern: LOCK_|FOR UPDATE|FOR SHARE|FOR NO KEY|version|expect|savepoint|\.sql\.|tx\.update
+# arithmetic pattern:             ScalarExpr::add|ScalarExpr::sub|row_int\([^)]*\) *[-+]|[-+] *row_int|[-+] *amount
+# comparison pattern:             row_int\([^)]*\) *(<|>)|ScalarExpr::gte?\(
+
+extended lifecycle decisions (both calling conventions, both styles): 110 lines
+  lines matching the lock / compare-and-set pattern: 0
+  lines matching the arithmetic pattern:             0
+  lines matching the comparison pattern:
+    37:  if row_int(account, "balance") < row_int(payload, "amount") {
+
+extended lifecycle rules (both styles in one function): 260 lines
+  lines matching the arithmetic pattern:
+    6:  let next_seq = @core.ScalarExpr::add(c("host.seq"), lit_i(1L))
+    55:              @core.ScalarExpr::add(c("host.balance"), c("event.amount")),
+    72:              @core.ScalarExpr::add(c("host.balance"), c("event.amount")),
+    113:          @core.ScalarExpr::add(c("host.withdrawn_total"), c("host.balance")),
+    143:          @core.ScalarExpr::sub(c("host.balance"), c("event.requested_amount")),
+    147:          @core.ScalarExpr::add(
+  lines matching the comparison pattern:
+    24:        cond: @core.ScalarExpr::gte(
+    32:        cond: @core.ScalarExpr::gt(c("host.balance"), lit_i(0L)),
+    105:          cond: @core.ScalarExpr::gt(c("host.balance"), lit_i(0L)),
+  lines containing 'write_back': 4
+
+extended transaction-function body (partial withdrawal): 95 lines
+  lines matching the lock / compare-and-set pattern (explicit expected-version updates): 1
+  lines matching the arithmetic pattern:
+    58:  let balance_after = row_int(account, "balance") - amount
+    59:  let seq = row_int(account, "seq") + 1L
+    65:      ("withdrawn_total", vint(row_int(account, "withdrawn_total") + amount)),
+  lines matching the comparison pattern:
+    33:  } else if row_int(account, "balance") < amount {

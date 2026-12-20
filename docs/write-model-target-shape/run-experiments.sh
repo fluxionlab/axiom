@@ -68,6 +68,22 @@ run slice1-calling-conventions "slice1 calling conventions*"
 run slice2-compile "slice2 compile evidence*"
 run slice2-matrix "slice2 matrix*"
 
+# Follow-up experiments: a balance-dependent failure that still commits (partial withdrawal),
+# the births-only style (no write-back), and schedules with three transactions.
+run slice1-extended-compile "slice1 extended compile evidence"
+run slice1-extended-write-back-return-rows "slice1 extended matrix: write-back / lifecycle / return rows*"
+run slice1-extended-write-back-write-context-optimistic "slice1 extended matrix: write-back / lifecycle / restricted write context (optimistic*"
+run slice1-extended-write-back-write-context-locking "slice1 extended matrix: write-back / lifecycle / restricted write context (locking*"
+run slice1-extended-tx-function-optimistic "slice1 extended matrix: transaction function (optimistic*"
+run slice1-extended-tx-function-locking "slice1 extended matrix: transaction function (locking*"
+run slice1-extended-births-only-return-rows "slice1 extended matrix: births-only / lifecycle / return rows and*"
+run slice1-extended-births-only-write-context-optimistic "slice1 extended matrix: births-only / lifecycle / restricted write context (optimistic*"
+run slice1-extended-births-only-write-context-locking "slice1 extended matrix: births-only / lifecycle / restricted write context (locking*"
+run slice1-extended-births-only-return-rows-declared-lock "slice1 extended matrix: births-only / lifecycle / return rows, fenced*"
+run slice1-extended-negative-controls "slice1 extended negative controls"
+run slice1-three-transactions "slice1 three transactions"
+run slice2-three-transactions "slice2 three transactions"
+
 # Static evidence for the lifecycle shape: what the opaque decisions contain.
 DOMAIN="src/write_model_prototype/slice1_domain_wbtest.mbt"
 section() {
@@ -96,6 +112,39 @@ ARITH_PATTERN='ScalarExpr::add|ScalarExpr::sub|row_int\([^)]*\) *[-+]|[-+] *row_
   echo "  lines matching the arithmetic pattern:"
   printf '%s\n' "$TXFN" | grep -En "$ARITH_PATTERN" | sed 's/^/    /'
 } > "$OUT/slice1-static-check.txt"
+
+# The same static evidence for the extended domain (partial withdrawal, both styles).
+EXT="src/write_model_prototype/slice1_ext_domain_wbtest.mbt"
+EXT_RULES=$(awk '/^fn ext_rules/ { on = 1 } /^fn ext_interactions/ { on = 0 } on' "$EXT")
+EXT_DECISIONS=$(awk 'index($0, "// Extended decisions, \"return rows") { on = 1 } index($0, "// Extended transaction-function shape") { on = 0 } on' "$EXT")
+EXT_TXFN=$(awk 'index($0, "// Extended transaction-function shape") { on = 1 } on' "$EXT")
+COMPARE_PATTERN='row_int\([^)]*\) *(<|>)|ScalarExpr::gte?\('
+{
+  echo "# Static check of $EXT"
+  echo "# lock / compare-and-set pattern: $LOCK_PATTERN"
+  echo "# arithmetic pattern:             $ARITH_PATTERN"
+  echo "# comparison pattern:             $COMPARE_PATTERN"
+  echo
+  echo "extended lifecycle decisions (both calling conventions, both styles): $(printf '%s\n' "$EXT_DECISIONS" | wc -l | tr -d ' ') lines"
+  echo "  lines matching the lock / compare-and-set pattern: $(printf '%s\n' "$EXT_DECISIONS" | grep -Ec "$LOCK_PATTERN")"
+  echo "  lines matching the arithmetic pattern:             $(printf '%s\n' "$EXT_DECISIONS" | grep -Ec "$ARITH_PATTERN")"
+  echo "  lines matching the comparison pattern:"
+  printf '%s\n' "$EXT_DECISIONS" | grep -En "$COMPARE_PATTERN" | sed 's/^/    /'
+  echo
+  echo "extended lifecycle rules (both styles in one function): $(printf '%s\n' "$EXT_RULES" | wc -l | tr -d ' ') lines"
+  echo "  lines matching the arithmetic pattern:"
+  printf '%s\n' "$EXT_RULES" | grep -En "$ARITH_PATTERN" | sed 's/^/    /'
+  echo "  lines matching the comparison pattern:"
+  printf '%s\n' "$EXT_RULES" | grep -En "$COMPARE_PATTERN" | sed 's/^/    /'
+  echo "  lines containing 'write_back': $(printf '%s\n' "$EXT_RULES" | grep -c 'write_back')"
+  echo
+  echo "extended transaction-function body (partial withdrawal): $(printf '%s\n' "$EXT_TXFN" | wc -l | tr -d ' ') lines"
+  echo "  lines matching the lock / compare-and-set pattern (explicit expected-version updates): $(printf '%s\n' "$EXT_TXFN" | grep -Ec "$LOCK_PATTERN")"
+  echo "  lines matching the arithmetic pattern:"
+  printf '%s\n' "$EXT_TXFN" | grep -En "$ARITH_PATTERN" | sed 's/^/    /'
+  echo "  lines matching the comparison pattern:"
+  printf '%s\n' "$EXT_TXFN" | grep -En "$COMPARE_PATTERN" | sed 's/^/    /'
+} > "$OUT/slice1-extended-static-check.txt"
 
 # Counts quoted in the design note that are derived from the RESULT / SUMMARY lines above.
 python3 - "$OUT" > "$OUT/derived-counts.txt" <<'PY'
@@ -167,6 +216,159 @@ print(f"cases with a lock wait={waits}")
 print(f"cases flagged order-as-written-reachable=false={unreachable}")
 print(f"groups whose model compiles={compiled}")
 print(f"groups whose model compiles and that missed a row in any schedule={compiled_missing}")
+
+# ---------------------------------------------------------------------------------------------
+# Follow-up experiments.
+# ---------------------------------------------------------------------------------------------
+def cases(name):
+    """RESULT lines and the canonical final rows of every case, keyed like results()."""
+    rows, final, cur = {}, {}, None
+    for line in open(f"{out}/{name}.txt"):
+        if line.startswith("CASE "):
+            cur = " | ".join(line.rstrip("\n")[5:].split(" | ")[1:4])
+        elif line.startswith("  final rows: "):
+            final[cur] = line.strip()
+        elif line.startswith("RESULT"):
+            parts = line.rstrip("\n").split(" | ")
+            rows[" | ".join(parts[1:4])] = parts[4:]
+    return rows, final
+
+def num(text, field):
+    return int(re.search(field + r"=(\d+)", text).group(1))
+
+def status(text):
+    return re.match(r"[AB]: (\S+)", text).group(1)
+
+def without_statements(parts):
+    return [re.sub(r" statements=\d+", "", p) for p in parts]
+
+print()
+print("# Extended slice 1 (partial withdrawal added; 14 pairs x 8 schedules x 4 isolation")
+print("# combinations = 448 cases per implementation). 'partial pairs' are the 7 pairs that contain")
+print("# a partial withdrawal (224 cases); 're-runs' are decision or body runs beyond one per attempt.")
+ext = [
+    "slice1-extended-write-back-return-rows",
+    "slice1-extended-write-back-write-context-optimistic",
+    "slice1-extended-write-back-write-context-locking",
+    "slice1-extended-tx-function-optimistic",
+    "slice1-extended-tx-function-locking",
+    "slice1-extended-births-only-return-rows",
+    "slice1-extended-births-only-write-context-optimistic",
+    "slice1-extended-births-only-write-context-locking",
+    "slice1-extended-births-only-return-rows-declared-lock",
+]
+loaded = {name: cases(name) for name in ext}
+base_rows = loaded[ext[0]][0]
+for name in ext:
+    rows, final = loaded[name]
+    assert set(rows) == set(base_rows) and set(final) == set(rows)
+    partial = {k: v for k, v in rows.items() if "withdraw_partial" in k}
+    assert len(partial) == 224
+    def tally(sel):
+        reruns = retries = changed = 0
+        max_runs = max_attempts = 0
+        for v in sel.values():
+            for side in v[:2]:
+                attempts, runs = num(side, "attempts"), num(side, "decision_runs")
+                retries += attempts - 1
+                reruns += runs - attempts
+                max_runs = max(max_runs, runs)
+                max_attempts = max(max_attempts, attempts)
+            changed += num(" | ".join(v), "outcome-changing-reruns")
+        return reruns, retries, changed, max_runs, max_attempts
+    reruns, retries, changed, max_runs, max_attempts = tally(partial)
+    statuses = [status(side) for v in partial.values() for side in v[:2]]
+    verdicts = {}
+    for v in partial.values():
+        verdict = [p for p in v if p.startswith("equals-serial=")][0]
+        verdicts[verdict] = verdicts.get(verdict, 0) + 1
+    print(f"{name}: cases={len(rows)}")
+    print(f"  all cases: invariants not OK={sum(1 for v in rows.values() if 'invariants=OK' not in v)}"
+          f" equals-serial=NONE={sum(1 for v in rows.values() if 'equals-serial=NONE' in v)}"
+          f" failed={sum(1 for v in rows.values() for side in v[:2] if status(side).startswith('failed'))}")
+    print(f"  partial pairs: transactions ending committed:insufficient_funds={statuses.count('committed:insufficient_funds')}"
+          f" aborted:insufficient_balance (the rule guard fired)={statuses.count('aborted:insufficient_balance')}"
+          f" committed:balance_frozen={statuses.count('committed:balance_frozen')}")
+    print(f"  partial pairs: re-runs={reruns} transaction retries={retries}"
+          f" max decision runs of one transaction={max_runs} max attempts of one transaction={max_attempts}")
+    if "return-rows" in name:
+        print(f"  partial pairs: in-place re-runs that changed the outcome={changed} (of {reruns})")
+    print(f"  partial pairs: cases with a lock wait={sum(1 for v in partial.values() if 'lock-wait=true' in v)}")
+    print(f"  partial pairs: serial-order verdicts: {', '.join(f'{k}: {n}' for k, n in sorted(verdicts.items()))}")
+    if name != ext[0]:
+        differ = sum(1 for k in rows
+                     if [status(s) for s in rows[k][:2]] != [status(s) for s in base_rows[k][:2]])
+        print(f"  cases whose two statuses differ from {ext[0]}={differ}")
+
+print()
+print("# Re-runs per pair, partial pairs only (return-rows convention vs transaction function,")
+print("# both with optimistic reads; summed over 8 schedules x 4 isolation combinations).")
+for pair in sorted({k.split(" | ")[1] for k in base_rows if "withdraw_partial" in k}):
+    line = [pair + ":"]
+    for name in ("slice1-extended-births-only-return-rows", "slice1-extended-tx-function-optimistic"):
+        rows = loaded[name][0]
+        sel = [v for k, v in rows.items() if k.split(" | ")[1] == pair]
+        reruns = sum(num(s, "decision_runs") - num(s, "attempts") for v in sel for s in v[:2])
+        retries = sum(num(s, "attempts") - 1 for v in sel for s in v[:2])
+        line.append(f"{name.replace('slice1-extended-', '')} re-runs={reruns} retries={retries};")
+    print("  " + " ".join(line))
+
+print()
+print("# Births-only style against write-back style, case by case (448 cases per convention).")
+print("# RESULT lines are compared with the statement counts removed (the births-only style")
+print("# executes more statements); 'final rows' is the canonical text of every committed row.")
+for conv in ("return-rows", "write-context-optimistic", "write-context-locking"):
+    wb_rows, wb_final = loaded[f"slice1-extended-write-back-{conv}"]
+    bo_rows, bo_final = loaded[f"slice1-extended-births-only-{conv}"]
+    d_result = sum(1 for k in wb_rows if without_statements(wb_rows[k]) != without_statements(bo_rows[k]))
+    d_final = sum(1 for k in wb_rows if wb_final[k] != bo_final[k])
+    stmts = lambda rows: sum(num(s, "statements") for v in rows.values() for s in v[:2])
+    print(f"{conv}: differing RESULT lines={d_result} differing final rows={d_final}"
+          f" statements write-back={stmts(wb_rows)} births-only={stmts(bo_rows)}")
+
+print()
+print("# The original 224 cases re-run on the extended write-back model, against the original")
+print("# evidence files (RESULT lines compared in full, statement counts included).")
+for conv, original in (("return-rows", "slice1-lifecycle-return-rows"),
+                       ("write-context-optimistic", "slice1-lifecycle-write-context-optimistic"),
+                       ("write-context-locking", "slice1-lifecycle-write-context-locking")):
+    now = loaded[f"slice1-extended-write-back-{conv}"][0]
+    then = cases(original)[0]
+    differ = sum(1 for k in then if then[k] != now[k][:len(then[k])])
+    print(f"{conv}: original cases={len(then)} differing RESULT lines={differ}")
+for conv, original in (("optimistic", "slice1-tx-function-optimistic"), ("locking", "slice1-tx-function-locking")):
+    now = loaded[f"slice1-extended-tx-function-{conv}"][0]
+    then = cases(original)[0]
+    differ = sum(1 for k in then if then[k] != now[k][:len(then[k])])
+    print(f"tx-function-{conv}: original cases={len(then)} differing RESULT lines={differ}")
+
+print()
+print("# Schedules with three transactions.")
+for name in ("slice1-three-transactions", "slice2-three-transactions"):
+    lines = [l.rstrip("\n") for l in open(f"{out}/{name}.txt")]
+    results = [l for l in lines if l.startswith("RESULT three")]
+    print(f"{name}: cases={len(results)} cases with a lock wait={sum('lock-wait=true' in l for l in results)}")
+    if name.startswith("slice1"):
+        for l in lines:
+            if l.startswith("SUMMARY three"):
+                print("  " + l)
+        for l in lines:
+            if l.startswith("RESULT starvation"):
+                parts = l.split(" | ")
+                print(f"  starvation probe | {parts[1]} | {parts[2]} | {parts[4]}")
+    else:
+        groups = [l for l in lines if l.startswith("SUMMARY three")]
+        by_guard = {}
+        for g in groups:
+            parts = g.split(" | ")
+            key = (parts[1], [p for p in parts if p.startswith("model-compiles=")][0])
+            entry = by_guard.setdefault(key, [0, 0, 0, 0])
+            entry[0] += 1
+            entry[1] += num(g, "schedules")
+            entry[2] += num(g, "schedules-with-missed-row")
+            entry[3] += num(g, "not-equal-to-any-serial-order")
+        for (guard, compiles), (n, schedules, missed, non_serial) in by_guard.items():
+            print(f"  {guard} | {compiles} | groups={n} cases={schedules} cases-with-missed-row={missed} not-equal-to-any-serial-order={non_serial}")
 PY
 
 LEFT=$(PGPASSWORD=axiom psql -h 127.0.0.1 -p 55439 -U axiom -d axiom_default -tAc "select count(*) from pg_database where datname ~ '^axiom_test_[0-9a-f]+_wm_'")

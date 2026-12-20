@@ -12,6 +12,9 @@ priv struct Actor {
   mut target : String
   mut pid : Int64
   trace : Array[String]
+  /// Schedules with more than two transactions: a transaction that was rolled back by a
+  /// retryable conflict reports it and waits for the orchestrator before it starts again.
+  mut park_on_retry : Bool
 }
 
 ///|
@@ -23,6 +26,7 @@ fn Actor::new(name : String, trace : Array[String]) -> Actor {
     target: "",
     pid: 0L,
     trace,
+    park_on_retry: false,
   }
 }
 
@@ -39,6 +43,18 @@ async fn Actor::at(self : Actor, point : String) -> Unit {
   if self.target == point {
     self.reports.put(point)
     self.target = self.cmds.get()
+  }
+}
+
+///|
+/// Called before every attempt after the first. With `park_on_retry` the actor holds no lock
+/// here; the orchestrator lets every other released transaction settle before it lets this one
+/// begin again, so the order of the retry does not depend on timing.
+async fn Actor::retry_gate(self : Actor) -> Unit {
+  if self.park_on_retry {
+    self.pid = 0L
+    self.reports.put("retry")
+    let _ = self.cmds.get()
   }
 }
 

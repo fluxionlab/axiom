@@ -1,0 +1,35 @@
+MODEL write-back: baseline: 0 compile error(s)
+  rules=4 rules with a write-back=4 entities=4
+MODEL write-back: balance guard removed from the partial-debit rule: 3 compile error(s)
+  - interaction withdraw_all: declares rule abort 'insufficient_balance', which no reachable rule can raise
+  - interaction withdraw_partial: fenced read of Account.balance is not re-asserted by rule(s) debit_on_partial_withdrawal, which this interaction can fire on Account
+  - interaction withdraw_partial: declares rule abort 'insufficient_balance', which no reachable rule can raise
+MODEL write-back: + interaction no longer declares the abort: 1 compile error(s)
+  - interaction withdraw_partial: fenced read of Account.balance is not re-asserted by rule(s) debit_on_partial_withdrawal, which this interaction can fire on Account
+MODEL write-back: the same model, a fenced read accepted when any one fired rule mentions the column: 0 compile error(s)
+MODEL write-back: + fenced read of the balance no longer declared: 0 compile error(s)
+MODEL write-back: balance guard weakened to 'host.balance > 0' (mentions the column, not the comparison): 0 compile error(s)
+MODEL write-back: read of the account declared advisory, guard kept: 0 compile error(s)
+MODEL births-only: baseline: 0 compile error(s)
+  rules=5 rules with a write-back=0 entities=6
+MODEL births-only: balance guard removed from the partial-debit rule: 3 compile error(s)
+  - interaction withdraw_all: declares rule abort 'insufficient_balance', which no reachable rule can raise
+  - interaction withdraw_partial: fenced read of Account.balance is not re-asserted by rule(s) debit_on_partial_withdrawal, which this interaction can fire on Account
+  - interaction withdraw_partial: declares rule abort 'insufficient_balance', which no reachable rule can raise
+MODEL births-only: + interaction no longer declares the abort: 1 compile error(s)
+  - interaction withdraw_partial: fenced read of Account.balance is not re-asserted by rule(s) debit_on_partial_withdrawal, which this interaction can fire on Account
+MODEL births-only: the same model, a fenced read accepted when any one fired rule mentions the column: 0 compile error(s)
+MODEL births-only: + fenced read of the balance no longer declared: 0 compile error(s)
+MODEL births-only: balance guard weakened to 'host.balance > 0' (mentions the column, not the comparison): 0 compile error(s)
+MODEL births-only: read of the account declared advisory, guard kept: 0 compile error(s)
+MODEL births-only: baseline, cascade followed without looking at the literals a birth assigns: 2 compile error(s)
+  - interaction credit: reachable rules can abort with 'request_not_found', which the interaction does not declare
+  - interaction credit: reachable rules can abort with 'request_not_open', which the interaction does not declare
+MODEL births-only: withdrawals do not declare the aborts of the rule that settles the request: 4 compile error(s)
+  - interaction withdraw_all: reachable rules can abort with 'request_not_found', which the interaction does not declare
+  - interaction withdraw_all: reachable rules can abort with 'request_not_open', which the interaction does not declare
+  - interaction withdraw_partial: reachable rules can abort with 'request_not_found', which the interaction does not declare
+  - interaction withdraw_partial: reachable rules can abort with 'request_not_open', which the interaction does not declare
+MODEL births-only: the rule that settles the request gives birth to another ledger entry: 1 compile error(s)
+  - entity LedgerEntry: a row of this entity can, through rules and births, give birth to another LedgerEntry row (unbounded cascade)
+Total tests: 1, passed: 1, failed: 0.
