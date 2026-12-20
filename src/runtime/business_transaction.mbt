@@ -119,6 +119,9 @@ pub struct BusinessTransactionScope {
   priv direct_events : Array[@storage.RecordMutationEvent]
   priv direct_secret_values : Array[String]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+  /// `Controller` clock read when the transaction started; the clock value of
+  /// the rows the scope's own write calls insert (`DefaultValueSpec::NowMs`).
+  priv tx_started_at_ms : Int64
   priv mut active : Bool
   priv mut aborted : Bool
   priv mut savepoint_seq : Int32
@@ -698,6 +701,7 @@ pub async fn BusinessTransactionScope::create_fact(
       entity_name,
       data,
       events,
+      self.tx_started_at_ms,
     )
     sched.propagate_with_async_hooks(
       self.controller.storage,
@@ -770,6 +774,7 @@ pub async fn BusinessTransactionScope::create_facts_batch(
       entity_name,
       rows,
       events,
+      self.tx_started_at_ms,
     )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
@@ -985,6 +990,7 @@ pub async fn BusinessTransactionScope::create_relation(
       target_id,
       properties,
       events,
+      self.tx_started_at_ms,
     )
     sched.propagate_with_async_hooks(
       self.controller.storage,
@@ -1420,6 +1426,9 @@ pub struct StorageTransactionScope {
   priv controller : Controller
   priv tx : &@driver.TransactionConn
   isolation : @driver.IsolationLevel
+  /// `Controller` clock read when the transaction started; the clock value of
+  /// the rows the scope's write calls insert (`DefaultValueSpec::NowMs`).
+  priv tx_started_at_ms : Int64
   priv mut active : Bool
 }
 
@@ -1497,6 +1506,7 @@ pub async fn StorageTransactionScope::create_fact(
     entity_name,
     data,
     events,
+    self.tx_started_at_ms,
   )
   sched.propagate_with_async_hooks(
     self.controller.storage,
@@ -1528,6 +1538,7 @@ pub async fn StorageTransactionScope::create_facts_batch(
     entity_name,
     rows,
     events,
+    self.tx_started_at_ms,
   )
   if events.length() > 0 {
     sched.propagate_with_async_hooks(
@@ -1661,6 +1672,7 @@ pub async fn[T] Controller::run_in_storage_transaction(
       controller: self,
       tx,
       isolation,
+      tx_started_at_ms: self.clock.now_ms(),
       active: true,
     }
     scope_opt = Some(scope)
@@ -1736,6 +1748,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       direct_events: [],
       direct_secret_values: [],
       tx_baseline_snapshots: Map([]),
+      tx_started_at_ms: self.clock.now_ms(),
       active: true,
       aborted: false,
       savepoint_seq: 0,

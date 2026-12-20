@@ -608,7 +608,14 @@ pub async fn ComputationContext::create_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
   self.require_entity_owner(entity_name)
-  insert_entity_row_in_tx(self.storage, self.tx, entity_name, fields, emitted)
+  insert_entity_row_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    fields,
+    emitted,
+    self.now_ms,
+  )
 }
 
 ///|
@@ -653,6 +660,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
     key_properties,
     fields,
     emitted,
+    self.now_ms,
   )
 }
 
@@ -691,6 +699,7 @@ pub async fn ComputationContext::create_owned_relation(
     target_id,
     properties,
     emitted,
+    self.now_ms,
   )
 }
 
@@ -769,6 +778,7 @@ pub async fn ComputationContext::ensure_group_host_by_key(
     key_properties,
     fields,
     local_events,
+    self.now_ms,
   )
   if created {
     match self.auto_created_host_events {

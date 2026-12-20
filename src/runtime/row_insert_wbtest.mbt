@@ -115,6 +115,7 @@ async fn riw_run(drv : &@driver.DatabaseDriver) -> Unit {
         ["code"],
         Map([("code", riw_text("a")), ("title", riw_text(title))]),
         [],
+        0L,
       )
       riw_outcome(out)
     })

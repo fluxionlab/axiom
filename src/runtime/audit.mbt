@@ -183,6 +183,7 @@ pub async fn TransactionalAuditContext::create_fact(
     entity_name,
     data,
     local_events,
+    self.occurred_at_ms,
   )
 }
 
@@ -216,6 +217,7 @@ pub async fn TransactionalAuditContext::create_facts_batch(
     entity_name,
     rows,
     local_events,
+    self.occurred_at_ms,
   )
 }
 

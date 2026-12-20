@@ -516,7 +516,14 @@ pub async fn ActionWriteContext::create_fact(
     data,
     self.interaction_visibility,
   )
-  insert_entity_row_in_tx(self.storage, self.tx, entity_name, data, self.events)
+  insert_entity_row_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    data,
+    self.events,
+    self.current_ms,
+  )
 }
 
 ///|
@@ -550,6 +557,7 @@ pub async fn ActionWriteContext::create_facts_batch(
     entity_name,
     rows,
     self.events,
+    self.current_ms,
   )
 }
 
@@ -660,6 +668,7 @@ pub async fn ActionWriteContext::create_relation(
     target_id,
     properties,
     self.events,
+    self.current_ms,
   )
 }
 
@@ -3342,6 +3351,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       interaction.event_entity_name,
       event_data,
       events,
+      now_ms,
     )
     let id = match event_rec.id() {
       Some(id) => id
@@ -4306,6 +4316,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
               es.entity_name,
               event_data,
               events,
+              now_ms,
             )
             match event_rec.id() {
               Some(id) => id
@@ -4550,6 +4561,7 @@ pub async fn Controller::create_fact(
         entity_name,
         data,
         events,
+        now_ms,
       )
       sched.propagate_with_async_hooks(
         self.storage,
@@ -4608,7 +4620,14 @@ pub async fn Controller::create_facts_batch(
     // Still validate entity target via storage without opening unnecessary hooks
     let empty_events : Array[@storage.RecordMutationEvent] = []
     return self.with_hooked_transaction(async fn(tx) {
-      insert_entity_rows_in_tx(self.storage, tx, entity_name, [], empty_events)
+      insert_entity_rows_in_tx(
+        self.storage,
+        tx,
+        entity_name,
+        [],
+        empty_events,
+        self.clock.now_ms(),
+      )
     }) catch {
       err => raise lift_runtime_error("create_facts_batch", err)
     }
@@ -4627,6 +4646,7 @@ pub async fn Controller::create_facts_batch(
       entity_name,
       rows,
       events,
+      now_ms,
     )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
@@ -4818,6 +4838,7 @@ pub async fn Controller::create_relation(
         target_id,
         properties,
         events,
+        now_ms,
       )
       sched.propagate_with_async_hooks(
         self.storage,
