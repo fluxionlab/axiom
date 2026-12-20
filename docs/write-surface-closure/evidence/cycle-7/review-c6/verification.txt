@@ -29,3 +29,7 @@
    - git diff --name-only e225a67..HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' → 5 个文件，其中 2 个是 docs/write-surface-closure/evidence/d0/visibility/toy/ 下的玩具测试。
    - 加 ':!docs/**' → 3 个，都在 src/，正是 M-01 第 4 步改写的三个测试文件。
    - 仓库中 .mbt.md 只有 README.mbt.md 与 src/README.mbt.md，都不在 docs/ 下；docs/ 下的 *_test.mbt 共 11 个，都是本任务与上一个任务的证据或玩具模块，不属于产品测试。
+
+5. 补充核对（同一次复评，提交 1fce97e 之后）
+   - 第 2 节的可见性：via.py 遇到任何 ComputationContext:: 节点即停，不分公私。42 条路径上出现的上下文方法共 18 个，名字与 3.1 的 TR-145–162 逐一对应（schedule_timer、lock_internal_state、set_internal_state、atomic_compare_and_set_internal_state、atomic_increment_internal_state、set_owned_global_value、create_owned_entity、update_owned_entity、upsert_owned_entity_by_key、delete_owned_entity、create_owned_relation、update_owned_relation_by_id、delete_owned_relation、ensure_group_host_by_key、update_owned_property、atomic_delta_owned、compare_and_set_owned、compare_and_set_relation_owned），都是公开方法；没有经私有上下文方法的路径。TR-163 advance_external_process_fence 不在其中。
+   - 第 3 节的补查：九份 .mbti 中一行形式的类型声明里含句柄类型名的，只有 17 个回调类型别名（函数类型，按回调参数规则处理，不并入）及其根门面重导出；没有元组结构体持有句柄；suberror 的载荷里没有句柄类型（命中的只有 Driver(@driver.DriverError)，不是句柄）。不动点按此确定。
