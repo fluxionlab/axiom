@@ -1,7 +1,7 @@
 # Commands, exit codes and determinism check
 # PostgreSQL: PostgreSQL 18.6 (Debian 18.6-1.pgdg12+2) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit
 # moon: moon 0.1.20261126 (ccd306a 2026-11-26)
-# base commit of the engine: 7a476fd3cd4ebe63c0cf59a37f4b9d1e2c8d0570
+# base commit of the engine: 3cdf198feeefc3909181a56c55ce0345a82674e1
 
 $ moon test --target native ./src/write_model_prototype -f "slice1 compile evidence*"
   output: docs/write-model-target-shape/evidence/slice1-compile.txt

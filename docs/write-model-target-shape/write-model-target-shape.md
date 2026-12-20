@@ -1103,3 +1103,11 @@ bash docs/write-model-target-shape/run-experiments.sh
 
 全量门禁 `bash scripts/ci.sh` 在第二轮评审后的全部代码改动完成之后又运行了一次，全部通过：脚本输出的原生目标与 JS 目标测试合计分别是
 682 项与 649 项，失败 0。**〔已运行〕**，但门禁的输出没有收进证据目录。这一次运行在最后一处代码改动（加入"几样合在一个模型里"的测试）之后，此后只改了本文。
+
+**合入 `main` 之后的复核。** 本分支合入 `main` `3cdf198`（含兑现已声明保证的那一批修复）之后又完整运行了一次：
+`bash scripts/ci.sh` 退出 0，脚本输出的 wasm-gc、原生目标与 JS 目标测试合计分别是 82、839、806 项，失败 0，
+其中原型包 32 项；`bash docs/write-model-target-shape/run-experiments.sh` 的 32 组实验全部退出 0、两遍输出相同，
+`evidence/` 下除 `commands.txt` 里记录引擎基线提交的一行之外，其余文件与合入前逐字节相同。**〔已运行〕**
+
+**原型的去留。** `src/write_model_prototype/` 是本文的可执行证据，也是第 8 节各项内核任务的对照物。
+内核实现了对应能力并有等价测试之后应删除它；在那之前它随 `scripts/ci.sh` 的原生目标测试一起运行。
