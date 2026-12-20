@@ -3794,7 +3794,9 @@ pub async fn Controller::dispatch_internal(
 ///   `_InteractionEvent_` writes, zero write transaction locks, zero scheduler wakeups, and
 ///   zero retention hooks.
 /// - `ExecutionMode::TransactionalRead` / `ExecutionMode::TransactionalWrite`:
-///   runs inside a retryable atomic transaction at Pass 6 static isolation (unless overridden):
+///   runs inside a retryable atomic transaction at Pass 6 static isolation, raised before BEGIN to
+///   `CompiledSchemaPlan::max_binding_isolation` when a write action handler is registered
+///   (unless `options.isolation_override` is set):
 ///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
