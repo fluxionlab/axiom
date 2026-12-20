@@ -107,42 +107,65 @@
 
 ## 下一步要达成的结果
 
-**复评之后、M-01 第 2 步再次返工时**要成立的结果，供独立评审采纳或修正。依据：Task 核心目标 1、REQ-02、REQ-03、REQ-09；概念 8；「复现与结构性修改」。
+由第 4 圈运行期复评写入，结论为「继续」，覆盖第 3 圈验收者的草案。本节对应 M-01 第 2 步再次返工。
 
-1. **blob 不留存**：
-   - 对象：每个由 `Interaction.event_entity_name` 指名、在自身列上声明 `@pii` 且 `storage_mode=ExternalBlobRef` 的专用事件实体。
-   - 要求：独立擦除与尾部擦除后，属于主体、已被删除的事件行所引用的 blob 不再留在 blob 存储中，`Erase` 与 `Pseudonymize` 都如此。
-   - 结果与同一 schema 中结构相同的事实实体一致。
-   - 尾部擦除中在途行的 blob 保留。
-2. **单一的行擦除副作用集**：
-   - 这是结构性条件，由「复现与结构性修改」引出。同一行无论由哪一阶段负责擦除，擦除时产生的副作用集只有一个权威实现，不能在两处各写一份。
-   - 副作用集取哪些项要逐项定下：blob 删除、hook 擦除前快照、`record_reports`、对下游计算与 Outbox 的传播。按每一项在基线与 `e5fdf95` 上对这类行的实际行为，以及 REQ-03「与 `_InteractionEvent_` 行相同」的文字来定。
-   - 这一取舍属于 Task 没有回答的问题，由独立评审写入设计，工作者不自行决定。
-3. **验证**：
-   - 新增测试覆盖第 1 条与第 2 条中定下要求的每一项副作用，取 {独立, 尾部} × {Erase, Pseudonymize}，在 SQLite 与 PostgreSQL、native 与 js 上通过。
-   - 以 `dc66cee`（或任一修复前提交）为修复前提交，`escape-proof.sh` 输出 `red [test-failure]`，失败落在 blob 存储的断言上。
-   - C2-1 的 8 个测试与第 2 圈锁定的测试不变且通过。
-4. **台账**：`2026-12-20-dedicated-event-entity-erasure.md` 按 C3-1 更新。R-02 在第 1–3 条成立后退休。
-5. **门禁**：`bash scripts/ci.sh` 退出 0；快照比对退出 0；`.mbti` 无差异，否则逐条说明。
+依据：
+- Task 核心目标 1、REQ-02、REQ-03、REQ-09、REQ-10；
+- 设计第 2 节「REQ-03 的口径」：效果表、取舍、结构性条件与验证方法均以该节为准，本节不重复；
+- 账本 B-06；
+- 证据 `evidence/cycle-4/review/review-probes.txt`。
 
-完成条件：上述 1–5 成立；有检查点提交；本文件末尾有「工作者提案」段。契约 1 全部命令通过且自查通过时，M-01 标 `待审`。
+要成立的结果：
 
-下一圈的预期（可二元判定，若独立评审选择继续）：
+1. **效果表成立。**
+   - 对象：专用事件实体 E 中主体行的 K1、K2、K4 三类。
+   - 要求：「行的去留、变更事件、blob、hook 快照、报告」各列逐项成立，覆盖 {独立, 尾部} × {`Erase`, `Pseudonymize`}。
+   - K3（事实路径）行为不变。
+2. **结构性条件成立。** 一行产生哪些效果，只取决于它的类别（K1–K4）。效果的实现在 `erase_subject_in_tx` 中只有一处。验收者读码核对：认领阶段只决定对行的操作与计数字段，不再各自产生或省略 blob、快照、`records` 与变更事件。
+3. **差分对照测试。**
+   - 按设计「验证方法」新增：E 与同构事实实体 F，每个主体的 blob 内容不同，E 与 F 上各挂同形的数据型计数。
+   - E 与 F 的全部可观察量只允许出现效果表写明的差异。
+   - K2 另测：`Delete` 被传播，派生计数归位；没有快照；hook 上下文的 `external_blobs` 中没有它的描述符（取舍 3）。
+   - SQLite 与 PostgreSQL、native 与 js 都通过。
+4. **红证明。**
+   - 命令：以 `dc66cee` 为修复前提交，`escape-proof.sh --target {native,js}`。
+   - 期望输出 `red [test-failure]`。失败须落在 blob 存储断言与派生计数断言上，不能只是计数字段不同。
+   - 测试不依赖修复才引入的公开符号。
+5. **不得退化。**
+   - C2-1 的 8 个测试与第 2 圈锁定的测试，断言保持不变且通过；锁定断言只可增加，不可放宽。
+   - Invariant B 不变。
+   - 允许变更清单之外的既有测试一行不改。若既有测试因传播而改变结果，停下记录，不自行改测试。
+6. **台账与门禁。**
+   - `2026-12-20-dedicated-event-entity-erasure.md` 按 C3-1 与 B-06 更新：症状、根因、普查维度（含副作用维度）、`fix-commit`。
+   - `bash scripts/ci.sh` 退出 0。
+   - 快照比对退出 0。
+   - `.mbti` 差异为空，否则逐条说明。
+   - R-02 在 1–5 成立后退休。
 
-- (a) C3-1 的新测试在修复前提交上是 `red [test-failure]`，至少一个失败落在 blob 存储断言上；修复后在 `ci.sh` 中通过。
-- (b) 验收者重跑 `probe-zz_accp6_test.txt` 与 `probe-zz_accp5_test.txt`：两种模式都是 `blobs_after=1`，u1 的事件行不留存，`interaction_events_erased` 计入它。
-- (c) C2-1 的 8 个测试、锁定测试与 Invariant B 不变且通过。M-01 判 `已完成`。
+完成条件：
+- 上述 1–6 成立；
+- 有检查点提交；
+- 本文件末尾有「工作者提案」；
+- 契约 1 全部命令通过且自查通过时，M-01 标 `待审`。
+
+下一圈的预期（第 5 圈验收者核对）：
+
+- (a) 新的差分对照测试在 `dc66cee` 上是 `red [test-failure]`，native 与 js 相同，失败中至少有一处在 blob 存储断言上、一处在派生计数断言上；修复后在 `ci.sh` 中通过。
+- (b) 验收者把 `evidence/cycle-4/review/probe-zz_rvp7_test.txt` 与 `probe-zz_rvp8_test.txt` 原样放入临时克隆的 `src/` 下，在新 HEAD 上重跑：
+  - P7 两种模式都是 `blobs_after=1`，`records=["AuditEvent:1"]`，`after_commit` 含 `AuditEvent:Delete`，`snaps` 含 `AuditEvent:payload_json+user_id`，`interaction_events_erased=1`，`fact_rows_*` 为 0；
+  - P8 的 dedicated 与 dedicated_pii 擦除后 u1 计数为 0，default 不变（u1 仍为 1，范围外）。
+- (c) M-01 在第 5 圈判 `已完成`。
 
 预计投入：
-- 独立评审约 20 分钟；
-- 工作者约 40 分钟：一处结构性收敛，4–8 个用例，一次完整 CI；
-- 验收约 30 分钟：一次完整 CI、2 组红证明、重跑探针。
+- 工作者约 60 分钟，按「模型放置」换为 Fable 5.2 high：一处结构性合并、约 8–12 个用例、一次完整 CI；
+- 验收约 40 分钟：一次完整 CI、两组红证明、P7 与 P8 重跑、读码核对结构性条件。
 
 ## 门禁
 
 - 当前应红（修复前）：
   - C3-1 的新测试；
-  - 本圈的验收者探针 P5、P6 在 HEAD `dc66cee` 上 `blobs_after=2`。
+  - 本圈的验收者探针 P5、P6 在 HEAD `dc66cee` 上 `blobs_after=2`；
+  - 第 4 圈复评探针 P7、P8 在 `3647381` 上的结果与下一圈预期 (b) 不符（`evidence/cycle-4/review/review-probes.txt`）。P9 用于说明取舍 3，修复前后都不要求改变它的输出。
 - 完成应绿：
   - C3-1 的新测试；
   - `moon test --target wasm-gc src/core`；
