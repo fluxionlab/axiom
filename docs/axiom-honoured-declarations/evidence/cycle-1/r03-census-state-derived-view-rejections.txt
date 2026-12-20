@@ -1,0 +1,8 @@
+# Every raise of validate_state_derived_view_retention over the whole native suite (moon test --target native, 676/676 passed).
+# Temporary println before the raise in src/core/schema.mbt; reverted afterwards. Catches rejections swallowed by catch blocks (fuzz / taboo matrices).
+   1 SDVR-REJECT entity=DerivedLog binding=entity:DerivedLog
+   1 SDVR-REJECT entity=View binding=dvr_view_dt
+   1 SDVR-REJECT entity=View binding=dvr_view_forever
+   1 SDVR-REJECT entity=View binding=dvr_view_kp
+   1 SDVR-REJECT entity=View binding=entity:View
+# 5 rejections: 4 new src/core tests + the rewritten Invariant B. No other schema in the suite declares retention on a state-derived view.
