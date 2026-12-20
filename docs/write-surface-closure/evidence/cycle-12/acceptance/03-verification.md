@@ -25,6 +25,18 @@
 6. **独立性的提交顺序。** 提案「范围与计量」（第 2 条）只列编号、行数与计数；重跑日志不打印归类栏与第 6 节。验收者的独立裁定在 `d942b0f` 单独提交。偏离见验收记录「根因与范围」。
 7. **Q1、Q2。** 类型集 50；HX-121–HX-123（`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`）成行；根门面 `src/pkg.generated.mbti:24`、`:26`（`facade.mbt:416`–`:417` 的 `pub using`）并入 SC-018、SC-019，记在附录 D。改绑：可变字段 5 个、赋值 7 处、改绑点 4 处，与独立裁定第 4 节逐处一致；新行 HX-124–HX-126；两个 `on_setup` 已是 TR-015、TR-035，派发点的所在声明是 TR-128、TR-129。
 
+## 2a. 定向扫查的人口核对
+
+- 已锁定的 3.2 行共 25 行：`grep -E '^\| (HX|SC)-[0-9]+ ' $P | awk -F'|' '$7 !~ /未归类/'`。
+  - 其中 11 行在 (xi)-1 的范围里；
+  - HX-053 在独立裁定第 5 节另列；
+  - 其余 13 行是 HX-042–HX-049、HX-054、HX-055、HX-059、HX-060、HX-061。
+- 这 13 行不受扩大的汇点集与句柄基础集影响，理由各是：
+  - **HX-043、HX-054、HX-055、HX-060、HX-061**：符号本身加闸或删除（处置见第 2 节第 3 条），交出的是事务、driver 或已删除的作用域，都没有到大对象存储的途径。
+  - **HX-042、HX-044–HX-049**：driver 包的交出。driver 包不导入 `storage`、`runtime`（(viii)-2 (b)），交出的 driver、事务都没有到大对象存储或 `ERStorage` 的途径。
+  - **HX-059** `run_in_retryable_framework_transaction`：回调参数只有 `&TransactionConn`、隔离级与尝试次数（`src/runtime/pkg.generated.mbti:432`），没有到大对象存储的途径。
+- 附录 D 中已是行的 9 处（SC-018–SC-021、SC-027、SC-028、SC-036–SC-038）都是「未归类」，不在锁定行里；锁定的 25 行中没有 SC 行。
+
 ## 3. 其它
 
 - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索为 0。
