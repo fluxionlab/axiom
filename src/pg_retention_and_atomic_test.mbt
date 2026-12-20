@@ -728,9 +728,54 @@ async fn run_real_dict_interop_on_driver(
       @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Item")),
     ),
   )
-  let schema = @core.Schema::new(entities=[item], dictionaries=[item_count])
+  let cas_global_seq = @core.Interaction::new(
+    name="CasGlobalSeq",
+    action=@core.Action::new("cas_global_seq", kind=@core.ActionKind::Update),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let bump_item_version = @core.Interaction::new(
+    name="BumpItemVersion",
+    action=@core.Action::new("bump_item_version", kind=@core.ActionKind::Update),
+    payload=Some(
+      @core.Payload::new([
+        @core.PayloadItem::new(
+          "item_id",
+          @core.PayloadItemType::Scalar(@core.ScalarType::String),
+          required=true,
+        ),
+      ]),
+    ),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let schema = @core.Schema::new(entities=[item], dictionaries=[item_count], interactions=[
+    cas_global_seq, bump_item_version,
+  ])
   let ctrl = @runtime.Controller::new(schema, driver)
   @computations.register_builtin_computations_on_controller(ctrl)
+  // Results of the atomic writes performed by the interaction handlers.
+  let cas_results : Array[Bool] = []
+  let increment_results : Array[@driver.SqlValue] = []
+  ctrl.register_action("CasGlobalSeq", async fn(wctx, _ictx) {
+    cas_results.push(
+      wctx.atomic_compare_and_set(
+        @storage.AtomicTarget::GlobalKey("global_seq"),
+        @driver.SqlValue::Int(3L),
+        @driver.SqlValue::Int(10L),
+      ),
+    )
+  })
+  ctrl.register_action("BumpItemVersion", async fn(wctx, ictx) {
+    increment_results.push(
+      wctx.atomic_increment(
+        @storage.AtomicTarget::RecordField(
+          entity="Item",
+          record_id=ictx.payload.get("item_id").unwrap().as_text().unwrap(),
+          property="version",
+        ),
+        @driver.SqlValue::Int(4L),
+      ),
+    )
+  })
   ctrl.setup()
 
   // Confirm runtime & storage share the single authoritative _RealDictionary_ table
@@ -769,30 +814,25 @@ async fn run_real_dict_interop_on_driver(
     Some(@driver.SqlValue::Int(3L)),
   )
 
-  // Controller::atomic_compare_and_set & Controller::atomic_increment share the exact same table & rows
-  assert_eq(
-    ctrl.atomic_compare_and_set(
-      @storage.AtomicTarget::GlobalKey("global_seq"),
-      @driver.SqlValue::Int(3L),
-      @driver.SqlValue::Int(10L),
-    ),
-    true,
+  // ActionWriteContext::atomic_compare_and_set & ActionWriteContext::atomic_increment share the exact same table & rows
+  let cas_res = ctrl.dispatch(
+    "CasGlobalSeq",
+    @runtime.InteractionContext::new(payload=Map([])),
   )
+  assert_true(cas_res.error is None)
+  assert_eq(cas_results, [true])
   assert_eq(
     ctrl.storage.get_global_value(driver, "global_seq"),
     Some(@driver.SqlValue::Int(10L)),
   )
-  assert_eq(
-    ctrl.atomic_increment(
-      @storage.AtomicTarget::RecordField(
-        entity="Item",
-        record_id=rec.id().unwrap(),
-        property="version",
-      ),
-      @driver.SqlValue::Int(4L),
+  let bump_res = ctrl.dispatch(
+    "BumpItemVersion",
+    @runtime.InteractionContext::new(
+      payload=Map([("item_id", @driver.SqlValue::Text(rec.id().unwrap()))]),
     ),
-    @driver.SqlValue::Int(5L),
   )
+  assert_true(bump_res.error is None)
+  assert_eq(increment_results, [@driver.SqlValue::Int(5L)])
   assert_eq(
     ctrl
     .find_one(

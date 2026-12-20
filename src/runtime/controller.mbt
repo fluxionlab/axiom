@@ -5178,35 +5178,3 @@ pub async fn Controller::get_global_value(
     err => raise RuntimeError::Storage(err)
   }
 }
-
-///|
-/// Atomically increments a numeric record field or `_RealDictionary_` global key via `ERStorage`.
-pub async fn Controller::atomic_increment(
-  self : Controller,
-  target : @storage.AtomicTarget,
-  delta : @driver.SqlValue,
-) -> @driver.SqlValue raise RuntimeError {
-  self.storage.atomic_increment(self.driver, target, delta) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-}
-
-///|
-/// Atomically compares and sets a record field or `_RealDictionary_` global key via `ERStorage`.
-pub async fn Controller::atomic_compare_and_set(
-  self : Controller,
-  target : @storage.AtomicTarget,
-  expected : @driver.SqlValue,
-  next : @driver.SqlValue,
-  default_value~ : @driver.SqlValue? = None,
-) -> Bool raise RuntimeError {
-  self.storage.atomic_compare_and_set(
-    self.driver,
-    target,
-    expected,
-    next,
-    default_value~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-}

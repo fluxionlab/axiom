@@ -1,0 +1,72 @@
+Error: [4015]
+     ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:919:18 ]
+     │
+ 919 │       let _ = bt.atomic_increment(
+     │                  ────────┬───────  
+     │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+─────╯
+Error: [4015]
+     ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:927:23 ]
+     │
+ 927 │       let cas_ok = bt.atomic_compare_and_set(
+     │                       ───────────┬──────────  
+     │                                  ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+─────╯
+Error: [4015]
+     ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:949:18 ]
+     │
+ 949 │       let _ = bt.atomic_increment(
+     │                  ────────┬───────  
+     │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+─────╯
+Error: [4015]
+      ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1026:19 ]
+      │
+ 1026 │       let ok = bt.atomic_compare_and_set(
+      │                   ───────────┬──────────  
+      │                              ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+──────╯
+Error: [4015]
+      ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1054:18 ]
+      │
+ 1054 │       let _ = bt.atomic_increment(
+      │                  ────────┬───────  
+      │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+──────╯
+Error: [4015]
+      ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1241:18 ]
+      │
+ 1241 │       let _ = bt.atomic_increment(
+      │                  ────────┬───────  
+      │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+──────╯
+Error: [4015]
+      ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1276:22 ]
+      │
+ 1276 │           let _ = sp.atomic_increment(
+      │                      ────────┬───────  
+      │                              ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+──────╯
+Error: [4015]
+      ╭─[ <clone>/src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt:1289:22 ]
+      │
+ 1289 │           let _ = sp.atomic_increment(
+      │                      ────────┬───────  
+      │                              ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+──────╯
+Error: [4015]
+     ╭─[ <clone>/src/pg_retention_and_atomic_test.mbt:774:10 ]
+     │
+ 774 │     ctrl.atomic_compare_and_set(
+     │          ───────────┬──────────  
+     │                     ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+─────╯
+Error: [4015]
+     ╭─[ <clone>/src/pg_retention_and_atomic_test.mbt:786:10 ]
+     │
+ 786 │     ctrl.atomic_increment(
+     │          ────────┬───────  
+     │                  ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+─────╯
+Failed with 0 warnings, 10 errors.
+Error: failed when checking project

@@ -888,192 +888,6 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
     .unwrap().generation_fence,
     5L,
   )
-
-  // 3. BusinessTransactionScope: atomic_increment + atomic_compare_and_set + 2x update_fact
-  //    plus BlindTask re-arm!
-  let _ = ctrl.create_fact(
-    "AtomicLedgerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_t1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("balance", @driver.SqlValue::Int(200L)),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AtomicBlindTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_b1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_blind_init")),
-    ]),
-  )
-
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_atomic_baseline"),
-    async fn(bt) {
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicLedgerTask",
-          record_id="bt_t1",
-          property="balance",
-        ),
-        @driver.SqlValue::Int(75L),
-      )
-      let cas_ok = bt.atomic_compare_and_set(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicLedgerTask",
-          record_id="bt_t1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(10L),
-        @driver.SqlValue::Int(11L),
-      )
-      assert_true(cas_ok)
-      let _ = bt.update_fact(
-        "AtomicLedgerTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
-        Map([("note", @driver.SqlValue::Text("bt_step_1"))]),
-      )
-      // Second update_fact in same BT must see post-bt_step_1 snapshot (baseline consumed)
-      let _ = bt.update_fact(
-        "AtomicLedgerTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_t1")),
-        Map([("note", @driver.SqlValue::Text("bt_step_2"))]),
-      )
-      // BlindTask inside BT
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(2L),
-      )
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("bt_blind_step_1"))]),
-      )
-    },
-  )
-
-  let bt_ob_entries = outbox
-    .list_entries(driver, topic=Some("atomic.ledger.updated"))
-    .filter(fn(e) { e.record_id == "bt_t1" })
-  assert_eq(bt_ob_entries.length(), 2)
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "balance"),
-    Some(200L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[0].old_record.unwrap(), "fence"),
-    Some(10L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[0].old_record.unwrap(), "note"),
-    Some("bt_init"),
-  )
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "balance"), Some(275L))
-  assert_eq(read_json_int(bt_ob_entries[0].payload, "fence"), Some(11L))
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "balance"),
-    Some(275L),
-  )
-  assert_eq(
-    read_json_int(bt_ob_entries[1].old_record.unwrap(), "fence"),
-    Some(11L),
-  )
-  assert_eq(
-    read_json_str(bt_ob_entries[1].old_record.unwrap(), "note"),
-    Some("bt_step_1"),
-  )
-
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_ledger_due:bt_t1")
-    .unwrap().generation_fence,
-    11L,
-  )
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap().generation_fence,
-    12L,
-  )
-
-  // 4. Fired trigger re-arm on AtomicBlindTask (requires_full_old_record_snapshot == false):
-  //    Drain to Fired -> failed CAS + update_fact(note) keeps Fired -> successful atomic_increment(fence) + update_fact(note) re-arms to Pending!
-  clock.advance(20000L)
-  let drained = sched_eng.drain_due_triggers(ctrl)
-  assert_true(drained.length() > 0)
-  let fired_blind = sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap()
-  assert_eq(
-    fired_blind.status,
-    @async_computations.ScheduledTriggerStatus::Fired,
-  )
-
-  // Failed CAS + unrelated note update must NOT spuriously resurrect a Fired trigger
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_blind_failed_cas"),
-    async fn(bt) {
-      let ok = bt.atomic_compare_and_set(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(999L),
-        @driver.SqlValue::Int(1000L),
-      )
-      assert_eq(ok, false)
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("still_fired"))]),
-      )
-    },
-  )
-  assert_eq(
-    sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap().status,
-    @async_computations.ScheduledTriggerStatus::Fired,
-  )
-
-  // Successful atomic_increment(fence) + unrelated note update MUST override BlindSetUpdate and re-arm Fired -> Pending!
-  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="bt_blind_rearm_fired"),
-    async fn(bt) {
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="AtomicBlindTask",
-          record_id="bt_b1",
-          property="fence",
-        ),
-        @driver.SqlValue::Int(1L),
-      )
-      let _ = bt.update_fact(
-        "AtomicBlindTask",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("bt_b1")),
-        Map([("note", @driver.SqlValue::Text("rearmed_now"))]),
-      )
-    },
-  )
-  let rearmed_blind = sched_eng
-    .find_trigger_by_key(driver, "spec:st_atomic_blind_due:bt_b1")
-    .unwrap()
-  assert_eq(
-    rearmed_blind.status,
-    @async_computations.ScheduledTriggerStatus::Pending,
-  )
-  assert_eq(rearmed_blind.generation_fence, 13L)
 }
 
 ///|
@@ -1230,7 +1044,7 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   let bt_res : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_with_savepoint_test"),
     async fn(bt) {
-      // Surviving outer direct write + outer atomic_increment on sp_a1
+      // Surviving outer direct write
       let _ = bt.create_fact(
         "SpJob",
         Map([
@@ -1238,17 +1052,9 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
           ("kind", @driver.SqlValue::Text("ep")),
         ]),
       )
-      let _ = bt.atomic_increment(
-        @storage.AtomicTarget::RecordField(
-          entity="SpAccount",
-          record_id="sp_a1",
-          property="balance",
-        ),
-        @driver.SqlValue::Int(30L),
-      )
 
       // Rolled-back savepoint: creates direct EP job, ScheduledTrigger job, succeeds a bt.dispatch,
-      // mutates & consumes sp_a1 baseline, creates phantom sp_a2 baseline, then fails!
+      // updates sp_a1, then fails!
       let sp_err : String = try {
         let _ : Unit = bt.with_savepoint(async fn(sp) {
           let _ = sp.create_fact(
@@ -1272,27 +1078,11 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
               payload=Map([("job_id", @driver.SqlValue::Text("sp_rb_disp"))]),
             ),
           )
-          // Mutate & consume sp_a1 baseline inside savepoint, plus add phantom sp_a2 baseline
-          let _ = sp.atomic_increment(
-            @storage.AtomicTarget::RecordField(
-              entity="SpAccount",
-              record_id="sp_a1",
-              property="fence",
-            ),
-            @driver.SqlValue::Int(9L),
-          )
+          // Update sp_a1 inside the savepoint
           let _ = sp.update_fact(
             "SpAccount",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
             Map([("note", @driver.SqlValue::Text("consumed_in_sp"))]),
-          )
-          let _ = sp.atomic_increment(
-            @storage.AtomicTarget::RecordField(
-              entity="SpAccount",
-              record_id="sp_a2",
-              property="balance",
-            ),
-            @driver.SqlValue::Int(99L),
           )
           raise @runtime.RuntimeError::ActionFailed(
             interaction="sp_rollback",
@@ -1320,8 +1110,8 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
         )
       })
 
-      // After savepoint rollback, sp_a1's pre-savepoint baseline (balance=500, fence=1, fields=["balance"])
-      // MUST be restored intact (not consumed and without "fence"!), and sp_a2's phantom baseline MUST be gone!
+      // After savepoint rollback, the outer updates see neither the rolled-back sp_a1 update
+      // nor any change to sp_a2
       let _ = bt.update_fact(
         "SpAccount",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sp_a1")),
@@ -1383,15 +1173,14 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   assert_eq(spec_trigs.length(), 0)
 
-  // Verify restored baseline snapshot for sp_a1 (old balance=500, new balance=530, fence unchanged=1)
-  // and zero phantom baseline for sp_a2 (old balance=800, new balance=800, changed_keys=["note"])
+  // Verify the outer sp_a1 update (old balance=500, fence unchanged=1) and the outer
+  // sp_a2 update (old balance=800, new balance=800, changed_keys=["note"])
   let a1_ob = outbox
     .list_entries(driver, topic=Some("sp.acct.updated"))
     .filter(fn(e) { e.record_id == "sp_a1" })
   assert_eq(a1_ob.length(), 1)
   assert_eq(read_json_int(a1_ob[0].old_record.unwrap(), "balance"), Some(500L))
   assert_eq(read_json_int(a1_ob[0].old_record.unwrap(), "fence"), Some(1L))
-  assert_eq(read_json_int(a1_ob[0].payload, "balance"), Some(530L))
   assert_eq(read_json_int(a1_ob[0].payload, "fence"), Some(1L))
   assert_eq(read_json_str(a1_ob[0].payload, "note"), Some("outer_final"))
 
@@ -1399,7 +1188,6 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
     ev.record_name == "SpAccount" && ev.record_id == "sp_a1"
   })
   assert_eq(a1_ev.length(), 1)
-  assert_true(a1_ev[0].changed_keys.contains("balance"))
   assert_true(a1_ev[0].changed_keys.contains("note"))
   assert_true(!a1_ev[0].changed_keys.contains("fence"))
 

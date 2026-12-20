@@ -1,0 +1,21 @@
+Question: at which isolation does `Controller::dispatch` run the three interactions of
+src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+(so that the business transactions that dispatch them do not open at a weaker level)?
+
+Probe (temporary test file in src/async_computations, removed after the run; native):
+
+  let schema = build_atomic_baseline_dispatch_schema()
+  println("max_binding_isolation=" + <schema.plan().max_binding_isolation>)
+  ctrl = Controller::new(schema, SQLite memory); register_action("AtomicBlindIncAndUpdate", no-op); setup()
+  r = ctrl.dispatch("AtomicBlindIncAndUpdate", ...)
+  println("dispatch isolation=" + <r.isolation> + " ok=" + (r.error is None))
+
+Output:
+  max_binding_isolation=ReadCommitted
+  dispatch isolation=ReadCommitted ok=true
+  Total tests: 1, passed: 1, failed: 0.
+
+`Controller::dispatch_static_isolation` raises a handler interaction's plan isolation to
+`max_binding_isolation`; for this schema both are ReadCommitted, and the three interactions
+share the same schema and handler registration shape. The business transactions in the new
+test therefore keep the default `BusinessTransactionOptions` isolation (ReadCommitted).

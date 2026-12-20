@@ -1,0 +1,8 @@
+Discrimination: ActionWriteContext::update_fact no longer merges the atomic-write baseline into its Update events (temporary edit of src/runtime/controller.mbt, reverted after the run).
+Prediction: the new test fails on the first Outbox old_record assertion (balance 200 expected); the run_real_dict_interop unit is unaffected.
+== native new test
+[fluxionlab/axiom] test async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:384 ("Atomic writes followed by updates in an interaction dispatched inside a business transaction carry the pre-transaction old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)") failed: src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:277:3-280:4@fluxionlab/axiom FAILED: `Some(275) != Some(200)`
+Total tests: 1, passed: 0, failed: 1.
+== js new test
+[fluxionlab/axiom] test async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:384 ("Atomic writes followed by updates in an interaction dispatched inside a business transaction carry the pre-transaction old_record to Outbox and re-arm scheduled triggers (SQLite + PostgreSQL)") failed: src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt:277:3-280:4@fluxionlab/axiom FAILED: `Some(275) != Some(200)`
+Total tests: 1, passed: 0, failed: 1.
