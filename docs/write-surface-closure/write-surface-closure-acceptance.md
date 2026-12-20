@@ -208,7 +208,9 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10
 - `358f62c`（检查点）：自查后的修改，见第 5 条。
 - `46e826d`、`567374e`、`8945464`：初交的重跑日志、提案与 `retro.md`。
 - `519bb03`（检查点）：第 7 条。扩展点 trait 改判，加改绑一节，新增 6 行，4 行扫查句改为带条件锁定。
-- 随后一个提交：`evidence/cycle-12/01-rerun-log.txt`（在 `519bb03` 上运行，覆盖初交的日志）、本段与 `retro.md`。
+- `05ab836`：在 `519bb03` 上的重跑日志、本段与 `retro.md`。
+- `cda9f7c`（检查点）：第 7 条自查。补派发到 `on_setup` 的所在声明（附录 E），接收者计数改由命令给出。
+- 随后一个提交：`evidence/cycle-12/01-rerun-log.txt`（在 `cda9f7c` 上运行，覆盖之前的日志）与本段。
 - `src/` 未改：`git diff --stat ecaf7c4 HEAD -- src` 为空（日志末段）。
 
 **1. 改动的文件**
@@ -299,13 +301,13 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high），含第 7 条（复评 c10
   - (xi) 补入改绑一途。
 
 **核对命令与退出码**
-- 在 `519bb03` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`：脚本退出码 0，墙钟 141 秒。
-- 共 95 段（原 60 段加本步 35 段）。82 段退出码 0，13 段退出码 1：
+- 在 `cda9f7c` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`：脚本退出码 0，墙钟 141 秒。
+- 共 97 段（原 60 段加本步 37 段）。84 段退出码 0，13 段退出码 1：
   - 原有 6 段：检索无匹配，计数为 0。
   - 本步 7 段：
     - 6 段无匹配，计数为 0 或输出为空：`::(execute|query)(` 复查、`handout.tsv` 相对新表缺的行、派生 trait 侧 `Self`、派生 `pub type` 别名、`set_blob_store` 在三份表中的检索、初交敏感性段多出的行；
     - 1 段是有差异的 `diff`：新编号列表 40 个。
-- 本步各 `identical` 核对都输出了：`population-identical`、`view-rows-identical`、`s5-*`、`handout-derived-identical`、`sens-identical`、`rebind-sites-identical`、`rebind-seeds-identical`、`rebind-edges-identical`。
+- 本步各 `identical` 核对都输出了：`population-identical`、`view-rows-identical`、`s5-*`、`handout-derived-identical`、`sens-identical`、`rebind-sites-identical`、`rebind-seeds-identical`、`rebind-edges-identical`、`rebind-dispatch-identical`；接收者计数段输出 `34 22 12`。
 - 日志里不出现归类栏，也不出现第 6 节。处置只出现计数。
 - 无归类视图：`--view` 输出 416 行，不含附录与第 1 节文字。
 

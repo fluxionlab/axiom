@@ -1115,7 +1115,7 @@
   - 处置合计 30：不变。
 - **偏离某项做法**：初交的两个问题经会话消息发到了发起会话，没有用 `to: "main"`；主 agent 转交评审续答，没有造成返工。
 - **证据位置**：
-  - `docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`（在 `519bb03` 上运行）；
+  - `docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`（在 `cda9f7c` 上运行；`cda9f7c` 是第 7 条的自查检查点）；
   - 派生数据在 `evidence/cycle-6/derive/`（新增 `rebind-*.tsv`）。
 - **本轮用量**：无（执行环境未报告）。
 - **活动墙钟**：第 7 条约 40 分钟（自估）。

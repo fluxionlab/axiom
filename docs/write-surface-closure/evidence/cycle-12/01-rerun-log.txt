@@ -1,4 +1,4 @@
-# HEAD 519bb03; D=docs/write-surface-closure/evidence/cycle-6/derive
+# HEAD cda9f7c; D=docs/write-surface-closure/evidence/cycle-6/derive
 
 $ git diff --stat 0a81e35 HEAD -- src | wc -l
 0
@@ -58,13 +58,13 @@ $ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_w
 0
 exit=1
 
-$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/probe.out || true
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/probe.out || true
 102
 102
 0
 exit=0
 
-$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
 s12-identical
 exit=0
 
@@ -190,7 +190,7 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.p
 population-identical
 exit=0
 
-$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ToBuoBWJOM/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.C0nTX4sUNk/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
 416
 0
 view-rows-identical
@@ -743,7 +743,15 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py c
 exit=0
 
 $ awk '/^## 附录 E/,0' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
-12
+14
+exit=0
+
+$ git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | diff - docs/write-surface-closure/evidence/cycle-6/derive/rebind-dispatch.tsv && echo rebind-dispatch-identical
+rebind-dispatch-identical
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; python3 -B -c "import sys; sys.path.insert(0, '$D'); import handle_types as h; r = set(h.sink_receivers()) - {'Controller'}; a = set(t for _, t, _ in h.trait_impls()); print(len(r), len(r & a), len(r - a))"
+34 22 12
 exit=0
 
 $ diff <(git show ecaf7c4:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376
