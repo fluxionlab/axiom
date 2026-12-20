@@ -39,6 +39,10 @@ pub struct TransactionalAuditContext {
   user_id : String?
   interaction_ctx : InteractionContext
   occurred_at_ms : Int64
+  /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
+  /// inserts: `occurred_at_ms` for a dispatch, the reading taken when the
+  /// transaction started for a business transaction.
+  priv insert_clock_ms : Int64
   isolation : @driver.IsolationLevel
   deltas : Array[AuditRecordDelta]
   interaction_names : Array[String]
@@ -183,7 +187,7 @@ pub async fn TransactionalAuditContext::create_fact(
     entity_name,
     data,
     local_events,
-    self.occurred_at_ms,
+    self.insert_clock_ms,
   )
 }
 
@@ -217,7 +221,7 @@ pub async fn TransactionalAuditContext::create_facts_batch(
     entity_name,
     rows,
     local_events,
-    self.occurred_at_ms,
+    self.insert_clock_ms,
   )
 }
 
@@ -604,6 +608,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
   interaction_names~ : Array[String] = [],
   event_ids~ : Array[String] = [],
   business_transaction_name~ : String? = None,
+  insert_clock_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   if self.transactional_audit_callbacks.is_empty() {
     return
@@ -640,6 +645,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
     user_id,
     interaction_ctx: clean_ctx,
     occurred_at_ms,
+    insert_clock_ms: insert_clock_ms.unwrap_or(occurred_at_ms),
     isolation,
     deltas,
     interaction_names: eff_names,

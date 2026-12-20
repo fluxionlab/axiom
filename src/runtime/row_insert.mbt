@@ -239,7 +239,9 @@ fn resolve_clock_defaults(
 /// `common_properties` of a merged record), and, for a concrete input of a
 /// `MergedEntity` or `MergedRelation`, the declarations of the merged records
 /// stored in the same physical table, among the input's writable properties.
-/// The first declaration of a property name decides.
+/// As in the storage layer, the record's own declaration comes first and a
+/// declaration without a default does not decide: the first declaration of a
+/// property name that carries a default decides.
 fn clock_default_properties(
   storage : @storage.ERStorage,
   record_name : String,
@@ -247,11 +249,14 @@ fn clock_default_properties(
   let decided : Map[String, Bool] = Map([])
   let out : Array[String] = []
   let decide = fn(p : @core.Property) {
-    if !decided.contains(p.name) {
-      decided.set(p.name, true)
-      if p.default_value == Some(@core.DefaultValueSpec::NowMs) {
-        out.push(p.name)
+    match p.default_value {
+      Some(spec) if !decided.contains(p.name) => {
+        decided.set(p.name, true)
+        if spec == @core.DefaultValueSpec::NowMs {
+          out.push(p.name)
+        }
       }
+      _ => ()
     }
   }
   let schema = storage.schema

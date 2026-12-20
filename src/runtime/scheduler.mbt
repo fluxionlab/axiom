@@ -1859,6 +1859,36 @@ pub async fn Scheduler::propagate_with_async_hooks(
   start_rank~ : Int32 = 0,
   full_old_record_entities~ : Map[String, Bool]? = None,
 ) -> Unit raise RuntimeError {
+  self.propagate_with_insert_clock(
+    storage,
+    tx,
+    now_ms,
+    events,
+    hooks,
+    async_hooks,
+    start_rank~,
+    full_old_record_entities~,
+  )
+}
+
+///|
+/// `Scheduler::propagate_with_async_hooks` whose computations insert rows with
+/// `insert_clock_ms` (default `now_ms`) as the value of `DefaultValueSpec::NowMs`
+/// columns. Business and storage transaction scopes pass the reading taken
+/// when their transaction started, so that every row of the transaction gets
+/// the same value; computations still read `now_ms`.
+async fn Scheduler::propagate_with_insert_clock(
+  self : Scheduler,
+  storage : @storage.ERStorage,
+  tx : &@driver.TransactionConn,
+  now_ms : Int64,
+  events : Array[@storage.RecordMutationEvent],
+  hooks : Array[&RuntimeHook],
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  start_rank~ : Int32 = 0,
+  full_old_record_entities~ : Map[String, Bool]? = None,
+  insert_clock_ms~ : Int64? = None,
+) -> Unit raise RuntimeError {
   let auto_created_events : Array[@storage.RecordMutationEvent] = []
   let ctx = ComputationContext::with_full_old_record_entities(
     storage~,
@@ -1867,6 +1897,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
     hooks~,
     full_old_record_entities,
     auto_created_host_events=Some(auto_created_events),
+    insert_clock_ms~,
   )
   let n = self.handles.length()
   let effective_start = if start_rank < 0 { 0 } else { start_rank }

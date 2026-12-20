@@ -634,7 +634,10 @@ async test "NowMs default on insert paths: EventTrack Transform rows (pg)" {
 // ---------------------------------------------------------------------------
 
 ///|
-async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
+async fn nmd_keyed_controller(
+  drv : &@driver.DatabaseDriver,
+  clock : @runtime.ManualClock,
+) -> @runtime.Controller {
   let source = @core.Entity::new("NmdSource", properties=[
     @core.Property::string("code"),
     @core.Property::string("label"),
@@ -675,7 +678,6 @@ async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
     fields.set("code", rec.get("code").unwrap_or(@driver.SqlValue::Null))
     [@computations.TransformRowOutput::entity(fields)]
   })
-  let clock = @runtime.ManualClock::new(initial_ms=12_000L)
   let ctrl = @runtime.Controller::new(
     schema,
     drv,
@@ -686,6 +688,26 @@ async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
     ),
   )
   ctrl.setup()
+  ctrl
+}
+
+///|
+fn nmd_source_fields(
+  code : String,
+  label : String,
+  mode : String,
+) -> Map[String, @driver.SqlValue] {
+  Map([
+    ("code", nmd_text(code)),
+    ("label", nmd_text(label)),
+    ("mode", nmd_text(mode)),
+  ])
+}
+
+///|
+async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=12_000L)
+  let ctrl = nmd_keyed_controller(drv, clock)
   let source_ids : Map[String, String] = Map([])
   for mode in ["default", "explicit", "null"] {
     let rec = ctrl.create_fact(
@@ -724,6 +746,271 @@ async test "NowMs default on insert paths: KeyedProjection rows (sqlite)" {
 ///|
 async test "NowMs default on insert paths: KeyedProjection rows (pg)" {
   nmd_on_pg("nmd_kp", async fn(drv) { nmd_keyed_run(drv) })
+}
+
+// ---------------------------------------------------------------------------
+// Rows inserted by computations that a business transaction's or a storage
+// transaction's own writes trigger, and rows the transactional audit callback
+// inserts when a business transaction commits: one value per transaction, the
+// reading taken when the transaction started.
+// ---------------------------------------------------------------------------
+
+///|
+async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=18_000L)
+  let ctrl = nmd_keyed_controller(drv, clock)
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="nmd_btx_computation"),
+    async fn(scope) {
+      for mode in ["default", "explicit", "null"] {
+        clock.advance(100L)
+        let _ = scope.create_fact(
+          "NmdSource",
+          nmd_source_fields("b-" + mode, "pb-" + mode, mode),
+        )
+      }
+      clock.advance(100L)
+      let _ = scope.create_facts_batch("NmdSource", [
+        nmd_source_fields("b-batch-1", "pb-batch-1", "default"),
+        nmd_source_fields("b-batch-2", "pb-batch-2", "default"),
+      ])
+      clock.advance(100L)
+      // Moving a source to a new key projects a row under that key.
+      let _ = scope.update_fact(
+        "NmdSource",
+        @storage.MatchExp::Eq("code", nmd_text("b-batch-2")),
+        Map([("code", nmd_text("b-moved")), ("label", nmd_text("pb-moved"))]),
+      )
+    },
+  )
+  assert_eq(
+    nmd_rows(ctrl, "NmdProjected", prefix="pb-"),
+    "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL",
+  )
+  clock.set(19_000L)
+  ctrl.run_in_storage_transaction(async fn(scope) {
+    for mode in ["default", "explicit", "null"] {
+      clock.advance(100L)
+      let _ = scope.create_fact(
+        "NmdSource",
+        nmd_source_fields("s-" + mode, "ps-" + mode, mode),
+      )
+    }
+    clock.advance(100L)
+    let _ = scope.create_facts_batch("NmdSource", [
+      nmd_source_fields("s-batch-1", "ps-batch-1", "default"),
+    ])
+  })
+  assert_eq(
+    nmd_rows(ctrl, "NmdProjected", prefix="ps-"),
+    "ps-batch-1=19000;ps-default=19000;ps-explicit=42;ps-null=NULL",
+  )
+}
+
+///|
+async test "NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_tx_computation_run(drv) })
+}
+
+///|
+async test "NowMs default on insert paths: computation rows inside business and storage transactions (pg)" {
+  nmd_on_pg("nmd_txc", async fn(drv) { nmd_tx_computation_run(drv) })
+}
+
+///|
+async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let clock = @runtime.ManualClock::new(initial_ms=20_000L)
+  let ctrl = nmd_write_api_controller(drv, clock)
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="nmd_btx_audit"),
+    async fn(scope) {
+      clock.advance(100L)
+      let res = scope.dispatch(
+        "NmdAudited",
+        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
+      )
+      assert_true(res.error is None)
+      clock.advance(100L)
+    },
+  )
+  assert_eq(
+    nmd_rows(ctrl, "NmdItem", prefix="a-"),
+    "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL",
+  )
+}
+
+///|
+async test "NowMs default on insert paths: transactional audit rows when a business transaction commits (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_tx_audit_run(drv) })
+}
+
+///|
+async test "NowMs default on insert paths: transactional audit rows when a business transaction commits (pg)" {
+  nmd_on_pg("nmd_txa", async fn(drv) { nmd_tx_audit_run(drv) })
+}
+
+// ---------------------------------------------------------------------------
+// Commit-time phase 1 wave of a business transaction: the rows computations
+// insert while propagating the events a `RuntimeHook` returns from
+// `after_propagation_before_finalize` get the transaction-start reading.
+// ---------------------------------------------------------------------------
+
+///|
+/// Returns, once, an interaction event for `NmdFold` when it sees a `Create`
+/// of `NmdPlain`.
+struct NmdPhase1Hook {
+  fired : Ref[Bool]
+}
+
+///|
+impl @runtime.RuntimeHook for NmdPhase1Hook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for NmdPhase1Hook with fn before_commit(
+  _self,
+  _tx,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for NmdPhase1Hook with fn after_commit(
+  _self,
+  _id,
+  _events,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for NmdPhase1Hook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _cid,
+  _target,
+  _record_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for NmdPhase1Hook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  events,
+) {
+  if self.fired.val {
+    return []
+  }
+  for ev in events {
+    if ev.record_name == "NmdPlain" &&
+      ev.kind == @core.MutationEventKind::Create {
+      self.fired.val = true
+      let fields : Map[String, @driver.SqlValue] = Map([
+        ("id", nmd_text("nmd-phase1-event")),
+        ("interaction_name", nmd_text("NmdFold")),
+        (
+          "payload_json",
+          nmd_text("{\"label\":\"ph-default\",\"mode\":\"default\"}"),
+        ),
+      ])
+      return [
+        @storage.RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name=@core.interaction_event_entity_name,
+          record_id="nmd-phase1-event",
+          record=Some(@storage.Record::new(fields~)),
+        ),
+      ]
+    }
+  }
+  []
+}
+
+///|
+async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let plain = @core.Entity::new("NmdPlain", properties=[
+    @core.Property::string("label"),
+  ])
+  let folded = @core.Entity::new("NmdFolded", properties=[
+    @core.Property::string("label"),
+    nmd_stamp(),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "nmd_phase1_mod",
+      entities=[plain, folded],
+      interactions=[
+        @core.Interaction::public(
+          name="NmdFold",
+          action=@core.Action::new("nmdFold", kind=@core.ActionKind::Create),
+          payload=Some(
+            @core.Payload::new([
+              nmd_string_item("label"),
+              nmd_string_item("mode"),
+            ]),
+          ),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("nmd_phase1_transform"),
+          target=@core.BindingTarget::Entity("NmdFolded"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("on_fold", ["NmdFold"]),
+              ]),
+              callback_name="nmd_phase1_rows",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("nmd_phase1_rows", fn(_ctx, ev) {
+    [
+      @computations.TransformRowOutput::entity(
+        nmd_fields(nmd_payload_text(ev, "label"), nmd_payload_text(ev, "mode")),
+      ),
+    ]
+  })
+  let clock = @runtime.ManualClock::new(initial_ms=22_000L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.register_hook(NmdPhase1Hook::{ fired: Ref(false), })
+  ctrl.setup()
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="nmd_btx_phase1"),
+    async fn(scope) {
+      clock.advance(100L)
+      let _ = scope.create_fact("NmdPlain", Map([("label", nmd_text("plain"))]))
+      clock.advance(100L)
+    },
+  )
+  assert_eq(nmd_rows(ctrl, "NmdFolded"), "ph-default=22000")
+}
+
+///|
+async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_phase1_run(drv) })
+}
+
+///|
+async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
+  nmd_on_pg("nmd_phase1", async fn(drv) { nmd_phase1_run(drv) })
 }
 
 // ---------------------------------------------------------------------------
@@ -1098,6 +1385,30 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   }
   ruled_parts.sort_by(nmd_lex)
   assert_eq(ruled_parts.join(";"), "o-default=16000:stamped;o-null=NULL:open")
+  // The same holds for the rows of a batch.
+  clock.advance(100L)
+  let _ = ctrl.create_facts_batch("NmdRuled", [
+    nmd_fields("o-batch", "default"),
+    nmd_fields("o-batch-null", "null"),
+  ])
+  let batch_parts : Array[String] = []
+  for r in ctrl.find_records("NmdRuled") {
+    let label = nmd_cell(r.get("label"))
+    if label.has_prefix("o-batch") {
+      batch_parts.push(
+        label +
+        "=" +
+        nmd_cell(r.get("stamped_at")) +
+        ":" +
+        nmd_cell(r.get("status")),
+      )
+    }
+  }
+  batch_parts.sort_by(nmd_lex)
+  assert_eq(
+    batch_parts.join(";"),
+    "o-batch-null=NULL:open;o-batch=16100:stamped",
+  )
   // A `CheckConstraint` is evaluated against the clock value.
   let rejected = try {
     let _ = ctrl.create_fact("NmdChecked", nmd_fields("k-default", "default"))
@@ -1106,6 +1417,16 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
     err => @debug.to_string(err)
   }
   assert_true(rejected.contains("chk_nmd_stamp_before_1000"))
+  assert_eq(nmd_rows(ctrl, "NmdChecked"), "")
+  let batch_rejected = try {
+    let _ = ctrl.create_facts_batch("NmdChecked", [
+      nmd_fields("k-batch", "default"),
+    ])
+    "inserted"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  assert_true(batch_rejected.contains("chk_nmd_stamp_before_1000"))
   assert_eq(nmd_rows(ctrl, "NmdChecked"), "")
   let _ = ctrl.create_fact(
     "NmdChecked",
@@ -1125,8 +1446,10 @@ async test "NowMs default on insert paths: initial_state_rules and CheckConstrai
 }
 
 // ---------------------------------------------------------------------------
-// A concrete input of a `MergedEntity` receives the clock default declared in
-// the merged entity's `common_properties`, as it receives a `Literal` default.
+// A concrete input of a `MergedEntity` or `MergedRelation` receives the clock
+// default declared in the merged record's `common_properties`, as it receives a
+// `Literal` default; an input that declares the property itself without a
+// default still receives it.
 // ---------------------------------------------------------------------------
 
 ///|
@@ -1136,6 +1459,7 @@ async fn nmd_merged_run(drv : &@driver.DatabaseDriver) -> Unit {
   ])
   let bot = @core.Entity::new("NmdBot", properties=[
     @core.Property::string("label"),
+    @core.Property::int("stamped_at", nullable=true),
   ])
   let actor = @core.Entity::merged(
     "NmdActor",
@@ -1163,6 +1487,92 @@ async fn nmd_merged_run(drv : &@driver.DatabaseDriver) -> Unit {
   assert_eq(nmd_rows(ctrl, "NmdBot"), "m-bot-explicit=42;m-bot=17100")
   // The `Literal` default of the same declaration reaches the input too.
   assert_eq(nmd_rows(ctrl, "NmdPerson", stamp_property="score"), "m-person=7")
+}
+
+///|
+async fn nmd_merged_relation_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let node = @core.Entity::new("NmdNode", properties=[
+    @core.Property::string("label"),
+  ])
+  let near = @core.Relation::new(
+    name=Some("NmdNear"),
+    source="NmdNode",
+    source_property="nearOut",
+    target="NmdNode",
+    target_property="nearIn",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("label")],
+  )
+  let far = @core.Relation::new(
+    name=Some("NmdFar"),
+    source="NmdNode",
+    source_property="farOut",
+    target="NmdNode",
+    target_property="farIn",
+    cardinality=@core.Cardinality::ManyToMany,
+    properties=[@core.Property::string("label")],
+  )
+  let all_links = @core.Relation::merged(
+    name="NmdAllLinks",
+    source="NmdNode",
+    source_property="allOut",
+    target="NmdNode",
+    target_property="allIn",
+    cardinality=@core.Cardinality::ManyToMany,
+    input_relations=["NmdNear", "NmdFar"],
+    common_properties=[nmd_stamp()],
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("nmd_merged_rel_mod", entities=[node], relations=[
+      near, far, all_links,
+    ]),
+  ])
+  let clock = @runtime.ManualClock::new(initial_ms=21_000L)
+  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  ctrl.setup()
+  let ids : Array[String] = []
+  for i in 0..<4 {
+    ids.push(
+      ctrl
+      .create_fact("NmdNode", Map([("label", nmd_text("n-" + i.to_string()))]))
+      .id()
+      .unwrap(),
+    )
+  }
+  let _ = ctrl.create_relation(
+    "NmdNear",
+    ids[0],
+    ids[1],
+    properties=nmd_fields("r-near", "default"),
+  )
+  clock.advance(100L)
+  let _ = ctrl.create_relation(
+    "NmdFar",
+    ids[0],
+    ids[2],
+    properties=nmd_fields("r-far", "default"),
+  )
+  let _ = ctrl.create_relation(
+    "NmdFar",
+    ids[0],
+    ids[3],
+    properties=nmd_fields("r-far-explicit", "explicit"),
+  )
+  assert_eq(nmd_rows(ctrl, "NmdNear", relation=true), "r-near=21000")
+  assert_eq(
+    nmd_rows(ctrl, "NmdFar", relation=true),
+    "r-far-explicit=42;r-far=21100",
+  )
+}
+
+///|
+async test "NowMs default on insert paths: concrete input of a merged relation (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_merged_relation_run(drv) })
+}
+
+///|
+async test "NowMs default on insert paths: concrete input of a merged relation (pg)" {
+  nmd_on_pg("nmd_merged_rel", async fn(drv) { nmd_merged_relation_run(drv) })
 }
 
 ///|
