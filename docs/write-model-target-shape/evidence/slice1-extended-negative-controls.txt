@@ -1,0 +1,227 @@
+CASE control | write-back | correct declarations | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B : fenced read stale under lock: decision re-run in place
+    B @ locked
+    B @ written
+    B = committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:insufficient_funds
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2; request-B account_id='acct-1' requested_amount=60 reject_reason='insufficient' status='rejected' amount=null balance_after=null seq=null] account_freeze[]
+RESULT control | write-back | correct declarations | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5 | lock-wait=false | invariants=OK | equals-serial=A,B | deadlock-victims=0
+CASE control | write-back | balance read declared advisory, guard kept | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B = aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=aborted:insufficient_balance
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2] account_freeze[]
+RESULT control | write-back | balance read declared advisory, guard kept | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | invariants=OK | equals-serial=NONE | deadlock-victims=0
+CASE control | write-back | balance read declared advisory, guard removed | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B @ rule:debit_on_partial_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=-30 frozen=false withdrawn=130 A=committed:withdrawn B=committed:withdrawn
+  final rows: account[acct-1 balance=-30 withdrawn_total=130 frozen=false seq=3] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; request-B account_id='acct-1' kind='debit' amount=60 entry_key='request-B' request_id='request-B' balance_after=-30 seq=3; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2; request-B account_id='acct-1' requested_amount=60 reject_reason=null status='debited' amount=60 balance_after=-30 seq=3] account_freeze[]
+  VIOLATION: debit at seq 3 moved 60 while the balance was 30
+RESULT control | write-back | balance read declared advisory, guard removed | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | invariants=VIOLATED | equals-serial=NONE | deadlock-victims=0
+CASE control | write-back | decision never rejects for the balance, guard kept | serial A,B
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B = aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=aborted:insufficient_balance
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2] account_freeze[]
+RESULT control | write-back | decision never rejects for the balance, guard kept | serial A,B | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | invariants=OK | equals-serial=NONE | deadlock-victims=0
+CASE control | tx-function | body omits the balance comparison (declaration unchanged) | serial A,B
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+  observed: exists=true balance=-30 frozen=false withdrawn=130 A=committed:withdrawn B=committed:withdrawn
+  final rows: account[acct-1 balance=-30 withdrawn_total=130 frozen=false seq=3] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; request-B account_id='acct-1' kind='debit' amount=60 entry_key='request-B' request_id='request-B' balance_after=-30 seq=3; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2; request-B account_id='acct-1' requested_amount=60 reject_reason=null status='debited' amount=60 balance_after=-30 seq=3] account_freeze[]
+  VIOLATION: debit at seq 3 moved 60 while the balance was 30
+RESULT control | tx-function | body omits the balance comparison (declaration unchanged) | serial A,B | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | lock-wait=false | invariants=VIOLATED | equals-serial=NONE | deadlock-victims=0
+CASE control | births-only | correct declarations | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ rule:mark_request_debited
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B : fenced read stale under lock: decision re-run in place
+    B @ locked
+    B @ written
+    B = committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=committed:insufficient_funds
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2; request-B account_id='acct-1' requested_amount=60 reject_reason='insufficient' status='rejected' amount=null balance_after=null seq=null] account_freeze[]
+RESULT control | births-only | correct declarations | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | B: committed:insufficient_funds attempts=1 decision_runs=2 savepoint_rollbacks=0 statements=5 | lock-wait=false | invariants=OK | equals-serial=A,B | deadlock-victims=0
+CASE control | births-only | balance read declared advisory, guard kept | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ rule:mark_request_debited
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B = aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=aborted:insufficient_balance
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2] account_freeze[]
+RESULT control | births-only | balance read declared advisory, guard kept | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | B: aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | invariants=OK | equals-serial=NONE | deadlock-victims=0
+CASE control | births-only | balance read declared advisory, guard removed | B decides; A runs to commit; B continues
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ rule:mark_request_debited
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B @ rule:debit_on_partial_withdrawal
+    B @ rule:mark_request_debited
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
+  observed: exists=true balance=-30 frozen=false withdrawn=130 A=committed:withdrawn B=committed:withdrawn
+  final rows: account[acct-1 balance=-30 withdrawn_total=130 frozen=false seq=3] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; request-B account_id='acct-1' kind='debit' amount=60 entry_key='request-B' request_id='request-B' balance_after=-30 seq=3; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2; request-B account_id='acct-1' requested_amount=60 reject_reason=null status='debited' amount=60 balance_after=-30 seq=3] account_freeze[]
+  VIOLATION: debit at seq 3 moved 60 while the balance was 30
+RESULT control | births-only | balance read declared advisory, guard removed | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | lock-wait=false | invariants=VIOLATED | equals-serial=NONE | deadlock-victims=0
+CASE control | births-only | decision never rejects for the balance, guard kept | serial A,B
+  A = withdraw_partial(70) at RC
+  B = withdraw_partial(60) at RC
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ locked
+    A @ rule:debit_on_partial_withdrawal
+    A @ rule:mark_request_debited
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ locked
+    B = aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=30 frozen=false withdrawn=70 A=committed:withdrawn B=aborted:insufficient_balance
+  final rows: account[acct-1 balance=30 withdrawn_total=70 frozen=false seq=2] ledger_entry[request-A account_id='acct-1' kind='debit' amount=70 entry_key='request-A' request_id='request-A' balance_after=30 seq=2; seed account_id='acct-1' kind='credit' amount=100 entry_key='seed' request_id=null balance_after=100 seq=1] withdrawal_request[request-A account_id='acct-1' requested_amount=70 reject_reason=null status='debited' amount=70 balance_after=30 seq=2] account_freeze[]
+RESULT control | births-only | decision never rejects for the balance, guard kept | serial A,B | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | B: aborted:insufficient_balance attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | invariants=OK | equals-serial=NONE | deadlock-victims=0
+Total tests: 1, passed: 1, failed: 0.

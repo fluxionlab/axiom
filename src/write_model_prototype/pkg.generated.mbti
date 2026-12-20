@@ -1,0 +1,13 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/write_model_prototype"
+
+// Values
+pub const PROTOTYPE_NOTICE : String = "write-model prototype: experiments only, not an engine API"
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,18 @@
+MODEL baseline: 0 compile error(s)
+MODEL freeze guard removed from rule debit_on_withdrawal: 3 compile error(s)
+  - rule debit_on_withdrawal: fired by WithdrawalRequest on Account, which Account.frozen is declared to gate, but no guard re-asserts host.frozen
+  - interaction withdraw_all: fenced read of Account.frozen is not re-asserted by any guard of the rules this interaction fires on Account
+  - interaction withdraw_all: declares rule abort 'account_frozen', which no reachable rule can raise
+MODEL freeze guard removed + interaction no longer declares abort 'account_frozen': 2 compile error(s)
+  - rule debit_on_withdrawal: fired by WithdrawalRequest on Account, which Account.frozen is declared to gate, but no guard re-asserts host.frozen
+  - interaction withdraw_all: fenced read of Account.frozen is not re-asserted by any guard of the rules this interaction fires on Account
+MODEL freeze guard removed + abort undeclared + decision no longer declares the fenced read: 1 compile error(s)
+  - rule debit_on_withdrawal: fired by WithdrawalRequest on Account, which Account.frozen is declared to gate, but no guard re-asserts host.frozen
+MODEL freeze guard removed + abort undeclared + read undeclared + gate declaration removed from Account: 0 compile error(s)
+MODEL a rule patches a decision-owned column: 2 compile error(s)
+  - rule rewrite_amount: patches LedgerEntry.amount, which is owned by the appending decision
+  - interaction freeze: reachable rules can abort with 'entry_missing', which the interaction does not declare
+MODEL a rule moves a request to a state its entity does not declare: 2 compile error(s)
+  - rule settle_request: sets WithdrawalRequest.status to undeclared state 'paid_out'
+  - interaction freeze: reachable rules can abort with 'request_missing', which the interaction does not declare
+Total tests: 1, passed: 1, failed: 0.

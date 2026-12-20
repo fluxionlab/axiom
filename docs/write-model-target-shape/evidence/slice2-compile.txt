@@ -1,0 +1,17 @@
+MODEL new row writes the anchor (rule) + anchor first: 0 compile error(s)
+MODEL new row only reads the anchor under a share lock (fenced read) + anchor first: 1 compile error(s)
+  - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children, but no unconditional rule fired by a new Child row writes anchor Parent keyed by Child.parent_id (a fenced read of the anchor only takes a share lock)
+MODEL advisory read + anchor first: 1 compile error(s)
+  - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children, but no unconditional rule fired by a new Child row writes anchor Parent keyed by Child.parent_id (a fenced read of the anchor only takes a share lock)
+MODEL advisory read + foreign key + anchor first: 1 compile error(s)
+  - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children, but no unconditional rule fired by a new Child row writes anchor Parent keyed by Child.parent_id (a fenced read of the anchor only takes a share lock)
+MODEL new row writes the anchor, but the rule has no guard re-asserting the anchor state: 1 compile error(s)
+  - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children; the rule that writes anchor Parent for a new row has no guard over what the set transfer changes on the anchor (state)
+MODEL new row writes the anchor + set update before anchor: 1 compile error(s)
+  - rule cancel_pending_children: no earlier rule on anchor Parent fired by ParentClosure; the set would be selected before its anchor row is locked
+MODEL new row writes the anchor + reopen without anchor rule: 1 compile error(s)
+  - rule reopen_child: patches columns of the set selected by rule cancel_pending_children without an earlier rule on anchor Parent fired by the same trigger
+MODEL new row writes the anchor + reopen whose guard does not tie the child to the anchor: 2 compile error(s)
+  - rule reopen_child: can move a row into the set selected by rule cancel_pending_children, but no guard ties host.parent_id to the anchor id its trigger row carries
+  - interaction reopen_child: fenced read of Child.parent_id is not re-asserted by any guard of the rules this interaction fires on Child
+Total tests: 1, passed: 1, failed: 0.
