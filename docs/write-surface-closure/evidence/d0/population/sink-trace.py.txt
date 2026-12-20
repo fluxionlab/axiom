@@ -1,0 +1,53 @@
+import re, sys, os, collections
+root = sys.argv[1]
+files = []
+for d, _, fs in os.walk(os.path.join(root, 'src')):
+    for f in fs:
+        if f.endswith('.mbt') and not f.endswith('_test.mbt') and not f.endswith('_wbtest.mbt'):
+            files.append(os.path.join(d, f))
+files.sort()
+W = r'(create|create_batch|create_relation|create_with_relations|update|update_relation|update_relation_by_id|update_with_relations|delete|delete_relation|upsert_by_key|ensure_record_by_key|atomic_delta|atomic_increment|atomic_compare_and_set|atomic_increment_global|atomic_compare_and_set_global|compare_and_set_record|compare_and_set_relation|set_global_value|delete_beyond_cap_window|claim_dispatch_idempotency|finish_dispatch_idempotency|delete_dispatch_idempotency_entries)(_in_tx)?'
+pat_storage = re.compile(r'\b(storage|table_storage|self\.storage|controller\.storage|st|erstorage)\s*\.\s*' + W + r'\(')
+pat_any_storage = re.compile(r'storage\s*\.\s*' + W + r'\(')
+pat_self = re.compile(r'\bself\s*\.\s*' + W + r'\(')
+pat_helper = re.compile(r'\b(insert_entity_row_in_tx|insert_entity_rows_in_tx|insert_relation_link_in_tx|upsert_entity_row_by_key_in_tx|ensure_entity_row_by_key_in_tx)\(')
+pat_exec = re.compile(r'\.\s*execute\(')
+pat_query = re.compile(r'\.\s*query\(')
+fn_pat = re.compile(r'^(pub(\([a-z]+\))?\s+|priv\s+)?(async\s+)?fn(\[[^\]]*\])?\s+([A-Za-z0-9_:]+)')
+rows = []
+for path in files:
+    rel = os.path.relpath(path, root)
+    lines = open(path, encoding='utf-8').read().split('\n')
+    cur = ('<top>', False, 0)
+    for i, line in enumerate(lines, 1):
+        m = fn_pat.match(line)
+        if m:
+            cur = (m.group(5), bool(m.group(1) and m.group(1).startswith('pub')), i)
+        s = line.strip()
+        if s.startswith('//'):
+            continue
+        kind = None
+        if pat_helper.search(line) and not fn_pat.match(line):
+            kind = 'row_insert_helper'
+        elif pat_any_storage.search(line):
+            kind = 'storage_write'
+        elif rel.startswith('src/storage/') and pat_self.search(line):
+            kind = 'storage_internal'
+        elif pat_exec.search(line) and not rel.startswith('src/driver/'):
+            kind = 'raw_execute'
+        if kind:
+            rows.append((rel, cur[0], 'pub' if cur[1] else 'priv', kind, i))
+mode = sys.argv[2] if len(sys.argv) > 2 else 'summary'
+if mode == 'summary':
+    agg = collections.OrderedDict()
+    for rel, fn, vis, kind, i in rows:
+        if kind == 'storage_internal' : continue
+        agg.setdefault((rel, fn, vis), collections.Counter())[kind] += 1
+    pkgc = collections.Counter()
+    for (rel, fn, vis), c in agg.items():
+        pkg = rel.split('/')[1] if rel.count('/') > 1 else '(root)'
+        pkgc[(pkg, vis)] += 1
+        print(f"{rel}\t{vis}\t{fn}\t" + ','.join(f"{k}x{v}" for k, v in c.items()))
+    print('--- enclosing functions per package/visibility ---')
+    for k, v in sorted(pkgc.items()): print(k, v)
+    print('total call sites', sum(1 for r in rows if r[3] != 'storage_internal'), 'enclosing fns', len(agg))

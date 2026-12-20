@@ -1,0 +1,40 @@
+ 58 files changed, 488 insertions(+), 97 deletions(-)
+## test files touched / non-test files touched
+43
+15
+## non-test files
+src/async_computations/external_process.mbt
+src/async_computations/moon.pkg
+src/async_computations/scheduled_trigger.mbt
+src/computations/moon.pkg
+src/internal/kernel/kernel.mbt
+src/internal/kernel/moon.pkg
+src/internal/kernel/pkg.generated.mbti
+src/migration/moon.pkg
+src/migration/recompute_executor.mbt
+src/moon.pkg
+src/runtime/controller.mbt
+src/runtime/moon.pkg
+src/storage/er_storage.mbt
+src/storage/moon.pkg
+src/storage/pkg.generated.mbti
+## removed lines in test files that are not a constructor call or its reflowed arguments (assert/inspect lines)
+0
+## .mbti diff
++// Generated using `moon info`, DON'T EDIT IT
++package "fluxionlab/axiom/internal/kernel"
++
++// Values
++
++// Errors
++
++// Types and methods
++type Cap
++pub fn Cap::mint() -> Self
++
++// Type aliases
++
++// Traits
++  "fluxionlab/axiom/internal/kernel",
+-pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_metho
++pub fn ERStorage::new(@kernel.Cap, @core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupporte

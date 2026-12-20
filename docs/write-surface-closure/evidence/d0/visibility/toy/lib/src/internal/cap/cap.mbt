@@ -1,10 +1,10 @@
 ///|
-/// Capability proving the caller is a package of this module.
-pub struct Kernel {
-  priv unit : Unit
+/// Capability proving the caller is a package of this module. Abstract type.
+enum Kernel {
+  Minted
 }
 
 ///|
 pub fn Kernel::mint() -> Kernel {
-  { unit: () }
+  Minted
 }

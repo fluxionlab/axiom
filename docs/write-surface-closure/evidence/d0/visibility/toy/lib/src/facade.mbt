@@ -7,6 +7,6 @@ pub fn open() -> Ctrl {
 }
 
 ///|
-pub fn run() -> Int {
+pub fn run() -> Int32 {
   @comp.kernel_write(@rt.Ctrl::new())
 }
