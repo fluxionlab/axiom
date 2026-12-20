@@ -537,6 +537,7 @@ node prompt/skill/cycle.mjs docs/write-surface-closure cycle advance            
   - **仍然报告**：代定的事项在向负责人的报告里逐条列出，负责人可以事后改判；改判按再设计或复评处理。
   - **运行期补充结论（主 agent 依 P-15 代定，2026-12-21）：删除写面后失去写者的内部状态怎样处置。** 问题：M-01 第 4 步之后业务事务作用域的 `tx_baseline_snapshots` 没有写者，相关注释与一个测试名仍在描述它；留着、在文档收尾时清、还是随删除清。所选：随使它失去最后一个读者的那一步删除（M-06 删除作用域 `update_fact`、`delete_fact` 的那一步），登记为设计 D-14。依据：`docs/write-surface-closure/evidence/cycle-5/04-scope-baseline-state-without-writers.txt`。被否：留到 M-07 文档收尾——那一步只改文档，不会删字段与保存点处理；现在就删——读取点所在的两个方法要到 M-06 才删，提前删要改两处即将删除的代码。
   - **运行期补充结论（主 agent 依 P-15 代定，2026-12-21）：`Controller::read_replica_driver` 怎样归类。** 问题（M-02 第 3 步工作者）：它与 `Controller::driver()` 同形，P-4 (a) 与设计 D-03 没有点名；按 `driver()` 关闭，还是归应用自带 driver 的残余（OOS-05）。所选：本项关闭，M-03 加能力参数，登记为设计 D-15。依据：`src/runtime/controller.mbt:1145`；设计 D-05「带不出不透明写」。被否：归 OOS-05——经内核对象转手交出的 driver 不是应用自己开的 driver，留着它会绕开 `driver()` 的关闭。
+  - **运行期补充结论（主 agent 依 P-15 代定，2026-12-21）：大对象存储的载荷是否属于本项的写面。** 问题（评审账本 N-16，运行期复评 c10 实测并指定由主 agent 定）：经 `Controller::blob_store()` 拿到内核自建的存储后可以删掉基础事实的载荷。所选：属于。载荷是基础事实的值；经内核对象交出存储的三个访问器本项关闭（加闸），同时保留一个不交出存储的只读取载荷入口；应用自己传入并持有引用的存储是与 OOS-05 同理的残余（OOS-12）。登记为设计 D-16。依据：`docs/write-surface-closure/evidence/cycle-11/review-c10/verification.txt` 第 6 节。被否：整体登记为范围外——删除载荷是对基础事实内容的不透明写；只加闸不给只读入口——内核不解引用描述符，应用会失去读取途径。
 
 任务特定说明：
 
