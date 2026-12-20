@@ -117,11 +117,14 @@ M-02 第 6 步工作者（Claude Opus 5.5 high），2026-12-21。只列客观变
    - `population.md`：由生成脚本重新生成。
    - `evidence/cycle-6/01-rerun.sh`：只在末尾追加 14 段，原有各段未改。追加的是两组的命令与各行引用的检索；这些段只打印编号、符号、位置与附录 A.2 的判定栏。
    - `src/`：未改。
-3. **验证命令与结果**（`evidence/cycle-14/01-rerun-log.txt`，在 `2d231b3` 上运行）：
+   - 提交：检查点 `2d231b3`。`65ef213` 只改依据与第 1 节的文字，不改任何行的归类栏：SW-011、SW-026、SW-031 三行的共用尾句、SN-007 的依据，以及第 1 节 (viii)-7 (c)、(viii)-7 第 4 条和 (viii)-8 第 3 条。
+3. **验证命令与结果**（`evidence/cycle-14/01-rerun-log.txt`，在 `65ef213` 上运行）：
    - 共 125 段：exit=0 的 109 段，exit=1 的 16 段。比第 13 圈多 14 段，其中多出的 2 段 exit=1，都是计数为 0 的 `grep -c` 或 `git grep | wc -l`。
    - 以下守卫都输出了：`population-identical`、`view-rows-identical`、`row-ids-identical`、`first-five-columns-identical-376`、`first-five-columns-identical-416`。
    - 原有各段的输出与 `evidence/cycle-13/01-rerun-log.txt` 相比，只差首行的 HEAD、临时目录名与未归类计数（362 → 311）。
    - 日志中隐去了一段输出，与第 5 步相同：第 0 节「处置提取」命令的按处置计数。原文照录命令与 exit。
+   - 隐去之后，`grep -nE '加闸|改为私有|范围外并已登记|由声明驱动|本项关闭|框架写|内核跨包' evidence/cycle-14/01-rerun-log.txt` 只命中 1 行，是该段的命令行本身（第 683 行）。第 13 圈日志也命中同一行。
+   - `01-rerun.sh`：与 `4bdf13c` 相比，前缀逐字相同（`diff` 输出为空），只在末尾增加内容。`git diff --stat 4bdf13c HEAD -- src` 输出为空。
    - 已归类的 54 行：归类栏与依据逐字不变（与 `4bdf13c` 上的 `population.md` 比对）。
 4. **向主 agent 提过的问题及回答。**
    - 问：SN-001–SN-007 应归哪一类。D-03 只定了处置，没有定类别。
