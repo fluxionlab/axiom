@@ -217,3 +217,23 @@ git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbte
 CMD
 )"
 run "grep -n 'table_map: EntityToTableMap::from_schema' src/storage/er_storage.mbt"
+# M-02 step 7: shared conditions (viii)-9 and (viii)-10, facts cited by the step-7 rows; none of these prints the 归类 / 依据 columns
+run "$(cat <<'CMD'
+grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`ComputationContext::/ {gsub(/[ `]/,"",$2); gsub(/[ `]/,"",$5); print $2, $5}' | while read id loc; do f=${loc%:*}; n=${loc#*:}; awk -v s=$n -v id=$id -v f=$f 'NR>=s { if (NR>s && /^\/\/\/\|/) {exit} if (!g && match($0, /require_(entity|relation|global|property)_owner|require_patch_properties_owned|self\.active_owner|require_internal_state_key|allow_external_process_fence/)) {g=substr($0,RSTART,RLENGTH)" @"NR} if (!k && match($0, /(self\.storage\.[a-z_]+_in_tx|[a-z_]+_row(s)?(_by_key)?_in_tx|insert_relation_link_in_tx|hook\.on_schedule_timer)\(/)) {k=substr($0,RSTART,RLENGTH-1)" @"NR} e=NR } END {printf "%s %s:%d-%d guard=%s first-write=%s\n", id, f, s, e, (g?g:"NONE"), (k?k:"NONE")}' "$f"; done
+CMD
+)"
+run "sed -n '443,533p' src/runtime/protocol.mbt"
+run "$(cat <<'CMD'
+for m in set_owned_global_value update_owned_entity upsert_owned_entity_by_key delete_owned_entity create_owned_relation update_owned_relation_by_id delete_owned_relation update_owned_property atomic_delta_owned compare_and_set_owned compare_and_set_relation_owned; do echo "$m: $(git grep -n -E "\.$m\(" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | paste -sd' ' -)"; done
+CMD
+)"
+run "git grep -n -E 'with_owner_scope\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "sed -n '785,793p' src/migration/keyset_batch.mbt; sed -n '3634,3641p' src/migration/recompute_executor.mbt; sed -n '3025,3040p' src/migration/recompute_executor.mbt"
+run "sed -n '200,206p;49,56p;673,677p' src/storage/concurrency_primitives.mbt"
+run "$(cat <<'CMD'
+grep -E '^\| HX-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -E '`(Controller::(run_in_retryable_framework_transaction|propagate_mutations_in_tx|propagate_mutations_with_phase1_in_tx|claim_idempotency_in_tx|finish_idempotency_in_tx|notify_before_commit_in_tx)|Scheduler::(propagate|propagate_with_async_hooks|initialize_all|initialize_all_with_async_hooks)|ComputationContext::(new|set_internal_state))`'
+CMD
+)"
+run "git grep -n -E 'ComputationContext::new\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+# Guard: the 416 rows of the step-7 dispatch commit 13c249f keep their ids and first five columns
+run "diff <(git show 13c249f:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-13c249f"

@@ -552,6 +552,134 @@ ROWS.update({
 })
 
 
+GROUPS += [
+    ('M-02 第 7 步', 'ComputationContext 属主守卫写方法',
+     '1 节 (viii)-9 的 (a)(b)(c)',
+     'TR-147 `ComputationContext::set_internal_state`：在 (a) 的输出里，但守卫是 `require_internal_state_key`（`src/runtime/protocol.mbt:443`），只看键的前缀、不读 `active_owner`，不满足共用条件；'
+     'TR-163 `ComputationContext::advance_external_process_fence`：在 (a) 的输出里，守卫是上下文标志 `allow_external_process_fence`（`:936`），不是 (b) 的五个守卫之一；'
+     'TR-145 `ComputationContext::schedule_timer`：在 (a) 的输出里，写之前没有任何守卫',
+     12),
+    ('M-02 第 7 步', 'D-04 点名的交出行',
+     '1 节 (viii)-10 的 (a)(b)',
+     'TR-147 `ComputationContext::set_internal_state`：在 D-04 的已知成员名单上，但它是 3.1 的行，自身经汇点追踪到达写汇点，不在 (a) 的输出里；'
+     'HX-006 `AsyncReturnContext.comp_ctx`：同样交出 `ComputationContext`，但 D-04 的名单上没有它，不在 (a) 的输出里',
+     2),
+]
+
+_G9 = '满足 1 节 (viii)-9 的共用条件：方法体在第一处写调用之前调用 (b) 所列五个属主守卫之一，守卫只读私有字段 `active_owner`，不匹配即抛 `DerivedFieldWriteForbidden`。'
+_CC_LABEL = '由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12）'
+_CC_P1 = ('按 P-1 口径 (a)：写哪个对象、哪种变更由属主对应的计算绑定的声明静态确定，所写的值与行由计算给出。'
+          '保留并保持公开（设计 D-04「方法体校验了所写对象是当前属主的目标的，归由声明驱动的框架写并保持公开」一句）。')
+_CC_PREMISE = (
+    '前提（设计 D-04 同句后半「前提是属主只能来自 schema 声明」，及 D-11、D-12）：3.3 的每个定属主位置 SC-006–SC-017（出处：1 节 (iii)-4 的命令），'
+    '以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住。逐条：'
+    '(1) SC-010 `ComputationContext::new` 公开并接收 `active_owner~`（`src/runtime/pkg.generated.mbti:235`），`ComputationTarget` 是 `pub(all)`（同文件 `:320`），模块之外可以造出属主任意的上下文；'
+    'SC-006–SC-009 是对它的跨包调用（`src/async_computations/engine.mbt:820`、`src/migration/keyset_batch.mbt:1582`、`:1678`、`src/migration/recompute_executor.mbt:4207`）。D-04 给它加能力参数（HX-052）。'
+    '(2) SC-006：属主取异步定义自带的 `entry.def.target`（`src/async_computations/engine.mbt:824`），定义经引擎的 `register` / `attach` 进入（SC-004）。D-12 对照 schema。'
+    '(3) SC-007–SC-009：属主取 handle 的 `target()`，没有 handle 时取 manifest（`src/migration/keyset_batch.mbt:789`–`:792`，`src/migration/recompute_executor.mbt:3638`–`:3640`）；'
+    'handle 取自 `Controller::resolved_handles()`（SC-036；`src/migration/recompute_executor.mbt:3025`–`:3040`），来源同 (5)。'
+    '(4) SC-011、SC-012 把属主置为 `None`（`src/runtime/protocol.mbt:175`、`:197`），本方法的守卫对它们一律拒绝；SC-013、SC-014 是私有的 `with_owner_scope`（`:204`），'
+    "非测试调用点只有 SC-015–SC-017（`git grep -n -E 'with_owner_scope\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 4 行，含定义），属主取 handle 自报的 `target()`（`src/runtime/scheduler.mbt:1715`、`:1955`、`:2076`）。"
+    '(5) 调度器的 handle：唯一的构造点 SC-001 经 `resolve_schema_handles` 的两个来源取 handle——SC-002 直接注册（SC-026、SC-031，非测试调用点 SC-004、SC-005），D-11 (i) 加闸；'
+    'SC-003 工厂一路（SC-018–SC-025、SC-032–SC-035、SC-039、SC-040），D-11 (ii) 钉住属主；另有公开的 `Scheduler::new`、`Scheduler::new_with_schema`（SC-037、SC-038）以调用方给的 handle 建调度器，经四个运行方法（TR-165–TR-168）运行，D-04 加闸。'
+    '本提交上这些都没有落地，前提不成立：模块之外经直接注册自报目标写入未声明实体（`docs/write-surface-closure/evidence/d0/review-d0/owner-self-selection-outside-module.txt`），'
+    '经工厂自报另一目标（`evidence/d1/owner-binding/01-before-fix.txt`），自报值随调用变化（`evidence/d1/review-d1/owner-target-shift-outside-module.txt`），'
+    '经异步定义自选目标（`evidence/d2/review-d2/async-engine-self-chosen-target.txt`）。M-04 把 (1)–(5) 全部落地后保留成立；任一条不成立，则改判本项关闭。')
+_CC_PREMISE_PROPS = (
+    '(6) 本行的守卫用 `properties.contains`（`require_property_owner`，`src/runtime/protocol.mbt:498`–`:516`），所以前提另含 D-11 (iii)：属主值不与模块之外共享可变状态。'
+    '本提交上 `Properties` 目标的属性数组与应用共享，校验之后往数组里加一列，属主跟着变（`evidence/d2/owner-pinning/02-shared-array-before-copy.txt`）；'
+    '工厂还能加宽交给它的声明目标（`evidence/d2/owner-pinning/03-declared-target-widened-by-factory.txt`）。D-11 (iii) 落地后才成立。')
+_CC_SM = ('状态机的声明（D-11 (ii)）：绑定目标的属性，加上 `RecordStateMachineSpec` 声明的 `owned_properties` 与 `version_property`'
+          '（`src/core/pkg.generated.mbti:1015`、`:1021`），自报的 `Properties` 目标须是它们在同一记录上的子集。')
+
+def _cc(span, body):
+    return _G9 + '本行：`src/runtime/protocol.mbt:' + span[0] + '`–`:' + span[1] + '`：' + body + _CC_P1
+
+
+_ENT = '守卫 `require_entity_owner`（`src/runtime/protocol.mbt:453`–`:465`）只放行 `active_owner == Some(Entity(entity_name))`；'
+_REL = '守卫 `require_relation_owner`（`src/runtime/protocol.mbt:468`–`:480`）只放行 `active_owner == Some(Relation(relation_name))`；'
+_PATCH = ('守卫 `require_patch_properties_owned`（`src/runtime/protocol.mbt:519`–`:533`）拒绝空补丁，并对补丁的每个键调 `require_property_owner`（`:498`–`:516`），'
+          '后者只放行 `Property(entity == 记录名, property == 该键)` 或 `Properties(record == 记录名, properties 含该键)`；')
+
+ROWS.update({
+    'TR-150': ('ComputationContext 属主守卫写方法', 'ComputationContext::set_owned_global_value', _CC_LABEL,
+        _cc(('601', '611'),
+            '守卫 `require_global_owner(key)`（`:606`；定义 `:483`–`:495`）只放行 `active_owner == Some(Global(key))`；随后 `self.storage.set_global_value_in_tx(self.tx, key, value)`（`:607`）写 `_RealDictionary_` 中这一个键的值。'
+            '声明：计算绑定的 `BindingTarget::Global(key)`。写集：该全局键的值（设置）；值来自计算。'
+            "非测试调用点 1 处：`src/async_computations/handle.mbt:210`（`git grep -n -E '\\.set_owned_global_value\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-152': ('ComputationContext 属主守卫写方法', 'ComputationContext::update_owned_entity', _CC_LABEL,
+        _cc(('635', '655'),
+            _ENT + '随后 `self.storage.update_in_tx`（`:644`）按调用方给的 `match_exp` 与 `patch` 更新该实体的行；`old_record_policy` 只决定是否取完整旧记录快照（`effective_old_record_policy`，`:286` 起），不改写集。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（更新），列取自补丁，都在该实体之内；哪些行、什么值来自计算。'
+            "非测试调用点 2 处：`src/computations/keyed_projection.mbt:1220`、`src/computations/transform.mbt:439`（`git grep -n -E '\\.update_owned_entity\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-153': ('ComputationContext 属主守卫写方法', 'ComputationContext::upsert_owned_entity_by_key', _CC_LABEL,
+        _cc(('659', '677'),
+            _ENT + '随后 `upsert_entity_row_by_key_in_tx`（`:667`；定义 `src/runtime/row_insert.mbt:114`，汇点 S2）按调用方给的自然键列 `key_properties` 与 `fields` 在该实体里新建或更新一行。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（按自然键新建或更新）；键与取值来自计算。'
+            "非测试调用点 1 处：`src/computations/keyed_projection.mbt:1246`（`git grep -n -E '\\.upsert_owned_entity_by_key\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-154': ('ComputationContext 属主守卫写方法', 'ComputationContext::delete_owned_entity', _CC_LABEL,
+        _cc(('681', '692'),
+            _ENT + '随后 `self.storage.delete_in_tx`（`:688`）按调用方给的 `match_exp` 删除该实体的行。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（删除）；删哪些行由计算给出。'
+            "非测试调用点 5 处：`src/async_computations/handle.mbt:132`、`src/computations/keyed_projection.mbt:1556`、`:2561`、`:2579`、`src/computations/transform.mbt:470`（`git grep -n -E '\\.delete_owned_entity\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-155': ('ComputationContext 属主守卫写方法', 'ComputationContext::create_owned_relation', _CC_LABEL,
+        _cc(('696', '716'),
+            _REL + '随后 `insert_relation_link_in_tx`（`:705`；定义 `src/runtime/row_insert.mbt:78`，汇点 S2）在该关系里新建一条连接，端点 `source_id`、`target_id` 与 `properties` 由调用方给。'
+            '声明：计算绑定的 `BindingTarget::Relation(relation_name)`。写集：该关系的连接（新建）；端点与属性值来自计算。'
+            "非测试调用点 7 处：`src/async_computations/handle.mbt:161`、`src/computations/keyed_projection.mbt:1828`、`:1838`、`src/computations/transform.mbt:600`、`:639`、`:656`、`:1307`（`git grep -n -E '\\.create_owned_relation\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-156': ('ComputationContext 属主守卫写方法', 'ComputationContext::update_owned_relation_by_id', _CC_LABEL,
+        _cc(('720', '738'),
+            _REL + '随后 `self.storage.update_relation_by_id_in_tx`（`:728`）按调用方给的连接 id 与补丁更新该关系的一条连接。'
+            '声明：计算绑定的 `BindingTarget::Relation(relation_name)`。写集：该关系的连接（按 id 更新），列取自补丁；哪条连接、什么值来自计算。'
+            "非测试调用点 2 处：`src/computations/keyed_projection.mbt:1818`、`src/computations/transform.mbt:624`（`git grep -n -E '\\.update_owned_relation_by_id\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-157': ('ComputationContext 属主守卫写方法', 'ComputationContext::delete_owned_relation', _CC_LABEL,
+        _cc(('742', '760'),
+            _REL + '随后 `self.storage.delete_relation_in_tx`（`:750`）删除该关系里调用方给的两个端点之间的连接。'
+            '声明：计算绑定的 `BindingTarget::Relation(relation_name)`。写集：该关系的连接（删除）；端点来自计算。'
+            "非测试调用点 6 处：`src/async_computations/handle.mbt:154`、`src/computations/keyed_projection.mbt:1826`、`:2045`、`:2768`、`:2783`、`src/computations/transform.mbt:578`（`git grep -n -E '\\.delete_owned_relation\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE),
+    'TR-159': ('ComputationContext 属主守卫写方法', 'ComputationContext::update_owned_property', _CC_LABEL,
+        _cc(('809', '843'),
+            '守卫 `require_property_owner(record_name, property)`（`:817`；定义 `:498`–`:516`）只放行 `Property(entity == record_name, property == property)` 或 `Properties(record == record_name, properties 含 property)`；'
+            '补丁只含这一列（`:818`–`:819`）；记录是关系时经 `self.storage.update_relation_by_id_in_tx`（`:820`–`:821`）按 id 更新连接，否则经 `self.storage.update_in_tx`（`:831`）以 `MatchExp::Eq("id", record_id)` 更新实体的一行。'
+            '声明：计算绑定的 `BindingTarget::Property` 或 `Properties`。写集：该记录上声明的这一列（按 id 更新一行）；哪一行、什么值来自计算。'
+            "非测试调用点 2 处：`src/async_computations/handle.mbt:248`、`:262`（`git grep -n -E '\\.update_owned_property\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE + _CC_PREMISE_PROPS),
+    'TR-160': ('ComputationContext 属主守卫写方法', 'ComputationContext::atomic_delta_owned', _CC_LABEL,
+        _cc(('846', '866'),
+            _PATCH + '随后 `self.storage.atomic_delta_in_tx`（`:855`）以 `MatchExp::Eq("id", record_id)` 对该实体的一行做 SQL 加法增量。'
+            '声明：计算绑定的 `BindingTarget::Property` 或 `Properties`。写集：该实体上声明的列（按 id 增量更新一行），列取自 `deltas` 的键、都须在声明之内；哪一行、增量多少来自计算。'
+            "非测试调用点 1 处：`src/computations/agg_common.mbt:809`（`git grep -n -E '\\.atomic_delta_owned\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE + _CC_PREMISE_PROPS),
+    'TR-161': ('ComputationContext 属主守卫写方法', 'ComputationContext::compare_and_set_owned', _CC_LABEL,
+        _cc(('870', '896'),
+            _PATCH + '随后 `self.storage.compare_and_set_record_in_tx`（`:882`）按 id 有条件地更新该实体的一行；`expected_state`、`expected_version`、`expected_fence` 只进入更新条件'
+            '（`build_cas_match_exp`，`src/storage/concurrency_primitives.mbt:49` 起，调用于 `:203`），不写列。'
+            '声明：计算绑定的 `BindingTarget::Property` 或 `Properties`；' + _CC_SM + '写集：该实体上声明的列（按 id 有条件更新一行），列取自补丁的键；哪一行、什么值来自计算。'
+            "非测试调用点 1 处：`src/computations/record_state_machine.mbt:1272`（`git grep -n -E '\\.compare_and_set_owned\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE + _CC_PREMISE_PROPS),
+    'TR-162': ('ComputationContext 属主守卫写方法', 'ComputationContext::compare_and_set_relation_owned', _CC_LABEL,
+        _cc(('900', '924'),
+            _PATCH + '记录名是 `relation_name`；随后 `self.storage.compare_and_set_relation_in_tx`（`:911`）按连接 id 有条件地更新该关系的一条连接，`expected_*` 三个参数只作更新条件（同文件 `src/storage/concurrency_primitives.mbt:675` 调 `build_cas_match_exp`）。'
+            '声明：计算绑定的 `BindingTarget::Property` 或 `Properties`（记录为该关系）；' + _CC_SM + '写集：该关系上声明的列（按 id 有条件更新一条连接），列取自补丁的键；哪条连接、什么值来自计算。'
+            "非测试调用点 1 处：`src/computations/record_state_machine.mbt:1261`（`git grep -n -E '\\.compare_and_set_relation_owned\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
+        + _CC_PREMISE + _CC_PREMISE_PROPS),
+    'HX-052': ('D-04 点名的交出行', 'ComputationContext::new', '内核跨包管道',
+        '满足 1 节 (viii)-10 的共用条件。本行：`src/runtime/protocol.mbt:137`–`:155`：用调用方给的 `storage`、`tx`、`now_ms`、`hooks` 与 `active_owner` 构造上下文并返回（`src/runtime/pkg.generated.mbti:235`）；'
+        '自身不写，不对照任何声明。它交出的上下文的属主由调用方任选（`ComputationTarget` 是 `pub(all)`，同文件 `:320`），属主守卫写方法（1 节 (viii)-9）对这个属主一律放行，'
+        '所以经它取得的上下文能写调用方选定的任何实体、关系、全局键或列，写集不由声明确定。'
+        "非测试调用点 6 处，在三个包：`src/async_computations/engine.mbt:820`，`src/computations/scoped_sequence.mbt:2323`、`:2400`，`src/migration/keyset_batch.mbt:1582`、`:1678`、`src/migration/recompute_executor.mbt:4207`；"
+        "另有同包的 `src/runtime/scheduler.mbt:1712`（`git grep -n -E 'ComputationContext::new\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 8 行，含定义 `src/runtime/protocol.mbt:138`）。它因包边界而公开，是内核跨包管道。"
+        '处置：任务文件 P-4 (b) 与立项期补充结论二（`docs/write-surface-closure/write-surface-closure-task.md` 第 498 行）定为模块之外不可调用；设计 D-04 的已知成员，加能力参数（M-04 第 (2) 步），内核内的调用方铸造能力。'
+        '同一函数作为定属主位置另成 SC-010 一行，本行只管它交出上下文这一面。'),
+})
+
 def ids():
     return set(ROWS)
 
