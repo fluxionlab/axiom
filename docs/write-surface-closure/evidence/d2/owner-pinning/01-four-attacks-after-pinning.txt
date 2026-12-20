@@ -1,0 +1,36 @@
+# scratch clone = d0 slices 1+2, plus slice 3 (registration gated; reported target must be declared by the binding), plus slice 4:
+#   build_handle_from_binding reads the application handle's target() once, copies it, checks the copy against the binding, and returns a module-private wrapper;
+#   the wrapper's target() returns a fresh copy of the pinned value on every call; ComputationContext::with_owner_scope copies the owner it is given.
+#   The scheduler therefore never asks the application handle for its target again, and no array reachable from a context's owner is shared with a value handed outside the module.
+# four outside-module attacks (module outsider/app, sources unchanged from the evidence they come from):
+#   direct = d0 review attack (register_computation); attack = d1 factory attack, constant false target;
+#   shift = d1 review attack, target() changes after the first call; grow = d2 probe, see 02-shared-array-before-copy.txt (extended to also mutate the array target() hands out)
+## moon -C outsider test --target native -p outsider/app/direct
+   │                                                          ╰── Warning (unused_value): Unused trait implementation
+Error: [4080]
+    │                        ╰─────────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+Error: [4014]
+    │                                     ╰───────── Expr Type Mismatch
+## moon -C outsider test --target native -p outsider/app/attack
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/shift
+     │                          ╰───── Warning (deprecated): Use `Ref(x)` instead
+setup error: DerivedFieldWriteForbidden(entity="Acct", field="*")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/grow
+   │               ╰───────────── Warning (unused_package): Unused package 'moonbitlang/core/async'
+   │               ╰───────────── Warning (unused_package): Unused package 'moonbitlang/core/debug'
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name]
+## the last step of the grow probe, as run
+108:  match kept.target() {
+109-    @runtime.ComputationTarget::Properties(properties~, ..) =>
+110-      properties.push("note")
+111-    _ => ()
+112-  }
+113-  println("owner kept by the kernel after the application grows the array target() handed out: " + kept.target().source_key())
+114-}

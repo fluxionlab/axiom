@@ -1,0 +1,121 @@
+# scratch clone at slice 4 first version (the wrapper keeps the ComputationTarget value the handle returned, array included)
+## outsider/src/grow/grow_test.mbt
+///|
+/// A handle that reports its target from an array it keeps a reference to.
+priv struct Grower {
+  props : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn id(_self) {
+  "grower"
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn target(self) {
+  @runtime.ComputationTarget::Properties(record="Acct", properties=self.props)
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn plan_incremental(_self, _e) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn compute_full(_self, ctx, _id) {
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity(
+    "Acct",
+    Map([("name", @driver.SqlValue::Text("forged"))]),
+    evs,
+  )
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Grower with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+test "the owner the kernel keeps for a factory-built handle must not alias an array the application still holds" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+    @core.Property::string("note"),
+  ])
+  let binding = @core.ComputationBinding::new(
+    id=Some("declared_on_name"),
+    target=@core.BindingTarget::Properties(record="Acct", properties=["name"]),
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name="grower"),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct], computation_bindings=[binding]),
+  ])
+  let registry = @computations.builtin_computation_registry(schema)
+  let props : Array[String] = ["name"]
+  registry.register_custom_factory("grower", fn(_id, _target, _spec) {
+    Grower::{ props, }
+  })
+  let kept = registry.build_handle_from_binding(
+    "declared_on_name",
+    @runtime.ComputationTarget::Properties(record="Acct", properties=["name"]),
+    binding,
+  )
+  println("owner kept by the kernel after the check: " + kept.target().source_key())
+  props.push("note")
+  println("owner kept by the kernel after the application grows its array: " + kept.target().source_key())
+}
+## moon -C outsider test --target native -p outsider/app/grow
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name,note]
+Total tests: 1, passed: 1, failed: 0.
+## second sharing path, found after the first copy was added (the pin copies the array, the wrapper's target() still returns the pinned array itself)
+## the probe was extended with: match kept.target() { Properties(properties~, ..) => properties.push("note") }
+owner kept by the kernel after the check: properties:Acct.[name]
+owner kept by the kernel after the application grows its array: properties:Acct.[name]
+owner kept by the kernel after the application grows the array target() handed out: properties:Acct.[name,note]
+Total tests: 1, passed: 1, failed: 0.
+## both paths closed: 01-four-attacks-after-pinning.txt

@@ -1,0 +1,172 @@
+# independent review d1: the owner check of slice 3 reads the handle's self-reported target once; a handle that changes its report afterwards still writes an undeclared fact entity
+# tree: scratch clone of 47d5406 (product code identical to e225a67) + evidence/d0/slice-gated-constructor/slice.diff + evidence/d0/slice-gated-write-methods/slice.diff + evidence/d1/owner-binding/slice3.diff (git apply, all three clean)
+# workspace members = the clone and the outside module below; moon.mod as in evidence/d0/review-d0 (name outsider/app, imports fluxionlab/axiom@0.1.0)
+## moon.work
+members = [
+  "./axiom",
+  "./outsider",
+]
+## outsider/src/<pkg>/moon.pkg (same for the three packages)
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+  "moonbitlang/core/debug",
+  "fluxionlab/axiom/computations",
+} for "test"
+
+supported_targets = "native"
+## control 1: outsider/src/direct = the d0 review attack (register_computation, constant target) unchanged
+## control 2: outsider/src/factory = the d1 factory attack (evidence/d1/owner-binding/01-before-fix.txt, constant target) unchanged
+## new: outsider/src/toctou/toctou_test.mbt
+///|
+/// A handle that reports the declared target on its first `target()` call and
+/// another entity on every later call.
+priv struct Shifty {
+  calls : Ref[Int]
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn id(_self) {
+  "shifty"
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn target(self) {
+  self.calls.val = self.calls.val + 1
+  if self.calls.val == 1 {
+    @runtime.ComputationTarget::Entity("Shadow")
+  } else {
+    @runtime.ComputationTarget::Entity("Acct")
+  }
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn kind(_self) {
+  @runtime.ComputationKind::DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn plan_incremental(_self, _e) {
+  @runtime.IncrementalPlan::Skip("none")
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _e,
+) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn compute_full(_self, ctx, _id) {
+  let evs : Array[@storage.RecordMutationEvent] = []
+  let _ = ctx.create_owned_entity(
+    "Acct",
+    Map([("name", @driver.SqlValue::Text("forged"))]),
+    evs,
+  )
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn compute_incremental(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+impl @runtime.ComputationHandle for Shifty with fn apply_event(
+  _self,
+  _ctx,
+  _e,
+  _id,
+  _v,
+) {
+  @runtime.ComputationOutput::Skip
+}
+
+///|
+async test "owner check reads target() once; a handle can report a different target afterwards" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::string("name"),
+  ])
+  let shadow = @core.Entity::new("Shadow", properties=[
+    @core.Property::string("name"),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("m", entities=[acct, shadow], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("declared_on_shadow"),
+        target=@core.BindingTarget::Entity("Shadow"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="liar"),
+        ),
+      ),
+    ]),
+  ])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.register_custom_computation_factory("liar", fn(_id, _target, _spec) {
+    Shifty::{ calls: Ref::new(0) }
+  })
+  let res = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    err => "setup error: " + @debug.to_string(err)
+  }
+  println(res)
+  let rows = ctrl.find_records("Acct")
+  println(
+    "Acct rows (plain fact entity, no declaration) after setup: " +
+    @debug.to_string(rows.length()),
+  )
+  driver.close()
+}
+## moon -C outsider test --target native -p outsider/app/direct   (warnings filtered)
+Error: [4080]
+    │                         ╰─────────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+Error: [4014]
+## moon -C outsider test --target native -p outsider/app/factory   (warnings filtered)
+setup error: Unsupported("computation handle for binding 'declared_on_shadow' reports target 'entity:Acct' but the schema declares 'entity:Shadow'")
+Acct rows (plain fact entity, no declaration) after setup: 0
+Total tests: 1, passed: 1, failed: 0.
+## moon -C outsider test --target native -p outsider/app/toctou   (warnings filtered)
+setup ok
+Acct rows (plain fact entity, no declaration) after setup: 1
+Total tests: 1, passed: 1, failed: 0.
+## where the owner is read again after the check (source at e225a67; slice 3 does not touch these lines)
+src/runtime/protocol.mbt:1338:    covered_targets.set(h.target().source_key(), true)
+src/runtime/scheduler.mbt:684:      target: h.target(),
+src/runtime/scheduler.mbt:1307:  match handle.target() {
+src/runtime/scheduler.mbt:1516:  let target = handle.target()
+src/runtime/scheduler.mbt:1715:    let target = handle.target()
+src/runtime/scheduler.mbt:1955:      let t_target = t_handle.target()
+src/runtime/scheduler.mbt:2076:      let target = handle.target()
+src/runtime/scheduler.mbt:2142:                let matches_prev_host = match self.handles[prev_node].target() {
+src/runtime/controller.mbt:1349:    match h.target() {
