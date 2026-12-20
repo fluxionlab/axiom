@@ -536,6 +536,7 @@ node prompt/skill/cycle.mjs docs/write-surface-closure cycle advance            
   - **不在委托之内**：核心目标与承重要求不放宽（固定约束 1）；验收者与独立评审的结论不改判，主 agent 不审查自己的设计（固定约束 2、3、6）；代定的结论会改变冻结项（已有决定、验收契约、里程碑划分、`C`）时仍先起独立评审；硬预算（外部付费 USD 0）、交付边界（止于分支与 PR，不合入 `main`，不动 issue）、只读仓库与隔离 PostgreSQL 的约束不变。
   - **仍然报告**：代定的事项在向负责人的报告里逐条列出，负责人可以事后改判；改判按再设计或复评处理。
   - **运行期补充结论（主 agent 依 P-15 代定，2026-12-21）：删除写面后失去写者的内部状态怎样处置。** 问题：M-01 第 4 步之后业务事务作用域的 `tx_baseline_snapshots` 没有写者，相关注释与一个测试名仍在描述它；留着、在文档收尾时清、还是随删除清。所选：随使它失去最后一个读者的那一步删除（M-06 删除作用域 `update_fact`、`delete_fact` 的那一步），登记为设计 D-14。依据：`docs/write-surface-closure/evidence/cycle-5/04-scope-baseline-state-without-writers.txt`。被否：留到 M-07 文档收尾——那一步只改文档，不会删字段与保存点处理；现在就删——读取点所在的两个方法要到 M-06 才删，提前删要改两处即将删除的代码。
+  - **运行期补充结论（主 agent 依 P-15 代定，2026-12-21）：`Controller::read_replica_driver` 怎样归类。** 问题（M-02 第 3 步工作者）：它与 `Controller::driver()` 同形，P-4 (a) 与设计 D-03 没有点名；按 `driver()` 关闭，还是归应用自带 driver 的残余（OOS-05）。所选：本项关闭，M-03 加能力参数，登记为设计 D-15。依据：`src/runtime/controller.mbt:1145`；设计 D-05「带不出不透明写」。被否：归 OOS-05——经内核对象转手交出的 driver 不是应用自己开的 driver，留着它会绕开 `driver()` 的关闭。
 
 任务特定说明：
 
