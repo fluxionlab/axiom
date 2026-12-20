@@ -50,7 +50,8 @@ CAL = {
         '定向扫查（M-02 第 4 步）：参数里的 `ERStorage` 另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，'
         '其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，'
         '所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）；经参数 `ERStorage` 另可到达 HX-126 `ERStorage::set_blob_store`'
-        '（改绑，第 1 节 (xii)，本步未归类），本行结论在归类 HX-126 的那一步复核。'),
+        '（改绑，第 1 节 (xii)，本步未归类）。复核（M-02 第 5 步）：HX-126 归本项关闭、处置删除（设计 D-17 (i)），HX-118、HX-119 归本项关闭、处置加闸（设计 D-16 (ii)），'
+        '都在 M-03；经参数里的 `ERStorage` 对大对象存储的写与改绑随之消除，参数里的 `&DatabaseDriver` 可执行原始 SQL 一侧不变，仍按 OOS-03 另立任务；结论不变，条件锁定解除。'),
 }
 
 def apply(rows):

@@ -228,6 +228,16 @@
 2. (b) `ERStorage` 不持有 driver：`src/storage/er_storage.mbt:7`–`:17` 的字段是 `schema`、`table_map`、`dialect`、`schema_dialect`、`property_types`、`ignore_unsupported_index_methods` 与私有的 `blob_store`、`next_id`、`id_synced`；它的写方法都要调用方传入 driver 或事务，名单是 3.6 的 SW-001–SW-044（(vi)-4），3.7 的 SN-001–SN-007 只到达 DDL 或会话设置（(vi)-5）。
 3. 共用条件：在 (a) 的输出里，且交出的类型是 `ERStorage`、`TransactionConn` 或 driver 类型（`DatabaseDriver` 及其实现）。满足的是 9 行：HX-001、HX-002、HX-050、HX-051、HX-053、HX-054、HX-055、HX-080、HX-081。
 
+**(viii)-5 大对象存储访问器组（M-02 第 5 步）。**
+1. (a) 成员：`` grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{{2}}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{{print $2"|"$5"|"$6}}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${{r:-MISSING}}"; done `` → **3** 行：`src/storage/pkg.generated.mbti:245` HX-118、`:268` HX-119、`src/runtime/pkg.generated.mbti:364` HX-116。即九份 `.mbti` 中以接收者调用、返回 `&ExternalBlobStore` 的方法。
+2. (b) 交出的对象：三个方法体都返回接收者自己绑定的存储。`ERStorage::blob_store`（`src/storage/er_storage.mbt:94`–`:96`）返回私有字段 `blob_store`（`:14`）；`ERStorage::ensure_blob_store`（`src/storage/blob_store.mbt:474`–`:484`）返回同一字段，未绑定时先补建一个 `InMemoryBlobStore` 并绑定（`:479`，附录 E 判为不是改绑点）；`Controller::blob_store`（`src/runtime/controller.mbt:1171`–`:1175`）只有一句 `self.storage.blob_store()`（`:1174`），即控制器自己的 `ERStorage`（`:1099` 构造）上的前者。该字段的取值来源：构造时调用方给的存储，或 schema 声明了 `ExternalBlobRef` 而调用方没给时内核新建的 `InMemoryBlobStore`（`src/storage/er_storage.mbt:35`–`:43`），或补建的那一个。
+3. 共用条件：在 (a) 的输出里，即经一个已有的内核对象（`ERStorage` 或 `Controller`）取得它持有的大对象存储。满足的是 3 行：HX-116、HX-118、HX-119。
+
+**(viii)-6 改绑组（M-02 第 5 步）。**
+1. (a) 成员：`` grep -E '^\| [A-Z]{{2}}-[0-9]+ \| \(xii\) ' docs/write-surface-closure/population.md | cut -d'|' -f2,4,5 `` → **3** 行：HX-124、HX-125、HX-126，即第 1 节 (xii)-4 在改绑点闭包里新增的行。
+2. (b) 改绑点与闭包：`` awk -F'\t' '$2 ~ /^REBIND:/ {{print $1"\t"$2}}' $D/rebind-sites.tsv `` → 4 处（附录 E）；`` cat $D/rebind-edges.tsv `` → 1 条边，`ERStorage::set_blob_store` 被 `Controller::set_blob_store` 调用（`src/runtime/controller.mbt:1166`）。HX-124 的所在声明就是改绑点 `src/runtime/controller.mbt:1140` 的所在声明；HX-126 是 `src/storage/er_storage.mbt:81` 的所在声明；HX-125 是 HX-126 的唯一非测试调用方（`` git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 3 行：两个定义行与 `:1166`）。
+3. 共用条件：本行由 (xii) 成行，即它自己的声明是改绑点的所在声明或其闭包里的公开声明，而且不是 3.1 的行（自身不经汇点追踪到达写汇点）。满足的是 (a) 的 3 行。归类按契约 1「改绑」一条：看被换掉的句柄内核此后用来做什么。
+
 ### (ix) 大对象存储汇点 S5（M-02 第 4 步，第 0 节「汇点集」）
 
 1. `git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l` → **{n_s5_raw}**。逐条判定见附录 A.3，存为 `$D/sites-s5.tsv`：

@@ -285,6 +285,101 @@ ROWS.update({
         '定向扫查（M-02 第 4 步）：经这个句柄另可经 HX-118 `ERStorage::blob_store`、HX-119 `ERStorage::ensure_blob_store` 取得大对象存储，其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），`ERStorage` 经调用到达 S5 的方法都已是 SW 行（附录 C），还可经 HX-126 `ERStorage::set_blob_store` 改绑存储（第 1 节 (xii)），设计 D-16 (ii) 已把前两个访问器定为本项关闭、处置加闸（M-03），所以结论不变，前提另含 HX-118、HX-119 加闸，且 HX-126 归本项关闭、处置为删除、改为私有或加闸（契约 1 B (3a)；这三行本步未归类），归类 HX-126 的那一步须复核本行，不一致时随之改判。'),
 })
 
+
+# ================================================================ M-02 step 5
+GROUPS += [
+    ('M-02 第 5 步', '大对象存储访问器',
+     '1 节 (viii)-5 的 (a)(b)',
+     'HX-120 `InMemoryBlobStore::new`（`src/storage/pkg.generated.mbti:455`）：同样交出存储，但它是没有接收者的构造函数，返回新建的存储，不是某个内核对象持有的那一个，不在 (a) 的输出里；'
+     'HX-081 `ERStorage::with_blob_store`：签名里有存储，但它接收调用方的存储、交出的是 `ERStorage`',
+    4),
+    ('M-02 第 5 步', '改绑',
+     '1 节 (viii)-6 的 (a)(b)',
+     'TR-015、TR-035（两个引擎的 `on_setup`）：所在声明是改绑点（附录 E），但它们是 3.1 的行，自身经汇点追踪到达写汇点，归类还要裁定它们自己的写，不在 (a) 的输出里；'
+     'HX-119 `ERStorage::ensure_blob_store`：对同一字段 `blob_store` 赋值（`src/storage/blob_store.mbt:479`），但只在未绑定时赋值，附录 E 判为不是改绑点',
+    4),
+]
+
+_G5 = '满足 1 节 (viii)-5 的共用条件。'
+_G6 = '满足 1 节 (viii)-6 的共用条件。'
+_BLOB_WRITE = ('经它拿到的存储上，`put` 写入载荷、`delete` 删去载荷，都是汇点 S5（第 1 节 (ix)），不经声明、不发事件、不在事务里；'
+               '复评 c10 实测经 HX-116 拿到内核自建的存储后 `delete` 删去了一条基础事实的载荷，行里的描述符不变'
+               '（`evidence/cycle-11/review-c10/verification.txt` 第 6 节）。按设计 D-16 (i)，载荷是 `ExternalBlobRef` 列的值的一部分，改动或删除载荷就是写基础事实；'
+               '写哪条载荷由调用方选定，按 P-1 口径 (a) 不透明。')
+_BLOB_TAIL = ('设计 D-16 (ii) 点名本符号：经内核对象交出可改动载荷的存储，归本项关闭，处置加闸，与存储一侧同在 M-03；'
+              '模块之外读取载荷的途径由 D-16 (iii) 的只读入口提供（M-03 定签名，先交红测试）。'
+              '应用自己构造并传入的存储实例应用手里本来就有引用，归 OOS-12（D-16 (iv)，`docs/write-surface-closure/write-surface-closure-review.md` 第 36 行），'
+              '不影响本行：本行交出的是内核对象持有的那一个，调用者不必是它的构造者。')
+_BLOB_LOSS = ('内核自己不解引用描述符，载荷只在绑定的存储里。换掉之后，行里既有的描述符经内核（HX-116、HX-118、HX-119，以及 D-16 (iii) 将设的只读入口）解析不到载荷，'
+              '此后新写入的载荷进新存储。复评 c10 续答实测：经 HX-125 以 `None` 改绑之后，内核的存储解析同一描述符由 true 变为 false，行里的列不变'
+              '（`evidence/cycle-12/review-c10-reply/verification.txt` 第 2 节）。按设计 D-16 (i)、(v)，载荷是列值的一部分，这是对基础事实值的改动，'
+              '被改动的是调用时全部 `ExternalBlobRef` 列的既有载荷，不由任何交互、事件源或计算绑定声明，按 P-1 口径 (a) 不透明。')
+
+ROWS.update({
+    # ---------------------------------------------------------------- blob store accessors
+    'HX-116': ('大对象存储访问器', 'Controller::blob_store', '本项关闭（处置：加闸）',
+        _G5 + '本行：`src/runtime/controller.mbt:1171`–`:1175` 只有一句 `self.storage.blob_store()`（`:1174`），即 HX-118 作用在控制器自己的 `ERStorage`（`:1099` 构造）上，'
+        '返回内核持有的存储：构造时调用方给的，或 schema 声明了 `ExternalBlobRef` 而调用方没给时内核新建的 `InMemoryBlobStore`（`src/storage/er_storage.mbt:35`–`:43`）。'
+        '它在 HX-118 之上多给的：不必先取得 `ERStorage` 句柄，任何持有 `Controller` 的代码都能调用，包括拿到不是自己构造的 `Controller` 的迁移处理器与受管运行时的使用者'
+        '（HX-082、HX-083，设计 D-05）。' + _BLOB_WRITE +
+        "非测试调用方 0（`git grep -n -E 'Controller::blob_store|\\.blob_store\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行："
+        '本方法的定义行 `:1171`、方法体 `:1174` 对 HX-118 的调用与 `src/runtime/compliance.mbt:1279`，后两处的接收者都是 `ERStorage`）。' + _BLOB_TAIL),
+    'HX-118': ('大对象存储访问器', 'ERStorage::blob_store', '本项关闭（处置：加闸）',
+        _G5 + '本行：`src/storage/er_storage.mbt:94`–`:96` 返回私有字段 `blob_store`（`:14`），即本 `ERStorage` 绑定的存储，未绑定时为 `None`。'
+        '对内核持有的 `ERStorage`——经 `AsyncCleanupHookContext.storage`（HX-001）与开放 trait 方法参数（HX-078 等，设计 F-7）交给模块之外的那一个——它交出内核持有的存储。'
+        + _BLOB_WRITE +
+        "不能改为私有：`runtime` 包跨包调用它（`git grep -n -E 'Controller::blob_store|\\.blob_store\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行："
+        '`src/runtime/compliance.mbt:1279` 在 `Controller::reclaim_committed_external_blobs` 里提交之后回收载荷，`src/runtime/controller.mbt:1174` 是 HX-116 的方法体，'
+        '另一行是 HX-116 的定义行）；加闸后内核内的调用方铸造能力。' + _BLOB_TAIL),
+    'HX-119': ('大对象存储访问器', 'ERStorage::ensure_blob_store', '本项关闭（处置：加闸）',
+        _G5 + '本行：`src/storage/blob_store.mbt:474`–`:484` 返回已绑定的存储；未绑定时新建一个 `InMemoryBlobStore`、绑定（`:479`）并返回。'
+        '`:479` 只在未绑定时赋值，不换掉已绑定的存储，不是改绑点（附录 E，契约 1「改绑」）。返回值不是 `Option`：对内核持有的 `ERStorage` 它总是交出内核持有的存储，'
+        '与 HX-118 交出同一个对象，未绑定时先替内核补建。' + _BLOB_WRITE +
+        "不能改为私有：`runtime` 包跨包调用它（`git grep -n -E 'ensure_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 6 行："
+        '定义行 `:474`；`src/storage/blob_store.mbt:529`、`:552` 在 `ERStorage::offload_external_blob_fields` 里；'
+        '`src/runtime/controller.mbt:2863`、`:2875`、`:2887` 在 `Controller::serialize_interaction_payload_json`（`:2793` 起）里把超限的交互载荷写进存储，这几处的 `put` 是汇点 S5）；'
+        '加闸后内核内的调用方铸造能力。' + _BLOB_TAIL),
+    # ---------------------------------------------------------------- rebinding
+    'HX-124': ('改绑', 'Controller::set_read_replica_driver', '范围外并已登记',
+        _G6 + '本行：`src/runtime/controller.mbt:1136`–`:1141` 把私有字段 `read_replica_driver`（`:1054`）换成调用方给的 driver 或 `None`（改绑点 `:1140`，附录 E）。'
+        '按契约 1「改绑」看被换掉的句柄内核此后用来做什么。'
+        "`git grep -n -E 'self\\.read_replica_driver|read_replica_driver\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行："
+        '`:1140` 本方法的赋值、`:1148` 访问器 HX-055 的方法体（D-15 加闸）、`:3850` 读取。`:3848`–`:3865`：计划为 `ExecutionMode::ReadOnlyQuery` 且 `route_to_read_replica` 时，'
+        '把它包成 `ReadExecutor::Driver(target_driver)` 交给 `Controller::execute_readonly_get_dispatch`（`:2998` 起）。'
+        '`ReadExecutor` 是 `priv enum`（`src/runtime/read_query.mbt:5`），它的各方法在 `Driver` 分支只调用 `ERStorage` 的读方法'
+        '（`find`、`find_one`、`find_relations`、`get_global_value`、`count`、`aggregate`、`find_page`、`hydrate_equi_joins`，`read_query.mbt:23`–`:288`）；'
+        "持有它的字段都不公开（`git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 6 行，3 个 `priv` 字段与 3 个函数参数）。"
+        "内核只经它读，由两条命令得出：`grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'` 在 `$D/all-edges2.tsv`、`$D/s5-edges.tsv`、`$D/storage-edges.tsv`、`$D/rebind-edges.tsv` 上各为 0，"
+        "即这些声明不在任何写汇点的引用闭包里；`grep -c 'src/runtime/read_query.mbt'` 在 `$D/sites-s12.tsv`、`$D/sites-s3.tsv`、`$D/sites-s4.tsv`、`$D/sites-s5.tsv` 上各为 0，即该文件没有汇点调用点。"
+        '换上的 driver 由调用方给；替换它改变的是只读查询读到哪里，不改任何存储对象，也不改任何写集。'
+        '设计 D-17 (ii)（主 agent 依 P-15 代定，回答本步工作者的问题）：不属于本项的写面，登记为评审账本 OOS-13'
+        '（`docs/write-surface-closure/write-surface-closure-review.md` 第 37 行），本项不改动它；与 OOS-09、OOS-11 同族（内核对象构造之后仍可变）。'),
+    'HX-125': ('改绑', 'Controller::set_blob_store', '本项关闭（处置：删除）',
+        _G6 + '本行：`src/runtime/controller.mbt:1162`–`:1167` 只有一句 `self.storage.set_blob_store(blob_store)`（`:1166`），即对控制器自己的 `ERStorage`（`:1099` 构造）调用 HX-126，'
+        '把内核持有的存储换成调用方给的存储，或以 `None` 换成内核新建的空存储。它在 HX-126 之上多给的：不必先取得 `ERStorage` 句柄，任何持有 `Controller` 的代码都能调用，'
+        '包括拿到不是自己构造的 `Controller` 的迁移处理器与受管运行时的使用者（HX-082、HX-083，设计 D-05）。' + _BLOB_LOSS +
+        "调用方：非测试 0（`git grep -n -E 'set_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行，即两个定义行与本方法体 `:1166`）；"
+        "测试与可执行文档 0（`git grep -n -E 'set_blob_store\\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` → 0 行）。"
+        '处置：设计 D-17 (i) 删除，大对象存储只在构造时绑定，经 `Controller::new(blob_store~)`（`src/runtime/pkg.generated.mbti:398`）与 `new_managed_controller(blob_store~)`'
+        '（`src/pkg.generated.mbti:148`）；与 D-16 的三个访问器同在 M-03。REQ-02：转发随被转发者 HX-126 一并删除。删除型处置，由契约 1 B (2) 核对。'),
+    'HX-126': ('改绑', 'ERStorage::set_blob_store', '本项关闭（处置：删除）',
+        _G6 + '本行：`src/storage/er_storage.mbt:77`–`:90` 把私有字段 `blob_store`（`:14`）换成调用方给的存储；参数为 `None` 且 schema 声明了 `ExternalBlobRef` 时换成内核新建的空 `InMemoryBlobStore`（`:85`）。'
+        '两种情形都换掉已绑定的存储（改绑点 `:81`，附录 E）。持有一个不是自己构造的 `ERStorage` 的代码（HX-001、HX-078 等交出的内核句柄）都能调用它。' + _BLOB_LOSS +
+        "调用方：非测试只有 HX-125（`src/runtime/controller.mbt:1166`；`git grep -n -E 'set_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 3 行，另两行是定义行）；"
+        "测试与可执行文档 0（`git grep -n -E 'set_blob_store\\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` → 0 行）。"
+        '处置：设计 D-17 (i) 删除，大对象存储只在构造时绑定，经 `ERStorage::new(blob_store~)`（`src/storage/pkg.generated.mbti:292`）与 `ERStorage::with_blob_store`（`:307`）；'
+        '与 D-16 的三个访问器同在 M-03。不改为私有、不加闸：内核里除 HX-125 外没有调用方，留下它只会在内核里保留一个改绑能力（D-17 (i)）。删除型处置，由契约 1 B (2) 核对。'),
+})
+
+# Re-check of the rows conditionally locked on HX-126 (M-02 step 4, population.md 1 (xi)-2): condition met.
+_RECHECK_OLD = '，归类 HX-126 的那一步须复核本行，不一致时随之改判。'
+_RECHECK_NEW = ('。复核（M-02 第 5 步）：HX-118、HX-119 归本项关闭、处置加闸（设计 D-16 (ii)），HX-126 归本项关闭、处置删除（设计 D-17 (i)），都在 M-03；'
+                '条件满足，结论不变，条件锁定解除。')
+for _rid in ('HX-001', 'HX-080', 'HX-081'):
+    _g, _s, _c, _b = ROWS[_rid]
+    assert _b.count(_RECHECK_OLD) == 1, _rid
+    ROWS[_rid] = (_g, _s, _c, _b.replace(_RECHECK_OLD, _RECHECK_NEW))
+
 def ids():
     return set(ROWS)
 

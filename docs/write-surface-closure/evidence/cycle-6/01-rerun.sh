@@ -162,3 +162,20 @@ CMD
 run "diff <(git show ecaf7c4:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376"
 run "diff <(git show ecaf7c4:$P | grep -oE '^\\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -"
 run "git diff --stat ecaf7c4 HEAD -- src | wc -l"
+# M-02 step 5: shared conditions (viii)-5 and (viii)-6, facts cited by the step-5 rows; none of these prints the 归类 / 依据 columns
+run "$(cat <<'CMD'
+grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+CMD
+)"
+run "grep -E '^\\| [A-Z]{2}-[0-9]+ \\| \\(xii\\) ' $P | cut -d'|' -f2,4,5"
+run "awk -F'\\t' '\$2 ~ /^REBIND:/ {print \$1\"\\t\"\$2}' $D/rebind-sites.tsv; cat $D/rebind-edges.tsv"
+run "git grep -n -E 'set_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "git grep -n -E 'set_blob_store\\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**' | wc -l"
+run "git grep -n -E 'Controller::blob_store|\\.blob_store\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "git grep -n -E 'ensure_blob_store\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "git grep -n -E 'self\\.read_replica_driver|read_replica_driver\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
+run "git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-"
+run "for f in all-edges2.tsv s5-edges.tsv storage-edges.tsv rebind-edges.tsv; do echo \"\$f \$(grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor' $D/\$f)\"; done; for f in sites-s12.tsv sites-s3.tsv sites-s4.tsv sites-s5.tsv; do echo \"\$f \$(grep -c 'src/runtime/read_query.mbt' $D/\$f)\"; done"
+# Guard: the 416 rows of 6151702 keep their ids and first five columns
+run "diff <(git show 6151702:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-416"
+run "diff <(grep -oE '^\\| [A-Z]{2}-[0-9]+ ' $P | tr -d '| ' | sort) <(cut -f1 $D/row-ids.tsv | sort) && echo row-ids-identical"
