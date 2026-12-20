@@ -646,15 +646,14 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise RuntimeError {
   self.require_entity_owner(entity_name)
-  self.storage.upsert_by_key_in_tx(
+  upsert_entity_row_by_key_in_tx(
+    self.storage,
     self.tx,
     entity_name,
     key_properties,
     fields,
     emitted,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -684,16 +683,15 @@ pub async fn ComputationContext::create_owned_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.require_relation_owner(relation_name)
-  self.storage.create_relation_in_tx(
+  insert_relation_link_in_tx(
+    self.storage,
     self.tx,
     relation_name,
     source_id,
     target_id,
+    properties,
     emitted,
-    properties~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -764,15 +762,14 @@ pub async fn ComputationContext::ensure_group_host_by_key(
       )
   }
   let local_events : Array[@storage.RecordMutationEvent] = []
-  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+  let (rec, created) = ensure_entity_row_by_key_in_tx(
+    self.storage,
     self.tx,
     host_entity,
     key_properties,
     fields,
     local_events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
   if created {
     match self.auto_created_host_events {
       Some(buf) =>

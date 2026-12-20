@@ -176,15 +176,14 @@ pub async fn TransactionalAuditContext::create_fact(
     self.touched_secret_values.push(sv)
   }
   self.derived_guard.check_write(entity_name, data)
-  let materialized = materialize_rsm_initial_fields(
+  let local_events : Array[@storage.RecordMutationEvent] = []
+  insert_entity_row_in_tx(
     self.storage,
+    self.tx,
     entity_name,
     data,
+    local_events,
   )
-  let local_events : Array[@storage.RecordMutationEvent] = []
-  self.storage.create_in_tx(self.tx, entity_name, materialized, local_events) catch {
-    err => raise RuntimeError::Storage(err)
-  }
 }
 
 ///|
@@ -210,21 +209,14 @@ pub async fn TransactionalAuditContext::create_facts_batch(
   if rows.is_empty() {
     return []
   }
-  let materialized_rows : Array[Map[String, @driver.SqlValue]] = []
-  for row in rows {
-    materialized_rows.push(
-      materialize_rsm_initial_fields(self.storage, entity_name, row),
-    )
-  }
   let local_events : Array[@storage.RecordMutationEvent] = []
-  self.storage.create_batch_in_tx(
+  insert_entity_rows_in_tx(
+    self.storage,
     self.tx,
     entity_name,
-    materialized_rows,
+    rows,
     local_events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|

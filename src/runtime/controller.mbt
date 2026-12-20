@@ -516,10 +516,7 @@ pub async fn ActionWriteContext::create_fact(
     data,
     self.interaction_visibility,
   )
-  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
-  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  insert_entity_row_in_tx(self.storage, self.tx, entity_name, data, self.events)
 }
 
 ///|
@@ -547,14 +544,13 @@ pub async fn ActionWriteContext::create_facts_batch(
       self.interaction_visibility,
     )
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
+  insert_entity_rows_in_tx(
     self.storage,
+    self.tx,
     entity_name,
     rows,
+    self.events,
   )
-  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
-    err => raise RuntimeError::Storage(err)
-  }
 }
 
 ///|
@@ -656,25 +652,15 @@ pub async fn ActionWriteContext::create_relation(
     self.touched_secret_values.push(sv)
   }
   self.derived_guard.check_relation_write(relation_name, properties)
-  let eff_props = materialize_rsm_initial_fields(
+  insert_relation_link_in_tx(
     self.storage,
-    relation_name,
-    properties,
-    extra_eval_fields=[
-      ("source_id", @driver.SqlValue::Text(source_id)),
-      ("target_id", @driver.SqlValue::Text(target_id)),
-    ],
-  )
-  self.storage.create_relation_in_tx(
     self.tx,
     relation_name,
     source_id,
     target_id,
+    properties,
     self.events,
-    properties=eff_props,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  )
 }
 
 ///|
@@ -3350,14 +3336,13 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     event_data.set("payload_json", @driver.SqlValue::Text(payload_json))
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
 
-    let event_rec = self.storage.create_in_tx(
+    let event_rec = insert_entity_row_in_tx(
+      self.storage,
       tx,
       interaction.event_entity_name,
       event_data,
       events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
+    )
     let id = match event_rec.id() {
       Some(id) => id
       None => ""
@@ -4552,7 +4537,6 @@ pub async fn Controller::create_fact(
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_write(entity_name, data)
-  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -4560,9 +4544,13 @@ pub async fn Controller::create_fact(
       tx,
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+      let rec = insert_entity_row_in_tx(
+        self.storage,
+        tx,
+        entity_name,
+        data,
+        events,
+      )
       sched.propagate_with_async_hooks(
         self.storage,
         tx,
@@ -4620,18 +4608,11 @@ pub async fn Controller::create_facts_batch(
     // Still validate entity target via storage without opening unnecessary hooks
     let empty_events : Array[@storage.RecordMutationEvent] = []
     return self.with_hooked_transaction(async fn(tx) {
-      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+      insert_entity_rows_in_tx(self.storage, tx, entity_name, [], empty_events)
     }) catch {
       err => raise lift_runtime_error("create_facts_batch", err)
     }
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
-    self.storage,
-    entity_name,
-    rows,
-  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -4640,11 +4621,13 @@ pub async fn Controller::create_facts_batch(
     Array[@storage.RecordMutationEvent],
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
-    let recs = self.storage.create_batch_in_tx(
-      tx, entity_name, eff_rows, events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
+    let recs = insert_entity_rows_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      rows,
+      events,
+    )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
         self.storage,
@@ -4821,31 +4804,21 @@ pub async fn Controller::create_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_relation_write(relation_name, properties)
-  let eff_props = materialize_rsm_initial_fields(
-    self.storage,
-    relation_name,
-    properties,
-    extra_eval_fields=[
-      ("source_id", @driver.SqlValue::Text(source_id)),
-      ("target_id", @driver.SqlValue::Text(target_id)),
-    ],
-  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
       tx,
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.create_relation_in_tx(
+      let rec = insert_relation_link_in_tx(
+        self.storage,
         tx,
         relation_name,
         source_id,
         target_id,
+        properties,
         events,
-        properties=eff_props,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+      )
       sched.propagate_with_async_hooks(
         self.storage,
         tx,
