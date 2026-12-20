@@ -1,0 +1,6 @@
+## bash scripts/escape-proof.sh --target native src 9147d1f 'insert-time RSM initial state write APIs*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src 9147d1f 'insert-time RSM initial state write APIs*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

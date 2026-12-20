@@ -1,0 +1,23 @@
+# mutation on 2466151: clock_default_properties ignores a relation's own declarations (row_insert.mbt:288-290 decide->ignore)
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index 5d7bb7d..605414c 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -286,7 +286,7 @@ fn clock_default_properties(
+       match schema.find_relation(record_name) {
+         Some(relation) => {
+           for p in relation.declared_properties() {
+-            decide(p)
++            ignore(p)
+           }
+           match table_map.get_merged_relation_input(record_name) {
+             Some(input) =>
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:309 ("NowMs default on insert paths: action handler create_fact, batch and relation (sqlite)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:358 ("NowMs default on insert paths: Controller create_fact, batch and relation (sqlite)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:415 ("NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:314 ("NowMs default on insert paths: action handler create_fact, batch and relation (pg)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:363 ("NowMs default on insert paths: Controller create_fact, batch and relation (pg)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1354 ("NowMs default on insert paths: relation link inserted by a Transform (sqlite)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:420 ("NowMs default on insert paths: business transaction create_fact, batch and relation (pg)") failed
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1359 ("NowMs default on insert paths: relation link inserted by a Transform (pg)") failed
+Total tests: 36, passed: 28, failed

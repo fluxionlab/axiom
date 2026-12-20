@@ -1,0 +1,28 @@
+# B2 population at 556afca (command of evidence/d1/slice-report.md B2)
+src/runtime/row_insert.mbt:48:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:66:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:96:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:129:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:155:  storage.ensure_record_by_key_in_tx(
+
+# entry call sites (all pass a clock argument)
+src/runtime/business_transaction.mbt:701:    let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:775:    let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:992:    let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:1514:  let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1547:  let recs = insert_entity_rows_in_tx(
+src/runtime/audit.mbt:184:  insert_entity_row_in_tx(
+src/runtime/audit.mbt:218:  insert_entity_rows_in_tx(
+src/runtime/protocol.mbt:622:  insert_entity_row_in_tx(
+src/runtime/protocol.mbt:667:  upsert_entity_row_by_key_in_tx(
+src/runtime/protocol.mbt:705:  insert_relation_link_in_tx(
+src/runtime/protocol.mbt:785:  let (rec, created) = ensure_entity_row_by_key_in_tx(
+src/runtime/controller.mbt:519:  insert_entity_row_in_tx(
+src/runtime/controller.mbt:554:  insert_entity_rows_in_tx(
+src/runtime/controller.mbt:663:  insert_relation_link_in_tx(
+src/runtime/controller.mbt:3355:    let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4320:            let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4565:      let rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4630:      insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4650:    let recs = insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4840:      let rec = insert_relation_link_in_tx(

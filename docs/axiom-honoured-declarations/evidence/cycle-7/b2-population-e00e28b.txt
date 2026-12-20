@@ -1,0 +1,59 @@
+# HEAD e00e28b; command of evidence/d1/slice-report.md B2:
+# grep -rnE "($N)\(" src --include='*.mbt' | grep -v "_test.mbt\|_wbtest.mbt" | grep -v "^src/storage/" | grep -E "\.($N)\("
+# N='create_in_tx|create_batch_in_tx|create_relation_in_tx|upsert_by_key_in_tx|ensure_record_by_key_in_tx|create_with_relations_in_tx|create|create_batch|create_relation|upsert_by_key|ensure_record_by_key|create_with_relations'
+src/runtime/row_insert.mbt:41:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:58:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:81:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:113:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:138:  storage.ensure_record_by_key_in_tx(
+# count: 5
+
+# entry functions in src/runtime/row_insert.mbt (line ranges)
+33:async fn insert_entity_row_in_tx(
+50:async fn insert_entity_rows_in_tx(
+68:async fn insert_relation_link_in_tx(
+97:async fn upsert_entity_row_by_key_in_tx(
+129:async fn ensure_entity_row_by_key_in_tx(
+148:fn resolve_insert_row(
+171:fn resolve_insert_rows(
+
+# callers of the entry functions (non-test code)
+src/runtime/business_transaction.mbt:695:    let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:767:    let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:980:    let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:1494:  let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1525:  let recs = insert_entity_rows_in_tx(
+src/runtime/audit.mbt:180:  insert_entity_row_in_tx(
+src/runtime/audit.mbt:213:  insert_entity_rows_in_tx(
+src/runtime/controller.mbt:519:  insert_entity_row_in_tx(self.storage, self.tx, entity_name, data, self.events)
+src/runtime/controller.mbt:547:  insert_entity_rows_in_tx(
+src/runtime/controller.mbt:655:  insert_relation_link_in_tx(
+src/runtime/controller.mbt:3339:    let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4303:            let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4547:      let rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4611:      insert_entity_rows_in_tx(self.storage, tx, entity_name, [], empty_events)
+src/runtime/controller.mbt:4624:    let recs = insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4813:      let rec = insert_relation_link_in_tx(
+src/runtime/protocol.mbt:611:  insert_entity_row_in_tx(self.storage, self.tx, entity_name, fields, emitted)
+src/runtime/protocol.mbt:649:  upsert_entity_row_by_key_in_tx(
+src/runtime/protocol.mbt:686:  insert_relation_link_in_tx(
+src/runtime/protocol.mbt:765:  let (rec, created) = ensure_entity_row_by_key_in_tx(
+
+# materialize_rsm_initial_fields{,_batch} call sites (non-test)
+src/runtime/rsm_init.mbt:689:fn materialize_rsm_initial_fields(
+src/runtime/rsm_init.mbt:709:fn materialize_rsm_initial_fields_batch(
+src/runtime/row_insert.mbt:160:  materialize_rsm_initial_fields(
+src/runtime/row_insert.mbt:178:  materialize_rsm_initial_fields_batch(storage, record_name, rows)
+
+# outside the population: direct INSERT SQL outside src/storage and src/driver
+src/async_computations/engine.mbt:194:      let ins_sql = "INSERT INTO " +
+src/async_computations/engine.mbt:243:      let ins_sql = "INSERT INTO " +
+src/async_computations/outbox.mbt:1808:  let sql = "INSERT INTO " +
+src/async_computations/scheduled_trigger.mbt:391:  let sql = "INSERT INTO " +
+src/migration/manifest.mbt:4472:  "INSERT INTO " +
+src/migration/run_state.mbt:578:  "INSERT INTO " +
+src/migration/run_state.mbt:802:      let sql = "INSERT INTO " +
+src/migration/set_backfill.mbt:2624:      let dict_sql = "INSERT INTO " +
+src/migration/lock.mbt:286:      let upsert_sql = "INSERT INTO " +
+src/migration/column_promotion.mbt:1007:      let copy_sql = "INSERT INTO " +
+src/migration/column_promotion.mbt:1133:          let copy_sql = "INSERT INTO " +

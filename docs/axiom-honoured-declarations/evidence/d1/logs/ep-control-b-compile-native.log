@@ -1,0 +1,13 @@
+escape-proof: package src, target native, pre-fix ref 7a476fd (7a476fd), filter 'd1red_m1_sqlite*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+Error: [4021]
+   ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.SB3fEQ/wt/src/d1_control_compile_test.mbt:4:11 ]
+   │
+ 4 │   let _ = @runtime.d1_symbol_that_does_not_exist()
+   │           ───────────────────┬──────────────────  
+   │                              ╰──────────────────── Value d1_symbol_that_does_not_exist not found in package `runtime`.
+───╯
+escape-proof: the tests do not compile at 7a476fd; a compile failure does not show that the tests can see the defect
+ESCAPE-PROOF: red [compile-failure]
+WALL_SECONDS=2 START=1797735653 END=1797735655 SCRIPT_EXIT=0

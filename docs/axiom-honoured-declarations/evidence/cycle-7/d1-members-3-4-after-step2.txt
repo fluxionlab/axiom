@@ -1,0 +1,13 @@
+# evidence/d1/red/d1_red_slice_test.mbt copied to src/ temporarily on HEAD e00e28b, removed afterwards
+# moon test --target native -p fluxionlab/axiom -f 'd1red_m3*'
+Total tests: 2, passed: 2, failed: 0.
+# moon test --target native -p fluxionlab/axiom -f 'd1red_m4*'
+[fluxionlab/axiom] test zz_d1_red_slice_test.mbt:455 ("d1red_m4_sqlite: DefaultValueSpec::NowMs is filled by create_fact inside a handler") failed: src/zz_d1_red_slice_test.mbt:451:3-451:76@fluxionlab/axiom FAILED: `Some(Null) != Some(Int(5000))`
+[fluxionlab/axiom] test zz_d1_red_slice_test.mbt:462 ("d1red_m4_pg: DefaultValueSpec::NowMs is filled by create_fact inside a handler") failed: src/zz_d1_red_slice_test.mbt:451:3-451:76@fluxionlab/axiom FAILED: `Some(Null) != Some(Int(5000))`
+Total tests: 2, passed: 0, failed: 2.
+# moon test --target js -p fluxionlab/axiom -f 'd1red_m3*'
+Total tests: 2, passed: 2, failed: 0.
+# moon test --target js -p fluxionlab/axiom -f 'd1red_m4*'
+[fluxionlab/axiom] test zz_d1_red_slice_test.mbt:455 ("d1red_m4_sqlite: DefaultValueSpec::NowMs is filled by create_fact inside a handler") failed: src/zz_d1_red_slice_test.mbt:451:3-451:76@fluxionlab/axiom FAILED: `Some(Null) != Some(Int(5000))`
+[fluxionlab/axiom] test zz_d1_red_slice_test.mbt:462 ("d1red_m4_pg: DefaultValueSpec::NowMs is filled by create_fact inside a handler") failed: src/zz_d1_red_slice_test.mbt:451:3-451:76@fluxionlab/axiom FAILED: `Some(Null) != Some(Int(5000))`
+Total tests: 2, passed: 0, failed: 2.

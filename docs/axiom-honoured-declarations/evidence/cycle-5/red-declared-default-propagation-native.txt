@@ -1,0 +1,18 @@
+escape-proof: package src, target native, pre-fix ref 84a132a (84a132a), filter 'interaction event row erasure effects*matched @pii event rows on a schema-declared default event entity'
+escape-proof: overlaid 35 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1088 ("interaction event row erasure effects sqlite: standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1057:3-1057:76@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1098 ("interaction event row erasure effects sqlite: tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1057:3-1057:76@fluxionlab/axiom FAILED: `2 != 1`
+diff:
+-2 +1
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1103 ("interaction event row erasure effects pg: tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1057:3-1057:76@fluxionlab/axiom FAILED: `2 != 1`
+diff:
+-2 +1
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1093 ("interaction event row erasure effects pg: standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1057:3-1057:76@fluxionlab/axiom FAILED: `1 != 0`
+diff:
+-1 +0
+Total tests: 4, passed: 0, failed: 4.
+ESCAPE-PROOF: red [test-failure]

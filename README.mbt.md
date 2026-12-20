@@ -1039,7 +1039,6 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
       ]),
     )
   })
-  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
   rt.setup()
 
   let studio = rt.create_fact(

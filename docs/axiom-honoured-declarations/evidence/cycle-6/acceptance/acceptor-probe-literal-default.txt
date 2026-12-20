@@ -1,0 +1,7 @@
+acc6 es shape=Create(status=escalated,version=0)
+acc6 tr shape=Create(status=escalated,version=0)
+Total tests: 2, passed: 2, failed: 0.
+--- js
+acc6 es shape=Create(status=escalated,version=0)
+acc6 tr shape=Create(status=escalated,version=0)
+Total tests: 2, passed: 2, failed: 0.

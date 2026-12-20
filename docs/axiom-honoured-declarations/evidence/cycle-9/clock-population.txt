@@ -1,0 +1,152 @@
+# Clock-source population for rows inserted through the D-04 entry, derived by call relation over all of src/**
+# (non-test code), on the working tree of the C8-1 fix. Command:
+#   rg -n 'ComputationContext::(new|for_runtime_hook|with_full_old_record_entities)\(|propagate_mutations_in_tx\(|propagate_mutations_with_phase1_in_tx\(|propagate_with_async_hooks\(|propagate_with_insert_clock\(|\.propagate\(|initialize_all_with_async_hooks\(|initialize_all\(|run_phase1_hooks_and_propagate_once\(' src --glob '!*_test.mbt' --glob '!*_wbtest.mbt' --glob '!*.mbti'
+# minus the function definitions themselves. The Controller and scope write APIs are the 20 entry call sites of
+# b2-population.txt (classified in part C).
+#
+# Classes: U = one value per transaction for every row inserted through the entry (source named);
+#          N = does not insert through the entry. Unknown: none.
+
+## raw output
+src/migration/keyset_batch.mbt:1582:              let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1678:                let comp_ctx = @runtime.ComputationContext::new(
+src/migration/recompute_executor.mbt:4207:    let comp_ctx = @runtime.ComputationContext::new(
+src/async_computations/external_process.mbt:1896:          controller.propagate_mutations_with_phase1_in_tx(
+src/async_computations/scheduled_trigger.mbt:2157:  controller.propagate_mutations_with_phase1_in_tx(
+src/async_computations/engine.mbt:820:      let comp_ctx = @runtime.ComputationContext::new(
+src/async_computations/engine.mbt:843:      controller.propagate_mutations_in_tx(
+src/async_computations/engine.mbt:1133:    controller.propagate_mutations_in_tx(
+src/runtime/compliance.mbt:2173:    sched.propagate_with_async_hooks(
+src/runtime/compliance.mbt:2182:    self.run_phase1_hooks_and_propagate_once(
+src/runtime/retention.mbt:198:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:284:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:369:      sched.propagate_with_async_hooks(
+src/runtime/scheduler.mbt:1704:pub async fn Scheduler::initialize_all_with_async_hooks(
+src/runtime/scheduler.mbt:1712:  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
+src/runtime/scheduler.mbt:1836:pub async fn Scheduler::initialize_all(
+src/runtime/scheduler.mbt:1843:  self.initialize_all_with_async_hooks(storage, tx, now_ms, hooks, [])
+src/runtime/scheduler.mbt:1851:pub async fn Scheduler::propagate_with_async_hooks(
+src/runtime/scheduler.mbt:1862:  self.propagate_with_insert_clock(
+src/runtime/scheduler.mbt:1880:async fn Scheduler::propagate_with_insert_clock(
+src/runtime/scheduler.mbt:1893:  let ctx = ComputationContext::with_full_old_record_entities(
+src/runtime/scheduler.mbt:2359:  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])
+src/computations/scoped_sequence.mbt:2323:    let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2400:      let ctx = @runtime.ComputationContext::new(
+src/runtime/business_transaction.mbt:709:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:784:      sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:872:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:936:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1002:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1068:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1128:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1522:  sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1556:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1784:      self.run_phase1_hooks_and_propagate_once(
+src/runtime/protocol.mbt:138:pub fn ComputationContext::new(
+src/runtime/protocol.mbt:159:fn ComputationContext::with_full_old_record_entities(
+src/runtime/protocol.mbt:182:fn ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:1548:pub async fn Controller::propagate_mutations_in_tx(
+src/runtime/controller.mbt:1566:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1590:pub async fn Controller::propagate_mutations_with_phase1_in_tx(
+src/runtime/controller.mbt:1617:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1632:      let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:1661:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1739:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:2077:      sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2114:    sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2939:async fn Controller::run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:2954:  let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:2977:    sched.propagate_with_insert_clock(
+src/runtime/controller.mbt:3424:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3447:  self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:4340:          sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4350:        self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4573:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4582:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4659:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4668:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4745:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4754:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4800:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4809:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4850:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4858:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4910:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4918:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4970:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4978:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+
+## A. Context constructions (where the context's now_ms / insert clock comes from)
+| site | enclosing function | value of the context | transaction | class |
+|---|---|---|---|---|
+| migration/recompute_executor.mbt:4207 | run_migration_recomputations_in_tx (per rebuild item) | tx_now_ms, read once by the caller when it opens the transaction (migrate.mbt atomic Phase 2..4 tx; destructive_audit.mbt dry-run tx) | one migration tx, many items | U (C8-1 fix) |
+| migration/keyset_batch.mbt:1582 | batched short-tx rebuild (Global/Entity/Relation target) | controller.now_ms() read once inside the short tx | one context per short tx, no other context or propagation in it | U |
+| migration/keyset_batch.mbt:1678 | batched short-tx rebuild (Property target) | controller.now_ms() read once per short tx, before the row loop | one context per short tx | U |
+| computations/scoped_sequence.mbt:2323 | reserve range (own driver tx) | current_time_ms() | sequence state only | N (no create_owned/upsert_owned/ensure_group_host in the file) |
+| computations/scoped_sequence.mbt:2400 | reserve range (framework tx) | controller.now_ms() | sequence state only | N |
+| async_computations/engine.mbt:820 | handle_async_return | controller.now_ms() read once in the return's tx | propagation at :843 passes the same value | U |
+| runtime/scheduler.mbt:1712 | Scheduler::initialize_all_with_async_hooks | caller's now_ms (setup: one reading before the tx) | setup init tx | U |
+| runtime/scheduler.mbt:1893 | Scheduler::propagate_with_insert_clock | caller's now_ms; insert clock = caller's insert_clock_ms or now_ms | caller's | U (per caller, part B) |
+| runtime/controller.mbt:1632 | propagate_mutations_with_phase1_in_tx phase 1 waves | effective_now (caller's now_ms or one reading at call) | caller's | U (per caller, part B) |
+| runtime/controller.mbt:2954 | run_phase1_hooks_and_propagate_once | caller's now_ms; insert clock = caller's insert_clock_ms or now_ms | caller's | U (per caller, part B) |
+
+## B. Propagation calls (value passed, by the owner of the transaction)
+| site | enclosing function | value passed | class |
+|---|---|---|---|
+| runtime/scheduler.mbt:1843 | Scheduler::initialize_all (pub wrapper) | caller's now_ms | U |
+| runtime/scheduler.mbt:1862 | Scheduler::propagate_with_async_hooks (pub, delegates) | caller's now_ms | U |
+| runtime/scheduler.mbt:2359 | Scheduler::propagate (pub wrapper) | caller's now_ms | U |
+| runtime/controller.mbt:1566 | Controller::propagate_mutations_in_tx | now_ms argument, else one reading at call; callers: engine.mbt:843 (context's reading), engine.mbt:1133 (async cleanup tx: one reading; the cleanup hook context has no entry insert) | U |
+| runtime/controller.mbt:1617, 1661 | Controller::propagate_mutations_with_phase1_in_tx | effective_now; callers: external_process.mbt:1896 and scheduled_trigger.mbt:2157 pass the effective_now their own framework tx uses (external_process.mbt:1598; scheduled_trigger.mbt:2700, 3590, 4001, 4212) | U |
+| runtime/controller.mbt:1739 | Controller::recompute_time_dependent | one reading before the tx | U |
+| runtime/controller.mbt:2077, 2114 | Controller::setup_with_mode / setup | one reading before the tx | U |
+| runtime/controller.mbt:3424, 3447 | execute_dispatch_attempt_in_tx_inner | dispatch now_ms (read outside the retry loop); in-dispatch erasure (controller.mbt:3516) and transactional audit (:3667) get the same now_ms | U |
+| runtime/controller.mbt:4340, 4350 | dispatch_event_source_with_post_commit_depth | that dispatch's now_ms | U |
+| runtime/controller.mbt:4573..4978 (14 calls) | Controller::create_fact / create_facts_batch / update_fact / delete_fact / create_relation / update_relation / delete_relation | one reading before with_hooked_transaction (controller.mbt:4559, 4643, 4722, 4790, 4835, 4900, 4959); the empty-batch branch inserts no row | U |
+| runtime/compliance.mbt:2173, 2182 | erase_subject_in_tx | caller's now_ms: erase_subject reads once before the retry loop (compliance.mbt:2299); in-dispatch erasure passes the dispatch now_ms | U |
+| runtime/retention.mbt:198, 284, 369 | delete_expired_by_ttl / delete_beyond_cap / delete_expired_audit_for_interaction | effective_now of maintain_entity_retention: caller's now_ms or one reading before the first batch tx, shared by all batch txs | U (the reading predates later batch txs) |
+| runtime/business_transaction.mbt:709, 784, 872, 936, 1002, 1068, 1128 | BusinessTransactionScope writes | insert clock = tx_started_at_ms | U |
+| runtime/business_transaction.mbt:1522, 1556 | StorageTransactionScope writes | insert clock = tx_started_at_ms | U |
+| runtime/business_transaction.mbt:1784 | run_in_business_transaction commit-time phase 1 | insert clock = tx_started_at_ms; commit-time audit also gets it | U |
+| async_computations/engine.mbt:843 | handle_async_return | now_ms = the return context's reading | U |
+| async_computations/engine.mbt:1133 | async task cleanup | one reading at call | U |
+| async_computations/external_process.mbt:1896 | settle_external_process_impl | effective_now | U |
+| async_computations/scheduled_trigger.mbt:2157 | propagate_trigger_events_in_tx | effective_now | U |
+
+## C. Entry call sites (Controller and scope write APIs; b2-population.txt)
+| sites | clock argument | class |
+|---|---|---|
+| controller.mbt ActionWriteContext create_fact / batch / relation | dispatch now_ms (current_ms) | U |
+| controller.mbt interaction event row; dispatch_event_source row | that dispatch's now_ms | U |
+| controller.mbt Controller::create_fact / create_facts_batch / create_relation | reading before the tx | U |
+| business_transaction.mbt scope create_fact / batch / relation (BT, STS) | tx_started_at_ms | U |
+| audit.mbt TransactionalAuditContext create_fact / batch | insert_clock_ms: dispatch now_ms, or tx_started_at_ms at business-transaction commit | U |
+| protocol.mbt ComputationContext create_owned_entity / upsert_owned_entity_by_key / create_owned_relation / ensure_group_host_by_key | the context's insert_clock_ms (parts A and B) | U |
+
+## D. Other clock reads that do not feed the entry
+- migration/recompute_executor.mbt:243 and keyset_batch.mbt:583: NowMs backfill of existing rows (storage update, not the entry); unchanged by requirement.
+- migration lock heartbeats, run-state timestamps, manifest saves; outbox, managed worker, idempotency, post-commit and side-effect contexts, trigger lease reclaim / cancel / cleanup, external-process timeout payloads: framework tables or a later transaction opened through the Controller write APIs (classified above).
+
+## E. Write contexts that insert through the entry (handler and transactional audit), derived by search
+# rg -n 'ActionWriteContext|TransactionalAuditContext' src --glob '!*_test.mbt' --glob '!*_wbtest.mbt' --glob '!*.mbti' | grep -v 'fn ActionWriteContext::\|fn TransactionalAuditContext::'
+# (struct literals are the only constructions; filtered output below shows them)
+src/runtime/controller.mbt:3383:        let write_ctx : ActionWriteContext = {
+src/runtime/audit.mbt:637:  let audit_ctx : TransactionalAuditContext = {
+# callers of the audit-context builder:
+src/runtime/controller.mbt:3661:    self.run_transactional_audit_callbacks_in_tx(
+src/runtime/business_transaction.mbt:1828:      self.run_transactional_audit_callbacks_in_tx(
+| construction | enclosing function | clock field | class |
+|---|---|---|---|
+| runtime/controller.mbt:3383 ActionWriteContext | execute_dispatch_attempt_in_tx_inner (one per dispatch attempt tx) | current_ms = the dispatch now_ms (dispatch_with_post_commit_depth reads it once at controller.mbt:3800, outside the retry loop) | U |
+| runtime/audit.mbt:637 TransactionalAuditContext | run_transactional_audit_callbacks_in_tx (one per call) | insert_clock_ms = argument or occurred_at_ms | U per caller below |
+| caller runtime/controller.mbt:3661 | execute_dispatch_attempt_in_tx_inner | occurred_at_ms = the dispatch now_ms | U |
+| caller runtime/business_transaction.mbt:1828 | run_in_business_transaction commit | insert_clock_ms = tx_started_at_ms | U |
+PostCommitContext (post_commit.mbt:692) and SideEffectContext (post_commit.mbt:789) have no entry-insert method (the 20 entry
+call sites in part C contain none in post_commit.mbt); they write through Controller APIs in later transactions: N.
+No second construction of either write context inside one transaction with its own reading.
+
+## F. Acceptor's 14 sites (evidence/cycle-8/acceptance/b2-and-clock-population-2466151.txt, last section) by line
+controller.mbt:1632 -> A; controller.mbt:2954 -> A; scheduler.mbt:1712 -> A; scheduler.mbt:1893 -> A;
+engine.mbt:820 -> A; engine.mbt:843 -> B; engine.mbt:1133 -> B; external_process.mbt:1896 -> B; scheduled_trigger.mbt:2157 -> B;
+scoped_sequence.mbt:2323 -> A; scoped_sequence.mbt:2400 -> A;
+recompute_executor.mbt:4201 (4207 after the fix: +6 doc lines) -> A; keyset_batch.mbt:1582 -> A; keyset_batch.mbt:1678 -> A.

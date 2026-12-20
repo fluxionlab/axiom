@@ -1,0 +1,42 @@
+# B2 on 2466151 (command from evidence/d1/slice-report.md B2)
+src/runtime/row_insert.mbt:48:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:66:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:96:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:129:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:155:  storage.ensure_record_by_key_in_tx(
+# entry call sites
+src/runtime/business_transaction.mbt:701:    let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:775:    let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:992:    let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:1514:  let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1547:  let recs = insert_entity_rows_in_tx(
+src/runtime/audit.mbt:184:  insert_entity_row_in_tx(
+src/runtime/audit.mbt:218:  insert_entity_rows_in_tx(
+src/runtime/controller.mbt:519:  insert_entity_row_in_tx(
+src/runtime/controller.mbt:554:  insert_entity_rows_in_tx(
+src/runtime/controller.mbt:663:  insert_relation_link_in_tx(
+src/runtime/controller.mbt:3355:    let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4320:            let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4565:      let rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4630:      insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4650:    let recs = insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4840:      let rec = insert_relation_link_in_tx(
+src/runtime/protocol.mbt:622:  insert_entity_row_in_tx(
+src/runtime/protocol.mbt:667:  upsert_entity_row_by_key_in_tx(
+src/runtime/protocol.mbt:705:  insert_relation_link_in_tx(
+src/runtime/protocol.mbt:785:  let (rec, created) = ensure_entity_row_by_key_in_tx(
+# ComputationContext constructions and propagation entry calls across src/** (non-test)
+src/runtime/controller.mbt:1632:      let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:2954:  let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/scheduler.mbt:1712:  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
+src/runtime/scheduler.mbt:1893:  let ctx = ComputationContext::with_full_old_record_entities(
+src/async_computations/engine.mbt:820:      let comp_ctx = @runtime.ComputationContext::new(
+src/async_computations/engine.mbt:843:      controller.propagate_mutations_in_tx(
+src/async_computations/engine.mbt:1133:    controller.propagate_mutations_in_tx(
+src/async_computations/external_process.mbt:1896:          controller.propagate_mutations_with_phase1_in_tx(
+src/async_computations/scheduled_trigger.mbt:2157:  controller.propagate_mutations_with_phase1_in_tx(
+src/computations/scoped_sequence.mbt:2323:    let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2400:      let ctx = @runtime.ComputationContext::new(
+src/migration/recompute_executor.mbt:4201:    let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1582:              let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1678:                let comp_ctx = @runtime.ComputationContext::new(

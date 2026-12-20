@@ -1,0 +1,134 @@
+///|
+/// Re-review probe P8: a data-based keyed Count over the interaction event entity
+/// (`User.event_count` counts event rows whose `user_id` equals `User.id`).
+/// Does `erase_subject` keep the derived count consistent after the subject's
+/// event rows are deleted? variant: "default" = `_InteractionEvent_`;
+/// "dedicated" = dedicated event entity without own `@pii`;
+/// "dedicated_pii" = dedicated event entity whose `user_id` is `@pii`.
+fn rvp8_schema(variant : String) -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    @core.Property::int("event_count", nullable=true),
+  ])
+  let uid_prop = if variant == "dedicated_pii" {
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    )
+  } else {
+    @core.Property::string("user_id", nullable=true)
+  }
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    uid_prop,
+    @core.Property::string("payload_json", nullable=true),
+    @core.Property::int("created_at"),
+  ])
+  let ev_entity = if variant == "default" {
+    @core.interaction_event_entity_name
+  } else {
+    "AuditEvent"
+  }
+  let entities = if variant == "default" { [user] } else { [user, audit] }
+  let binding = @core.ComputationBinding::new(
+    id=Some("user_event_count"),
+    target=@core.BindingTarget::Property(record="User", property="event_count"),
+    spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name=ev_entity)),
+    join_key=Some(
+      @core.JoinKeySpec::equi_join([
+        @core.KeyEquiJoinPair::new(host_property="id", source_property="user_id"),
+      ]),
+    ),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rvp8",
+      entities~,
+      interactions=[
+        @core.Interaction::public(
+          name="Ping",
+          action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+          event_entity_name=ev_entity,
+        ),
+      ],
+      computation_bindings=[binding],
+    ),
+  ])
+}
+
+///|
+async fn rvp8_run(variant : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = rvp8_schema(variant) catch { e => { println("=== P8 " + variant + ": compile error " + @debug.to_string(e)); return } }
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(user_id=Some(uid)),
+    )
+  }
+  let count_of = fn(recs : Array[@storage.Record]) -> String {
+    let out : Array[String] = []
+    for r in recs {
+      out.push(
+        @debug.to_string(r.get("id")) + "=" + @debug.to_string(r.get("event_count")),
+      )
+    }
+    out.sort_by(fn(a, b) { a.lexical_compare(b) })
+    out.join(",")
+  }
+  let ev_name = if variant == "default" {
+    @core.interaction_event_entity_name
+  } else {
+    "AuditEvent"
+  }
+  let before = count_of(ctrl.find_records("User"))
+  let ev_before = ctrl.find_records(ev_name).length()
+  let rep = ctrl.erase_subject("User", "u1", @runtime.PiiErasureMode::Erase)
+  println(
+    "=== P8 " +
+    variant +
+    ": counts_before=" +
+    before +
+    " event_rows_before=" +
+    ev_before.to_string() +
+    " event_rows_after=" +
+    ctrl.find_records(ev_name).length().to_string() +
+    " interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " counts_after=" +
+    count_of(ctrl.find_records("User")),
+  )
+  drv.close()
+}
+
+///|
+async test "rvp8 default" {
+  rvp8_run("default")
+}
+
+///|
+async test "rvp8 dedicated" {
+  rvp8_run("dedicated")
+}
+
+///|
+async test "rvp8 dedicated_pii" {
+  rvp8_run("dedicated_pii")
+}

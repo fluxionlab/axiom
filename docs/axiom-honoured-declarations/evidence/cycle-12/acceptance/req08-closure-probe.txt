@@ -1,0 +1,36 @@
+diff --git a/README.mbt.md b/README.mbt.md
+index 223d5b7..b5ebd21 100644
+--- a/README.mbt.md
++++ b/README.mbt.md
+@@ -1040,6 +1040,8 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and
+     )
+   })
+   rt.setup()
++  println("ACCEPTOR-PROBE readme closure: " + rt.controller.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
++  assert_eq(rt.controller.handler_closure_violations(), [])
+ 
+   let studio = rt.create_fact(
+     "StudioOwner",
+diff --git a/src/mesh_reference_archetype_test.mbt b/src/mesh_reference_archetype_test.mbt
+index be3f0e9..89798cf 100644
+--- a/src/mesh_reference_archetype_test.mbt
++++ b/src/mesh_reference_archetype_test.mbt
+@@ -1784,6 +1784,8 @@ async fn run_mesh_loops_1_and_2(
+     locked_subtree_log=Some(locked_subtree_log),
+   )
+   ctrl.setup()
++  println("ACCEPTOR-PROBE archetype closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
++  assert_eq(ctrl.handler_closure_violations(), [])
+ 
+   // Seed User & two Workspaces (ws_alpha active, ws_beta suspended for cross-module PolicyBinding test)
+   let _ = ctrl.dispatch(
+### native
+ 1043 │   println("ACCEPTOR-PROBE readme closure: " + rt.controller.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
+ 1043 │   println("ACCEPTOR-PROBE readme closure: " + rt.controller.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
+ 1787 │   println("ACCEPTOR-PROBE archetype closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
+ 1787 │   println("ACCEPTOR-PROBE archetype closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
+ACCEPTOR-PROBE readme closure: []
+Total tests: 1, passed: 1, failed: 0.
+### archetype native: Mesh 6-module archetype Loops 1-2 on SQLite
+ACCEPTOR-PROBE archetype closure: []
+Total tests: 1, passed: 1, failed: 0.

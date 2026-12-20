@@ -1,0 +1,2 @@
+# moon test --target native (whole module) after routing the four previously unmaterialized call sites through the entry, before migrating the other 13; no existing test modified
+Total tests: 750, passed: 750, failed: 0.

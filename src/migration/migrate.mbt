@@ -833,6 +833,8 @@ async fn MigrationEngine::migrate_with_lock(
         driver,
         isolation=@driver.IsolationLevel::Serializable,
         async fn(tx) {
+          // The transaction's clock reading for the rows the rebuild inserts.
+          let tx_now_ms = controller.now_ms()
           // 1. Pre-recompute managed constraint cleanup (drop removed/redefined constraints)
           apply_pre_recompute_constraint_cleanup_in_tx(
             tx,
@@ -880,6 +882,7 @@ async fn MigrationEngine::migrate_with_lock(
           let recompute_out = run_migration_recomputations_in_tx(
             controller,
             tx,
+            tx_now_ms,
             previous_manifest,
             next_manifest,
             approved_diff,

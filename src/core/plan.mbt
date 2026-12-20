@@ -127,6 +127,14 @@ pub(all) struct CompiledSchemaPlan {
   record_plans : Array[RecordAnalysisPlan]
   inferred_indexes : Array[InferredIndexSpec]
   topological_order : Array[String]
+  /// Strictest transaction isolation required by any `ComputationBinding` of the
+  /// schema: `Serializable` when at least one binding requires serializable
+  /// execution (`requires_serializable`, or a data-track `Transform`), otherwise
+  /// `ReadCommitted`. A registered action handler may write any record, so its
+  /// write set is invisible to the per-interaction isolation inference;
+  /// `Controller::dispatch` opens the transaction of a non-`Get` interaction with
+  /// a registered action handler at no less than this level, decided before BEGIN.
+  max_binding_isolation : ExecutionIsolation
 }
 
 ///|
@@ -138,6 +146,7 @@ pub fn CompiledSchemaPlan::empty() -> CompiledSchemaPlan {
     record_plans: [],
     inferred_indexes: [],
     topological_order: [],
+    max_binding_isolation: ExecutionIsolation::ReadCommitted,
   }
 }
 
@@ -378,6 +387,13 @@ pub fn CompiledSchemaPlan::explain(self : CompiledSchemaPlan) -> String {
   buf.write_string("  topological_order: [")
   buf.write_string(self.topological_order.join(", "))
   buf.write_string("]\n")
+  buf.write_string("  max_binding_isolation: ")
+  match self.max_binding_isolation {
+    ReadOnly => buf.write_string("ReadOnly")
+    ReadCommitted => buf.write_string("ReadCommitted")
+    Serializable => buf.write_string("Serializable")
+  }
+  buf.write_string("\n")
   buf.write_string(")")
   buf.to_string()
 }

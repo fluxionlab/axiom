@@ -1,0 +1,19 @@
+src/runtime/business_transaction.mbt:700:    let r = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:778:    let created = self.controller.storage.create_batch_in_tx(
+src/runtime/business_transaction.mbt:1001:    let r = self.controller.storage.create_relation_in_tx(
+src/runtime/business_transaction.mbt:1521:  let rec = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:1558:  let recs = self.controller.storage.create_batch_in_tx(
+src/runtime/audit.mbt:185:  self.storage.create_in_tx(self.tx, entity_name, materialized, local_events) catch {
+src/runtime/audit.mbt:220:  self.storage.create_batch_in_tx(
+src/runtime/row_insert.mbt:39:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/protocol.mbt:649:  self.storage.upsert_by_key_in_tx(
+src/runtime/protocol.mbt:687:  self.storage.create_relation_in_tx(
+src/runtime/protocol.mbt:767:  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+src/runtime/controller.mbt:520:  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
+src/runtime/controller.mbt:555:  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
+src/runtime/controller.mbt:668:  self.storage.create_relation_in_tx(
+src/runtime/controller.mbt:3353:    let event_rec = self.storage.create_in_tx(
+src/runtime/controller.mbt:4563:      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
+src/runtime/controller.mbt:4623:      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
+src/runtime/controller.mbt:4643:    let recs = self.storage.create_batch_in_tx(
+src/runtime/controller.mbt:4839:      let rec = self.storage.create_relation_in_tx(

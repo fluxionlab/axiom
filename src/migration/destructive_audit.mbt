@@ -497,6 +497,8 @@ async fn simulate_cascade_deletion_scope_inner(
       driver,
       isolation=@driver.IsolationLevel::Serializable,
       async fn(tx) -> Unit {
+        // The transaction's clock reading for the rows the rebuild inserts.
+        let tx_now_ms = controller.now_ms()
         let pre_catalog = introspect_database_catalog_in_tx(tx)
         apply_pre_recompute_ddl_in_tx(
           controller.storage,
@@ -534,6 +536,7 @@ async fn simulate_cascade_deletion_scope_inner(
         let _ = run_migration_recomputations_in_tx(
           controller,
           tx,
+          tx_now_ms,
           previous_manifest,
           next_manifest,
           sim_diff,

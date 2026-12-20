@@ -1,0 +1,67 @@
+第 5 圈工作者对新增测试（src/interaction_event_row_erasure_effects_test.mbt）的变异检验。
+在工作者会话的临时克隆中执行：每次只对 src/runtime/compliance.mbt 的实体行擦除循环改一处，运行
+  moon test --target native src --filter 'interaction event row erasure effects sqlite*'
+（8 个测试），记录失败的测试与首个失败断言所在行（测试文件的行号）。变异未入库，克隆中的文件在检验后已还原，
+还原后同一命令 8/8 通过（末尾 unmutated 一节）。
+
+变异：
+- M1 交互事件行不做擦除前快照与 blob 收集；
+- M2 交互事件行的删除一律不传播；
+- M3 有匹配 @pii 列的交互事件行计入 fact_rows_erased；
+- M4 交互事件行不计入 records 条目；
+- M5 在途事件行不受保护；
+- M6 无匹配 @pii 列的交互事件行也计入 records 条目；
+- M7 Pseudonymize 改写而不删除有匹配 @pii 列的交互事件行。
+
+断言行：485 blob 存储（对照）；505 派生计数（对照）；532/534 行的去留；569 records 条目；573 interaction_events_erased；
+759 派生计数（无匹配列）；808 records 条目（无匹配列）；924/926 blob 存储与回收清单、932/939 行的去留、944 records、948 计数字段（schema 声明的默认事件实体）。
+
+## M1_no_pre_erasure_for_event_rows
+("standalone Erase matches the fact twin") failed: :485
+("standalone Pseudonymize matches the fact twin except for deleting the row") failed: :485
+("tail Erase matches the fact twin and keeps the in-flight row") failed: :485
+("tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: :485
+("standalone erasure honours @pii declared on a schema-declared default event entity") failed: :924
+("tail erasure honours @pii declared on a schema-declared default event entity") failed: :924
+Total tests: 8, passed: 2, failed: 6.
+## M2_event_row_deletes_not_propagated
+("standalone Erase matches the fact twin") failed: :505
+("standalone Pseudonymize matches the fact twin except for deleting the row") failed: :505
+("tail Erase matches the fact twin and keeps the in-flight row") failed: :505
+("tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: :505
+("standalone erasure propagates the deletion of event rows without matched @pii columns") failed: :759
+("tail erasure propagates the deletion of event rows without matched @pii columns") failed: :759
+Total tests: 8, passed: 2, failed: 6.
+## M3_matched_event_rows_counted_as_fact
+("standalone Erase matches the fact twin") failed: :573
+("standalone Pseudonymize matches the fact twin except for deleting the row") failed: :573
+("standalone erasure honours @pii declared on a schema-declared default event entity") failed: :948
+Total tests: 8, passed: 5, failed: 3.
+## M4_event_rows_not_in_records
+("standalone Erase matches the fact twin") failed: :569
+("standalone Pseudonymize matches the fact twin except for deleting the row") failed: :569
+("standalone erasure honours @pii declared on a schema-declared default event entity") failed: :944
+Total tests: 8, passed: 5, failed: 3.
+## M5_in_flight_row_not_protected
+("tail Erase matches the fact twin and keeps the in-flight row") failed: :505
+("tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: :505
+("tail erasure honours @pii declared on a schema-declared default event entity") failed: :926
+Total tests: 8, passed: 5, failed: 3.
+## M6_unmatched_event_rows_in_records
+("standalone erasure propagates the deletion of event rows without matched @pii columns") failed: :808
+Total tests: 8, passed: 7, failed: 1.
+## M7_pseudonymize_overwrites_event_rows
+("standalone Pseudonymize matches the fact twin except for deleting the row") failed: :534
+("tail Pseudonymize matches the fact twin and keeps the in-flight row") failed: :532
+("standalone erasure honours @pii declared on a schema-declared default event entity") failed: :939
+("tail erasure honours @pii declared on a schema-declared default event entity") failed: :932
+Total tests: 8, passed: 4, failed: 4.
+## unmutated
+Total tests: 8, passed: 8, failed: 0.
+
+## M8（主 agent 回答之后补做；测试文件已含 4 个传播测试，sqlite 过滤器下共 10 个测试）
+变异：`_InteractionEvent_` 中的交互事件行一律不传播，不论是否匹配 @pii 列。
+断言行：1057 派生计数（schema 声明的默认事件实体，匹配 @pii 列的事件行）。
+("standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: :1057
+("tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: :1057
+Total tests: 10, passed: 8, failed: 2.

@@ -1,0 +1,32 @@
+### native
+=== P1 pseudonymize: interaction_events_erased=2
+--- _InteractionEvent_:
+Some(Text("PingDefault")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+--- AuditEvent:
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+=== P2 tail: event_id=rec_3
+--- AuditEvent:
+Some(Text("Forget")) uid=Some(Text("u1")) payload=Some(Text("{\"email\":\"u1@mail.test\"}"))
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+=== P3 pseudonymize opaque: interaction_events_erased=2
+--- _InteractionEvent_:
+Some(Text("PingDefault")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"bob@mail.test\"}"))
+--- AuditEvent:
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"bob@mail.test\"}"))
+Total tests: 3, passed: 3, failed: 0.
+### js
+=== P1 pseudonymize: interaction_events_erased=2
+--- _InteractionEvent_:
+Some(Text("PingDefault")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+--- AuditEvent:
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+=== P2 tail: event_id=rec_3
+--- AuditEvent:
+Some(Text("Forget")) uid=Some(Text("u1")) payload=Some(Text("{\"email\":\"u1@mail.test\"}"))
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"u2@mail.test\"}"))
+=== P3 pseudonymize opaque: interaction_events_erased=2
+--- _InteractionEvent_:
+Some(Text("PingDefault")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"bob@mail.test\"}"))
+--- AuditEvent:
+Some(Text("Ping")) uid=Some(Text("u2")) payload=Some(Text("{\"email\":\"bob@mail.test\"}"))
+Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,90 @@
+# Clock-source population: acceptor's independent reconciliation (cycle 9, clean clone 16429ff, code 556afca)
+# 1. Re-ran the rg command from the header of evidence/cycle-9/clock-population.txt in the clean clone.
+#    Output (67 lines) is identical to the worker's raw block (diff empty).
+# 2. 10 lines are definitions: scheduler.mbt:1704,1836,1851,1880; protocol.mbt:138,159,182; controller.mbt:1548,1590,2939.
+# 3. 57 call lines mapped to the worker's A/B rows. One line is not listed by line in A or B:
+#      src/runtime/controller.mbt:2977  sched.propagate_with_insert_clock(...) inside run_phase1_hooks_and_propagate_once
+#    Acceptor's classification: U. It forwards the caller's now_ms and insert_clock_ms unchanged
+#    (controller.mbt:2943-2946 parameters, :2985 insert_clock_ms~), same values as the phase-1 context at :2954;
+#    no clock read in the function. Callers are the B rows that call run_phase1_hooks_and_propagate_once.
+# 4. Constructors of ComputationContext: only the three functions above plus ComputationContext::with_owner_scope
+#    (protocol.mbt:204), which copies insert_clock_ms from self (protocol.mbt:212); it cannot introduce a reading.
+# 5. Entry functions (row_insert.mbt) are package-private; 20 call sites, all in runtime: controller.mbt 9, protocol.mbt 4, business_transaction.mbt 5,
+#    audit.mbt 2 (rg of the five entry function names, non-test src/**); storage-API population in b2-population-16429ff.txt.
+# 6. Rows that cycle 8 marked "not locked" and the acceptor verified here by reading code:
+#    - erase_subject: compliance.mbt:2299 one reading before run_with_transaction_retry; Phase C propagation (:2173, :2182) uses it.
+#    - recompute_time_dependent: controller.mbt:1724 one reading before with_hooked_transaction; :1739 uses it.
+#    - setup / setup_with_mode: controller.mbt:2075, :2112 one reading; :2077, :2114 use it.
+#    - maintain_entity_retention: retention.mbt:423 one effective_now for the whole run; each batch tx (:198, :284, :369) uses it.
+#    - async cleanup: engine.mbt:1258-1274 one framework tx per task table, one propagate_mutations_in_tx call (:1133) per tx.
+#    - scheduled triggers: scheduled_trigger.mbt:2998, 3945, 4134, 4522 pass effective_now to propagate_trigger_events_in_tx (:2157).
+# Result: every member classified (U or N); unknown: 0.
+
+## my rg output (sorted)
+src/async_computations/engine.mbt:1133:    controller.propagate_mutations_in_tx(
+src/async_computations/engine.mbt:820:      let comp_ctx = @runtime.ComputationContext::new(
+src/async_computations/engine.mbt:843:      controller.propagate_mutations_in_tx(
+src/async_computations/external_process.mbt:1896:          controller.propagate_mutations_with_phase1_in_tx(
+src/async_computations/scheduled_trigger.mbt:2157:  controller.propagate_mutations_with_phase1_in_tx(
+src/computations/scoped_sequence.mbt:2323:    let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2400:      let ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1582:              let comp_ctx = @runtime.ComputationContext::new(
+src/migration/keyset_batch.mbt:1678:                let comp_ctx = @runtime.ComputationContext::new(
+src/migration/recompute_executor.mbt:4207:    let comp_ctx = @runtime.ComputationContext::new(
+src/runtime/business_transaction.mbt:1002:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1068:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1128:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1522:  sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1556:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:1784:      self.run_phase1_hooks_and_propagate_once(
+src/runtime/business_transaction.mbt:709:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:784:      sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:872:    sched.propagate_with_insert_clock(
+src/runtime/business_transaction.mbt:936:    sched.propagate_with_insert_clock(
+src/runtime/compliance.mbt:2173:    sched.propagate_with_async_hooks(
+src/runtime/compliance.mbt:2182:    self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:1548:pub async fn Controller::propagate_mutations_in_tx(
+src/runtime/controller.mbt:1566:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1590:pub async fn Controller::propagate_mutations_with_phase1_in_tx(
+src/runtime/controller.mbt:1617:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1632:      let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:1661:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1739:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:2077:      sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2114:    sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2939:async fn Controller::run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:2954:  let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:2977:    sched.propagate_with_insert_clock(
+src/runtime/controller.mbt:3424:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3447:  self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:4340:          sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4350:        self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4573:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4582:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4659:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4668:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4745:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4754:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4800:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4809:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4850:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4858:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4910:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4918:      self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4970:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4978:    self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/protocol.mbt:138:pub fn ComputationContext::new(
+src/runtime/protocol.mbt:159:fn ComputationContext::with_full_old_record_entities(
+src/runtime/protocol.mbt:182:fn ComputationContext::for_runtime_hook(
+src/runtime/retention.mbt:198:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:284:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:369:      sched.propagate_with_async_hooks(
+src/runtime/scheduler.mbt:1704:pub async fn Scheduler::initialize_all_with_async_hooks(
+src/runtime/scheduler.mbt:1712:  let ctx = ComputationContext::new(storage~, tx~, now_ms~, hooks~)
+src/runtime/scheduler.mbt:1836:pub async fn Scheduler::initialize_all(
+src/runtime/scheduler.mbt:1843:  self.initialize_all_with_async_hooks(storage, tx, now_ms, hooks, [])
+src/runtime/scheduler.mbt:1851:pub async fn Scheduler::propagate_with_async_hooks(
+src/runtime/scheduler.mbt:1862:  self.propagate_with_insert_clock(
+src/runtime/scheduler.mbt:1880:async fn Scheduler::propagate_with_insert_clock(
+src/runtime/scheduler.mbt:1893:  let ctx = ComputationContext::with_full_old_record_entities(
+src/runtime/scheduler.mbt:2359:  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])

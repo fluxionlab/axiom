@@ -1,0 +1,10 @@
+escape-proof: package src/core, target native, pre-fix ref 7ac7a79 (7ac7a79), filter 'derived *'
+escape-proof: overlaid 17 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:122 ("derived view retention: Ttl on a KeyedProjection-derived entity is rejected naming the binding") failed: src/core/derived_view_retention_compile_test.mbt:117:13-117:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:130 ("derived view retention: Cap on a data-track Transform entity is rejected naming the binding") failed: src/core/derived_view_retention_compile_test.mbt:117:13-117:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:144 ("derived view retention: Forever on a state-derived entity is rejected like on filtered and merged entities") failed: src/core/derived_view_retention_compile_test.mbt:117:13-117:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:156 ("derived view retention: inline state-derived computation with retention is rejected naming the desugared binding") failed: src/core/derived_view_retention_compile_test.mbt:117:13-117:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+Total tests: 7, passed: 3, failed: 4.
+ESCAPE-PROOF: red [test-failure]

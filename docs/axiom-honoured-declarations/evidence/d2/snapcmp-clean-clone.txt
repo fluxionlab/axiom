@@ -1,0 +1,10 @@
+clean clone of 3186307 (git clone of the task worktree), relative paths as written in the design
+$ bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/d1/review/ci-d80e696.txt
+SNAPSHOT sqlite: identical (2 lines)
+SNAPSHOT postgres: identical (2 lines)
+exit=0
+$ same, second argument an empty file
+SNAPSHOT sqlite: DIFFERENT
+SNAPSHOT postgres: DIFFERENT
+exit=1
+tracked .log evidence files in the clone: 21

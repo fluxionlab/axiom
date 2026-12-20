@@ -1,0 +1,6 @@
+escape-proof: package src/runtime, target native, pre-fix ref 3167c06 (3167c06), filter 'External ComputationBinding Invariant B*'
+escape-proof: overlaid 26 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

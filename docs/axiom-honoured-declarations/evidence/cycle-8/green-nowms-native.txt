@@ -1,0 +1,6 @@
+escape-proof: package src, target native, pre-fix ref 2d2abad (2d2abad), filter 'NowMs default on insert paths*'
+escape-proof: overlaid 39 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 36, passed: 36, failed: 0.
+ESCAPE-PROOF: green

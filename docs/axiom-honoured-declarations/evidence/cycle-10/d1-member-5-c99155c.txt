@@ -1,0 +1,4 @@
+== native
+Total tests: 2, passed: 2, failed: 0.
+== js
+Total tests: 2, passed: 2, failed: 0.

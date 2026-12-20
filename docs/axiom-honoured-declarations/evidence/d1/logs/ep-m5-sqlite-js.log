@@ -1,0 +1,10 @@
+escape-proof: package src, target js, pre-fix ref 7a476fd (7a476fd), filter 'd1red_m5_sqlite*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test d1_red_slice_test.mbt:527 ("d1red_m5_sqlite: handler-backed interaction runs Serializable when a binding requires it") failed: src/d1_red_slice_test.mbt:522:3-522:65@fluxionlab/axiom FAILED: `ReadCommitted != Serializable`
+diff:
+-ReadCommitted +Serializable
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+WALL_SECONDS=4 START=1797735569 END=1797735573 SCRIPT_EXIT=0

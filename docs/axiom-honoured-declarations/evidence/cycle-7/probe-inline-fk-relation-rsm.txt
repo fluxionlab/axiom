@@ -1,0 +1,54 @@
+# Temporary probe (not committed): src/zz_inline_fk_rsm_probe_test.mbt, source below
+```
+///|
+test "probe: state machine on an inline foreign-key relation" {
+  let a = @core.Entity::new("PA", properties=[@core.Property::string("t")])
+  let b = @core.Entity::new("PB", properties=[@core.Property::string("t")])
+  let rel = @core.Relation::new(
+    name=Some("PAtoPB"),
+    source="PA",
+    source_property="pb",
+    target="PB",
+    target_property="pas",
+    cardinality=@core.Cardinality::ManyToOne,
+  )
+  let res = try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "probe_mod",
+        entities=[a, b],
+        relations=[rel],
+        interactions=[itrs_advance_interaction("CloseLink")],
+        computation_bindings=[
+          itrs_state_machine_binding("probe_rsm", "PAtoPB", "CloseLink"),
+        ],
+      ),
+    ])
+    "compiled"
+  } catch {
+    err => "rejected: " + @debug.to_string(err)
+  }
+  println("inline FK relation (no properties) + RecordStateMachine on [status, version]: " + res)
+  let st = @storage.ERStorage::new(
+    @core.Schema::compile([
+      @core.SchemaModule::new("probe_mod2", entities=[a, b], relations=[rel]),
+    ]),
+    @driver.Dialect::Sqlite,
+  )
+  println("layout of PAtoPB: " + @debug.to_string(st.table_map.get_relation("PAtoPB").unwrap().layout))
+}
+```
+# moon test --target native -p fluxionlab/axiom -f 'probe: state machine on an inline*'
+inline FK relation (no properties) + RecordStateMachine on [status, version]: rejected: UnknownReference(
+  owner_kind="ComputationBinding",
+  owner_name="probe_rsm",
+  ref_kind="Property",
+  ref_name="PAtoPB.status",
+)
+layout of PAtoPB: InlineForeignKey(
+  host_entity="PA",
+  fk_property="pb",
+  fk_column="fk_pb_id",
+  target_entity="PB",
+)
+Total tests: 1, passed: 1, failed: 0.

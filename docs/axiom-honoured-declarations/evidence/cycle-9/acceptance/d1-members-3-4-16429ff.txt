@@ -1,0 +1,4 @@
+# d1 members 3 and 4 at 16429ff, native
+Total tests: 4, passed: 4, failed: 0.
+# d1 members 3 and 4 at 16429ff, js
+Total tests: 4, passed: 4, failed: 0.

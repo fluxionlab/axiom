@@ -1,0 +1,9 @@
+escape-proof: package src/runtime, target native, pre-fix ref 4cb59b1 (4cb59b1), filter 'Pass 6 static transaction isolation direct dispatch*'
+escape-proof: overlaid 28 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test runtime/v2_runtime_contracts_test.mbt:1306 ("Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL") failed: src/runtime/v2_runtime_contracts_test.mbt:1435:3-1435:69@fluxionlab/axiom FAILED: `ReadCommitted != Serializable`
+diff:
+-ReadCommitted +Serializable
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

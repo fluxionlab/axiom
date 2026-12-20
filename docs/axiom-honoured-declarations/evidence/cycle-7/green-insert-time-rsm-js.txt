@@ -1,0 +1,6 @@
+escape-proof: package src, target js, pre-fix ref e00e28b (e00e28b), filter 'insert-time RSM initial state*'
+escape-proof: overlaid 37 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 30, passed: 30, failed: 0.
+ESCAPE-PROOF: green

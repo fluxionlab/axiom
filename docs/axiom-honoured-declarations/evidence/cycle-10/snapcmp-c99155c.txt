@@ -1,0 +1,2 @@
+SNAPSHOT sqlite: identical (2 lines)
+SNAPSHOT postgres: identical (2 lines)

@@ -1,0 +1,30 @@
+escape-proof: package src, target native, pre-fix ref 7ac7a7994c706a7737c905d7f206b1fbaff82f36 (7ac7a79), filter 'event-folded retention*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test event_folded_retention_test.mbt:283 ("event-folded retention sqlite: Ttl prunes an event-track Transform entity like a fact entity") failed: src/event_folded_retention_test.mbt:228:3-228:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:295 ("event-folded retention sqlite: Cap keeps the latest rows of an event-track Transform entity like a fact entity") failed: src/event_folded_retention_test.mbt:256:3-256:61@fluxionlab/axiom FAILED: `["first", "third", "second"] != ["third"]`
+diff:
+-["first", "third", "second"] +["third"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:307 ("event-folded retention sqlite: Ttl prunes an event-based Custom entity like a fact entity") failed: src/event_folded_retention_test.mbt:228:3-228:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:317 ("event-folded retention sqlite: Cap keeps the latest rows of an event-based Custom entity like a fact entity") failed: src/event_folded_retention_test.mbt:256:3-256:61@fluxionlab/axiom FAILED: `["first", "third", "second"] != ["third"]`
+diff:
+-["first", "third", "second"] +["third"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:288 ("event-folded retention pg: Ttl prunes an event-track Transform entity like a fact entity") failed: src/event_folded_retention_test.mbt:228:3-228:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:312 ("event-folded retention pg: Ttl prunes an event-based Custom entity like a fact entity") failed: src/event_folded_retention_test.mbt:228:3-228:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:300 ("event-folded retention pg: Cap keeps the latest rows of an event-track Transform entity like a fact entity") failed: src/event_folded_retention_test.mbt:256:3-256:61@fluxionlab/axiom FAILED: `["first", "third", "second"] != ["third"]`
+diff:
+-["first", "third", "second"] +["third"]
+[fluxionlab/axiom] test event_folded_retention_test.mbt:322 ("event-folded retention pg: Cap keeps the latest rows of an event-based Custom entity like a fact entity") failed: src/event_folded_retention_test.mbt:256:3-256:61@fluxionlab/axiom FAILED: `["first", "third", "second"] != ["third"]`
+diff:
+-["first", "third", "second"] +["third"]
+Total tests: 8, passed: 0, failed: 8.
+ESCAPE-PROOF: red [test-failure]

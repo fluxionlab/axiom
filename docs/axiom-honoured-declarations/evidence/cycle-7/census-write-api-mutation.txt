@@ -1,0 +1,24 @@
+# Single-site mutations: the entry skips materialization only for the call at the named line (temporary optional parameter skip_materialization=true at that call); not committed. HEAD cac4ebb + src/insert_time_rsm_initial_state_write_api_test.mbt
+## mutated: controller.mbt:655 (insert_relation_link_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatc
+      message="NOT NULL constraint failed: rel_WaPin.status",
+Total tests: 1, passed: 0, failed: 1.
+## mutated: business_transaction.mbt:980 (insert_relation_link_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+## mutated: business_transaction.mbt:1494 (insert_entity_row_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+## mutated: business_transaction.mbt:1525 (insert_entity_rows_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 1, passed: 0, failed: 1.
+## mutated: audit.mbt:180 (insert_entity_row_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatc
+      message="NOT NULL constraint failed: WaDoc.status",
+Total tests: 1, passed: 0, failed: 1.
+## mutated: audit.mbt:213 (insert_entity_rows_in_tx)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_write_api_test.mbt:231 ("insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatc
+      message="NOT NULL constraint failed: WaDoc.status",
+Total tests: 1, passed: 0, failed: 1.
+## no site mutated (entry with the unused optional parameter)
+Total tests: 1, passed: 1, failed: 0.

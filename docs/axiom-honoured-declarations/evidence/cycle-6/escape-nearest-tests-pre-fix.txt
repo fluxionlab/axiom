@@ -1,0 +1,28 @@
+# Nearest existing tests on the pre-fix commit 7c182b1 (escape proof).
+# 1. src/computations: atomic insert-time materialization contract (fact rows written by a handler / Controller::create_fact).
+escape-proof: package src/computations, target native, pre-fix ref 7c182b1 (7c182b1), filter 'RecordStateMachine*NOT NULL*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+escape-proof: package src/computations, target native, pre-fix ref 7c182b1 (7c182b1), filter 'RecordStateMachineSpec initial_state_rules*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# 2. src/computations: EventTrack / DataTrack Transform contract tests.
+escape-proof: package src/computations, target native, pre-fix ref 7c182b1 (7c182b1), filter '*Transform*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 17, passed: 17, failed: 0.
+ESCAPE-PROOF: green
+# 3. src/runtime: dispatch_event_source contract tests.
+escape-proof: package src/runtime, target native, pre-fix ref 7c182b1 (7c182b1), filter '*EventSource*'
+escape-proof: overlaid 26 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

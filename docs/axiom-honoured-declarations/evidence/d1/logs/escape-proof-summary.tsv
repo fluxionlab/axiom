@@ -1,0 +1,18 @@
+run	target	filter	verdict	seconds
+m1-sqlite-native	native	d1red_m1_sqlite*	ESCAPE-PROOF: red [test-failure]	11
+m2-sqlite-native	native	d1red_m2_sqlite*	ESCAPE-PROOF: red [test-failure]	11
+m3-sqlite-native	native	d1red_m3_sqlite*	ESCAPE-PROOF: red [test-failure]	11
+m4-sqlite-native	native	d1red_m4_sqlite*	ESCAPE-PROOF: red [test-failure]	11
+m5-sqlite-native	native	d1red_m5_sqlite*	ESCAPE-PROOF: red [test-failure]	11
+m1-sqlite-js	js	d1red_m1_sqlite*	ESCAPE-PROOF: red [test-failure]	3
+m2-sqlite-js	js	d1red_m2_sqlite*	ESCAPE-PROOF: red [test-failure]	4
+m3-sqlite-js	js	d1red_m3_sqlite*	ESCAPE-PROOF: red [test-failure]	4
+m4-sqlite-js	js	d1red_m4_sqlite*	ESCAPE-PROOF: red [test-failure]	3
+m5-sqlite-js	js	d1red_m5_sqlite*	ESCAPE-PROOF: red [test-failure]	4
+m1-pg-native	native	d1red_m1_pg*	ESCAPE-PROOF: red [test-failure]	11
+m2-pg-native	native	d1red_m2_pg*	ESCAPE-PROOF: red [test-failure]	11
+m3-pg-native	native	d1red_m3_pg*	ESCAPE-PROOF: red [test-failure]	11
+m4-pg-native	native	d1red_m4_pg*	ESCAPE-PROOF: red [test-failure]	11
+m5-pg-native	native	d1red_m5_pg*	ESCAPE-PROOF: red [test-failure]	10
+control-a-green-native	native	vertical spine smoke*	ESCAPE-PROOF: green	12
+control-b-compile-native	native	d1red_m1_sqlite*	ESCAPE-PROOF: red [compile-failure]	2

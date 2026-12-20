@@ -1,0 +1,437 @@
+# Census of the 20 entry call sites against the existing tests (HEAD e00e28b; the mutations and the instrumentation below were never committed).
+#
+# 1. Full no-materialization mutation: resolve_insert_row / resolve_insert_rows in src/runtime/row_insert.mbt return the caller's fields unchanged. moon test --target native (whole module):
+Total tests: 754, passed: 707, failed: 47.
+#    existing tests failing under it (tests added by this task excluded):
+#    fluxionlab/axiom|facade_test.mbt:2064|top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest
+#    fluxionlab/axiom|README.mbt.md:874|readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration
+#    fluxionlab/axiom|v21_mealy_rsm_facade_test.mbt:171|Root @axiom facade Mealy RSM, atomic init, and Outbox FieldRef (SQLite & Postgres)
+#    fluxionlab/axiom|external_process_coownership_facade_test.mbt:292|ExternalProcess co_owned_properties and settle_host_match facade E2E on SQLite
+#    fluxionlab/axiom|external_process_coownership_facade_test.mbt:299|ExternalProcess co_owned_properties and settle_host_match facade E2E on PostgreSQL
+#    fluxionlab/axiom|computations/v21_mealy_rsm_and_atomic_init_test.mbt:466|Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres)
+#    fluxionlab/axiom|computations/v21_mealy_rsm_and_atomic_init_test.mbt:1131|RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres)
+#    fluxionlab/axiom|computations/v21_mealy_rsm_and_atomic_init_test.mbt:1592|Mealy multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres)
+#    fluxionlab/axiom|computations/v21_mealy_rsm_and_atomic_init_test.mbt:2106|RecordStateMachine real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres)
+#    fluxionlab/axiom|computations/v21_mealy_rsm_and_atomic_init_test.mbt:478|Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)
+#    fluxionlab/axiom|migration/migration_generative_fuzz_wbtest.mbt:3590|migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small b
+#    fluxionlab/axiom|runtime/external_process_coownership_guard_test.mbt:793|DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+#    fluxionlab/axiom|runtime/external_process_coownership_guard_test.mbt:1102|DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite
+#    fluxionlab/axiom|runtime/external_process_coownership_guard_test.mbt:800|DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL
+#    fluxionlab/axiom|runtime/external_process_coownership_guard_test.mbt:1109|DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL
+#
+# 2. Instrumentation: each of the 20 callers passes its file:line to the entry, which prints 'RSM_CENSUS <site>' when materialization changed the row (diff below). moon test --target native (whole module), unmutated behaviour:
+Total tests: 754, passed: 754, failed: 0.
+#       6 RSM_CENSUS ?
+#       2 RSM_CENSUS business_transaction.mbt:695
+#       4 RSM_CENSUS business_transaction.mbt:767
+#       8 RSM_CENSUS controller.mbt:3339
+#      12 RSM_CENSUS controller.mbt:4303
+#    1524 RSM_CENSUS controller.mbt:4547
+#      14 RSM_CENSUS controller.mbt:4624
+#      13 RSM_CENSUS controller.mbt:4813
+#      52 RSM_CENSUS controller.mbt:519
+#       8 RSM_CENSUS controller.mbt:547
+#      16 RSM_CENSUS protocol.mbt:611
+#       8 RSM_CENSUS protocol.mbt:649
+#       8 RSM_CENSUS protocol.mbt:686
+#      10 RSM_CENSUS protocol.mbt:765
+#    ('?' = the white-box test calling the upsert entry directly; sites with no line printed nothing: controller.mbt:655, controller.mbt:4611 (empty batch), business_transaction.mbt:980, 1494, 1525, audit.mbt:180, 213)
+#
+# 3. Attribution: each test of list 1 run alone under the instrumentation of 2 (file | test | result | sites that materialized)
+facade_test.mbt:2064 | top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:4547;
+README.mbt.md:874 | readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;
+v21_mealy_rsm_facade_test.mbt:171 | Root @axiom facade Mealy RSM, atomic init, and Outbox FieldRef (SQLite & Postgres) | Total tests: 1, passed: 1, failed: 0. |    4 RSM_CENSUS controller.mbt:4547;
+external_process_coownership_facade_test.mbt:292 | ExternalProcess co_owned_properties and settle_host_match facade E2E on SQLite | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;
+external_process_coownership_facade_test.mbt:299 | ExternalProcess co_owned_properties and settle_host_match facade E2E on PostgreSQL | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;
+computations/v21_mealy_rsm_and_atomic_init_test.mbt:466 | Mealy RecordStateTransferSpec from_states & host_match (SQLite & Postgres) | Total tests: 1, passed: 1, failed: 0. |    8 RSM_CENSUS controller.mbt:4547;
+computations/v21_mealy_rsm_and_atomic_init_test.mbt:1131 | RecordStateMachineSpec initial_state_rules & atomic NOT NULL insert materialization (SQLite & Postgres) | Total tests: 1, passed: 1, failed: 0. |    2 RSM_CENSUS business_transaction.mbt:695;   4 RSM_CENSUS business_transaction.mbt:767;   8 RSM_CENSUS controller.mbt:4547;   6 RSM_CENSUS controller.mbt:4624;   2 RSM_CENSUS controller.mbt:4813;   2 RSM_CENSUS controller.mbt:519;   4 RSM_CENSUS controller.mbt:547;
+computations/v21_mealy_rsm_and_atomic_init_test.mbt:1592 | Mealy multi-state shared trigger event with host_match 5-case truth table (SQLite & Postgres) | Total tests: 1, passed: 1, failed: 0. |    6 RSM_CENSUS controller.mbt:4547;
+computations/v21_mealy_rsm_and_atomic_init_test.mbt:2106 | RecordStateMachine real DB NOT NULL DDL & raw SQL NULL rejection across Entity, Relation, MergedEntity & MergedRelation (SQLite & Postgres) | Total tests: 1, passed: 1, failed: 0. |    6 RSM_CENSUS controller.mbt:4547;   8 RSM_CENSUS controller.mbt:4624;   4 RSM_CENSUS controller.mbt:4813;
+computations/v21_mealy_rsm_and_atomic_init_test.mbt:478 | Postgres concurrent multi-source CAS & self-loop row lock (zero lost update) | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:4547;
+migration/migration_generative_fuzz_wbtest.mbt:3590 | migration_v2_modular_generative_fuzz (mulberry32, AXIOM_MIGRATION_FUZZ_SEEDS, cross-module bindings/relocation, managed indexes, column promotions, dual takeover, set-based SQL & small batch_size Keyset kill-resume, fresh-twin parity) on SQLite and real PostgreSQL | Total tests: 1, passed: 1, failed: 0. |  440 RSM_CENSUS controller.mbt:4547;
+runtime/external_process_coownership_guard_test.mbt:793 | DerivedFieldGuard controlled co-owned property guard matrix on SQLite | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;   2 RSM_CENSUS controller.mbt:547;
+runtime/external_process_coownership_guard_test.mbt:1102 | DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;
+runtime/external_process_coownership_guard_test.mbt:800 | DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;   2 RSM_CENSUS controller.mbt:547;
+runtime/external_process_coownership_guard_test.mbt:1109 | DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL | Total tests: 1, passed: 1, failed: 0. |    1 RSM_CENSUS controller.mbt:519;
+#
+# Site -> function (e00e28b): controller.mbt:519 ActionWriteContext::create_fact; 547 ActionWriteContext::create_facts_batch; 655 ActionWriteContext::create_relation; 3339 Controller::dispatch interaction event row; 4303 Controller::dispatch_event_source; 4547 Controller::create_fact; 4611 Controller::create_facts_batch empty branch; 4624 Controller::create_facts_batch; 4813 Controller::create_relation; business_transaction.mbt:695 BusinessTransactionScope::create_fact; 767 BusinessTransactionScope::create_facts_batch; 980 BusinessTransactionScope::create_relation; 1494 StorageTransactionScope::create_fact; 1525 StorageTransactionScope::create_facts_batch; audit.mbt:180 TransactionalAuditContext::create_fact; 213 TransactionalAuditContext::create_facts_batch; protocol.mbt:611 ComputationContext::create_owned_entity; 649 upsert_owned_entity_by_key; 686 create_owned_relation; 765 ensure_group_host_by_key
+#
+# Instrumentation diff:
+diff --git a/src/runtime/audit.mbt b/src/runtime/audit.mbt
+index 22123a9..48ba7a8 100644
+--- a/src/runtime/audit.mbt
++++ b/src/runtime/audit.mbt
+@@ -177,7 +177,7 @@ pub async fn TransactionalAuditContext::create_fact(
+   }
+   self.derived_guard.check_write(entity_name, data)
+   let local_events : Array[@storage.RecordMutationEvent] = []
+-  insert_entity_row_in_tx(
++  insert_entity_row_in_tx(census_site="audit.mbt:180", 
+     self.storage,
+     self.tx,
+     entity_name,
+@@ -210,7 +210,7 @@ pub async fn TransactionalAuditContext::create_facts_batch(
+     return []
+   }
+   let local_events : Array[@storage.RecordMutationEvent] = []
+-  insert_entity_rows_in_tx(
++  insert_entity_rows_in_tx(census_site="audit.mbt:213", 
+     self.storage,
+     self.tx,
+     entity_name,
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index afbd08b..88a0d8b 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -692,7 +692,7 @@ pub async fn BusinessTransactionScope::create_fact(
+   )
+   let events : Array[@storage.RecordMutationEvent] = []
+   let rec = try {
+-    let r = insert_entity_row_in_tx(
++    let r = insert_entity_row_in_tx(census_site="business_transaction.mbt:695", 
+       self.controller.storage,
+       self.tx,
+       entity_name,
+@@ -764,7 +764,7 @@ pub async fn BusinessTransactionScope::create_facts_batch(
+   )
+   let events : Array[@storage.RecordMutationEvent] = []
+   let recs = try {
+-    let created = insert_entity_rows_in_tx(
++    let created = insert_entity_rows_in_tx(census_site="business_transaction.mbt:767", 
+       self.controller.storage,
+       self.tx,
+       entity_name,
+@@ -977,7 +977,7 @@ pub async fn BusinessTransactionScope::create_relation(
+   )
+   let events : Array[@storage.RecordMutationEvent] = []
+   let rec = try {
+-    let r = insert_relation_link_in_tx(
++    let r = insert_relation_link_in_tx(census_site="business_transaction.mbt:980", 
+       self.controller.storage,
+       self.tx,
+       relation_name,
+@@ -1491,7 +1491,7 @@ pub async fn StorageTransactionScope::create_fact(
+   let sched = self.controller.ensure_scheduler()
+   let now_ms = self.controller.clock.now_ms()
+   let events : Array[@storage.RecordMutationEvent] = []
+-  let rec = insert_entity_row_in_tx(
++  let rec = insert_entity_row_in_tx(census_site="business_transaction.mbt:1494", 
+     self.controller.storage,
+     self.tx,
+     entity_name,
+@@ -1522,7 +1522,7 @@ pub async fn StorageTransactionScope::create_facts_batch(
+   let sched = self.controller.ensure_scheduler()
+   let now_ms = self.controller.clock.now_ms()
+   let events : Array[@storage.RecordMutationEvent] = []
+-  let recs = insert_entity_rows_in_tx(
++  let recs = insert_entity_rows_in_tx(census_site="business_transaction.mbt:1525", 
+     self.controller.storage,
+     self.tx,
+     entity_name,
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index b8ba6c0..58be85d 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -516,7 +516,7 @@ pub async fn ActionWriteContext::create_fact(
+     data,
+     self.interaction_visibility,
+   )
+-  insert_entity_row_in_tx(self.storage, self.tx, entity_name, data, self.events)
++  insert_entity_row_in_tx(census_site="controller.mbt:519", self.storage, self.tx, entity_name, data, self.events)
+ }
+ 
+ ///|
+@@ -544,7 +544,7 @@ pub async fn ActionWriteContext::create_facts_batch(
+       self.interaction_visibility,
+     )
+   }
+-  insert_entity_rows_in_tx(
++  insert_entity_rows_in_tx(census_site="controller.mbt:547", 
+     self.storage,
+     self.tx,
+     entity_name,
+@@ -652,7 +652,7 @@ pub async fn ActionWriteContext::create_relation(
+     self.touched_secret_values.push(sv)
+   }
+   self.derived_guard.check_relation_write(relation_name, properties)
+-  insert_relation_link_in_tx(
++  insert_relation_link_in_tx(census_site="controller.mbt:655", 
+     self.storage,
+     self.tx,
+     relation_name,
+@@ -3336,7 +3336,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
+     event_data.set("payload_json", @driver.SqlValue::Text(payload_json))
+     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
+ 
+-    let event_rec = insert_entity_row_in_tx(
++    let event_rec = insert_entity_row_in_tx(census_site="controller.mbt:3339", 
+       self.storage,
+       tx,
+       interaction.event_entity_name,
+@@ -4300,7 +4300,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
+ 
+         let ev_id = match prepared_event_data {
+           Some(event_data) => {
+-            let event_rec = insert_entity_row_in_tx(
++            let event_rec = insert_entity_row_in_tx(census_site="controller.mbt:4303", 
+               self.storage,
+               tx,
+               es.entity_name,
+@@ -4544,7 +4544,7 @@ pub async fn Controller::create_fact(
+       tx,
+     ) {
+       let events : Array[@storage.RecordMutationEvent] = []
+-      let rec = insert_entity_row_in_tx(
++      let rec = insert_entity_row_in_tx(census_site="controller.mbt:4547", 
+         self.storage,
+         tx,
+         entity_name,
+@@ -4608,7 +4608,7 @@ pub async fn Controller::create_facts_batch(
+     // Still validate entity target via storage without opening unnecessary hooks
+     let empty_events : Array[@storage.RecordMutationEvent] = []
+     return self.with_hooked_transaction(async fn(tx) {
+-      insert_entity_rows_in_tx(self.storage, tx, entity_name, [], empty_events)
++      insert_entity_rows_in_tx(census_site="controller.mbt:4611", self.storage, tx, entity_name, [], empty_events)
+     }) catch {
+       err => raise lift_runtime_error("create_facts_batch", err)
+     }
+@@ -4621,7 +4621,7 @@ pub async fn Controller::create_facts_batch(
+     Array[@storage.RecordMutationEvent],
+   ) = self.with_hooked_transaction(async fn(tx) {
+     let events : Array[@storage.RecordMutationEvent] = []
+-    let recs = insert_entity_rows_in_tx(
++    let recs = insert_entity_rows_in_tx(census_site="controller.mbt:4624", 
+       self.storage,
+       tx,
+       entity_name,
+@@ -4810,7 +4810,7 @@ pub async fn Controller::create_relation(
+       tx,
+     ) {
+       let events : Array[@storage.RecordMutationEvent] = []
+-      let rec = insert_relation_link_in_tx(
++      let rec = insert_relation_link_in_tx(census_site="controller.mbt:4813", 
+         self.storage,
+         tx,
+         relation_name,
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 8c399e8..d67f2dd 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -608,7 +608,7 @@ pub async fn ComputationContext::create_owned_entity(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  insert_entity_row_in_tx(self.storage, self.tx, entity_name, fields, emitted)
++  insert_entity_row_in_tx(census_site="protocol.mbt:611", self.storage, self.tx, entity_name, fields, emitted)
+ }
+ 
+ ///|
+@@ -646,7 +646,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  upsert_entity_row_by_key_in_tx(
++  upsert_entity_row_by_key_in_tx(census_site="protocol.mbt:649", 
+     self.storage,
+     self.tx,
+     entity_name,
+@@ -683,7 +683,7 @@ pub async fn ComputationContext::create_owned_relation(
+   properties~ : Map[String, @driver.SqlValue] = Map([]),
+ ) -> @storage.Record raise RuntimeError {
+   self.require_relation_owner(relation_name)
+-  insert_relation_link_in_tx(
++  insert_relation_link_in_tx(census_site="protocol.mbt:686", 
+     self.storage,
+     self.tx,
+     relation_name,
+@@ -762,7 +762,7 @@ pub async fn ComputationContext::ensure_group_host_by_key(
+       )
+   }
+   let local_events : Array[@storage.RecordMutationEvent] = []
+-  let (rec, created) = ensure_entity_row_by_key_in_tx(
++  let (rec, created) = ensure_entity_row_by_key_in_tx(census_site="protocol.mbt:765", 
+     self.storage,
+     self.tx,
+     host_entity,
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index 5fac374..3369795 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -31,6 +31,7 @@
+ /// Inserts one row into `entity_name` inside `tx` and appends its mutation
+ /// events to `events`.
+ async fn insert_entity_row_in_tx(
++  census_site? : String = "?",
+   storage : @storage.ERStorage,
+   tx : &@driver.TransactionConn,
+   entity_name : String,
+@@ -38,6 +39,7 @@ async fn insert_entity_row_in_tx(
+   events : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   let row = resolve_insert_row(storage, entity_name, fields)
++  if row != fields { println("RSM_CENSUS " + census_site) }
+   storage.create_in_tx(tx, entity_name, row, events) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -48,6 +50,7 @@ async fn insert_entity_row_in_tx(
+ /// events to `events`. An empty `rows` inserts nothing; the storage layer still
+ /// validates `entity_name`.
+ async fn insert_entity_rows_in_tx(
++  census_site? : String = "?",
+   storage : @storage.ERStorage,
+   tx : &@driver.TransactionConn,
+   entity_name : String,
+@@ -55,6 +58,7 @@ async fn insert_entity_rows_in_tx(
+   events : Array[@storage.RecordMutationEvent],
+ ) -> Array[@storage.Record] raise RuntimeError {
+   let resolved = resolve_insert_rows(storage, entity_name, rows)
++  for i = 0; i < rows.length(); i = i + 1 { if resolved[i] != rows[i] { println("RSM_CENSUS " + census_site) } }
+   storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -66,6 +70,7 @@ async fn insert_entity_rows_in_tx(
+ /// endpoints are visible to `initial_state_rules` as `source_id` and
+ /// `target_id`.
+ async fn insert_relation_link_in_tx(
++  census_site? : String = "?",
+   storage : @storage.ERStorage,
+   tx : &@driver.TransactionConn,
+   relation_name : String,
+@@ -84,7 +89,7 @@ async fn insert_relation_link_in_tx(
+     source_id,
+     target_id,
+     events,
+-    properties=resolved,
++    properties={ if resolved != properties { println("RSM_CENSUS " + census_site) }; resolved },
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
+@@ -95,6 +100,7 @@ async fn insert_relation_link_in_tx(
+ /// its mutation events to `events`. An existing row is updated only with the
+ /// keys of `fields`.
+ async fn upsert_entity_row_by_key_in_tx(
++  census_site? : String = "?",
+   storage : @storage.ERStorage,
+   tx : &@driver.TransactionConn,
+   entity_name : String,
+@@ -103,6 +109,7 @@ async fn upsert_entity_row_by_key_in_tx(
+   events : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise RuntimeError {
+   let resolved = resolve_insert_row(storage, entity_name, fields)
++  if resolved != fields { println("RSM_CENSUS " + census_site) }
+   // The values the entry resolved, and only those, are insert-only.
+   let insert_only_fields : Map[String, @driver.SqlValue] = Map([])
+   resolved.each(fn(k, v) {
+@@ -127,6 +134,7 @@ async fn upsert_entity_row_by_key_in_tx(
+ /// Returns the row and whether this call inserted it; only an inserted row
+ /// appends mutation events to `events`.
+ async fn ensure_entity_row_by_key_in_tx(
++  census_site? : String = "?",
+   storage : @storage.ERStorage,
+   tx : &@driver.TransactionConn,
+   entity_name : String,
+@@ -135,6 +143,7 @@ async fn ensure_entity_row_by_key_in_tx(
+   events : Array[@storage.RecordMutationEvent],
+ ) -> (@storage.Record, Bool) raise RuntimeError {
+   let resolved = resolve_insert_row(storage, entity_name, fields)
++  if resolved != fields { println("RSM_CENSUS " + census_site) }
+   storage.ensure_record_by_key_in_tx(
+     tx, entity_name, key_properties, resolved, events,
+   ) catch {
+
+# 4. Per-site confirmation for the sites attributed to existing tests in 3:
+# Single-site mutations against the existing tests attributed to each site (same temporary skip_materialization parameter as census-write-api-mutation.txt; not committed)
+## mutated: controller.mbt:519 (insert_entity_row_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 0, failed: 1.
+## mutated: controller.mbt:547 (insert_entity_rows_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+## mutated: controller.mbt:4547 (insert_entity_row_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+      FAILED: `Some(Null) != Some(Text("draft"))`
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+## mutated: controller.mbt:4624 (insert_entity_rows_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+## mutated: controller.mbt:4813 (insert_relation_link_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+## mutated: business_transaction.mbt:695 (insert_entity_row_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+## mutated: business_transaction.mbt:767 (insert_entity_rows_in_tx)
+  - fluxionlab/axiom/computations :: RecordStateMachineSpec initial_state_rules*
+Total tests: 1, passed: 0, failed: 1.
+  - fluxionlab/axiom/computations :: RecordStateMachine real DB NOT NULL DDL*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/computations :: Mealy RecordStateTransferSpec from_states*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom/runtime :: DerivedFieldGuard controlled co-owned property guard matrix on SQLite
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: top-level @axiom facade covers TransferCasGuard*
+Total tests: 1, passed: 1, failed: 0.
+  - fluxionlab/axiom :: readme: v2.1 schema codec*
+Total tests: 1, passed: 1, failed: 0.
+
+# 5. Sites with no existing test: controller.mbt:655, business_transaction.mbt:980, 1494, 1525, audit.mbt:180, 213 -> src/insert_time_rsm_initial_state_write_api_test.mbt, per-site mutations in census-write-api-mutation.txt

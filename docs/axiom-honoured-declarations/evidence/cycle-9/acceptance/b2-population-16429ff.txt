@@ -1,0 +1,6 @@
+# B2 population at 16429ff (code 556afca), command of evidence/d1/slice-report.md B2
+src/runtime/row_insert.mbt:48:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/row_insert.mbt:66:  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+src/runtime/row_insert.mbt:96:  storage.create_relation_in_tx(
+src/runtime/row_insert.mbt:129:  storage.upsert_by_key_in_tx(
+src/runtime/row_insert.mbt:155:  storage.ensure_record_by_key_in_tx(

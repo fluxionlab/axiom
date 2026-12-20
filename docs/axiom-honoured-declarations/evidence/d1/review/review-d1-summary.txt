@@ -1,0 +1,23 @@
+d1 independent review — rerun outputs (clean clone of d80e696 under the reviewer's scratchpad; clone deleted afterwards)
+
+1. escape-proof reruns (red test evidence/d1/red/d1_red_slice_test.mbt copied into clone src/, pre-fix ref 7a476fd, --target native):
+   d1red_m1_sqlite*  -> diff -3 +1                      ESCAPE-PROOF: red [test-failure]
+   d1red_m5_sqlite*  -> diff -ReadCommitted +Serializable ESCAPE-PROOF: red [test-failure]
+   d1red_m4_pg*      -> diff Some(-Null +Int(5000))      ESCAPE-PROOF: red [test-failure]
+   (matches evidence/d1/logs/escape-proof-summary.tsv)
+
+2. Full gate on the clean clone after removing the red test (git status --short: 0 lines):
+   bash scripts/ci.sh -> exit 0, 146 s wall; wasm-gc 74/74, native 650/650, js 649/649. Full log: ci-d80e696.txt (this dir).
+
+3. Snapshot comparison as the design's command is written, run inside the clean clone:
+   bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log ../ci-d80e696.log
+   -> grep: docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log: No such file or directory
+   -> SNAPSHOT sqlite: DIFFERENT / SNAPSHOT postgres: DIFFERENT, exit 1 (unchanged product tree)
+   Cause: .gitignore:14 `*.log` (git check-ignore -v); the baseline log and every other *.log under evidence/ are untracked.
+   Same command with the worktree's absolute path to the baseline log -> identical (2 lines) x2, exit 0.
+
+4. Code reads for this review:
+   - Pass 6 needs_serializable has one source: binding_requires_serializable (src/core/compiler_passes.mbt:1009-1021, 1061-1075, 1413-1433).
+   - Property-bearing relations always get a join table; inline-FK relations have no property columns (src/storage/table_map.mbt:1214-1216, 2420-2421; er_storage.mbt:4256-4262).
+   - Storage-internal implicit relation creation is only in create_with_relations_in_tx / update_with_relations_in_tx (src/storage/relation_writes.mbt:1316, 1527, 1603); no non-test caller outside src/storage.
+   - Async whole-replacement of an Entity/Relation target is chosen by the callback's runtime return value (EntityRecords / RelationLinks vs Mutations / Value / NoOp), src/async_computations/handle.mbt:181-205, 295-346; AsyncComputationDef is registered by id with data_dep_sources only (types.mbt:203-251, engine.mbt:33-83).

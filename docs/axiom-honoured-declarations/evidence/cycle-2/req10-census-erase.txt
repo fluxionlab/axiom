@@ -1,0 +1,13 @@
+# REQ-10 census: temporary println at the event-folded PII binding (erase bucket loop) and at each dedicated event entity in Phase D.1 of erase_subject_in_tx; native full suite on bce9a18 + instrumentation; instrumentation reverted afterwards.
+# tail of run:
+Total tests: 692, passed: 692, failed: 0.
+# counts:
+   6 EFE-CENSUS dedicated AuditEvent
+  20 EFE-CENSUS event-folded Doc
+  20 EFE-CENSUS event-folded Link
+# expected from new tests only: event_folded_erase_test.mbt 8 folder tests x 2 modes + 2 engine tests x 2 modes = 20 erasures, each with one @pii binding on Doc and on Link; dedicated_event_entity_erase_test.mbt 2 tests x 2 modes + 2 tail tests = 6 erasures
+# record names Doc/Link/AuditEvent in other test files with event-folded or dedicated-event declarations:
+src/dedicated_event_entity_erase_test.mbt
+src/event_folded_erase_test.mbt
+src/event_folded_async_retention_test.mbt
+src/event_folded_retention_test.mbt

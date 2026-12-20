@@ -1,0 +1,118 @@
+# Gates on a7e4064 (last code commit before the delivery docs)
+
+## moon info && moon fmt, then git status --short (evidence dir excluded)
+(empty: no uncommitted change outside docs/axiom-honoured-declarations/evidence/cycle-12/)
+
+## bash scripts/ci.sh: see ci-a7e4064.txt
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 807, passed: 807, failed: 0.
+Total tests: 806, passed: 806, failed: 0.
+==> All axiom CI gates passed.
+exit=0
+
+## Snapshot comparison: see snapcmp-a7e4064.txt
+SNAPSHOT sqlite: identical (2 lines)
+SNAPSHOT postgres: identical (2 lines)
+exit=0
+
+## git diff 7a476fd..HEAD -- '*.mbti' (whole task)
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index 0c0ad17..d77d908 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -228,6 +228,7 @@ pub(all) struct CompiledSchemaPlan {
+   record_plans : Array[RecordAnalysisPlan]
+   inferred_indexes : Array[InferredIndexSpec]
+   topological_order : Array[String]
++  max_binding_isolation : ExecutionIsolation
+ }
+ pub fn CompiledSchemaPlan::empty() -> Self
+ pub fn CompiledSchemaPlan::explain(Self) -> String
+@@ -1211,6 +1212,8 @@ pub fn Schema::is_data_based_derived_field(Self, String, String) -> Bool
+ pub fn Schema::is_derived_entity(Self, String) -> Bool
+ pub fn Schema::is_derived_field(Self, String, String) -> Bool
+ pub fn Schema::is_derived_relation(Self, String) -> Bool
++pub fn Schema::is_event_folded_entity(Self, String) -> Bool
++pub fn Schema::is_event_folded_relation(Self, String) -> Bool
+ pub fn Schema::merged_record_owners(Self, String) -> Array[String]
+ pub fn Schema::new(entities? : Array[Entity], relations? : Array[Relation], dictionaries? : Array[RealDictionary], event_sources? : Array[EventSource], interactions? : Array[Interaction], side_effects? : Array[RecordMutationSideEffect], custom_property_types? : Array[CustomPropertyTypeDesc]) -> Self raise SchemaError
+ pub fn Schema::non_wildcard_subscribers_for_interaction(Self, String) -> Array[String]
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 60cadba..ac01304 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -406,7 +406,7 @@ pub async fn Controller::notify_pii_erasure_hooks_in_tx(Self, &@driver.Transacti
+ pub async fn Controller::notify_pii_erasure_hooks_with_context_in_tx(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError
+ pub fn Controller::notify_rollback(Self, Int64) -> Unit
+ pub fn Controller::now_ms(Self) -> Int64
+-pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool) -> Unit raise RuntimeError
++pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+ pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+ pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+ pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
+diff --git a/src/storage/pkg.generated.mbti b/src/storage/pkg.generated.mbti
+index ca8bf0d..6a06f41 100644
+--- a/src/storage/pkg.generated.mbti
++++ b/src/storage/pkg.generated.mbti
+@@ -303,7 +303,7 @@ pub async fn ERStorage::update_relation_in_tx(Self, &@driver.TransactionConn, St
+ pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+ pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
+ pub async fn ERStorage::upsert_by_key(Self, &@driver.DatabaseDriver, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
+-pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
++pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent], insert_only_fields? : Map[String, @driver.SqlValue]) -> UpsertOutcome raise StorageError
+ pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+ 
+ #derive(Eq, @debug.Debug)
+
+## Explanation, one line each
+- src/core CompiledSchemaPlan + max_binding_isolation : ExecutionIsolation (3b5e706): schema-level highest isolation any computation binding requires; Controller::dispatch raises handler-backed non-Get dispatches to it before BEGIN. pub(all) struct: external struct-literal construction no longer compiles; none in the repository.
+- src/core + Schema::is_event_folded_entity (3167c06): single authoritative classification of an entity as the target of an event-based binding (erasure, retention, compile-time rejection read it).
+- src/core + Schema::is_event_folded_relation (3167c06): the same for relations.
+- src/runtime Controller::propagate_mutations_in_tx gains optional now_ms? : Int64? (2d2abad): a caller that already read the transaction clock passes it so every row the transaction inserts gets one NowMs value; omitted = read the Controller clock (previous behaviour).
+- src/storage ERStorage::upsert_by_key_in_tx gains optional insert_only_fields? (e00e28b): values that enter only the inserted row, never the update branch of an existing key (clock defaults and RSM initial fields of the runtime insert entry). Existing call sites unchanged.
+- native vs js: ci.sh step 2 (moon info per target, .mbti zero-drift and zero target divergence) passed in ci-a7e4064.txt.
+
+## REQ-10: existing tests modified, deleted or renamed since 7a476fd
+### git diff --diff-filter=MDR --name-status 7a476fd..HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md'
+M	README.mbt.md
+M	src/mesh_reference_archetype_test.mbt
+M	src/runtime/v2_properties_and_routing_test.mbt
+M	src/runtime/v2_runtime_contracts_test.mbt
+### Hunk headers per file
+diff --git a/README.mbt.md b/README.mbt.md
+@@ -1039,7 +1039,6 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and
+diff --git a/src/mesh_reference_archetype_test.mbt b/src/mesh_reference_archetype_test.mbt
+@@ -1690,10 +1690,6 @@ fn wire_mesh_controller(
+@@ -1718,7 +1714,6 @@ fn wire_mesh_controller(
+diff --git a/src/runtime/v2_properties_and_routing_test.mbt b/src/runtime/v2_properties_and_routing_test.mbt
+@@ -1857,7 +1857,7 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
+@@ -1893,57 +1893,25 @@ async test "External ComputationBinding Invariant B: external ComputationBinding
+diff --git a/src/runtime/v2_runtime_contracts_test.mbt b/src/runtime/v2_runtime_contracts_test.mbt
+@@ -1428,11 +1428,12 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
+@@ -1467,8 +1468,8 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
+### Changed lines in README.mbt.md and src/mesh_reference_archetype_test.mbt
+-  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
+
+## Non-test raise RequireSerializableRetry
+(0)
+
+## Commit messages 7a476fd..HEAD: closing keyword followed by an issue reference
+(0)
+
+## Added lines (src/**, README.mbt.md, docs/escaped-defects) matching names of the reference repositories
+107:+  - 其余 retention 测试只覆盖事实实体：`v2_hierarchy_retention_audit_test.mbt`、`async_hook_test.mbt`、`src/pg_retention_and_atomic_test.mbt`、`src/mesh_reference_archetype_test.mbt`。
+(the one hit is the path of the existing test file src/mesh_reference_archetype_test.mbt, present on main)
+
+## mechanism tags of this task's ledger entries
+docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md:6:mechanism: admission-policy
+docs/escaped-defects/2026-12-20-handler-dispatch-isolation.md:6:mechanism: plan-inference
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:6:mechanism: compile-validation
+docs/escaped-defects/2026-12-20-event-folded-pii-erasure.md:6:mechanism: admission-policy
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:6:mechanism: ddl-generation
+docs/escaped-defects/2026-12-20-record-id-strategy.md:6:mechanism: capability-gap
+docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md:6:mechanism: event-folding

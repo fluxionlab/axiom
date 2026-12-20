@@ -1,0 +1,31 @@
+## probe at the end of wire_mesh_controller (every schema passed to it)
+diff --git a/src/mesh_reference_archetype_test.mbt b/src/mesh_reference_archetype_test.mbt
+index be3f0e9..727345a 100644
+--- a/src/mesh_reference_archetype_test.mbt
++++ b/src/mesh_reference_archetype_test.mbt
+@@ -1740,6 +1740,7 @@ fn wire_mesh_controller(
+     }
+     let _ = wctx.create_fact("CanvasOpReceipt", fields)
+   })
++  println("ACCEPTOR-PROBE wire_mesh_controller closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name + ":" + v.kind.to_string() }).to_string())
+ 
+   ctrl
+ }
+### native, all archetype tests
+   3  1743 │   println("ACCEPTOR-PROBE wire_mesh_controller closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name + ":" + v.kind.to_string() }).to_string())
+## probe at the end of wire_mesh_controller (every schema passed to it, incl. s_v1, s_v2 and the upgrade schema); first attempt above did not compile (Debug kind has no to_string), rerun prints names only
+diff --git a/src/mesh_reference_archetype_test.mbt b/src/mesh_reference_archetype_test.mbt
+index be3f0e9..08d33c9 100644
+--- a/src/mesh_reference_archetype_test.mbt
++++ b/src/mesh_reference_archetype_test.mbt
+@@ -1740,6 +1740,7 @@ fn wire_mesh_controller(
+     }
+     let _ = wctx.create_fact("CanvasOpReceipt", fields)
+   })
++  println("ACCEPTOR-PROBE wire_mesh_controller closure: " + ctrl.handler_closure_violations().map(fn(v) { v.interaction_name }).to_string())
+ 
+   ctrl
+ }
+### native, all 4 archetype tests
+  17 ACCEPTOR-PROBE wire_mesh_controller closure: []
+   1 Total tests: 4, passed: 4, failed: 0.

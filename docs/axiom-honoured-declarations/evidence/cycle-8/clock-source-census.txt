@@ -1,0 +1,111 @@
+# Clock-source census at 2d2abad (commands and output).
+
+## clock reads: rg -n "clock\.now_ms\(\)|\.now_ms\(\)|current_time_ms\(\)" src/runtime src/computations src/async_computations --glob "!*test.mbt"
+src/runtime/idempotency.mbt:992:    None => self.clock.now_ms()
+src/runtime/idempotency.mbt:1048:    None => self.clock.now_ms()
+src/async_computations/managed_worker.mbt:358:  let effective_now = now_ms.unwrap_or(self.controller.now_ms())
+src/async_computations/managed_worker.mbt:531:  let effective_now = now_ms.unwrap_or(self.controller.now_ms())
+src/async_computations/external_process.mbt:1289:    None => self.clock.now_ms()
+src/async_computations/external_process.mbt:1592:    None => controller.now_ms()
+src/runtime/clock.mbt:46:  @driver.current_time_ms()
+src/async_computations/scheduled_trigger.mbt:1053:    None => self.clock.now_ms()
+src/async_computations/scheduled_trigger.mbt:4606:  let effective_now = now_ms.unwrap_or(controller.now_ms())
+src/async_computations/scheduled_trigger.mbt:4866:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/scheduled_trigger.mbt:4912:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/scheduled_trigger.mbt:4998:      let cutoff = now_ms.unwrap_or(self.clock.now_ms()) - age
+src/async_computations/engine.mbt:823:        now_ms=controller.now_ms(),
+src/async_computations/outbox.mbt:1994:    None => self.clock.now_ms()
+src/async_computations/outbox.mbt:2455:    None => self.clock.now_ms()
+src/async_computations/outbox.mbt:2712:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/outbox.mbt:3111:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/outbox.mbt:3326:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/outbox.mbt:3573:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/outbox.mbt:3632:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/async_computations/outbox.mbt:3737:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/runtime/controller.mbt:1557:  let now_ms = now_ms.unwrap_or(self.clock.now_ms())
+src/runtime/controller.mbt:1607:  let effective_now = now_ms.unwrap_or(self.clock.now_ms())
+src/runtime/controller.mbt:1713:  self.clock.now_ms()
+src/runtime/controller.mbt:1724:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:2075:    let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:2112:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:3800:    let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4165:    let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4559:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4636:        self.clock.now_ms(),
+src/runtime/controller.mbt:4643:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4722:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4790:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4835:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4900:  let now_ms = self.clock.now_ms()
+src/runtime/controller.mbt:4959:  let now_ms = self.clock.now_ms()
+src/runtime/compliance.mbt:2299:  let now_ms = self.clock.now_ms()
+src/runtime/post_commit.mbt:686:      let now_ms = self.clock.now_ms()
+src/runtime/post_commit.mbt:758:  let now_ms = self.clock.now_ms()
+src/runtime/retention.mbt:423:    None => self.clock.now_ms()
+src/computations/scoped_sequence.mbt:2326:      now_ms=@driver.current_time_ms(),
+src/computations/scoped_sequence.mbt:2403:        now_ms=controller.now_ms(),
+src/runtime/business_transaction.mbt:151:  self.controller.now_ms()
+src/runtime/business_transaction.mbt:322:    let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:689:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:769:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:830:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:916:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:980:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:1047:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:1113:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:1512:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:1545:  let now_ms = self.controller.clock.now_ms()
+src/runtime/business_transaction.mbt:1688:      tx_started_at_ms: self.clock.now_ms(),
+src/runtime/business_transaction.mbt:1764:      tx_started_at_ms: self.clock.now_ms(),
+src/runtime/business_transaction.mbt:1782:      let now_ms = self.clock.now_ms()
+src/runtime/business_transaction.mbt:1834:        self.clock.now_ms(),
+
+## ComputationContext::new sites outside src/runtime
+src/async_computations/engine.mbt:820:      let comp_ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2323:    let ctx = @runtime.ComputationContext::new(
+src/computations/scoped_sequence.mbt:2400:      let ctx = @runtime.ComputationContext::new(
+
+## callers of the public propagation functions
+src/async_computations/external_process.mbt:1896:          controller.propagate_mutations_with_phase1_in_tx(
+src/runtime/scheduler.mbt:1851:pub async fn Scheduler::propagate_with_async_hooks(
+src/runtime/scheduler.mbt:2359:  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])
+src/async_computations/scheduled_trigger.mbt:2157:  controller.propagate_mutations_with_phase1_in_tx(
+src/runtime/compliance.mbt:2173:    sched.propagate_with_async_hooks(
+src/async_computations/engine.mbt:843:      controller.propagate_mutations_in_tx(
+src/async_computations/engine.mbt:1133:    controller.propagate_mutations_in_tx(
+src/runtime/retention.mbt:198:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:284:      sched.propagate_with_async_hooks(
+src/runtime/retention.mbt:369:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1548:pub async fn Controller::propagate_mutations_in_tx(
+src/runtime/controller.mbt:1566:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1590:pub async fn Controller::propagate_mutations_with_phase1_in_tx(
+src/runtime/controller.mbt:1617:  sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1661:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:1739:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3424:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4340:          sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4573:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4659:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4745:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4800:    sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4850:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4910:      sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4970:    sched.propagate_with_async_hooks(
+
+## transactions opened by settle and trigger execution (each opens its own)
+src/async_computations/engine.mbt:572:  let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/engine.mbt:638:  ) = controller.run_in_retryable_framework_transaction(
+src/async_computations/engine.mbt:1265:      ) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:1782:  let (saved, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:2248:  let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:2700:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3117:  let (ok, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3433:      let (marked, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3590:  let ((final_outcome_opt, committed_events), _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4001:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4212:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4616:  let (claimed, _claim_attempts, _claim_iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/external_process.mbt:1598:  let ((settle_outcome, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+
+## owned-row inserts reachable from scoped_sequence (none)
+(no matches)

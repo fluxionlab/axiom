@@ -1,0 +1,7 @@
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:143 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (sqlite)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+diff:
+-"Updated(a:second:open:0)" +"Updated(a:second:closed:1)"
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:150 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (pg)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+diff:
+-"Updated(a:second:open:0)" +"Updated(a:second:closed:1)"
+Total tests: 2, passed: 0, failed: 2.

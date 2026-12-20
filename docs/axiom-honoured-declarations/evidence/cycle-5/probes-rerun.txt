@@ -1,0 +1,46 @@
+第 5 圈工作者的探针重跑。均在工作者会话的临时克隆中执行（native + SQLite），探针源码放在克隆的 src/ 下，未入库：
+- 「new tree」：任务 worktree 的克隆，覆盖上本步修改后的 src/runtime/compliance.mbt；
+- 7a476fd、dc66cee：同一克隆的临时检出。
+- 探针源码：evidence/cycle-4/review/probe-zz_rvp{7,8,9}_test.txt、evidence/cycle-3/acceptance/probe-zz_accp{4,5,6}_test.txt 原样复制；P10 的源码在同目录 probe-zz_p10_test.txt。
+- 命令：moon test --target native src --filter '<filter>'，只保留 === 行与 Total 行。
+- P10：schema 自己声明默认事件实体 `_InteractionEvent_`，user_id 与 payload_json（ExternalBlobRef）为 @pii，User.event_count 是对它的数据型 keyed Count。
+
+## filter rvp7* (new tree)
+=== P7 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["AuditEvent:1"] after_commit=AuditEvent:Delete snaps=AuditEvent:payload_json+user_id
+=== P7 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["AuditEvent:1"] after_commit=AuditEvent:Delete snaps=AuditEvent:payload_json+user_id
+Total tests: 2, passed: 2, failed: 0.
+## filter rvp8* (new tree)
+=== P8 default: counts_before=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1)) event_rows_before=2 event_rows_after=1 interaction_events_erased=1 counts_after=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1))
+=== P8 dedicated: counts_before=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1)) event_rows_before=2 event_rows_after=1 interaction_events_erased=1 counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+=== P8 dedicated_pii: counts_before=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1)) event_rows_before=2 event_rows_after=1 interaction_events_erased=1 counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+Total tests: 3, passed: 3, failed: 0.
+## filter rvp9* (new tree)
+=== P9 uid_pii=false Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P9 uid_pii=false Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P9 uid_pii=true Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P9 uid_pii=true Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.
+## filter accp4* (new tree)
+=== P4 Erase: interaction_events_erased=1 fact_rows_erased=1 fact_rows_pseudonymized=0
+=== P4 Pseudonymize: interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=1
+Total tests: 2, passed: 2, failed: 0.
+## filter accp5* (new tree)
+=== P5 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+Total tests: 2, passed: 2, failed: 0.
+## filter accp6* (new tree)
+=== P6 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+Total tests: 2, passed: 2, failed: 0.
+## filter p10* (new tree)
+=== P10 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["_InteractionEvent_:1"] after_commit=_InteractionEvent_:Delete,User:Update snaps=_InteractionEvent_:payload_json+user_id counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+=== P10 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["_InteractionEvent_:1"] after_commit=_InteractionEvent_:Delete,User:Update snaps=_InteractionEvent_:payload_json+user_id counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+Total tests: 2, passed: 2, failed: 0.
+## filter p10* (7a476fd)
+=== P10 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["_InteractionEvent_:1"] after_commit=_InteractionEvent_:Delete,User:Update snaps=_InteractionEvent_:payload_json+user_id counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+=== P10 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2")) records=["_InteractionEvent_:1"] after_commit=_InteractionEvent_:Update,User:Update snaps=_InteractionEvent_:payload_json+user_id counts_after=Some(Text("u1"))=Some(Int(0)),Some(Text("u2"))=Some(Int(1))
+Total tests: 2, passed: 2, failed: 0.
+## filter p10* (dc66cee)
+=== P10 Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["_InteractionEvent_:0"] after_commit= snaps= counts_after=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1))
+=== P10 Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2")) records=["_InteractionEvent_:0"] after_commit= snaps= counts_after=Some(Text("u1"))=Some(Int(1)),Some(Text("u2"))=Some(Int(1))
+Total tests: 2, passed: 2, failed: 0.

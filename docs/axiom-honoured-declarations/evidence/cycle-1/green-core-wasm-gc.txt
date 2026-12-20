@@ -1,0 +1,6 @@
+escape-proof: package src/core, target wasm-gc, pre-fix ref 3167c06 (3167c06), filter 'derived *'
+escape-proof: overlaid 17 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green

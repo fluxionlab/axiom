@@ -1,0 +1,15 @@
+# Census: is_event_based() specs on Entity / Relation binding targets (scratch test in src/core, run native, file deleted afterwards)
+# ScopedSequence rows: first with scope=[], then with a non-empty ScalarScope; both rejected
+CENSUS entity Transform(EventTrack): ACCEPTED event_based=true folded_entity=true folded_relation=false
+CENSUS entity Custom(event): ACCEPTED event_based=true folded_entity=true folded_relation=false
+CENSUS entity StateMachine: ACCEPTED event_based=true folded_entity=true folded_relation=false
+CENSUS entity RecordStateMachine: REJECTED InvalidComputation Tgt: RecordStateMachine must target a record Property or Properties
+CENSUS entity ScopedSequence: REJECTED other
+CENSUS relation Transform(EventTrack): ACCEPTED event_based=true folded_entity=false folded_relation=true
+CENSUS relation Custom(event): ACCEPTED event_based=true folded_entity=false folded_relation=true
+CENSUS relation StateMachine: ACCEPTED event_based=true folded_entity=false folded_relation=true
+CENSUS relation RecordStateMachine: REJECTED InvalidComputation Lnk: RecordStateMachine must target a record Property or Properties
+CENSUS relation ScopedSequence: REJECTED other
+Total tests: 1, passed: 1, failed: 0.
+CENSUS entity ScopedSequence: REJECTED InvalidComputation Tgt: ScopedSequence requires a non-empty scope
+CENSUS relation ScopedSequence: REJECTED InvalidComputation Lnk: ScopedSequence requires a non-empty scope

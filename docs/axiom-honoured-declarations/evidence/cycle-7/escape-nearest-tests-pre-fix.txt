@@ -1,0 +1,24 @@
+# Nearest existing tests of the four step-2 paths on the pre-fix commit 9147d1f (product code = db8a423), native.
+# 1. src/computations: KeyedProjection contract tests (natural-key upsert of a computation-owned entity).
+escape-proof: package src/computations, target native, pre-fix ref 9147d1f (9147d1f), filter 'v2 KeyedProjection*'
+Total tests: 12, passed: 12, failed: 0.
+ESCAPE-PROOF: green
+# 2. src/computations: auto_create_host tests (natural-key ensure of a group host).
+escape-proof: package src/computations, target native, pre-fix ref 9147d1f (9147d1f), filter 'v2.1 Keyed GroupBy auto_create_host*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+escape-proof: package src/computations, target native, pre-fix ref 9147d1f (9147d1f), filter 'v2.1 PG dual-connection concurrent auto_create_host*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# 3. src/computations: EventTrack Transform across Entity/Relation/Property (computation-owned relation links).
+escape-proof: package src/computations, target native, pre-fix ref 9147d1f (9147d1f), filter 'Transform EventTrack*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+# 4. src (facade): dedicated event entity tests (interaction event row of a dedicated event entity).
+escape-proof: package src, target native, pre-fix ref 9147d1f (9147d1f), filter 'dedicated event entity*'
+Total tests: 12, passed: 12, failed: 0.
+ESCAPE-PROOF: green
+# 5. src/computations: RSM insert-time materialization contract (handler create_fact paths).
+escape-proof: package src/computations, target native, pre-fix ref 9147d1f (9147d1f), filter 'RecordStateMachine*NOT NULL*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

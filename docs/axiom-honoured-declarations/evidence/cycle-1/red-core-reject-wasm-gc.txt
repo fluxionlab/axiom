@@ -1,0 +1,10 @@
+escape-proof: package src/core, target wasm-gc, pre-fix ref 7ac7a7994c706a7737c905d7f206b1fbaff82f36 (7ac7a79), filter 'derived view retention*'
+escape-proof: overlaid 17 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:119 ("derived view retention: Ttl on a KeyedProjection-derived entity is rejected naming the binding") failed: src/core/derived_view_retention_compile_test.mbt:114:13-114:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:127 ("derived view retention: Cap on a data-track Transform entity is rejected naming the binding") failed: src/core/derived_view_retention_compile_test.mbt:114:13-114:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:141 ("derived view retention: Forever on a state-derived entity is rejected like on filtered and merged entities") failed: src/core/derived_view_retention_compile_test.mbt:114:13-114:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+[fluxionlab/axiom] test core/derived_view_retention_compile_test.mbt:153 ("derived view retention: inline state-derived computation with retention is rejected naming the desugared binding") failed: src/core/derived_view_retention_compile_test.mbt:114:13-114:79@fluxionlab/axiom FAILED: expected InvalidRetention on View, but the schema compiled
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]

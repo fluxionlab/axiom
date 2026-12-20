@@ -1,0 +1,220 @@
+///|
+/// Probe P10: the schema declares the default `_InteractionEvent_` entity itself
+/// with an `@pii` `user_id` and an `@pii` `ExternalBlobRef` `payload_json`, and a
+/// data-based keyed Count over it.
+fn p10_schema() -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+    @core.Property::int("event_count", nullable=true),
+  ])
+  let ev = @core.Entity::new(@core.interaction_event_entity_name, properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  let binding = @core.ComputationBinding::new(
+    id=Some("user_event_count"),
+    target=@core.BindingTarget::Property(record="User", property="event_count"),
+    spec=@core.ComputationSpec::Count(
+      @core.CountSpec::new(record_name=@core.interaction_event_entity_name),
+    ),
+    join_key=Some(
+      @core.JoinKeySpec::equi_join([
+        @core.KeyEquiJoinPair::new(host_property="id", source_property="user_id"),
+      ]),
+    ),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "p10",
+      entities=[user, ev],
+      interactions=[
+        @core.Interaction::public(
+          name="Ping",
+          action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+          payload=Some(payload),
+        ),
+      ],
+      computation_bindings=[binding],
+    ),
+  ])
+}
+
+///|
+priv struct P10Spy {
+  events : Array[String]
+  snaps : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for P10Spy with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for P10Spy with fn before_commit(_self, _tx, _e) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for P10Spy with fn after_commit(self, event_id, events) {
+  if event_id == "erase_subject" {
+    for ev in events {
+      self.events.push(ev.record_name + ":" + @debug.to_string(ev.kind))
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for P10Spy with fn on_async_scheduled(
+  _self,
+  _c,
+  _i,
+  _t,
+  _h,
+  _p,
+) {
+  ()
+}
+
+///|
+impl @runtime.PiiErasureHook for P10Spy with fn on_erase_subject(
+  _self,
+  _tx,
+  _k,
+  _i,
+  _m,
+) {
+  0
+}
+
+///|
+impl @runtime.PiiErasureHook for P10Spy with fn on_erase_subject_with_context(
+  self,
+  _tx,
+  ctx,
+) {
+  for s in ctx.before_snapshots {
+    self.snaps.push(s.record_name + ":" + s.affected_columns.join("+"))
+  }
+  0
+}
+
+///|
+async fn p10_run(mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let schema = p10_schema()
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    blob_store=Some(blob_store),
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let spy : P10Spy = { events: [], snaps: [] }
+  ctrl.register_hook(spy)
+  ctrl.register_pii_erasure_hook(spy)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(
+        user_id=Some(uid),
+        payload=Map([
+          (
+            "note",
+            @driver.SqlValue::Text(
+              "A_LONG_NOTE_THAT_EXCEEDS_SIXTEEN_BYTES_" + uid,
+            ),
+          ),
+        ]),
+      ),
+    )
+  }
+  let count_of = fn(recs : Array[@storage.Record]) -> String {
+    let out : Array[String] = []
+    for r in recs {
+      out.push(
+        @debug.to_string(r.get("id")) +
+        "=" +
+        @debug.to_string(r.get("event_count")),
+      )
+    }
+    out.sort_by(fn(a, b) { a.lexical_compare(b) })
+    out.join(",")
+  }
+  let before = blob_store.len()
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  let rows : Array[String] = []
+  for r in ctrl.find_records(@core.interaction_event_entity_name) {
+    rows.push(@debug.to_string(r.get("user_id")))
+  }
+  rows.sort_by(fn(a, b) { a.lexical_compare(b) })
+  println(
+    "=== P10 " +
+    label +
+    ": blobs_before=" +
+    before.to_string() +
+    " blobs_after=" +
+    blob_store.len().to_string() +
+    " interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" +
+    rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" +
+    rep.fact_rows_pseudonymized.to_string() +
+    " remaining_user_ids=" +
+    rows.join(",") +
+    " records=" +
+    @debug.to_string(
+      rep.records.map(fn(r) {
+        r.record_name + ":" + r.affected_rows.to_string()
+      }),
+    ) +
+    " after_commit=" +
+    spy.events.join(",") +
+    " snaps=" +
+    spy.snaps.join(",") +
+    " counts_after=" +
+    count_of(ctrl.find_records("User")),
+  )
+  drv.close()
+}
+
+///|
+async test "p10 default-declared erase" {
+  p10_run(@runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "p10 default-declared pseudonymize" {
+  p10_run(@runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}

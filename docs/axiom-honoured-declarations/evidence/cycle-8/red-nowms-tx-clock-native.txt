@@ -1,0 +1,28 @@
+escape-proof: package src, target native, pre-fix ref 37243a7 (37243a7), filter 'NowMs default on insert paths: {computation rows inside business and storage transactions,dispatch rows and commit-time audit rows of a business transaction,commit-time phase 1 wave of a business transaction}*'
+escape-proof: overlaid 39 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:811 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:786:3-789:4@fluxionlab/axiom FAILED: `"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL" != "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"`
+diff:
+-"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL"
++"pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:854 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:843:3-846:4@fluxionlab/axiom FAILED: `"a-batch-1=20500;a-batch-2=20500;a-default=20500;a-explicit=42;a-null=NULL" != "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"`
+diff:
+-"a-batch-1=20500;a-batch-2=20500;a-default=20500;a-explicit=42;a-null=NULL"
++"a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1018 ("NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1014:3-1014:61@fluxionlab/axiom FAILED: `"ph-default=22200" != "ph-default=22000"`
+diff:
+-"ph-default=22200" +"ph-default=22000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1023 ("NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1014:3-1014:61@fluxionlab/axiom FAILED: `"ph-default=22200" != "ph-default=22000"`
+diff:
+-"ph-default=22200" +"ph-default=22000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:859 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)") failed: src/now_ms_default_insert_paths_test.mbt:843:3-846:4@fluxionlab/axiom FAILED: `"a-batch-1=20500;a-batch-2=20500;a-default=20500;a-explicit=42;a-null=NULL" != "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"`
+diff:
+-"a-batch-1=20500;a-batch-2=20500;a-default=20500;a-explicit=42;a-null=NULL"
++"a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:816 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)") failed: src/now_ms_default_insert_paths_test.mbt:786:3-789:4@fluxionlab/axiom FAILED: `"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL" != "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"`
+diff:
+-"pb-batch-1=18400;pb-default=18100;pb-explicit=42;pb-moved=18500;pb-null=NULL"
++"pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"
+Total tests: 6, passed: 0, failed: 6.
+ESCAPE-PROOF: red [test-failure]

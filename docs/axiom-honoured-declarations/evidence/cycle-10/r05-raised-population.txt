@@ -1,0 +1,61 @@
+# R-05 population: every dispatch whose isolation is raised by the fix
+Method: temporary println in Controller::dispatch_static_isolation when the result differs from the per-interaction plan isolation (code at c99155c + print; print removed afterwards, not committed);
+then 'moon test --target native --no-parallelize' over the whole repository (SQLite and PostgreSQL tests).
+Suite result: Total tests: 803, passed: 803, failed: 0.
+
+## Raised dispatches by interaction (count)
+ 251 R05-RAISED interaction=CfAbortTx
+ 207 R05-RAISED interaction=CfMultiWriteTx
+  26 R05-RAISED interaction=SwAbortTx
+  16 R05-RAISED interaction=SwMultiTx
+   8 R05-RAISED interaction=CreateNote
+   6 R05-RAISED interaction=WriteBNoData
+   4 R05-RAISED interaction=WriteBDataA
+   4 R05-RAISED interaction=WriteAOnly
+   4 R05-RAISED interaction=RenameNote
+   2 R05-RAISED interaction=WritePlain
+   2 R05-RAISED interaction=WriteBUpdateDataB
+   2 R05-RAISED interaction=RollbackMutateOrder
+   2 R05-RAISED interaction=CreatePostWithAudit
+   1 R05-RAISED interaction=TamperPropAction
+   1 R05-RAISED interaction=TamperDerivedFkUpdate
+   1 R05-RAISED interaction=TamperDerivedFkCreate
+   1 R05-RAISED interaction=TamperDerivedFkAction
+   1 R05-RAISED interaction=TamperAfterFact
+
+## Interaction -> test files declaring it (rg over *_test.mbt / *_wbtest.mbt)
+CfAbortTx: src/computations/computation_generative_fuzz_test.mbt 
+CfMultiWriteTx: src/computations/computation_generative_fuzz_test.mbt 
+CreateNote: src/insert_time_rsm_initial_state_test.mbt src/core/compiler_passes_test.mbt 
+CreatePostWithAudit: src/runtime/runtime_test.mbt 
+RenameNote: src/insert_time_rsm_initial_state_test.mbt 
+RollbackMutateOrder: src/computations/transform_contract_test.mbt 
+SwAbortTx: src/computations/transform_contract_test.mbt 
+SwMultiTx: src/computations/transform_contract_test.mbt 
+TamperAfterFact: src/runtime/runtime_test.mbt 
+TamperDerivedFkAction: src/vertical_spine_e2e_test.mbt 
+TamperDerivedFkCreate: src/runtime/runtime_test.mbt 
+TamperDerivedFkUpdate: src/runtime/runtime_test.mbt 
+TamperPropAction: src/vertical_spine_e2e_test.mbt 
+WriteAOnly: src/handler_dispatch_isolation_test.mbt 
+WriteBDataA: src/handler_dispatch_isolation_test.mbt 
+WriteBNoData: src/handler_dispatch_isolation_test.mbt 
+WriteBUpdateDataB: src/handler_dispatch_isolation_test.mbt 
+WritePlain: src/runtime/v2_runtime_contracts_test.mbt 
+
+## Isolation / attempts / retry assertions in those files (excluding this step's new file)
+src/computations/computation_generative_fuzz_test.mbt: 0 matching lines
+src/computations/transform_contract_test.mbt: 0 matching lines
+src/insert_time_rsm_initial_state_test.mbt: 0 matching lines
+src/runtime/runtime_test.mbt: 0 matching lines
+src/vertical_spine_e2e_test.mbt: 0 matching lines
+src/core/compiler_passes_test.mbt: 12 matching lines
+src/runtime/v2_runtime_contracts_test.mbt: 15 matching lines
+
+Reading: the raised set depends only on schema bindings and handler registration, not on timing.
+Only src/runtime/v2_runtime_contracts_test.mbt (WritePlain) asserts isolation for a raised dispatch; its matches belong to the changed test plus unrelated tests whose interactions are not raised.
+src/core/compiler_passes_test.mbt declares CreateNote but only compiles plans (no dispatch); the raised CreateNote/RenameNote dispatches come from src/insert_time_rsm_initial_state_test.mbt.
+No PostgreSQL concurrency test dispatches a raised interaction.
+
+## Plan-less dispatch (None branch)
+Schema is 'pub struct' (not constructible outside src/core); Schema::new delegates to Schema::compile, which always runs run_backward_inference_passes and pushes one InteractionExecutionPlan per interaction (compile.mbt step 8, compiler_passes.mbt interaction loop). find_interaction_plan is None only for unknown names, which dispatch rejects earlier with UnknownInteraction.

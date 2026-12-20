@@ -1,0 +1,26 @@
+# Acceptor probes, cycle 1 (clean clone of 1d73f2b; temporary edits reverted, clone deleted afterwards)
+
+## 1. Rejection / event-folded retention census (native full suite, temporary println instrumentation)
+#  - println before `raise InvalidRetention` in validate_state_derived_view_retention
+#  - println in maintain_entity_retention when an event-folded entity with retention is processed
+#  Result: see census-native-summary.txt
+#    5 rejections: 4 new core tests (dvr_view_kp, dvr_view_dt, dvr_view_forever, inline entity:View) + rewritten Invariant B (entity:DerivedLog)
+#    18 event-folded retention runs, all on `Doc` = 12 (event_folded_retention_test) + 6 (event_folded_async_retention_test)
+#  Structural check of seed-driven generators: retention is attached only to fact entities
+#    - src/core/compiler_passes_test.mbt:1546,1642 (Item_<tag>, a fact entity; the only Entity binding target there is Mirror_<tag> at ~1973, without retention)
+#    - src/declaration_taboo_fuzz_test.mbt:1729-1775 (Tb<tag>RetCap / Tb<tag>RetTtl, fact entities without computation)
+#    so no seed of these generators can declare retention on a state-derived view.
+
+## 2. ScopedSequence on whole-record targets (scratch test in src/core, deleted)
+ACC-PROBE ScopedSequence entity (ScalarScope path=msg): REJECTED CyclicDependency
+ACC-PROBE ScopedSequence relation (ScalarScope path=msg): REJECTED CyclicDependency
+ACC-PROBE ScopedSequence entity (RefScope base=Source path=src.id): REJECTED CyclicDependency
+ACC-PROBE ScopedSequence relation (RefScope base=Source path=src.id): REJECTED CyclicDependency
+#  Basis: empty scope rejected (src/core/schema.mbt:2493); acceptor reading (verified only for the two probed scope shapes): scope paths resolve against the
+#  target record itself (src/core/compile.mbt:3167-3178), which the whole-record binding owns -> self-cycle.
+#  RecordStateMachine on Entity/Relation: src/core/compile.mbt:1086-1093 raises InvalidComputation.
+
+## 3. Second retention run after a late async return (temporary edit of efa_engine_run, SQLite, native)
+ACC-PROBE second-run Doc=[fresh] FactDoc=[fresh]     # late Mutations return (appended "late", ts=1000)
+ACC-PROBE second-run Doc=[fresh] FactDoc=[fresh]     # late EntityRecords return (re-wrote "old" and "late", ts=1000)
+#  The rows written by a late return are pruned by the next maintain_entity_retention run like fact rows.

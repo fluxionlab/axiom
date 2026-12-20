@@ -1,0 +1,7 @@
+escape-proof: package src, target native, pre-fix ref 7a476fd (7a476fd), filter 'vertical spine smoke*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+WALL_SECONDS=12 START=1797735627 END=1797735639 SCRIPT_EXIT=0

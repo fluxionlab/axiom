@@ -1,0 +1,6 @@
+escape-proof: package src, target native, pre-fix ref 556afca (556afca), filter 'NowMs on rows rebuilt in one migration transaction*'
+escape-proof: overlaid 40 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green

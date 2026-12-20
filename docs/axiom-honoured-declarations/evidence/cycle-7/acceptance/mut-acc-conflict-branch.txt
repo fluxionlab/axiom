@@ -1,0 +1,9 @@
+[fluxionlab/axiom] test storage/upsert_insert_only_fields_test.mbt:225 ("upsert_by_key_in_tx insert-only fields: inserted, never written on conflict (sqlite)") failed: src/storage/upsert_insert_only_fields_test.mbt:167:3-167:56@fluxionlab/axiom FAILED: `"Updated(a:second:open:0:2000:NULL)" != "Updated(a:second:closed:1:1000:NULL)"`
+diff:
+-"Updated(a:second:open:0:2000:NULL)"
++"Updated(a:second:closed:1:1000:NULL)"
+[fluxionlab/axiom] test storage/upsert_insert_only_fields_test.mbt:232 ("upsert_by_key_in_tx insert-only fields: inserted, never written on conflict (pg)") failed: src/storage/upsert_insert_only_fields_test.mbt:167:3-167:56@fluxionlab/axiom FAILED: `"Updated(a:second:open:0:2000:NULL)" != "Updated(a:second:closed:1:1000:NULL)"`
+diff:
+-"Updated(a:second:open:0:2000:NULL)"
++"Updated(a:second:closed:1:1000:NULL)"
+Total tests: 2, passed: 0, failed: 2.

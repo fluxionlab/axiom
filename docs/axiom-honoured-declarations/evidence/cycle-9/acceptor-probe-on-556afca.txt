@@ -1,0 +1,9 @@
+# acceptor probe source from evidence/cycle-8/acceptance/acceptor-probe-migration-rebuild-clock.txt, placed temporarily in src/ on the tree of 556afca and deleted afterwards
+## native
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+ACC8-MIGRATION-PROBE sqlite: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+Total tests: 1, passed: 1, failed: 0.
+## js
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+ACC8-MIGRATION-PROBE sqlite: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+Total tests: 1, passed: 1, failed: 0.

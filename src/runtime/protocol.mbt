@@ -121,6 +121,11 @@ pub struct ComputationContext {
   priv storage : @storage.ERStorage
   priv tx : &@driver.TransactionConn
   now_ms : Int64
+  /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
+  /// inserts. Equal to `now_ms` except while propagating the writes of a
+  /// business or storage transaction scope, where it is the reading taken when
+  /// the transaction started.
+  priv insert_clock_ms : Int64
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]?
   priv active_owner : ComputationTarget?
@@ -141,6 +146,7 @@ pub fn ComputationContext::new(
     storage,
     tx,
     now_ms,
+    insert_clock_ms: now_ms,
     hooks,
     full_old_record_entities: None,
     active_owner,
@@ -157,11 +163,13 @@ fn ComputationContext::with_full_old_record_entities(
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities : Map[String, Bool]?,
   auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
+  insert_clock_ms~ : Int64? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
+    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
@@ -177,11 +185,13 @@ fn ComputationContext::for_runtime_hook(
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities~ : Map[String, Bool]? = None,
+  insert_clock_ms~ : Int64? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
+    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
@@ -199,6 +209,7 @@ fn ComputationContext::with_owner_scope(
     storage: self.storage,
     tx: self.tx,
     now_ms: self.now_ms,
+    insert_clock_ms: self.insert_clock_ms,
     hooks: self.hooks,
     full_old_record_entities: self.full_old_record_entities,
     active_owner: owner,
@@ -608,9 +619,14 @@ pub async fn ComputationContext::create_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
   self.require_entity_owner(entity_name)
-  self.storage.create_in_tx(self.tx, entity_name, fields, emitted) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  insert_entity_row_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    fields,
+    emitted,
+    self.insert_clock_ms,
+  )
 }
 
 ///|
@@ -648,15 +664,15 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise RuntimeError {
   self.require_entity_owner(entity_name)
-  self.storage.upsert_by_key_in_tx(
+  upsert_entity_row_by_key_in_tx(
+    self.storage,
     self.tx,
     entity_name,
     key_properties,
     fields,
     emitted,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    self.insert_clock_ms,
+  )
 }
 
 ///|
@@ -686,16 +702,16 @@ pub async fn ComputationContext::create_owned_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.require_relation_owner(relation_name)
-  self.storage.create_relation_in_tx(
+  insert_relation_link_in_tx(
+    self.storage,
     self.tx,
     relation_name,
     source_id,
     target_id,
+    properties,
     emitted,
-    properties~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    self.insert_clock_ms,
+  )
 }
 
 ///|
@@ -766,15 +782,15 @@ pub async fn ComputationContext::ensure_group_host_by_key(
       )
   }
   let local_events : Array[@storage.RecordMutationEvent] = []
-  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+  let (rec, created) = ensure_entity_row_by_key_in_tx(
+    self.storage,
     self.tx,
     host_entity,
     key_properties,
     fields,
     local_events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    self.insert_clock_ms,
+  )
   if created {
     match self.auto_created_host_events {
       Some(buf) =>
