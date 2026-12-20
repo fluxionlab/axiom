@@ -175,6 +175,8 @@ M-02 第 1 步（竖切），首次交验。M-02 保持 `开放`（还有第 2�
 - 红证明，参照提交 `7c182b1`：`bash scripts/escape-proof.sh --target {native,js} src 7c182b1 'insert-time RSM initial state*({sqlite,pg})'`，四次都退出 0、`ESCAPE-PROOF: red [test-failure]`、7/7 失败（`red-insert-time-rsm-{sqlite,pg}-{native,js}.txt`）。首个失败位置（测试文件行）：
   - `:266`、`:462`、`:630`、`:760`：派发抛出 `NotNullViolation`（状态列非空的变体与自然键测试）；
   - `:269`、`:465`、`:636`：事件形态，`"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`（状态列可空的变体）。
+  - 红证明按后端分成两个过滤器运行：`escape-proof.sh` 只打印失败输出的最后 80 行，14 个测试合在一次运行里时前两个失败的正文会被截掉。
+  - 两个自然键测试在 `7c182b1` 上停在第一次派发（`:760`，`NotNullViolation`），没有执行到「已有行不变」的断言。
 - 修复后：`bash scripts/escape-proof.sh --target {native,js} src db8a423 'insert-time RSM initial state*'`，`ESCAPE-PROOF: green`，14/14（`green-insert-time-rsm-{native,js}.txt`）。
 - 最近的既有测试在 `7c182b1` 上：四组过滤器都是 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。
 - 立项红测试成员 3（`evidence/d1/red/d1_red_slice_test.mbt`，`d1red_m3*`）在修复后的树上：native 2/2、js 2/2 通过。文件临时放入 `src/` 运行后删除，未入库（`green-d1-member3-after-fix.txt`）。
@@ -202,7 +204,8 @@ M-02 第 1 步（竖切），首次交验。M-02 保持 `开放`（还有第 2�
 1. 入口没有时钟参数。未使用的函数参数在 `moon check --deny-warn` 下报 `unused_value`，所以时钟默认值的位置只是函数体内的一段注释；第 3 步需要给入口及其调用点加上时钟读数。
 2. `create_owned_entity` 的调用方共四处：`computations/transform.mbt:449`、`457`（DataTrack）、`1278`（EventTrack）与 `async_computations/handle.mbt:134`（异步计算的实体输出）。前三处有测试；第四处经同一函数，本步没有为它写测试。
 3. 本步只建了单行实体建行这一种入口函数；批量、关系、按键 upsert、按键 ensure 的入口函数没有建。
-4. 没有写台账条目：设计第 6 节把 RSM 初值的台账放在 M-02 第 2 步。
+4. 自然键已存在时已有行不变，是存储层 `create_in_tx` 冲突分支的既有行为（设计 D-04 表第一行）。两个自然键测试只在修复后的树上断言这一点；红证明与单点变异 M2 中它们都停在第一次派发，没有任何一次运行显示「已有行不变」这条断言会失败。
+5. 没有写台账条目：设计第 6 节把 RSM 初值的台账放在 M-02 第 2 步。
 
 **进度量**：由验收者判定。工作者侧，本步没有使任何一条 REQ 整条成立（REQ-05 还差其余路径）。
 
