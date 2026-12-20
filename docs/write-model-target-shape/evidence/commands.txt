@@ -71,7 +71,7 @@ $ moon test --target native ./src/write_model_prototype -f "slice2 matrix*"
   exit code (run 1): 0
   exit code (run 2): 0
   second run output vs first: identical
-  369 RESULT line(s), 369 CASE log(s)
+  405 RESULT line(s), 405 CASE log(s)
 
 # isolated databases created by these experiments still present afterwards: 0
 # overall: all commands exited 0 and every second run was identical

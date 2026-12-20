@@ -519,7 +519,7 @@ fn Model::compile(self : Model) -> Array[String] {
               touches = true
             }
           }
-          if !touches {
+          if !touches || patch_cannot_enter(where_, other.patch) {
             continue
           }
           let mut resolves = false
@@ -649,6 +649,40 @@ fn Model::compile(self : Model) -> Array[String] {
     }
   }
   errs
+}
+
+///|
+/// `true` when a patch provably leaves the set predicate false: the predicate requires
+/// `host.<col> = <literal>` (possibly inside a conjunction) and the patch assigns a different
+/// literal to that column. Such a rule can only take rows out of the set, never into it.
+fn patch_cannot_enter(
+  where_ : @core.ScalarExpr,
+  patch : Array[(String, @core.ScalarExpr)],
+) -> Bool {
+  match where_ {
+    @core.ScalarExpr::And(a, b) =>
+      patch_cannot_enter(a, patch) || patch_cannot_enter(b, patch)
+    @core.ScalarExpr::Compare(
+      op=@core.ScalarCompareOp::Eq,
+      lhs=@core.ScalarExpr::Column(name),
+      rhs=@core.ScalarExpr::StringLit(required),
+    ) => {
+      let (ns, col) = split_ref(name)
+      if ns != "host" {
+        return false
+      }
+      for p in patch {
+        if p.0 == col {
+          match p.1 {
+            @core.ScalarExpr::StringLit(assigned) => return assigned != required
+            _ => return false
+          }
+        }
+      }
+      false
+    }
+    _ => false
+  }
 }
 
 ///|

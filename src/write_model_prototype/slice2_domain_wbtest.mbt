@@ -96,6 +96,9 @@ fn slice2_model(
     EntityDecl::new("ParentClosure", "parent_closure", [
       col_decided("parent_id", TText),
     ]),
+    EntityDecl::new("ChildCompletion", "child_completion", [
+      col_decided("child_id", TText),
+    ]),
     EntityDecl::new("ChildReopen", "child_reopen", [
       col_decided("child_id", TText),
       col_decided("parent_id", TText),
@@ -183,6 +186,24 @@ fn slice2_model(
       patch=[("state", lit_s("pending"))],
     ),
   )
+  // A row leaving the set: `pending -> done`. It carries no anchor rule; the closed-world check
+  // accepts that because its patch provably makes the set predicate false.
+  rules.push(
+    Rule::new(
+      "complete_child",
+      host="Child",
+      trigger="ChildCompletion",
+      target=ById(event_col="child_id", birth=false),
+      missing_code="child_not_found",
+      guards=[
+        {
+          cond: eq(c("host.state"), lit_s("pending")),
+          code: "child_not_pending",
+        },
+      ],
+      patch=[("state", lit_s("done"))],
+    ),
+  )
   let add_reads : Array[GuardRead] = match add {
     AdvisoryRead | AdvisoryReadWithForeignKey => [Advisory(entity="Parent")]
     FencedAnchorRead => [Fenced(entity="Parent", columns=["state"])]
@@ -217,6 +238,14 @@ fn slice2_model(
       } else {
         []
       },
+    },
+    {
+      name: "complete_child",
+      appends: ["ChildCompletion"],
+      guard_reads: [],
+      outcomes: ["completed"],
+      decision_aborts: [],
+      rule_aborts: ["child_not_found", "child_not_pending"],
     },
     {
       name: "reopen_child",
@@ -288,6 +317,20 @@ async fn decide_add_fenced(ctx : Ctx, payload : Row) -> Decision {
 async fn decide_add_no_read(_ctx : Ctx, payload : Row) -> Decision {
   no_reads()
   { outcome: "added", rows: [child_row(payload)], }
+}
+
+///|
+async fn decide_complete(_ctx : Ctx, payload : Row) -> Decision {
+  no_reads()
+  {
+    outcome: "completed",
+    rows: [
+      new_row("ChildCompletion", [
+        ("id", pay(payload, "reopen_id")),
+        ("child_id", pay(payload, "child_id")),
+      ]),
+    ],
+  }
 }
 
 ///|

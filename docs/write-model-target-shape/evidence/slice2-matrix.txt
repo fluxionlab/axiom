@@ -9069,4 +9069,956 @@ CASE update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock
   observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=committed:reopened
 RESULT update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:reopened attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
 SUMMARY update enters set (reopen: anchor rule re-asserts) | - | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | serial close,other
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | serial other,close
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | other decides; close runs to commit; other continues
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | other writes (uncommitted); close runs; other commits
+  step other -> 'written'
+    other reached 'written'
+  step close -> 'end'
+    close is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step other -> 'end'
+    other finished
+  drain: close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close writes (uncommitted); other runs; close commits
+  step close -> 'written'
+    close reached 'written'
+  step other -> 'end'
+    other is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step close -> 'end'
+    close finished
+  drain: other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close applies its first step; other runs to commit; close continues
+  step close -> 'rule:close_parent'
+    close reached 'rule:close_parent'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | both decide; close commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | both decide; other commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=0 orders-not-reachable=0
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | serial close,other
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | serial other,close
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | other decides; close runs to commit; other continues
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | other writes (uncommitted); close runs; other commits
+  step other -> 'written'
+    other reached 'written'
+  step close -> 'end'
+    close is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step other -> 'end'
+    other finished
+  drain: close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close writes (uncommitted); other runs; close commits
+  step close -> 'written'
+    close reached 'written'
+  step other -> 'end'
+    other is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step close -> 'end'
+    close finished
+  drain: other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close applies its first step; other runs to commit; close continues
+  step close -> 'rule:close_parent'
+    close reached 'rule:close_parent'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | both decide; close commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | both decide; other commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | both decide; other commits first | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=7 orders-not-reachable=0
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | serial close,other
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | serial other,close
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | other decides; close runs to commit; other continues
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | other writes (uncommitted); close runs; other commits
+  step other -> 'written'
+    other reached 'written'
+  step close -> 'end'
+    close is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step other -> 'end'
+    other finished
+  drain: close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close writes (uncommitted); other runs; close commits
+  step close -> 'written'
+    close reached 'written'
+  step other -> 'end'
+    other is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step close -> 'end'
+    close finished
+  drain: other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close applies its first step; other runs to commit; close continues
+  step close -> 'rule:close_parent'
+    close reached 'rule:close_parent'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | both decide; close commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | both decide; other commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : retryable conflict sqlstate=40001, transaction rolled back
+    close : attempt 2 isolation=serializable
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10
+    other : attempt 1 isolation=read committed
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | both decide; other commits first | close: committed:closed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=10 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=SER other=RC | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=4 orders-not-reachable=0
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | serial close,other
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | serial close,other | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | serial other,close
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | serial other,close | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | other decides; close runs to commit; other continues
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | other decides; close runs to commit; other continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | other writes (uncommitted); close runs; other commits
+  step other -> 'written'
+    other reached 'written'
+  step close -> 'end'
+    close is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step other -> 'end'
+    other finished
+  drain: close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | other writes (uncommitted); close runs; other commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close writes (uncommitted); other runs; close commits
+  step close -> 'written'
+    close reached 'written'
+  step other -> 'end'
+    other is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step close -> 'end'
+    close finished
+  drain: other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close writes (uncommitted); other runs; close commits | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close applies its first step; other runs to commit; close continues
+  step close -> 'rule:close_parent'
+    close reached 'rule:close_parent'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close applies its first step; other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | close begins and decides (snapshot taken, nothing locked); other runs to commit; close continues | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | both decide; close commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step close -> 'end'
+    close finished
+  step other -> 'end'
+    other finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 1 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other : retryable conflict sqlstate=40001, transaction rolled back
+    other : attempt 2 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other = aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | both decide; close commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: aborted:child_not_pending attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=close,other
+CASE update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first
+  step close -> 'decided'
+    close reached 'decided'
+  step other -> 'decided'
+    other reached 'decided'
+  step other -> 'end'
+    other finished
+  step close -> 'end'
+    close finished
+    close : attempt 1 isolation=read committed
+    close @ begin
+    close @ decided
+    close @ locked
+    close @ rule:close_parent
+    close : rule cancel_pending_children moved 0 row(s)
+    close @ rule:cancel_pending_children
+    close @ written
+    close = committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    other : attempt 1 isolation=serializable
+    other @ begin
+    other @ decided
+    other @ locked
+    other @ rule:complete_child
+    other @ written
+    other = committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed
+RESULT update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | both decide; other commits first | close: committed:closed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | other: committed:completed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | model-compiles=true | pending-children-under-closed-parent=0 | equals-serial=other,close
+SUMMARY update leaves set (complete: no anchor involvement) | - | close: anchor lock, then set update | close=RC other=SER | model-compiles=true | schedules=9 schedules-with-missed-row=0 not-equal-to-any-serial-order=0 failed=0 transaction-retries=3 orders-not-reachable=0
 Total tests: 1, passed: 1, failed: 0.

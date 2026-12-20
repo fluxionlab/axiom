@@ -7,6 +7,8 @@ priv enum Scenario {
   /// B moves an existing cancelled child of the parent back to pending.
   ReopenAnchored
   ReopenAdvisory
+  /// B moves an existing pending child of the parent to done (a row leaving the set).
+  CompleteLeavesSet
 }
 
 ///|
@@ -16,6 +18,7 @@ fn Scenario::tag(self : Scenario) -> String {
     AddUnderOtherParent => "control: insert under another parent"
     ReopenAnchored => "update enters set (reopen: anchor rule re-asserts)"
     ReopenAdvisory => "update enters set (reopen: advisory reads only)"
+    CompleteLeavesSet => "update leaves set (complete: no anchor involvement)"
   }
 }
 
@@ -149,7 +152,7 @@ async fn slice2_case(
   close_payload["parent_id"] = vtext(PARENT_ID)
   let other_payload : Row = Map([])
   other_payload["child_id"] = vtext(
-    if reopening {
+    if reopening || scenario is CompleteLeavesSet {
       "child-0"
     } else {
       "child-new"
@@ -197,6 +200,10 @@ async fn slice2_case(
             dispatch_returning(
               model, dbb, iso_other, b, "reopen_child", other_payload, decide_reopen_advisory,
             )
+          CompleteLeavesSet =>
+            dispatch_returning(
+              model, dbb, iso_other, b, "complete_child", other_payload, decide_complete,
+            )
           _ =>
             match add {
               AdvisoryRead | AdvisoryReadWithForeignKey =>
@@ -240,6 +247,11 @@ async fn slice2_case(
       (
         "parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added",
         "parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added",
+      )
+    CompleteLeavesSet =>
+      (
+        "parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:child_not_pending",
+        "parent=closed child-0=done child-new=absent close=committed:closed other=committed:completed",
       )
     _ =>
       (
@@ -285,7 +297,7 @@ async fn slice2_case(
     (reports[0].attempts - 1) +
     (reports[1].attempts - 1)
   let guard_tag = match scenario {
-    ReopenAnchored | ReopenAdvisory => "-"
+    ReopenAnchored | ReopenAdvisory | CompleteLeavesSet => "-"
     _ => add.tag()
   }
   let head = "\{scenario.tag()} | \{guard_tag} | \{close.tag()} | close=\{iso_close.tag()} other=\{iso_other.tag()} | \{schedule.0}"
@@ -335,7 +347,7 @@ async fn slice2_group(
     )
   }
   let guard_tag = match scenario {
-    ReopenAnchored | ReopenAdvisory => "-"
+    ReopenAnchored | ReopenAdvisory | CompleteLeavesSet => "-"
     _ => add.tag()
   }
   let compiles = match close {
@@ -432,7 +444,7 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
         let key = shape.0.tag()
         if key != current {
           ddl(
-            admin, "DROP TABLE IF EXISTS child_reopen, parent_closure, child, parent CASCADE",
+            admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",
           )
           create_tables(admin, slice2_model(shape.0, shape.1))
           current = key
@@ -451,7 +463,7 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
     }
     // Control for predicate-lock granularity under Serializable.
     ddl(
-      admin, "DROP TABLE IF EXISTS child_reopen, parent_closure, child, parent CASCADE",
+      admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",
     )
     create_tables(admin, slice2_model(AdvisoryRead, AnchorFirst))
     let _ = slice2_group(
@@ -466,10 +478,10 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
     )
     // Rows entering the set by update.
     ddl(
-      admin, "DROP TABLE IF EXISTS child_reopen, parent_closure, child, parent CASCADE",
+      admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",
     )
     create_tables(admin, slice2_model(FencedAnchorRead, AnchorFirst))
-    for scenario in [ReopenAdvisory, ReopenAnchored] {
+    for scenario in [ReopenAdvisory, ReopenAnchored, CompleteLeavesSet] {
       for combo in combos {
         let _ = slice2_group(
           admin,
