@@ -5,7 +5,7 @@ issue: #23
 tier: full
 mechanism: admission-policy
 module: runtime
-lanes: contract, pg, facade-e2e
+lanes: pg, facade-e2e
 status: closed
 fix-commit: 97ebe47
 ```

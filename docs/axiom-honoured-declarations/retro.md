@@ -185,3 +185,19 @@
 
 - 第 2 圈验收者（Claude Opus 5.5 high）结束：235566 token，56 次工具调用，墙钟约 13 分钟。结论：不接受（C2-1，REQ-03）。本步第一次不接受，不提请复评。
 - 派发：续用第 2 步的同一工作者（Claude Opus 5.5 high，第 1 次续用），只修 C2-1；已锁定通过的部分不改。
+
+## M-01 第 2 步返工（第 1 次续用）· 工作者
+
+- 模型与强度：Claude Opus 5.5，同一工作者续用。
+- 结论：C2-1 已修复（`84a132a`），工作者侧契约 1 全部命令通过，M-01 标 `待审`，由第 3 圈验收者判定。
+- 对上一轮预期的核对（验收记录 (a)–(c)，工作者侧）：
+  - (a) 命中：C2-1 测试在 `e5fdf95` 上为 `red [test-failure]`，8/8 失败；其中独立 Pseudonymize 落在留存行断言，两种尾部擦除落在在途行断言；修复后 `ci.sh` 通过（`evidence/cycle-3/red-dee-pii-*.txt`、`ci-84a132a.txt`）。
+  - (b) 命中：重跑验收者探针，P2 含在途 `Forget` 行，P3 不含 u1 的行，`interaction_events_erased=2`（`acceptor-probe-rerun.txt`）。
+  - (c) 工作者侧命中：锁定测试未改且通过。M-01 是否 `已完成` 由验收者判定。
+- 本轮预期：见验收记录的工作者提案。
+- 偏离：
+  - 修复方式是把事件行的解析提前到 Phase A.0，并让事件行路径独占这些行，没有在 Phase B 之后再补救。目的「按擦除开始时的行值判定、与 `_InteractionEvent_` 相同处理」由此直接满足。
+  - 在途行规则沿用 `_InteractionEvent_` 的处理，不需交主 agent 裁定。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-3/`。
+- 用量：无（由执行环境报告）。活动墙钟：约 15 分钟。
+- 下一步：验收者核验第 3 圈。

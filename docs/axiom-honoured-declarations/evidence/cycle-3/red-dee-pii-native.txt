@@ -1,0 +1,32 @@
+escape-proof: package src, target native, pre-fix ref e5fdf95 (e5fdf95), filter 'dedicated event entity with @pii erase*'
+escape-proof: overlaid 34 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:388 ("dedicated event entity with @pii erase sqlite: standalone Erase deletes the subject rows") failed: src/dedicated_event_entity_erase_test.mbt:330:3-330:49@fluxionlab/axiom FAILED: `1 != 2`
+diff:
+-1 +2
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:402 ("dedicated event entity with @pii erase sqlite: standalone Pseudonymize deletes the subject rows instead of keeping pseudonymized ones") failed: src/dedicated_event_entity_erase_test.mbt:329:3-329:74@fluxionlab/axiom FAILED: `["Ping|ANON-U1", "Ping|u2"] != ["Ping|u2"]`
+diff:
+-["Ping|ANON-U1", "Ping|u2"] +["Ping|u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:422 ("dedicated event entity with @pii erase sqlite: tail Erase keeps the in-flight event row") failed: src/dedicated_event_entity_erase_test.mbt:356:3-358:5@fluxionlab/axiom FAILED: `["Ping|u2"] != ["Forget|u1", "Ping|u2"]`
+diff:
+-["Ping|u2"] +["Forget|u1", "Ping|u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:434 ("dedicated event entity with @pii erase sqlite: tail Pseudonymize keeps the in-flight event row untouched") failed: src/dedicated_event_entity_erase_test.mbt:356:3-358:5@fluxionlab/axiom FAILED: `["Forget|ANON-U1", "Ping|ANON-U1", "Ping|u2"] != ["Forget|u1", "Ping|u2"]`
+diff:
+-["Forget|ANON-U1", "Ping|ANON-U1", "Ping|u2"]
++["Forget|u1", "Ping|u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:429 ("dedicated event entity with @pii erase pg: tail Erase keeps the in-flight event row") failed: src/dedicated_event_entity_erase_test.mbt:356:3-358:5@fluxionlab/axiom FAILED: `["Ping|u2"] != ["Forget|u1", "Ping|u2"]`
+diff:
+-["Ping|u2"] +["Forget|u1", "Ping|u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:412 ("dedicated event entity with @pii erase pg: standalone Pseudonymize deletes the subject rows instead of keeping pseudonymized ones") failed: src/dedicated_event_entity_erase_test.mbt:329:3-329:74@fluxionlab/axiom FAILED: `["Ping|ANON-U1", "Ping|u2"] != ["Ping|u2"]`
+diff:
+-["Ping|ANON-U1", "Ping|u2"] +["Ping|u2"]
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:395 ("dedicated event entity with @pii erase pg: standalone Erase deletes the subject rows") failed: src/dedicated_event_entity_erase_test.mbt:330:3-330:49@fluxionlab/axiom FAILED: `1 != 2`
+diff:
+-1 +2
+[fluxionlab/axiom] test dedicated_event_entity_erase_test.mbt:441 ("dedicated event entity with @pii erase pg: tail Pseudonymize keeps the in-flight event row untouched") failed: src/dedicated_event_entity_erase_test.mbt:356:3-358:5@fluxionlab/axiom FAILED: `["Forget|ANON-U1", "Ping|ANON-U1", "Ping|u2"] != ["Forget|u1", "Ping|u2"]`
+diff:
+-["Forget|ANON-U1", "Ping|ANON-U1", "Ping|u2"]
++["Forget|u1", "Ping|u2"]
+Total tests: 8, passed: 0, failed: 8.
+ESCAPE-PROOF: red [test-failure]

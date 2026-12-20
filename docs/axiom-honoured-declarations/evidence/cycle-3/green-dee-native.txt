@@ -1,0 +1,6 @@
+escape-proof: package src, target native, pre-fix ref HEAD (84a132a), filter 'dedicated event entity*'
+escape-proof: overlaid 34 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 12, passed: 12, failed: 0.
+ESCAPE-PROOF: green

@@ -141,82 +141,54 @@
 
 ## 工作者提案
 
-M-01 第 2 步。工作者侧契约 1 的全部命令通过且自查完成，M-01 标 `待审`（由验收者判定）。
+M-01 第 2 步返工（第 1 次续用），只处理 C2-1。工作者侧契约 1 的全部命令通过且自查完成，M-01 标 `待审`（由验收者判定）。
+
+**本次修改的阻塞条目**：C2-1。锁定成果未改：
+- `compliance.mbt` 中 REQ-02 的跳过条件未改；
+- `event_folded_erase_test.mbt` 未改；
+- `dedicated_event_entity_erase_test.mbt` 的前 4 个测试未改；
+- `bce9a18` 未改。
+
+另有一处只改元数据：按验收记录允许，`2026-12-20-event-folded-pii-erasure.md` 的 `lanes` 改为 `pg, facade-e2e`，正文未动。
 
 **提交**
+- `84a132a`：修复与测试。
+- 其后一个文档提交：台账、`evidence/cycle-3/`、本段、运行记录。
 
-- `97ebe47`：擦除修复（事件折叠的实体与关系）与测试 `src/event_folded_erase_test.mbt`。红证明的修复前提交为 `f771a49`。
-- `03b0194`：REQ-03 复现后的修复（专用交互事件实体）与测试 `src/dedicated_event_entity_erase_test.mbt`。红证明的修复前提交为 `97ebe47`。
-- `bce9a18`：`validate_state_derived_view_retention` 改读 `Schema::is_event_folded_entity`（B 类归类 #6）。
-- `2253038`：补专用事件实体自身声明 `@pii` 的非退化用例。
-- 其后一个文档提交：两条台账、`evidence/cycle-2/`、本段、运行记录。
+**修改的文件**
+- `src/runtime/compliance.mbt`：
+  - 新增 Phase A.0。它在任何写入之前，按擦除开始时的行值，解析默认 `_InteractionEvent_` 与各专用事件实体中属于主体的行；匹配规则仍是原 D.1 的 `user_id` / `payload_json` / `result_ids_json`。
+  - Phase A.0 解析出的行，以及 `skip_event` 指名的在途行，从 Phase A / B 的事实路径中排除。
+  - Phase D.1 只删除 Phase A.0 解析出的行，并计入 `interaction_events_erased`。
+  - 专用事件实体中，没被事件行规则匹配、但经其它 `@pii` 路径属于主体的行，仍由事实路径处理。
+- `src/dedicated_event_entity_erase_test.mbt`：
+  - 删除第 2 圈那 2 个无判别力的 `@pii` 用例（本步新增的测试，不属于既有测试）。
+  - 新增 8 个 `dedicated event entity with @pii erase {sqlite,pg}: …` 测试，覆盖 {独立 `Erase`、独立 `Pseudonymize`、尾部 `Erase`、尾部 `Pseudonymize`} × {SQLite, PG}。
+  - 独立擦除的 payload 不含主体 id。
+  - 测试断言事件实体的全部剩余行（`interaction_name|user_id`），能区分「删除」与「假名化后留存」；独立擦除另断言 `interaction_events_erased == 2`；尾部擦除断言在途行原样保留，`user_id` 仍为 `u1`。
+- `docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md` 按 C2-1 更新：症状、证据、根因、类别依据、普查、red-first、修复；`fix-commit: 84a132a`。
+- `.mbti`：无差异，`git diff f771a49..HEAD -- '*.mbti'` 为空。
 
-**修改与新增的文件**
+**在途行规则**：沿用 `_InteractionEvent_` 的处理，在途行原样保留。我不认为实体自身的 `@pii` 应当覆盖这条规则，也没有改变它，因此没有需要交主 agent 的问题。
 
-- 产品代码
-  - `src/runtime/compliance.mbt`：
-    - 实体桶与关系桶的跳过条件改为 filtered / merged，或 `schema.is_derived_* && !schema.is_event_folded_*`；原读 `derived_guard.is_derived_*`。
-    - Phase D.1 遍历默认 `_InteractionEvent_` 与 `schema.interactions` 中出现的每个 `event_entity_name`。
-    - 私有参数 `skip_event_id : String?` 改为 `skip_event : (String, String)?`，即事件实体名与 id。
-  - `src/runtime/controller.mbt`：尾部擦除改传 `(interaction.event_entity_name, ev_id)`。
-  - `src/core/schema.mbt`：`validate_state_derived_view_retention` 的条件改为 `!schema.is_event_folded_entity(name)`。
-- 新测试（均在根包 `src`，只用 `f771a49` 已有的公开符号）
-  - `src/event_folded_erase_test.mbt`：
-    - 10 个擦除测试，覆盖 {事件轨 `Transform`、仅事件 `Custom`、整记录 `StateMachine`、`async_config` `Transform` 走内置注册表} × {SQLite, PG}，每个测试含实体与关系、`Erase` 与 `Pseudonymize`；另有 `AsyncComputationEngine` 接管 × {SQLite, PG}，只测实体。
-    - 每例与同 schema 的事实对照逐项比较：剩余行与列值、`report.records`、`after_commit("erase_subject")` 捕获的变更事件、下游全局 `Count`、`include_old_record` 的 `OutboxSpec` 条目。事实对照先单独断言。
-    - 2 个状态派生视图测试（数据轨 `Transform` 的实体与关系 × 两种模式 × {SQLite, PG}）：视图不出现在 `report.records`，行跟随源。
-  - `src/dedicated_event_entity_erase_test.mbt`，6 个：
-    - 独立擦除 × 两种模式 × 两方言；
-    - 尾部擦除（`auto_erase_subject`）保留在途事件行 × 两方言；
-    - 专用事件实体自身声明 `@pii` × 两种模式 × 两方言。
-- 台账
-  - `docs/escaped-defects/2026-12-20-event-folded-pii-erasure.md`：tier full，mechanism `admission-policy`，`fix-commit: 97ebe47`。
-  - `docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md`：tier full，mechanism `admission-policy`，`fix-commit: 03b0194`。REQ-03 以复现并修复闭合。
-- `pkg.generated.mbti`：本步无差异，`git diff f771a49..HEAD -- '*.mbti'` 为空。
+**验证命令与退出码**（输出在 `docs/axiom-honoured-declarations/evidence/cycle-3/`）
+- **红证明**：`bash scripts/escape-proof.sh --target {native,js} src e5fdf95 'dedicated event entity with @pii erase*'` 输出 `ESCAPE-PROOF: red [test-failure]`，8/8 失败（`red-dee-pii-{native,js}.txt`）。各场景的失败位置：
+  - 独立 `Pseudonymize`：`:329`，`["Ping|ANON-U1","Ping|u2"] != ["Ping|u2"]`；
+  - 独立 `Erase`：`:330`，`interaction_events_erased` 为 `1 != 2`；
+  - 尾部 `Erase`：`:356`，`["Ping|u2"] != ["Forget|u1","Ping|u2"]`；
+  - 尾部 `Pseudonymize`：`:356`，`["Forget|ANON-U1","Ping|ANON-U1","Ping|u2"] != ["Forget|u1","Ping|u2"]`。
+- **绿证明**：`bash scripts/escape-proof.sh --target {native,js} src HEAD 'dedicated event entity*'` 输出 `ESCAPE-PROOF: green`，12/12（`green-dee-{native,js}.txt`）。
+- **锁定成果的测试**：native 上 `event-folded erase*` 10/10、`state-derived view erase*` 2/2，均在 `ci.sh` 中通过。
+- **验收者探针重跑**：`acceptor-probe-source.txt` 临时放入 `src/` 运行，运行后删除，未提交（`acceptor-probe-rerun.txt`）。native 与 js 结果相同：
+  - P1、P3：`interaction_events_erased=2`，`AuditEvent` 只剩 u2；
+  - P2：`AuditEvent` 含在途 `Forget|u1` 行。
+- **完整 CI**：`bash scripts/ci.sh` 在 `84a132a` 上退出 0，墙钟 143 秒；wasm-gc 81/81、native 700/700、js 699/699（`ci-84a132a.txt`）。CI 之后 `git status` 干净，只多出未跟踪的证据目录。
+- **快照比对**：退出 0，sqlite 与 postgres 均 identical（`snapcmp-84a132a.txt`）。
 
-**REQ-03 / R-02**
+**进度量**：由验收者判定。工作者侧，C2-1 闭合后 REQ-03 成立，R-02 可退休。
 
-已复现：修复前，独立擦除后专用事件实体剩 `["u1","u2"]`；尾部擦除后剩此前的 `Ping` 行与在途的 `Forget` 行。两者都已修复，输出见 `red-dedicated-event-entity-*.txt`。
+**实际投入**：工作者续用一次会话，约 15 分钟：从 12:58 的派发提交，到 13:01 的修复提交，再到文档完成；含 1 次完整 CI（143 秒）与 4 次 escape-proof。
 
-修复后 Phase D.1 删除的专用事件实体行与 `_InteractionEvent_` 行一样不在擦除中传播。这一点照 REQ-03「与 `_InteractionEvent_` 行相同的处理」的字面执行；挂在事件实体上的计算（如 `Count`）在擦除后不随之更新，默认事件实体本来如此。
-
-**R-08（擦除部分）**
-
-- 内置注册表执行的 `async_config` 成员（实体与关系），以及引擎接管的成员（实体），在擦除执行的那一刻与事实对照逐项一致。
-- 引擎接管的关系没有单独测试。理由：引擎句柄按绑定 id 取代内置句柄，与目标种类无关；擦除路径只按记录名与 D-01 分类选择处理方式，不看写入者。
-
-**契约 1 B 类**
-
-- 人口：`evidence/cycle-2/b-population-rg.txt`，一次性 `rg` 原始输出。
-- 归类：`evidence/cycle-2/b-classification.txt`，共 26 处：
-  - 定义或权威本身 5；
-  - 取决于可重建性 4，全部读取 `is_event_folded_*`：`schema.mbt:1843`、`retention.mbt:469`、`compliance.mbt:1347`、`1389`；
-  - 不取决于 15：属性级 DataBased 列分类，以及写守卫的单一写者检查；
-  - 迁移清单 2 处（`manifest.mbt:3211`、`3270`）：自身编码写权，不取决于可重建性。下游接管检查假定可重建，属 Task 范围外，按 R-06 不改。
-  - 未归类 0。
-
-**允许变更清单候选（REQ-10）**
-
-无。本步没有修改任何既有测试，`git diff 7a476fd..HEAD` 中被修改的既有测试仍只有第 1 步的 Invariant B。
-
-插桩普查（`req10-census-erase.txt`）：在新的非跳过分支与专用事件实体分支临时打点，跑 native 全套 692/692。进入这两个分支的只有本步新增的测试，打点次数与新增测试的擦除次数一致。插桩已还原。
-
-**验证命令与退出码**（输出在 `docs/axiom-honoured-declarations/evidence/cycle-2/`）
-
-- 红证明，均为 `ESCAPE-PROOF: red [test-failure]`，在最终树上运行：
-  - `bash scripts/escape-proof.sh --target {native,js} src f771a49 'event-folded erase*'`：10/10 失败。失败都在逐项比较的断言上，事实对照断言已先通过。见 `red-erase-{native,js}.txt`。
-  - `bash scripts/escape-proof.sh --target {native,js} src 97ebe47 'dedicated event entity erase*'`：4 个失败，2 个 `@pii` 非退化用例通过。见 `red-dedicated-event-entity-{native,js}.txt`。
-- 状态派生视图在修复前为 green：`escape-proof.sh --target native src f771a49 'state-derived view erase*'`，见 `view-pre-fix-native.txt`。
-- 绿证明 `escape-proof.sh --target {native,js} src HEAD '<同上过滤器>'`：三组均为 `ESCAPE-PROOF: green`，见 `green-{erase,view,dedicated-event-entity}-{native,js}.txt`。
-- 最近既有测试在修复前为 green：`escape-nearest-tests-pre-fix.txt`，覆盖 `src/runtime` 的 `*erase_subject*` 与 `Controller::erase_subject*`、`src` 的 `v21 E2E ManagedRuntime*`，以及 `97ebe47` 上的 `*auto*erase*`。
-- `bash scripts/ci.sh` 在 `2253038` 上退出 0，墙钟 129 秒：wasm-gc 81/81、native 694/694、js 693/693，见 `ci-2253038.txt`。在 `bce9a18` 上同样退出 0，见 `ci-bce9a18.txt`。
-- 快照比对 `bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-2/ci-2253038.txt`：退出 0，sqlite 与 postgres 均 identical，见 `snapcmp-2253038.txt`。
-- `moon info && moon fmt` 后 `git status` 干净；`moon check --deny-warn` native 通过；`moon test --target wasm-gc` `src/core` 81/81 由 `ci.sh` 覆盖。
-
-**进度量**：`open-reqs` 的本步实测值由验收者判定。工作者侧，本步交付 REQ-01 的擦除读取点与 B 类归类、REQ-02、REQ-03，以及 M-01 范围内 REQ-09 的两条台账。
-
-**实际投入**：工作者一次会话。按提交时间，从派发提交 12:17 到最后一个代码提交 12:37，另加证据、台账与文档约 15 分钟；含 2 次完整 CI，分别约 200 秒与 130 秒。
-
-**下一步**：M-01 验收（`待审`）。通过后进入 M-02 第 1 步。
+**下一步**：第 3 圈验收（M-01 `待审`）。通过后进入 M-02 第 1 步。
 
 **向主 agent 提过的问题**：无。
