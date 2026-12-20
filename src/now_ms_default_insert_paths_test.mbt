@@ -831,21 +831,32 @@ async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
       )
       assert_true(res.error is None)
       clock.advance(100L)
+      // A dispatch inside the transaction takes its own `now_ms`.
+      let res = scope.dispatch(
+        "NmdHandlerWrite",
+        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
+      )
+      assert_true(res.error is None)
+      clock.advance(100L)
     },
   )
   assert_eq(
     nmd_rows(ctrl, "NmdItem", prefix="a-"),
     "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL",
   )
+  assert_eq(
+    nmd_rows(ctrl, "NmdItem", prefix="h-"),
+    "h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL",
+  )
 }
 
 ///|
-async test "NowMs default on insert paths: transactional audit rows when a business transaction commits (sqlite)" {
+async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)" {
   nmd_on_sqlite(async fn(drv) { nmd_tx_audit_run(drv) })
 }
 
 ///|
-async test "NowMs default on insert paths: transactional audit rows when a business transaction commits (pg)" {
+async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)" {
   nmd_on_pg("nmd_txa", async fn(drv) { nmd_tx_audit_run(drv) })
 }
 
@@ -1011,6 +1022,156 @@ async test "NowMs default on insert paths: commit-time phase 1 wave of a busines
 ///|
 async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
   nmd_on_pg("nmd_phase1", async fn(drv) { nmd_phase1_run(drv) })
+}
+
+// ---------------------------------------------------------------------------
+// Applying an async return: the rows the `async_return` callback inserts and the
+// rows downstream computations insert while its mutations propagate get one
+// value, the reading the return's transaction took.
+// ---------------------------------------------------------------------------
+
+///|
+async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let folded = @core.Entity::new("NmdAsyncDoc", properties=[
+    @core.Property::string("label"),
+    nmd_stamp(),
+  ])
+  let copied = @core.Entity::new("NmdAsyncCopy", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("label"),
+    nmd_stamp(),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "nmd_async_mod",
+      entities=[folded, copied],
+      interactions=[
+        @core.Interaction::public(
+          name="NmdAsyncFold",
+          action=@core.Action::new(
+            "nmdAsyncFold",
+            kind=@core.ActionKind::Create,
+          ),
+          payload=Some(@core.Payload::new([nmd_string_item("label")])),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("nmd_async_fold"),
+          target=@core.BindingTarget::Entity("NmdAsyncDoc"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("on_fold", ["NmdAsyncFold"]),
+              ]),
+              callback_name="nmd_async_rows",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("nmd_async_copy"),
+          target=@core.BindingTarget::Entity("NmdAsyncCopy"),
+          spec=@core.ComputationSpec::KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="NmdAsyncDoc",
+              key_properties=["label"],
+              callback_name="nmd_async_copy_rows",
+              attribute_query=["label"],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("nmd_async_rows", fn(_ctx, _ev) { [] })
+  cbs.register_keyed_projection("nmd_async_copy_rows", fn(
+    _ctx,
+    _alias,
+    rec,
+    _deps,
+  ) {
+    let label = nmd_cell(rec.get("label"))
+    let fields = nmd_fields("copy-" + label, "default")
+    fields.set("code", nmd_text(label))
+    [@computations.TransformRowOutput::entity(fields)]
+  })
+  let clock = @runtime.ManualClock::new(initial_ms=23_000L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "nmd_async_fold",
+      @runtime.ComputationTarget::Entity("NmdAsyncDoc"),
+      data_dep_sources=[@core.interaction_event_entity_name],
+      compute=fn(_ctx, _host_id) {
+        @async_computations.AsyncComputeOutcome::Async(
+          args=Json::object(Map([])),
+          freshness_key=None,
+        )
+      },
+      async_return=async fn(rctx, result, _args) {
+        let label = match result {
+          Some(Object(m)) =>
+            match m.get("label") {
+              Some(String(l)) => l
+              _ => "<none>"
+            }
+          _ => "<none>"
+        }
+        // The clock moves on while the callback runs.
+        clock.advance(100L)
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        let _ = rctx.comp_ctx.create_owned_entity(
+          "NmdAsyncDoc",
+          nmd_fields(label, "default"),
+          emitted,
+        )
+        @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+      },
+    ),
+  )
+  engine.attach(ctrl)
+  ctrl.setup()
+  let _ = nmd_dispatch(
+    ctrl,
+    "NmdAsyncFold",
+    Map([("label", nmd_text("as-default"))]),
+  )
+  let tasks = engine.list_tasks(drv, "nmd_async_fold")
+  let task_id = tasks[tasks.length() - 1].id
+  clock.advance(100L)
+  let _ = engine.complete_task_as_worker(
+    drv,
+    "nmd_async_fold",
+    task_id,
+    Json::object(Map([("label", Json::string("as-default"))])),
+  )
+  assert_eq(
+    engine.handle_async_return(ctrl, "nmd_async_fold", task_id),
+    @async_computations.AsyncReturnOutcome::Applied,
+  )
+  assert_eq(nmd_rows(ctrl, "NmdAsyncDoc"), "as-default=23100")
+  assert_eq(nmd_rows(ctrl, "NmdAsyncCopy"), "copy-as-default=23100")
+}
+
+///|
+async test "NowMs default on insert paths: async return and its propagation (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_async_return_run(drv) })
+}
+
+///|
+async test "NowMs default on insert paths: async return and its propagation (pg)" {
+  nmd_on_pg("nmd_async", async fn(drv) { nmd_async_return_run(drv) })
 }
 
 // ---------------------------------------------------------------------------

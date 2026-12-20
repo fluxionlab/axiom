@@ -845,6 +845,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         emitted,
         from_computation_id=Some(entry.def.id),
         run_before_commit=false,
+        now_ms=Some(comp_ctx.now_ms),
       )
       mark_task_status_in_tx(
         tx,

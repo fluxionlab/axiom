@@ -1541,16 +1541,20 @@ async fn[T] Controller::with_hooked_transaction(
 /// transaction `tx`. When `from_computation_id` is supplied, propagation starts strictly
 /// downstream of that producer node (`topo_rank + 1`) to prevent self-retriggering loops.
 /// When `run_before_commit` is true (default), invokes `RuntimeHook::before_commit` after
-/// propagation completes.
+/// propagation completes. `now_ms` is the clock value of the propagation (read from the
+/// controller's `Clock` when omitted); a caller that already took the transaction's clock
+/// reading passes it, so that every row the transaction inserts gets the same value for a
+/// `DefaultValueSpec::NowMs` column.
 pub async fn Controller::propagate_mutations_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   events : Array[@storage.RecordMutationEvent],
   from_computation_id~ : String? = None,
   run_before_commit~ : Bool = true,
+  now_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   let sched = self.ensure_scheduler()
-  let now_ms = self.clock.now_ms()
+  let now_ms = now_ms.unwrap_or(self.clock.now_ms())
   let start_rank : Int32 = match from_computation_id {
     Some(cid) =>
       match sched.source_map.find_node(cid) {
