@@ -1,0 +1,17 @@
+d2 review: clean clone of a5a38fd (git clone of the task worktree); relative paths as written in design section 5
+$ git ls-files docs/axiom-honoured-declarations/evidence | wc -l
+      43
+$ git ls-files docs/axiom-honoured-declarations/evidence | grep -c '\.log$'
+21
+$ bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/d1/review/ci-d80e696.txt
+SNAPSHOT sqlite: identical (2 lines)
+SNAPSHOT postgres: identical (2 lines)
+exit=0
+$ same, second argument = ci-d80e696.txt with one byte changed inside the first AXIOM_Q06_SNAPSHOT:sqlite line
+SNAPSHOT sqlite: DIFFERENT
+SNAPSHOT postgres: identical (2 lines)
+exit=1
+every evidence path cited in design, ledger and retro resolves in the clone (ep-*.log is a glob prefix)
+$ git remote get-url origin (task worktree)
+https://github.com/fluxionlab/axiom.git
+$ git diff --stat 7a476fd..a5a38fd -- . ':!docs/axiom-honoured-declarations'  (empty = product code unchanged)

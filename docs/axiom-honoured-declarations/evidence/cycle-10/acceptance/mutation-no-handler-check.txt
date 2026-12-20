@@ -1,0 +1,4 @@
+== mutation: drop handler-registration condition
+[fluxionlab/axiom] test handler_dispatch_isolation_test.mbt:302 ("dispatch isolation unchanged: no handler, query, override, schema without serializable bindings (SQLite)") failed: src/handler_dispatch_isolation_test.mbt:260:3-268:4@fluxionlab/axiom FAILED: `"PlainNoHandler:result=Serializable,handler=none,attempts=1;WriteBNoData:result=ReadCommitted,handler=ReadCommitted,attempts=1;ListB:read_onl
+[fluxionlab/axiom] test handler_dispatch_isolation_test.mbt:311 ("dispatch isolation unchanged: no handler, query, override, schema without serializable bindings (PostgreSQL)") failed: src/handler_dispatch_isolation_test.mbt:260:3-268:4@fluxionlab/axiom FAILED: `"PlainNoHandler:result=Serializable,handler=none,attempts=1;WriteBNoData:result=ReadCommitted,handler=ReadCommitted,attempts=1;ListB:read
+Total tests: 2, passed: 0, failed: 2.

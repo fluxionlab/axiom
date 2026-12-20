@@ -1,0 +1,65 @@
+# Contract 2 B-class population on db8a423 (non-test code under src/runtime identical to d457bc2):
+# storage-layer row-insert API call sites outside src/storage, non-test code.
+# Command (evidence/d1/slice-report.md B2):
+#   grep -rnE "(create_in_tx|create_batch_in_tx|create_relation_in_tx|upsert_by_key_in_tx|ensure_record_by_key_in_tx|create_with_relations_in_tx|create|create_batch|create_relation|upsert_by_key|ensure_record_by_key|create_with_relations)\(" src --include='*.mbt' | grep -v "_test.mbt\|_wbtest.mbt" | grep -v "^src/storage/" | grep -E "\.(create_in_tx|create_batch_in_tx|create_relation_in_tx|upsert_by_key_in_tx|ensure_record_by_key_in_tx|create_with_relations_in_tx|create|create_batch|create_relation|upsert_by_key|ensure_record_by_key|create_with_relations)\("
+# Raw output:
+src/runtime/business_transaction.mbt:700:    let r = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:778:    let created = self.controller.storage.create_batch_in_tx(
+src/runtime/business_transaction.mbt:1001:    let r = self.controller.storage.create_relation_in_tx(
+src/runtime/business_transaction.mbt:1521:  let rec = self.controller.storage.create_in_tx(
+src/runtime/business_transaction.mbt:1558:  let recs = self.controller.storage.create_batch_in_tx(
+src/runtime/audit.mbt:185:  self.storage.create_in_tx(self.tx, entity_name, materialized, local_events) catch {
+src/runtime/audit.mbt:220:  self.storage.create_batch_in_tx(
+src/runtime/row_insert.mbt:39:  storage.create_in_tx(tx, entity_name, row, events) catch {
+src/runtime/protocol.mbt:649:  self.storage.upsert_by_key_in_tx(
+src/runtime/protocol.mbt:687:  self.storage.create_relation_in_tx(
+src/runtime/protocol.mbt:767:  let (rec, created) = self.storage.ensure_record_by_key_in_tx(
+src/runtime/controller.mbt:520:  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
+src/runtime/controller.mbt:555:  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
+src/runtime/controller.mbt:668:  self.storage.create_relation_in_tx(
+src/runtime/controller.mbt:3353:    let event_rec = self.storage.create_in_tx(
+src/runtime/controller.mbt:4563:      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
+src/runtime/controller.mbt:4623:      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
+src/runtime/controller.mbt:4643:    let recs = self.storage.create_batch_in_tx(
+src/runtime/controller.mbt:4839:      let rec = self.storage.create_relation_in_tx(
+
+# Count: 19 (was 20 on 7c182b1: protocol.mbt:611 and controller.mbt:4318 left the list, row_insert.mbt:39 joined it).
+#
+# Classification (slice-report B2 row number in brackets):
+# inside the entry (1):
+#   row_insert.mbt:39              insert_entity_row_in_tx -> storage.create_in_tx
+# through the entry, no longer in the list (2):
+#   [15] protocol.mbt:611          ComputationContext::create_owned_entity -> insert_entity_row_in_tx
+#   [5]  controller.mbt:4318       Controller::dispatch_event_source row insert -> insert_entity_row_in_tx
+# left for the next step, direct storage call preceded by materialize_rsm_initial_fields{,_batch} (13):
+#   [1]  controller.mbt:520        ActionWriteContext::create_fact
+#   [2]  controller.mbt:555        ActionWriteContext::create_facts_batch
+#   [3]  controller.mbt:668        ActionWriteContext::create_relation
+#   [6]  controller.mbt:4563       Controller::create_fact
+#   [8]  controller.mbt:4643       Controller::create_facts_batch
+#   [9]  controller.mbt:4839       Controller::create_relation
+#   [10] business_transaction.mbt:700   BusinessTransactionScope::create_fact
+#   [11] business_transaction.mbt:778   BusinessTransactionScope::create_facts_batch
+#   [12] business_transaction.mbt:1001  BusinessTransactionScope::create_relation
+#   [13] business_transaction.mbt:1521  StorageTransactionScope::create_fact
+#   [14] business_transaction.mbt:1558  StorageTransactionScope::create_facts_batch
+#   [19] audit.mbt:185             TransactionalAuditContext::create_fact
+#   [20] audit.mbt:220             TransactionalAuditContext::create_facts_batch
+# left for the next step, direct storage call with no materialization (4):
+#   [4]  controller.mbt:3353       Controller::dispatch interaction event row
+#   [16] protocol.mbt:649          ComputationContext::upsert_owned_entity_by_key
+#   [17] protocol.mbt:687          ComputationContext::create_owned_relation
+#   [18] protocol.mbt:767          ComputationContext::ensure_group_host_by_key
+# inserts no row (1):
+#   [7]  controller.mbt:4623       Controller::create_facts_batch with an empty rows array (entity validation only)
+#
+# Callers of the entry:
+src/runtime/protocol.mbt:611:  insert_entity_row_in_tx(self.storage, self.tx, entity_name, fields, emitted)
+src/runtime/controller.mbt:4318:            let event_rec = insert_entity_row_in_tx(
+src/runtime/row_insert.mbt:24:async fn insert_entity_row_in_tx(
+# Callers of ComputationContext::create_owned_entity (non-test):
+src/runtime/protocol.mbt:604:pub async fn ComputationContext::create_owned_entity(
+src/async_computations/handle.mbt:134:    let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
+src/computations/transform.mbt:449:            let created = ctx.create_owned_entity(
+src/computations/transform.mbt:457:        let created = ctx.create_owned_entity(target_entity, fields, emitted)
+src/computations/transform.mbt:1278:                let _ = ctx.create_owned_entity(target_entity, fields, emitted)

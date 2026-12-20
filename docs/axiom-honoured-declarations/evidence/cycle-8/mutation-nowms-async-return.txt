@@ -1,0 +1,9 @@
+# single-point mutations on the working tree of the async-return fix; each restored from backup afterwards. Filter: 'NowMs default on insert paths*', native
+## M12 async return propagation does not pass the context's reading
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1168 ("NowMs default on insert paths: async return and its propagation (sqlite)") FAILED: `"copy-as-default=23200" != "copy-as-default=23100"`
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1173 ("NowMs default on insert paths: async return and its propagation (pg)") FAILED: `"copy-as-default=23200" != "copy-as-default=23100"`
+Total tests: 36, passed: 34, failed: 2.
+## M13 a dispatch inside a business transaction takes the transaction-start reading
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:854 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)") FAILED: `"h-batch-1=20000;h-batch-2=20000;h-batch-explicit=42;h-default=20000;h-explicit=42;h-null=NULL" != "h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL"`
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:859 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)") FAILED: `"h-batch-1=20000;h-batch-2=20000;h-batch-explicit=42;h-default=20000;h-explicit=42;h-null=NULL" != "h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL"`
+Total tests: 36, passed: 34, failed: 2.

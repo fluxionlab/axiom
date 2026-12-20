@@ -1,0 +1,54 @@
+escape-proof: package src, target native, pre-fix ref 9147d1f (9147d1f), filter 'insert-time RSM initial state paths*(sqlite)'
+escape-proof: overlaid 37 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:220 ("insert-time RSM initial state paths: interaction event row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(PingDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEvent.status"),
+      message="NOT NULL constraint failed: DocEvent.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:225 ("insert-time RSM initial state paths: interaction event row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:419 ("insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateSlotSource) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Slot.status"),
+      message="NOT NULL constraint failed: Slot.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:424 ("insert-time RSM initial state paths: KeyedProjection row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:366:3-369:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:624 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(TagDoc) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("rel_DocTag.status"),
+      message="NOT NULL constraint failed: rel_DocTag.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:629 ("insert-time RSM initial state paths: relation link with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:585:3-588:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:764 ("insert-time RSM initial state paths: auto-created group host with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:71:7-71:77@fluxionlab/axiom FAILED: dispatch(CreateBucketItem) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Bucket.status"),
+      message="NOT NULL constraint failed: Bucket.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_paths_test.mbt:769 ("insert-time RSM initial state paths: auto-created group host with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_paths_test.mbt:727:3-730:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0);Update[cnt](status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)"
++"Create(status=open,version=0);Update[cnt](status=open,version=0)"
+Total tests: 8, passed: 0, failed: 8.
+ESCAPE-PROOF: red [test-failure]

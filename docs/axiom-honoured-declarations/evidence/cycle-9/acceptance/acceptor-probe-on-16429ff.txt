@@ -1,0 +1,173 @@
+# acceptor probe (not committed): source = cycle-8 probe (evidence/cycle-8/acceptance/acceptor-probe-migration-rebuild-clock.txt) plus a pg variant
+// Acceptance-only probe (cycle 8), not committed: NowMs on rows inserted by
+// computations rebuilt in one migration transaction.
+
+///|
+fn acc8m_src() -> @core.Entity {
+  @core.Entity::new("AccSrc", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("label"),
+  ])
+}
+
+///|
+fn acc8m_proj(name : String) -> @core.Entity {
+  @core.Entity::new(name, properties=[
+    @core.Property::string("code"),
+    @core.Property::string("label"),
+    @core.Property::int(
+      "stamped_at",
+      nullable=true,
+      default_value=Some(@core.DefaultValueSpec::NowMs),
+    ),
+  ])
+}
+
+///|
+fn acc8m_binding(id : String, target : String, cb : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Entity(target),
+    spec=@core.ComputationSpec::Transform(
+      @core.TransformSpec::new(
+        track=@core.TransformTrack::DataTrack(record_name="AccSrc", attribute_query=["code", "label"]),
+        callback_name=cb,
+      ),
+    ),
+  )
+}
+
+///|
+async fn acc8m_run(drv : &@driver.DatabaseDriver) -> String {
+  let clock = @runtime.ManualClock::new(initial_ms=50_000L)
+  let schema_v1 = @core.Schema::compile([
+    @core.SchemaModule::new("acc8m_mod", entities=[acc8m_src()]),
+  ])
+  let ctrl_v1 = @runtime.Controller::new(schema_v1, drv, clock~)
+  let engine = @migration.MigrationEngine::new()
+  let _ = engine.setup(
+    ctrl_v1,
+    options=@migration.SetupMigrationOptions::install(),
+  )
+  for c in ["a", "b"] {
+    let _ = ctrl_v1.create_fact(
+      "AccSrc",
+      Map([
+        ("code", @driver.SqlValue::Text(c)),
+        ("label", @driver.SqlValue::Text("l-" + c)),
+      ]),
+    )
+  }
+  let schema_v2 = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc8m_mod",
+      entities=[acc8m_src(), acc8m_proj("AccP1"), acc8m_proj("AccP2")],
+      computation_bindings=[
+        acc8m_binding("acc_p1", "AccP1", "acc_p1_rows"),
+        acc8m_binding("acc_p2", "AccP2", "acc_p2_rows"),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  let project = fn(rec : @storage.Record) {
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("code", rec.get("code").unwrap_or(@driver.SqlValue::Null)),
+      ("label", rec.get("label").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    [@computations.TransformRowOutput::entity(fields)]
+  }
+  cbs.register_transform_data("acc_p1_rows", fn(_ctx, rec) {
+    // Time passes while the migration transaction runs.
+    clock.advance(100L)
+    project(rec)
+  })
+  cbs.register_transform_data("acc_p2_rows", fn(_ctx, rec) {
+    clock.advance(100L)
+    project(rec)
+  })
+  let ctrl_v2 = @runtime.Controller::new(
+    schema_v2,
+    drv,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema_v2,
+      callbacks=Some(cbs),
+    ),
+  )
+  let diff = engine.generate_migration_diff(ctrl_v2)
+  let decisions : Array[@migration.MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      @migration.MigrationDecisionRequirement::Computation(
+        id~,
+        data_context~,
+        recommended_decision=_,
+        ..
+      ) =>
+        decisions.push(
+          @migration.MigrationDecision::Computation(
+            id~,
+            data_context~,
+            decision=@migration.ComputationDecisionKind::Changed,
+            reason="probe",
+          ),
+        )
+      other => println("ACC8 unhandled requirement: " + @debug.to_string(other))
+    }
+  }
+  let approved = @migration.approve_migration_diff(diff, decisions)
+  let _ = engine.migrate(
+    ctrl_v2,
+    options=@migration.MigrationOptions::new(approved_diff=Some(approved)),
+  ) catch {
+    e => { println("ACC8 migrate error: " + @debug.to_string(e)); raise e }
+  }
+  let parts : Array[String] = []
+  for name in ["AccP1", "AccP2"] {
+    for r in ctrl_v2.find_records(name) {
+      let s = match r.get("stamped_at") {
+        Some(@driver.SqlValue::Int(i)) => i.to_string()
+        _ => "NULL"
+      }
+      let c = match r.get("code") {
+        Some(@driver.SqlValue::Text(t)) => t
+        _ => "?"
+      }
+      parts.push(name + ":" + c + "=" + s)
+    }
+  }
+  parts.sort()
+  parts.join(";")
+}
+
+///|
+async test "acc8 migration probe: NowMs of rows rebuilt in one migration transaction (sqlite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let out = acc8m_run(drv)
+  drv.close()
+  println("ACC8-MIGRATION-PROBE sqlite: " + out)
+}
+
+
+///|
+async test "acc8 migration probe: NowMs of rows rebuilt in one migration transaction (pg)" {
+  let out = @driver.with_isolated_pg_db("acc9probe", max_connections=6, async fn(
+    pg,
+  ) {
+    let drv : &@driver.DatabaseDriver = pg
+    acc8m_run(drv)
+  })
+  println("ACC8-MIGRATION-PROBE pg: " + out)
+}
+
+# output
+# HEAD 16429ff (code 556afca) native
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+ACC8-MIGRATION-PROBE sqlite: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+ACC8-MIGRATION-PROBE pg: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+Total tests: 2, passed: 2, failed: 0.
+# HEAD 16429ff (code 556afca) js
+it is still recommended to move the cleanup part to `errdefer` as well, leaving only the error inspecting part in `catch`.
+ACC8-MIGRATION-PROBE sqlite: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+ACC8-MIGRATION-PROBE pg: AccP1:a=50000;AccP1:b=50000;AccP2:a=50000;AccP2:b=50000
+Total tests: 2, passed: 2, failed: 0.

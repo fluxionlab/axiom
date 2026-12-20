@@ -1,0 +1,7 @@
+  18 ACC-CENSUS-EF-RUN Doc
+   1 ACC-CENSUS-REJECT DerivedLog entity:DerivedLog
+   1 ACC-CENSUS-REJECT View dvr_view_dt
+   1 ACC-CENSUS-REJECT View dvr_view_forever
+   1 ACC-CENSUS-REJECT View dvr_view_kp
+   1 ACC-CENSUS-REJECT View entity:View
+Total tests: 676, passed: 676, failed: 0.

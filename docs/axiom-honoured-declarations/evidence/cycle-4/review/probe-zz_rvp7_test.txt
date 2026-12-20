@@ -1,0 +1,154 @@
+///|
+/// Cycle-3 acceptor probe P6: a dedicated event entity that declares an
+/// `@pii` `ExternalBlobRef` column. A row of the subject that the interaction
+/// event rules match (`user_id = subject`) carries a blob. Does erasure delete
+/// the blob from the blob store?
+fn rvp7_schema() -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new("rvp7", entities=[user, audit], interactions=[
+      @core.Interaction::public(
+        name="Ping",
+        action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+      ),
+    ]),
+  ])
+}
+
+
+///|
+priv struct Rvp7Spy {
+  events : Array[String]
+  snaps : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for Rvp7Spy with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for Rvp7Spy with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for Rvp7Spy with fn after_commit(self, event_id, events) {
+  if event_id == "erase_subject" {
+    for ev in events {
+      self.events.push(ev.record_name + ":" + @debug.to_string(ev.kind))
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for Rvp7Spy with fn on_async_scheduled(_self, _c, _i, _t, _h, _p) { () }
+
+///|
+impl @runtime.PiiErasureHook for Rvp7Spy with fn on_erase_subject(_self, _tx, _k, _i, _m) { 0 }
+
+///|
+impl @runtime.PiiErasureHook for Rvp7Spy with fn on_erase_subject_with_context(self, _tx, ctx) {
+  for s in ctx.before_snapshots {
+    self.snaps.push(s.record_name + ":" + s.affected_columns.join("+"))
+  }
+  0
+}
+
+///|
+async fn rvp7_run(mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let ctrl = @runtime.Controller::new(
+    rvp7_schema(),
+    drv,
+    blob_store=Some(blob_store),
+  )
+  let spy : Rvp7Spy = { events: [], snaps: [] }
+  ctrl.register_hook(spy)
+  ctrl.register_pii_erasure_hook(spy)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(
+        user_id=Some(uid),
+        payload=Map([
+          (
+            "note",
+            @driver.SqlValue::Text("A_LONG_NOTE_THAT_EXCEEDS_SIXTEEN_BYTES_" + uid),
+          ),
+        ]),
+      ),
+    )
+  }
+  let before = blob_store.len()
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  let rows : Array[String] = []
+  for r in ctrl.find_records("AuditEvent") {
+    rows.push(@debug.to_string(r.get("user_id")))
+  }
+  rows.sort_by(fn(a, b) { a.lexical_compare(b) })
+  println(
+    "=== P7 " +
+    label +
+    ": blobs_before=" +
+    before.to_string() +
+    " blobs_after=" +
+    blob_store.len().to_string() +
+    " interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" +
+    rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" +
+    rep.fact_rows_pseudonymized.to_string() +
+    " remaining_user_ids=" +
+    rows.join(",") + " records=" + @debug.to_string(rep.records.map(fn(r) { r.record_name + ":" + r.affected_rows.to_string() })) + " after_commit=" + spy.events.join(",") + " snaps=" + spy.snaps.join(","),
+  )
+  drv.close()
+}
+
+///|
+async test "rvp7 blob erase" {
+  rvp7_run(@runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "rvp7 blob pseudonymize" {
+  rvp7_run(@runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}

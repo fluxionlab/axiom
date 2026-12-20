@@ -1428,11 +1428,12 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
   assert_eq(r_override.isolation, @driver.IsolationLevel::ReadCommitted)
   assert_eq(spy.tx_isolations, [@driver.IsolationLevel::ReadCommitted])
 
-  // 4. WritePlain -> Pass 6 picks ReadCommitted
+  // 4. WritePlain -> Pass 6 picks ReadCommitted for the interaction, but its registered
+  //    action handler raises dispatch to the schema's strictest binding isolation
   spy.reset_counts()
   let r_plain = ctrl.dispatch("WritePlain", @runtime.InteractionContext::new())
-  assert_eq(r_plain.isolation, @driver.IsolationLevel::ReadCommitted)
-  assert_eq(spy.tx_isolations, [@driver.IsolationLevel::ReadCommitted])
+  assert_eq(r_plain.isolation, @driver.IsolationLevel::Serializable)
+  assert_eq(spy.tx_isolations, [@driver.IsolationLevel::Serializable])
   @driver.DatabaseDriver::close(sqlite)
 
   // Real PostgreSQL verification: observe current_isolation() inside action handler
@@ -1467,8 +1468,8 @@ async test "Pass 6 static transaction isolation direct dispatch (default vs expl
       "WritePlain",
       @runtime.InteractionContext::new(),
     )
-    assert_eq(pg_plain.isolation, @driver.IsolationLevel::ReadCommitted)
-    assert_eq(observed_iso.val, Some(@driver.IsolationLevel::ReadCommitted))
+    assert_eq(pg_plain.isolation, @driver.IsolationLevel::Serializable)
+    assert_eq(observed_iso.val, Some(@driver.IsolationLevel::Serializable))
   })
 }
 

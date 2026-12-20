@@ -1,0 +1,367 @@
+PROBE H8[A EventTrack Transform]: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H8[A EventTrack Transform]: Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), owner_id=Text("u7"), created_at=Int(4242)}]
+PROBE H8[A EventTrack Transform]: is_derived_entity(Doc)=true (see H1(d), H2, H3 for handler / erase / retention behaviour of this entity)
+PROBE H8[A EventTrack Transform]: missing required payload.title: dispatch(CreateDoc) ERROR: InvalidPayload(
+  interaction="CreateDoc",
+  detail="missing required payload item: title",
+)
+PROBE H8[B EventSource -> entity, status nullable]: Schema::compile ACCEPTED; is_derived_entity(DocEs)=false derived_fields=[("DocEs", "status")] event_source_plan=Some(
+  {
+    event_source_name: "CreateDocEs",
+    entity_name: "DocEs",
+    persistence: Auto,
+    persist_event: true,
+    emit_telemetry: false,
+    skip_scheduler_wakeup: true,
+    isolation: ReadCommitted,
+    reachable_computation_ids: [],
+  },
+)
+PROBE H8[B EventSource -> entity, status nullable]: handler_closure_violations()=[]
+PROBE H8[B EventSource -> entity, status nullable]: dispatch(CreateDocEs) ERROR: UnknownInteraction("CreateDocEs")
+PROBE H8[B EventSource -> entity, status nullable]: [clean] dispatch_event_source(CreateDocEs) OK: isolation=ReadCommitted mutations=[Create:DocEs, Update:DocEs]
+PROBE H8[B EventSource -> entity, status nullable]: [clean] DocEs rows(1)=[{id=Text("rec_1"), title=Text("hello"), user_id=Text("u1"), created_at=Int(4242), note=NULL, status=Text("draft"), email=Text("alice@example.test")}]
+PROBE H8[B EventSource -> entity, status nullable]: [spoof id/user_id/created_at, Int title, unknown key] dispatch_event_source(CreateDocEs) OK: isolation=ReadCommitted mutations=[Create:DocEs, Update:DocEs]
+PROBE H8[B EventSource -> entity, status nullable]: [spoof] DocEs rows(2)=[{id=Text("client-chosen-id"), title=Text("12345"), user_id=Text("u1"), created_at=Int(4242), note=Text("free-form"), status=Text("draft"), email=NULL}; {id=Text("rec_1"), title=Text("hello"), user_id=Text("u1"), created_at=Int(4242), note=NULL, status=Text("draft"), email=Text("alice@example.test")}]
+PROBE H8[B EventSource -> entity, status nullable]: [payload sets RSM column status] dispatch_event_source(CreateDocEs) ERROR: DerivedFieldWriteForbidden(entity="DocEs", field="status")
+PROBE H8[B EventSource -> entity, status nullable]: [payload without title] dispatch_event_source(CreateDocEs) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEs.title"),
+      message="NOT NULL constraint failed: DocEs.title",
+    ),
+  ),
+)
+PROBE H8[B EventSource -> entity, status nullable]: [no user_id] dispatch_event_source(CreateDocEs) OK: isolation=ReadCommitted mutations=[Create:DocEs, Update:DocEs]
+PROBE H8[B EventSource -> entity, status nullable]: [after 3/4/5] DocEs rows(3)=[{id=Text("client-chosen-id"), title=Text("12345"), user_id=Text("u1"), created_at=Int(4242), note=Text("free-form"), status=Text("draft"), email=NULL}; {id=Text("rec_1"), title=Text("hello"), user_id=Text("u1"), created_at=Int(4242), note=NULL, status=Text("draft"), email=Text("alice@example.test")}; {id=Text("rec_3"), title=Text("anonymous"), user_id=NULL, created_at=Int(4242), note=NULL, status=Text("draft"), email=NULL}]
+PROBE H8[B EventSource -> entity, status nullable]: [RSM] dispatch(PublishDocEs) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:DocEs]
+PROBE H8[B EventSource -> entity, status nullable]: [handler update_fact title] dispatch(RenameDocEs) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:DocEs]
+PROBE H8[B EventSource -> entity, status nullable]: [after RSM + handler] DocEs rows(3)=[{id=Text("client-chosen-id"), title=Text("12345"), user_id=Text("u1"), created_at=Int(4242), note=Text("free-form"), status=Text("draft"), email=NULL}; {id=Text("rec_1"), title=Text("renamed"), user_id=Text("u1"), created_at=Int(4242), note=NULL, status=Text("published"), email=Text("alice@example.test")}; {id=Text("rec_3"), title=Text("anonymous"), user_id=NULL, created_at=Int(4242), note=NULL, status=Text("draft"), email=NULL}]
+PROBE H8[B EventSource -> entity, status nullable]: erase_subject(Pseudonymize) fact_rows_pseudonymized=2 records=[
+  {
+    record_name: "DocEs",
+    is_relation: false,
+    affected_rows: 2,
+    affected_columns: ["email"],
+  },
+]
+PROBE H8[B EventSource -> entity, status nullable]: [after erase] DocEs rows(3)=[{id=Text("client-chosen-id"), title=Text("12345"), user_id=Text("u1"), created_at=Int(4242), note=Text("free-form"), status=Text("draft"), email=Text("ANON")}; {id=Text("rec_1"), title=Text("renamed"), user_id=Text("u1"), created_at=Int(4242), note=NULL, status=Text("published"), email=Text("ANON")}; {id=Text("rec_3"), title=Text("anonymous"), user_id=NULL, created_at=Int(4242), note=NULL, status=Text("draft"), email=NULL}]
+PROBE H8[B EventSource -> entity, status nullable]: maintain_entity_retention() -> Some({ entities: [{ entity_name: "DocEs", removed: 3 }], removed: 3 })
+PROBE H8[B EventSource -> entity, status nullable]: [after retention] DocEs rows(0)=[]
+PROBE H8[B EventSource -> entity, status non-nullable]: Schema::compile ACCEPTED; is_derived_entity(DocEs)=false derived_fields=[("DocEs", "status")] event_source_plan=Some(
+  {
+    event_source_name: "CreateDocEs",
+    entity_name: "DocEs",
+    persistence: Auto,
+    persist_event: true,
+    emit_telemetry: false,
+    skip_scheduler_wakeup: true,
+    isolation: ReadCommitted,
+    reachable_computation_ids: [],
+  },
+)
+PROBE H8[B EventSource -> entity, status non-nullable]: handler_closure_violations()=[]
+PROBE H8[B EventSource -> entity, status non-nullable]: dispatch(CreateDocEs) ERROR: UnknownInteraction("CreateDocEs")
+PROBE H8[B EventSource -> entity, status non-nullable]: [clean] dispatch_event_source(CreateDocEs) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEs.status"),
+      message="NOT NULL constraint failed: DocEs.status",
+    ),
+  ),
+)
+PROBE H8[B EventSource -> entity, status non-nullable]: [clean] DocEs rows(0)=[]
+PROBE H8[B EventSource -> entity, status non-nullable]: [spoof id/user_id/created_at, Int title, unknown key] dispatch_event_source(CreateDocEs) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEs.status"),
+      message="NOT NULL constraint failed: DocEs.status",
+    ),
+  ),
+)
+PROBE H8[B EventSource -> entity, status non-nullable]: [spoof] DocEs rows(0)=[]
+PROBE H8[B EventSource -> entity, status non-nullable]: [payload sets RSM column status] dispatch_event_source(CreateDocEs) ERROR: DerivedFieldWriteForbidden(entity="DocEs", field="status")
+PROBE H8[B EventSource -> entity, status non-nullable]: [payload without title] dispatch_event_source(CreateDocEs) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEs.title"),
+      message="NOT NULL constraint failed: DocEs.title",
+    ),
+  ),
+)
+PROBE H8[B EventSource -> entity, status non-nullable]: [no user_id] dispatch_event_source(CreateDocEs) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("DocEs.status"),
+      message="NOT NULL constraint failed: DocEs.status",
+    ),
+  ),
+)
+PROBE H8[B EventSource -> entity, status non-nullable]: [after 3/4/5] DocEs rows(0)=[]
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=false] Schema::compile ACCEPTED
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=false] dispatch(CreateDocEvt) ERROR: Storage(UnknownProperty(entity="DocEvt", property="interaction_name"))
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=false] DocEvt rows(0)=[]
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=true] Schema::compile ACCEPTED
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=true] dispatch(CreateDocEvt) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:DocEvt]
+PROBE H8[B2 Interaction.event_entity_name]: [entity declares system columns=true] DocEvt rows(1)=[{id=Text("rec_1"), title=NULL, interaction_name=Text("CreateDocEvt"), user_id=Text("u1"), payload_json=Text("{"title":"hello"}"), created_at=Int(4242)}]
+PROBE H8[C auto_create_host, c1]: Schema::compile ACCEPTED; is_derived_entity(DocAgg)=false derived_fields=[("DocAgg", "title"), ("DocAgg", "owner"), ("DocAgg", "created_at")]
+PROBE H8[C auto_create_host, c1]: dispatch_event_source(RequestDoc) OK: isolation=ReadCommitted mutations=[Create:DocReq, Create:DocAgg, Update:DocAgg, Update:DocAgg, Update:DocAgg]
+PROBE H8[C auto_create_host, c1]: DocAgg rows(1)=[{id=Text("d1"), title=Text("hello"), owner=Text("u1"), created_at=Int(4242), note=NULL}]
+PROBE H8[C auto_create_host, c1]: [unrelated interaction] dispatch(Unrelated) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H8[C auto_create_host, c1]: [after unrelated interaction] DocAgg rows(1)=[{id=Text("d1"), title=Text("hello"), owner=Text("u1"), created_at=Int(4242), note=NULL}]
+PROBE H8[C auto_create_host, c1]: [handler update_fact note] dispatch(TouchDocAgg) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:DocAgg]
+PROBE H8[C auto_create_host, c1]: [handler update_fact title] dispatch(TouchDocAgg) ERROR: DerivedFieldWriteForbidden(entity="DocAgg", field="title")
+PROBE H8[C auto_create_host, c1]: [after handler writes] DocAgg rows(1)=[{id=Text("d1"), title=Text("hello"), owner=Text("u1"), created_at=Int(4242), note=Text("handler-wrote-note")}]
+PROBE H8[C auto_create_host, c2]: Schema::compile ACCEPTED; is_derived_entity(DocAgg)=false derived_fields=[("DocAgg", "title"), ("DocAgg", "owner"), ("DocAgg", "created_at")]
+PROBE H8[C auto_create_host, c2]: dispatch(CreateDoc3) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:DocAgg, Update:DocAgg, Update:DocAgg, Update:DocAgg]
+PROBE H8[C auto_create_host, c2]: DocAgg rows(1)=[{id=Text("rec_1"), title=Text("{"title":"hello"}"), owner=Text("u1"), created_at=Int(4242), note=NULL}]
+PROBE H8[C auto_create_host, c2]: [unrelated interaction] dispatch(Unrelated) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:DocAgg]
+PROBE H8[C auto_create_host, c2]: [after unrelated interaction] DocAgg rows(2)=[{id=Text("rec_1"), title=Text("{"title":"hello"}"), owner=Text("u1"), created_at=Int(4242), note=NULL}; {id=Text("rec_2"), title=NULL, owner=NULL, created_at=NULL, note=NULL}]
+PROBE H8[C auto_create_host, c2]: [handler update_fact note] dispatch(TouchDocAgg) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:DocAgg, Create:DocAgg]
+PROBE H8[C auto_create_host, c2]: [handler update_fact title] dispatch(TouchDocAgg) ERROR: DerivedFieldWriteForbidden(entity="DocAgg", field="title")
+PROBE H8[C auto_create_host, c2]: [after handler writes] DocAgg rows(3)=[{id=Text("rec_1"), title=Text("{"title":"hello"}"), owner=Text("u1"), created_at=Int(4242), note=Text("handler-wrote-note")}; {id=Text("rec_2"), title=NULL, owner=NULL, created_at=NULL, note=NULL}; {id=Text("rec_3"), title=NULL, owner=NULL, created_at=NULL, note=NULL}]
+PROBE H7[base, title nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[base, title nullable]: dispatch(CreateNote) ERROR: DerivedFieldWriteForbidden(entity="Note", field="title")
+PROBE H7[base, title nullable]: after CreateNote: Note rows(0)=[]
+PROBE H7[base, title non-nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[base, title non-nullable]: dispatch(CreateNote) ERROR: DerivedFieldWriteForbidden(entity="Note", field="title")
+PROBE H7[base, title non-nullable]: after CreateNote: Note rows(0)=[]
+PROBE H7[w1, title nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w1, title nullable]: CreateNote handler create_fact returned {id=Text("rec_2"), title=NULL, initial_title=Text("first title"), status=Text("active")}
+PROBE H7[w1, title nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w1, title nullable]: after CreateNote: Note rows(1)=[{id=Text("rec_2"), title=Text("first title"), initial_title=Text("first title"), status=Text("active")}]
+PROBE H7[w1, title nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w1, title nullable]: after RenameNote: Note rows(1)=[{id=Text("rec_2"), title=Text("second title"), initial_title=Text("first title"), status=Text("active")}]
+PROBE H7[w1, title non-nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w1, title non-nullable]: CreateNote handler create_fact returned {id=Text("rec_2"), title=NULL, initial_title=Text("first title"), status=Text("active")}
+PROBE H7[w1, title non-nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w1, title non-nullable]: after CreateNote: Note rows(1)=[{id=Text("rec_2"), title=Text("first title"), initial_title=Text("first title"), status=Text("active")}]
+PROBE H7[w1, title non-nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w1, title non-nullable]: after RenameNote: Note rows(1)=[{id=Text("rec_2"), title=Text("second title"), initial_title=Text("first title"), status=Text("active")}]
+PROBE H7[w2, title nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w2, title nullable]: CreateNote handler create_fact returned {id=Text("note-1"), title=NULL, initial_title=NULL, status=Text("active")}
+PROBE H7[w2, title nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w2, title nullable]: after CreateNote: Note rows(1)=[{id=Text("note-1"), title=Text("first title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w2, title nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w2, title nullable]: after RenameNote: Note rows(1)=[{id=Text("note-1"), title=Text("second title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w2, title non-nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=false derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w2, title non-nullable]: CreateNote handler create_fact returned {id=Text("note-1"), title=NULL, initial_title=NULL, status=Text("active")}
+PROBE H7[w2, title non-nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w2, title non-nullable]: after CreateNote: Note rows(1)=[{id=Text("note-1"), title=Text("first title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w2, title non-nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w2, title non-nullable]: after RenameNote: Note rows(1)=[{id=Text("note-1"), title=Text("second title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w3, title nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=true derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w3, title nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w3, title nullable]: after CreateNote: Note rows(1)=[{id=Text("rec_2"), title=Text("first title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w3, title nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w3, title nullable]: after RenameNote: Note rows(1)=[{id=Text("rec_2"), title=Text("second title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w3, title non-nullable]: Schema::compile ACCEPTED; is_derived_entity(Note)=true derived_fields=[("Note", "status"), ("Note", "title")]
+PROBE H7[w3, title non-nullable]: dispatch(CreateNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Note, Update:Note]
+PROBE H7[w3, title non-nullable]: after CreateNote: Note rows(1)=[{id=Text("rec_2"), title=Text("first title"), initial_title=NULL, status=Text("active")}]
+PROBE H7[w3, title non-nullable]: dispatch(RenameNote) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Note]
+PROBE H7[w3, title non-nullable]: after RenameNote: Note rows(1)=[{id=Text("rec_2"), title=Text("second title"), initial_title=NULL, status=Text("active")}]
+PROBE H4[DataTrack Transform over B]: plan(TouchB1): isolation=ReadCommitted execution_mode=TransactionalWrite reachable_computation_ids=[] direct_subscriber_ids=[] skip_scheduler_wakeup=false
+PROBE H4[DataTrack Transform over B]: plan(TouchB2): isolation=Serializable execution_mode=TransactionalWrite reachable_computation_ids=["h4_b_copy"] direct_subscriber_ids=[] skip_scheduler_wakeup=false
+PROBE H4[DataTrack Transform over B]: plan(TouchB3): isolation=Serializable execution_mode=TransactionalWrite reachable_computation_ids=["h4_b_copy"] direct_subscriber_ids=[] skip_scheduler_wakeup=false
+PROBE H4[DataTrack Transform over B]: plan(TouchA): isolation=ReadCommitted execution_mode=TransactionalWrite reachable_computation_ids=[] direct_subscriber_ids=[] skip_scheduler_wakeup=true
+PROBE H4[DataTrack Transform over B]: handler(TouchB1): wctx.current_isolation()=ReadCommitted
+PROBE H4[DataTrack Transform over B]: dispatch(TouchB1) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Create:BCopy]
+PROBE H4[DataTrack Transform over B]: after TouchB1: DataTrack callback fires during this dispatch=1 count(B)=1 count(BCopy)=1 global b_count=<absent>
+PROBE H4[DataTrack Transform over B]: handler(TouchB2): wctx.current_isolation()=Serializable
+PROBE H4[DataTrack Transform over B]: dispatch(TouchB2) OK: isolation=Serializable attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Create:BCopy]
+PROBE H4[DataTrack Transform over B]: after TouchB2: DataTrack callback fires during this dispatch=1 count(B)=2 count(BCopy)=2 global b_count=<absent>
+PROBE H4[DataTrack Transform over B]: handler(TouchB3): wctx.current_isolation()=Serializable
+PROBE H4[DataTrack Transform over B]: dispatch(TouchB3) OK: isolation=Serializable attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Create:BCopy]
+PROBE H4[DataTrack Transform over B]: after TouchB3: DataTrack callback fires during this dispatch=1 count(B)=3 count(BCopy)=3 global b_count=<absent>
+PROBE H4[DataTrack Transform over B]: handler(TouchA): wctx.current_isolation()=ReadCommitted
+PROBE H4[DataTrack Transform over B]: dispatch(TouchA) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:A]
+PROBE H4[DataTrack Transform over B]: after TouchA: DataTrack callback fires during this dispatch=0 count(B)=3 count(BCopy)=3 global b_count=<absent>
+PROBE H4[Count over B with requires_serializable=true]: plan(TouchB1): isolation=ReadCommitted execution_mode=TransactionalWrite reachable_computation_ids=[] direct_subscriber_ids=[] skip_scheduler_wakeup=false
+PROBE H4[Count over B with requires_serializable=true]: plan(TouchB2): isolation=Serializable execution_mode=TransactionalWrite reachable_computation_ids=["h4_b_count"] direct_subscriber_ids=[] skip_scheduler_wakeup=false
+PROBE H4[Count over B with requires_serializable=true]: plan(TouchB3): isolation=ReadCommitted execution_mode=TransactionalWrite reachable_computation_ids=[] direct_subscriber_ids=[] skip_scheduler_wakeup=true
+PROBE H4[Count over B with requires_serializable=true]: plan(TouchA): isolation=ReadCommitted execution_mode=TransactionalWrite reachable_computation_ids=[] direct_subscriber_ids=[] skip_scheduler_wakeup=true
+PROBE H4[Count over B with requires_serializable=true]: handler(TouchB1): wctx.current_isolation()=ReadCommitted
+PROBE H4[Count over B with requires_serializable=true]: dispatch(TouchB1) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Update:_RealDictionary_]
+PROBE H4[Count over B with requires_serializable=true]: after TouchB1: DataTrack callback fires during this dispatch=0 count(B)=1 count(BCopy)=0 global b_count=Int(1)
+PROBE H4[Count over B with requires_serializable=true]: handler(TouchB2): wctx.current_isolation()=Serializable
+PROBE H4[Count over B with requires_serializable=true]: dispatch(TouchB2) OK: isolation=Serializable attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Update:_RealDictionary_]
+PROBE H4[Count over B with requires_serializable=true]: after TouchB2: DataTrack callback fires during this dispatch=0 count(B)=2 count(BCopy)=0 global b_count=Int(2)
+PROBE H4[Count over B with requires_serializable=true]: handler(TouchB3): wctx.current_isolation()=ReadCommitted
+PROBE H4[Count over B with requires_serializable=true]: dispatch(TouchB3) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:B, Update:_RealDictionary_]
+PROBE H4[Count over B with requires_serializable=true]: after TouchB3: DataTrack callback fires during this dispatch=0 count(B)=3 count(BCopy)=0 global b_count=Int(3)
+PROBE H4[Count over B with requires_serializable=true]: handler(TouchA): wctx.current_isolation()=ReadCommitted
+PROBE H4[Count over B with requires_serializable=true]: dispatch(TouchA) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:A]
+PROBE H4[Count over B with requires_serializable=true]: after TouchA: DataTrack callback fires during this dispatch=0 count(B)=3 count(BCopy)=0 global b_count=Int(3)
+PROBE H5: Schema::compile ACCEPTED
+PROBE H5: Controller::create_fact(Stamp nullable) at clock=5000 returned {label=Text("direct"), created_at=NULL, created_ts=NULL, lit=Int(7)}
+PROBE H5: Controller::create_fact(StampNN non-nullable) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("StampNN.created_at"),
+      message="NOT NULL constraint failed: StampNN.created_at",
+    ),
+  ),
+)
+PROBE H5: Controller::create_fact(StampGen NamedGenerator, nullable) returned {label=Text("direct"), token=NULL}
+PROBE H5: handler: wctx.now_ms()=5000
+PROBE H5: handler wctx.create_fact(Stamp nullable) returned {label=Text("handler"), created_at=NULL, created_ts=NULL, lit=Int(7)}
+PROBE H5: handler wctx.create_fact(StampNN non-nullable) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("StampNN.created_at"),
+      message="NOT NULL constraint failed: StampNN.created_at",
+    ),
+  ),
+)
+PROBE H5: dispatch(MakeStamps) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Stamp]
+PROBE H5: stored: Stamp rows(2)=[{label=Text("direct"), created_at=NULL, created_ts=NULL, lit=Int(7)}; {label=Text("handler"), created_at=NULL, created_ts=NULL, lit=Int(7)}]
+PROBE H5: stored: StampNN rows(0)=[]
+PROBE H5: stored: StampGen rows(1)=[{label=Text("direct"), token=NULL}]
+PROBE H6: handler_closure_violations() with zero handlers registered = [{ interaction_name: "HcCustom", kind: MissingHandler }]
+PROBE H6: verify_handler_closure() raised Unsupported("Controller handler closure check failed; violations: HcCustom (missing handler)")
+PROBE H6: dispatch(HcCreate) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcCreate: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcCreateData) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcCreateData: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcUpdate) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcUpdate: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcUpdateData) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcUpdateData: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcDelete) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcDelete: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcDeleteData) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcDeleteData: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: dispatch(HcCustom) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_]
+PROBE H6: after HcCustom: Note rows(1)=[{id=Text("n1"), title=Text("original")}]
+PROBE H6: _InteractionEvent_ count after 7 dispatches = 7
+PROBE H2[Erase]: Schema::compile ACCEPTED with @pii on Transform-created Doc; plan.pii_bindings_for_subject(User)=[
+  (
+    "Doc",
+    {
+      column: "email",
+      subject_kind: "User",
+      subject_key_path: "owner_id",
+    },
+  ),
+  (
+    "FactDoc",
+    {
+      column: "email",
+      subject_kind: "User",
+      subject_key_path: "owner_id",
+    },
+  ),
+]
+PROBE H2[Erase]: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H2[Erase]: dispatch(CreateFactDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:FactDoc]
+PROBE H2[Erase]: before erase: Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Erase]: before erase: FactDoc rows(1)=[{id=Text("rec_4"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Erase]: before erase: _InteractionEvent_ count=2
+PROBE H2[Erase]: erase_subject OK: fact_rows_erased=1 fact_rows_pseudonymized=0 interaction_events_erased=2 derived_mutations_propagated=0 records=[
+  {
+    record_name: "FactDoc",
+    is_relation: false,
+    affected_rows: 1,
+    affected_columns: ["email"],
+  },
+]
+PROBE H2[Erase]: after erase: Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Erase]: after erase: FactDoc rows(0)=[]
+PROBE H2[Erase]: after erase: _InteractionEvent_ count=0
+PROBE H2[Pseudonymize]: Schema::compile ACCEPTED with @pii on Transform-created Doc; plan.pii_bindings_for_subject(User)=[
+  (
+    "Doc",
+    {
+      column: "email",
+      subject_kind: "User",
+      subject_key_path: "owner_id",
+    },
+  ),
+  (
+    "FactDoc",
+    {
+      column: "email",
+      subject_kind: "User",
+      subject_key_path: "owner_id",
+    },
+  ),
+]
+PROBE H2[Pseudonymize]: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H2[Pseudonymize]: dispatch(CreateFactDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:FactDoc]
+PROBE H2[Pseudonymize]: before erase: Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Pseudonymize]: before erase: FactDoc rows(1)=[{id=Text("rec_4"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Pseudonymize]: before erase: _InteractionEvent_ count=2
+PROBE H2[Pseudonymize]: erase_subject OK: fact_rows_erased=0 fact_rows_pseudonymized=1 interaction_events_erased=2 derived_mutations_propagated=0 records=[
+  {
+    record_name: "FactDoc",
+    is_relation: false,
+    affected_rows: 1,
+    affected_columns: ["email"],
+  },
+]
+PROBE H2[Pseudonymize]: after erase: Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), owner_id=Text("u1"), email=Text("alice@example.test")}]
+PROBE H2[Pseudonymize]: after erase: FactDoc rows(1)=[{id=Text("rec_4"), title=Text("hello"), owner_id=Text("u1"), email=Text("ANON")}]
+PROBE H2[Pseudonymize]: after erase: _InteractionEvent_ count=0
+PROBE H3: Schema::compile ACCEPTED with Entity.retention=Ttl on Transform-created Doc (is_derived_entity(Doc)=true, is_derived_entity(FactDoc)=false)
+PROBE H3: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H3: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H3: dispatch(CreateFactDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:FactDoc]
+PROBE H3: dispatch(CreateFactDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:FactDoc]
+PROBE H3: dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H3: dispatch(CreateFactDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:FactDoc]
+PROBE H3: before retention: Doc rows(3)=[{id=Text("rec_10"), title=Text("fresh"), created_at=Int(1000000)}; {id=Text("rec_2"), title=Text("old-1"), created_at=Int(1000)}; {id=Text("rec_4"), title=Text("old-2"), created_at=Int(1000)}]
+PROBE H3: before retention: FactDoc rows(3)=[{id=Text("rec_12"), title=Text("fresh"), created_at=Int(1000000)}; {id=Text("rec_6"), title=Text("old-1"), created_at=Int(1000)}; {id=Text("rec_8"), title=Text("old-2"), created_at=Int(1000)}]
+PROBE H3: maintain_entity_retention() at now=1_000_000, max_age=1000 -> Some({ entities: [{ entity_name: "FactDoc", removed: 2 }], removed: 2 })
+PROBE H3: maintain_entity_retention(entity_names=[Doc]) -> Some({ entities: [], removed: 0 })
+PROBE H3: after retention: Doc rows(3)=[{id=Text("rec_10"), title=Text("fresh"), created_at=Int(1000000)}; {id=Text("rec_2"), title=Text("old-1"), created_at=Int(1000)}; {id=Text("rec_4"), title=Text("old-2"), created_at=Int(1000)}]
+PROBE H3: after retention: FactDoc rows(1)=[{id=Text("rec_12"), title=Text("fresh"), created_at=Int(1000000)}]
+PROBE H1[non-nullable rsm cols, callback omits status/version]: (a) Schema::compile ACCEPTED; is_derived_entity(Doc)=true derived_fields=[("Doc", "status"), ("Doc", "version")] insert_materialized_rsm_fields=[("Doc", "status"), ("Doc", "version")]
+PROBE H1[non-nullable rsm cols, callback omits status/version]: handler_closure_violations(before any register_action)=[{ interaction_name: "RenameDoc", kind: MissingHandler }]
+PROBE H1[non-nullable rsm cols, callback omits status/version]: (b) dispatch(CreateDoc) ERROR: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Doc.status"),
+      message="NOT NULL constraint failed: Doc.status",
+    ),
+  ),
+)
+PROBE H1[non-nullable rsm cols, callback omits status/version]: (b) transform callback fires=1 _InteractionEvent_ rows committed=0
+PROBE H1[non-nullable rsm cols, callback omits status/version]: (b) Doc rows(0)=[]
+PROBE H1[non-nullable rsm cols, callback omits status/version]: (c)/(d) skipped: no Doc row exists
+PROBE H1[nullable rsm cols, callback omits status/version]: (a) Schema::compile ACCEPTED; is_derived_entity(Doc)=true derived_fields=[("Doc", "status"), ("Doc", "version")] insert_materialized_rsm_fields=[("Doc", "status"), ("Doc", "version")]
+PROBE H1[nullable rsm cols, callback omits status/version]: handler_closure_violations(before any register_action)=[{ interaction_name: "RenameDoc", kind: MissingHandler }]
+PROBE H1[nullable rsm cols, callback omits status/version]: (b) dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc, Update:Doc]
+PROBE H1[nullable rsm cols, callback omits status/version]: (b) transform callback fires=1 _InteractionEvent_ rows committed=1
+PROBE H1[nullable rsm cols, callback omits status/version]: (b) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("draft"), version=Int(0)}]
+PROBE H1[nullable rsm cols, callback omits status/version]: (c) dispatch(PublishDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Doc]
+PROBE H1[nullable rsm cols, callback omits status/version]: (c) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[nullable rsm cols, callback omits status/version]: (d) dispatch(RenameDoc) ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback omits status/version]: (d) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[nullable rsm cols, callback omits status/version]: (d') Controller::update_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback omits status/version]: (d') Controller::delete_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback omits status/version]: (d') Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (a) Schema::compile ACCEPTED; is_derived_entity(Doc)=true derived_fields=[("Doc", "status"), ("Doc", "version")] insert_materialized_rsm_fields=[("Doc", "status"), ("Doc", "version")]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: handler_closure_violations(before any register_action)=[{ interaction_name: "RenameDoc", kind: MissingHandler }]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (b) dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (b) transform callback fires=1 _InteractionEvent_ rows committed=1
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (b) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("draft"), version=Int(0)}]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (c) dispatch(PublishDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Doc]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (c) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (d) dispatch(RenameDoc) ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (d) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (d') Controller::update_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (d') Controller::delete_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[non-nullable rsm cols, callback sets status/version]: (d') Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[nullable rsm cols, callback sets status/version]: (a) Schema::compile ACCEPTED; is_derived_entity(Doc)=true derived_fields=[("Doc", "status"), ("Doc", "version")] insert_materialized_rsm_fields=[("Doc", "status"), ("Doc", "version")]
+PROBE H1[nullable rsm cols, callback sets status/version]: handler_closure_violations(before any register_action)=[{ interaction_name: "RenameDoc", kind: MissingHandler }]
+PROBE H1[nullable rsm cols, callback sets status/version]: (b) dispatch(CreateDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Create:Doc]
+PROBE H1[nullable rsm cols, callback sets status/version]: (b) transform callback fires=1 _InteractionEvent_ rows committed=1
+PROBE H1[nullable rsm cols, callback sets status/version]: (b) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("draft"), version=Int(0)}]
+PROBE H1[nullable rsm cols, callback sets status/version]: (c) dispatch(PublishDoc) OK: isolation=ReadCommitted attempts=1 read_only=false mutations=[Create:_InteractionEvent_, Update:Doc]
+PROBE H1[nullable rsm cols, callback sets status/version]: (c) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[nullable rsm cols, callback sets status/version]: (d) dispatch(RenameDoc) ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback sets status/version]: (d) Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+PROBE H1[nullable rsm cols, callback sets status/version]: (d') Controller::update_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback sets status/version]: (d') Controller::delete_fact ERROR: DerivedFieldWriteForbidden(entity="Doc", field="*")
+PROBE H1[nullable rsm cols, callback sets status/version]: (d') Doc rows(1)=[{id=Text("rec_2"), title=Text("hello"), status=Text("published"), version=Int(1)}]
+Total tests: 11, passed: 11, failed: 0.

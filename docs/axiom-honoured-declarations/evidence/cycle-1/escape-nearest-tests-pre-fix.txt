@@ -1,0 +1,23 @@
+# Nearest existing retention tests, run unmodified on the pre-fix commit 7ac7a79
+# (temporary detached worktree, native, SQLite), removed afterwards.
+
+$ moon test --target native -p fluxionlab/axiom/runtime -f 'External ComputationBinding Invariant B*'
+Total tests: 1, passed: 1, failed: 0.
+  -> green: the test pins the skip of a KeyedProjection-derived entity as the invariant
+     (asserts removed == 0 on the derived entity).
+
+$ moon test --target native -p fluxionlab/axiom/runtime -f '*retention*'
+Total tests: 3, passed: 3, failed: 0.
+
+Test files calling maintain_entity_retention at 7ac7a79:
+src/runtime/async_hook_test.mbt src/runtime/v2_hierarchy_retention_audit_test.mbt
+src/runtime/v2_properties_and_routing_test.mbt src/mesh_reference_archetype_test.mbt
+src/pg_retention_and_atomic_test.mbt
+
+Execution census over the whole native suite (r03-census-event-folded-retention.txt):
+the only executions of Ttl / Cap retention on an event-folded entity are the new
+tests in src/event_folded_retention_test.mbt; the only pre-existing schema declaring
+retention on an event-folded entity is the compile-only fixture in
+src/core/core_test.mbt ("valid full schema covers all downstream concepts ...",
+entity AuditLog), which never runs retention.
+=> No pre-existing test executed retention on an event-folded entity.

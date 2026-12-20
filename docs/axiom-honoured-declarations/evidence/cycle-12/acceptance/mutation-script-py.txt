@@ -1,0 +1,27 @@
+import sys, re
+path, which = sys.argv[1], sys.argv[2]
+s = open(path).read()
+orig = s
+if which in ("E", "R"):
+    kind = "entity" if which == "E" else "relation"
+    own = f"for p in {kind}.declared_properties() {{\n"
+    i = s.index(own)
+    # find the block: own loop (3 lines) followed by the match on merged input
+    line_start = s.rfind("\n", 0, i) + 1
+    indent = s[line_start:i]
+    block = indent + own + indent + "  decide(p)\n" + indent + "}\n"
+    assert s[line_start:line_start+len(block)] == block, "own block mismatch"
+    after = line_start + len(block)
+    # merged match block ends at the line "<indent>}\n" that closes `match ... {` following
+    m_start = after
+    assert s[m_start:].startswith(indent + "match table_map.get_merged_"), s[m_start:m_start+80]
+    end_marker = "\n" + indent + "}\n"
+    m_end = s.index(end_marker, m_start) + len(end_marker)
+    merged_block = s[m_start:m_end]
+    s = s[:line_start] + merged_block + block + s[m_end:]
+elif which == "G":
+    old = "Some(spec) if !decided.contains(p.name) => {"
+    assert s.count(old) == 1
+    s = s.replace(old, "Some(spec) => {")
+assert s != orig
+open(path, "w").write(s)

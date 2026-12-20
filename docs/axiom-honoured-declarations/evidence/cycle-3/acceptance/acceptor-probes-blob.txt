@@ -1,0 +1,33 @@
+### tree: dc66cee (probe; probe files under src/, not committed)
+## native
+=== P6 Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.
+## js
+=== P6 Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Erase: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=2 interaction_events_erased=1 fact_rows_erased=0 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.
+### tree: e5fdf95 (probe-pre; probe files under src/, not committed)
+## native
+=== P6 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+=== P5 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.
+## js
+=== P6 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+=== P5 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.
+### tree: 7a476fd (task baseline; probe files under src/, not committed)
+## native
+=== P6 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P6 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+=== P5 Erase: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=1 fact_rows_pseudonymized=0 remaining_user_ids=Some(Text("u2"))
+=== P5 Pseudonymize: blobs_before=2 blobs_after=1 interaction_events_erased=0 fact_rows_erased=0 fact_rows_pseudonymized=1 remaining_user_ids=Some(Text("ANON")),Some(Text("u2"))
+Total tests: 4, passed: 4, failed: 0.

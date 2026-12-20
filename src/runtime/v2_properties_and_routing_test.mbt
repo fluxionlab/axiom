@@ -1857,7 +1857,7 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
 }
 
 ///|
-async test "External ComputationBinding Invariant B: external ComputationBinding(Entity) exempts derived entity from EntityRetention" {
+test "External ComputationBinding Invariant B: Schema::compile rejects EntityRetention on a state-derived ComputationBinding(Entity) target" {
   let ttl = @core.RetentionTtl::new(
     timestamp_property="created_at",
     max_age_ms=1000L,
@@ -1893,57 +1893,25 @@ async test "External ComputationBinding Invariant B: external ComputationBinding
       ),
     ),
   ])
-  let schema = @core.Schema::compile([vocab, rules])
-  assert_true(schema.is_derived_entity("DerivedLog"))
-  assert_false(schema.is_derived_entity("FactLog"))
-
-  let driver = @driver.SqliteDriver::open_memory()
-  let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let ctrl = @runtime.Controller::new(schema, driver, clock~)
-  ctrl.setup()
-
-  // Seed one expired row in FactLog via normal fact write, and one expired row in DerivedLog
-  // via storage (simulating computation output).
-  let _ = ctrl.create_fact(
-    "FactLog",
-    Map([
-      ("msg", @driver.SqlValue::Text("old-fact")),
-      ("created_at", @driver.SqlValue::Int(1000L)),
-    ]),
-  )
-  let _ = @driver.with_transaction(
-    driver,
-    isolation=@driver.IsolationLevel::ReadCommitted,
-    async fn(tx) {
-      let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl.storage.create_in_tx(
-        tx,
-        "DerivedLog",
-        Map([
-          ("msg", @driver.SqlValue::Text("old-derived")),
-          ("created_at", @driver.SqlValue::Int(1000L)),
-        ]),
-        evs,
-      )
-      ()
-    },
-  )
-
-  clock.advance(10000L)
-  // Maintain retention specifically on DerivedLog -> MUST skip (removed == 0)
-  let derived_rep = ctrl.maintain_entity_retention(
-    entity_names=Some(["DerivedLog"]),
-  )
-  assert_eq(derived_rep.removed, 0)
-  assert_eq(ctrl.find_records("DerivedLog").length(), 1)
-
-  // Maintain retention across all entities -> FactLog cleaned (1), DerivedLog untouched (still 1)
-  let all_rep = ctrl.maintain_entity_retention()
-  assert_eq(all_rep.removed, 1)
-  assert_eq(ctrl.find_records("FactLog").length(), 0)
-  assert_eq(ctrl.find_records("DerivedLog").length(), 1)
-
-  @driver.DatabaseDriver::close(driver)
+  // The KeyedProjection rows are recomputed from FactLog, so retention on them
+  // cannot be honoured: the declaration is rejected at compile time and names
+  // the deriving binding.
+  let rejected = try {
+    let _ = @core.Schema::compile([vocab, rules])
+    None
+  } catch {
+    err => Some(err)
+  }
+  match rejected {
+    Some(@core.SchemaError::InvalidRetention(entity~, detail~)) => {
+      assert_eq(entity, "DerivedLog")
+      assert_true(detail.contains("entity:DerivedLog"))
+    }
+    Some(_) =>
+      fail("expected InvalidRetention on DerivedLog, got another SchemaError")
+    None =>
+      fail("expected InvalidRetention on DerivedLog, but the schema compiled")
+  }
 }
 
 ///|

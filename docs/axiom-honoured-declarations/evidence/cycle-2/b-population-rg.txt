@@ -1,0 +1,42 @@
+$ rg -n --glob "!*_test.mbt" --glob "!*_wbtest.mbt" "is_derived_entity\(|is_derived_relation\(|derived_entities\(\)|derived_relations\(\)|is_event_folded_entity\(|is_event_folded_relation\(" src
+src/migration/manifest.mbt:3211:      is_derived: schema.is_derived_entity(e.name),
+src/migration/manifest.mbt:3270:      is_derived: schema.is_derived_relation(r.name),
+src/core/pkg.generated.mbti:1211:pub fn Schema::is_derived_entity(Self, String) -> Bool
+src/core/pkg.generated.mbti:1213:pub fn Schema::is_derived_relation(Self, String) -> Bool
+src/core/pkg.generated.mbti:1214:pub fn Schema::is_event_folded_entity(Self, String) -> Bool
+src/core/pkg.generated.mbti:1215:pub fn Schema::is_event_folded_relation(Self, String) -> Bool
+src/core/schema.mbt:680:pub fn Schema::is_derived_entity(self : Schema, entity_name : String) -> Bool {
+src/core/schema.mbt:687:pub fn Schema::is_derived_relation(
+src/core/schema.mbt:702:pub fn Schema::is_event_folded_entity(
+src/core/schema.mbt:714:pub fn Schema::is_event_folded_relation(
+src/core/schema.mbt:1843:      BindingTarget::Entity(name) if !schema.is_event_folded_entity(name) =>
+src/runtime/retention.mbt:469:    if self.schema.is_derived_entity(entity.name) &&
+src/runtime/retention.mbt:470:      !self.schema.is_event_folded_entity(entity.name) {
+src/runtime/compliance.mbt:1347:              self.schema.is_derived_relation(rec_name) &&
+src/runtime/compliance.mbt:1348:              !self.schema.is_event_folded_relation(rec_name)
+src/runtime/compliance.mbt:1389:              self.schema.is_derived_entity(rec_name) &&
+src/runtime/compliance.mbt:1390:              !self.schema.is_event_folded_entity(rec_name)
+src/runtime/protocol.mbt:1635:  for name in schema.derived_entities() {
+src/runtime/protocol.mbt:1639:  for name in schema.derived_relations() {
+src/runtime/protocol.mbt:1675:    if schema.is_derived_relation(rel.name) {
+src/runtime/protocol.mbt:1785:pub fn DerivedFieldGuard::is_derived_entity(
+src/runtime/protocol.mbt:1793:pub fn DerivedFieldGuard::is_derived_relation(
+src/runtime/protocol.mbt:1876:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:1918:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:1959:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:1988:  if self.is_derived_entity(entity_name) {
+src/runtime/protocol.mbt:2003:  if self.is_derived_relation(relation_name) {
+src/runtime/protocol.mbt:2032:  if self.is_derived_relation(relation_name) {
+src/runtime/pkg.generated.mbti:468:pub fn DerivedFieldGuard::is_derived_entity(Self, String) -> Bool
+src/runtime/pkg.generated.mbti:470:pub fn DerivedFieldGuard::is_derived_relation(Self, String) -> Bool
+
+$ rg -n --glob "!*_test.mbt" --glob "!*_wbtest.mbt" "is_event_based\(\)" src/core
+src/core/schema.mbt:456:/// into bindings) whose spec `is_event_based()`. Such rows are folded from events
+src/core/schema.mbt:465:    if !b.spec.is_event_based() {
+src/core/schema.mbt:495:        Some(spec) if !spec.is_event_based() => add(e.name, p.name)
+src/core/schema.mbt:503:        Some(spec) if !spec.is_event_based() => add(r.name, p.name)
+src/core/schema.mbt:509:    if b.spec.is_event_based() {
+src/core/schema.mbt:697:/// spec `is_event_based()`. Its rows are folded from events and cannot be rebuilt
+src/core/schema.mbt:712:/// whose spec `is_event_based()`. See `Schema::is_event_folded_entity`.
+src/core/schema.mbt:739:/// `ComputationSpec::is_event_based()` is `false`, including `Count`, `Summation`,
+src/core/compile.mbt:2376:        if !b.spec.is_event_based() {

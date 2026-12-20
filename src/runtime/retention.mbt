@@ -463,7 +463,11 @@ pub async fn Controller::maintain_entity_retention(
       Some(set) if !set.contains(entity.name) => continue
       _ => ()
     }
-    if self.schema.is_derived_entity(entity.name) {
+    // State-derived views are recomputed from their sources and never carry a
+    // retention policy (`Schema::compile` rejects it). Event-folded entities are
+    // authoritative state and are pruned exactly like fact entities.
+    if self.schema.is_derived_entity(entity.name) &&
+      !self.schema.is_event_folded_entity(entity.name) {
       continue
     }
     match entity.retention {

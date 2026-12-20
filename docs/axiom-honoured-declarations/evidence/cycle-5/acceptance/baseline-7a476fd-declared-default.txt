@@ -1,0 +1,22 @@
+第 5 圈验收者：schema 声明的默认事件实体格在任务基线上的行为。临时 worktree 检出 7a476fd，只放入 src/interaction_event_row_erasure_effects_test.mbt（escape-proof 会同时覆盖其它引用 is_event_folded_* 的测试文件而编译失败，故改用单文件放入）。
+命令：moon test --target native src --filter 'interaction event row erasure effects sqlite*schema-declared default event entity'
+
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:971 ("interaction event row erasure effects sqlite: standalone erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:948:7-948:50@fluxionlab/axiom FAILED: `0 != 1`
+diff:
+-0 +1
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:981 ("interaction event row erasure effects sqlite: tail erasure honours @pii declared on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:926:3-926:49@fluxionlab/axiom FAILED: `[
+  "axiom-blob://sha256/146bb1aa49d035c8b1fb0abbe66a452f7c463f9aa147fc384804f6c86df7b2f2",
+  "axiom-blob://sha256/f9a823e5cf732c43028136bc00f70f5c57ce89efd626a0033cea162b62e5901c",
+] != ["axiom-blob://sha256/146bb1aa49d035c8b1fb0abbe66a452f7c463f9aa147fc384804f6c86df7b2f2"]`
+diff:
+[
+  "axiom-blob://sha256/146bb1aa49d035c8b1fb0abbe66a452f7c463f9aa147fc384804f6c86df7b2f2",
+  -"axiom-blob://sha256/f9a823e5cf732c43028136bc00f70f5c57ce89efd626a0033cea162b62e5901c",
+]
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1088 ("interaction event row erasure effects sqlite: standalone erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1067:3-1067:71@fluxionlab/axiom FAILED: `["Update"] != ["Delete"]`
+diff:
+-["Update"] +["Delete"]
+[fluxionlab/axiom] test interaction_event_row_erasure_effects_test.mbt:1098 ("interaction event row erasure effects sqlite: tail erasure propagates the deletion of matched @pii event rows on a schema-declared default event entity") failed: src/interaction_event_row_erasure_effects_test.mbt:1057:3-1057:76@fluxionlab/axiom FAILED: `0 != 1`
+diff:
+-0 +1
+Total tests: 4, passed: 0, failed: 4.

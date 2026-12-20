@@ -303,7 +303,7 @@ pub async fn ERStorage::update_relation_in_tx(Self, &@driver.TransactionConn, St
 pub async fn ERStorage::update_with_relations(Self, &@driver.DatabaseDriver, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::update_with_relations_in_tx(Self, &@driver.TransactionConn, String, MatchExp, WriteWithRelations, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::upsert_by_key(Self, &@driver.DatabaseDriver, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
-pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> UpsertOutcome raise StorageError
+pub async fn ERStorage::upsert_by_key_in_tx(Self, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent], insert_only_fields? : Map[String, @driver.SqlValue]) -> UpsertOutcome raise StorageError
 pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
 
 #derive(Eq, @debug.Debug)

@@ -1,0 +1,102 @@
+# Ledger terminology hygiene: task-internal codes in the task's ledgers
+# Population: docs/escaped-defects/2026-12-20-*.md except 2026-12-20-record-id-strategy.md (6 files)
+# One-off scan (not a maintained check): evidence paths stripped, then searched for
+#   第N圈/步/轮, 圈, C<n>-<n>, B-/N-/OOS-<n>, P<n>, H<n>, D-<n>, REQ-<n>, M-<n>, R-<n>, 成员<n>, 探针, cycle-<n>, 立项, 验收者, 工作者, 复评, 里程碑
+# (wide net: 探针 'probe' and 托管工作者 'hosted worker' are ordinary technical words and stay)
+## Scanner
+import re,sys
+pat=re.compile(r'第\s*\d+\s*[圈步轮]|\d+\s*圈|[圈]|\bC\d+-\d+\b|\b(?:B|N|OOS)-\d+\b|\bP\d+\b|\bH\d+\b|\bD-\d+\b|\bREQ-\d+\b|\bM-\d+\b|\bR-\d+\b|成员\s*\d+|探针|卡片?\s*[A-Z]\d|cycle-\d+|d\d+/|design-d|立项|验收者|工作者|复评|里程碑')
+path=re.compile(r'`[^`]*(?:evidence/|docs/axiom-honoured-declarations)[^`]*`|\S*evidence/\S*')
+total=0
+for f in sys.argv[1:]:
+    for i,l in enumerate(open(f),1):
+        s=path.sub('',l)
+        hits=[m.group(0) for m in pat.finditer(s)]
+        if hits:
+            total+=len(hits)
+            print(f"{f.split('/')[-1]}:{i}: {hits} :: {l.strip()[:200]}")
+print("TOTAL",total)
+
+## Before (ebf0649)
+2026-12-20-event-folded-entity-retention.md:35: ['探针'] :: - 类别普查（修复后；A / B）。人口取自 `ComputationSpec` 中 `is_event_based()` 为真的变体与整记录目标的组合，用临时编译探针执行，输出见 `evidence/cycle-1/census-event-based-specs-on-record-targets.txt`：
+2026-12-20-event-folded-entity-retention.md:48: ['REQ-10'] :: 没有扩展已有的禁忌矩阵（`src/declaration_taboo_fuzz_test.mbt`）。本任务的允许变更清单只放行断言了错误行为的既有测试（REQ-10），该文件不在清单内，所以新规则的覆盖放在新增测试文件中。对全套插桩确认，禁忌矩阵与其它随机 schema 生成器没有在状态派生视图上声明 retention：拒绝点只被新测试与改写后的 Invariant B 触发（`docs/ax
+2026-12-20-event-folded-entity-retention.md:55: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-event-folded-pii-erasure.md:28: ['第 1 步'] :: - 要补的覆盖（层、推导方法、目标文件）：facade-e2e + pg，`src/event_folded_erase_test.mbt`。成员从 `ComputationSpec` 中在整记录目标上能编译、且 `is_event_based()` 为真的变体派生（普查见第 1 步 `evidence/cycle-1/census-event-based-specs-on-record-targ
+2026-12-20-event-folded-pii-erasure.md:47: ['H2'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现（`docs/axiom-honoured-declarations/evidence/d0/probe/` 的 H2）。
+2026-12-20-dedicated-event-entity-erasure.md:16: ['第 2 圈', '卡片 C2'] :: - 专用事件实体自身在 `user_id` 上声明 `@pii` 时（第 2 圈验收卡片 C2-1），主体的事件行先被事实路径处理：`Pseudonymize` 把 `user_id` 换成假名后，事件行路径匹配不到它（payload 不含主体 id 时），行以假名留存且不计入 `interaction_events_erased`；`Erase` 直接删除行，也删掉了尾部擦除应当保留的在途事件行
+2026-12-20-dedicated-event-entity-erasure.md:17: ['第 3 圈', '卡片 C3', '第 4 圈', '复评', 'B-06'] :: - `84a132a` 把主体的事件行整体划给事件行路径之后（第 3 圈验收卡片 C3-1、第 4 圈复评账本 B-06），这些行失去了事实路径的全部副作用：
+2026-12-20-dedicated-event-entity-erasure.md:21: ['第 5 圈', '探针', 'P10'] :: - schema 自己声明默认事件实体 `_InteractionEvent_` 并在其上声明 `@pii` 时，同样的四项在 `84a132a` 之后缺失（本条第 5 圈普查发现，探针 P10）。
+2026-12-20-dedicated-event-entity-erasure.md:36: ['3 圈'] :: - 副作用一项：`84a132a` 的红证明、`ci.sh` 与第 2、3 圈的用例都只断言行的最终状态与 `interaction_events_erased`，没有任何一个观察 blob 存储、hook、`records`、提交的变更事件或派生值；`ci.sh` 在 `dc66cee` 上全绿（`docs/axiom-honoured-declarations/evidence/cycle-3
+2026-12-20-dedicated-event-entity-erasure.md:38: ['第 2 圈', '3 圈'] :: - 类别依据：擦除对交互事件的测试机制正常，缺的是「交互事件存放位置」这一维度中专用事件实体这个成员，以及「事件实体自身是否声明 `@pii`」「payload 是否含主体 id」「独立 / 尾部擦除」这些维度。第 2 圈最初补的 `@pii` 用例 payload 为空、只断言主体 id 不在 `user_id` 中（会被假名化后留存的行满足）、不含尾部擦除，没有判别力，已由下表的有判别力用例取
+2026-12-20-dedicated-event-entity-erasure.md:48: ['验收者', '探针', 'P1', 'REQ-03'] :: `@pii` 一行的 payload 含主体 id 的情形由事件行路径的 `payload_json` 匹配覆盖，修复前后结果相同（验收者探针 P1）。人口之外：`EventSource` 写入的事件实体（`es.entity_name`）不在 REQ-03 的文字范围内，未核查。
+2026-12-20-dedicated-event-entity-erasure.md:50: ['第 5 圈'] :: 效果维度（第 5 圈；`src/interaction_event_row_erasure_effects_test.mbt`）。人口：事件实体的三种声明方式 × 事件行是否匹配该实体声明的 `@pii` 列 × {独立, 尾部} × {`Erase`, `Pseudonymize`} × {SQLite, PostgreSQL}；每格观察行的去留、提交的变更事件、`before_commit` 
+2026-12-20-dedicated-event-entity-erasure.md:60: ['REQ-03', '工作者', '探针', 'P10'] :: schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其 `Delete` 被传播。设计「REQ-03 的口径」的人口只写了专用事件实体，这一格由主 agent 澄清（`docs/axiom-honoured-declarations/retro.md`「回答工作者提问」）：「`_InteractionEvent_` 行的处理不变」以任务基线 `7a476fd` 为参照，基线上这类行经
+2026-12-20-dedicated-event-entity-erasure.md:63: ['2 圈'] :: - `bash scripts/escape-proof.sh --target native src 97ebe47 'dedicated event entity erase*'`：`ESCAPE-PROOF: red [test-failure]`，失败均在专用事件实体的断言上（控制组断言在它之前，已通过）；`--target js` 相同（`evidence/cycle-2/red-ded
+2026-12-20-dedicated-event-entity-erasure.md:69: ['REQ-03'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷是任务 REQ-03 要求「先复现或证伪」的读码推断，在本仓库最小 schema 上复现。
+2026-12-20-rsm-initial-state-on-insert-paths.md:27: ['第 1 步'] :: - 第 1 步的两条路径：`src/insert_time_rsm_initial_state_test.mbt` 在修复前断言失败，`NotNullViolation` 或 `"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`（`docs/axio
+2026-12-20-rsm-initial-state-on-insert-paths.md:28: ['第 2 步'] :: - 第 2 步的四条路径：`src/insert_time_rsm_initial_state_paths_test.mbt` 在修复前断言失败。非空状态列的变体在第一次派发时 `NotNullViolation`（SQLite `NOT NULL constraint failed: <表>.status`，PostgreSQL `null value in column "status" ..
+2026-12-20-rsm-initial-state-on-insert-paths.md:37: ['第 1 步'] :: - 第 1 步：上述最近测试中与两条路径对应的部分在修复前提交 `7c182b1` 上原样运行，全部 green（`docs/axiom-honoured-declarations/evidence/cycle-6/escape-nearest-tests-pre-fix.txt`）。
+2026-12-20-rsm-initial-state-on-insert-paths.md:38: ['第 2 步'] :: - 第 2 步：与四条路径对应的部分在修复前提交 `9147d1f`（产品代码同 `db8a423`）上原样运行，全部 green（`docs/axiom-honoured-declarations/evidence/cycle-7/escape-nearest-tests-pre-fix.txt`）。
+2026-12-20-rsm-initial-state-on-insert-paths.md:43: ['第 1 步', '第 2 步'] :: - facade-e2e + pg：`src/insert_time_rsm_initial_state_test.mbt`（第 1 步）与 `src/insert_time_rsm_initial_state_paths_test.mbt`（第 2 步）。成员由「`src/storage` 之外对存储层建行 API 的全部调用点」派生（下表），每条此前不物化的路径 × {状态列非空, 可空} ×
+2026-12-20-rsm-initial-state-on-insert-paths.md:54: ['第 2 步'] :: | `Controller::dispatch` 交互事件行 | 否 | 单行 | covered（本条，第 2 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:55: ['第 1 步'] :: | `Controller::dispatch_event_source` | 否 | 单行 | covered（本条，第 1 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:63: ['第 1 步'] :: | `ComputationContext::create_owned_entity` | 否 | 单行 | covered（本条，第 1 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:64: ['第 2 步'] :: | `ComputationContext::upsert_owned_entity_by_key` | 否 | 按键 upsert | covered（本条，第 2 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:65: ['第 2 步'] :: | `ComputationContext::create_owned_relation` | 否 | 关系 | covered（本条，第 2 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:66: ['第 2 步'] :: | `ComputationContext::ensure_group_host_by_key` | 否 | 按键 ensure | covered（本条，第 2 步） |
+2026-12-20-rsm-initial-state-on-insert-paths.md:80: ['第 1 步'] :: - 第 1 步：`bash scripts/escape-proof.sh --target {native,js} src 7c182b1 'insert-time RSM initial state*({sqlite,pg})'`，四组都是 `ESCAPE-PROOF: red [test-failure]`，各 7/7 失败。
+2026-12-20-rsm-initial-state-on-insert-paths.md:81: ['第 2 步'] :: - 第 2 步：`bash scripts/escape-proof.sh --target {native,js} src 9147d1f 'insert-time RSM initial state paths*({sqlite,pg})'`，四组都是 `ESCAPE-PROOF: red [test-failure]`，各 8/8 失败，失败落在 `Create` 事件形态或 `NotNul
+2026-12-20-rsm-initial-state-on-insert-paths.md:84: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-now-ms-default-on-insert-paths.md:22: ['立项', '探针'] :: - 立项探针 H5（`docs/axiom-honoured-declarations/evidence/d0/probe/run.log`）与立项红测试成员 4（`docs/axiom-honoured-declarations/evidence/d1/red/d1_red_slice_test.mbt`）：处理器内 `create_fact` 得到 `Some(Null) != Some(In
+2026-12-20-now-ms-default-on-insert-paths.md:27: ['D-06'] :: - 层：runtime。存储层只为 `Literal` 生成列默认值（`src/storage/table_map.mbt` 的 `default_sql_value_for_property` 对其它规格返回 `None`），存储层没有时钟，也不应有（设计 D-06）。时钟是运行时端口，运行时的建行入口是唯一能取得写入时钟值的位置。
+2026-12-20-now-ms-default-on-insert-paths.md:29: ['D-06'] :: - `mechanism` 取 `ddl-generation`：缺陷在于列默认值的映射，属词表中「表列映射」一类。修复不在存储层的表列映射里，而在运行时的建行入口：存储层没有时钟（D-06）。所以 `module` 取 `runtime`；异步返回路径与迁移重建的时钟取值分别在 `async_computations` 与 `migration` 中修复，一并列入。按 `mechanism: d
+2026-12-20-now-ms-default-on-insert-paths.md:97: ['第 8 圈', '卡 C8'] :: - 第 8 圈的普查只取了三个包，漏掉 `src/migration` 中 `ComputationContext::new` 的 3 个调用方。迁移重建事务内每个条目各读一次时钟（卡 C8-1）。`556afca` 修复了这一处。
+2026-12-20-now-ms-default-on-insert-paths.md:116: ['工作者'] :: | 其余读数：迁移回填已有行、迁移锁心跳与运行状态、`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：改写已有行或写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
+2026-12-20-now-ms-default-on-insert-paths.md:118: ['第 2 步'] :: 人口之外的建行与第 2 步的台账（`2026-12-20-rsm-initial-state-on-insert-paths.md`）相同：
+2026-12-20-now-ms-default-on-insert-paths.md:121: ['D-06'] :: - 直接调用 `ERStorage` 建行不解析 `NowMs`：存储层没有时钟。这一点写在 `DefaultValueSpec` 的文档注释中（设计 D-06）。
+2026-12-20-now-ms-default-on-insert-paths.md:154: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-handler-dispatch-isolation.md:65: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+TOTAL 55
+
+## After
+2026-12-20-event-folded-entity-retention.md:35: ['探针'] :: - 类别普查（修复后；A / B）。人口取自 `ComputationSpec` 中 `is_event_based()` 为真的变体与整记录目标的组合，用临时编译探针执行，输出见 `evidence/cycle-1/census-event-based-specs-on-record-targets.txt`：
+2026-12-20-event-folded-entity-retention.md:55: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-dedicated-event-entity-erasure.md:48: ['探针'] :: `@pii` 一行的 payload 含主体 id 的情形由事件行路径的 `payload_json` 匹配覆盖，修复前后结果相同（以一次性探针在修复前后各执行一次确认）。人口之外：`EventSource` 写入的事件实体（`es.entity_name`）不是由 `Interaction.event_entity_name` 指名的事件实体，不在本条的范围内，未核查。
+2026-12-20-dedicated-event-entity-erasure.md:60: ['REQ-03', '探针'] :: schema 声明的默认事件实体中匹配 `@pii` 列的事件行，其 `Delete` 被传播。任务设计（`docs/axiom-honoured-declarations/axiom-honoured-declarations.md`）第 2 节「REQ-03 的口径」的人口最初只写了专用事件实体，这一格在实现中澄清（`docs/axiom-honoured-declarations/retro
+2026-12-20-rsm-initial-state-on-insert-paths.md:84: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-now-ms-default-on-insert-paths.md:116: ['工作者'] :: | 其余读数：迁移回填已有行、迁移锁心跳与运行状态、`_Outbox_` 与托管工作者、幂等记录、提交后处理器与副作用上下文、定时触发的租约回收 / 取消 / 终态清理、外部流程超时载荷 | 各自读一次 | 不经入口建行：改写已有行或写框架内部表，或在提交之后经 `Controller` 写入 API 另开事务 |
+2026-12-20-now-ms-default-on-insert-paths.md:154: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+2026-12-20-handler-dispatch-isolation.md:65: ['探针'] :: - 最小 schema 复现（下游报告时必填）：不适用。本缺陷由本仓库的最小 schema 探针发现。
+TOTAL 9
+
+Remaining hits: 探针 (generic word, 7), 托管工作者 (technical term, 1), REQ-03 in dedicated-event-entity-erasure.md:60, which names the design file path in the same entry.
+
+## Metadata blocks unchanged
+(no metadata line changed)
+
+## src/** and README.mbt.md lines added since 7a476fd
+(no hit)
+
+## Second scan, without stripping evidence paths (the first scan's path stripping removed whole clauses around a path and hid one hit)
+### grep -noE 'OOS-[0-9]+|[BN]-[0-9]+|C[0-9]+-[0-9]+|[PHKM][0-9]+|[DR]-[0-9]+|REQ-[0-9]+|M-[0-9]+|成员 ?[0-9]+|[圈步轮]|[一二三四五六七八九十]圈' <6 files>, before the fix of this section
+docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md:39: 执行普查（第 1 步，`evidence/cycle-6/...`） -> 改为「第一次修复」
+### After (each 步 hit shown with context)
+docs/escaped-defects/2026-12-20-event-folded-pii-erasure.md:36:表，同步折叠）
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:33:表时同步折叠；
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:33:在途异步返回在
+docs/escaped-defects/2026-12-20-event-folded-entity-retention.md:39:体；同步与 `
+docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md:77:`、异步任务表
+docs/escaped-defects/2026-12-20-dedicated-event-entity-erasure.md:60: 节「REQ-03 的口
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:29:`；异步返回路
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:46:应用异步返回时
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:88:应用异步返回：
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:88:改用异步返回上
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:109:应用异步返回（
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:110:| 异步任务清
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:135:- 异步返回组
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:152:- 异步返回的
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:152:数：异步返回组
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:174:应用异步返回时
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:174:传入异步返回上
+docs/escaped-defects/2026-12-20-now-ms-default-on-insert-paths.md:178:应用异步返回的
+All remaining 步 hits are 同步 / 异步 (synchronous / asynchronous); REQ-03 is in the entry that names the design file path. Line dedicated-event-entity-erasure.md:48 now reads 「以一次性探针确认」 (the first-pass wording claimed a run count the original did not state).

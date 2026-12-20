@@ -1,0 +1,24 @@
+escape-proof: package src, target js, pre-fix ref 7ac7a7994c706a7737c905d7f206b1fbaff82f36 (7ac7a79), filter 'event-folded async retention*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:438 ("event-folded async retention sqlite: builtin registry folds an async_config Transform synchronously and retention prunes it like a fact entity") failed: src/event_folded_async_retention_test.mbt:188:3-188:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:448 ("event-folded async retention sqlite: engine-applied rows are pruned like a fact entity; a late Mutations return appends") failed: src/event_folded_async_retention_test.mbt:418:3-418:30@fluxionlab/axiom FAILED: `["fresh", "old"] != ["fresh"]`
+diff:
+["fresh", -"old"]
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:462 ("event-folded async retention sqlite: engine-applied rows are pruned like a fact entity; a late EntityRecords return replaces all rows") failed: src/event_folded_async_retention_test.mbt:418:3-418:30@fluxionlab/axiom FAILED: `["fresh", "old"] != ["fresh"]`
+diff:
+["fresh", -"old"]
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:443 ("event-folded async retention pg: builtin registry folds an async_config Transform synchronously and retention prunes it like a fact entity") failed: src/event_folded_async_retention_test.mbt:188:3-188:61@fluxionlab/axiom FAILED: `["fresh", "old-1", "old-2"] != ["fresh"]`
+diff:
+["fresh", -"old-1", -"old-2"]
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:455 ("event-folded async retention pg: engine-applied rows are pruned like a fact entity; a late Mutations return appends") failed: src/event_folded_async_retention_test.mbt:418:3-418:30@fluxionlab/axiom FAILED: `["fresh", "old"] != ["fresh"]`
+diff:
+["fresh", -"old"]
+[fluxionlab/axiom] test event_folded_async_retention_test.mbt:469 ("event-folded async retention pg: engine-applied rows are pruned like a fact entity; a late EntityRecords return replaces all rows") failed: src/event_folded_async_retention_test.mbt:418:3-418:30@fluxionlab/axiom FAILED: `["fresh", "old"] != ["fresh"]`
+diff:
+["fresh", -"old"]
+Total tests: 6, passed: 0, failed: 6.
+ESCAPE-PROOF: red [test-failure]

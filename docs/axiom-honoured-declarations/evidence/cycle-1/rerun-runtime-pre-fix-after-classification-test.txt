@@ -1,0 +1,61 @@
+escape-proof: package src/runtime, target native, pre-fix ref 7ac7a79 (7ac7a79), filter 'External ComputationBinding Invariant B*'
+escape-proof: overlaid 26 test file(s) from the working tree
+escape-proof: building tests...
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:132:24 ]
+     │
+ 132 │     assert_true(schema.is_event_folded_entity(name))
+     │                        ───────────┬──────────  
+     │                                   ╰──────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_entity.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:137:25 ]
+     │
+ 137 │     assert_false(schema.is_event_folded_entity(name))
+     │                         ───────────┬──────────  
+     │                                    ╰──────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_entity.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:142:25 ]
+     │
+ 142 │     assert_false(schema.is_event_folded_entity(name))
+     │                         ───────────┬──────────  
+     │                                    ╰──────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_entity.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:144:23 ]
+     │
+ 144 │   assert_false(schema.is_event_folded_entity("NoSuchEntity"))
+     │                       ───────────┬──────────  
+     │                                  ╰──────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_entity.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:147:22 ]
+     │
+ 147 │   assert_true(schema.is_event_folded_relation("FoldedLink"))
+     │                      ────────────┬───────────  
+     │                                  ╰───────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_relation.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:149:23 ]
+     │
+ 149 │   assert_false(schema.is_event_folded_relation("DerivedLink"))
+     │                       ────────────┬───────────  
+     │                                   ╰───────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_relation.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:151:23 ]
+     │
+ 151 │   assert_false(schema.is_event_folded_relation("FactLink"))
+     │                       ────────────┬───────────  
+     │                                   ╰───────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_relation.
+─────╯
+Error: [4015]
+     ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.Chmpba/wt/src/runtime/event_folded_classification_test.mbt:152:23 ]
+     │
+ 152 │   assert_false(schema.is_event_folded_relation("NoSuchRelation"))
+     │                       ────────────┬───────────  
+     │                                   ╰───────────── Type @fluxionlab/axiom/core.Schema has no method is_event_folded_relation.
+─────╯
+escape-proof: the tests do not compile at 7ac7a79; a compile failure does not show that the tests can see the defect
+ESCAPE-PROOF: red [compile-failure]

@@ -1,0 +1,2 @@
+# rerun of evidence/d0/probe/zz_probe at 6f3c484 in a scratch clone (native + SQLite): wall 5s; PROBE/Total lines identical to evidence/d0/probe/run.log (sorted diff empty)
+Total tests: 11, passed: 11, failed: 0.

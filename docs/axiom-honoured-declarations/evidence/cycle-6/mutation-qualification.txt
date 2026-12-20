@@ -1,0 +1,20 @@
+# Single-site mutations of the fix on the working tree (native; filter 'insert-time RSM initial state*', 14 tests).
+# Each mutation restores one call site to a direct storage-layer insert; the file is restored with git checkout afterwards.
+## M1: ComputationContext::create_owned_entity inserts directly
+test insert_time_rsm_initial_state_test.mbt:312 ("insert-time RSM initial state: EventTrack Transform row with NOT NULL state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:319 ("insert-time RSM initial state: EventTrack Transform row with nullable state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:534 ("insert-time RSM initial state: DataTrack Transform row with NOT NULL state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:541 ("insert-time RSM initial state: DataTrack Transform row with nullable state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:548 ("insert-time RSM initial state: DataTrack Transform row with NOT NULL state columns (pg)") failed
+test insert_time_rsm_initial_state_test.mbt:326 ("insert-time RSM initial state: EventTrack Transform row with NOT NULL state columns (pg)") failed
+test insert_time_rsm_initial_state_test.mbt:338 ("insert-time RSM initial state: EventTrack Transform row with nullable state columns (pg)") failed
+test insert_time_rsm_initial_state_test.mbt:560 ("insert-time RSM initial state: DataTrack Transform row with nullable state columns (pg)") failed
+Total tests: 14, passed: 6, failed: 8.
+## M2: Controller::dispatch_event_source inserts directly
+test insert_time_rsm_initial_state_test.mbt:704 ("insert-time RSM initial state: event source row with NOT NULL state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:711 ("insert-time RSM initial state: event source row with nullable state columns (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:791 ("insert-time RSM initial state: event source row on an existing natural key is left unchanged (sqlite)") failed
+test insert_time_rsm_initial_state_test.mbt:718 ("insert-time RSM initial state: event source row with NOT NULL state columns (pg)") failed
+test insert_time_rsm_initial_state_test.mbt:728 ("insert-time RSM initial state: event source row with nullable state columns (pg)") failed
+test insert_time_rsm_initial_state_test.mbt:798 ("insert-time RSM initial state: event source row on an existing natural key is left unchanged (pg)") failed
+Total tests: 14, passed: 8, failed: 6.

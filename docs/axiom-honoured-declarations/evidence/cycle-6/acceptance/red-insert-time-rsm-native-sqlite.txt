@@ -1,0 +1,50 @@
+escape-proof: package src, target native, pre-fix ref 7c182b1 (7c182b1), filter 'insert-time RSM initial state*(sqlite)'
+escape-proof: overlaid 36 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:312 ("insert-time RSM initial state: EventTrack Transform row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:266:12-266:78@fluxionlab/axiom FAILED: dispatch(CreateDoc plain) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Doc.status"),
+      message="NOT NULL constraint failed: Doc.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:319 ("insert-time RSM initial state: EventTrack Transform row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:269:3-269:81@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update(status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:534 ("insert-time RSM initial state: DataTrack Transform row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:462:12-462:79@fluxionlab/axiom FAILED: dispatch(CreateNote plain) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("NoteCard.status"),
+      message="NOT NULL constraint failed: NoteCard.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:541 ("insert-time RSM initial state: DataTrack Transform row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:465:3-468:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update(status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:704 ("insert-time RSM initial state: event source row with NOT NULL state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:630:7-633:8@fluxionlab/axiom FAILED: dispatch_event_source(OpenTicket plain) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Ticket.status"),
+      message="NOT NULL constraint failed: Ticket.status",
+    ),
+  ),
+)
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:711 ("insert-time RSM initial state: event source row with nullable state columns (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:636:3-639:4@fluxionlab/axiom FAILED: `"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`
+diff:
+-"Create(status=NULL,version=NULL);Update(status=open,version=0)"
++"Create(status=open,version=0)"
+[fluxionlab/axiom] test insert_time_rsm_initial_state_test.mbt:791 ("insert-time RSM initial state: event source row on an existing natural key is left unchanged (sqlite)") failed: src/insert_time_rsm_initial_state_test.mbt:760:9-762:10@fluxionlab/axiom FAILED: dispatch_event_source(OpenTicket) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("Ticket.status"),
+      message="NOT NULL constraint failed: Ticket.status",
+    ),
+  ),
+)
+Total tests: 7, passed: 0, failed: 7.
+ESCAPE-PROOF: red [test-failure]

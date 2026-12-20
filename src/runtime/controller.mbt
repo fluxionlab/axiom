@@ -516,10 +516,14 @@ pub async fn ActionWriteContext::create_fact(
     data,
     self.interaction_visibility,
   )
-  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
-  self.storage.create_in_tx(self.tx, entity_name, eff_data, self.events) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  insert_entity_row_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    data,
+    self.events,
+    self.current_ms,
+  )
 }
 
 ///|
@@ -547,14 +551,14 @@ pub async fn ActionWriteContext::create_facts_batch(
       self.interaction_visibility,
     )
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
+  insert_entity_rows_in_tx(
     self.storage,
+    self.tx,
     entity_name,
     rows,
+    self.events,
+    self.current_ms,
   )
-  self.storage.create_batch_in_tx(self.tx, entity_name, eff_rows, self.events) catch {
-    err => raise RuntimeError::Storage(err)
-  }
 }
 
 ///|
@@ -656,25 +660,16 @@ pub async fn ActionWriteContext::create_relation(
     self.touched_secret_values.push(sv)
   }
   self.derived_guard.check_relation_write(relation_name, properties)
-  let eff_props = materialize_rsm_initial_fields(
+  insert_relation_link_in_tx(
     self.storage,
-    relation_name,
-    properties,
-    extra_eval_fields=[
-      ("source_id", @driver.SqlValue::Text(source_id)),
-      ("target_id", @driver.SqlValue::Text(target_id)),
-    ],
-  )
-  self.storage.create_relation_in_tx(
     self.tx,
     relation_name,
     source_id,
     target_id,
+    properties,
     self.events,
-    properties=eff_props,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    self.current_ms,
+  )
 }
 
 ///|
@@ -1546,16 +1541,20 @@ async fn[T] Controller::with_hooked_transaction(
 /// transaction `tx`. When `from_computation_id` is supplied, propagation starts strictly
 /// downstream of that producer node (`topo_rank + 1`) to prevent self-retriggering loops.
 /// When `run_before_commit` is true (default), invokes `RuntimeHook::before_commit` after
-/// propagation completes.
+/// propagation completes. `now_ms` is the clock value of the propagation (read from the
+/// controller's `Clock` when omitted); a caller that already took the transaction's clock
+/// reading passes it, so that every row the transaction inserts gets the same value for a
+/// `DefaultValueSpec::NowMs` column.
 pub async fn Controller::propagate_mutations_in_tx(
   self : Controller,
   tx : &@driver.TransactionConn,
   events : Array[@storage.RecordMutationEvent],
   from_computation_id~ : String? = None,
   run_before_commit~ : Bool = true,
+  now_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   let sched = self.ensure_scheduler()
-  let now_ms = self.clock.now_ms()
+  let now_ms = now_ms.unwrap_or(self.clock.now_ms())
   let start_rank : Int32 = match from_computation_id {
     Some(cid) =>
       match sched.source_map.find_node(cid) {
@@ -2944,6 +2943,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   force_full_old_record~ : Bool = false,
+  insert_clock_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
@@ -2957,6 +2957,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     now_ms~,
     hooks=self.hooks,
     full_old_record_entities=Some(dyn_full),
+    insert_clock_ms~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   let snapshot_events = events.copy()
@@ -2973,7 +2974,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     for i = 0; i < seed_len; i = i + 1 {
       events.push(phase1_wave[i])
     }
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.storage,
       tx,
       now_ms,
@@ -2981,6 +2982,7 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms~,
     )
     for i = seed_len; i < phase1_wave.length(); i = i + 1 {
       events.push(phase1_wave[i])
@@ -3350,14 +3352,14 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     event_data.set("payload_json", @driver.SqlValue::Text(payload_json))
     event_data.set("created_at", @driver.SqlValue::Int(now_ms))
 
-    let event_rec = self.storage.create_in_tx(
+    let event_rec = insert_entity_row_in_tx(
+      self.storage,
       tx,
       interaction.event_entity_name,
       event_data,
       events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
+      now_ms,
+    )
     let id = match event_rec.id() {
       Some(id) => id
       None => ""
@@ -3501,8 +3503,8 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
   let attempt_blobs_to_delete : Array[@storage.ExternalBlobDescriptor] = []
   let seen_blob_uris : Map[String, Bool] = Map([])
   if scheduled_erasures.length() > 0 {
-    let skip_ev_id : String? = if ev_id.length() > 0 {
-      Some(ev_id)
+    let skip_ev : (String, String)? = if ev_id.length() > 0 {
+      Some((interaction.event_entity_name, ev_id))
     } else {
       None
     }
@@ -3518,7 +3520,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         req.subject_kind,
         req.subject_id,
         req.mode,
-        skip_event_id=skip_ev_id,
+        skip_event=skip_ev,
         skip_idempotency_key=skip_idem_pair,
         run_before_commit=false,
         force_full_old_record=need_audit_full_snapshot,
@@ -3727,6 +3729,45 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 }
 
 ///|
+/// Static isolation for a transactional `Controller::dispatch` of `interaction`,
+/// decided before BEGIN: the Pass 6 per-interaction isolation `plan_iso`, raised to
+/// the schema's `CompiledSchemaPlan::max_binding_isolation` when `interaction` is not
+/// a `Get` and has a registered action handler. A handler may write any record, so
+/// the records it touches are not limited to `Interaction.data` or the admission
+/// locked records that Pass 6 starts from; a declared `data` does not exempt it.
+fn Controller::dispatch_static_isolation(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_iso : @core.ExecutionIsolation,
+) -> @core.ExecutionIsolation {
+  if interaction.action.kind != @core.ActionKind::Get &&
+    self.action_handlers.contains(interaction.name) {
+    stricter_execution_isolation(
+      plan_iso,
+      self.schema.plan().max_binding_isolation,
+    )
+  } else {
+    plan_iso
+  }
+}
+
+///|
+/// Returns the stricter of two execution isolation levels
+/// (`ReadOnly` < `ReadCommitted` < `Serializable`).
+fn stricter_execution_isolation(
+  a : @core.ExecutionIsolation,
+  b : @core.ExecutionIsolation,
+) -> @core.ExecutionIsolation {
+  match (a, b) {
+    (Serializable, _) | (_, Serializable) =>
+      @core.ExecutionIsolation::Serializable
+    (ReadCommitted, _) | (_, ReadCommitted) =>
+      @core.ExecutionIsolation::ReadCommitted
+    (ReadOnly, ReadOnly) => @core.ExecutionIsolation::ReadOnly
+  }
+}
+
+///|
 /// Dispatches an `InteractionVisibility::Internal` (or any) interaction authorized with
 /// an explicit `InternalDispatchCredential`.
 pub async fn Controller::dispatch_internal(
@@ -3753,7 +3794,9 @@ pub async fn Controller::dispatch_internal(
 ///   `_InteractionEvent_` writes, zero write transaction locks, zero scheduler wakeups, and
 ///   zero retention hooks.
 /// - `ExecutionMode::TransactionalRead` / `ExecutionMode::TransactionalWrite`:
-///   runs inside a retryable atomic transaction at Pass 6 static isolation (unless overridden):
+///   runs inside a retryable atomic transaction at Pass 6 static isolation, raised before BEGIN to
+///   `CompiledSchemaPlan::max_binding_isolation` when a write action handler is registered
+///   (unless `options.isolation_override` is set):
 ///   idempotency check/claim -> `AdmissionSnapshot` locking -> effective admission conditions ->
 ///   optional `_InteractionEvent_` insert -> guarded action execution -> topological `Scheduler`
 ///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
@@ -3856,7 +3899,11 @@ async fn Controller::dispatch_with_post_commit_depth(
     }
 
     let effective_options = match plan_opt {
-      Some(plan) => resolve_plan_isolation(plan.isolation, options)
+      Some(plan) =>
+        resolve_plan_isolation(
+          self.dispatch_static_isolation(interaction, plan.isolation),
+          options,
+        )
       None => options
     }
     let run_retention_hook = match plan_opt {
@@ -4315,14 +4362,14 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
 
         let ev_id = match prepared_event_data {
           Some(event_data) => {
-            let event_rec = self.storage.create_in_tx(
+            let event_rec = insert_entity_row_in_tx(
+              self.storage,
               tx,
               es.entity_name,
               event_data,
               events,
-            ) catch {
-              err => raise RuntimeError::Storage(err)
-            }
+              now_ms,
+            )
             match event_rec.id() {
               Some(id) => id
               None => ""
@@ -4553,7 +4600,6 @@ pub async fn Controller::create_fact(
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_write(entity_name, data)
-  let eff_data = materialize_rsm_initial_fields(self.storage, entity_name, data)
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -4561,9 +4607,14 @@ pub async fn Controller::create_fact(
       tx,
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.create_in_tx(tx, entity_name, eff_data, events) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+      let rec = insert_entity_row_in_tx(
+        self.storage,
+        tx,
+        entity_name,
+        data,
+        events,
+        now_ms,
+      )
       sched.propagate_with_async_hooks(
         self.storage,
         tx,
@@ -4621,18 +4672,18 @@ pub async fn Controller::create_facts_batch(
     // Still validate entity target via storage without opening unnecessary hooks
     let empty_events : Array[@storage.RecordMutationEvent] = []
     return self.with_hooked_transaction(async fn(tx) {
-      self.storage.create_batch_in_tx(tx, entity_name, [], empty_events) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+      insert_entity_rows_in_tx(
+        self.storage,
+        tx,
+        entity_name,
+        [],
+        empty_events,
+        self.clock.now_ms(),
+      )
     }) catch {
       err => raise lift_runtime_error("create_facts_batch", err)
     }
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
-    self.storage,
-    entity_name,
-    rows,
-  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let dyn_full = self.compute_dynamic_full_old_record_entities()
@@ -4641,11 +4692,14 @@ pub async fn Controller::create_facts_batch(
     Array[@storage.RecordMutationEvent],
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
-    let recs = self.storage.create_batch_in_tx(
-      tx, entity_name, eff_rows, events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
+    let recs = insert_entity_rows_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      rows,
+      events,
+      now_ms,
+    )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
         self.storage,
@@ -4822,31 +4876,22 @@ pub async fn Controller::create_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.derived_guard.check_relation_write(relation_name, properties)
-  let eff_props = materialize_rsm_initial_fields(
-    self.storage,
-    relation_name,
-    properties,
-    extra_eval_fields=[
-      ("source_id", @driver.SqlValue::Text(source_id)),
-      ("target_id", @driver.SqlValue::Text(target_id)),
-    ],
-  )
   let sched = self.ensure_scheduler()
   let now_ms = self.clock.now_ms()
   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
       tx,
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
-      let rec = self.storage.create_relation_in_tx(
+      let rec = insert_relation_link_in_tx(
+        self.storage,
         tx,
         relation_name,
         source_id,
         target_id,
+        properties,
         events,
-        properties=eff_props,
-      ) catch {
-        err => raise RuntimeError::Storage(err)
-      }
+        now_ms,
+      )
       sched.propagate_with_async_hooks(
         self.storage,
         tx,

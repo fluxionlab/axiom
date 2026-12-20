@@ -1,0 +1,156 @@
+///|
+fn accp_schema(auto_erase : Bool) -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::string("payload_json"),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "email",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  let its = [
+    @core.Interaction::public(
+      name="Ping",
+      action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+      payload=Some(payload),
+      event_entity_name="AuditEvent",
+    ),
+    @core.Interaction::public(
+      name="PingDefault",
+      action=@core.Action::new("pingDefault", kind=@core.ActionKind::Create),
+      payload=Some(payload),
+    ),
+  ]
+  if auto_erase {
+    its.push(
+      @core.Interaction::public(
+        name="Forget",
+        action=@core.Action::new("forget", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+        auto_erase_subject=Some(
+          @core.AutoEraseSubjectSpec::new(
+            subject_kind="User",
+            subject_id_path="user_id",
+            mode=@core.AutoEraseMode::Erase,
+          ),
+        ),
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("accp", entities=[user, audit], interactions=its),
+  ])
+}
+
+///|
+fn accp_dump(rows : Array[@storage.Record]) -> String {
+  let out : Array[String] = []
+  for r in rows {
+    out.push(
+      @debug.to_string(r.get("interaction_name")) +
+      " uid=" +
+      @debug.to_string(r.get("user_id")) +
+      " payload=" +
+      @debug.to_string(r.get("payload_json")),
+    )
+  }
+  out.sort_by(fn(a, b) { a.lexical_compare(b) })
+  out.join("\n")
+}
+
+///|
+async test "accp pseudonymize dedicated @pii event entity" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(accp_schema(false), drv)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([("id", @driver.SqlValue::Text(uid)), ("name", @driver.SqlValue::Text(uid))]),
+    )
+    let ictx = @runtime.InteractionContext::new(
+      user_id=Some(uid),
+      payload=Map([("email", @driver.SqlValue::Text(uid + "@mail.test"))]),
+    )
+    let _ = ctrl.dispatch("Ping", ictx)
+    let _ = ctrl.dispatch("PingDefault", ictx)
+  }
+  let rep = ctrl.erase_subject("User", "u1", @runtime.PiiErasureMode::Pseudonymize("ANON"))
+  println("=== P1 pseudonymize: interaction_events_erased=" + rep.interaction_events_erased.to_string())
+  println("--- _InteractionEvent_:\n" + accp_dump(ctrl.find_records(@core.interaction_event_entity_name)))
+  println("--- AuditEvent:\n" + accp_dump(ctrl.find_records("AuditEvent")))
+}
+
+///|
+async test "accp tail erasure dedicated @pii event entity" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(accp_schema(true), drv)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([("id", @driver.SqlValue::Text(uid)), ("name", @driver.SqlValue::Text(uid))]),
+    )
+    let ictx = @runtime.InteractionContext::new(
+      user_id=Some(uid),
+      payload=Map([("email", @driver.SqlValue::Text(uid + "@mail.test"))]),
+    )
+    let _ = ctrl.dispatch("Ping", ictx)
+  }
+  let res = ctrl.dispatch(
+    "Forget",
+    @runtime.InteractionContext::new(
+      user_id=Some("u1"),
+      payload=Map([("email", @driver.SqlValue::Text("u1@mail.test"))]),
+    ),
+  ) catch {
+    e => {
+      println("=== P2 dispatch raised: " + @debug.to_string(e))
+      return
+    }
+  }
+  println("=== P2 tail: event_id=" + res.event_id)
+  println("--- AuditEvent:\n" + accp_dump(ctrl.find_records("AuditEvent")))
+}
+
+///|
+async test "accp pseudonymize dedicated @pii event entity opaque payload" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(accp_schema(false), drv)
+  ctrl.setup()
+  for pair in [("u1", "alice@mail.test"), ("u2", "bob@mail.test")] {
+    let (uid, email) = pair
+    let _ = ctrl.create_fact(
+      "User",
+      Map([("id", @driver.SqlValue::Text(uid)), ("name", @driver.SqlValue::Text(uid))]),
+    )
+    let ictx = @runtime.InteractionContext::new(
+      user_id=Some(uid),
+      payload=Map([("email", @driver.SqlValue::Text(email))]),
+    )
+    let _ = ctrl.dispatch("Ping", ictx)
+    let _ = ctrl.dispatch("PingDefault", ictx)
+  }
+  for mode in [@runtime.PiiErasureMode::Pseudonymize("ANON")] {
+    let rep = ctrl.erase_subject("User", "u1", mode)
+    println("=== P3 pseudonymize opaque: interaction_events_erased=" + rep.interaction_events_erased.to_string())
+  }
+  println("--- _InteractionEvent_:\n" + accp_dump(ctrl.find_records(@core.interaction_event_entity_name)))
+  println("--- AuditEvent:\n" + accp_dump(ctrl.find_records("AuditEvent")))
+}

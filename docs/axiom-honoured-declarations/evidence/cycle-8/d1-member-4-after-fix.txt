@@ -1,0 +1,5 @@
+# evidence/d1/red/d1_red_slice_test.mbt placed temporarily in src/ on the tree of 2d2abad; filter d1red_m4*
+## native
+Total tests: 2, passed: 2, failed: 0.
+## js
+Total tests: 2, passed: 2, failed: 0.

@@ -1,0 +1,125 @@
+///|
+/// Cycle-3 acceptor probe P6: a dedicated event entity that declares an
+/// `@pii` `ExternalBlobRef` column. A row of the subject that the interaction
+/// event rules match (`user_id = subject`) carries a blob. Does erasure delete
+/// the blob from the blob store?
+fn rvp9_schema(uid_pii : Bool) -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    if uid_pii {
+      @core.Property::string(
+        "user_id",
+        nullable=true,
+        sensitivity=@core.FieldSensitivity::Pii(
+          subject_kind="User",
+          subject_key_path="user_id",
+        ),
+      )
+    } else {
+      @core.Property::string("user_id", nullable=true)
+    },
+    @core.Property::new(
+      "payload_json",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+    ),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new("rvp9", entities=[user, audit], interactions=[
+      @core.Interaction::public(
+        name="Ping",
+        action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+      ),
+    ]),
+  ])
+}
+
+///|
+async fn rvp9_run(uid_pii : Bool, mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let ctrl = @runtime.Controller::new(
+    rvp9_schema(uid_pii),
+    drv,
+    blob_store=Some(blob_store),
+  )
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(
+        user_id=Some(uid),
+        payload=Map([
+          (
+            "note",
+            @driver.SqlValue::Text("A_LONG_NOTE_THAT_EXCEEDS_SIXTEEN_BYTES_" + uid),
+          ),
+        ]),
+      ),
+    )
+  }
+  let before = blob_store.len()
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  let rows : Array[String] = []
+  for r in ctrl.find_records("AuditEvent") {
+    rows.push(@debug.to_string(r.get("user_id")))
+  }
+  rows.sort_by(fn(a, b) { a.lexical_compare(b) })
+  println(
+    "=== P9 uid_pii=" + uid_pii.to_string() + " " +
+    label +
+    ": blobs_before=" +
+    before.to_string() +
+    " blobs_after=" +
+    blob_store.len().to_string() +
+    " interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" +
+    rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" +
+    rep.fact_rows_pseudonymized.to_string() +
+    " remaining_user_ids=" +
+    rows.join(","),
+  )
+  drv.close()
+}
+
+///|
+async test "rvp9 k2 erase" {
+  rvp9_run(false, @runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "rvp9 k2 pseudonymize" {
+  rvp9_run(false, @runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}
+
+///|
+async test "rvp9 k1 erase" {
+  rvp9_run(true, @runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "rvp9 k1 pseudonymize" {
+  rvp9_run(true, @runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}

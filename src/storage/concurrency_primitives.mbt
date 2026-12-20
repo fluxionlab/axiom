@@ -789,6 +789,11 @@ pub async fn ERStorage::compare_and_set_relation(
 /// - On conflict (`rows.length() == 0`): re-selects the existing row with `FOR UPDATE` on PostgreSQL,
 ///   strictly preserves its primary key `id`, and either returns `UpsertOutcome::Unchanged` (0 writes,
 ///   0 events) or applies an in-place `UPDATE` for changed fields and returns `UpsertOutcome::Updated`.
+///
+/// `insert_only_fields` are column values that apply only when this call inserts the row: they are
+/// part of the inserted row and of its `Create` event (for a key present in both maps, the
+/// insert-only value is the one inserted), and they never enter the conflict branch, whose update
+/// patch is built from `fields` alone.
 pub async fn ERStorage::upsert_by_key_in_tx(
   self : ERStorage,
   tx : &@driver.TransactionConn,
@@ -796,12 +801,32 @@ pub async fn ERStorage::upsert_by_key_in_tx(
   key_properties : Array[String],
   fields : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
+  insert_only_fields~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> UpsertOutcome raise StorageError {
   self.upsert_by_key_in_tx_inner(
-    tx, entity_name, key_properties, fields, events,
+    tx, entity_name, key_properties, fields, insert_only_fields, events,
   ) catch {
-    err => raise self.sanitize_write_error(entity_name, fields, err)
+    err =>
+      raise self.sanitize_write_error(
+        entity_name,
+        overlay_fields(fields, insert_only_fields),
+        err,
+      )
   }
+}
+
+///|
+/// `base` with every entry of `overlay` set on top of it; `base` itself is not mutated.
+fn overlay_fields(
+  base : Map[String, @driver.SqlValue],
+  overlay : Map[String, @driver.SqlValue],
+) -> Map[String, @driver.SqlValue] {
+  if overlay.is_empty() {
+    return base
+  }
+  let out = base.copy()
+  overlay.each(fn(k, v) { out.set(k, v) })
+  out
 }
 
 ///|
@@ -810,7 +835,8 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
   tx : &@driver.TransactionConn,
   entity_name : String,
   key_properties : Array[String],
-  fields : Map[String, @driver.SqlValue],
+  caller_fields : Map[String, @driver.SqlValue],
+  insert_only_fields : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> UpsertOutcome raise StorageError {
   if key_properties.length() == 0 {
@@ -845,6 +871,8 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
     }
   }
   let phys_entity_name = mapping.entity_name
+  // The inserted row: the caller's fields with the insert-only values on top.
+  let fields = overlay_fields(caller_fields, insert_only_fields)
   let supplied_keys : Array[String] = []
   fields.each(fn(k, _v) { supplied_keys.push(k) })
   for k in supplied_keys {
@@ -872,12 +900,25 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
     key_cols.push(col.column_name)
   }
 
-  let fields = self.offload_external_blob_fields(
+  let caller_fields = self.offload_external_blob_fields(
     entity_name,
     phys_entity_name,
     mapping.columns,
-    fields,
+    caller_fields,
   )
+  let fields = if insert_only_fields.is_empty() {
+    caller_fields
+  } else {
+    overlay_fields(
+      caller_fields,
+      self.offload_external_blob_fields(
+        entity_name,
+        phys_entity_name,
+        mapping.columns,
+        insert_only_fields,
+      ),
+    )
+  }
 
   let (record_id, has_explicit_id) = match fields.get("id") {
     Some(@driver.SqlValue::Text(s)) => {
@@ -1086,9 +1127,18 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
     if k == "id" || (mapping.has_discriminator && k == merged_type_column_name) {
       continue
     }
-    match fields.get(k) {
+    // Only the caller's own fields update an existing row; insert-only values never do.
+    match caller_fields.get(k) {
       Some(raw_val) => {
-        let new_val = stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
+        let new_val = if insert_only_fields.contains(k) {
+          // The inserted row carried the insert-only value for this key.
+          self.decode_value_for_column(
+            col,
+            self.encode_value_for_column(col, raw_val),
+          )
+        } else {
+          stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
+        }
         let old_val = existing.get(k).unwrap_or(@driver.SqlValue::Null)
         if old_val != new_val {
           update_patch.set(k, raw_val)

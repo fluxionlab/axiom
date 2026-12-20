@@ -1,0 +1,112 @@
+# Review probe: merged-record default precedence (NowMs vs Literal), run-time review before M-03 step 2
+# Clean clone of 4f3462c (product code = b37fd4e), native + SQLite. Probe file placed in src/ of the clone only; not committed.
+
+## Probe source (src/zz_review_merged_precedence_test.mbt; uses helpers of src/now_ms_default_insert_paths_test.mbt)
+///|
+/// Review probe (not committed): precedence of an input's own default
+/// declaration against a merged record's common property of the same name,
+/// when one side is `NowMs` and the other `Literal`.
+async fn zzr_case(
+  drv : &@driver.DatabaseDriver,
+  tag : String,
+  own : @core.DefaultValueSpec,
+  common : @core.DefaultValueSpec,
+) -> Unit {
+  let a = @core.Entity::new("ZzrA" + tag, properties=[
+    @core.Property::string("label"),
+    @core.Property::int("stamped_at", nullable=true, default_value=Some(own)),
+  ])
+  let b = @core.Entity::new("ZzrB" + tag, properties=[
+    @core.Property::string("label"),
+  ])
+  let m = @core.Entity::merged("ZzrM" + tag, input_entities=["ZzrA" + tag, "ZzrB" + tag], common_properties=[
+    @core.Property::int("stamped_at", nullable=true, default_value=Some(common)),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zzr_mod_" + tag, entities=[a, b, m]),
+  ]) catch {
+    err => {
+      println("PROBE " + tag + " compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  let clock = @runtime.ManualClock::new(initial_ms=17_000L)
+  let ctrl = @runtime.Controller::new(schema, drv, clock~)
+  ctrl.setup()
+  let _ = ctrl.create_fact("ZzrA" + tag, nmd_fields("a-ctrl", "default"))
+  let _ = ctrl.create_fact("ZzrB" + tag, nmd_fields("b-ctrl", "default"))
+  // Direct storage write: the storage layer does not resolve NowMs (D-06).
+  let _ = ctrl.storage.create(drv, "ZzrA" + tag, nmd_fields("a-storage", "default"), [])
+  println("PROBE " + tag + " A: " + nmd_rows(ctrl, "ZzrA" + tag))
+  println("PROBE " + tag + " B: " + nmd_rows(ctrl, "ZzrB" + tag))
+}
+
+///|
+async test "zzr merged default precedence (sqlite)" {
+  nmd_on_sqlite(async fn(drv) {
+    zzr_case(
+      drv,
+      "OwnNowCommonLit",
+      @core.DefaultValueSpec::NowMs,
+      @core.DefaultValueSpec::Literal(Json::number(5.0)),
+    )
+  })
+  nmd_on_sqlite(async fn(drv) {
+    zzr_case(
+      drv,
+      "OwnLitCommonNow",
+      @core.DefaultValueSpec::Literal(Json::number(5.0)),
+      @core.DefaultValueSpec::NowMs,
+    )
+  })
+}
+
+## Command: moon test --target native src -f 'zzr*'
+## Output on 4f3462c (unmodified)
+PROBE OwnNowCommonLit A: a-ctrl=17000;a-storage=5
+PROBE OwnNowCommonLit B: b-ctrl=5
+PROBE OwnLitCommonNow A: a-ctrl=5;a-storage=5
+PROBE OwnLitCommonNow B: b-ctrl=17000
+Total tests: 1, passed: 1, failed: 0.
+
+Reading: Schema::compile accepts an input that redeclares a merged common property with a different default (reachable).
+Runtime entry (Controller::create_fact): the input's own declaration decides (own NowMs -> clock 17000; own Literal -> 5); an input without its own declaration gets the common one.
+Direct ERStorage::create: own NowMs is invisible to the storage layer, which applies the common Literal (5).
+
+## Mutation: in clock_default_properties (src/runtime/row_insert.mbt), consult the merged records' declarations before the record's own
+diff --git a/src/runtime/row_insert.mbt b/src/runtime/row_insert.mbt
+index 5d7bb7d..668f59a 100644
+--- a/src/runtime/row_insert.mbt
++++ b/src/runtime/row_insert.mbt
+@@ -263,9 +263,6 @@ fn clock_default_properties(
+   let table_map = storage.table_map
+   match schema.find_entity(record_name) {
+     Some(entity) => {
+-      for p in entity.declared_properties() {
+-        decide(p)
+-      }
+       match table_map.get_merged_entity_input(record_name) {
+         Some(input) =>
+           for merged in schema.entities {
+@@ -281,6 +278,9 @@ fn clock_default_properties(
+           }
+         None => ()
+       }
++      for p in entity.declared_properties() {
++        decide(p)
++      }
+     }
+     None =>
+       match schema.find_relation(record_name) {
+
+## Output under the mutation
+PROBE OwnNowCommonLit A: a-ctrl=5;a-storage=5
+PROBE OwnNowCommonLit B: b-ctrl=5
+PROBE OwnLitCommonNow A: a-ctrl=17000;a-storage=5
+PROBE OwnLitCommonNow B: b-ctrl=17000
+
+## Existing tests under the mutation
+moon test --target native src -f 'NowMs*'      -> Total tests: 38, passed: 38, failed: 0.
+moon test --target native src/runtime           -> Total tests: 94, passed: 94, failed: 0.
+moon test --target native (whole module, PostgreSQL 55439 via existing fixtures) -> Total tests: 804, passed: 804, failed: 0. (803 + this probe)
+No existing test rejects the precedence mutation.

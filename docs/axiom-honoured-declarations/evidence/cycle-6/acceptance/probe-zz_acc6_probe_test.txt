@@ -1,0 +1,147 @@
+// Acceptance probe (cycle 6): `initial_state_rules` that read a column the
+// caller left out but which has a `Literal` default must see that default on
+// the insert-time paths (event source and EventTrack Transform).
+
+///|
+fn acc6_es_schema() -> @core.Schema raise @core.SchemaError {
+  let ticket = @core.Entity::new("Ticket", properties=[
+    @core.Property::string("title", nullable=false),
+    @core.Property::string(
+      "priority",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("urgent"))),
+    ),
+    @core.Property::string("user_id"),
+    @core.Property::int("created_at"),
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("version", nullable=false),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc6_es_mod",
+      entities=[ticket],
+      event_sources=[@core.EventSource::new("OpenTicket", "Ticket")],
+      interactions=[itrs_advance_interaction("CloseTicket")],
+      computation_bindings=[
+        itrs_state_machine_binding("acc6_rsm", "Ticket", "CloseTicket"),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "acc6 probe: event source literal default feeds initial_state_rules" {
+  {
+    let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let schema = acc6_es_schema()
+    let ctrl = @runtime.Controller::new(
+      schema,
+      drv,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    ctrl.setup()
+    let r = ctrl.dispatch_event_source(
+      "OpenTicket",
+      @runtime.InteractionContext::new(
+        user_id=Some("u1"),
+        payload=Map([("title", itrs_text("d"))]),
+      ),
+    ) catch {
+      err => fail("dispatch raised: " + @debug.to_string(err))
+    }
+    println("acc6 es shape=" + itrs_shape(r.mutations, "Ticket"))
+    assert_eq(
+      itrs_shape(r.mutations, "Ticket"),
+      "Create(status=escalated,version=0)",
+    )
+    drv.close()
+  }
+}
+
+///|
+fn acc6_tr_schema() -> @core.Schema raise @core.SchemaError {
+  let doc = @core.Entity::new("Doc", properties=[
+    @core.Property::string("title"),
+    @core.Property::string(
+      "priority",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::string("urgent"))),
+    ),
+    @core.Property::string("status", nullable=false),
+    @core.Property::int("version", nullable=false),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc6_tr_mod",
+      entities=[doc],
+      interactions=[
+        @core.Interaction::public(
+          name="CreateDoc",
+          action=@core.Action::new("createDoc", kind=@core.ActionKind::Create),
+          payload=Some(@core.Payload::new([itrs_string_item("title")])),
+        ),
+        itrs_advance_interaction("CloseDoc"),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("acc6_doc_transform"),
+          target=@core.BindingTarget::Entity("Doc"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("on_create", ["CreateDoc"]),
+              ]),
+              callback_name="acc6_make_doc",
+            ),
+          ),
+        ),
+        itrs_state_machine_binding("acc6_doc_rsm", "Doc", "CloseDoc"),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "acc6 probe: transform literal default feeds initial_state_rules" {
+  {
+    let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let schema = acc6_tr_schema()
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_transform_event("acc6_make_doc", fn(_ctx, ev) {
+      [
+        @computations.TransformRowOutput::entity(
+          Map([
+            (
+              "title",
+              itrs_text(itrs_payload_text(ev, "title").unwrap_or("<none>")),
+            ),
+          ]),
+        ),
+      ]
+    })
+    let ctrl = @runtime.Controller::new(
+      schema,
+      drv,
+      registry=@computations.builtin_computation_registry(
+        schema,
+        callbacks=Some(cbs),
+      ),
+    )
+    ctrl.setup()
+    let r = ctrl.dispatch(
+      "CreateDoc",
+      @runtime.InteractionContext::new(
+        user_id=Some("u1"),
+        payload=Map([("title", itrs_text("d"))]),
+      ),
+    ) catch {
+      err => fail("dispatch raised: " + @debug.to_string(err))
+    }
+    println("acc6 tr shape=" + itrs_shape(r.mutations, "Doc"))
+    assert_eq(
+      itrs_shape(r.mutations, "Doc"),
+      "Create(status=escalated,version=0)",
+    )
+    drv.close()
+  }
+}

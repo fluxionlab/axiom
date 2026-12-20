@@ -119,6 +119,12 @@ pub struct BusinessTransactionScope {
   priv direct_events : Array[@storage.RecordMutationEvent]
   priv direct_secret_values : Array[String]
   priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+  /// `Controller` clock read when the transaction started; the clock value
+  /// (`DefaultValueSpec::NowMs`) of the rows the scope's own write calls insert,
+  /// of the rows computations insert while propagating those writes, and of the
+  /// rows the commit-time phase 1 hooks and transactional audit callbacks insert.
+  /// Dispatches inside the transaction use their own `now_ms`.
+  priv tx_started_at_ms : Int64
   priv mut active : Bool
   priv mut aborted : Bool
   priv mut savepoint_seq : Int32
@@ -679,11 +685,6 @@ pub async fn BusinessTransactionScope::create_fact(
 ) -> @storage.Record raise RuntimeError {
   self.assert_usable()
   self.controller.derived_guard.check_write(entity_name, data)
-  let eff_data = materialize_rsm_initial_fields(
-    self.controller.storage,
-    entity_name,
-    data,
-  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
@@ -697,15 +698,15 @@ pub async fn BusinessTransactionScope::create_fact(
   )
   let events : Array[@storage.RecordMutationEvent] = []
   let rec = try {
-    let r = self.controller.storage.create_in_tx(
+    let r = insert_entity_row_in_tx(
+      self.controller.storage,
       self.tx,
       entity_name,
-      eff_data,
+      data,
       events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    sched.propagate_with_async_hooks(
+      self.tx_started_at_ms,
+    )
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -713,6 +714,7 @@ pub async fn BusinessTransactionScope::create_fact(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     r
   } catch {
@@ -763,11 +765,6 @@ pub async fn BusinessTransactionScope::create_facts_batch(
       field_secrets.push(sv)
     }
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
-    self.controller.storage,
-    entity_name,
-    rows,
-  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
@@ -775,16 +772,16 @@ pub async fn BusinessTransactionScope::create_facts_batch(
   )
   let events : Array[@storage.RecordMutationEvent] = []
   let recs = try {
-    let created = self.controller.storage.create_batch_in_tx(
+    let created = insert_entity_rows_in_tx(
+      self.controller.storage,
       self.tx,
       entity_name,
-      eff_rows,
+      rows,
       events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
+      self.tx_started_at_ms,
+    )
     if events.length() > 0 {
-      sched.propagate_with_async_hooks(
+      sched.propagate_with_insert_clock(
         self.controller.storage,
         self.tx,
         now_ms,
@@ -792,6 +789,7 @@ pub async fn BusinessTransactionScope::create_facts_batch(
         self.controller.hooks,
         self.controller.async_hooks,
         full_old_record_entities=Some(dyn_full),
+        insert_clock_ms=Some(self.tx_started_at_ms),
       )
     }
     created
@@ -871,7 +869,7 @@ pub async fn BusinessTransactionScope::update_fact(
       events,
       0,
     )
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -879,6 +877,7 @@ pub async fn BusinessTransactionScope::update_fact(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     recs
   } catch {
@@ -934,7 +933,7 @@ pub async fn BusinessTransactionScope::delete_fact(
       events,
       0,
     )
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -942,6 +941,7 @@ pub async fn BusinessTransactionScope::delete_fact(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     recs
   } catch {
@@ -976,15 +976,6 @@ pub async fn BusinessTransactionScope::create_relation(
 ) -> @storage.Record raise RuntimeError {
   self.assert_usable()
   self.controller.derived_guard.check_relation_write(relation_name, properties)
-  let eff_props = materialize_rsm_initial_fields(
-    self.controller.storage,
-    relation_name,
-    properties,
-    extra_eval_fields=[
-      ("source_id", @driver.SqlValue::Text(source_id)),
-      ("target_id", @driver.SqlValue::Text(target_id)),
-    ],
-  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
@@ -998,17 +989,17 @@ pub async fn BusinessTransactionScope::create_relation(
   )
   let events : Array[@storage.RecordMutationEvent] = []
   let rec = try {
-    let r = self.controller.storage.create_relation_in_tx(
+    let r = insert_relation_link_in_tx(
+      self.controller.storage,
       self.tx,
       relation_name,
       source_id,
       target_id,
+      properties,
       events,
-      properties=eff_props,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    sched.propagate_with_async_hooks(
+      self.tx_started_at_ms,
+    )
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -1016,6 +1007,7 @@ pub async fn BusinessTransactionScope::create_relation(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     r
   } catch {
@@ -1073,7 +1065,7 @@ pub async fn BusinessTransactionScope::update_relation(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -1081,6 +1073,7 @@ pub async fn BusinessTransactionScope::update_relation(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     r
   } catch {
@@ -1132,7 +1125,7 @@ pub async fn BusinessTransactionScope::delete_relation(
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
@@ -1140,6 +1133,7 @@ pub async fn BusinessTransactionScope::delete_relation(
       self.controller.hooks,
       self.controller.async_hooks,
       full_old_record_entities=Some(dyn_full),
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
     recs
   } catch {
@@ -1442,6 +1436,10 @@ pub struct StorageTransactionScope {
   priv controller : Controller
   priv tx : &@driver.TransactionConn
   isolation : @driver.IsolationLevel
+  /// `Controller` clock read when the transaction started; the clock value
+  /// (`DefaultValueSpec::NowMs`) of the rows the scope's write calls insert and
+  /// of the rows computations insert while propagating those writes.
+  priv tx_started_at_ms : Int64
   priv mut active : Bool
 }
 
@@ -1510,29 +1508,25 @@ pub async fn StorageTransactionScope::create_fact(
 ) -> @storage.Record raise RuntimeError {
   self.assert_active()
   self.controller.derived_guard.check_write(entity_name, data)
-  let eff_data = materialize_rsm_initial_fields(
-    self.controller.storage,
-    entity_name,
-    data,
-  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let events : Array[@storage.RecordMutationEvent] = []
-  let rec = self.controller.storage.create_in_tx(
+  let rec = insert_entity_row_in_tx(
+    self.controller.storage,
     self.tx,
     entity_name,
-    eff_data,
+    data,
     events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  sched.propagate_with_async_hooks(
+    self.tx_started_at_ms,
+  )
+  sched.propagate_with_insert_clock(
     self.controller.storage,
     self.tx,
     now_ms,
     events,
     self.controller.hooks,
     self.controller.async_hooks,
+    insert_clock_ms=Some(self.tx_started_at_ms),
   )
   rec
 }
@@ -1547,30 +1541,26 @@ pub async fn StorageTransactionScope::create_facts_batch(
   for data in rows {
     self.controller.derived_guard.check_write(entity_name, data)
   }
-  let eff_rows = materialize_rsm_initial_fields_batch(
-    self.controller.storage,
-    entity_name,
-    rows,
-  )
   let sched = self.controller.ensure_scheduler()
   let now_ms = self.controller.clock.now_ms()
   let events : Array[@storage.RecordMutationEvent] = []
-  let recs = self.controller.storage.create_batch_in_tx(
+  let recs = insert_entity_rows_in_tx(
+    self.controller.storage,
     self.tx,
     entity_name,
-    eff_rows,
+    rows,
     events,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+    self.tx_started_at_ms,
+  )
   if events.length() > 0 {
-    sched.propagate_with_async_hooks(
+    sched.propagate_with_insert_clock(
       self.controller.storage,
       self.tx,
       now_ms,
       events,
       self.controller.hooks,
       self.controller.async_hooks,
+      insert_clock_ms=Some(self.tx_started_at_ms),
     )
   }
   recs
@@ -1695,6 +1685,7 @@ pub async fn[T] Controller::run_in_storage_transaction(
       controller: self,
       tx,
       isolation,
+      tx_started_at_ms: self.clock.now_ms(),
       active: true,
     }
     scope_opt = Some(scope)
@@ -1770,6 +1761,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       direct_events: [],
       direct_secret_values: [],
       tx_baseline_snapshots: Map([]),
+      tx_started_at_ms: self.clock.now_ms(),
       active: true,
       aborted: false,
       savepoint_seq: 0,
@@ -1795,6 +1787,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         now_ms,
         bt.direct_events,
         force_full_old_record=!self.transactional_audit_callbacks.is_empty(),
+        insert_clock_ms=Some(bt.tx_started_at_ms),
       )
       for i = before_phase1_len; i < bt.direct_events.length(); i = i + 1 {
         bt.audit_events.push(bt.direct_events[i])
@@ -1847,6 +1840,7 @@ pub async fn[T] Controller::run_in_business_transaction(
         interaction_names=all_names,
         event_ids=all_event_ids,
         business_transaction_name=Some(bt.name),
+        insert_clock_ms=Some(bt.tx_started_at_ms),
       )
     }
     res

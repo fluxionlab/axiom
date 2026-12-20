@@ -1,0 +1,41 @@
+# Handler execution population (HEAD c99155c)
+$ rg -n "execute_dispatch_attempt_in_tx\(|action_handlers\.get\(|resolve_plan_isolation\(|run_with_transaction_retry\(" src -g "*.mbt" -g "!*_test.mbt" -g "!*_wbtest.mbt"
+src/runtime/transaction_retry.mbt:113:fn resolve_plan_isolation(
+src/runtime/transaction_retry.mbt:191:async fn[T] run_with_transaction_retry(
+src/runtime/controller.mbt:1506:  run_with_transaction_retry(self.driver, operation, options, f, on_rollback=fn(
+src/runtime/controller.mbt:3134:async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3381:    match self.action_handlers.get(interaction_name) {
+src/runtime/controller.mbt:3901:        resolve_plan_isolation(
+src/runtime/controller.mbt:3923:    ) = run_with_transaction_retry(
+src/runtime/controller.mbt:3928:        self.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:4204:      Some(p) => resolve_plan_isolation(p.isolation, options)
+src/runtime/controller.mbt:4269:    ) = run_with_transaction_retry(
+src/runtime/business_transaction.mbt:413:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/compliance.mbt:2308:  ) = run_with_transaction_retry(
+
+$ git diff --diff-filter=M --name-only 7a476fd..HEAD -- "*_test.mbt" "*_wbtest.mbt" "*.mbt.md"
+src/runtime/v2_properties_and_routing_test.mbt
+src/runtime/v2_runtime_contracts_test.mbt
+$ git diff --diff-filter=DR --name-only 7a476fd..HEAD -- "*_test.mbt" "*_wbtest.mbt" "*.mbt.md"
+$ git diff 4cb59b1..HEAD -- "*.mbti"
+diff --git a/src/core/pkg.generated.mbti b/src/core/pkg.generated.mbti
+index 2f6fb7a..d77d908 100644
+--- a/src/core/pkg.generated.mbti
++++ b/src/core/pkg.generated.mbti
+@@ -228,6 +228,7 @@ pub(all) struct CompiledSchemaPlan {
+   record_plans : Array[RecordAnalysisPlan]
+   inferred_indexes : Array[InferredIndexSpec]
+   topological_order : Array[String]
++  max_binding_isolation : ExecutionIsolation
+ }
+ pub fn CompiledSchemaPlan::empty() -> Self
+ pub fn CompiledSchemaPlan::explain(Self) -> String
+
+# Classification of the hits above
+- controller.mbt:3901 / 3923 / 3928  Controller::dispatch: own transaction via run_with_transaction_retry; runs the action handler; isolation now dispatch_static_isolation(plan.isolation) before BEGIN.
+- controller.mbt:3381                the only place an action handler runs (inside execute_dispatch_attempt_in_tx_inner).
+- business_transaction.mbt:413       BusinessTransactionScope::dispatch: SAVEPOINT inside the outer business transaction; isolation fixed by the outer transaction; out of scope (D-07, Task scope: isolation of writes inside business transactions).
+- controller.mbt:4204 / 4269         dispatch_event_source: no action handler; unchanged.
+- controller.mbt:1506                run_in_retryable_framework_transaction: framework transaction, no action handler; unchanged.
+- compliance.mbt:2308                erase_subject: no action handler; unchanged.
+- transaction_retry.mbt:113 / 191    definitions.

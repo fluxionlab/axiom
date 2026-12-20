@@ -108,8 +108,9 @@ pub fn DispatchOptions::with_internal_credential(
 
 ///|
 /// Resolves effective transaction isolation for a dispatch by honoring explicit caller
-/// overrides (`options.isolation_override`) and otherwise applying Pass 6 statically
-/// inferred `ExecutionIsolation`.
+/// overrides (`options.isolation_override`) and otherwise applying the statically
+/// decided `ExecutionIsolation` `plan_iso` (Pass 6, raised by
+/// `Controller::dispatch_static_isolation` for handler-backed interactions).
 fn resolve_plan_isolation(
   plan_iso : @core.ExecutionIsolation,
   options : DispatchOptions,
