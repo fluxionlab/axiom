@@ -170,22 +170,26 @@ GROUPS += [
 _G3 = '满足 1 节 (viii)-3 的共用条件。'
 _G4 = '满足 1 节 (viii)-4 的共用条件。'
 _RULE = '按 1 节 (viii) 两组共用的归类口径（关闭落地之后被交出的句柄还剩的写）归类。'
-_BTS_HOLD = ('接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出；'
-             '按 (viii)-3 (a)，交出它的途径里只有 `Controller::run_in_business_transaction`（`:431`，TR-111）从别的接收者交出它，'
-             '另外两条（本行与 `with_savepoint`）交出的都是接收者自身，`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）的方法体从不调用回调。')
+_BTS_HOLD_HEAD = ('接收者 `BusinessTransactionScope` 是含私有字段的 `pub struct`（`src/runtime/pkg.generated.mbti:174`），模块之外造不出。'
+                  '按 (viii)-3 (a)，签名交出它的有四条：`Controller::run_in_business_transaction`（`:431`，TR-111）、'
+                  '`StorageTransactionScope::run_in_business_transaction`（`:771`，HX-061）、`BusinessTransactionScope::run_in_business_transaction`（`:203`，HX-085）'
+                  '与 `BusinessTransactionScope::with_savepoint`（`:206`，HX-086）。')
+_BTS_HOLD_TAIL = ('其中 `:771`、`:203` 的方法体从不调用回调（`src/runtime/business_transaction.mbt:1419`–`:1432`、`:185`–`:197`），'
+                  '`:206` 交出的是接收者自身；所以作用域实际只经 `:431` 从别的接收者交出，`:206` 只把已持有的作用域再交回。')
 _BTS_RESIDUAL = ('被交出的类型在人口里到达写汇点的是 TR-100–TR-108（(viii)-3 (b)）。TR-102–TR-108 归本项关闭，在 M-06 第 (4)–(6) 步删除（设计 D-06）；'
-                 '剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:276`），'
+                 '剩下 TR-100 `dispatch_internal` 与 TR-101 `dispatch`：前者只转调后者（`src/runtime/business_transaction.mbt:260`–`:277`），'
                  '后者按名字查已声明的交互、查不到报 `UnknownInteraction`（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）后派发它，写集由该交互决定；'
                  '这两行自身另行归类，H-3 的隔离级缺陷在 M-06 第 (7) 步处置。剩下的写是交互派发，归交互之内的写。'
                  '设计 D-06 保留 `run_in_business_transaction`、作用域的 `dispatch` 与读方法。'
-                 '前提：TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。本行在 M-07 第 (2) 步判为带前提、重新裁定。')
+                 '前提：(1) TR-102–TR-108 删除；本提交上被交出的作用域仍带这 7 个归本项关闭的写方法。(2) TR-100、TR-101 归交互之内的写；这两行尚未归类，归类它们的一步须与本行一致，不一致时本行随之改判。'
+                 '本行在 M-07 第 (2) 步判为带前提、重新裁定。')
 _ST_GATE = ('3.6 的 SW-001–SW-044 是 `ERStorage` 的全部写方法（(vi)-4 机械派生），设计 D-03 给它们加 `@kernel.Cap` 参数（M-03 第 (1) 步）；'
             '之后经这个句柄只剩读与 3.7 的 SN-001–SN-007（只到达 DDL 或会话设置），都在调用方传入的 driver 或事务上。')
 
 ROWS.update({
     # ---------------------------------------------------------------- G1 receiver hand-out routes
     'HX-056': ('G1 接收者交出途径', 'Controller::register_action', '交互之内的写（属第 2、3 项）',
-        _G3 + '本行：`src/runtime/controller.mbt:1204`–`:1220` 只按调用方给的交互名存处理器（`:1219`），名字对应的交互是 `ActionKind::Get` 时拒绝（`:1209`–`:1216`）；'
+        _G3 + '本行：`src/runtime/controller.mbt:1204`–`:1219` 只按调用方给的交互名存处理器（`:1218`），名字对应的交互是 `ActionKind::Get` 时拒绝（`:1209`–`:1217`）；'
         '方法体不写库，也不调用处理器。处理器只在派发尝试 `Controller::execute_dispatch_attempt_in_tx_inner`（`:3171` 起）里被取出：'
         '该函数收到的是已解析的交互声明（参数 `interaction : @core.Interaction`，`:3174`），按它的名字（`:3188`）取处理器（`:3381`），'
         '并在派发事务上构造 `ActionWriteContext` 交给它（`:3383` 起）；注册的名字不对应已声明交互的处理器不会被取到。'
@@ -205,7 +209,7 @@ ROWS.update({
     'HX-060': ('G1 接收者交出途径', 'Controller::run_in_storage_transaction', '本项关闭',
         _G3 + '本行：`src/runtime/business_transaction.mbt:1604`–`:1638` 在 Controller 自己的 driver 上开一个调用方选隔离级的事务（`with_hooked_transaction`，`:1614`），'
         '构造 `StorageTransactionScope`（`:1615`–`:1621`）交给回调（`:1623`），不带交互名；方法体自身不经汇点追踪到达写汇点。'
-        '交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1413`），'
+        '交出的作用域到达写汇点的方法是 TR-109、TR-110（(viii)-3 (b)），归本项关闭；作用域的 `dispatch` 只抛 `DispatchInNonBtTransaction`（`:1399`–`:1414`），'
         '`run_in_business_transaction` 从不调用回调（HX-061）。设计 D-06 点名删除本符号，连同 `StorageTransactionScope` 类型与根门面对它的重导出'
         '（`src/pkg.generated.mbti:1053`），依据 P-3 结论；M-06 第 (1) 步。删除型处置，由契约 1 B (2) 核对。'),
     'HX-061': ('G1 接收者交出途径', 'StorageTransactionScope::run_in_business_transaction', '本项关闭',
@@ -216,12 +220,12 @@ ROWS.update({
     'HX-085': ('G1 接收者交出途径', 'BusinessTransactionScope::run_in_business_transaction', '交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06）',
         _G3 + '本行：`src/runtime/business_transaction.mbt:185`–`:197` 的方法体从不调用回调 `_f`，只抛 `BusinessTransactionBoundary`（`Reentrant`，`:190`）；'
         '签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），即接收者自身的类型，运行时什么也不交出，在接收者之上不多给能力。'
-        + _BTS_HOLD + _RULE + _BTS_RESIDUAL),
+        + _BTS_HOLD_HEAD + _BTS_HOLD_TAIL + _RULE + _BTS_RESIDUAL),
     'HX-086': ('G1 接收者交出途径', 'BusinessTransactionScope::with_savepoint', '交互之内的写（属第 2、3 项；前提：TR-102–TR-108 删除，M-06）',
         _G3 + '本行：`src/runtime/business_transaction.mbt:614`–`:678` 在业务事务里开一个保存点（`:629`），把接收者自己交给回调（`let value = f(self)`，`:633`），'
         '成功则释放保存点，失败则回滚到保存点并截掉这段里记下的事件与延迟派发，再把错误抛出；方法体自身不经汇点追踪到达写汇点（不在 3.1）。'
         '签名上交出的是 `Self`（第 9 圈卡片 3 补出的行），交出的就是调用方已经持有的接收者，不多给能力。'
-        + _BTS_HOLD + _RULE + _BTS_RESIDUAL),
+        + _BTS_HOLD_HEAD + _BTS_HOLD_TAIL + _RULE + _BTS_RESIDUAL),
     # ---------------------------------------------------------------- storage and driver handles handed out directly
     'HX-001': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.storage', '本项关闭（前提：SW-001–SW-044 加闸，M-03）',
         _G4 + '本行：`AsyncCleanupHookContext` 只由 `AsyncComputationEngine::cleanup_async_tasks`（TR-014）交给调用方传入的回调 `on_tasks_deleted`：'
@@ -230,6 +234,8 @@ ROWS.update({
         '模块之外也能自己构造，但那要先有一个 `ERStorage`，不增加能力。' + _RULE + _ST_GATE +
         '同一上下文的 `tx` 字段是另一行（HX-002），它带来的原始 SQL 不经这个句柄。所以本字段交出的写由 SW-001–SW-044 的加闸消除，不剩写；'
         '本字段不在任何删除或加闸清单上（设计 D-03 只给写方法加闸，F-7 把它列为句柄的来源之一）。'
+        '不归 OOS-03 的理由：P-4 补充结论三把经 (c) 类句柄拿到的 `ERStorage` 的写在本项关闭（逐个写方法加闸），OOS-03 只记下这些句柄在 D-03 之后剩读与建表；'
+        '已锁定的 HX-078 归 OOS-03，是因为它另交出内核的 `&DatabaseDriver`（可执行原始 SQL），本字段不带 driver，同一上下文里的事务连接是 HX-002。'
         '前提：SW-001–SW-044 加闸；本行在 M-07 第 (2) 步判为带前提、重新裁定。'),
     'HX-002': ('存储与 driver 直接交出', 'AsyncCleanupHookContext.tx', '范围外并已登记',
         _G4 + '本行：字段 `tx` 填的是 `cleanup_async_tasks`（TR-014）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1265`–`:1272` 交入，'
