@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 2/3
-cycle: 2/10
+cycle: 3/10
 current-milestone: M-01
 milestones: 0/3
 risks: 3/9
-progress: open-reqs(down): 11, 10, 8
+progress: open-reqs(down): 11, 10, 8, 8
 reentries: 0
-next-step: M-01 第 2 步（返工）：专用交互事件实体自身声明 @pii 时，擦除结果与 _InteractionEvent_ 行一致（缺陷卡 C2-1）；R-02 退休；见验收记录「下一步要达成的结果」
+next-step: 复评：M-01 第 2 步连续第二次验收不接受。C2-1 已闭合，但 84a132a 把主体的事件行整体划给事件行路径，使在自身列上声明 @pii ExternalBlobRef 的专用事件实体在擦除后遗留主体 blob（C3-1，相对 7a476fd/e5fdf95 的回归；与 C2-1 同因复发：同一行有两套擦除实现、副作用集不同），证据 evidence/cycle-3/acceptance/acceptor-probes-blob.txt；需裁定行擦除副作用集（blob、hook 快照、record_reports、传播）的口径；恢复点：M-01 开放，第 2 步返工（验收记录「下一步要达成的结果」）
 ```
 
 # 设计：兑现已声明的保证

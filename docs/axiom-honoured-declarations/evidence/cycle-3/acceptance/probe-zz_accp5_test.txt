@@ -1,0 +1,120 @@
+///|
+/// Cycle-3 acceptor probe P5: a dedicated event entity that declares an
+/// `@pii` `ExternalBlobRef` column. A row of the subject that the interaction
+/// event rules match (`user_id = subject`) carries a blob. Does erasure delete
+/// the blob from the blob store?
+fn accp5_schema() -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::new(
+      "scan",
+      @core.PropertyKind::Scalar(@core.ScalarType::String),
+      nullable=true,
+      storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=16),
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::string("payload_json"),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new("accp5", entities=[user, audit], interactions=[
+      @core.Interaction::public(
+        name="Ping",
+        action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+      ),
+    ]),
+  ])
+}
+
+///|
+async fn accp5_run(mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let blob_store = @storage.InMemoryBlobStore::new()
+  let ctrl = @runtime.Controller::new(
+    accp5_schema(),
+    drv,
+    blob_store=Some(blob_store),
+  )
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.create_fact(
+      "AuditEvent",
+      Map([
+        ("interaction_name", @driver.SqlValue::Text("Manual")),
+        ("user_id", @driver.SqlValue::Text(uid)),
+        (
+          "scan",
+          @driver.SqlValue::Text(
+            "CONFIDENTIAL_SCAN_PAYLOAD_FOR_" + uid + "_OVER_16_BYTES",
+          ),
+        ),
+        ("payload_json", @driver.SqlValue::Text("{}")),
+        ("created_at", @driver.SqlValue::Int(0)),
+      ]),
+    )
+  }
+  let before = blob_store.len()
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  let rows : Array[String] = []
+  for r in ctrl.find_records("AuditEvent") {
+    rows.push(@debug.to_string(r.get("user_id")))
+  }
+  rows.sort_by(fn(a, b) { a.lexical_compare(b) })
+  println(
+    "=== P5 " +
+    label +
+    ": blobs_before=" +
+    before.to_string() +
+    " blobs_after=" +
+    blob_store.len().to_string() +
+    " interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" +
+    rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" +
+    rep.fact_rows_pseudonymized.to_string() +
+    " remaining_user_ids=" +
+    rows.join(","),
+  )
+  drv.close()
+}
+
+///|
+async test "accp5 blob erase" {
+  accp5_run(@runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "accp5 blob pseudonymize" {
+  accp5_run(@runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}

@@ -206,3 +206,24 @@
 
 - 工作者（M-01 第 2 步返工，Claude Opus 5.5 high，第 1 次续用）结束：累计 356798 token（含第 2 步首轮），本次 16 次工具调用，墙钟约 6 分钟。检查点提交 `84a132a`、`26fb7d4`，工作树干净；「工作者提案」已更新。无提问。
 - 派发：验收者，第 3 圈，Claude Opus 5.5 high。
+
+## 第 3 圈 · 验收者（M-01 第 2 步返工）
+
+- 模型与强度：Claude Opus 5.5（按 Task「模型放置」，强度由派发方指定）。
+- 结论：**提请复评**。M-01 由 `待审` 恢复为 `开放`。C2-1 闭合；`84a132a` 引入阻塞回归 C3-1：专用事件实体在自身列上声明 `@pii` `ExternalBlobRef` 时，擦除删掉主体事件行但 blob 留在 blob 存储中（`7a476fd`、`e5fdf95` 上 blob 被删除）。同一步连续第二次验收不接受，按「何时复评」①提请复评；与 C2-1 同因复发（同一行两套擦除实现、副作用集不同）。`risks` 仍 3/9（R-02 不退休）；`progress` open-reqs 8 → 8（REQ-03 未成立）；`cycle` 2/10 → 3/10。
+- 对上一轮预期的核对：(a) 命中（`evidence/cycle-3/acceptance/red-dee-pii-{native,js}.txt`，8/8，`:329`、`:356`）；(b) 命中（`acceptor-probes-p1-p4.txt`）；(c) 部分命中：锁定测试不变且通过，「M-01 判 `已完成`」未命中（C3-1）。投入：工作者实测约 15 分钟（预计 30）；验收约 40 分钟（预计 25，超出部分为三棵树上的 blob 探针）。用时低于预计而主要预期未命中，不算投入预计准确。
+- 本轮预期：见验收记录「下一步要达成的结果」(a)–(c)，供复评采纳或修正。预计投入：独立评审约 20 分钟，工作者约 40 分钟，验收约 30 分钟。
+- 偏离：C3-1 的复现用临时探针测试（放在临时克隆与其 `e5fdf95`、`7a476fd` 临时 worktree 的 `src/` 下，未入库），源码与输出存为 `.txt`。目的「以具体输入发现确定性行为漏检并留下可复现证据」由此满足；红测试由返工的工作者按 REQ-09 编写。进度量沿用全任务单一量 `open-reqs`，以 `append` 记录，未 `redefine`（M-01 未完成，口径不变）。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-3/acceptance/`。临时克隆与 worktree 已删除。PostgreSQL 只经 `ci.sh` 与 `escape-proof.sh` 的既有夹具连接隔离容器 `55439`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 40 分钟（完整 CI 一次，2 次 escape-proof，探针在三棵树上运行）。
+- 下一步：主 agent 起运行期独立评审（复评）；恢复点 M-01 开放、第 2 步返工。
+
+缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交
+---|---|---|---|---|---
+专用事件实体自身声明 `@pii` 时 `Pseudonymize` 留存主体行、尾部擦除删掉在途行 | Task REQ-03 | 多副本漂移（`admission-policy`）· runtime | 同一行两条擦除路径未约定归属 | C2-1，闭合 | `84a132a`；`evidence/cycle-3/acceptance/red-dee-pii-*.txt`
+专用事件实体自身声明 `@pii` `ExternalBlobRef` 时擦除后遗留主体 blob（回归） | Task 核心目标 1、REQ-02、REQ-03 | 多副本漂移（`admission-policy`）· runtime，与 C2-1 同因复发 | 行归事件行路径后失去事实路径的副作用（blob 删除；hook 快照、`record_reports`、传播为读码）；普查维度只看行最终状态 | C3-1，开放，阻塞，提请复评 | `evidence/cycle-3/acceptance/acceptor-probes-blob.txt`；`84a132a` 引入
+
+## 派发 · 主 agent（运行期复评）
+
+- 第 3 圈验收者（Claude Opus 5.5 high）结束：216898 token，44 次工具调用，墙钟约 13 分钟。结论：提请复评（C3-1，M-01 第 2 步连续第二次不接受）。
+- 派发：独立评审，进入方式「运行期复评」，Claude Opus 5.5 high。

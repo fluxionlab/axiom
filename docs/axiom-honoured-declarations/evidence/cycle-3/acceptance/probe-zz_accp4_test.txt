@@ -1,0 +1,120 @@
+///|
+/// Cycle-3 acceptor probe P4: a dedicated event entity whose second `@pii`
+/// column (`owner_id`) ties a row to the subject while `user_id` does not.
+/// Such a row is not an interaction event row of the subject and must still be
+/// handled by the fact pass.
+fn accp4_schema() -> @core.Schema raise @core.SchemaError {
+  let user = @core.Entity::new("User", properties=[
+    @core.Property::string("name"),
+  ])
+  let audit = @core.Entity::new("AuditEvent", properties=[
+    @core.Property::string("interaction_name"),
+    @core.Property::string(
+      "user_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="user_id",
+      ),
+    ),
+    @core.Property::string(
+      "owner_id",
+      nullable=true,
+      sensitivity=@core.FieldSensitivity::Pii(
+        subject_kind="User",
+        subject_key_path="owner_id",
+      ),
+    ),
+    @core.Property::string("payload_json"),
+    @core.Property::int("created_at"),
+  ])
+  let payload = @core.Payload::new([
+    @core.PayloadItem::new(
+      "note",
+      @core.PayloadItemType::Scalar(@core.ScalarType::String),
+      required=true,
+    ),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new("accp4", entities=[user, audit], interactions=[
+      @core.Interaction::public(
+        name="Ping",
+        action=@core.Action::new("ping", kind=@core.ActionKind::Create),
+        payload=Some(payload),
+        event_entity_name="AuditEvent",
+      ),
+    ]),
+  ])
+}
+
+///|
+fn accp4_dump(rows : Array[@storage.Record]) -> String {
+  let out : Array[String] = []
+  for r in rows {
+    out.push(
+      @debug.to_string(r.get("interaction_name")) +
+      " uid=" +
+      @debug.to_string(r.get("user_id")) +
+      " owner=" +
+      @debug.to_string(r.get("owner_id")),
+    )
+  }
+  out.sort_by(fn(a, b) { a.lexical_compare(b) })
+  out.join("\n")
+}
+
+///|
+async fn accp4_run(mode : @runtime.PiiErasureMode, label : String) -> Unit {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(accp4_schema(), drv)
+  ctrl.setup()
+  for uid in ["u1", "u2"] {
+    let _ = ctrl.create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text(uid)),
+        ("name", @driver.SqlValue::Text(uid)),
+      ]),
+    )
+    let _ = ctrl.dispatch(
+      "Ping",
+      @runtime.InteractionContext::new(
+        user_id=Some(uid),
+        payload=Map([("note", @driver.SqlValue::Text("hello"))]),
+      ),
+    )
+  }
+  let _ = ctrl.create_fact(
+    "AuditEvent",
+    Map([
+      ("interaction_name", @driver.SqlValue::Text("Manual")),
+      ("user_id", @driver.SqlValue::Text("u2")),
+      ("owner_id", @driver.SqlValue::Text("u1")),
+      ("payload_json", @driver.SqlValue::Text("{}")),
+      ("created_at", @driver.SqlValue::Int(0)),
+    ]),
+  )
+  let rep = ctrl.erase_subject("User", "u1", mode)
+  println(
+    "=== P4 " +
+    label +
+    ": interaction_events_erased=" +
+    rep.interaction_events_erased.to_string() +
+    " fact_rows_erased=" +
+    rep.fact_rows_erased.to_string() +
+    " fact_rows_pseudonymized=" +
+    rep.fact_rows_pseudonymized.to_string(),
+  )
+  println("--- AuditEvent:\n" + accp4_dump(ctrl.find_records("AuditEvent")))
+  drv.close()
+}
+
+///|
+async test "accp4 second pii column erase" {
+  accp4_run(@runtime.PiiErasureMode::Erase, "Erase")
+}
+
+///|
+async test "accp4 second pii column pseudonymize" {
+  accp4_run(@runtime.PiiErasureMode::Pseudonymize("ANON"), "Pseudonymize")
+}
