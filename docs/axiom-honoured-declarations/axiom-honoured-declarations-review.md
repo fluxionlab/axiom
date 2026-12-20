@@ -19,6 +19,7 @@
 | N-08 | d1 | note | 契约 2 A 类的「关系建行（联结表与内联外键两种存储形态）」 | 带属性的关系一律映射为联结表，内联外键关系没有属性列且建链时带属性即报 UnknownProperty（src/storage/table_map.mbt:1214-1216、2420-2421；er_storage.mbt:4256-4262）。RSM 状态 / 版本列与 NowMs 默认列都是记录属性，因此内联外键形态上不存在挂 RSM 或 NowMs 的关系行，该形态的 A 类测试无法构造；按 REQ-05 归为「目标不可能挂 RSM」并附上述依据即可，不应作为缺测试判失败。另：存储层内部隐式建链只在 create_with_relations_in_tx / update_with_relations_in_tx（relation_writes.mbt:1316、1527、1603），src/storage 之外没有非测试调用，D-04 对 src/runtime 20 处的人口因此完整。 | note | d2: d1 补充（已读码核实）：BindingTarget::Properties 要求每个属性在该记录上声明（src/core/compile.mbt:719-735），关系一旦带属性即映射为联结表；ERStorage::create_in_tx 的建行体只对内联外键做端点前置检查，不写联结表行（er_storage.mbt:812-835）。 |
 | N-09 | d1 | note | 设计第 2 节允许变更清单与第 4 节编号 | 第 2 节允许变更清单的 REQ-08 一行与表头之间有空行（设计第 51 行），渲染后脱离表格；第 4 节风险顺序为 R-01..R-06、R-08、R-09、R-07。均为排版，不影响判定。 | note | |
 | OOS-01 | d1 | out-of-scope | src/migration/diff.mbt:4132-4148 的计算接管审查 | 迁移把「原为事实、现有计算拥有者」判为接管，理由文本为 existing output must be discarded before rebuild，该前提假定目标可由现存状态重建；事件折叠目标的源事件被擦除或过期后，丢弃即丢失权威行。manifest.mbt:3211、3270 读取的 is_derived 供给该检查（slice-report.md B1 #17、#18）。属 Task 划定的范围外（迁移重建），本任务不改；是否开 issue 由负责人决定。 | note | |
+| N-10 | d2 | note | R-08 的消除时点与 M-01 第 1、2 步的划分 | R-08 写明 M-01 第 1 步确认事件型 Custom 与异步变体上 retention 与擦除在执行时刻与同步成员一致，并在第 1 步退休；但事件折叠目标的擦除在第 2 步才实现，第 1 步时两类成员的擦除都仍被跳过，此时的一致是空真。按目的应为：第 1 步确认两类成员可达且 retention 一致；擦除一致在第 2 步确认后 R-08 才完全退休。另：账本 B-04 处置说明把在途异步任务在清理之后写回擦除前数据列为读码推断、未执行，R-08 的测试应执行并记录这一事实。均限于 M-01 内部，不触及核心目标覆盖，不阻塞；已写入验收记录的下一步预期。 | note | |
 
 ## 评审结论 · d0（首次立项的评审）
 
@@ -67,3 +68,27 @@
 - 快照内容不含隔离级或重试次数字段（对基线快照行检索 `isolation`、`attempts`、`Serializable`、`ReadCommitted` 均无命中），D-07 不直接改变快照文本。
 
 未重开的事项：D-02、D-03、D-07 与 N-07 已有结论，未见新证据。N-08、N-09 为注意事项，OOS-01 为范围外，均不要求写入设计。
+
+## 评审结论 · d2（首次立项的评审）
+
+**结论：通过。** `design-round` 保持 2/3，`status` 由 `立项中` 改为 `实现中`，`next-step` 为 M-01 第 1 步。
+
+上一轮 `open` 项的核验（`diff design-d2` 与亲自复跑）：
+
+- **B-04 修订成立，维持 closed。** `diff design-d2` 显示风险段只有 R-01、R-08 改动：R-08 的分支不再把 `is_event_based` 目标移出 D-01 或核心目标 1，异步变体与同步成员同在覆盖之内，证据不利时提请复评并交负责人；R-01 的分支同样改为证据加提请复评。对设计全文检索「拒绝」「排除」「事件折叠」「is_event_based」：编译期拒绝只出现在状态派生视图（D-03、R-03、契约 1、M-01 第 1 步），D-01 至 D-03、契约 1 与 M-01 各步没有其它缩小事件折叠目标人口的写法。
+- **B-05 修订成立，维持 closed。** 在 `a5a38fd` 的干净克隆中：`evidence/` 下 43 个文件被跟踪，其中 21 个 `.log`；按设计第 5 节写明的相对路径运行快照比对，未改动的 CI 日志退出 0，对同一日志 `AXIOM_Q06_SNAPSHOT:sqlite` 行改 1 字节退出 1（作者的负对照只用了空日志，本轮补做 B-05 要求的 1 字节对照）；设计、账本与运行记录引用的证据路径在克隆中全部可读。契约 3 的 `--repo fluxionlab/axiom` 与 worktree 的 `origin` 一致。输出 `evidence/d2/review/review-d2-summary.txt`。
+
+按「评审条件」逐条：
+
+1. **没有未反驳的阻塞问题** — 成立。B-01 至 B-05 均 closed 且修订经核验；本轮无新阻塞项。
+2. **契约字段齐全、残余与 Task 一致、全称要求写明确立方式** — 成立（d1 已核，本轮差异只收窄了契约 2 A 类中不可构造的成员并给出依据，见 N-08）。本任务不涉及模型能力。
+3. **每份契约在真实切片上运行过，有计数与单位成本，估算使用这些数字** — 成立。产品代码自 `7a476fd` 起未变（`git diff --stat 7a476fd..a5a38fd` 在任务目录之外为空），d1 评审在干净克隆中复跑的 escape-proof 与完整 CI 结论仍适用；快照判定器在验收环境中的正反对照本轮补齐。
+4. **风险有消除方式、立项期义务已退休、M-01 是竖切** — 成立。9 条风险各有消除步与分支，均不属立项期义务；M-01 第 1 步贯通 `src/core` 分类到 `src/runtime` retention 与编译期拒绝。R-08 的消除时点与步划分的错位记为 N-10，限于 M-01 内部，已写入验收记录的下一步预期。
+
+评审亲自核验的事实：
+
+- `binding_requires_serializable` 对 `requires_serializable` 与数据轨 `Transform` 均返回真（`src/core/compiler_passes.mbt:1009-1021`），Task 背景所列两类触发条件都在 D-07 的「最高要求隔离级」之内。
+- `is_derived_entity(` / `is_derived_relation(` 在非测试、非 `.mbti` 代码中 16 处（含 4 处定义），与契约 1 人口一致。
+- `SchemaError::InvalidRetention(entity~, detail~)`（`src/core/errors.mbt:17`）可承载 REQ-04 要求的绑定说明；Invariant B 测试在 `src/runtime/v2_properties_and_routing_test.mbt:1860`。
+
+未重开的事项：D-01 至 D-09 与 N-01 至 N-09 已有结论，未见新证据。N-10 为注意事项，不要求改写设计。

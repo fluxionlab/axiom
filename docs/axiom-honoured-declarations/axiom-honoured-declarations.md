@@ -1,5 +1,5 @@
 ```text
-status: 立项中
+status: 实现中
 design-round: 2/3
 cycle: 0/10
 current-milestone: M-01
@@ -7,7 +7,7 @@ milestones: 0/3
 risks: 0/9
 progress: open-reqs(down): 11
 reentries: 0
-next-step: 待评审
+next-step: M-01 第 1 步（竖切）：D-01 的分类贯通到 retention 与编译期拒绝；R-01、R-03 退休，R-08 的可达性与 retention 部分确认；见验收记录「下一步要达成的结果」
 ```
 
 # 设计：兑现已声明的保证
