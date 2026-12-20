@@ -465,7 +465,7 @@
   2. 24 格结论都在台账逐格表里、验收者复跑一致、`h-cells-open` 为 0：前半命中（两条台账共四张表）；复跑一致与实测 0 待第 4 圈验收。
   3. 全局键每格两方言结论相同：命中。
 - **本轮写下的预期与预计投入**：见验收记录「工作者提案」。
-- **偏离某项做法**：无。正对照按改写后的第 3 条注入；复评方法实验的输出未作为证据引用。注入事件的辅助函数沿用该实验的 `rv_push_global`（改名为 `gk_push_global`），事件形态已对照 `scheduler.mbt` 核实；schema、逐格测试、夹具断言与判别开关是本步写的，schema 只含无主键与它的下游。
+- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。正对照按改写后的第 3 条注入；复评方法实验的输出未作为证据引用。注入事件的辅助函数沿用该实验的 `rv_push_global`（改名为 `gk_push_global`），事件形态已对照 `scheduler.mbt` 核实；schema、逐格测试、夹具断言与判别开关是本步写的，schema 只含无主键与它的下游。
 - **证据位置**：
   - `docs/write-surface-closure/evidence/cycle-3/`（`atomic_write_unowned_global_key_downstream_probe_test.mbt.txt`、`h2-{native,js}-atomic_write_unowned_global_key_downstream_probe_test.txt`、`h2-global-key-discrimination.txt`、`h2-global-key-rerun-from-evidence.txt`、`h2-global-key-moon-check.txt`）
   - 两条台账的「全局键」逐格表。
@@ -510,7 +510,7 @@
   - runner 把旧序列 `42, 36, 24, 0`（`h-cells-open`）保留在 `||` 之前。
   - 第二类单元的裁定由这个量反映不了，按设计第 6 节列为量反映不了的完成条件。
   - 这次换量是到达终点后的正常换量，不构成复评条件。
-- **偏离某项做法**：无。证据放在 `evidence/cycle-4/acceptance/`，按本圈编号存放；工作者本步的证据在 `evidence/cycle-3/`。
+- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。证据放在 `evidence/cycle-4/acceptance/`，按本圈编号存放；工作者本步的证据在 `evidence/cycle-3/`。
 - **缺陷检索行**（新增 2 条台账，同因，按处置拆分）：
 
   | 缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交 |
@@ -622,7 +622,7 @@
   1. 派生命令复跑条数相等：自测成立。`evidence/cycle-6/01-rerun.sh` 在步提交的树上运行，37 段输出见 `01-rerun-log.txt`，中间文件与复跑输出逐行相同。
   2. 校准行的独立裁定是否一致：待验收。
   3. 总行数 100–250：不成立（373），已在提案中提请复评。
-- **偏离某项做法**：无。
+- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。
   - 「全部公开符号」取字面：闭包穿过公开声明，跨包继续。
   - trait 派发的边另行补种子，做法写在 `population.md` 第 0、1 节。
 - **证据位置**：
@@ -752,7 +752,7 @@
   2. HX-059、TR-151 与源码相符：待验收。
   3. 派生命令重跑条数相同：见 `01-rerun-log.txt`。
   4. 无归类视图不含两栏、行与编号同 `population.md`：自测成立，见同一日志。
-- **偏离某项做法**：无。
+- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。
 - **证据位置**：
   - `docs/write-surface-closure/evidence/cycle-6/`：`derive/handle_types.py`、`derive/row-ids.tsv`、`01-rerun.sh`、`01-rerun-log.txt`；
   - `docs/write-surface-closure/population.md`。
@@ -832,9 +832,9 @@
   1. 行数 20–30、判断数不超过 12：本步 27 行、8 个判断。
   2. 共用条件命令可复跑、各有组外反例：两组的命令在 `population.md` 第 1 节 (viii)，已加入 `01-rerun.sh` 并在步提交上重跑；反例为 TR-113–TR-119 与 HX-054。验收者裁定是否一致，无法由工作者判断。
   3. 首验是否接受：待验收。
-- **偏离某项做法**：无。第二组取「句柄外露」中由 `handout.tsv` 的 `src/driver/` 前缀界定的 8 行，没有取开放 trait 与回调的行（设计第 6 节把它们排在后面的组）。
+- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。第二组取「句柄外露」中由 `handout.tsv` 的 `src/driver/` 前缀界定的 8 行，没有取开放 trait 与回调的行（设计第 6 节把它们排在后面的组）。
 - **本轮写下的预期与预计投入**：无（继续判断由验收者写）。
 - **证据位置**：`docs/write-surface-closure/evidence/cycle-9/01-rerun-log.txt`；归类数据 `docs/write-surface-closure/evidence/cycle-6/derive/classified.py`。
 - **本轮用量**：无（执行环境未报告）。
-- **活动墙钟**：约 75 分钟（自估）。
+- **活动墙钟**：约 90 分钟（自估）。交验前自查后补了一个修正提交 `6da9f6e`，内容见提案。
 - **下一步**：主 agent 起第 9 圈验收者。

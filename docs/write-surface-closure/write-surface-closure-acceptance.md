@@ -182,38 +182,62 @@ M-02 第 2 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
 
 **提交**
 - `bd20901`：归类与生成脚本。改 `population.md`；新增 `$D/classified.py`、`$D/g1_bodies.sh`；改 `$D/gen_population.py`、两个模板、`evidence/cycle-6/01-rerun.sh`。
-- 随后一个提交：在 `bd20901` 上重跑的 `evidence/cycle-9/01-rerun-log.txt`，以及本段与 `retro.md` 的记录。
+- `6da9f6e`：自查后的修正，范围如下。
+  - (viii)-1 (b) 的命令放到九份 `.mbti`，看回调参数与返回值两处，并加上与 `handout.py --all` 的对照。
+  - 处理器按交互名取用的位置改引用 `controller.mbt:3381`；写明审计回调的 `name` 不筛选交互；改正 struct 可见性的措辞。
+  - `g1_bodies.sh` 列出 `assert_usable` 与 `assert_active`，TR-102–TR-110 的依据写明这两个检查。
+  - 改正第 5 节一句已不成立的话。
+- 随后一个提交：在 `6da9f6e` 上重跑的 `evidence/cycle-9/01-rerun-log.txt`，以及本段与 `retro.md` 的记录。
 - `src/` 未改。
 
 **1. 范围与计量**
 - 本步 27 行，8 个判断。
-  - G1 组 19 行（TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133、TR-134、TR-136–TR-139），5 个判断（按持有者：`Controller`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime`）。
-  - driver 组 8 行（HX-042–HX-049），3 个判断（HX-044–HX-049 一个，HX-042 一个，HX-043 一个）。
-- 归类计数：本项关闭 20 行（G1 19 行与 HX-043），范围外并已登记 7 行（HX-042、HX-044–HX-049）。
-- `unclassified-rows`：368 → **341**（`population.md` 第 2 节；`01-rerun-log.txt` 末段 374 / 341）。
+  - G1 组 19 行（TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133、TR-134、TR-136–TR-139），5 个判断，按持有者分：`Controller`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`、`ManagedRuntime`。
+  - driver 组 8 行（HX-042–HX-049），3 个判断：HX-044–HX-049 一个，HX-042 一个，HX-043 一个。
+- `unclassified-rows`：368 → **341**。出处是 `population.md` 第 2 节第 189 行、第 6 节末行；`01-rerun-log.txt` 第 204–205 行是无归类视图的 374 行与本文件的 341 行。
 
-**2. 共用条件命令与组外反例**（命令全文在 `population.md` 第 1 节 (viii)，第 6 节列组与反例）
-- G1 组：(viii)-1 的 (a) 签名检索 27 行，(b) 接收者取得途径 9 行，(c) `bash $D/g1_bodies.sh` 20 个定义。组内是 (a) 中除 `ActionWriteContext` 外的 20 行，含已锁定的 TR-135。
-  - 组外反例：TR-113–TR-119（`ActionWriteContext` 的 7 行）在 (a) 里，不满足 (b)。
-- driver 组：(viii)-2 的 (a) `handout.tsv` 中 `src/driver/` 的 8 行，(b) driver 包 `.mbti` 的导入块。
+**2. 共用条件命令与组外反例**（命令全文在 `population.md` 第 1 节 (viii)，组与反例列在第 6 节）
+- G1 组：
+  - 命令：(viii)-1 的 (a) 签名检索，27 行；(b) 接收者取得途径，9 行，另有 `handout.py --all` 对照，5 行；(c) `bash $D/g1_bodies.sh`，20 个定义。
+  - 组内是 (a) 中除 `ActionWriteContext` 外的 20 行，含已锁定的 TR-135。
+  - 组外反例：TR-113–TR-119（`ActionWriteContext` 的 7 行），在 (a) 里，不满足 (b)。
+- driver 组：
+  - 命令：(viii)-2 的 (a) 取 `handout.tsv` 中 `src/driver/` 的 8 行；(b) 列出 driver 包 `.mbti` 的导入块。
   - 组外反例：HX-054 `Controller::driver`，不满足 (a)。
 
 **3. 锁定与编号**
-- 校准 6 行（TR-115、TR-135、TR-151、TR-164、HX-059、HX-078）整行与 `4b2f9ee` 相同。
-- `row-ids.tsv` 未改；374 行的前五栏与 `4b2f9ee` 逐行相同；附录 A、B 相同。
+- 6 个校准行（TR-115、TR-135、TR-151、TR-164、HX-059、HX-078）整行与 `4b2f9ee` 相同。
+- `row-ids.tsv` 未改。374 行的前五栏与 `4b2f9ee` 逐行相同，附录 A、B 也相同。
 - 第 3 节只有本步 27 行的「归类」「依据」两栏有变化。
 
 **4. 生成脚本的改动**
-- `classified.py` 按编号匹配，生成时断言该行存在、符号相符、原为「未归类」。`calibration.py` 未改。
-- 头模板：第 2 节「已归类」拆成校准 6 行与按组 27 行，`unclassified-rows` 初值固定写 368；第 1 节加 (viii)。
-- 尾模板：第 5 节只列校准行，「本步」改为「第 1 步」；新增第 6 节。
+- `classified.py` 按编号匹配。生成时断言该行存在、符号相符、原为「未归类」。`calibration.py` 未改。
+- 头模板：
+  - 第 2 节的「已归类」拆成校准 6 行与按组 27 行，`unclassified-rows` 初值固定写 368。
+  - 第 1 节加 (viii)。
+- 尾模板：
+  - 第 5 节只列校准行，「本步」改为「第 1 步」，并改正识别校准行的那句。
+  - 新增第 6 节。
 - 无归类视图仍是 374 行、五栏，不含第 5、6 节。
 
-**核对命令与退出码**
-- `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-9/01-rerun-log.txt`，在 `bd20901` 上运行，退出码 0，用时约 85 秒。
-- 50 段命令（第 8 圈的 43 段加本步 7 段）：46 段退出码 0；4 段为 1，与第 8 圈相同，都是 `git grep` 无匹配、计数 0。
-- `population-identical`、`view-rows-identical` 都在日志里；九份 `.mbti` 未改。
+**5. 交验收者判断的一条事实**（不阻塞本步 27 行；句柄类型集与交出定义是锁定项，本步未改 `handout.py`）
+- `src/runtime/pkg.generated.mbti:203` `BusinessTransactionScope::run_in_business_transaction` 与 `:206` `BusinessTransactionScope::with_savepoint` 的回调参数是 `async (Self)`，把 `BusinessTransactionScope` 交给回调。
+- `handout.py --all` 把这两行记作该类型自身的方法（`takes-or-receiver`），不标为交出：
+  - `handout.tsv` 里没有这两行；
+  - `population.md` 里没有这两个符号的行；
+  - B∩A 只有 TR-014、TR-111 两行（`population.md` 第 1038 行），不含这两个符号。
+- 复核命令：
+  - `` grep -nE 'mbti:(203|206)([^0-9]|$)' $D/handout.tsv ``，无输出；
+  - `` grep -nE 'with_savepoint|BusinessTransactionScope::run_in_business_transaction' docs/write-surface-closure/population.md ``，只命中第 1 节 (viii) 的说明行。
+- 这两条途径已写进 (viii)-1 (b) 的 9 行，不影响 G1 组的共用条件。人口是否该补这两行，由验收者判断。
 
-**实际投入**：执行环境未报告；自估约 75 分钟。
+**核对命令与退出码**
+- 在 `6da9f6e` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-9/01-rerun-log.txt`，退出码 0，用时约 85 秒。
+- 共 51 段命令：第 8 圈的 43 段加本步 8 段。
+  - 47 段退出码 0。
+  - 4 段退出码 1，与第 8 圈相同，都是 `git grep` 无匹配、计数为 0。
+- `population-identical` 与 `view-rows-identical` 都在日志里。九份 `.mbti` 未改。
+
+**实际投入**：执行环境未报告；自估约 90 分钟。
 
 **向主 agent 的提问**：无。

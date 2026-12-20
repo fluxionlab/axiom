@@ -1,4 +1,4 @@
-# HEAD bd20901; D=docs/write-surface-closure/evidence/cycle-6/derive
+# HEAD 6da9f6e; D=docs/write-surface-closure/evidence/cycle-6/derive
 
 $ git diff --stat 0a81e35 HEAD -- src | wc -l
 0
@@ -58,13 +58,13 @@ $ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_w
 0
 exit=1
 
-$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/probe.out || true
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/probe.out || true
 102
 102
 0
 exit=0
 
-$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
 s12-identical
 exit=0
 
@@ -190,7 +190,7 @@ $ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.p
 population-identical
 exit=0
 
-$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.BtPBRzyBth/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.wpzvJys0SC/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
 374
 0
 view-rows-identical
@@ -240,7 +240,7 @@ src/runtime/pkg.generated.mbti:841:pub async fn TransactionalAuditContext::creat
 src/runtime/pkg.generated.mbti:842:pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
 exit=0
 
-$ grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> ManagedRuntime$|^pub fn Controller::new\(' src/pkg.generated.mbti src/runtime/pkg.generated.mbti | cut -c1-160
+$ grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -c1-160
 src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.Computation
 src/runtime/pkg.generated.mbti:203:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> Busin
 src/runtime/pkg.generated.mbti:206:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
@@ -250,6 +250,19 @@ src/runtime/pkg.generated.mbti:426:pub fn Controller::register_transactional_aud
 src/runtime/pkg.generated.mbti:431:pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) ->
 src/runtime/pkg.generated.mbti:433:pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.Isola
 src/runtime/pkg.generated.mbti:771:pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionSc
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo "$f:$n $k"; fi; done | sort
+#total-mentioning 380 hands-out 103
+src/runtime/pkg.generated.mbti:410 callback-param
+src/runtime/pkg.generated.mbti:426 callback-param
+src/runtime/pkg.generated.mbti:431 callback-param
+src/runtime/pkg.generated.mbti:433 callback-param
+src/runtime/pkg.generated.mbti:771 callback-param
+exit=0
+
+$ git grep -n -E 'action_handlers\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:3381:    match self.action_handlers.get(interaction_name) {
 exit=0
 
 $ bash docs/write-surface-closure/evidence/cycle-6/derive/g1_bodies.sh
@@ -263,30 +276,39 @@ src/runtime/audit.mbt:168-192: END TransactionalAuditContext::create_fact
 src/runtime/audit.mbt:212: self.derived_guard.check_write(entity_name, row)
 src/runtime/audit.mbt:218: insert_entity_rows_in_tx(
 src/runtime/audit.mbt:197-226: END TransactionalAuditContext::create_facts_batch
+src/runtime/business_transaction.mbt:686: self.assert_usable()
 src/runtime/business_transaction.mbt:687: self.controller.derived_guard.check_write(entity_name, data)
 src/runtime/business_transaction.mbt:701: let r = insert_entity_row_in_tx(
 src/runtime/business_transaction.mbt:681-742: END BusinessTransactionScope::create_fact
+src/runtime/business_transaction.mbt:754: self.assert_usable()
 src/runtime/business_transaction.mbt:757: self.controller.derived_guard.check_write(entity_name, data)
 src/runtime/business_transaction.mbt:775: let created = insert_entity_rows_in_tx(
 src/runtime/business_transaction.mbt:749-818: END BusinessTransactionScope::create_facts_batch
+src/runtime/business_transaction.mbt:827: self.assert_usable()
 src/runtime/business_transaction.mbt:828: self.controller.derived_guard.check_write(entity_name, patch)
 src/runtime/business_transaction.mbt:856: let recs = self.controller.storage.update_in_tx(
 src/runtime/business_transaction.mbt:821-905: END BusinessTransactionScope::update_fact
+src/runtime/business_transaction.mbt:913: self.assert_usable()
 src/runtime/business_transaction.mbt:914: self.controller.derived_guard.check_delete(entity_name)
 src/runtime/business_transaction.mbt:922: let recs = self.controller.storage.delete_in_tx(
 src/runtime/business_transaction.mbt:908-967: END BusinessTransactionScope::delete_fact
+src/runtime/business_transaction.mbt:977: self.assert_usable()
 src/runtime/business_transaction.mbt:978: self.controller.derived_guard.check_relation_write(relation_name, properties)
 src/runtime/business_transaction.mbt:992: let r = insert_relation_link_in_tx(
 src/runtime/business_transaction.mbt:970-1035: END BusinessTransactionScope::create_relation
+src/runtime/business_transaction.mbt:1044: self.assert_usable()
 src/runtime/business_transaction.mbt:1045: self.controller.derived_guard.check_relation_write(relation_name, properties)
 src/runtime/business_transaction.mbt:1059: let r = self.controller.storage.update_relation_by_id_in_tx(
 src/runtime/business_transaction.mbt:1038-1101: END BusinessTransactionScope::update_relation
+src/runtime/business_transaction.mbt:1110: self.assert_usable()
 src/runtime/business_transaction.mbt:1111: self.controller.derived_guard.check_relation_delete(relation_name)
 src/runtime/business_transaction.mbt:1119: let recs = self.controller.storage.delete_relation_in_tx(
 src/runtime/business_transaction.mbt:1104-1159: END BusinessTransactionScope::delete_relation
+src/runtime/business_transaction.mbt:1440: self.assert_active()
 src/runtime/business_transaction.mbt:1441: self.controller.derived_guard.check_write(entity_name, data)
 src/runtime/business_transaction.mbt:1445: let rec = insert_entity_row_in_tx(
 src/runtime/business_transaction.mbt:1435-1463: END StorageTransactionScope::create_fact
+src/runtime/business_transaction.mbt:1471: self.assert_active()
 src/runtime/business_transaction.mbt:1473: self.controller.derived_guard.check_write(entity_name, data)
 src/runtime/business_transaction.mbt:1478: let recs = insert_entity_rows_in_tx(
 src/runtime/business_transaction.mbt:1466-1498: END StorageTransactionScope::create_facts_batch
@@ -344,13 +366,4 @@ import {
 "fluxionlab/axiom/core",
 "moonbitlang/core/debug",
 }
-exit=0
-
-$ grep -oE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ \|.*\| (本项关闭|交互之内的写[^|]*|由声明驱动的框架写[^|]*|内核跨包管道|范围外并已登记) \|' docs/write-surface-closure/population.md | awk -F'|' '{print $(NF-1)}' | sort | uniq -c
-1  交互之内的写（属第 2、3 项） 
-1  内核跨包管道 
-21  本项关闭 
-1  由声明驱动的框架写 
-1  由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12） 
-8  范围外并已登记 
 exit=0
