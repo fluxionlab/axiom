@@ -1021,6 +1021,18 @@ fn binding_requires_serializable(b : ComputationBinding) -> Bool {
 }
 
 ///|
+/// Strictest isolation required by any binding of `schema`, derived from the same
+/// `binding_requires_serializable` predicate that Pass 6 applies to reachable bindings.
+fn max_binding_isolation(schema : Schema) -> ExecutionIsolation {
+  for b in schema.computation_bindings {
+    if binding_requires_serializable(b) {
+      return ExecutionIsolation::Serializable
+    }
+  }
+  ExecutionIsolation::ReadCommitted
+}
+
+///|
 /// Cycle-proof BFS over the dependency graph adjacency list returning reachable
 /// `ComputationBinding` IDs in deterministic topological order.
 fn compute_reachable_bindings(
@@ -4153,6 +4165,7 @@ fn run_backward_inference_passes(
       record_plans,
       inferred_indexes,
       topological_order: dep_graph.topological_order,
+      max_binding_isolation: max_binding_isolation(schema),
     },
     non_wildcard_subscribers,
   )

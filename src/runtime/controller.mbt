@@ -3729,6 +3729,45 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
 }
 
 ///|
+/// Static isolation for a transactional `Controller::dispatch` of `interaction`,
+/// decided before BEGIN: the Pass 6 per-interaction isolation `plan_iso`, raised to
+/// the schema's `CompiledSchemaPlan::max_binding_isolation` when `interaction` is not
+/// a `Get` and has a registered action handler. A handler may write any record, so
+/// the records it touches are not limited to `Interaction.data` or the admission
+/// locked records that Pass 6 starts from; a declared `data` does not exempt it.
+fn Controller::dispatch_static_isolation(
+  self : Controller,
+  interaction : @core.Interaction,
+  plan_iso : @core.ExecutionIsolation,
+) -> @core.ExecutionIsolation {
+  if interaction.action.kind != @core.ActionKind::Get &&
+    self.action_handlers.contains(interaction.name) {
+    stricter_execution_isolation(
+      plan_iso,
+      self.schema.plan().max_binding_isolation,
+    )
+  } else {
+    plan_iso
+  }
+}
+
+///|
+/// Returns the stricter of two execution isolation levels
+/// (`ReadOnly` < `ReadCommitted` < `Serializable`).
+fn stricter_execution_isolation(
+  a : @core.ExecutionIsolation,
+  b : @core.ExecutionIsolation,
+) -> @core.ExecutionIsolation {
+  match (a, b) {
+    (Serializable, _) | (_, Serializable) =>
+      @core.ExecutionIsolation::Serializable
+    (ReadCommitted, _) | (_, ReadCommitted) =>
+      @core.ExecutionIsolation::ReadCommitted
+    (ReadOnly, ReadOnly) => @core.ExecutionIsolation::ReadOnly
+  }
+}
+
+///|
 /// Dispatches an `InteractionVisibility::Internal` (or any) interaction authorized with
 /// an explicit `InternalDispatchCredential`.
 pub async fn Controller::dispatch_internal(
@@ -3858,7 +3897,11 @@ async fn Controller::dispatch_with_post_commit_depth(
     }
 
     let effective_options = match plan_opt {
-      Some(plan) => resolve_plan_isolation(plan.isolation, options)
+      Some(plan) =>
+        resolve_plan_isolation(
+          self.dispatch_static_isolation(interaction, plan.isolation),
+          options,
+        )
       None => options
     }
     let run_retention_hook = match plan_opt {
