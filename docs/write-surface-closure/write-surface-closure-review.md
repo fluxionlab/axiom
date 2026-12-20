@@ -32,7 +32,7 @@
 | N-14 | c5 | note | 契约 3 B 类的文件核对命令 | 第 5 圈验收记录：契约 3 B 类的命令（git diff --name-only e225a67..HEAD -- *_test.mbt *_wbtest.mbt *.mbt.md）的字面输出还包含 evidence/d0/visibility/toy/ 下两个玩具测试文件，它们不是产品测试。去向：契约是冻结项，主 agent 不自行改；在 M-03 第 1 步派发之前，与 N-10、N-11、N-13 的契约文字更正一并提请独立评审裁定（把命令收窄到 src/ 与 README.mbt.md，或另定口径） | closed | c6: 契约 3 B 类的文件核对命令加 ':!docs/**'。本树上由 5 个文件收窄为 3 个，都是 M-01 第 4 步改写的产品测试；两份可执行文档 README.mbt.md、src/README.mbt.md 仍在范围内（evidence/cycle-7/review-c6/verification.txt 第 4 节） |
 | N-15 | c8 | note | Controller::build_source_map 与 initialize_scheduler_only 交出的调度器路由表 | 第 8 圈验收记录的不阻塞记录（读码，未运行）：这两个公开函数交出控制器缓存的调度器；ComputationSourceMap 是 pub(all)，topo_order 与各订阅表是可变的 Array 与 Map，模块之外可以改动路由。属主不受影响；这两个符号不在 population.md 的任何一行里（ComputationSourceMap 不属于契约 1 定义的句柄类型）。去向：下一次独立评审裁定它是否属于本项的人口（改动路由能让声明的计算不运行，但不直接写存储）；验收记录每圈覆盖，故记在此处 | closed | c10: 复评 c10 裁定，拆成两半：(a) 路由表的可变性不是写入口，登记为 OOS-11；(b) initialize_scheduler_only 交出控制器缓存的 Scheduler，是写能力类型的交出位置，按契约 1 新的句柄基础集定义（3.1 的接收者类型）在第 4 步补入人口，或在第 0 节按 D-05 同形的排除理由写明（须考虑这一内核持有的实例），Scheduler 自身的写方法已是人口行，D-04 加闸。证据 evidence/cycle-11/review-c10/verification.txt 第 7、8 节 |
 | OOS-11 | c10 | out-of-scope | 内核编译出的调度结构在编译之后可变（ComputationSourceMap 经 Controller::build_source_map 与 Scheduler.source_map 交出） | 复评 c10 裁定 N-15 的路由表一半（读码，未运行；evidence/cycle-11/review-c10/verification.txt 第 8 节）：ComputationSourceMap 是 pub(all)，模块之外可改路由与拓扑序，使声明的计算不运行、乱序或按错误的事件运行，或越界崩溃；写的属主与目标取自私有 handles 的 handle.target()（scheduler.mbt:1307、1516、1715、1955、2076），不读路由表，写集不变，按 P-1 (a) 不是写入口。与 OOS-09 同族（编译产物的事后可变性）。处置建议：另立一项把 ComputationSourceMap 改为只读视图或不交出 | note | |
-| N-16 | c10 | note | 大对象存储的载荷是否属于本项的基础事实写（ExternalBlobStore 的 put/delete；Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store） | 复评 c10 实测（verification.txt 第 6 节，原生目标）：未传入大对象存储时内核自建 InMemoryBlobStore，经 Controller::blob_store() 取得后 delete 删去 ExternalBlobRef 列的载荷，行里的描述符不变；内核不解引用描述符。这些访问器不在人口里，因为汇点集只含 SQL、句柄基础集不含 ExternalBlobStore。复评 c10 已把两者改为按派生定义（契约 1），第 4 步补入这些行。是否属于本项的写面是范围判定，由主 agent 依 P-15 在第 4 步归类这些行之前定出，写进 population.md 与本账本；应用自己传入的存储按 OOS-05 的同理处理，与 D-15 区分驱动的方式相同。期限：M-02 第 4 步验收之前 | note | c11: 主 agent 依 P-15 裁定（2026-12-21，设计 D-16，任务文件 P-15 下的运行期补充结论）：属于本项的写面。载荷是基础事实的值，put/delete 进入汇点集；Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store 归「本项关闭」、处置为加闸（M-03），同时保留不交出存储的只读取载荷入口；应用自己传入并持有引用的存储实例记 OOS-12；两个 set_blob_store 与 with_blob_store 由 M-02 逐行裁定。D-16 给 M-03 增加的工作未计入现有圈数，留给下一次独立评审核对 |
+| N-16 | c10 | note | 大对象存储的载荷是否属于本项的基础事实写（ExternalBlobStore 的 put/delete；Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store） | 复评 c10 实测（verification.txt 第 6 节，原生目标）：未传入大对象存储时内核自建 InMemoryBlobStore，经 Controller::blob_store() 取得后 delete 删去 ExternalBlobRef 列的载荷，行里的描述符不变；内核不解引用描述符。这些访问器不在人口里，因为汇点集只含 SQL、句柄基础集不含 ExternalBlobStore。复评 c10 已把两者改为按派生定义（契约 1），第 4 步补入这些行。是否属于本项的写面是范围判定，由主 agent 依 P-15 在第 4 步归类这些行之前定出，写进 population.md 与本账本；应用自己传入的存储按 OOS-05 的同理处理，与 D-15 区分驱动的方式相同。期限：M-02 第 4 步验收之前 | note | c11: 主 agent 依 P-15 裁定（2026-12-21，设计 D-16，任务文件 P-15 下的运行期补充结论）：属于本项的写面。载荷是基础事实的值，put/delete 进入汇点集；Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store 归「本项关闭」、处置为加闸（M-03），同时保留不交出存储的只读取载荷入口；应用自己传入并持有引用的存储实例记 OOS-12；两个 set_blob_store 与 with_blob_store 由 M-02 逐行裁定。D-16 给 M-03 增加的工作未计入现有圈数，留给下一次独立评审核对；c11: 复评 c10 续答修订 D-16 (v)：两个 set_blob_store 由契约 1「改绑」一条成行，归类时写明替换存储使既有描述符经内核解析不到载荷；with_blob_store（HX-081）不改绑内核对象，不在 (v) 之列，其锁定依据不加这句。见账本「续答 · 运行期复评 · c10」 |
 | OOS-12 | c11 | out-of-scope | 应用自己构造并传入的 ExternalBlobStore 实例 | 应用经 Controller::new(blob_store~)、set_blob_store 或 ERStorage::with_blob_store 传入的存储实例，应用自己持有引用，可以直接对它 put/delete，内核关不住；与 OOS-05（应用自带 driver 上的原始 SQL）同理，按 P-14 (ii) 的残余登记。本项关闭的是经内核对象转手交出的存储（D-16） | note | |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
@@ -445,11 +445,14 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
    - 按 D-16 (i)，载荷是列值的一部分，所以这是对基础事实值的不透明改动，与 `delete` 同效。
 3. **漏掉的原因与 c10 的情形 ④ 同类：定义只看调用与签名，没看内核对象持有的句柄被替换。**
    - 改为由结构派生：对声明类型含句柄基础集类型的字段，凡由公开符号参数决定的赋值都是改绑点，其所在声明闭包到的公开符号成行。
-   - 本提交上命令列出 5 个字段、7 个赋值点（第 1 节）。由参数决定的有 4 处：
+   - 判据是公开调用方能否借它换掉已经绑定的句柄，不看换上的值是谁建的：探针里换上的就是内核新建的空存储。
+   - 本提交上命令列出 5 个字段、7 个赋值点（第 1 节）。是改绑点的 4 处：
      - 两个 `set_blob_store`；
      - `set_read_replica_driver`；
      - 两个引擎的 `on_setup`，已是 TR-015、TR-035。
-   - 内核自己构造值的 3 处不算改绑：调用方选不了新句柄，写集不变，与 OOS-11 同理。
+   - 不是改绑点的 3 处，各有不丢基础事实值的理由：
+     - `ensure_blob_store` 只在未绑定时赋值；
+     - `ensure_scheduler`、`reset_scheduler` 由注册表重建调度器，调度器不持有基础事实值，与 OOS-11 同理。
    - 新增 3 行：`Controller::set_blob_store`、`ERStorage::set_blob_store`、`Controller::set_read_replica_driver`。
      - 后者替换副本驱动，是否构成写由归类判定；
      - 进入人口是因为它满足定义，不预判结论。
@@ -459,13 +462,16 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
    - 所以 (v) 去掉 `with_blob_store`。HX-081 已锁定的依据不加「替换存储会使既有描述符失去载荷」这句。
    - 这句写进两个 `set_blob_store` 行的依据，在归类它们的那一步写，不在第 4 步写。第 4 步不归类。
    - D-16 的其余各项不动。
-5. **对已锁定行的扫查随之补一项。** `ERStorage::set_blob_store` 是经 `ERStorage` 句柄还剩的写，HX-001、HX-078、HX-080、HX-081 的句柄类型都是 `ERStorage`。
-   - 第 4 步给这 4 行的扫查句已写了 HX-118、HX-119，这里补上这一新行。
-   - 结论不变：仍是「保留」，前提多一行。
+5. **对已锁定行的扫查随之补一项，改为带条件锁定。** `ERStorage::set_blob_store` 是经 `ERStorage` 句柄还剩的写，HX-001、HX-078、HX-080、HX-081 的句柄类型都是 `ERStorage`。
+   - 这一新行尚未归类，续答不预判它的结论；按 B (3a)，前提行须是删除、改为私有或加闸的「本项关闭」行。
+   - 所以这 4 行带条件锁定，同第 10 圈的 HX-085、HX-086：
+     - HX-001、HX-080、HX-081（保留）：前提另含该行归本项关闭；
+     - HX-078（范围外，OOS-03）：注明经参数可到达该行。
+   - 归类该行的那一步复核这 4 行，不一致时随之改判。
 
 **Q2：采用「经参数能改动也算」，多 3 行。**
 
-- 句柄基础集的第二部分（3.1 的接收者类型）本来就不区分写经 `Self` 还是经参数。42 个内建计算 handle 实现只经参数 `ComputationContext` 到达汇点，照样在集合里（第 3 节）。
+- 句柄基础集的第二部分（3.1 的接收者类型）本来就不区分写经 `Self` 还是经参数。只经参数能写的 trait 只进入句柄基础集，不给汇点集增加调用点：它的写落在参数类型自己的汇点上，契约 1 已写明。42 个内建计算 handle 实现只经参数 `ComputationContext` 到达汇点，照样在集合里（第 3 节）。
 - 若 trait 一侧只认经 `Self` 的写，结果会是：
   - `CustomHandle`、`LookupHandle`、`RealDictionaryHandle` 与内建 handle 实现同一个 `ComputationHandle`；
   - 它们只因闭包看不到经应用回调的写而落在人口之外。
