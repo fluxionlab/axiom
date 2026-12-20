@@ -738,8 +738,8 @@ async fn slice1_matrix(impl_ : Impl, suite : String) -> Tally {
     let combos : Array[(Isolation, Isolation, Bool)] = [
       (RC, RC, true),
       (SER, SER, true),
-      (RC, SER, false),
-      (SER, RC, false),
+      (RC, SER, true),
+      (SER, RC, true),
     ]
     for combo in combos {
       for pair in slice1_pairs() {

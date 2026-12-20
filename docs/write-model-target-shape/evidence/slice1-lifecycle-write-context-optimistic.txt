@@ -2624,117 +2624,2631 @@ CASE lifecycle/write-context(optimistic) | A=SER B=SER | credit||same-credit-red
     B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
   observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=SER | credit||same-credit-redelivered | both decide; B commits first | A: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | serial A,B
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | serial B,A
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | A decides; B runs to commit; A continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | A decides; B runs to commit; A continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | B decides; A runs to commit; B continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | both decide; A commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | both decide; B commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||credit | both decide; B commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | serial A,B
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | serial B,A
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | A decides; B runs to commit; A continues
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | A decides; B runs to commit; A continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | B decides; A runs to commit; B continues
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | both decide; A commits first
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=11 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | both decide; B commits first
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||withdraw_all | both decide; B commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | serial A,B
+  A = withdraw_all   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | serial A,B | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | serial B,A
+  A = withdraw_all   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | serial B,A | A: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | A decides; B runs to commit; A continues
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | A decides; B runs to commit; A continues | A: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | B decides; A runs to commit; B continues
+  A = withdraw_all   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = withdraw_all   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = withdraw_all   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | B writes (uncommitted); A runs; B commits | A: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | both decide; A commits first
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | both decide; A commits first | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | both decide; B commits first
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | withdraw_all||withdraw_all | both decide; B commits first | A: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | serial A,B
+  A = freeze   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | serial A,B | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | serial B,A
+  A = freeze   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | serial B,A | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | A decides; B runs to commit; A continues
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | A decides; B runs to commit; A continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | B decides; A runs to commit; B continues
+  A = freeze   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | B decides; A runs to commit; B continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = freeze   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = freeze   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | B writes (uncommitted); A runs; B commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | both decide; A commits first
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | both decide; A commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | both decide; B commits first
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||withdraw_all | both decide; B commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | serial A,B
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | serial A,B | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | serial B,A
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | serial B,A | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | A decides; B runs to commit; A continues
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | A decides; B runs to commit; A continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | B decides; A runs to commit; B continues
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | B decides; A runs to commit; B continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | A writes (uncommitted); B runs; A commits
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | A writes (uncommitted); B runs; A commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | B writes (uncommitted); A runs; B commits
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | B writes (uncommitted); A runs; B commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | both decide; A commits first
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | both decide; A commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | both decide; B commits first
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | freeze||credit | both decide; B commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | serial A,B
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | serial B,A
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | A decides; B runs to commit; A continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | A decides; B runs to commit; A continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | B decides; A runs to commit; B continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | both decide; A commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | both decide; B commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | first-credit||first-credit(no account yet) | both decide; B commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | serial A,B
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | serial B,A
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | serial B,A | A: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | A decides; B runs to commit; A continues
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | A decides; B runs to commit; A continues | A: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | B decides; A runs to commit; B continues
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | B writes (uncommitted); A runs; B commits | A: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | both decide; A commits first
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B : retryable conflict sqlstate=40001, transaction rolled back
+    B : attempt 2 isolation=serializable
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | both decide; B commits first
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=read committed
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+    B : attempt 1 isolation=serializable
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=RC B=SER | credit||same-credit-redelivered | both decide; B commits first | A: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | serial A,B
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | serial B,A
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | A decides; B runs to commit; A continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | A decides; B runs to commit; A continues | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | B decides; A runs to commit; B continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | both decide; A commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | both decide; B commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=180 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||credit | both decide; B commits first | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | serial A,B
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | serial B,A
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | A decides; B runs to commit; A continues
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | A decides; B runs to commit; A continues | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | B decides; A runs to commit; B continues
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = credit(40,key=k-A)   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | both decide; A commits first
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=140 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | both decide; B commits first
+  A = credit(40,key=k-A)   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=40 frozen=false withdrawn=100 A=committed:credited B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||withdraw_all | both decide; B commits first | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | serial A,B
+  A = withdraw_all   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | serial A,B | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | serial B,A
+  A = withdraw_all   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | serial B,A | A: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | A decides; B runs to commit; A continues
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | A decides; B runs to commit; A continues | A: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | B decides; A runs to commit; B continues
+  A = withdraw_all   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | B decides; A runs to commit; B continues | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = withdraw_all   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = withdraw_all   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | B writes (uncommitted); A runs; B commits | A: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | both decide; A commits first
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:debit_on_withdrawal
+    A @ written
+    A = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B = aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=committed:withdrawn B=aborted:nothing_to_withdraw
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | both decide; A commits first | A: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | B: aborted:nothing_to_withdraw attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=4 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | both decide; B commits first
+  A = withdraw_all   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A = aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=false withdrawn=100 A=aborted:nothing_to_withdraw B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | withdraw_all||withdraw_all | both decide; B commits first | A: aborted:nothing_to_withdraw attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | serial A,B
+  A = freeze   B = withdraw_all
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | serial A,B | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=3 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | serial B,A
+  A = freeze   B = withdraw_all
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | serial B,A | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | A decides; B runs to commit; A continues
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | A decides; B runs to commit; A continues | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | B decides; A runs to commit; B continues
+  A = freeze   B = withdraw_all
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | B decides; A runs to commit; B continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | A writes (uncommitted); B runs; A commits
+  A = freeze   B = withdraw_all
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | A writes (uncommitted); B runs; A commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | B writes (uncommitted); A runs; B commits
+  A = freeze   B = withdraw_all
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | B writes (uncommitted); A runs; B commits | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | both decide; A commits first
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : fenced read stale after rows were written: rollback to savepoint, decision re-run with locking reads
+    B @ decided
+    B @ written
+    B = committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7
+  observed: exists=true balance=100 frozen=true withdrawn=0 A=committed:frozen B=committed:balance_frozen
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | both decide; A commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:balance_frozen attempts=1 decision_runs=2 savepoint_rollbacks=1 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | both decide; B commits first
+  A = freeze   B = withdraw_all
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:debit_on_withdrawal
+    B @ written
+    B = committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7
+  observed: exists=true balance=0 frozen=true withdrawn=100 A=committed:frozen B=committed:withdrawn
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||withdraw_all | both decide; B commits first | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=7 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | serial A,B
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | serial A,B | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | serial B,A
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | serial B,A | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | A decides; B runs to commit; A continues
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | A decides; B runs to commit; A continues | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | B decides; A runs to commit; B continues
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | B decides; A runs to commit; B continues | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | A writes (uncommitted); B runs; A commits
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | A writes (uncommitted); B runs; A commits | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | B writes (uncommitted); A runs; B commits
+  A = freeze   B = credit(40,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | B writes (uncommitted); A runs; B commits | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | both decide; A commits first
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | both decide; A commits first | A: committed:frozen attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=5 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | both decide; B commits first
+  A = freeze   B = credit(40,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:freeze_account
+    A @ written
+    A = committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=140 frozen=true withdrawn=0 A=committed:frozen B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | freeze||credit | both decide; B commits first | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=8 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | serial A,B
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | serial B,A
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | serial B,A | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | A decides; B runs to commit; A continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | A decides; B runs to commit; A continues | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | B decides; A runs to commit; B continues
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | B writes (uncommitted); A runs; B commits | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | both decide; A commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | both decide; B commits first
+  A = credit(30,key=k-A)   B = credit(50,key=k-B)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=80 frozen=false withdrawn=0 A=committed:credited B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | first-credit||first-credit(no account yet) | both decide; B commits first | A: committed:credited attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=9 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | serial A,B
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | serial A,B | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | serial B,A
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | serial B,A | A: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | A decides; B runs to commit; A continues
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | A decides; B runs to commit; A continues | A: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | B decides; A runs to commit; B continues
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | B decides; A runs to commit; B continues | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | A writes (uncommitted); B runs; A commits
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'written'
+    A reached 'written'
+  step B -> 'end'
+    B is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step A -> 'end'
+    A finished
+  drain: B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | A writes (uncommitted); B runs; A commits | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | B writes (uncommitted); A runs; B commits
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step B -> 'written'
+    B reached 'written'
+  step A -> 'end'
+    A is blocked on a lock (PostgreSQL pg_blocking_pids)
+  step B -> 'end'
+    B finished
+  drain: A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | B writes (uncommitted); A runs; B commits | A: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=true | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | both decide; A commits first
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step A -> 'end'
+    A finished
+  step B -> 'end'
+    B finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A @ rule:apply_credit
+    A @ written
+    A = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B : append of LedgerEntry is a replay of an existing natural key
+    B @ written
+    B = committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:credited B=committed:replayed
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | both decide; A commits first | A: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | B: committed:replayed attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=2 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=A,B
+CASE lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | both decide; B commits first
+  A = credit(30,key=k-same)   B = credit(30,key=k-same)
+  step A -> 'decided'
+    A reached 'decided'
+  step B -> 'decided'
+    B reached 'decided'
+  step B -> 'end'
+    B finished
+  step A -> 'end'
+    A finished
+    A : attempt 1 isolation=serializable
+    A @ begin
+    A @ decided
+    A : retryable conflict sqlstate=40001, transaction rolled back
+    A : attempt 2 isolation=serializable
+    A @ begin
+    A @ decided
+    A : append of LedgerEntry is a replay of an existing natural key
+    A @ written
+    A = committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4
+    B : attempt 1 isolation=read committed
+    B @ begin
+    B @ decided
+    B @ rule:apply_credit
+    B @ written
+    B = committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6
+  observed: exists=true balance=130 frozen=false withdrawn=0 A=committed:replayed B=committed:credited
 RESULT lifecycle/write-context(optimistic) | A=SER B=RC | credit||same-credit-redelivered | both decide; B commits first | A: committed:replayed attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=4 | B: committed:credited attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=6 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A
 SUMMARY lifecycle/write-context(optimistic): cases=224 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=56 transaction-retries=84 in-place-decision-reruns-or-savepoint-reruns=6 savepoint-rollbacks=6
 Total tests: 1, passed: 1, failed: 0.

@@ -4,6 +4,8 @@ priv enum Scenario {
   AddUnderSameParent
   /// Control: B appends a child under a different parent.
   AddUnderOtherParent
+  /// The same control with 5000 parent rows, so that a parent is found through its index.
+  AddUnderOtherParentLargeTable
   /// B moves an existing cancelled child of the parent back to pending.
   ReopenAnchored
   ReopenAdvisory
@@ -16,6 +18,8 @@ fn Scenario::tag(self : Scenario) -> String {
   match self {
     AddUnderSameParent => "insert enters set"
     AddUnderOtherParent => "control: insert under another parent"
+    AddUnderOtherParentLargeTable =>
+      "control: insert under another parent (5000 parent rows)"
     ReopenAnchored => "update enters set (reopen: anchor rule re-asserts)"
     ReopenAdvisory => "update enters set (reopen: advisory reads only)"
     CompleteLeavesSet => "update leaves set (complete: no anchor involvement)"
@@ -27,6 +31,7 @@ async fn seed_slice2(
   admin : &@driver.DatabaseDriver,
   model : Model,
   first_child_state : String,
+  filler_parents~ : Int32 = 50,
 ) -> Unit {
   truncate_tables(admin, model)
   let has_count = match model.entity("Parent") {
@@ -45,7 +50,9 @@ async fn seed_slice2(
     parent_cols +
     ") SELECT 'filler-' || g" +
     parent_vals +
-    " FROM generate_series(1, 50) AS g",
+    " FROM generate_series(1, " +
+    filler_parents.to_string() +
+    ") AS g",
   )
   ddl(
     admin,
@@ -140,7 +147,20 @@ async fn slice2_case(
     _ => if model.compile().length() == 0 { "true" } else { "false" }
   }
   let reopening = scenario is ReopenAnchored || scenario is ReopenAdvisory
-  seed_slice2(admin, model, if reopening { "cancelled" } else { "pending" })
+  seed_slice2(
+    admin,
+    model,
+    if reopening {
+      "cancelled"
+    } else {
+      "pending"
+    },
+    filler_parents=if scenario is AddUnderOtherParentLargeTable {
+      5000
+    } else {
+      50
+    },
+  )
   let ta : Array[String] = []
   let tb : Array[String] = []
   let a = Actor::new("close", ta)
@@ -160,7 +180,8 @@ async fn slice2_case(
   )
   other_payload["reopen_id"] = vtext("reopen-1")
   other_payload["parent_id"] = vtext(
-    if scenario is AddUnderOtherParent {
+    if scenario is AddUnderOtherParent ||
+      scenario is AddUnderOtherParentLargeTable {
       "filler-1"
     } else {
       PARENT_ID
@@ -172,7 +193,7 @@ async fn slice2_case(
     [
       async fn() {
         reports[0] = match close {
-          AnchorFirst =>
+          AnchorFirst | SetFirstPrelocked =>
             dispatch_returning(
               model, da, iso_close, a, "close_parent", close_payload, decide_close,
             )
@@ -214,7 +235,18 @@ async fn slice2_case(
                 dispatch_returning(
                   model, dbb, iso_other, b, "add_child", other_payload, decide_add_fenced,
                 )
-              AnchorWriteRule =>
+              FencedAnchorReadWritten =>
+                dispatch_returning(
+                  model,
+                  dbb,
+                  iso_other,
+                  b,
+                  "add_child",
+                  other_payload,
+                  decide_add_fenced,
+                  fenced_write=true,
+                )
+              AnchorWriteRule | AnchorWriteRuleWithoutGuard =>
                 dispatch_returning(
                   model, dbb, iso_other, b, "add_child", other_payload, decide_add_no_read,
                 )
@@ -243,7 +275,7 @@ async fn slice2_case(
         "parent=closed child-0=cancelled child-new=absent close=committed:closed other=aborted:parent_closed",
         "parent=closed child-0=cancelled child-new=cancelled close=committed:closed other=committed:added",
       )
-    AddUnderOtherParent =>
+    AddUnderOtherParent | AddUnderOtherParentLargeTable =>
       (
         "parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added",
         "parent=closed child-0=cancelled child-new=pending close=committed:closed other=committed:added",
@@ -338,7 +370,7 @@ async fn slice2_group(
   }
   let first = match close {
     AnchorFirst => "rule:close_parent"
-    SetFirst => "rule:cancel_pending_children"
+    SetFirst | SetFirstPrelocked => "rule:cancel_pending_children"
     SingleStatement => "decided"
   }
   for schedule in slice2_schedules(first) {
@@ -406,6 +438,10 @@ test "slice2 compile evidence: set-target rule and its anchor" {
       slice2_model(AdvisoryReadWithForeignKey, AnchorFirst),
     ),
     (
+      "new row writes the anchor, but the rule has no guard re-asserting the anchor state",
+      slice2_model(AnchorWriteRuleWithoutGuard, AnchorFirst),
+    ),
+    (
       "new row writes the anchor + set update before anchor",
       slice2_model(AnchorWriteRule, SetFirst),
     ),
@@ -454,9 +490,12 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
       (AdvisoryRead, AnchorFirst),
       (AdvisoryReadWithForeignKey, AnchorFirst),
       (FencedAnchorRead, AnchorFirst),
+      (FencedAnchorReadWritten, AnchorFirst),
       (AnchorWriteRule, AnchorFirst),
+      (AnchorWriteRuleWithoutGuard, AnchorFirst),
       (FencedAnchorRead, SetFirst),
       (AnchorWriteRule, SetFirst),
+      (AnchorWriteRule, SetFirstPrelocked),
       (FencedAnchorRead, SingleStatement),
       (AnchorWriteRule, SingleStatement),
     ]
@@ -499,6 +538,52 @@ async test "slice2 matrix: set-target transfer raced against a row entering the 
       SER,
       SER,
     )
+    // The same control for the recommended configuration, in which the appender also writes
+    // its own (other) parent row.
+    ddl(
+      admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",
+    )
+    create_tables(admin, slice2_model(AnchorWriteRule, AnchorFirst))
+    for combo in combos {
+      let _ = slice2_group(
+        admin,
+        da,
+        dbb,
+        AddUnderOtherParent,
+        AnchorWriteRule,
+        AnchorFirst,
+        combo.0,
+        combo.1,
+      )
+    }
+    let plan = db_rows(
+      admin,
+      "EXPLAIN SELECT * FROM parent WHERE id = 'parent-1' FOR NO KEY UPDATE",
+      [],
+    )
+    println("PLAN parent lookup with 51 parent rows:")
+    for line in plan {
+      println("  " + row_text(line, "QUERY PLAN"))
+    }
+    let _ = slice2_group(
+      admin,
+      da,
+      dbb,
+      AddUnderOtherParentLargeTable,
+      AnchorWriteRule,
+      AnchorFirst,
+      SER,
+      SER,
+    )
+    let plan_large = db_rows(
+      admin,
+      "EXPLAIN SELECT * FROM parent WHERE id = 'parent-1' FOR NO KEY UPDATE",
+      [],
+    )
+    println("PLAN parent lookup with 5001 parent rows:")
+    for line in plan_large {
+      println("  " + row_text(line, "QUERY PLAN"))
+    }
     // Rows entering the set by update.
     ddl(
       admin, "DROP TABLE IF EXISTS child_completion, child_reopen, parent_closure, child, parent CASCADE",

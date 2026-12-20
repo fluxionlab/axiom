@@ -19,9 +19,14 @@ priv enum AddGuard {
   /// The decision's read of the parent is a declared fenced read: the framework share-locks the
   /// anchor row and re-asserts the read before the child is inserted.
   FencedAnchorRead
+  /// Same declared fenced read, but the framework re-asserts it by writing the anchor row
+  /// (write lock and version bump) instead of share-locking it.
+  FencedAnchorReadWritten
   /// No decision read. A rule fired by the new child writes the anchor row (a derived counter)
   /// and re-asserts `state = open` in its guard.
   AnchorWriteRule
+  /// Negative control: the rule writes the anchor row but has no guard re-asserting its state.
+  AnchorWriteRuleWithoutGuard
 }
 
 ///|
@@ -30,7 +35,11 @@ fn AddGuard::tag(self : AddGuard) -> String {
     AdvisoryRead => "add: advisory read"
     AdvisoryReadWithForeignKey => "add: advisory read + FK (FOR KEY SHARE)"
     FencedAnchorRead => "add: fenced read of anchor (FOR SHARE)"
+    FencedAnchorReadWritten =>
+      "add: fenced read of anchor re-asserted by writing it"
     AnchorWriteRule => "add: rule writes anchor + re-asserts"
+    AnchorWriteRuleWithoutGuard =>
+      "add: rule writes anchor, no re-asserting guard"
   }
 }
 
@@ -40,6 +49,9 @@ priv enum CloseShape {
   AnchorFirst
   /// Set update first, anchor rule second.
   SetFirst
+  /// Rules in the same order as `SetFirst`, but the framework locks every rule target before
+  /// the first write, so the anchor row is locked before the set statement anyway.
+  SetFirstPrelocked
   /// Anchor update and set update folded into one SQL statement.
   SingleStatement
 }
@@ -49,6 +61,8 @@ fn CloseShape::tag(self : CloseShape) -> String {
   match self {
     AnchorFirst => "close: anchor lock, then set update"
     SetFirst => "close: set update, then anchor lock"
+    SetFirstPrelocked =>
+      "close: set rule before anchor rule, anchor pre-locked by the framework"
     SingleStatement => "close: anchor and set in one statement"
   }
 }
@@ -60,7 +74,7 @@ fn slice2_model(
   reopen_anchor~ : Bool = true,
 ) -> Model {
   let parent_cols = [col_ruled("state", TText, vtext("open"))]
-  if add is AnchorWriteRule {
+  if add is AnchorWriteRule || add is AnchorWriteRuleWithoutGuard {
     parent_cols.push(col_ruled("child_count", TInt, vint(0L)))
   }
   let entities = [
@@ -132,10 +146,10 @@ fn slice2_model(
     patch=[("state", lit_s("cancelled"))],
   )
   let rules : Array[Rule] = match close {
-    SetFirst => [cancel_rule, close_rule]
+    SetFirst | SetFirstPrelocked => [cancel_rule, close_rule]
     _ => [close_rule, cancel_rule]
   }
-  if add is AnchorWriteRule {
+  if add is AnchorWriteRule || add is AnchorWriteRuleWithoutGuard {
     rules.push(
       Rule::new(
         "count_child",
@@ -143,7 +157,7 @@ fn slice2_model(
         trigger="Child",
         target=ById(event_col="parent_id", birth=false),
         missing_code="parent_not_found",
-        guards=[open_guard],
+        guards=if add is AnchorWriteRule { [open_guard] } else { [] },
         patch=[
           (
             "child_count",
@@ -206,8 +220,9 @@ fn slice2_model(
   )
   let add_reads : Array[GuardRead] = match add {
     AdvisoryRead | AdvisoryReadWithForeignKey => [Advisory(entity="Parent")]
-    FencedAnchorRead => [Fenced(entity="Parent", columns=["state"])]
-    AnchorWriteRule => []
+    FencedAnchorRead | FencedAnchorReadWritten =>
+      [Fenced(entity="Parent", columns=["state"])]
+    AnchorWriteRule | AnchorWriteRuleWithoutGuard => []
   }
   let reopen_aborts = ["child_not_found", "child_not_cancelled", "child_moved"]
   if reopen_anchor {
@@ -228,15 +243,14 @@ fn slice2_model(
       appends: ["Child"],
       guard_reads: add_reads,
       outcomes: ["added"],
-      decision_aborts: if add is AnchorWriteRule {
-        []
-      } else {
-        ["parent_not_found", "parent_closed"]
+      decision_aborts: match add {
+        AnchorWriteRule | AnchorWriteRuleWithoutGuard => []
+        _ => ["parent_not_found", "parent_closed"]
       },
-      rule_aborts: if add is AnchorWriteRule {
-        ["parent_not_found", "parent_closed"]
-      } else {
-        []
+      rule_aborts: match add {
+        AnchorWriteRule => ["parent_not_found", "parent_closed"]
+        AnchorWriteRuleWithoutGuard => ["parent_not_found"]
+        _ => []
       },
     },
     {

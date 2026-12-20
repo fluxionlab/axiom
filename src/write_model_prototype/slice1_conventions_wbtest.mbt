@@ -70,6 +70,10 @@ async test "slice1 calling conventions: footprint check and lock order" {
         _ => ()
       }
     })
+    // PostgreSQL aborts whichever backend runs its deadlock check first. Session-local
+    // timeouts make that B in every run, so that the log is reproducible.
+    let _ = da.execute("SET deadlock_timeout = '10s'", [])
+    let _ = dbb.execute("SET deadlock_timeout = '250ms'", [])
     let model = slice1_model()
     assert_eq(model.compile().length(), 0)
     create_tables(admin, model)
@@ -120,7 +124,14 @@ async test "slice1 calling conventions: footprint check and lock order" {
     }
 
     // (2) Lock order with two rows touched in opposite orders.
-    for convention in ["return-rows", "write-context"] {
+    let variants : Array[(String, Bool)] = [
+      ("return-rows", true),
+      ("write-context", true),
+      ("return-rows", false),
+      ("write-context", false),
+    ]
+    for variant in variants {
+      let (convention, accounts_exist) = variant
       truncate_tables(admin, model)
       let ta : Array[String] = []
       let tb : Array[String] = []
@@ -134,9 +145,14 @@ async test "slice1 calling conventions: footprint check and lock order" {
       let pay_b : Row = Map([])
       pay_b["first_account"] = vtext("acct-2")
       pay_b["second_account"] = vtext("acct-1")
-      // Both accounts exist before the race so that only row locks are involved.
+      // With both accounts present only row locks are involved. Without them each account row
+      // is created by key by the first credit that reaches it.
       let _ = admin.execute(
-        "INSERT INTO account (id, version, balance, withdrawn_total, frozen, seq) VALUES ('acct-1', 0, 0, 0, FALSE, 0), ('acct-2', 0, 0, 0, FALSE, 0)",
+        if accounts_exist {
+          "INSERT INTO account (id, version, balance, withdrawn_total, frozen, seq) VALUES ('acct-1', 0, 0, 0, FALSE, 0), ('acct-2', 0, 0, 0, FALSE, 0)"
+        } else {
+          "SELECT 1"
+        },
         [],
       )
       run_schedule(
@@ -195,7 +211,8 @@ async test "slice1 calling conventions: footprint check and lock order" {
         olog,
       )
       let rows = db_rows(admin, "SELECT id, balance FROM account ORDER BY id", [])
-      println("LOCK-ORDER \{convention}")
+      let label = "\{convention} | accounts exist before the race=\{accounts_exist}"
+      println("LOCK-ORDER \{label}")
       for line in olog {
         println("  " + line)
       }
@@ -210,7 +227,7 @@ async test "slice1 calling conventions: footprint check and lock order" {
         balances.push("\{row_text(r, "id")}=\{row_int(r, "balance")}")
       }
       println(
-        "RESULT lock-order | \{convention} | A: \{reports[0].show()} | B: \{reports[1].show()} | balances \{balances.join(" ")}",
+        "RESULT lock-order | \{label} | A: \{reports[0].show()} | B: \{reports[1].show()} | balances \{balances.join(" ")}",
       )
       assert_eq(reports[0].status, "committed:credited")
       assert_eq(reports[1].status, "committed:credited")

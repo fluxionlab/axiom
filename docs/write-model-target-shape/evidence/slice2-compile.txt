@@ -5,6 +5,8 @@ MODEL advisory read + anchor first: 1 compile error(s)
   - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children, but no unconditional rule fired by a new Child row writes anchor Parent keyed by Child.parent_id (a fenced read of the anchor only takes a share lock)
 MODEL advisory read + foreign key + anchor first: 1 compile error(s)
   - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children, but no unconditional rule fired by a new Child row writes anchor Parent keyed by Child.parent_id (a fenced read of the anchor only takes a share lock)
+MODEL new row writes the anchor, but the rule has no guard re-asserting the anchor state: 1 compile error(s)
+  - interaction add_child: appends Child rows that can enter the set selected by rule cancel_pending_children; the rule that writes anchor Parent for a new row has no guard over what the set transfer changes on the anchor (state)
 MODEL new row writes the anchor + set update before anchor: 1 compile error(s)
   - rule cancel_pending_children: no earlier rule on anchor Parent fired by ParentClosure; the set would be selected before its anchor row is locked
 MODEL new row writes the anchor + reopen without anchor rule: 1 compile error(s)

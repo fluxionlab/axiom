@@ -577,6 +577,7 @@ async fn dispatch_returning(
   payload : Row,
   decision : async (Ctx, Row) -> Decision,
   prelock~ : Bool = true,
+  fenced_write~ : Bool = false,
 ) -> Report {
   let report = Report::new()
   guard model.interaction(interaction_name) is Some(interaction) else {
@@ -619,13 +620,21 @@ async fn dispatch_returning(
       }
       // Lock set: write intent on rule targets, share on other fenced rows.
       let locks : Array[(String, String, String)] = []
+      // Rows that a rule may create by key: created here, in the same canonical order, so that
+      // the wait on a concurrent creator of the same row is ordered like the row locks.
+      let births_by_key : Array[String] = []
       for pair in completed {
         let (ent, full) = pair
         for rule in model.rules {
           if rule_fires(rule, ent.name, full) {
             match rule.target {
-              ById(event_col~, ..) =>
-                locks.push((rule.host, row_text(full, event_col), LOCK_WRITE))
+              ById(event_col~, birth~) => {
+                let host_id = row_text(full, event_col)
+                locks.push((rule.host, host_id, LOCK_WRITE))
+                if birth {
+                  births_by_key.push(rule.host + "/" + host_id)
+                }
+              }
               SetWhere(..) => ()
             }
           }
@@ -639,7 +648,9 @@ async fn dispatch_returning(
           }
         }
         if !covered {
-          locks.push((o.entity, o.id, LOCK_SHARE))
+          locks.push(
+            (o.entity, o.id, if fenced_write { LOCK_WRITE } else { LOCK_SHARE }),
+          )
         }
       }
       // Canonical lock order: entity declaration order (anchors are declared before the
@@ -671,6 +682,9 @@ async fn dispatch_returning(
         guard model.entity(l.0) is Some(ent) else {
           raise Internal("unknown entity \{l.0}")
         }
+        if births_by_key.contains(key) {
+          let _ = sql.insert(ent, full_initial_row(ent, l.1), ["id"])
+        }
         images[key] = sql.fetch(ent, l.1, l.2)
       }
       actor.at("locked")
@@ -699,6 +713,18 @@ async fn dispatch_returning(
       }
       report.decision_runs = report.decision_runs + 1
       d = decision(ctx, payload)
+    }
+    if fenced_write {
+      // Re-assertion that leaves a trace: every fenced row is modified (version bump), so a
+      // Serializable transaction that later touches the row fails instead of proceeding on a
+      // snapshot taken before this transaction's rows existed.
+      for o in ctx.obs {
+        guard model.entity(o.entity) is Some(ent) else {
+          raise Internal("unknown entity \{o.entity}")
+        }
+        let _ = sql.update(ent, o.id, [])
+      }
+      actor.note("fenced rows written (version bump)")
     }
     report.appended.clear()
     for nr in d.rows {

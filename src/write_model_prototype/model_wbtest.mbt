@@ -453,6 +453,25 @@ fn Model::compile(self : Model) -> Array[String] {
             "\{place}: a set-target rule supports only a predicate and a patch in this prototype",
           )
         }
+        // Columns of the anchor row that the set transfer itself writes: what every entering
+        // path has to re-assert.
+        let anchor_patched : Array[String] = []
+        for other in self.rules {
+          if other.trigger == r.trigger && other.host == anchor {
+            for p in other.patch {
+              anchor_patched.push(p.0)
+            }
+          }
+        }
+        fn reasserts(rule : Rule) -> Bool {
+          for p in anchor_patched {
+            if guards_mention(rule, "host." + p) {
+              return true
+            }
+          }
+          false
+        }
+
         // The anchor row must be locked by an earlier rule fired by the same trigger row.
         let mut anchored = false
         for other in self.rules {
@@ -490,7 +509,19 @@ fn Model::compile(self : Model) -> Array[String] {
             }
           }
         }
+        for other in self.rules {
+          if other.host == r.host {
+            match other.target {
+              ById(birth=true, ..) =>
+                errs.push(
+                  "rule \{other.name}: can create \{r.host} rows by key; such rows fire no rule, so they would enter the set selected by rule \{r.name} without writing anchor \{anchor}",
+                )
+              _ => ()
+            }
+          }
+        }
         let mut creation_writes_anchor = false
+        let mut creation_reasserts = false
         for other in self.rules {
           if other.trigger == r.host &&
             other.host == anchor &&
@@ -499,9 +530,19 @@ fn Model::compile(self : Model) -> Array[String] {
               ById(event_col~, ..) =>
                 if event_col == host_fk {
                   creation_writes_anchor = true
+                  if reasserts(other) {
+                    creation_reasserts = true
+                  }
                 }
               _ => ()
             }
+          }
+        }
+        if creation_writes_anchor && !creation_reasserts {
+          for creator in creators {
+            errs.push(
+              "\{creator} \{r.host} rows that can enter the set selected by rule \{r.name}; the rule that writes anchor \{anchor} for a new row has no guard over what the set transfer changes on the anchor (\{anchor_patched.join(", ")})",
+            )
           }
         }
         if !creation_writes_anchor {
@@ -540,6 +581,7 @@ fn Model::compile(self : Model) -> Array[String] {
           // anchor id carried by the trigger row to the row's own set key.
           let mut resolves = false
           let mut tied = false
+          let mut third_reasserts = false
           for third in self.rules {
             if third.name == other.name {
               break
@@ -550,6 +592,9 @@ fn Model::compile(self : Model) -> Array[String] {
               match third.target {
                 ById(event_col~, ..) => {
                   resolves = true
+                  if reasserts(third) {
+                    third_reasserts = true
+                  }
                   for g in other.guards {
                     let refs = refs_of(g.cond)
                     if refs.contains("host." + host_fk) &&
@@ -569,6 +614,10 @@ fn Model::compile(self : Model) -> Array[String] {
           } else if !tied {
             errs.push(
               "rule \{other.name}: can move a row into the set selected by rule \{r.name}, but no guard ties host.\{host_fk} to the anchor id its trigger row carries",
+            )
+          } else if !third_reasserts {
+            errs.push(
+              "rule \{other.name}: can move a row into the set selected by rule \{r.name}; the anchor rule fired with it has no guard over what the set transfer changes on the anchor (\{anchor_patched.join(", ")})",
             )
           }
         }
