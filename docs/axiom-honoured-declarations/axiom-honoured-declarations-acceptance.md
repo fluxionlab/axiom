@@ -199,7 +199,7 @@ M-03 第 2 步。证据目录 `evidence/cycle-12/`。M-03 标 `待审`（设计�
    - 全任务 `.mbti` 差异 5 行，逐行说明在该文件中。
    - 非测试代码中 `raise RequireSerializableRetry`：0。
    - 提交信息中「关闭关键字 + issue 引用」：0。
-   - 新增行中与参考仓库同名的词只有既有测试文件路径 `src/mesh_reference_archetype_test.mbt` 一处，出现在 RSM 初值台账的 retention 测试列表中。
+   - 新增行中与参考仓库同名的词只有既有测试文件路径 `src/mesh_reference_archetype_test.mbt` 一处，出现在 retention 台账（`2026-12-20-event-folded-entity-retention.md`）列出的既有 retention 测试中。
 4. CI：`ci-a7e4064.txt`。`bash scripts/ci.sh` 退出 0，wasm-gc 82/82、native 807/807、js 806/806，墙钟 142 秒。R-09 的组合由此覆盖。
 5. 快照：`snapcmp-a7e4064.txt`。sqlite 与 postgres 都 identical，退出 0（R-06）。
 6. 交付：
