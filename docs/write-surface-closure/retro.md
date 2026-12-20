@@ -556,3 +556,44 @@
 - **工作者的用量**（执行环境报告）：359,858 token，95 次工具调用，墙钟约 27 分钟。
 - **派发**：验收者，第 5 圈，Claude Opus 5.5 high。
 - **下一步**：验收者结束后读验收记录与状态头，按结论处理。
+
+## 第 5 圈 · 验收者 · 2026-12-21 · M-01 第 4 步（M-01 `待审`）
+
+- **模型与强度**：Claude Opus 5.5，high。
+- **结论**：`接受`。M-01 `已完成`（`milestones: 1/7`），R-03 退休（`risks: 3/10`），`current-milestone: M-02`，`next-step` 指向 M-02 第 1 步。本圈没有实现缺陷，也没有验证缺口。
+- **对上一轮预期的逐条核对**：
+  1. 四个符号从九份 `.mbti` 消失，HEAD 上 `ci.sh` 退出码 0：命中（`evidence/cycle-5/acceptance/02-ci-summary.txt`，82 / 840 / 807，156 秒）。
+  2. `test-changes.md` 的单元集合等于编译器报出的集合，逐单元裁定一致：命中。验收者在 `b62855c` 上只删四个方法，native 与 js 各 10 处 `[4015]`，落在 3 个单元；十组断言独立复裁，全部与工作者一致（`01-population-rederived.txt`）。
+  3. 两条删除型台账 `closed`，`fix-commit` 等于删除提交：命中。
+- **本圈另做的核验**：
+  - 契约 2 的 42 格在 native 与 js 上全部重跑，全部失败在目标断言行（`03-probes-baseline-and-head.txt`）。
+  - 模块之外的对照：HEAD 上 4 处 `[4015]` × 2 个后端；只经 `dispatch` 的对照通过；换成父提交后攻击能编译并执行（`04-out-of-module.txt`）。
+  - 迁移后断言的成对变异：三对，预测全部命中，迁移前后同红或同绿（`05-paired-mutations.txt`）。
+  - 新文件三个交互的派发隔离级都是 `ReadCommitted`（`06-dispatch-isolation.txt`）。
+  - 台账：锁定内容未动，普查事实已逐项核对。
+- **留给后续里程碑的三件事**（工作者提出，验收者定去向；请主 agent 依 P-15 登记为 M-06 的「量反映不了的完成条件」，因为验收记录每圈覆盖）：
+  - (a) `BusinessTransactionScope` 的私有状态 `tx_baseline_snapshots` 已没有写者。M-06 删除作用域直写之后，运行时不得再保留只由已删除写面写入的作用域状态，也不得保留只对它操作的代码路径（`with_savepoint` 的 clone/restore、提交路径的清空）。
+  - (b) `with_savepoint` 的文档注释（`src/runtime/business_transaction.mbt` 第 608–613 行）提到恢复该状态。与 (a) 同在 M-06 处理，最迟在 M-07 按 REQ-08。
+  - (c) 测试块名「… restores tx_baseline_snapshots」（`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 第 1211 行）已不再断言它说的行为。M-06 改写 `run_bt_with_savepoint_suite` 时一并改名，并在 `test-changes.md` 登记。
+- **裁定**：上一圈「下一步」第 8 条的术语范围，与第 5 条（要求台账指向 OOS-10）及 P-13 冲突。裁定为：台账与本任务文档可以以「文档路径 + 编号」引用任务编号；`src/` 下的代码、测试名、注释与提交信息不得出现。详见验收记录「不阻塞的记录」3。
+- **本轮写下的预期与预计投入**：见验收记录「下一步要达成的结果」。三条预期：
+  1. 重跑 `population.md` 的每条派生命令，条数相等；
+  2. 4–6 个校准行的独立裁定全部一致；
+  3. 人口总行数在 100–250 之间。
+
+  预计投入：工作者 60–120 分钟，验收 30–50 分钟。
+- **进度量**：
+  - `atomic-write-symbols-open` 本圈实测 0（九份 `.mbti` 检索），已 `progress append 0`。
+  - M-02 的量 `unclassified-rows(down)` 按设计取「第 1 步派生出的行数」作初值。本圈还没有这个实测值，不拿估算充数，所以本圈不 `redefine`；由第 6 圈验收者复核第 1 步的行数后 `progress redefine`。
+- **偏离某项做法**：上面这条延后换量。目的（进度量反映当前里程碑的剩余工作，不以估算制造进度）仍然满足：M-02 在第 1 步之前没有剩余工作量的实测值。
+- **缺陷检索行**（本圈关闭 2 条，同一删除提交，同因按处置拆分）：
+
+  | 缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交 |
+  |---|---|---|---|---|---|
+  | `Controller`、`BusinessTransactionScope` 的原子写绕过派生字段守卫 | `AGENTS.md` 核心契约第 5 条；P-2、P-3 | admission-policy · runtime | 原子写的目标由声明拥有 | `2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`，`closed`（删除型） | `0a81e35`；`evidence/cycle-5/acceptance/` |
+  | `Controller`、`BusinessTransactionScope` 的原子写不驱动下游计算 | `AGENTS.md` 核心契约第 5 条 | incremental-derivation · runtime | 原子写之后同事务没有对该行的 `Update`；目标有下游读者 | `2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`，`closed`（删除型） | `0a81e35`；`evidence/cycle-5/acceptance/` |
+
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-5/acceptance/`（01–06）。干净克隆、workspace 与变异补丁都在会话临时目录，已删除。
+- **本轮用量**：无（执行环境未报告）。
+- **活动墙钟**：约 50 分钟。
+- **下一步**：M-02 第 1 步（工作者 Opus 5.5 high）。

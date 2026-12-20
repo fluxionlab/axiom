@@ -1,0 +1,7 @@
+# Acceptor probe: Controller::dispatch isolation of the three interactions in the new test file (HEAD 66aaa2d, native, temporary file removed)
+# Each interaction registered with a no-op handler; dispatched once.
+AtomicLedgerSequence isolation=ReadCommitted ok=true
+AtomicBlindCasAndUpdate isolation=ReadCommitted ok=true
+AtomicBlindIncAndUpdate isolation=ReadCommitted ok=true
+Total tests: 1, passed: 1, failed: 0.
+# Rule read: Controller::dispatch_static_isolation (src/runtime/controller.mbt:3738) raises a handler interaction to max(plan, max_binding_isolation); handler body does not enter.

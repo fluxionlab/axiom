@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 4/53
-current-milestone: M-01
-milestones: 0/7
-risks: 2/10
-progress: atomic-write-symbols-open(down): 42, 36, 24, 0 || 4
+cycle: 5/53
+current-milestone: M-02
+milestones: 1/7
+risks: 3/10
+progress: atomic-write-symbols-open(down): 42, 36, 24, 0 || 4, 0
 reentries: 0
-next-step: M-01 第 4 步：删除 Controller 与 BusinessTransactionScope 上的四个原子写方法；编译器报出的受影响单元逐个按第二类裁定并写进新建的 test-changes.md；两条删除型台账关闭（status closed、fix-commit、.mbti 差异位置）；ActionWriteContext H-2 台账第 21 行改指 OOS-10；本步提交上 bash scripts/ci.sh 退出码 0。判据与预期见验收记录「下一步要达成的结果」
+next-step: M-02 第 1 步：在本步提交上从权威来源派生 REQ-01 的全部人口行写进新建的 population.md（每条派生命令与原始条数可复跑），归类其中 4–6 行校准口径，其余标未归类；不改 src/。判据与预期见验收记录「下一步要达成的结果」
 ```
 
 # 关闭交互之外的不透明写面：设计
@@ -77,7 +77,7 @@ next-step: M-01 第 4 步：删除 Controller 与 BusinessTransactionScope 上�
 |---|---|---|---|---|
 | R-01 | 工具链是否有「对本模块其它包可见、对模块之外不可见」的机制，且在真实树、两个后端和完整门禁上成立 | D-01、D-03、D-04、D-07 | 立项期义务。玩具模块正反对照、真实树上的组合攻击与钩子攻击对照、两条全树切片的完整门禁（F-2 至 F-7） | 已退休 |
 | R-02 | 现有声明能否替代审计回调的同事务写 | D-06 中审计两个方法的处置 | 立项期义务（P-3）。结论为不能完整替代，已交回负责人并得到「仍关闭、缺口另立任务」的决定（F-12） | 已退休 |
-| R-03 | H-1 至 H-4 其余 36 格的结论 | D-07 中原子写不进入 `TestWriter`；REQ-06 是否适用 | M-01 第 1–3 步。分支：H-3 复现→M-06 按 P-7 (a) 实现并交红转绿证明；H-3 证伪→REQ-06 不适用，台账记 `refuted`。H-2、H-4 无论结论如何，所在写面都按 D-06 删除，复现的按 P-13 的形态留证；`ActionWriteContext` 上复现的格子按 P-9 记 `open` | 开放 |
+| R-03 | H-1 至 H-4 其余 36 格的结论 | D-07 中原子写不进入 `TestWriter`；REQ-06 是否适用 | M-01 第 1–3 步。分支：H-3 复现→M-06 按 P-7 (a) 实现并交红转绿证明；H-3 证伪→REQ-06 不适用，台账记 `refuted`。H-2、H-4 无论结论如何，所在写面都按 D-06 删除，复现的按 P-13 的形态留证；`ActionWriteContext` 上复现的格子按 P-9 记 `open` | 已退休（第 5 圈，M-01 完成：42 格全部复现；H-3 走 M-06 分支，`evidence/cycle-5/acceptance/03-probes-baseline-and-head.txt`） |
 | R-04 | `TestWriter` 搬移后，既有测试能否只替换调用、不改别处就通过 | D-07 | M-05 第 1 步在 `runtime` 包的测试上先跑通。分支：出现必须改别处的测试→该测试转入第二类逐个裁定；同一原因超过 5 个→提请复评 | 开放 |
 | R-05 | 人口派生的精度：汇点追踪脚本不识别 `impl … with` 的方法边界，`.query(` 里的 DML 只粗查，经闭包传递的调用看不出 | 契约 1 的 B 类覆盖 | M-02 第 1 步。做法：汇点调用点以 `rg` 对汇点名的原始输出逐条归到所在函数并人工核对边界；另从八份 `.mbti` 反向列出签名里出现句柄类型的全部公开符号，两路对照。分支：两路不一致的成员补入人口并重跑 | 开放 |
 | R-06 | 第二类测试的数量与单个裁定成本。立项按划分规则在基线上估得约 100 个单元（`Controller` 与受管运行时 55，事务作用域 27，审计回调 14，原子写 4），接收者按变量名近似；试裁了 5 组断言（`evidence/d0/c-class-trial/`），一个单元里常有多组需要裁定的断言 | 契约 3 的 C 类；M-05、M-06 的步数 | M-01 第 4 步交原子写两个文件的全部裁定作校准；M-05 与 M-06 的第 1 步由编译器报错取得精确人口并套用划分规则。分支：第二类单元数超过 150→提请复评修正 `C` | 开放 |

@@ -1,0 +1,132 @@
+# Out-of-module check (D-08 form). Workspace: clean clone of 66aaa2d + module outsider/app. Sources:
+## moon.work
+members = [
+  "./axiom",
+  "./outsider",
+]
+## outsider/moon.mod
+name = "outsider/app"
+
+version = "0.1.0"
+
+source = "src"
+
+import {
+  "fluxionlab/axiom@0.1.0",
+}
+## outsider/src/attack/moon.pkg
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native+js"
+## outsider/src/attack/attack_test.mbt
+///|
+async fn outsider_controller() -> @runtime.Controller {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::int("balance", nullable=true),
+  ])
+  let schema = @core.Schema::new(entities=[acct])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  ctrl
+}
+
+///|
+async test "controller atomic increment from outside" {
+  let ctrl = outsider_controller()
+  let _ = ctrl.atomic_increment(
+    @storage.AtomicTarget::RecordField(entity="Acct", record_id="a1", property="balance"),
+    @driver.SqlValue::Int(1L),
+  )
+}
+
+///|
+async test "controller atomic compare and set from outside" {
+  let ctrl = outsider_controller()
+  let _ = ctrl.atomic_compare_and_set(
+    @storage.AtomicTarget::GlobalKey("seq"),
+    @driver.SqlValue::Int(0L),
+    @driver.SqlValue::Int(9L),
+  )
+}
+
+///|
+async test "scope atomic writes from outside" {
+  let ctrl = outsider_controller()
+  let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="outsider_bt"),
+    async fn(bt) {
+      let _ = bt.atomic_increment(
+        @storage.AtomicTarget::GlobalKey("seq"),
+        @driver.SqlValue::Int(1L),
+      )
+      let _ = bt.atomic_compare_and_set(
+        @storage.AtomicTarget::GlobalKey("seq"),
+        @driver.SqlValue::Int(1L),
+        @driver.SqlValue::Int(2L),
+      )
+    },
+  )
+}
+## outsider/src/control/control_test.mbt
+///|
+async test "outsider writes only through dispatch" {
+  let acct = @core.Entity::new("Acct", properties=[
+    @core.Property::int("balance", nullable=true),
+  ])
+  let open_acct = @core.Interaction::new(
+    name="OpenAcct",
+    action=@core.Action::new("open_acct", kind=@core.ActionKind::Create),
+    visibility=@core.InteractionVisibility::Public,
+  )
+  let schema = @core.Schema::new(entities=[acct], interactions=[open_acct])
+  let drv = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = drv
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.register_action("OpenAcct", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact("Acct", Map([("balance", @driver.SqlValue::Int(7L))]))
+  })
+  ctrl.setup()
+  let res = ctrl.dispatch("OpenAcct", @runtime.InteractionContext::new())
+  assert_true(res.error is None)
+  assert_eq(ctrl.count("Acct"), 1L)
+}
+## moon -C outsider check --target native, then js (HEAD)
+Error: [4015]
+    ╭─[ <workspace>/outsider/src/attack/attack_test.mbt:17:16 ]
+    │                        ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+    ╭─[ <workspace>/outsider/src/attack/attack_test.mbt:26:16 ]
+    │                           ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+    ╭─[ <workspace>/outsider/src/attack/attack_test.mbt:38:5 ]
+Error: [4015]
+    ╭─[ <workspace>/outsider/src/attack/attack_test.mbt:39:18 ]
+    │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+    ╭─[ <workspace>/outsider/src/attack/attack_test.mbt:43:18 ]
+    │                             ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+check-native exit=1
+Error: [4015]
+    │                        ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+Error: [4015]
+    │                           ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+Error: [4015]
+    │                          ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+Error: [4015]
+    │                             ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+check-js done
+## control: moon -C outsider test -p outsider/app/control (native, js)
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+## same workspace with axiom at parent b62855c: check has no errors; attack package runs
+parent check done
+[outsider/app] test attack/attack_test.mbt:15 ("controller atomic increment from outside") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 3, passed: 2, failed: 1.
+(the one runtime failure is the record-field target on a row that does not exist; the call compiled and executed)

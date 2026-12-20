@@ -1,0 +1,25 @@
+# Contract 2: all seven probes rerun. Baseline = clean clone at b62855c (git diff --stat e225a67 b62855c -- src scripts moon.mod is empty)
+js-action_context_atomic_write_downstream_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    2 319    2 327 
+js-action_context_atomic_write_owned_target_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    4 422 
+js-atomic_write_downstream_holder_probe_test: Total tests: 8, passed: 0, failed: 8. target-lines:    4 341    4 349 
+js-atomic_write_owned_target_holder_probe_test: Total tests: 8, passed: 0, failed: 8. target-lines:    8 415 
+js-atomic_write_unowned_global_key_downstream_probe_test: Total tests: 12, passed: 0, failed: 12. target-lines:    6 360    6 368 
+js-audit_callback_write_propagation_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    4 216 
+js-bt_dispatch_planned_isolation_probe_test: Total tests: 2, passed: 0, failed: 2. target-lines:    2 289 
+native-action_context_atomic_write_downstream_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    2 319    2 327 
+native-action_context_atomic_write_owned_target_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    4 422 
+native-atomic_write_downstream_holder_probe_test: Total tests: 8, passed: 0, failed: 8. target-lines:    4 341    4 349 
+native-atomic_write_owned_target_holder_probe_test: Total tests: 8, passed: 0, failed: 8. target-lines:    8 415 
+native-atomic_write_unowned_global_key_downstream_probe_test: Total tests: 12, passed: 0, failed: 12. target-lines:    6 360    6 368 
+native-audit_callback_write_propagation_probe_test: Total tests: 4, passed: 0, failed: 4. target-lines:    4 216 
+native-bt_dispatch_planned_isolation_probe_test: Total tests: 2, passed: 0, failed: 2. target-lines:    2 289 
+cells: H-3 2 + H-4 4 + H-1 8+4 + H-2 8+4+12 = 42, all failing on the target assertion line, both targets
+
+# Same probes on HEAD 66aaa2d (native)
+native-action_context_atomic_write_downstream_probe_test: Total tests: 4, passed: 0, failed: 4. [4015]=0
+native-action_context_atomic_write_owned_target_probe_test: Total tests: 4, passed: 0, failed: 4. [4015]=0
+native-atomic_write_downstream_holder_probe_test:  [4015]=4
+native-atomic_write_owned_target_holder_probe_test:  [4015]=4
+native-atomic_write_unowned_global_key_downstream_probe_test:  [4015]=4
+native-audit_callback_write_propagation_probe_test: Total tests: 4, passed: 0, failed: 4. [4015]=0
+native-bt_dispatch_planned_isolation_probe_test: Total tests: 2, passed: 0, failed: 2. [4015]=0

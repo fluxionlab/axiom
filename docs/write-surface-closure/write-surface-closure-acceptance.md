@@ -1,234 +1,161 @@
 # 验收记录
 
-本文件每圈由验收者覆盖写入，保留下面四个常设段落，末尾是工作者提案段。本版由第 4 圈验收者写入（2026-12-21，M-01 第 3 步，含运行期复评 c2 之后的续做），结论 `接受`。
+本文件每圈由验收者覆盖写入，保留下面四个常设段落，末尾是工作者提案段。本版由第 5 圈验收者写入（2026-12-21，M-01 第 4 步，M-01 `待审`），结论 `接受`：M-01 `已完成`，R-03 退休，下一步是 M-02 第 1 步。
 
 ## 未闭合缺陷
 
-本步没有实现缺陷，也没有验证缺口。本步不改 `src/`，交付物是 H-2 的 24 格探针的执行结论与两条台账。验收者在干净克隆上复跑，结论与工作者一致。
+本圈没有实现缺陷，也没有验证缺口。M-01 的全部验收命令与契约在验收者的干净克隆上通过，见「根因与范围」。
 
-到本圈为止，M-01 复现了六处基线缺陷，契约 2 的 42 格全部有执行结论（复现 42，证伪 0，未知 0）。这些缺陷是任务要求处置的对象，不是本步的实现缺陷。处置已排进后续步骤与里程碑，不是本步的完成条件：
+M-01 处置的六条台账，当前状态如下：
 
-| 台账 | 格 | 结论 | 处置与所在步骤 |
+| 台账 | 格 | 结论 | 状态与去向 |
 |---|---|---|---|
-| `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md`（`open`） | H-3 × {SQLite、PostgreSQL} | 复现（第 1 圈） | 写面保留（D-06）。按 P-7 (a) 及其运行期补充结论修复，交 `red [test-failure]` 转 `green` 的证明；在 M-06 第 7 步 |
-| `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md`（`open`） | H-4 × {`create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL} | 复现（第 1 圈） | 写面删除（D-06），采用删除型证明；在 M-06 第 2–3 步 |
-| `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`（`open`） | H-1 × {`Controller`、`BusinessTransactionScope`} × 两个操作 × 两种目标，8 格 | 复现（第 2 圈） | 写面删除（D-06），删除型证明；在 M-01 第 4 步关闭 |
-| `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`（`open`） | H-1 × {`ActionWriteContext`} × 两个操作 × 两种目标，4 格 | 复现（第 2 圈） | 本任务不修。按 P-9 保持 `open`，修复归第 2 项；登记去向 OOS-08（P-13） |
-| `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`（`open`） | H-2 × {`Controller`、`BusinessTransactionScope`} × 两个操作 × {无主事实列、无主全局键} × {SQLite、PostgreSQL}，16 格 | 复现（本圈） | 写面删除（D-06），删除型证明；在 M-01 第 4 步关闭，与 H-1 那条同一个删除提交 |
-| `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（`open`） | H-2 × {`ActionWriteContext`} × 两个操作 × 两种目标 × 两个方言，8 格 | 复现（本圈） | 本任务不修。按 P-9 保持 `open`，修复归第 2 项；登记去向 OOS-10（P-13） |
+| `docs/escaped-defects/2026-12-20-business-transaction-dispatch-isolation.md` | H-3 × {SQLite、PostgreSQL} | 复现 | `open`。写面保留，在 M-06 第 7 步按 P-7 (a) 及其运行期补充结论修复，交 `red [test-failure]` 转 `green` |
+| `docs/escaped-defects/2026-12-20-audit-callback-writes-skip-propagation.md` | H-4，4 格 | 复现 | `open`。写面删除，删除型证明，在 M-06 第 2–3 步 |
+| `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` | H-1，8 格 | 复现 | **本圈核实 `closed`**，`fix-commit` 为 `0a81e35`（删除型） |
+| `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md` | H-2，16 格 | 复现 | **本圈核实 `closed`**，`fix-commit` 为 `0a81e35`（删除型） |
+| `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md` | H-1 × `ActionWriteContext`，4 格 | 复现 | `open`。按 P-9 不在本任务修，归第 2 项；OOS-08 |
+| `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` | H-2 × `ActionWriteContext`，8 格 | 复现 | `open`。按 P-9 不在本任务修，归第 2 项；OOS-10 |
 
-**已核验并锁定保留的条目**（后续步骤只在修复或删除落地时原地更新 `status`、`fix-commit` 及标为待办的字段，不改写下列已锁定的结论）：
+**已核验并锁定保留的条目**（后续步骤只在修复或删除落地时原地更新 `status`、`fix-commit` 及标为待办的字段）：
 
-- 第 1 圈锁定的条目不变：H-3 与 H-4 的 6 格结论；`evidence/cycle-1/` 下的两份探针源码与基线输出；两条台账的元数据块与「逐格结论」节。
-- 第 2 圈锁定的条目不变：H-1 的 12 格结论；`evidence/cycle-2/` 下的两份探针源码、四份基线输出与判别补丁记录；两条台账的元数据块、「逐格结论」节，以及「Escaped defect」节的根因与逃逸证明。
+- 第 1–4 圈锁定的条目不变。
 - 本圈新增锁定：
-  - H-2 的 24 格结论；
-  - `evidence/cycle-3/` 下的三份探针源码（`atomic_write_downstream_holder_probe_test.mbt.txt`、`action_context_atomic_write_downstream_probe_test.mbt.txt`、`atomic_write_unowned_global_key_downstream_probe_test.mbt.txt`）、六份基线输出与两份判别记录；
-  - 本圈两条台账的元数据块、「逐格结论」节（四张表），以及「Escaped defect」节的根因、最近的现有测试与逃逸证明。
-  - 不锁定：`ActionWriteContext` H-2 那条台账第 21 行「本条尚未登记」一句（见下条不阻塞的记录 3）。
+  - `test-changes.md` 中「M-01 第 4 步」一节：W2-A、W2-B、W2-C 三个单元、十组断言的处置；
+  - 新增测试文件 `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt`；
+  - 两条已关闭台账的元数据块、「类别普查」与「red-first 证明」两节。
 
 **不阻塞的记录：**
 
-1. **全局键格子的目标断言比契约窄（第 2 圈记录，仍有效）。** H-1 两份探针把「被拒绝」判定为错误变体必须是 `DerivedFieldWriteForbidden`；将来对全局键的正确修复可能报另一个类型化错误。`ActionWriteContext` 的 H-1 探针作为第 2 项的红测试时，应把这一判定放宽为「任一类型化拒绝」。只记录，不退回。
-2. **删除型台账的 `lanes`。** 删除型条目不新增回归覆盖，与前两圈对 H-4、H-1 台账的记录同类。不改。
-3. **一句已过时的陈述。** `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` 第 21 行写「该任务设计 D-09 的 OOS-08 目前只写了 … 本条尚未登记」。评审账本在复评 c2 已登记 OOS-10（`write-surface-closure-review.md` 第 31 行），早于工作者的续做提交，工作者提案也写明了这一点，但台账这句没有改。结论、处置与登记去向本身都对，只是这句陈述与账本不符。M-01 第 4 步改为指向 OOS-10（见「下一步要达成的结果」第 5 条）。
-4. **`R-03` 的不确定量已经得出。** 42 格全部复现：H-3 复现，REQ-06 适用，走 M-06 的分支；H-2、H-4 所在写面按 D-06 删除；`ActionWriteContext` 的格子按 P-9 记 `open`。按验收者段第 6 步，风险随里程碑一起退休，所以 `R-03` 在 M-01 `已完成` 时标 `已退休`，本圈 `risks` 不变。
+1. **A4 的断言判不出「失败的比较设置不留基线」，迁移前后一样。** `test-changes.md` 写 A4 保护「失败的原子写不留基线、不重新武装」。验收者的变异只改一处：让比较设置失败时也记基线。
+   - 新文件仍绿；基线上业务事务作用域一侧做同样变异，原测试也仍绿。所以这是继承下来的弱断言，强度没有因迁移降低。
+   - 这条性质实际由保留的第 2 段第 853 行（`!miss_upds[0].changed_keys.contains("fence")`）守着，同一变异下它变红（`evidence/cycle-5/acceptance/05-paired-mutations.txt`）。覆盖没有丢失。
+   - 只记录，不退回。
+2. **工作者留下的三件事，验收者定的去向**（都不违反 M-01 的任何条件）：
+   - (a) `BusinessTransactionScope` 的私有状态 `tx_baseline_snapshots` 在 HEAD 上已没有写者。剩下的使用点有三处：
+     - 作用域 `update_fact` / `delete_fact` 里的读取与合并（`src/runtime/business_transaction.mbt` 第 834–871、930 行附近）；
+     - `with_savepoint` 的 clone / restore（第 628、669 行）；
+     - 提交路径上的清空（第 1801、1840 行）。
+
+     **去向：M-06。** M-06 删除作用域的直写方法之后，必须成立的是：运行时不再保留一份只由已删除写面写入的作用域状态，也不再保留只对它操作的代码路径。编译器的报错推不出这一条，所以需要显式核对。
+   - (b) `with_savepoint` 的文档注释（第 608–613 行）说会恢复 `tx_baseline_snapshots`、保留「baseline snapshots」。字面仍然成立，但描述的是一份恒为空的状态。**去向：与 (a) 同在 M-06，最迟在 M-07 按 REQ-08**（公开接口文档注释与实际行为一致）。
+   - (c) 测试块名「BusinessTransactionScope::with_savepoint … restores tx_baseline_snapshots」（`src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` 第 1211 行）在 B1–B3 之后已不再断言它所说的恢复。块本身不在本步人口内，按清单规则不改。**去向：M-06。** M-06 改写 `run_bt_with_savepoint_suite`（它用作用域直写）时，调用它的测试块名必须描述它实际断言的行为；改名作为登记的改动写进 `test-changes.md`。
+   - 本验收记录每圈覆盖，这三条另写进本圈的运行记录，请主 agent 依 P-15 登记为 M-06 的「量反映不了的完成条件」。
+3. **术语一条的适用范围（裁定）。** 上一圈「下一步要达成的结果」第 8 条把「台账」列入不得出现任务内编号的文本；同一列表的第 5 条却要求台账指向 OOS-10，P-13 也把评审账本定为跟踪去向。两条只能这样同时成立：
+   - 台账条目与本任务目录下的文档，可以以「文档路径 + 编号」的形式引用任务文档里的编号（例如「该任务设计的决定 D-06」「评审账本 OOS-10（路径）」）；
+   - `src/` 下的代码、测试名、注释与提交信息不得出现任务内编号。本步检索为 0。
+   - `docs(write-surface-closure):` 这类提交标题写的是文档目录名，沿用此前各圈的做法。
+   - REQ-11 管的是下游业务词汇；本步新增与改写的全部文本里检索为 0。
+4. **R-06 的校准值。** 第二类单元 3 个、断言组 10 个。验收者逐组复裁约 20 分钟，与工作者的约 25 分钟同量级。这个数距 R-06 的复评阈值（150 个单元）很远，单元数的不确定性留给 M-05、M-06 的第 1 步。
 
 ## 根因与范围
 
-- **基线等价。** 验收者的干净克隆取自 `3bed4ff`。`git diff --stat e225a67 HEAD -- src scripts moon.mod` 为空，即产品代码与基线相同。
-- **复跑。** 三份探针按台账的复跑命令拷入 `src/`，各在 native 与 js 上运行一次，共 6 次。输出在 `evidence/cycle-4/acceptance/rerun-*.txt`。
-  - `moon check --deny-warn` 在 native 与 js 上退出码都是 0。
-  - 6 次测试的退出码都是 2：记录字段持有者文件 8/8 失败，`ActionWriteContext` 记录字段文件 4/4 失败，全局键文件 12/12 失败。
-  - 失败全部落在目标断言行：持有者文件第 341 行（SQLite）×4、第 349 行（PostgreSQL）×4；`ActionWriteContext` 文件第 319、327 行各 2；全局键文件第 360、368 行各 6。
-  - 每格的对照都在目标断言之前通过：
-    - 记录字段：处理器 `update_fact` 使下游由 `Float(0)` 变为 `Float(3)`，`ActionWriteContext` 一侧派发结果里该实体事件 1 条；
-    - 全局键：`gk_base` `None → Some(Int(3))`，`gk_mirror` `Some(Int(0)) → Some(Int(3))`；
-    - 原子写都被接受（`Int(8)` 或 `true`），存储值都改变（`3 → 8` 或 `3 → 7`）。
-  - 三个文件按标签排序后，native 与 js 的输出逐行相同，与工作者的 `evidence/cycle-3/h2-{native,js}-*.txt` 也逐行相同。每格在两个方言上结论相同。
-- **探针是否测到了该测的东西。** 验收者读了三份探针源码：
-  - 只用 `@axiom` 公开接口，没有应用代码。记录字段两份的播种与正对照只走交互派发。
-  - 业务事务与处理器里，原子写是该事务内对这一行或这个键的唯一写入，提交之后读取（第 4 条）。
-  - 全局键的正对照满足第 3 条的五项：
-    - 同一个键、同一个下游、同一谓词（`mirror1 == base1` 与 `mirror2 != base2` 判的是同一件事）；
-    - 事件形态与 `src/runtime/scheduler.mbt` 第 1570–1603 行 `ComputationTarget::Global(key)` 分支逐字段一致：`record_name`、`record_id`、`key`/`value` 字段、`old_record`、`Create`/`Update` 的选择、`changed_keys=["value"]`；
-    - 正对照在独立的、更早提交的框架事务里；
-    - 两个方言各通过；
-    - 在目标断言之前断言。
-  - `DictionaryDep` 按记录名与键名匹配事件，不看拥有者（`src/computations/deps_common.mbt` 第 1040 行附近），这与正对照能成立相符。
-- **判别力与逐格独立。** 工作者做了两次判别：
-  - 记录字段：产品侧部分补丁，在三处原子写之后补一次同值 `update_fact`。
-  - 全局键：探针自己补发事件，只证明谓词能接受正确行为。
+- **基线与产品差异。**
+  - 验收者的干净克隆取自 HEAD `66aaa2d`；`src/` 与删除提交 `0a81e35` 相同。
+  - `git diff e225a67 HEAD -- src` 的非测试部分只有两项：
+    - 删除 `Controller` 与 `BusinessTransactionScope` 上的四个方法（`controller.mbt` −32 行、`business_transaction.mbt` −69 行）；
+    - `src/runtime/pkg.generated.mbti` 删除这四行。
+  - 没有新增行。
+- **上一圈预期的核对：**
+  1. 八份非内部 `.mbti`（另加原型包，共九份）对四个符号的检索为 0；HEAD 上 `bash scripts/ci.sh` 退出码 0。**命中**（`evidence/cycle-5/acceptance/02-ci-summary.txt`：wasm-gc 82、native 840、js 807，失败 0，墙钟 156 秒；运行后工作树无差异）。
+  2. `test-changes.md` 的单元集合等于编译器报出的集合，验收者逐单元独立裁定与工作者一致。**命中**，见下面两条。
+  3. 两条删除型台账为 `closed`，`fix-commit` 能被 `git` 解析且等于删除提交。**命中**：`git cat-file -t` 为 `commit`，`0a81e35` 是 HEAD 的祖先，且就是改动 `.mbti` 的那个提交。
+- **编译器人口（独立派生）。** 在父提交 `b62855c` 的干净克隆上，只删这四个方法，然后运行 `moon check --deny-warn`：
+  - native 与 js 退出码都是 1，各 10 处 `[4015]`，位置逐一相同，没有警告；
+  - 10 处落在 3 个顶层函数里：`run_atomic_baseline_suite`（基线 647–1077 行）、`run_bt_with_savepoint_suite`（1080–1421 行）、`run_real_dict_interop_on_driver`（717–807 行）；
+  - 两个被改文件的 `git diff -U0` 块头，旧行范围全部落在这三个单元内；
+  - 被改的测试文件只有这两个，另有一个已登记的新增文件；
+  - 第一类单元为 0（`01-population-rederived.txt`）。
+- **第二类裁定（验收者对照基线原文独立裁定，之后才读工作者的理由）。** 十组全部与工作者一致：
+  - **A1、A2、A4、A5 → 迁到交互派发。**
+    - 原测试观察的是：业务事务内，原子写之后接更新，第一条更新事件带事务前的基线；原子写迫使盲任务做完整快照，从而重新武装触发器；失败的比较设置不重新武装。
+    - 在保留的入口下，这些行为经「业务事务内派发、处理器用 `ActionWriteContext` 按原顺序写」仍可达。
+    - 新文件第 232–380 行逐行保留了原断言。闭包里的比较设置返回值断言，改成了派发后对 `cas_results` 的断言；这更严格，还多核对了调用次数。
+  - **A3 → 随段迁移的前置组，断言不变。**
+  - **B1–B3 → 随写面删除。** 它们观察的是作用域自己的基线表跨保存点的保存与恢复。验收者读码确认了两点：
+    - 作用域基线表在 HEAD 上没有写者；
+    - `ActionWriteContext` 每次派发新建自己的表（`controller.mbt` 第 3395 行），不与作用域共享。
 
-  验收者另做两次：
-  - **全局键，产品侧部分补丁**（验收者自己写，未提交，已撤销）。补丁让 `Controller::atomic_increment` 对全局键在框架事务里写入并传播内核的 `_RealDictionary_` 事件；让 `BusinessTransactionScope::atomic_compare_and_set` 在业务事务内传播同一事件；其余持有者与操作不动。
-    - 运行前的预测：`Controller × atomic_increment` 与 `BusinessTransactionScope × atomic_compare_and_set` 各 2 格通过，其余 8 格在第 360、368 行失败；记录字段文件不受影响。
-    - 结果：native 与 js 都是 12 格 4 通过 8 失败，失败的 8 个测试名与预测逐个相同；记录字段文件仍 8/8 失败。
-    - 这说明目标断言能接受真实的产品修复，一格的结论不受他格影响（`evidence/cycle-4/acceptance/discrimination-product-partial-patch.txt`，含预测、补丁差异与输出）。
-  - **记录字段，复跑工作者的补丁。** 把 `evidence/cycle-3/h2-discrimination-temporary-patch.txt` 里的差异 `git apply` 到干净克隆。native 与 js 都得到持有者文件 2 通过 6 失败、`ActionWriteContext` 文件 4/4 通过；失败的 6 个测试名与工作者的预测相同。之后已撤销（`evidence/cycle-4/acceptance/discrimination-record-field-worker-patch-rerun.txt`）。
-- **根因核对。** 验收者读码，依据如下：
-  - `Controller` 的两个原子写方法直接转给 `ERStorage` 的非事务形式（`src/runtime/controller.mbt:5184`、`:5196`）：不开框架事务，不构造事件，不传播。
-  - `BusinessTransactionScope` 的两个方法（`src/runtime/business_transaction.mbt:1362`、`:1393`）只调用 `*_in_tx` 并记写前快照。`merge_tx_baseline_snapshots_into_events`（`src/runtime/atomic_baseline.mbt`）对 `kind != Update` 的事件不处理，只改写已有 `Update` 事件的 `old_record` 与 `changed_keys`，自己不生成事件。
-  - 全局键目标在 `atomic_baseline.mbt` 第 73、102 行直接跳过（`GlobalKey(_) => None` / `()`）。
-  - 台账的根因成立。
-- **逃逸证明。** 验收者核对了台账点名的最近测试：
-  - `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt`：第 919–1054 行，业务事务里的每次原子写之后，同一事务都有对同一行的 `update_fact`。第 1241–1289 行，保存点里 `sp_a1` 的原子写之后有同一行的 `update_fact`；`sp_a2` 的原子写随保存点回滚，外层随后又对 `sp_a1`、`sp_a2` 各做一次 `update_fact`。
-  - `src/pg_retention_and_atomic_test.mbt` 的 `run_real_dict_interop_on_driver`：唯一的计算是 `Item` 的 `Count`，原子写的对象 `version` 与 `global_seq` 没有读者。
-  - `src/pg_full_stack_transactions_e2e_test.mbt`：两个计算都是 `Count`；`balance` 只被准入条件 `has_sufficient_balance` 与测试断言读取。
-  - 「green：跑了但看不见」成立。逃逸类别 B1 缺维度，与 `.agents/skills/escaped-defect/SKILL.md` 第 82 行的定义相符。
-- **同类与复发。** 验收者重跑 `grep -l 'mechanism: incremental-derivation' docs/escaped-defects/*.md`。除本圈两条外，只命中 H-4 那条。失效的规则相同（已提交的基础事实写入没有进入传播），代码路径不同：H-4 收集了事件后丢弃，本条从不构造事件。不是同一处代码的复发；本圈两条同因，按处置拆分登记。
-- **台账元数据。** 两条新条目的元数据块字段齐全。`incremental-derivation`、`facade-e2e`、`pg`、`open` 都在 `docs/escaped-defects/README.md` 的封闭词表内（第 18、62、94、97 行）。
-- **阻塞判断。** 六处缺陷都在本任务要求处置的写面上，按概念 8 属于范围内。M-01 前三步只要求它们有执行结论，现已全部满足。删除与修复分别是 M-01 第 4 步与 M-06 的完成条件；`ActionWriteContext` 的格子按 P-9 不在本任务修复。
-- **术语卫生（REQ-11）。** 本步新增与改写的文件（`git diff --name-only d63a653 HEAD`）经一次性检索，没有下游业务词汇。
-- **第 8 条（留在 `src/` 的测试）。** 本步结束时 `src/` 无改动，没有测试留在 `src/`，所以不需要运行完整门禁。
+    所以这一行为在保留的入口下不可达。B1 删除的两行断言（载荷 `balance == 530`、`changed_keys` 含 `balance`）观察的正是被删的外层原子写；B2、B3 保留的断言仍然成立，只是不再观察被删写面。
+  - **C1、C2 → 迁到交互派发。** 原测试断言的是运行时一侧的原子写与存储层、`get_global_value` 读的是同一张 `_RealDictionary_` 表；`ActionWriteContext` 的原子写走同一条 `*_in_tx` 路径。返回值断言与读回断言都保留。
+- **迁移后断言的判别力（成对变异，运行前写下预测，结果全部命中；`05-paired-mutations.txt`）。** 工作者的对照只落在 A1（第 277 行），验收者另做了三对：
+  - 盲任务的原子自增不记基线：HEAD 上新文件红在第 310–315 行（`10 != 12`，A2）；父提交上作用域一侧做同样变异，原测试红在第 1002–1007 行（同一断言）。
+  - 只在增量为 1 时不记基线：新文件红在第 376–379 行（`Fired != Pending`，A5）；原测试红在第 1072–1075 行。
+  - 比较设置失败时也记基线：见「未闭合缺陷」不阻塞的记录 1。
+
+  三对都是迁移前后同红或同绿，迁移没有丢掉覆盖。
+- **新文件的隔离级。** 验收者的探针让三个交互各派发一次，`Controller::dispatch` 都取 `ReadCommitted`（`06-dispatch-isolation.txt`）。依据是 `dispatch_static_isolation`（`controller.mbt` 第 3738 行）：只取计划值与 `max_binding_isolation` 中较高者，与处理器内容无关。所以新文件的业务事务取默认 `ReadCommitted`，没有借 H-3 的缺陷通过。
+- **契约 2 全部重跑（`03-probes-baseline-and-head.txt`）。** 七份探针拷入 `b62855c` 的干净克隆，native 与 js 各运行一次：
+  - 42 格全部失败，失败都落在目标断言行。H-3 落在第 289 行；H-4 落在第 216 行；H-1 落在第 415、422 行；H-2 落在第 341/349、319/327、360/368 行。
+  - 在 HEAD 上，三份含 `Controller` / 作用域格子的探针编译失败，共 12 处 `[4015]`，这是删除型证明的预期形态。
+  - 只含 `ActionWriteContext` 格子的两份探针，以及 H-3、H-4 的两份，在 HEAD 上仍然是红的。
+- **契约 1 的 B (2) 与 REQ-02。** 四个符号在九份 `.mbti` 中的检索为 0。`.mbti` 差异只有四行删除，没有新增公开符号。仍公开的原子写只剩三类：`ActionWriteContext` 的两个（P-14 (i)）、`ComputationContext` 的三个（M-02 归类）、`ERStorage` 的 10 个（M-03）。最后这个数已与 `src/storage/pkg.generated.mbti` 核对。
+- **契约 1 A 类第 (4) 段：模块之外的对照（D-08，`04-out-of-module.txt`）。** 一次性 workspace 由 HEAD 的干净克隆加外部模块 `outsider/app` 组成：
+  - 四个方法各写一处调用，`moon check` 在 native 与 js 上都失败，各 4 处 `[4015]`，位置在攻击者文件的第 17、26、39、43 行；
+  - 只经 `Controller::dispatch` 写入的对照，在 native 与 js 上都通过；
+  - 判别：同一 workspace 换成父提交 `b62855c` 时，攻击代码编译无错并能执行。
+- **台账。**
+  - 两条关闭条目相对 `b62855c` 的差异只落在五处：元数据块、引言一段、「类别普查」、「red-first 证明」，以及 `ActionWriteContext` H-2 条目第 21 行（改指 OOS-10）。
+  - `evidence/cycle-1..4` 无差异。已锁定的逐格结论、根因与逃逸证明都没有改动。
+  - 普查表里的事实已逐项核对：storage 包有 10 个 `ERStorage::atomic_*`；OOS-08 在评审账本第 21 行，OOS-10 在第 31 行。
+- **其它。**
+  - `src/write_model_prototype/` 无差异（REQ-10）。
+  - 文档引用：`README.mbt.md`、`AGENTS.md`、`docs/agent-project-profile.md`、`docs/architecture/` 中没有被删四个方法的引用（只在本任务目录的历史文档里出现），这四个符号不给 REQ-08 增加工作。
+- **同类与复发。** 本圈没有新的缺陷卡片。两条关闭的台账是同一删除提交关闭的同因条目，下面是检索行（运行记录里也有）。
 
 ## 下一步要达成的结果
 
-**所属：** M-01 第 4 步，可执行门禁主导，Opus 5.5 high。内容是删除四个原子写方法，并逐个裁定受影响的测试。
+**所属：** M-02 第 1 步，逐项语义裁定主导，Opus 5.5 high。本步不改 `src/`，验收不建干净环境、不跑测试道。
 
 **要成立的不变量与判定标准：**
 
-1. **符号消失（契约 1 B (2)）。** 在本步的提交上，`moon info` 生成的八份非内部 `pkg.generated.mbti` 都检索不到下面四个符号：
-   - `Controller::atomic_increment`
-   - `Controller::atomic_compare_and_set`
-   - `BusinessTransactionScope::atomic_increment`
-   - `BusinessTransactionScope::atomic_compare_and_set`
-
-   同时不得新增一个不经声明就能写基础事实的公开符号，即 REQ-02：不改名、不另设一个同样不受声明约束的入口、不挪到别的包。`git diff e225a67..HEAD` 中 `.mbti` 的每一行变化逐条说明（任务特定说明第 9 条）。`ActionWriteContext` 与 `ERStorage` 上的原子写不在本步范围内：前者按 P-14 (i)，后者按 D-03 在 M-03 处理。
-2. **原子写不进入测试支撑入口（D-07）。** 本步不为这四个方法提供任何替代的测试写入口。
-3. **受影响测试的人口与裁定（契约 3 的划分与 C 类）。**
-   - 人口：删除符号后编译器报错位置所在的全部单元（顶层 `test` 块或顶层函数），不以检索代替。按 R3，这些单元全部属于第二类。
-   - 每个单元写进 `docs/write-surface-closure/test-changes.md`（REQ-07 的允许变更清单，本步新建）。逐个写明：
-     - 其中每一组涉及这四个方法的断言；
-     - 处置：迁到交互派发（写明迁入的测试或已有的等价覆盖），或随写面删除（写明它只保护被删入口自身的接口形态）；
-     - 理由。
-
-     按 D-07，「留在测试支撑入口」不适用于原子写。
-   - 清单之外的既有测试一行不改。测试总数相对基线的每一处减少，都对应清单里一条「随写面删除」。
-   - 这些裁定是 R-06 的校准：记录本步第二类单元数与单个裁定的实际耗时。
-4. **两条删除型台账关闭（P-13 适配一）。**
-   - 对象：
-     - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md`；
-     - `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-downstream-propagation.md`。
-   - 两条都改为：
-     - `status: closed`；
-     - `fix-commit` 填删除提交，必须能被 `git` 解析；
-     - 写明 `src/runtime/pkg.generated.mbti` 差异的位置；
-     - 「类别普查」与「red-first 证明」两处标为待办的字段按删除型形态填写。
-   - 其余已锁定内容不动。
-5. **修正过时陈述。** `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` 第 21 行改为指向评审账本的 OOS-10。不改该条的其它内容。
-6. **模块之外的对照（契约 1 A 类第 (4) 段，只针对这四个符号）。** 按 D-08，由验收者在一次性草稿模块里核对：外部模块调用这四个方法中的任一个都在 `moon check` 失败，报错位置在攻击者的代码里；只经 `Controller::dispatch` 写入的对照能通过。工作者可以自行先跑一遍，但这不是交付物。
-7. **门禁（契约 3 A 类，REQ-09）。** 在本步提交上：
-   - `moon info && moon fmt` 之后工作树无差异；
-   - `bash scripts/ci.sh` 退出码 0；
-   - native 与 js 的 `.mbti` 无分叉；
-   - `src/write_model_prototype/` 不变（REQ-10）。
-8. **术语卫生（REQ-11）。** 新增与改写的代码、测试名、注释、台账与提交信息里，不出现任务内编号、任务名或下游业务词汇。
+1. **人口文档。** 新建 `docs/write-surface-closure/population.md`，在本步提交上从契约 1「人口的权威来源」派生出全部人口行。行的来源分下面七类；每类写明派生命令与原始输出条数，命令从仓库根目录可原样复跑：
+   - (i) 写汇点调用点。汇点名单是：`ERStorage` 的写方法（名单从 `src/storage/pkg.generated.mbti` 取并写进文档）、`src/runtime/row_insert.mbt` 的五个助手、`driver` 与 `storage` 两个包之外的 `.execute(`、发出 DML 的 `.query(`。每个调用点归到所在函数（`impl … with` 形式的方法边界要识别，R-05），再追到能从包外到达它的公开符号。`Controller` 的公开方法中到达写汇点的，每个各一行（D-05）。
+   - (ii) 签名交出句柄的公开符号、公开字段与开放 trait 方法。句柄指 `ERStorage`、事务连接、driver、可写上下文。来源是 `src/**` 全部非内部包的 `pkg.generated.mbti`（含原型包，0 行也写明）。
+   - (iii) F-15 的三份清单在本步提交上重新派生：调度器 handle 的来源、`Cap::mint()` 的非测试调用点、给计算上下文定属主的位置。签名含 `&ComputationHandle` 的 `.mbti` 行，以及 `Scheduler` 的公开方法，逐行登记（D-11）。
+   - (iv) `ComputationOutput`、`AsyncComputeOutcome`、`AsyncReturnApplyResult` 的每个变体，各一行（D-13、R-10）。
+   - (v) D-12 点名的引擎公开函数（`complete_task_as_worker`、`cleanup_async_tasks`、`invalidate_unapplied_tasks`），以及异步定义自带的任务表名与 id 的使用点。
+   - (vi) `ERStorage` 的写方法，作为机械派生的一组登记（D-03）：名单按调用图到达汇点派生，不逐个做语义裁定。
+   - (vii) 设计点名、但本步提交上还不存在的符号不编造行：D-12 的四个新增公开符号、`Cap::mint()` 的调用点（`src/internal/kernel` 尚未落地）。文档单列它们，并写明由哪个里程碑引入、在哪次重新派生时补行（设计已定 M-04 第 3 步与 M-07）。
+2. **两路对照（R-05）。** 汇点追踪得到的公开符号集，与 (ii) 从 `.mbti` 反向列出的集合做双向差集。差集写进文档，差集中的成员补成行。B (1) 成立：汇点调用点的原始条数等于文档登记的调用点条数。
+3. **行的字段。** 每行至少有这些字段：
+   - 编号、来源类别、符号或位置（本步提交上的 `文件:行`）；
+   - 到达的汇点，或交出的句柄；
+   - 归类：REQ-01 的五类之一，或「未归类」；
+   - 已归类的行另写依据：「由声明驱动的框架写」写所凭的声明与写集来源；「内核跨包管道」写 P-4 的处置；「范围外」写 OOS 编号。
+4. **校准行。** 归类其中 4–6 行，其余标「未归类」。
+   - 这几行至少覆盖五类中的三类。
+   - 至少一行的「保留」以 D-11 或 D-12 落地为前提，例如 `ComputationContext` 的某个属主校验写方法。这一行必须写明前提，见契约 1「资格化方式」最后一句。
+   - 裁定口径是 P-1 的口径 (a) 及 P-3、P-4 的补充结论。写不出声明与写集来源的判未知。
+5. **进度量的初值。** 文档给出总行数与「未归类」行数，作为 `unclassified-rows(down)` 的实测初值。初值由下一圈验收者复核后写入状态头。
+6. **范围。** `src/` 不改：`git diff --stat 0a81e35 HEAD -- src` 为空。本任务目录下的文档可以以「文档路径 + 编号」引用任务编号；不出现下游业务词汇（REQ-11）。
 
 **完成条件：**
-- 第 1–8 条全部成立。
+- 第 1–6 条全部成立。
 - 检查点提交存在。
-- 「工作者提案」列出以下各项：删除提交；`.mbti` 差异；`test-changes.md` 的单元数与处置分布；门禁命令与退出码；测试总数相对基线的变化及其对应的清单条目。
+- 「工作者提案」列出：各来源类别的派生命令与原始条数、两路差集的条数、总行数与未归类行数、校准行的编号。
 
 **下一圈的预期**（可二元判定）：
-1. 本步提交上，八份非内部 `.mbti` 对四个符号的检索结果为 0，`bash scripts/ci.sh` 退出码 0。
-2. `test-changes.md` 里的单元集合，等于验收者在本步提交的父提交上删除这四个方法后、编译器报出的单元集合。验收者对每个单元独立裁定，与工作者的处置全部一致。
-3. 两条删除型台账为 `closed`，`fix-commit` 能被 `git` 解析，且等于删除这四个符号的提交。
+1. 验收者在本步提交上逐条重跑 `population.md` 里的派生命令，每条的原始条数都与文档相同；B (1) 的条数相等。
+2. 验收者对 4–6 个校准行独立裁定（不看工作者的理由），与工作者的归类全部一致。
+3. 人口总行数落在 100–250 之间（设计估算约 145）。超出时，下一次复评据实测修正 M-02 的步数与 `C`。
 
 **预计投入：**
-- 工作者 40–70 分钟。立项估计原子写调用约 8 处、分布在 2 个文件，以编译器报错为准；另加两条台账与一次完整门禁（约 3 分钟）。
-- 验收一圈 35–50 分钟：干净克隆、完整门禁、编译器人口复核、逐单元对照基线原文裁定、一次草稿模块对照。
+- 工作者 60–120 分钟：七类派生、两路对照、4–6 行裁定。
+- 验收者 30–50 分钟：重跑派生命令，独立裁定校准行。
 
 ## 门禁
 
-- **不得退化：** 本步提交上 `bash scripts/ci.sh` 退出码 0。相对基线（wasm-gc 82、native 839、js 806，全部通过），不新增失败；测试数的每一处减少，都对应 `test-changes.md` 里一条「随写面删除」。
-- **当前应红：** 在产品代码与 `e225a67` 相同的检出上，用台账里的复跑命令运行，下列各格应在目标断言上失败（native 与 js 都已由验收者确认）：
-  - 第 1 圈：H-3 2/2，H-4 4/4。
-  - 第 2 圈：H-1 两个文件，8/8（第 415 行）与 4/4（第 422 行）。
-  - 本圈：H-2 三个文件：
-    - 记录字段持有者文件 8/8（第 341、349 行）；
-    - `ActionWriteContext` 记录字段文件 4/4（第 319、327 行）；
-    - 全局键文件 12/12（第 360、368 行）。
-  - M-01 第 4 步删除四个方法之后，H-1、H-2 中引用这四个方法的探针在新提交上编译失败。这是删除型证明的预期形态，不算退化。它们的基线输出已存 `evidence/`。
-- **完成应绿（M-01 第 4 步）：**
-  - 八份非内部 `.mbti` 对四个符号的检索为 0；
-  - `moon info && moon fmt` 后无差异；
-  - `bash scripts/ci.sh` 退出码 0；
-  - 草稿模块里调用这四个方法的攻击 `moon check` 失败，只经 `dispatch` 的对照通过。
+- **不得退化：**
+  - M-02 各步不改 `src/`。若改了，该步提交上 `bash scripts/ci.sh` 必须退出码 0，测试数相对 82 / 840 / 807 的每一处变化都对应 `test-changes.md` 的一条。
+  - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索保持 0。
+- **当前应红**（在 HEAD 及此后的提交上，直到各自的修复落地；用台账里的复跑命令）：
+  - H-3 2/2：第 289 行，修复在 M-06 第 7 步；
+  - H-4 4/4：第 216 行，随 M-06 删除；
+  - `ActionWriteContext` 的 H-1 4/4（第 422 行）与 H-2 4/4（第 319、327 行）：本任务内不修；
+  - 含 `Controller` / 作用域格子的三份探针在 HEAD 上编译失败（12 处 `[4015]`），这是删除型证明的预期形态。
+- **完成应绿（M-02 第 1 步）：** `population.md` 的每条派生命令在本步提交上可复跑、条数相等；B (1) 条数相等；未知行为 0（未归类的行不算未知，归类后写不出依据的才算）。
 
 ## 工作者提案
 
-M-01 第 4 步，工作者（Claude Opus 5.5 high）。M-01 标 `待审`（本步是 M-01 的最后一步）。
-
-**提交**
-
-- `0a81e35`：删除提交。删除四个方法，改写三个受影响单元，新增一个测试文件，新建 `test-changes.md`，附本步证据 01–04。
-- `2da0132`、`8f49655`：两条删除型台账关闭、`ActionWriteContext` H-2 台账第 21 行改指 OOS-10，证据 05–08。
-- 随后一个文档提交：本段、运行记录、证据 06（在 HEAD 上重跑的门禁摘要）与 09。
-- 删除提交曾以 `1d636b4` 提交过一次，因提交信息里含任务目录路径而重写为 `0a81e35`。两者树相同（`git diff 1d636b4 0a81e35` 为空），`1d636b4` 不在分支上。
-
-**`.mbti` 差异**（`git diff e225a67 HEAD -- 'src/**/pkg.generated.mbti' src/pkg.generated.mbti`，只有 `src/runtime/pkg.generated.mbti`，4 行删除、0 行新增）
-
-| 删除的行 | 说明 |
-|---|---|
-| `pub async fn BusinessTransactionScope::atomic_compare_and_set(...)` | D-06 删除；H-1、H-2 在该持有者上的格子随之关闭 |
-| `pub async fn BusinessTransactionScope::atomic_increment(...)` | 同上 |
-| `pub async fn Controller::atomic_compare_and_set(...)` | 同上（`Controller` 持有者） |
-| `pub async fn Controller::atomic_increment(...)` | 同上 |
-
-- 八份非内部 `.mbti` 对这四个符号的检索为 0；native 与 js 无分叉（门禁第 2 步通过）。
-- `src/write_model_prototype/` 不变。
-- 原子写的公开符号普查见 `evidence/cycle-5/05-atomic-symbol-census-and-mbti-diff.txt`。
-
-**受影响测试（`docs/write-surface-closure/test-changes.md`）**
-
-- 人口：只删四个方法时，native 与 js 各 10 处 `[4015]`，落在 3 个单元（`evidence/cycle-5/01-compiler-population-{native,js}.txt`）：
-  - `run_atomic_baseline_suite`
-  - `run_bt_with_savepoint_suite`
-  - `run_real_dict_interop_on_driver`
-
-  全部按 R3 归第二类。
-- 断言组共 10 组：迁到交互派发 7 组（A1–A5、C1、C2），随写面删除 3 组（B1–B3），留在测试支撑入口 0 组。被删除的断言共 2 行（B1）。
-- A 组迁入新文件 `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt`。原因是本单元的 schema 由另一个顶层函数构造，改它会越出单元。新文件的判别对照见 `evidence/cycle-5/03-new-test-discrimination.txt`。
-- 新文件里业务事务的隔离级取 `ReadCommitted`，等于 `Controller::dispatch` 对这些交互的实际取值（`evidence/cycle-5/02-dispatch-isolation-probe.txt`）。
-- 两个文件的改动都落在三个单元的基线行范围内。调用这些单元的 `async test` 块名未改。
-- R-06 校准：第二类单元 3 个、断言组 10 个。裁定约 25 分钟，即每组约 2–3 分钟；改写与运行约 20 分钟。
-
-**台账**
-
-- `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 与 `…-skip-downstream-propagation.md`：
-  - `status: closed`，`fix-commit: 0a81e350d60005e616f703dc8d0610ac442e72b2`；
-  - 引言改为已完成的陈述；
-  - 「类别普查」逐行标 `covered` / `debt`；
-  - 「red-first 证明」写删除型形态，含 `.mbti` 差异位置与三份探针在删除提交上的编译结果：只有 12 处 `[4015]`，另有 9 处由此引起的未用 `try` / `async` 警告（`evidence/cycle-5/07-holder-probes-on-deletion-tree.txt`）。
-- `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md` 第 21 行改指 OOS-10。
-- 只含 `ActionWriteContext` 格子的两份探针在删除提交上仍能编译，并仍红在原断言行（第 422 行；第 319、327 行；native 与 js 都是 4/4），见 `evidence/cycle-5/08-action-context-probes-on-deletion-tree.txt`。
-- 台账正文沿用已锁定条目的写法，引用了任务目录路径与任务内编号（D-06、P-13、OOS-n、M-n）。`src` 下的代码、测试名、注释与三个提交的提交信息里没有这类词（下面的检索）。
-
-**执行的验证命令与退出码**
-
-| 命令 | 退出码 | 结果 |
-|---|---|---|
-| 父提交上只删四个方法：`moon check --deny-warn --target {native,js}` | 1 / 1 | 各 10 处 `[4015]`，位置相同 |
-| 改写后：`moon check --deny-warn --target {native,js}` | 0 / 0 | — |
-| `moon test --target {native,js}` 三个受影响文件与新文件 | 0 | 4 + 2 个测试通过（两个后端） |
-| 新文件判别：临时去掉 `ActionWriteContext::update_fact` 的基线并入 | 2 | native、js 都失败于第 277 行，`Some(275) != Some(200)`；已还原 |
-| `bash scripts/ci.sh`（HEAD `8f49655`，src 与 `0a81e35` 相同） | 0 | wasm-gc 82、native 840、js 807，失败 0；墙钟 184 秒（`evidence/cycle-5/06-ci-summary.txt`） |
-| 模块之外的对照（D-08 形态，一次性 workspace，非交付物） | 1 / 0 | 调用四个方法：4 处 `[4015]`，位于攻击者代码第 12、13、21、22 行；只经 `dispatch` 的对照通过（`evidence/cycle-5/09-out-of-module-check.txt`） |
-| 术语检索：`git diff b62855c HEAD -- src` 的新增行与三个提交信息，检索任务内编号、任务名 | — | 命中 0 |
-
-**测试总数**：相对基线 82 / 839 / 806 变为 82 / 840 / 807。native 与 js 各多 1 个，是新增文件的 1 个测试块（`test-changes.md`「新增测试文件」）。没有减少。
-
-**进度量**：`atomic-write-symbols-open` 本步实测 0。来源是八份非内部 `.mbti` 对这四个符号的检索（证据 05）。状态头未改动。
-
-**留给验收者与主 agent 定的三件事**（不在本步「下一步要达成的结果」内，生产侧未改；`evidence/cycle-5/04-scope-baseline-state-without-writers.txt`）
-
-1. `BusinessTransactionScope` 的私有字段 `tx_baseline_snapshots` 已没有写者，只剩初始化、读、clone/restore 与清空。剩余的读点在作用域直写方法 `update_fact`、`delete_fact` 里，M-06 删除作用域直写时会再裁一次；`with_savepoint` 与提交路径上的 clone/restore、清空不随 M-06 消失。
-2. `with_savepoint` 的文档注释（`business_transaction.mbt` 第 610–613 行）仍说会恢复基线快照。
-3. 测试块名「BusinessTransactionScope::with_savepoint … restores tx_baseline_snapshots」（`v21_bt_hooks_and_atomic_baseline_test.mbt`）不在人口内，按清单规则未改。
-
-**向主 agent 提过的问题**：无。
-
-**实际投入**：约 95 分钟墙钟，含三次完整门禁与一次模块之外的对照。
-
-**下一步**：M-01 `待审`，请求按里程碑全部验收命令验收。
+（由 M-02 第 1 步的工作者覆盖写入。M-01 第 4 步的提案见提交 `e6e3945` 中本文件的版本。）
