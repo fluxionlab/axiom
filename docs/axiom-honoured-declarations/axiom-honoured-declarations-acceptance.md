@@ -157,7 +157,7 @@ M-02 第 1 步（竖切），首次交验。M-02 保持 `开放`（还有第 2�
 **提交**
 - `d457bc2`：入口、两处接入、12 个测试。
 - `db8a423`：2 个自然键测试（只改测试文件）。
-- 其后的一个文档提交：`evidence/cycle-6/`、本段、运行记录。
+- `2c1ab53` 及其后的文档提交：`evidence/cycle-6/`、本段、运行记录。最后一个代码提交是 `db8a423`。
 
 **修改或交付的文件**
 - `src/runtime/row_insert.mbt`（新文件）：包内函数 `insert_entity_row_in_tx(storage, tx, entity_name, fields, events)`。函数体依次是：时钟默认值的位置（只有注释，没有实现）、`materialize_rsm_initial_fields`、`storage.create_in_tx`，存储层错误包成 `RuntimeError::Storage`。
