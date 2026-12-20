@@ -90,11 +90,11 @@
 
 ## 下一步要达成的结果
 
-M-03 第 2 步。
+M-03 第 2 步。第 10 圈验收者写下本节；第 11 圈运行期复评增补第 6–8 条，修订第 5 条与预期，依据见设计第 2 节「REQ-06 的口径」与账本 N-13、N-14。
 
 依据：
-- Task 核心目标 3、REQ-08、REQ-09、REQ-10、REQ-11；
-- 设计 D-08，契约 3 的 B 类，R-06、R-09 的剩余部分。
+- Task 核心目标 3、REQ-06、REQ-08、REQ-09、REQ-10、REQ-11；
+- 设计 D-08，第 2 节「REQ-03 的口径」「REQ-06 的口径」，契约 3 的 B 类，R-06、R-09 的剩余部分。
 
 要成立的结果：
 
@@ -112,28 +112,52 @@ M-03 第 2 步。
    - `bash scripts/ci.sh` 退出 0。
    - 快照比对退出 0（R-06 退休）。
    - 新增代码、注释、报错信息、测试名、台账与本任务文档中没有下游业务词汇。
-   - 台账中的内部轮次代号按项目画像第 5 节第 5 条核对：若认定适用，清除；若认定不适用，写明依据。
 4. **R-09**：各组合（native / js × SQLite / PostgreSQL，`src/core` 另加 wasm-gc）由最终 `ci.sh` 覆盖后退休。
 5. **交付**：
    - `git push -u origin axiom-honoured-declarations`；
-   - `gh pr create --base main`，描述末尾按 Task 加一行；
-   - `gh pr view axiom-honoured-declarations --repo fluxionlab/axiom --json baseRefName,state` 显示 `main`、`OPEN`；
-   - 不合入。
+   - `gh pr create --base main`。PR 描述：
+     - 以 `Refs #23`、`Refs #24` 关联 issue；不出现 GitHub 关闭关键字后接 issue 引用的写法（如 `Fixes #23`、`Closes #24`、`Resolves #23`）；
+     - 点出 `mechanism: admission-policy` 在本任务的台账中出现两次，说明整改 issue 由负责人决定；
+     - 末尾按 Task 加一行；
+   - `gh pr view axiom-honoured-declarations --repo fluxionlab/axiom --json baseRefName,state,body` 显示 `main`、`OPEN`，正文满足上述要求；
+   - 不合入，不在 issue 上发帖，不开 issue。
+6. **合并记录默认值次序的测试**（REQ-06；N-13）。
+   - 不变量：经运行时建行入口建出的行，其默认值取自第一个带默认值的声明。记录自身的声明在前，合并记录（`common_properties`）的声明在后，与存储层取 `Literal` 的次序相同。
+   - 输入范围：`MergedEntity` 与 `MergedRelation` 的具体输入 × {自身 `NowMs` / 公共同名 `Literal`，自身 `Literal` / 公共同名 `NowMs`} × {SQLite, PostgreSQL}。调用方未提供该键。
+   - 判定标准：
+     - 前一组合取时钟值，后一组合取 `Literal`；
+     - 未自带声明的另一输入取公共声明；
+     - 把入口的声明次序反过来的单点变异，至少使实体与关系各一个测试失败，还原后通过（参照 `evidence/cycle-11/review/merged-default-precedence-probe.txt`）。
+   - 行为在当前树上已正确，这是验证，不是缺陷修复：不要求 `escape-proof.sh` 红证明，判别力由变异给出；不另写台账条目。
+   - 不改 `7a476fd` 上已有的测试文件（REQ-10）。
+7. **`DefaultValueSpec::NowMs` 文档注释**（`src/core/property.mbt`）与设计「REQ-06 的口径」第 1、2 条一致：
+   - 交互派发内（含业务事务内的派发）取本次派发的 `now_ms`；
+   - 接受调用方 `now_ms` 或跨多个事务的操作，取该操作的时间；
+   - 其它写入取事务开始时的读数。
+8. **台账的术语卫生**（N-14）。
+   - 人口：本任务新建的台账 `docs/escaped-defects/2026-12-20-*.md`（`record-id-strategy.md` 除外），以及 `src/**` 与 `README.mbt.md` 自 `7a476fd` 以来的新增行。
+   - 判定标准：
+     - 去掉证据文件路径后，正文不含任务内部的轮次、步与编号代号：「第 N 圈」「第 N 步」、缺陷卡号（如 `C8-1`）、评审账本项号（`B-`、`N-`、`OOS-`）、探针编号；
+     - 设计决定与编号要求（`D-n`、`REQ-n`）只在同一条目写明设计文件路径时保留；
+     - 证据文件路径保留；
+     - 改写不改变台账的事实与结论，悬空引用改为提交 sha 或自解释的描述。
 
 完成条件：
-- 1–5 成立；
+- 1–8 成立；
 - M-03 标 `待审`；
 - 有检查点提交；
 - 验收记录末尾有「工作者提案」。
 
-下一圈的预期（第 11 圈验收者核对）：
-- (a) 在推送后的 `origin/axiom-honoured-declarations` 的干净克隆上，`bash scripts/ci.sh` 退出 0，快照比对退出 0。
-- (b) REQ-08 的人口逐个有处置，`git diff 7a476fd..HEAD` 中被修改的既有测试与允许变更清单逐项一致，清单外为 0。
-- (c) PR 存在、指向 `main`、状态 `OPEN`；第 11 圈判「已完成」。
+下一圈的预期（第 12 圈验收者核对）：
+- (a) 在推送后的 `origin/axiom-honoured-declarations` 的干净克隆上：
+  - `bash scripts/ci.sh` 退出 0，快照比对退出 0；
+  - 第 6 条的新测试通过，且在验收者自做的次序反转变异下失败。
+- (b) REQ-08 的人口逐个有处置。`git diff 7a476fd..HEAD` 中被修改的既有测试与允许变更清单逐项一致，清单外为 0。第 8 条人口逐个满足第 8 条的判定标准。
+- (c) PR 存在、指向 `main`、状态 `OPEN`，正文含 `Refs #23` 与 `Refs #24`，没有关闭关键字后接 issue 引用的写法。第 12 圈判「已完成」。
 
 预计投入：
-- 工作者 30–60 分钟，按「模型放置」用 Opus 5.5 medium；
-- 验收 30–45 分钟：一次完整 CI、M-03 全部契约，以及全任务最终核验（三份契约的 B 类与 REQ-10、REQ-11）。
+- 工作者 45–75 分钟，模型按「模型放置」；
+- 验收 35–50 分钟：一次完整 CI、M-03 全部契约、第 6 条的变异，以及全任务最终核验（三份契约的 B 类与 REQ-10、REQ-11）。
 
 ## 门禁
 

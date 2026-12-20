@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 2/3
-cycle: 10/14
+cycle: 11/14
 current-milestone: M-03
 milestones: 2/3
 risks: 7/9
 progress: open-reqs(down): 11, 10, 8, 8, 7, 7, 6, 6, 5, 4
 reentries: 0
-next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个核实后删除或留档）、全仓门禁（REQ-10 允许变更清单逐项核对、REQ-11 的 .mbti 说明、术语卫生含台账内部轮次代号的核对、快照比对）、推送分支并开指向 main 的 PR；详见验收记录「下一步要达成的结果」
+next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个核实后删除或留档）、全仓门禁（REQ-10 允许变更清单逐项核对、REQ-11 的 .mbti 说明、快照比对）、第 11 圈复评增补的三项（合并记录默认值次序的测试及其变异判别、DefaultValueSpec::NowMs 文档注释与 REQ-06 口径一致、本任务台账的内部代号清除）、推送分支并开指向 main 的 PR（Refs #23、#24，不含关闭关键字）；详见验收记录「下一步要达成的结果」
 ```
 
 # 设计：兑现已声明的保证
@@ -55,7 +55,7 @@ next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个�
 
 **REQ-03 的口径**（第 4 圈运行期复评写入；证据 `evidence/cycle-4/review/review-probes.txt`，P7、P8 各在 HEAD、`e5fdf95`、`7a476fd` 三棵树上执行）。
 
-人口：由 `Interaction.event_entity_name` 指名的专用事件实体 E（schema 声明的实体）中属于被擦除主体 S 的行。`_InteractionEvent_` 行的处理不变。行的分类（闭合）：
+人口：由 `Interaction.event_entity_name` 指名的专用事件实体 E（schema 声明的实体）中属于被擦除主体 S 的行；另加 schema 自己声明默认事件实体 `_InteractionEvent_` 并在其上声明 `@pii` 时，该实体中按 S 匹配其 `@pii` 列的行：它们按 K1 处理，在途的为 K4。`_InteractionEvent_` 中没有按 S 匹配的 `@pii` 列的行不属 K2，处理与任务基线相同：两种模式都删除，删除不传播（OOS-03；读码 `src/runtime/compliance.mbt` 擦除循环中 `internal_delete_ids` 一支）。第二类人口在第 5 圈由工作者提问、主 agent 澄清、验收者裁定为 K1，第 11 圈复评核定写入本节：基线上这一格表现出与 C2-1 相同的缺陷（`evidence/cycle-5/acceptance/baseline-7a476fd-declared-default.txt`），按 K1 处理同时满足 REQ-02（已声明的 `@pii` 按事实处理）与 REQ-03（与 `_InteractionEvent_` 行相同的去留）；该格由 `src/interaction_event_row_erasure_effects_test.mbt` 的默认事件实体组与传播组固定。行的分类（闭合）：
 
 - K1：按交互事件规则匹配（`user_id` 等于 S，或 `payload_json` / `result_ids_json` 提及 S），且 E 在自身列上声明了 S 所属类别的 `@pii`、其 `subject_key_path` 在该行解析到 S；
 - K2：只按交互事件规则匹配（E 未声明该类别的 `@pii`，或其路径在该行不解析到 S）；
@@ -82,6 +82,17 @@ next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个�
 结构性条件（「复现与结构性修改」；C2-1 与 C3-1 同因复发）：上表每项效果对一行是否成立，只取决于该行的类别（K1–K4，由所属实体的声明、行值与是否在途决定），不取决于由哪一阶段认领该行。产生这些效果的实现只有一处；认领阶段只决定对行的操作（删除或改写）与计入哪个计数字段。不以编译期拒绝专用事件实体上的 `@pii` 或 `ExternalBlobRef` 来消除冲突（B-04、固定约束 5）。
 
 验证方法（替换按维度断言最终状态的做法，后者已两次漏检）：差分对照。同一 schema 中放一个与 E 列结构相同的事实实体 F（相同的 `@pii` 与 `ExternalBlobRef` 列；E 与 F 上各挂一个同形的数据型计数），向 E、F 写入同值的行，每个主体的 blob 内容不同。擦除后逐项比较 E 与 F 的全部可观察量：行的去留、提交的变更事件（种类、记录名、条数）、派生计数、blob 存储、hook 快照、`records` 条目与计数字段。允许的差异只有上表写明的几项：`Pseudonymize` 下 K1 被删除而 F 的行被改写（事件为 `Delete` 对 `Update`，以及由此带来的派生计数差异）、计入的计数字段不同、在途行保留。网格为 {独立, 尾部} × {`Erase`, `Pseudonymize`}，覆盖 K1 与 K4；K2 另断言 `Delete` 事件被传播且没有 blob 与快照。SQLite 与 PostgreSQL、native 与 js 都要通过。
+
+**REQ-06 的口径**（第 11 圈运行期复评写入；依据第 8、9 圈验收的裁定与本轮核验，证据 `evidence/cycle-11/review/`）。
+
+REQ-06 的三句「交互派发内取本次派发的 `now_ms`」「其它入口取 `Controller` 时钟在该事务开始时的读数」「同一事务内多次取值相同」适用于 REQ-05 的人口（经 D-04 入口建出的行）。它们没有规定下列组合，按固定约束 5 取舍如下：
+
+1. 业务事务内的派发。`BusinessTransactionScope::dispatch` 在基线上就自读本次派发的 `now_ms`，用作事件行时间与处理器读到的时间。派发建出的行取该值；业务事务自身的直接写入、其传播与提交时第 1 阶段及审计写入取事务开始时的读数。因此一个业务事务内可以有多个值，每个值与产生它的派发或事务一一对应。理由：行的时间与引起它的事件时间一致；改取事务开始时的读数会改变业务事务内派发的事件时间，超出本任务。由 `src/now_ms_default_insert_paths_test.mbt` 的业务事务派发组固定（第 8 圈变异 M13 被其拒收）。
+2. 接受调用方 `now_ms` 或跨多个事务的操作：保留期维护、一次触发器排空、外部流程结算、定时触发执行。取调用方给出的值，未给出时在操作开始时读一次，操作内各事务共用。理由：这些操作的计算（如 TTL 截止）已在整个操作内用同一个时间，建行取同一值才使每个事务内只有一个值；派发本身也是在重试循环之外读一次、各次重试共用。
+3. 应用异步返回与迁移重建的事务：计算读到的 `now_ms` 随之改为该事务开始时的读数（此前每个上下文或传播各读一次）。项目权威文档与公开接口文档注释都没有规定这些路径上计算读到的时间（本轮检索 `docs/architecture/`、`docs/agent-project-profile.md`、`ComputationContext::new` 的注释），既有测试无一改变，接受。
+4. 迁移回填已有行与重建新行在同一个迁移事务内各读一次时钟（`migrate.mbt:837` 与 `recompute_executor.mbt:243`，相隔数条语句）。回填不在 REQ-05 的人口内，且 Task 要求其现有行为不变，不作为缺陷。
+5. 合并记录的声明优先次序。入口解析 `NowMs` 时取与存储层取 `Literal` 相同的次序：记录自身的声明在前，合并记录（`common_properties`）的声明在后，第一个带默认值的声明决定。输入自身声明 `NowMs`、合并公共属性同名声明 `Literal` 时，入口取时钟值；反之取 `Literal`。该组合可编译、可达，本轮探针确认现行为如此；但把次序反过来的变异不被任何既有测试拒收（`evidence/cycle-11/review/merged-default-precedence-probe.txt`）。入口的这份次序是存储层同一规则的第二个实现，按 `.agents/skills/escaped-defect/SKILL.md` 第 3 节「第二写者」须由测试绑定：列入 M-03 第 2 步的完成条件。直接调用 `ERStorage` 时，输入自身的 `NowMs` 对存储层不可见，存储层取合并公共属性的 `Literal`；这是 D-06 已写明的「直接调用不解析 `NowMs`」的基线行为，范围外（OOS-06）。
+6. `DefaultValueSpec::NowMs` 的文档注释（`src/core/property.mbt`）是这一规则的公开陈述，须与本节第 1、2 条一致：现文「otherwise to the `Controller` clock as read when the transaction started」不覆盖第 2 条的操作。列入 M-03 第 2 步的完成条件。
 
 ## 3. 决定登记
 
@@ -164,11 +175,12 @@ next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个�
   - 第 3 步：`NowMs` 在入口解析，覆盖契约 2 列出的全部路径；台账一条。
 - **M-03 隔离级与交付**（REQ-07、08、11）。前置：M-01、M-02。退休 R-05，以及 R-06、R-09 的剩余部分。验收：契约 3 全部命令。估算 3 圈。
   - 第 1 步：D-07；R-05 退休；台账一条。
-  - 第 2 步：D-08；全仓门禁；推送分支并开 PR。
+  - 第 2 步：D-08；全仓门禁；推送分支并开 PR。第 11 圈复评另加三项完成条件（依据见第 2 节「REQ-06 的口径」第 5、6 条与账本 N-13、N-14）：合并记录默认值优先次序的测试，且把次序反过来的变异被它拒收；`DefaultValueSpec::NowMs` 文档注释与该口径一致；本任务台账按验收记录「下一步要达成的结果」第 8 条清除任务内部代号。PR 描述以 `Refs #23`、`Refs #24` 关联 issue，不写关闭关键字后接 issue 引用，并按台账协议点出 `mechanism: admission-policy` 在本任务内出现两次（整改 issue 由负责人决定，本任务不开）。
 
 ## 7. 估算与硬预算
 
-- `C` = 14（第 4 圈复评修正；旧值 10，依据「7 步各 1 圈，每个里程碑另计 1 圈返工」）。
+- `C` = 14（第 11 圈复评核对后不变：已用 11 圈，含本次复评；M-03 第 2 步验收 1 圈、返工余量 1 圈、再留 1 圈余量。实测 M-01 5 圈、M-02 4 圈、M-03 第 1 步 1 圈）。
+- 历次：14（第 4 圈复评修正；旧值 10，依据「7 步各 1 圈，每个里程碑另计 1 圈返工」）。
   - 实测：M-01 的 2 步用了 3 圈验收（第 2 步连续两次不接受），另加 1 次复评计 1 圈。
   - 修正后的计数：
     - 已用 4 圈；

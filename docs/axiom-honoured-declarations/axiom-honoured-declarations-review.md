@@ -27,6 +27,13 @@
 | OOS-03 | c3 | out-of-scope | _InteractionEvent_ 行删除不传播 | erase_subject 删除 _InteractionEvent_ 行时不产生可传播的变更事件。以 _InteractionEvent_ 为数据源的数据型计算（scheduler.mbt:720 的 data_interaction_event_subscribers）在擦除后停在旧值：P8 default 在 7a476fd、e5fdf95、HEAD 上相同，属基线既有行为，本任务未改变。 | note | |
 | OOS-04 | c3 | out-of-scope | ExternalBlobRef 按内容寻址时的跨主体共享 URI | 两个主体的 blob 内容相同时共用一个 URI，擦除其中一个主体会删除另一主体仍在引用的 blob（第 3 圈验收者在 e5fdf95 上观察到，P6 初版）。属既有行为，与本任务改动无关。 | note | |
 | OOS-05 | c3 | out-of-scope | 删除行时未按主体匹配的 ExternalBlobRef 列 | 擦除删除整行时，只回收按被擦除主体匹配的 @pii 列的 blob。同一行上其它 ExternalBlobRef 列（另一主体的 @pii 或非 @pii 列）引用的 blob 成为孤儿，之后的擦除也找不到它（读码：compliance.mbt collect_pre_erasure 只看 matched_columns；仓库没有删除行时的通用 blob 回收）。事实路径 Erase 的基线行为即如此。本任务新增的删行使它在新的行上出现（P9，evidence/cycle-4/review/review-probes.txt）：K2 类事件行自 03b0194 起、K1 在 Pseudonymize 下自 84a132a 起，基线上这些行被保留或改写、blob 仍被引用；M-01 第 1 步的事件折叠实体 retention 删行同样不回收 blob。按设计第 2 节「REQ-03 的口径」取舍 3 不作为缺陷：核对过的要求句子（核心目标 1、REQ-02、REQ-03）与项目权威文档都不要求回收未声明 @pii 的列，仓库其它删行路径也不回收。安全回收需要引用检查（内容寻址共享 URI，OOS-04），属新机制，交负责人。 | note | |
+| N-13 | c10 | note | REQ-06 的确立方式：合并记录默认值的声明优先次序 | 入口 clock_default_properties（src/runtime/row_insert.mbt）复写了存储层取 Literal 默认值的声明次序（自身声明在前、合并公共属性在后、第一个带默认值的声明决定），是同一规则的第二个实现。输入自身声明 NowMs 与合并公共属性同名 Literal 的组合可编译、可达；现行为正确（入口取自身声明），但把次序反过来的变异下全套 native 804/804 通过，没有测试拒收（evidence/cycle-11/review/merged-default-precedence-probe.txt）。按 escaped-defect SKILL 第 3 节「第二写者」须由测试绑定。本次改动造成（D-06 引入入口解析），当前树中无成员被掩盖为错，属验证缺口。处置：列入 M-03 第 2 步完成条件（实体与关系的合并输入，两种组合，SQLite 与 PostgreSQL；次序反转变异须被拒收），不重开 M-02。 | note | |
+| N-14 | c10 | note | REQ-11 术语卫生的适用范围：docs/escaped-defects/ 台账 | 本任务六份台账（docs/escaped-defects/2026-12-20-* 中除 record-id-strategy 外）有五份含任务内部代号，正文共 42 处（第 N 圈、第 N 步、卡 C2-1/C3-1/C8-1、账本 B-06、OOS-03、探针 P7/P10 等，按去掉证据路径后计数）。验收记录每圈覆盖，这些卡号在 HEAD 上已无出处；台账是跨任务长期文档，main 上既有两份台账没有这类代号；项目画像第 5 节第 5 条的目的（自解释、无内部轮次代号）同样适用。裁定：适用。处置：列入 M-03 第 2 步完成条件；证据文件路径保留；D-n、REQ-n 只在台账写明设计文件路径时保留。src/** 与 README.mbt.md 的新增行检索为 0。 | note | |
+| N-15 | c10 | note | REQ-06 的确立方式：Task 未规定的四个组合 | 第 8、9 圈验收者的裁定逐项核验后写入设计第 2 节「REQ-06 的口径」第 1–4 条：业务事务内派发取本次派发的 now_ms（基线 7a476fd 上 BusinessTransactionScope::dispatch 已自读 now_ms，测试 :854/:859 拒收变异 M13）；保留期维护等操作取调用方值或操作开始时一次读数（retention.mbt:421 的 effective_now 同时用于 TTL 截止与传播）；异步返回与迁移重建中计算读到的时间改为事务开始时的读数（docs/architecture、项目画像与 ComputationContext::new 注释均无相反契约）；迁移回填与重建各读一次时钟（回填不在 REQ-05 人口内，Task 要求回填不变）。均为填补未规定组合（固定约束 5），未放宽承重结果。附带：DefaultValueSpec::NowMs 文档注释未覆盖第 2 条，列入 M-03 第 2 步完成条件。 | note | |
+| N-16 | c10 | note | REQ-03 的口径：schema 声明的默认事件实体上的 @pii | 第 5 圈主 agent 的回答（retro「回答工作者提问」）与验收者裁定把该格按 K1 处理，设计口径正文未写。核验：基线上该格表现出 C2-1 同类缺陷（evidence/cycle-5/acceptance/baseline-7a476fd-declared-default.txt），按 K1 处理同时满足 REQ-02 与 REQ-03，测试已固定。主 agent 的回答只涉及传播一项，与 K1 一致；未越过冻结项。处置：写入设计第 2 节「REQ-03 的口径」人口。 | note | |
+| N-17 | c10 | note | D-07 的保守定级 | 含任一可串行化绑定的 schema 中，所有带处理器的非查询交互以 Serializable 执行，含只写不被观察的记录的交互；PostgreSQL 上重试率的影响不在 Task「隔离级的验证范围」之内。Task 价值判断已定取舍，不重开。D-08 删除空处理器后对应交互不再被提高，与 REQ-07 一致。 | note | |
+| OOS-06 | c10 | out-of-scope | 直接调用 ERStorage 时合并输入上的默认值次序 | 输入自身声明 NowMs、合并公共属性同名声明 Literal 时，直接 ERStorage::create 写入公共属性的 Literal（5），而非留空：存储层看不到 NowMs，次序上落到下一条声明。基线行为；D-06 已写明直接调用不解析 NowMs，属 Task 的 REQ-05/06 人口之外（evidence/cycle-11/review/merged-default-precedence-probe.txt）。是否改为编译期拒绝这类组合或让存储层跳过被 NowMs 遮蔽的 Literal，由负责人决定。 | note | |
+| N-18 | c10 | note | 第 5–10 圈验收者「供独立评审参考」中未在 N-13 至 N-17 处置的条目 | 逐条处置：(1) 第 5 圈：擦除不为任何实体新增 Outbox 条目，事实实体亦然；设计效果表中「传播到 Outbox」按「与同构事实行同等」判定（P11、P12，evidence/cycle-5/acceptance/）。接受，不改设计：契约本就以同构事实实体为对照。(2) 第 6、7 圈：入口暂无时钟参数（第 8 圈已加）；两包测试引用新符号使更早参照提交的 escape-proof 为 compile-failure（各步已按此选参照）；escape-proof.sh 只打印末 80 行（各圈以完整运行补归因，红绿仍取脚本结论）。均已消解或为工具特性，无需处置。(3) 第 9 圈：新测试的时钟在开事务前不推进，区分不了「事务开始时的读数」与「开事务前更早的一次读数」。两者之间没有可经公开接口推进时钟的点（读数是事务闭包的第一条语句，验收者读码），差别不可观察；接受读码确立。(4) 第 8、9 圈其余条目见 N-15。 | note | |
 
 ## 评审结论 · d0（首次立项的评审）
 
@@ -150,3 +157,54 @@
 - 共享 URI 的 blob：OOS-04；
 - 删除行时未匹配列的 blob：OOS-05；
 - `_InteractionEvent_` 删除不传播：OOS-03。
+
+## 复评结论 · 第 11 圈（运行期复评，主 agent 请求，M-03 第 2 步之前）
+
+**结论：继续。** `cycle` 10/14 记为 11/14，`C` 核对后不变（设计第 7 节）。`status` 保持 `实现中`，`reentries` 不变。`next-step` 为 M-03 第 2 步，完成条件按本轮增补。
+
+**请求原因核验**：「何时复评」③ 成立。主 agent 提交的六项都涉及 REQ-06 与术语卫生的验收口径，属冻结项（验收契约）的解释，不能由验收者或主 agent 单方定稿。本轮另按复评第 1 步核对了第 5 圈主 agent 回答工作者的问题（N-16）：该回答没有越过冻结项，但口径正文没有写入，本轮补写。
+
+**两个问题的回答**：
+
+1. *完成条件能否以有界的工作达成？* 能。三条核心目标的实质行为已被验收锁定：M-01、M-02 `已完成`，REQ-07 第 10 圈成立。剩余工作的人口都是闭合的：
+   - REQ-08：`README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中的 `register_action` 注册；
+   - REQ-10：`git diff 7a476fd..HEAD` 中被修改的既有测试；
+   - 本轮增补的三项：两种合并组合 × {实体, 关系} × {SQLite, PostgreSQL} 的测试；一段文档注释；五份台账中 42 处代号；
+   - 门禁与开 PR。
+2. *继续推进是否仍是合理投入？* 是。
+   - 剩余投入约一步工作者与一圈验收。
+   - 停止会使核心目标 3 的交付（PR）与 REQ-08、REQ-11 不成立。
+   - 本轮增补的三项各自补上一处具体缺口：验证缺口、公开陈述与口径不一致、长期文档的可读性。成本都在一步之内。
+
+**对上一圈预期的核对**（第 10 圈验收者写下，针对 M-03 第 2 步）：(a)–(c) 均判「无法判断」，该步尚未执行。
+**历次核对的读法**：
+- 推进类预期：第 2、3、8 圈各有一条未命中。前两次在 REQ-03 的副作用口径上，已由第 4 圈复评修正；第 8 圈在时钟普查的人口上，已由第 9 圈修正。第 1、5、6、7、9、10 圈命中（第 5–10 圈本轮逐圈读了 `retro.md` 的验收者记录，第 1–3 圈取第 4 圈复评的核对）。
+- 第 6、7 圈的偏离（入口暂无时钟参数、`escape-proof.sh` 只打印末 80 行而另做完整运行归因、增加白盒测试与普查覆盖测试）各自写明了目的怎样仍被满足，核对成立。
+- 门禁类预期：每圈命中。
+- 同一机制的缺陷卡：多副本漂移 · runtime 累计 C2-1、C3-1、B-06 三张，已在第 5 圈结构性消除；多副本漂移 · 跨模块 C8-1 一张，已在第 9 圈闭合。
+- 预计结束圈：M-01 后移一次（3→5），M-02 提前（5→4），M-03 未变。
+
+据此判断推进方式有效，不需要再设计。
+
+**六项的裁定**：
+- 项 1–4 写入设计第 2 节「REQ-06 的口径」（N-15）。
+  - 第 1–4 条核定验收者的裁定，均为填补 Task 未规定的组合，没有放宽承重结果。
+  - 合并组合一项由本轮探针执行确认：现行为正确，但缺少拒收次序反转的测试（N-13），列入完成条件。
+  - 直接调用 `ERStorage` 的同一组合记 OOS-06。
+- 项 5：N-17，不重开。
+- 项 6：N-14。台账适用项目画像第 5 节第 5 条，列入完成条件。
+- 第 5–10 圈验收者留给独立评审的其余条目：N-18，逐条处置，均不改完成条件。
+
+**亲自核验的事实**（证据 `evidence/cycle-11/review/merged-default-precedence-probe.txt`，其余为读码）：
+- 基线 `7a476fd` 的 `src/runtime/business_transaction.mbt:316`：业务事务内的派发自读 `now_ms`。
+- `src/now_ms_default_insert_paths_test.mbt` 的 `nmd_tx_audit_run`（`:820-851`）直接断言业务事务内派发建出的行取派发的 `now_ms`（20200），事务的审计行取事务开始时的读数（20000）。变异 M13 被 `:854`、`:859` 拒收，出自工作者的变异日志 `evidence/cycle-8/mutation-nowms-async-return.txt`，本轮未重跑。
+- `src/runtime/retention.mbt:421`：`effective_now` 只读一次，同时用于 TTL 截止与传播。
+- `src/migration/migrate.mbt:837` 读 `tx_now_ms`，之后 `recompute_executor.mbt:243` 的回填自读一次。
+- `src/core/property.mbt:87-93` 的 `NowMs` 文档注释未覆盖接受调用方 `now_ms` 的操作。
+- 合并组合：探针在干净克隆中执行（native + SQLite）。
+  - `Schema::compile` 接受输入自身声明与合并公共属性同名、默认值不同的组合。
+  - 入口取自身声明；直接 `ERStorage::create` 取公共属性的 `Literal`。
+  - 把入口的声明次序反过来后，探针结果翻转，而全套 native 804/804 通过。
+  - 克隆已删除，`src/` 未留文件。
+- `src/**` 与 `README.mbt.md` 自 `7a476fd` 以来的新增行中，任务内部代号为 0。
+- 台账中 `mechanism: admission-policy` 在本任务内出现两次。按 `.agents/skills/escaped-defect/SKILL.md` 第 5 节，PR 描述应点出；Task 禁止开 issue，整改 issue 交负责人。
