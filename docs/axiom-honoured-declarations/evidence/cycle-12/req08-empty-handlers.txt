@@ -1,0 +1,135 @@
+# REQ-08: empty-bodied register_action registrations in README.mbt.md and src/mesh_reference_archetype_test.mbt
+# Population: every register_action call in the two files (one-off grep), base a0694b1
+## Command: grep -n "register_action" README.mbt.md src/mesh_reference_archetype_test.mbt
+README.mbt.md:218:  ctrl.register_action("AddAsset", async fn(wctx, ictx) {
+README.mbt.md:405:  ctrl.register_action("CreateUser", async fn(wctx, ictx) {
+README.mbt.md:1029:  rt.controller.register_action("CreateMediaTask", async fn(wctx, ictx) {
+README.mbt.md:1042:  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1460:  ctrl.register_action("CreateUser", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1473:  ctrl.register_action("CreateWorkspace", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1487:  ctrl.register_action("CreateDriveVersion", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1501:  ctrl.register_action("CreateDriveNode", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1531:  ctrl.register_action("SwitchDriveNodeVersion", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1542:  ctrl.register_action("UpdateDriveVersionMeta", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1577:  ctrl.register_action("LockDriveSubtree", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1590:  ctrl.register_action("CreateProject", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1606:  ctrl.register_action("AddTimelineClip", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1620:  ctrl.register_action("RemoveTimelineClip", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1627:  ctrl.register_action("AddAudioTrackClip", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1640:  ctrl.register_action("RemoveAudioTrackClip", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1649:  ctrl.register_action("CreateCreditBalance", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1678:  ctrl.register_action("ReserveCredits", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1693:  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1694:  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1695:  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1696:  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1699:  ctrl.register_action("StartMediaJob", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1721:  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1722:  ctrl.register_action("SaveCanvasSnapshot", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:1735:  ctrl.register_action("AppendCanvasOp", async fn(wctx, ictx) {
+src/mesh_reference_archetype_test.mbt:3003:      ctrl_a.register_action("LockDriveSubtree", async fn(wctx, _ictx) {
+## Command: grep -n "{ () }" (registrations whose handler body is empty)
+README.mbt.md:1042:  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1693:  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1694:  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1695:  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1696:  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
+src/mesh_reference_archetype_test.mbt:1721:  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
+Every other registration in the list above has a non-empty body (it writes through wctx).
+
+## Probe (temporary, not committed)
+### src/zz_req08_probe_test.mbt
+///|
+/// Temporary probe (not committed): subscribers and handler closure of the
+/// reference archetype interactions whose registered handlers have empty bodies.
+async test "zz req08 probe archetype" {
+  let schema = build_mesh_archetype_schema()
+  for name in [
+    "ClaimReservation", "UpdateReservationNote", "SettleReservation", "RefundReservation",
+    "RetryMediaJob",
+  ] {
+    let it = schema.find_interaction(name).unwrap()
+    println(
+      "PROBE " + name + " kind=" + @debug.to_string(it.action.kind) +
+      " non_wildcard_subscribers=" +
+      @debug.to_string(schema.non_wildcard_subscribers_for_interaction(name)),
+    )
+  }
+  let drv : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  let clock = @axiom.ManualClock::new(initial_ms=1_000L)
+  let ctrl = wire_mesh_controller(schema, drv, clock~)
+  println(
+    "PROBE archetype handler_closure_violations=" +
+    @debug.to_string(ctrl.handler_closure_violations()),
+  )
+  drv.close()
+}
+### README.mbt.md, inserted right after rt.setup() in 'readme: v2.1 schema codec, ...' (temporary, reverted)
+  println("PROBE CompleteMediaTask kind=" + @debug.to_string(schema.find_interaction("CompleteMediaTask").unwrap().action.kind) + " non_wildcard_subscribers=" + @debug.to_string(schema.non_wildcard_subscribers_for_interaction("CompleteMediaTask")))
+  println("PROBE readme handler_closure_violations=" + @debug.to_string(rt.controller.handler_closure_violations()))
+
+## Output before deleting the registrations (a0694b1), moon test --target native src -f 'zz req08*' / -f 'readme: v2.1*'
+PROBE ClaimReservation kind=Custom("ClaimReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE UpdateReservationNote kind=Custom("UpdateReservationNote") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE SettleReservation kind=Custom("SettleReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE RefundReservation kind=Custom("RefundReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE RetryMediaJob kind=Custom("RetryMediaJob") non_wildcard_subscribers=["mesh_media_job_rsm"]
+PROBE archetype handler_closure_violations=[]
+Total tests: 1, passed: 1, failed: 0.
+PROBE CompleteMediaTask kind=Custom("CompleteMediaTask") non_wildcard_subscribers=["media_task_rsm"]
+PROBE readme handler_closure_violations=[]
+Total tests: 1, passed: 1, failed: 0.
+
+## Output after deleting the six registrations (same commands)
+PROBE ClaimReservation kind=Custom("ClaimReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE UpdateReservationNote kind=Custom("UpdateReservationNote") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE SettleReservation kind=Custom("SettleReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE RefundReservation kind=Custom("RefundReservation") non_wildcard_subscribers=["mesh_credit_reservation_rsm"]
+PROBE RetryMediaJob kind=Custom("RetryMediaJob") non_wildcard_subscribers=["mesh_media_job_rsm"]
+PROBE archetype handler_closure_violations=[]
+Total tests: 1, passed: 1, failed: 0.
+PROBE CompleteMediaTask kind=Custom("CompleteMediaTask") non_wildcard_subscribers=["media_task_rsm"]
+PROBE readme handler_closure_violations=[]
+Total tests: 1, passed: 1, failed: 0.
+
+## Disposition
+All six empty-bodied handlers belong to ActionKind::Custom interactions with a non-wildcard event-row subscriber (a RecordStateMachine transfer matching interaction_name). All six registrations are deleted; none is kept.
+handler_closure_violations() of both controllers is [] before and after the deletion. The existing assertion in README.mbt.md ('readme: record state machine, ...', assert_eq(ctrl.handler_closure_violations(), [])) is in another test and is untouched.
+
+## Diff of the two files (whole branch, 7a476fd..HEAD after the deletion commit)
+## Diff (commit 0dc14cb)
+diff --git a/README.mbt.md b/README.mbt.md
+index ba42713..223d5b7 100644
+--- a/README.mbt.md
++++ b/README.mbt.md
+@@ -1039,7 +1039,6 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and
+       ]),
+     )
+   })
+-  rt.controller.register_action("CompleteMediaTask", fn(_wctx, _ictx) { () })
+   rt.setup()
+ 
+   let studio = rt.create_fact(
+diff --git a/src/mesh_reference_archetype_test.mbt b/src/mesh_reference_archetype_test.mbt
+index 83d3e06..be3f0e9 100644
+--- a/src/mesh_reference_archetype_test.mbt
++++ b/src/mesh_reference_archetype_test.mbt
+@@ -1690,10 +1690,6 @@ fn wire_mesh_controller(
+       ]),
+     )
+   })
+-  ctrl.register_action("ClaimReservation", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("UpdateReservationNote", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("SettleReservation", fn(_wctx, _ictx) { () })
+-  ctrl.register_action("RefundReservation", fn(_wctx, _ictx) { () })
+ 
+   // Media LRO & Canvas Companion actions (wired for complete 6-module compilation)
+   ctrl.register_action("StartMediaJob", async fn(wctx, ictx) {
+@@ -1718,7 +1714,6 @@ fn wire_mesh_controller(
+     }
+     let _ = wctx.create_fact("MediaJob", fields)
+   })
+-  ctrl.register_action("RetryMediaJob", fn(_wctx, _ictx) { () })
+   ctrl.register_action("SaveCanvasSnapshot", async fn(wctx, ictx) {
+     let fields : Map[String, @axiom.SqlValue] = Map([
+       ("workspace_id", ictx.payload.get("workspace_id").unwrap()),

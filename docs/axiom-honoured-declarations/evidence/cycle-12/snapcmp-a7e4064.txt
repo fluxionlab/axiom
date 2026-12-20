@@ -1,0 +1,4 @@
+# bash docs/axiom-honoured-declarations/evidence/d1/logs/snapcmp.sh docs/axiom-honoured-declarations/evidence/d0/baseline-ci-7a476fd.log docs/axiom-honoured-declarations/evidence/cycle-12/ci-a7e4064.txt
+SNAPSHOT sqlite: identical (2 lines)
+SNAPSHOT postgres: identical (2 lines)
+exit=0

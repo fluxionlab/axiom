@@ -48,7 +48,7 @@ next-step: M-03 第 2 步：D-08（README 与参考原型的空处理器逐个�
 | 测试 | 文件 | 原断言 | 新断言 | REQ |
 |---|---|---|---|---|
 | `External ComputationBinding Invariant B: ...exempts derived entity from EntityRetention` | `src/runtime/v2_properties_and_routing_test.mbt:1860` 起 | schema 编译通过，retention 跳过派生实体 | `Schema::compile` 报 `InvalidRetention` | REQ-04 |
-| `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册 | 同左 | 注册空处理器 | 删除注册（逐个核实后；断言不变） | REQ-08 |
+| `README.mbt.md` 与 `src/mesh_reference_archetype_test.mbt` 中函数体为空的 `register_action` 注册（M-03 第 2 步核实为 6 处，均有非通配订阅者，全部删除，`0dc14cb`：README 的 `CompleteMediaTask`；参考原型的 `ClaimReservation`、`UpdateReservationNote`、`SettleReservation`、`RefundReservation`、`RetryMediaJob`；证据 `evidence/cycle-12/req08-empty-handlers.txt`） | 同左 | 注册空处理器 | 删除注册（逐个核实后；断言不变） | REQ-08 |
 | `Pass 6 static transaction isolation direct dispatch (default vs explicit override) on SQLite and real PostgreSQL`（M-03 第 1 步提出，第 10 圈验收核对生效） | `src/runtime/v2_runtime_contracts_test.mbt:1306` 起 | `WritePlain`（已注册处理器，schema 含 `requires_serializable` 绑定）派发为 `ReadCommitted`：SQLite 的 `r_plain.isolation` 与 `spy.tx_isolations`，PostgreSQL 的 `pg_plain.isolation` 与处理器内 `observed_iso` | 四处改为 `Serializable`；按交互计划的断言（`ReadCommitted`）不变 | REQ-07 |
 
 其余候选由 R-03、R-04、R-05 的退休步骤产生。R-03 的统计同时包含在事件折叠实体上声明 retention 且开启派发后自动清理的既有测试（D-03 之后它们清理的行数会变化）。
@@ -173,7 +173,7 @@ REQ-06 的三句「交互派发内取本次派发的 `now_ms`」「其它入口�
   - 第 1 步（竖切）：D-04 的入口建立，事件轨 `Transform` 与 `dispatch_event_source` 两条路径经由它，RSM 初值在插入时物化；R-04 退休。
   - 第 2 步：其余 18 处调用点迁入入口，按键 upsert 的仅插入字段（R-07 退休），带属性的关系建行；契约 2 的 B 类计数归零；RSM 初值的台账一条。
   - 第 3 步：`NowMs` 在入口解析，覆盖契约 2 列出的全部路径；台账一条。
-- **M-03 隔离级与交付**（REQ-07、08、11）。前置：M-01、M-02。退休 R-05，以及 R-06、R-09 的剩余部分。验收：契约 3 全部命令。估算 3 圈。
+- **M-03 隔离级与交付**（REQ-07、08、11）。状态：待审（M-03 第 2 步工作者标记，第 12 圈验收核对）。前置：M-01、M-02。退休 R-05，以及 R-06、R-09 的剩余部分。验收：契约 3 全部命令。估算 3 圈。
   - 第 1 步：D-07；R-05 退休；台账一条。
   - 第 2 步：D-08；全仓门禁；推送分支并开 PR。第 11 圈复评另加三项完成条件（依据见第 2 节「REQ-06 的口径」第 5、6 条与账本 N-13、N-14）：合并记录默认值优先次序的测试，且把次序反过来的变异被它拒收；`DefaultValueSpec::NowMs` 文档注释与该口径一致；本任务台账按验收记录「下一步要达成的结果」第 8 条清除任务内部代号。PR 描述以 `Refs #23`、`Refs #24` 关联 issue，不写关闭关键字后接 issue 引用，并按台账协议点出 `mechanism: admission-policy` 在本任务内出现两次（整改 issue 由负责人决定，本任务不开）。
 
