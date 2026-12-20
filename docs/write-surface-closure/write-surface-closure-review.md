@@ -13,7 +13,7 @@
 | N-05 | d0 | note | D-02 与 D-07 的泄漏形态 | D-02 只禁止 @kernel.Cap 与 TestCap 本身外泄；由它们换来的值（TestWriter、带能力参数的访问器返回的句柄）若经公开字段、回调或开放 trait 参数交给应用，同样等于外泄写能力。建议契约 1 B (4) 一并检索 TestWriter；并写明 P-5「不进根门面、对模块之外不可见」对 Controller 上取得 TestWriter 的方法（随 Controller 类型出现在根门面）按 D-01「不可调用」解释 | note | d1: 部分采纳：契约 1 B (4) 的检索加上 TestWriter。P-5 的「不进根门面」按 D-01 的「不可调用」解释这一点未写入设计，留给 M-05 第 1 步的工作者提案与验收 |
 | OOS-01 | d0 | out-of-scope | Controller::dispatch_event_source | 按列名拷贝载荷，不经条件、策略与载荷校验；P-1 归由声明驱动的框架写，不经准入一点登记为范围外（D-09） | note | |
 | OOS-02 | d0 | out-of-scope | MigrationHandlers 迁移处理器 | P-1 判为不透明，不在本项关闭，另立任务（D-09） | note | |
-| OOS-03 | d0 | out-of-scope | P-4 (c) 开放扩展 trait 与回调参数 | RuntimeHook、AsyncTaskLifecycleHook、PiiErasureHook、SetupAcceptanceHook 等方法参数里的事务连接（可执行原始 SQL）与可写上下文；F-7 的五处句柄在 D-03 之后只剩读与建表。另立任务（D-09）。ComputationHandle 自报属主一路的归属见 B-01 | note | |
+| OOS-03 | d0 | out-of-scope | P-4 (c) 开放扩展 trait 与回调参数 | RuntimeHook、AsyncTaskLifecycleHook、PiiErasureHook、SetupAcceptanceHook 等方法参数里的事务连接（可执行原始 SQL）与可写上下文；F-7 的五处句柄在 D-03 之后只剩读与建表。另立任务（D-09）。ComputationHandle 自报属主一路的归属见 B-01 | note | c6: 措辞补充（第 6 圈验收记录不阻塞的记录 3）：SetupAcceptanceHook::before_setup / after_setup、RuntimeHook::on_setup、AsyncTaskLifecycleHook::on_setup 交出的是内核自己的 &DatabaseDriver，同样可执行原始 SQL，属本行范围；HX-078 的归类因此成立 |
 | OOS-04 | d0 | out-of-scope | 同事务审计「每事务一行汇总」 | 审计回调关闭写能力后，按事务合并的汇总审计行没有声明式表达；P-3 补充结论定为另立任务（F-12、D-09） | note | |
 | OOS-05 | d0 | out-of-scope | 应用自带 driver 上的原始 SQL | DatabaseDriver、TransactionConn 是开放 trait，应用自开的 driver 可直接执行 SQL；P-4 补充结论一归 P-14 (ii) 残余（F-8、D-09） | note | |
 | OOS-06 | d0 | out-of-scope | Pass 6 对级联删除、内联外键置空与尾部擦除的建模 | P-14 确认只登记，归第 2、8 项（D-09） | note | |
@@ -24,12 +24,12 @@
 | OOS-09 | d2 | out-of-scope | Schema::compile 之后 schema 值的不可变性 | 应用留着传给 BindingTarget::Properties 的数组，在 Schema::compile 之后往里加一个列，已编译 schema 里该绑定的目标随之加宽（evidence/d2/owner-pinning/03-declared-target-widened-by-factory.txt 末段）；RecordStateMachineSpec 的 owned_properties 等数组同理未验证。属于 AGENTS.md 第 3 条的不可变声明，不是本任务的写面；D-11 的声明指解析 handle 时内核读到的 schema。是否另立任务由负责人决定 | note |  |
 | N-08 | d2 | note | 计算输出通道：调度器对 handle 结果的处理（scheduler.mbt 的 apply_computation_output、apply_record_patch_in_tx、hard_delete_host_in_tx）；D-11「若它错了」所指的 M-02 归类 | 与 B-01 不同根因（属主校验照常通过，目标就是声明的目标），不改变 B-01 的结论。apply_record_patch_in_tx 检查补丁键时豁免硬删除属性 _isDeleted_，不要求它在目标属性内，也不要求宿主实体声明它；一个经工厂构造、声明在 Acct.note 上的自定义计算返回 RecordPatch({_isDeleted_: true})，不调用任何上下文写方法，就把基础事实实体 Acct 的行硬删除了；基线与切片四之后结果相同（evidence/d2/review-d2/hard-deletion-through-record-patch.txt）。编译器的依赖模型（core/compile.mbt 的 RecordExistence 判定）假定记录的存在只由属性集含 _isDeleted_ 的产出者改变，这条路与之不符。同一函数里 ComputationOutput::Mutations 把 handle 给的事件不经核对推入传播缓冲（只读代码，未运行）。三个函数都已在汇点追踪的人口里（evidence/d0/population/sink-trace-output.txt 第 135–137 行），D-11 的「若它错了」与 R-07 已把 handle 返回值在调度器里的用途交给 M-02 逐个归类，修复会落在 M-04，不返工已完成的里程碑，所以不阻塞。这条路是在本项关闭还是属 P-4 (c) 登记，是范围判定，由负责人定（固定约束 5）；应在 M-02 归类这三行之前取得 | note | d3: 负责人定本项关闭（任务文件 P-4 补充结论七）。新增 D-13：硬删除属性不再豁免，实验见 evidence/d3/04、06（攻击被拒，1 个既有测试改为声明后通过，声明有合法写法）；事件通道的规则立项期未定出，试过的一条被 36 个测试证伪，列为 R-10 并带分支，由 M-02 归类、M-04 第 5 步处置 |
 | N-09 | d2 | note | 设计第 5、6 节与证据文件的残留文字 | M-07 的验收写「A 类对照的四段」，契约 1 的 A 类现为五段；契约 1「一次真实切片上的运行」中模块之外对照仍记 10 次，未计入 d2 的五条攻击与探针；evidence/d2/owner-pinning/02-shared-array-before-copy.txt 末行与 retro.md 再设计 d2 记录正文仍引用旧文件名 01-four-attacks-after-pinning.txt（补充段已说明以新文件名为准）。顺手更正即可 | note | d3: 已更正：M-07 的验收改为七段；契约 1 的运行计数按 d2、d3 的运行重写；evidence/d2/owner-pinning/02 末行的文件名已改。retro.md 再设计 d2 记录正文里的旧文件名不回改，其补充段已注明 |
-| N-10 | d3 | note | 设计 D-11 与 F-10、契约 1 单位成本，evidence/d3/01-handle-sources.txt 第 8 节 | 文字与计数残留：(1) D-11 与 01 第 8 节写签名含 &ComputationHandle 的公开符号 30 行，01 自己列出的与在 d3 切片上重跑的都是 29 行；(2) 契约 1「单位成本」仍写「M-02 约 10 步」，第 6、7 节已按约 145 行改为 15 圈；(3) F-10 把 advance_external_process_fence 列入「方法体开头校验属主」的一组，实际它校验的是 allow_external_process_fence 标志与控制器 schema 里是否有该名字的外部过程（protocol.mbt:929–956），属主为 None 的钩子上下文正是靠这个标志通过。三处都不改变结论；第 (3) 处在 M-02 归类该方法时按源码写明依据（evidence/d3/review-d3/verification.txt 第 4、8 节） | note | |
-| N-11 | d3 | note | 契约 3「两类的划分」与 C 类人口 | D-11 与 D-13 (i) 要求改写的 3 个既有测试（external_process_test 中补 owned_properties 的夹具、managed_effects_generative_fuzz_test 的 2 个测试、v2_properties_and_routing_test.mbt:866）不调用任何被删除符号，按契约 3 的划分规则不进入第二类人口，而设计正文要求它们「按第二类逐个裁定」，B 类判据也要求差异落在 test-changes.md 所列第二类单元内。建议契约 3 写明：设计决定点名改写的单元并入第二类人口，与规则派生的单元同样逐个裁定；否则 M-04 的 B 类核对与 C 类人口口径不一 | note | |
+| N-10 | d3 | note | 设计 D-11 与 F-10、契约 1 单位成本，evidence/d3/01-handle-sources.txt 第 8 节 | 文字与计数残留：(1) D-11 与 01 第 8 节写签名含 &ComputationHandle 的公开符号 30 行，01 自己列出的与在 d3 切片上重跑的都是 29 行；(2) 契约 1「单位成本」仍写「M-02 约 10 步」，第 6、7 节已按约 145 行改为 15 圈；(3) F-10 把 advance_external_process_fence 列入「方法体开头校验属主」的一组，实际它校验的是 allow_external_process_fence 标志与控制器 schema 里是否有该名字的外部过程（protocol.mbt:929–956），属主为 None 的钩子上下文正是靠这个标志通过。三处都不改变结论；第 (3) 处在 M-02 归类该方法时按源码写明依据（evidence/d3/review-d3/verification.txt 第 4、8 节） | closed | c6: 复评更正。(1) D-11 改为写明各树上的行数：立项草稿切片 29（01 第 8 节的 30 有误），0a81e35 的树上 27（population.md (iii)-5）；(2) 契约 1 单位成本删去「M-02 约 10 步」，改指第 6、7 节；(3) F-10 把 advance_external_process_fence 移出「校验属主」一组，写明它校验 allow_external_process_fence 标志与进程名（protocol.mbt:929 起）。TR-163 的归类按源码另写 |
+| N-11 | d3 | note | 契约 3「两类的划分」与 C 类人口 | D-11 与 D-13 (i) 要求改写的 3 个既有测试（external_process_test 中补 owned_properties 的夹具、managed_effects_generative_fuzz_test 的 2 个测试、v2_properties_and_routing_test.mbt:866）不调用任何被删除符号，按契约 3 的划分规则不进入第二类人口，而设计正文要求它们「按第二类逐个裁定」，B 类判据也要求差异落在 test-changes.md 所列第二类单元内。建议契约 3 写明：设计决定点名改写的单元并入第二类人口，与规则派生的单元同样逐个裁定；否则 M-04 的 B 类核对与 C 类人口口径不一 | closed | c6: 采纳。契约 3「两类的划分」增 R4：设计决定点名改写的既有单元并入第二类人口（D-11 的两个夹具、D-13 (i) 的 1 个测试、D-14 改名的测试块，及此后决定点名的同类单元） |
 | N-12 | d3 | note | R-10 第三个分支的前提 | R-10 写「读下来事件只驱动下游重算、不构成对任何存储对象的写→归为保留」。读码：ComputationOutput::Mutations 的事件不经核对进入 emitted_out，随后 OutboxEngine 的 before_commit 为 source_record 匹配的事件写 _Outbox_ 行（对 _InteractionEvent_ 记录的事件还会决定同事务其它事件的交互名），ScheduledTriggerEngine 按 Delete 事件取消宿主的定时行、按 Create/Update 排定，ExternalProcessEngine 按宿主事件决定是否发出命令（evidence/d3/review-d3/verification.txt 第 7 节，未运行）。即 handle 编造的事件会作为一条对外投递的消息落库，而没有任何基础事实行变化。这些写落在框架表上，是否算本项的写面是范围判定；M-02 归类这三个事件变体时须把钩子一侧的落库写进依据，第三个分支的前提按原文不成立。不阻塞：P-4 补充结论七已把 Mutations 等通道排给 M-02 归类，R-10 的第二个分支（需要改写内建计算）已指向复评 | note | c0: 去向：这是范围判定（handle 编造的事件经钩子写进框架表，算不算本项的写面），按固定约束 5 由负责人定，先例 N-08；须在 M-02 归类三个事件变体之前取得，由主 agent 交回；c0: 已交回负责人（2026-12-20）：本项关闭，写入任务文件 P-4 运行期补充结论八。R-10 第三个分支（归为保留）对钩子一侧的落库不再适用；M-02 归类三个事件变体时把钩子一侧的落库写进依据，判据在 M-04 第 5 步定出，需要改写内建计算时按 R-10 第二个分支提请复评 |
-| N-13 | d3 | note | 契约 2「一次真实切片上的运行」与第 6 节 M-01 的步划分 | 契约 2 写立项期 H-1 的 6 格「M-01 第 1 步由工作者按台账要求重新交付」，而第 6 节 M-01 第 1 步是 H-3 与 H-4 的 6 格、H-1 的 12 格在第 2 步。按步划分执行即可：立项期的 6 格随第 2 步重新交付，不计入进度量；契约 2 的步号顺手更正 | note | |
+| N-13 | d3 | note | 契约 2「一次真实切片上的运行」与第 6 节 M-01 的步划分 | 契约 2 写立项期 H-1 的 6 格「M-01 第 1 步由工作者按台账要求重新交付」，而第 6 节 M-01 第 1 步是 H-3 与 H-4 的 6 格、H-1 的 12 格在第 2 步。按步划分执行即可：立项期的 6 格随第 2 步重新交付，不计入进度量；契约 2 的步号顺手更正 | closed | c6: 已更正契约 2 的步号（第 1 步 → 第 2 步）；M-01 已完成，不影响任何结论 |
 | OOS-10 | c2 | out-of-scope | ActionWriteContext 的原子写（H-2 一侧） | ActionWriteContext::atomic_increment / atomic_compare_and_set 提交后不驱动读取目标的下游计算：记录字段 4 格已在基线复现（docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md，open）；无主全局键 4 格由 M-01 第 3 步补完结论（复评 c2 的方法实验在这 4 格上同样观察到下游不动，evidence/cycle-3/review-c2/）。OOS-08 只登记了 H-1 的守卫旁路，本行补 H-2 一侧。按 P-9 台账记 open、修复归第 2 项，登记去向按 P-13（D-09）。附带事实：基线上应用写无主全局键的入口，除 ERStorage 的写方法（M-03 加闸）外，只有三个持有者的原子写；M-01 第 4 步删除 Controller 与 BusinessTransactionScope 的四个之后，只剩这两个，第 2 项的修复覆盖整条路 | note |  |
-| N-14 | c5 | note | 契约 3 B 类的文件核对命令 | 第 5 圈验收记录：契约 3 B 类的命令（git diff --name-only e225a67..HEAD -- *_test.mbt *_wbtest.mbt *.mbt.md）的字面输出还包含 evidence/d0/visibility/toy/ 下两个玩具测试文件，它们不是产品测试。去向：契约是冻结项，主 agent 不自行改；在 M-03 第 1 步派发之前，与 N-10、N-11、N-13 的契约文字更正一并提请独立评审裁定（把命令收窄到 src/ 与 README.mbt.md，或另定口径） | note | |
+| N-14 | c5 | note | 契约 3 B 类的文件核对命令 | 第 5 圈验收记录：契约 3 B 类的命令（git diff --name-only e225a67..HEAD -- *_test.mbt *_wbtest.mbt *.mbt.md）的字面输出还包含 evidence/d0/visibility/toy/ 下两个玩具测试文件，它们不是产品测试。去向：契约是冻结项，主 agent 不自行改；在 M-03 第 1 步派发之前，与 N-10、N-11、N-13 的契约文字更正一并提请独立评审裁定（把命令收窄到 src/ 与 README.mbt.md，或另定口径） | closed | c6: 契约 3 B 类的文件核对命令加 ':!docs/**'。本树上由 5 个文件收窄为 3 个，都是 M-01 第 4 步改写的产品测试；两份可执行文档 README.mbt.md、src/README.mbt.md 仍在范围内（evidence/cycle-7/review-c6/verification.txt 第 4 节） |
 
 ## 结论 · 首次立项的评审 · d0 · 2026-12-20
 
@@ -216,3 +216,77 @@ N-12 指出第三个分支「不构成对任何存储对象的写」这一前提
 **新增账目。** OOS-10：`ActionWriteContext` 原子写在 H-2 一侧的缺陷，工作者指出 OOS-08 只覆盖 H-1。
 
 **下一圈的预期与预计投入**：写在验收记录「下一步要达成的结果」。
+
+## 结论 · 运行期复评 · c6 · 2026-12-21
+
+**继续。** 下一步是 M-02 第 1 步返工。3.1 取字面读法（168 行），人口不缩小。M-02 的估算由 15 圈改为 21 圈，M-07 由 3 圈改为 4 圈，`C` 由 53 改为 60。改写前存了快照 `review-c6`。核验记录在 `evidence/cycle-7/review-c6/verification.txt`。
+
+**请求。** 第 6 圈验收者按「何时复评」情形 ③（估算失真）提请：人口实测 373 行，设计估算约 145 行。同一圈有两张阻塞卡片，恢复点是第 1 步返工。主 agent 另请本次一并裁定 N-10、N-11、N-13、N-14。
+
+**裁定与依据：**
+
+1. **3.1 取字面读法。**
+   - REQ-01 的原文是「追到能从包外到达它的全部公开符号」，并要求派生方式按原样保留。
+   - 评审在第 6 圈的闭包边上重算（`stop96.out`）：「遇到第一个公开符号即停」会删掉 67 个成员。其中有：
+     - Task G1 点名、D-06 删除清单上的 `ManagedRuntime::create_fact`、`create_facts_batch`；
+     - Task G4 与 P-1 点名、要求逐个写明所凭声明的 `reserve_sequence_range`、`drain_due_triggers`、`ManagedWorker` 的三个方法；
+     - 全部 42 个内建计算 handle 实现。
+   - 按固定约束 1，这种读法不能用。
+   - 字面读法的 169 个公开节点 = 168 行 − 2 个非 pub 的 impl + 3 个根门面 `using`，与 `population.md` 一致。
+   - 即停读法评审算得 102 个，工作者报告 96 个，没有复现。裁定不依赖这个数。
+   - 这一口径已写进契约 1「人口的权威来源」。
+2. **卡片 1 是契约定义缺陷，闭合定义写进契约 1，只写这一处。**
+   - 评审抽查了九份 `.mbti` 中公开 struct 与 enum 的成员（第 3 节）。不动点是 12 个基础类型加 `AsyncReturnContext`、`AsyncCleanupHookContext`，与验收者的结果相同。
+   - 没有 enum 载荷含句柄，也没有以 `Option`、`Array` 包装持有句柄的字段。定义已写成也覆盖这两种情形。
+   - `Controller` 按 D-05 排除。
+3. **卡片 2 牵涉的设计措辞已改。**
+   - D-04 与契约 1「资格化方式」把 `*_owned_*` 等方法保留的前提写全：D-04 对 `ComputationContext::new` 的加闸（SC-010）、D-11、D-12，缺一不可。
+   - 依据里的枚举须有出处，这一要求写进了契约 1 C 类。
+4. **验收者的独立性。**
+   - 第 6 圈的偏离是结构性的：依据栏就在验收者必读的 `population.md` 里，余下 300 多行每一圈都会遇到同样的情形。
+   - 契约 1 C 类改为：生成脚本能另出一份不含「归类」「依据」两栏的视图，验收者先在视图上写下自己的裁定，再比对。
+   - 同时写明：
+     - 每行各有自己的归类与依据；
+     - 依据引用另一行时，写明本符号在其上多做了什么。
+5. **步划分与估算。**
+   - 改为每步不超过 12 个独立判断、不超过 30 行。
+   - 几行算一个判断的条件：
+     - 依据的共用部分由同一条可复跑命令给出；
+     - 验收者复核每一行都满足共用条件，并在人口里找出至少一个不满足它的反例。
+   - 第一个按组推进的步只含两组，用来校准。
+   - 「步的大小」限制的是独立判断的条数，这一改法不放宽它的目的。
+   - 这样的共用条件确实存在：42 个内建计算 handle 实现到汇点的路径，全部经过 `ComputationContext` 的公开方法（第 2 节）。
+   - 估算：
+     - M-02 = 已用 2 圈 + 返工 1 圈 + 按组推进约 15 步 + 约 3 圈退回 = 21 圈。
+     - M-07 补出人口复核一步：带前提的行逐行核对前提是否成立。
+   - 逐行裁定的单位成本还没有实测。第 1 步把派生与校准混在一起，工作者用时执行环境报告约 40 分钟、自报约 210 分钟，按 c2 的做法取执行环境报告的数。核对点是 M-02 第 2 步的验收。
+6. **注意事项。**
+   - N-10、N-11、N-13、N-14 都已更正并关闭，处置见各行。
+   - OOS-03 补了 driver 的措辞。
+   - M-03 进度量的初值按 3.6 的 44 个方法写为 47。
+7. **主 agent 依 P-15 新增的 D-14。**
+   - 它没有改已有决定、契约或里程碑的划分。它在 M-06 补了一条「量反映不了的完成条件」，内容是清除因删除写面而失去写者的状态，与 REQ-02、REQ-08 一致。
+   - 评审认可。
+   - D-14 改名的测试块原本落在 N-11 指出的划分缺口里，已由契约 3 的 R4 覆盖。
+
+**两个问题：**
+- **完成条件能否以有界的工作达成：能。** 人口是固定提交上的封闭集合（约 326 行待裁定），每一行的判据（P-1 口径 (a)）与证据要求都已写定。卡片 1 的契约缺口已在契约里补上，不再是开放规则。
+- **继续是否仍是合理投入：是。**
+  - P-15 明定不以工作量取舍。
+  - M-01 按估算的 5 圈完成，没有退回。
+  - M-02 第 1 步的两张卡片机制不同，没有跨里程碑的同因复发。
+  - 进度量刚取得首个实测值，还谈不上停滞。
+  - 这次复评的原因是立项估算用了错误的读法。
+
+**对上一圈预期的核对：**
+- 第 6 圈验收者写的三条，针对尚未执行的返工：**无法判断**。
+- 第 5 圈验收者的三条（第 6 圈已核对）：
+  - 「派生命令重跑条数相等」命中；
+  - 「校准行裁定一致」，归类标签命中，2 行依据不成立；
+  - 「行数 100–250」未命中。
+- 历次核对的规律：
+  - 门禁与复跑类的预期一直命中；
+  - 推进剩余工作的预期两次未命中：c2 之前的「24 格全部有结论」、这次的行数。
+  - 本次的估算因此只给区间与核对点，第一个只做裁定的步验收时修正。
+
+**下一圈的预期**写在验收记录「下一步要达成的结果」。
