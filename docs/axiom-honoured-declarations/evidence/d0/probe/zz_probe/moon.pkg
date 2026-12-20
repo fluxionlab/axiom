@@ -1,0 +1,14 @@
+// Throwaway execution-probe package (not committed).
+
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/runtime",
+  "fluxionlab/axiom/computations",
+  "moonbitlang/core/json",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "native"
