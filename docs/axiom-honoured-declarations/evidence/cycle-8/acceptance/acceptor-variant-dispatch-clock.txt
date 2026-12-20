@@ -1,0 +1,132 @@
+# acceptor variant (not committed): source
+// Acceptance-only variants (cycle 8), not committed.
+
+///|
+async fn acc8_v1_run(drv : &@driver.DatabaseDriver) -> Unit {
+  let folded = @core.Entity::new("AccFolded", properties=[
+    @core.Property::string("label"),
+    @core.Property::int(
+      "stamped_at",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::NowMs),
+    ),
+  ])
+  let side = @core.Entity::new("AccSide", properties=[
+    @core.Property::string("label"),
+    @core.Property::int(
+      "stamped_at",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::NowMs),
+    ),
+  ])
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc8_mod",
+      entities=[folded, side],
+      interactions=[
+        @core.Interaction::public(
+          name="AccFold",
+          action=@core.Action::new("accFold", kind=@core.ActionKind::Create),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("acc_folded_transform"),
+          target=@core.BindingTarget::Entity("AccFolded"),
+          spec=@core.ComputationSpec::Transform(
+            @core.TransformSpec::new(
+              track=@core.TransformTrack::EventTrack(event_deps=[
+                @core.EventDepSpec::for_interactions("on_fold", ["AccFold"]),
+              ]),
+              callback_name="acc_fold_rows",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("acc_fold_rows", fn(_ctx, _ev) {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("label", @driver.SqlValue::Text("folded"))]),
+      ),
+    ]
+  })
+  let clock = @runtime.ManualClock::new(initial_ms=5_000L)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    clock~,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.register_action("AccFold", async fn(wctx, _ictx) {
+    clock.advance(100L)
+    let _ = wctx.create_fact(
+      "AccSide",
+      Map([("label", @driver.SqlValue::Text("side"))]),
+    )
+    clock.advance(100L)
+  })
+  ctrl.setup()
+  let res = ctrl.dispatch(
+    "AccFold",
+    @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
+  )
+  assert_true(res.error is None)
+  let f = ctrl.find_records("AccFolded")
+  let s = ctrl.find_records("AccSide")
+  assert_eq(f.length(), 1)
+  assert_eq(s.length(), 1)
+  assert_eq(f[0].get("stamped_at"), Some(@driver.SqlValue::Int(5000L)))
+  assert_eq(s[0].get("stamped_at"), Some(@driver.SqlValue::Int(5000L)))
+  // Non-null NowMs column through Controller::create_fact: missing key gets
+  // the clock, explicit Null is kept (and therefore rejected).
+  let r = ctrl.create_fact(
+    "AccSide",
+    Map([("label", @driver.SqlValue::Text("direct"))]),
+  )
+  assert_eq(r.get("stamped_at"), Some(@driver.SqlValue::Int(5200L)))
+  let mut raised = false
+  try {
+    let _ = ctrl.create_fact(
+      "AccSide",
+      Map([
+        ("label", @driver.SqlValue::Text("null")),
+        ("stamped_at", @driver.SqlValue::Null),
+      ]),
+    )
+  } catch {
+    _ => raised = true
+  }
+  assert_true(raised)
+}
+
+///|
+async test "acc8 variant: dispatch Transform row after handler advances clock (sqlite)" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc8_v1_run(drv)
+  drv.close()
+}
+
+///|
+async test "acc8 variant: dispatch Transform row after handler advances clock (pg)" {
+  let _ : Unit = @driver.with_isolated_pg_db("acc8_v1", max_connections=6, async fn(
+    pg,
+  ) {
+    let drv : &@driver.DatabaseDriver = pg
+    acc8_v1_run(drv)
+  })
+}
+
+# HEAD 2466151 native
+Total tests: 2, passed: 2, failed: 0.
+# HEAD 2466151 js
+Total tests: 2, passed: 2, failed: 0.
+# pre-fix 938290b native (file placed in a temporary worktree)
+[fluxionlab/axiom] test zz_acc8_variant_test.mbt:108 ("acc8 variant: dispatch Transform row after handler advances clock (sqlite)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test zz_acc8_variant_test.mbt:115 ("acc8 variant: dispatch Transform row after handler advances clock (pg)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 2, passed: 0, failed: 2.

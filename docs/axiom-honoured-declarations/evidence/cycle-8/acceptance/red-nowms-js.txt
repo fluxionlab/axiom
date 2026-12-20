@@ -1,0 +1,85 @@
+escape-proof: package src, target js, pre-fix ref 938290b (938290b), filter 'NowMs default on insert paths*'
+escape-proof: overlaid 39 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+-"b-batch-1=NULL;b-batch-2=NULL;b-batch-explicit=42;b-default=NULL;b-explicit=42;b-null=NULL"
++"b-batch-1=7000;b-batch-2=7000;b-batch-explicit=42;b-default=7000;b-explicit=42;b-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1354 ("NowMs default on insert paths: relation link inserted by a Transform (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1347:3-1350:4@fluxionlab/axiom FAILED: `"r-default=NULL;r-explicit=42;r-null=NULL" != "r-default=14000;r-explicit=42;r-null=NULL"`
+diff:
+-"r-default=NULL;r-explicit=42;r-null=NULL"
++"r-default=14000;r-explicit=42;r-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:747 ("NowMs default on insert paths: KeyedProjection rows (pg)") failed: src/now_ms_default_insert_paths_test.mbt:724:3-727:4@fluxionlab/axiom FAILED: `"p-default=NULL;p-explicit=42;p-null=NULL" != "p-default=12000;p-explicit=42;p-null=NULL"`
+diff:
+-"p-default=NULL;p-explicit=42;p-null=NULL"
++"p-default=12000;p-explicit=42;p-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1429 ("NowMs default on insert paths: interaction event row of a dedicated event entity (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:149:7-149:77@fluxionlab/axiom FAILED: dispatch(NmdPing) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("NmdPingEvent.received_at"),
+      message="NOT NULL constraint failed: NmdPingEvent.received_at",
+    ),
+  ),
+)
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:859 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)") failed: src/now_ms_default_insert_paths_test.mbt:843:3-846:4@fluxionlab/axiom FAILED: `"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-null=NULL" != "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"`
+diff:
+-"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-null=NULL"
++"a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1600 ("NowMs default on insert paths: initial_state_rules and CheckConstraint see the clock value (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1548:3-1548:79@fluxionlab/axiom FAILED: `"o-default=NULL:open;o-null=NULL:open" != "o-default=16000:stamped;o-null=NULL:open"`
+diff:
+-"o-default=NULL:open;o-null=NULL:open"
++"o-default=16000:stamped;o-null=NULL:open"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:628 ("NowMs default on insert paths: EventTrack Transform rows (pg)") failed: src/now_ms_default_insert_paths_test.mbt:616:3-619:4@fluxionlab/axiom FAILED: `"f-default=NULL;f-explicit=42;f-null=NULL;f-pair-1=NULL;f-pair-2=NULL" != "f-default=11000;f-explicit=42;f-null=NULL;f-pair-1=11300;f-pair-2=11300"`
+diff:
+-"f-default=NULL;f-explicit=42;f-null=NULL;f-pair-1=NULL;f-pair-2=NULL"
++"f-default=11000;f-explicit=42;f-null=NULL;f-pair-1=11300;f-pair-2=11300"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1730 ("NowMs default on insert paths: concrete input of a merged relation (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1722:3-1722:70@fluxionlab/axiom FAILED: `"r-near=NULL" != "r-near=21000"`
+diff:
+-"r-near=NULL" +"r-near=21000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:473 ("NowMs default on insert paths: transactional audit create_fact and batch (pg)") failed: src/now_ms_default_insert_paths_test.mbt:461:3-464:4@fluxionlab/axiom FAILED: `"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-null=NULL" != "a-batch-1=9000;a-batch-2=9000;a-default=9000;a-explicit=42;a-null=NULL"`
+diff:
+-"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-null=NULL"
++"a-batch-1=9000;a-batch-2=9000;a-default=9000;a-explicit=42;a-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1740 ("NowMs default on insert paths: concrete input of a merged entity (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1647:3-1647:59@fluxionlab/axiom FAILED: `"m-person=NULL" != "m-person=17000"`
+diff:
+-"m-person=NULL" +"m-person=17000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:363 ("NowMs default on insert paths: Controller create_fact, batch and relation (pg)") failed: src/now_ms_default_insert_paths_test.mbt:347:3-350:4@fluxionlab/axiom FAILED: `"c-batch-1=NULL;c-batch-2=NULL;c-batch-null=NULL;c-default=NULL;c-explicit=42;c-null=NULL" != "c-batch-1=6100;c-batch-2=6100;c-batch-null=NULL;c-default=6000;c-explicit=42;c-null=NULL"`
+diff:
+-"c-batch-1=NULL;c-batch-2=NULL;c-batch-null=NULL;c-default=NULL;c-explicit=42;c-null=NULL"
++"c-batch-1=6100;c-batch-2=6100;c-batch-null=NULL;c-default=6000;c-explicit=42;c-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:816 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)") failed: src/now_ms_default_insert_paths_test.mbt:786:3-789:4@fluxionlab/axiom FAILED: `"pb-batch-1=NULL;pb-default=NULL;pb-explicit=42;pb-moved=NULL;pb-null=NULL" != "pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"`
+diff:
+-"pb-batch-1=NULL;pb-default=NULL;pb-explicit=42;pb-moved=NULL;pb-null=NULL"
++"pb-batch-1=18000;pb-default=18000;pb-explicit=42;pb-moved=18000;pb-null=NULL"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1023 ("NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1014:3-1014:61@fluxionlab/axiom FAILED: `"ph-default=NULL" != "ph-default=22000"`
+diff:
+-"ph-default=NULL" +"ph-default=22000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1173 ("NowMs default on insert paths: async return and its propagation (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1163:3-1163:63@fluxionlab/axiom FAILED: `"as-default=NULL" != "as-default=23100"`
+diff:
+-"as-default=NULL" +"as-default=23100"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1434 ("NowMs default on insert paths: interaction event row of a dedicated event entity (pg)") failed: src/now_ms_default_insert_paths_test.mbt:149:7-149:77@fluxionlab/axiom FAILED: dispatch(NmdPing) raised: Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("received_at"),
+      message="null value in column \"received_at\" of relation \"NmdPingEvent\" violates not-null constraint",
+    ),
+  ),
+)
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1605 ("NowMs default on insert paths: initial_state_rules and CheckConstraint see the clock value (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1548:3-1548:79@fluxionlab/axiom FAILED: `"o-default=NULL:open;o-null=NULL:open" != "o-default=16000:stamped;o-null=NULL:open"`
+diff:
+-"o-default=NULL:open;o-null=NULL:open"
++"o-default=16000:stamped;o-null=NULL:open"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1735 ("NowMs default on insert paths: concrete input of a merged relation (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1722:3-1722:70@fluxionlab/axiom FAILED: `"r-near=NULL" != "r-near=21000"`
+diff:
+-"r-near=NULL" +"r-near=21000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1745 ("NowMs default on insert paths: concrete input of a merged entity (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1647:3-1647:59@fluxionlab/axiom FAILED: `"m-person=NULL" != "m-person=17000"`
+diff:
+-"m-person=NULL" +"m-person=17000"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1241 ("NowMs default on insert paths: auto-created group host (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1229:3-1232:4@fluxionlab/axiom FAILED: `"x=NULL;y=NULL" != "x=13000;y=13500"`
+diff:
+-"x=NULL;y=NULL" +"x=13000;y=13500"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1359 ("NowMs default on insert paths: relation link inserted by a Transform (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1347:3-1350:4@fluxionlab/axiom FAILED: `"r-default=NULL;r-explicit=42;r-null=NULL" != "r-default=14000;r-explicit=42;r-null=NULL"`
+diff:
+-"r-default=NULL;r-explicit=42;r-null=NULL"
++"r-default=14000;r-explicit=42;r-null=NULL"
+Total tests: 36, passed: 0, failed: 36.
+ESCAPE-PROOF: red [test-failure]

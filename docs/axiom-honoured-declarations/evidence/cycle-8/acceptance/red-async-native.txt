@@ -1,0 +1,12 @@
+escape-proof: package src, target native, pre-fix ref 4dc835f (4dc835f), filter 'NowMs default on insert paths: async return and its propagation*'
+escape-proof: overlaid 39 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1168 ("NowMs default on insert paths: async return and its propagation (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1164:3-1164:69@fluxionlab/axiom FAILED: `"copy-as-default=23200" != "copy-as-default=23100"`
+diff:
+-"copy-as-default=23200" +"copy-as-default=23100"
+[fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1173 ("NowMs default on insert paths: async return and its propagation (pg)") failed: src/now_ms_default_insert_paths_test.mbt:1164:3-1164:69@fluxionlab/axiom FAILED: `"copy-as-default=23200" != "copy-as-default=23100"`
+diff:
+-"copy-as-default=23200" +"copy-as-default=23100"
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]

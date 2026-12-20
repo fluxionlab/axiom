@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 2/3
-cycle: 7/14
+cycle: 8/14
 current-milestone: M-02
 milestones: 1/3
 risks: 6/9
-progress: open-reqs(down): 11, 10, 8, 8, 7, 7, 6
+progress: open-reqs(down): 11, 10, 8, 8, 7, 7, 6, 6
 reentries: 0
-next-step: M-02 第 3 步：DefaultValueSpec::NowMs 在 D-04 入口解析（派发内取本次 now_ms，其它入口取事务开始时的 Controller 时钟读数），覆盖 REQ-05 同一人口的全部建行路径（含交互事件行），先于 initial_state_rules 与 CheckConstraint；红证明、台账一条；M-02 全部验收命令通过时标待审；详见验收记录「下一步要达成的结果」
+next-step: M-02 第 3 步返工：卡 C8-1——一个迁移事务内经 D-04 入口建出的行 NowMs 只取一个值（Controller 时钟在该事务开始时的读数）；时钟来源人口按调用关系从 src/** 全部非测试代码派生并逐处归类，台账更正；迁移重建红证明（native 与 js）；M-02 全部验收命令通过时标待审；详见验收记录「下一步要达成的结果」
 ```
 
 # 设计：兑现已声明的保证
