@@ -216,15 +216,14 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
   - S5 闭包节点 203 个，其中公开声明或 impl 方法 121 个，已是行的 121 个；另有根门面 `using` 1 个。
   - 派生类型集 42 个：基础集 40 个加闭合 2 个。基础集的 33 个接收者 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 7 个。
   - `handout.py --derived` 141 行，比 `handout.tsv` 多 36 行、少 0 行。36 行中：34 行成新行；2 行已是 SC-037、SC-038（`Scheduler::new`、`Scheduler::new_with_schema`），记在附录 D。
+  - 与 `evidence/cycle-11/review-c10/verification.txt` 第 7 节对照：36 行 = 该节的 32 个位置 + `src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:245`、`:268`、`:455`。该节的「29」不计 `new_managed_controller`；本步它成为 HX-087。
   - 新的 `Self` 覆盖核对 35 处，`MISSING` 0 处。
 - 设计点名的四个符号对应的行：`Controller::blob_store` HX-116、`Controller::initialize_scheduler_only` HX-117、`ERStorage::blob_store` HX-118、`ERStorage::ensure_blob_store` HX-119。
 
 **3. 处置标记（30 行，只改归类栏文字）**
-- 删除：TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133–TR-139、HX-060、HX-061。
-- 改为私有：HX-053。
-- 加闸：HX-043、HX-054、HX-055。
-- 保留：HX-001、HX-058、HX-080、HX-081。
-- 标签格式是 `本项关闭（处置：X）`；原有前提并在同一括号里，写作 `本项关闭（处置：X；前提：…）`。
+- 行：TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133–TR-139、HX-001、HX-043、HX-053、HX-054、HX-055、HX-058、HX-060、HX-061、HX-080、HX-081。
+- 每行的处置用第 0 节的处置提取命令取得；各处置的行数见第 2 条。
+- 标签写作 `本项关闭（处置：X）`；原有前提并在同一括号里。
 
 **4. 锁定文字的改动（逐条）**
 - 30 行的归类栏，见第 3 条。
@@ -254,8 +253,13 @@ M-02 第 4 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surf
 - 日志里归类栏与第 6 节都不出现。处置只出现计数。
 - 无归类视图：`--view` 输出 410 行，不含附录与第 1 节文字（日志 `view-rows-identical`）。
 
-**向主 agent 的提问**（已发出，等待回答；回答之前本文件按下面的现状）
-- Q1 设计 D-16 (v) 要求 M-02 逐行裁定 `Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）。按契约 1 的派生定义，两者都不成行：不经 S1–S5，签名也不交出句柄。替换存储算不算写（若算，两者成行），还是修订 D-16 (v)？现状：不成行，记在 (x)-6。
-- Q2 第 0 节写能力 trait 表的口径是「经实现方自身（`Self`）能否改动」。5 个扩展点 trait 判为「否（接口本身）」。若改为「经参数能写也算」，另有 3 个位置成行：`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`（(x)-5）。采用哪个口径？现状：采用前者。
+**向主 agent 的提问**（已发出，等待回答；在回答之前，人口按各问的现状派生）
+- Q1 设计 D-16 (v) 要求 M-02 逐行裁定 `Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）、`ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）与 `ERStorage::with_blob_store`（HX-081）。
+  - 按契约 1 的派生定义，两个 `set_blob_store` 都不成行：不经 S1–S5，签名也不交出句柄。替换存储算不算写（若算，两者成行），还是修订 D-16 (v)？
+  - D-16 (v) 还要求把「替换存储会使既有描述符失去载荷」写进依据。HX-081 的依据已锁定，本步只补了扫查句，没有写这句。这句在本步补，还是在以后的步补？
+  - 现状：两个 `set_blob_store` 不在人口里，记在 (x)-6；HX-081 的依据没有这句。
+- Q2 第 0 节写能力 trait 表对 5 个扩展点 trait（`AsyncTaskLifecycleHook`、`ComputationHandle`、`PiiErasureHook`、`RuntimeHook`、`SetupAcceptanceHook`）的口径是「经实现方自身持有的状态能否改动」。
+  - 换成「经参数能改动也算」时，人口多 3 行：`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`。命令与输出见 (x)-5。
+  - 本次派生用的是前一种口径。用哪一种？
 
 **实际投入**：执行环境未报告；自估约 110 分钟。
