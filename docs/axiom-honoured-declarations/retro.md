@@ -407,3 +407,22 @@
 - 第 6 圈验收者（Claude Opus 5.5 high）结束：179651 token，39 次工具调用，墙钟约 7 分钟。结论：接受；R-04 退休；M-02 保持开放。
 - 状态头与验收记录「下一步要达成的结果」核对一致（M-02 第 2 步）。
 - 派发：新工作者，M-02 第 2 步，Claude Opus 5.5 high。
+
+## 第 7 圈 · 工作者（M-02 第 2 步）
+
+- 模型与强度：Claude Opus 5.5 high（按「模型放置」）。
+- 结论：交验，M-02 保持 `开放`，不标 `待审`。代码提交 `e00e28b`，其后是文档提交。
+- 对上一轮预期的核对（第 6 圈验收者写下，第 7 圈验收者独立判定）：
+  - (a) B2 的每个命中都在入口函数内：工作者侧重算 5 处，都在 `row_insert.mbt`（`b2-population-e00e28b.txt`）。
+  - (b) 四处都在 `9147d1f` 上 native 与 js 为 `red [test-failure]`，没有 `refuted`；R-07 的冲突分支测试通过（`red-paths-*.txt`、`ci-e00e28b.txt`）。
+  - (c) 由验收者判定。
+- 偏离：
+  - 在 R-07 的存储层测试之外，另加了运行时白盒测试 `src/runtime/row_insert_wbtest.mbt`。
+    - 根包的 `KeyedProjection` 测试走不到 upsert 冲突分支，计算对已存在的键走更新路径。所以「入口经仅插入字段传值」只能在白盒层约束。
+    - 两个单点变异显示，白盒测试能区分入口的接线错误，根包测试不能（`mutation-insert-only.txt`）。
+  - 先只修四处，跑一次 native 全套，再迁移已有物化的 13 处。目的是把行为改变与纯重构的回归分开归因。
+  - 关系建行与内联外键的「不能挂 RSM」用一次临时编译探针取得执行输出，探针未入库。
+- 向主 agent 的问题：无。
+- 证据：`docs/axiom-honoured-declarations/evidence/cycle-7/`。PostgreSQL 只经 `ci.sh`、`escape-proof.sh` 与 `moon test` 的既有夹具连接隔离容器 `55439`。
+- 用量：无（由执行环境在本会话结束时报告）。活动墙钟：约 70 分钟。
+- 下一步：第 7 圈验收。

@@ -1,0 +1,22 @@
+## M1: storage conflict branch builds its update patch from the inserted row (caller fields + insert-only) instead of the caller fields
+-        let new_val = stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
++          stored_fields.get(k).unwrap_or(@driver.SqlValue::Null)
+# moon test --target native -p fluxionlab/axiom/storage -f 'upsert_by_key_in_tx insert-only*'
+[fluxionlab/axiom] test storage/upsert_insert_only_fields_test.mbt:225 ("upsert_by_key_in_tx insert-only fields: inserted, never written on conflict (sqlite)") failed: src/storage/upsert_insert_only_fields_test.mbt:167:3-167:56@fluxionlab/axiom FAILED: `"Updated(a:second:open:0:2000:NULL)" != "Updated(a:second:closed:1:1000:NULL)"`
+[fluxionlab/axiom] test storage/upsert_insert_only_fields_test.mbt:232 ("upsert_by_key_in_tx insert-only fields: inserted, never written on conflict (pg)") failed: src/storage/upsert_insert_only_fields_test.mbt:167:3-167:56@fluxionlab/axiom FAILED: `"Updated(a:second:open:0:2000:NULL)" != "Updated(a:second:closed:1:1000:NULL)"`
+Total tests: 2, passed: 0, failed: 2.
+# moon test --target native -p fluxionlab/axiom -f 'insert-time RSM initial state paths: KeyedProjection*'
+Total tests: 4, passed: 4, failed: 0.
+## M2: the upsert entry mixes the resolved values into the caller fields instead of passing them as insert-only fields
+# moon test --target native -p fluxionlab/axiom -f 'insert-time RSM initial state paths: KeyedProjection*'
+Total tests: 4, passed: 4, failed: 0.
+# moon test --target native -p fluxionlab/axiom/runtime -f 'row-insert entry*'   (same mutation M2)
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:143 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (sqlite)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:150 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (pg)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+Total tests: 2, passed: 0, failed: 2.
+# M1 again on the runtime entry test
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:143 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (sqlite)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+[fluxionlab/axiom] test runtime/row_insert_wbtest.mbt:150 ("row-insert entry: natural-key upsert on an existing key leaves the state machine columns unchanged (pg)") failed: src/runtime/row_insert_wbtest.mbt:138:3-138:60@fluxionlab/axiom FAILED: `"Updated(a:second:open:0)" != "Updated(a:second:closed:1)"`
+Total tests: 2, passed: 0, failed: 2.
+# restored tree
+Total tests: 2, passed: 2, failed: 0.

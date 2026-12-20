@@ -126,65 +126,101 @@ M-02 第 2 步。
 
 ## 工作者提案
 
-M-02 第 1 步（竖切），首次交验。M-02 保持 `开放`（还有第 2、3 步），本步不标 `待审`。
+M-02 第 2 步，首次交验。M-02 保持 `开放`（还有第 3 步 `NowMs`），本步不标 `待审`。
 
 **提交**
-- `d457bc2`：入口、两处接入、12 个测试。
-- `db8a423`：2 个自然键测试（只改测试文件）。
-- `2c1ab53` 及其后的文档提交：`evidence/cycle-6/`、本段、运行记录。最后一个代码提交是 `db8a423`。
+- `e00e28b`：入口的其余四种形态、20 处调用点全部迁入、存储层可选参数、三个新测试文件。
+- 其后的文档提交：台账条目、`evidence/cycle-7/`、本段、运行记录。最后一个代码提交是 `e00e28b`。
 
 **修改或交付的文件**
-- `src/runtime/row_insert.mbt`（新文件）：包内函数 `insert_entity_row_in_tx(storage, tx, entity_name, fields, events)`。函数体依次是：时钟默认值的位置（只有注释，没有实现）、`materialize_rsm_initial_fields`、`storage.create_in_tx`，存储层错误包成 `RuntimeError::Storage`。
-- `src/runtime/protocol.mbt`：`ComputationContext::create_owned_entity` 改为调用入口。
-- `src/runtime/controller.mbt`：`dispatch_event_source` 的行插入改为调用入口；它之前的 `derived_guard.check_write` 未动。
-- `src/insert_time_rsm_initial_state_test.mbt`（新文件，14 个测试，过滤器 `insert-time RSM initial state*`）：
-  - EventTrack `Transform` 建行：{状态列非空, 可空} × {SQLite, PG}；
-  - DataTrack `Transform` 建行（`create_owned_entity` 的另一组调用方）：同一网格；
-  - `dispatch_event_source` 建行：同一网格；
-  - 事件源实体声明 `Entity.identity`、自然键已存在时再次派发：{SQLite, PG}。
-- 未修改：任何既有测试（`git diff 7c182b1..HEAD --stat -- src` 只有上面四个文件）；`git diff 7c182b1..HEAD -- '*.mbti'` 为空；设计文档。
+- `src/runtime/row_insert.mbt`：入口的五种形态，都是包内函数：
+  - `insert_entity_row_in_tx`（第 1 步已有）；
+  - `insert_entity_rows_in_tx`（批量）；
+  - `insert_relation_link_in_tx`（关系，`initial_state_rules` 可见 `source_id`、`target_id`）；
+  - `upsert_entity_row_by_key_in_tx`（按键 upsert，解析出的值经存储层的仅插入字段传入）；
+  - `ensure_entity_row_by_key_in_tx`（按键 ensure）。
+  - 解析次序集中在 `resolve_insert_row` / `resolve_insert_rows`：时钟默认值的位置（仍只有注释）→ RSM 初值。
+- 调用点改为调用入口：`src/runtime/controller.mbt`、`business_transaction.mbt`、`audit.mbt`、`protocol.mbt`。写守卫与 `@secret` 收集留在调用方，作用于调用方给出的字段。`materialize_rsm_initial_fields{,_batch}` 在非测试代码中只剩入口内的调用。
+- `src/storage/concurrency_primitives.mbt`：`ERStorage::upsert_by_key_in_tx` 增加可选参数 `insert_only_fields`。
+  - 插入时与调用方字段合并；同一键两边都有时，插入仅插入值。
+  - 冲突分支只用调用方字段比较、生成补丁。
+  - 非事务包装 `upsert_by_key` 未改。
+- `src/storage/pkg.generated.mbti`：唯一的接口差异。`upsert_by_key_in_tx` 多出 `insert_only_fields? : Map[String, @driver.SqlValue]`。`moon info` 后 native 与 js 无分叉（`ci.sh` 的 `.mbti` 校验通过）。
+- 新测试：
+  - `src/insert_time_rsm_initial_state_paths_test.mbt`：16 个，过滤器 `insert-time RSM initial state paths*`。四条路径 × {状态列非空, 可空} × {SQLite, PG}。只用修复前已有的公开接口。
+  - `src/storage/upsert_insert_only_fields_test.mbt`：2 个，SQLite 与 PG。R-07 的冲突分支测试。
+  - `src/runtime/row_insert_wbtest.mbt`：2 个，SQLite 与 PG。运行时 upsert 入口在已有键上不写状态与版本。
+- `docs/escaped-defects/2026-12-20-rsm-initial-state-on-insert-paths.md`：RSM 初值台账。
+  - 覆盖第 1、2 步全部复现的路径；`fix-commit: e00e28b`，正文写明第 1 步的 `d457bc2`。
+  - 含 20 处调用点的普查表与人口之外两类建行的依据。
+- 未修改：任何既有测试；设计文档。
+  - `git diff 7a476fd..HEAD` 中被修改的既有测试仍只有 `src/runtime/v2_properties_and_routing_test.mbt`。
+  - `git diff 9147d1f..HEAD -- src` 中没有其它既有测试文件。
 
-**验证命令与退出码**（输出在 `evidence/cycle-6/`）
-- 本步开始前的完整 CI：`7c182b1` 的树上 `bash scripts/ci.sh` 退出 0，wasm-gc 81/81、native 720/720、js 719/719（`ci-pre-step-7c182b1.txt`）。
-- 红证明，参照提交 `7c182b1`：`bash scripts/escape-proof.sh --target {native,js} src 7c182b1 'insert-time RSM initial state*({sqlite,pg})'`，四次都退出 0、`ESCAPE-PROOF: red [test-failure]`、7/7 失败（`red-insert-time-rsm-{sqlite,pg}-{native,js}.txt`）。首个失败位置（测试文件行）：
-  - `:266`、`:462`、`:630`、`:760`：派发抛出 `NotNullViolation`（状态列非空的变体与自然键测试）；
-  - `:269`、`:465`、`:636`：事件形态，`"Create(status=NULL,version=NULL);Update(status=open,version=0)" != "Create(status=open,version=0)"`（状态列可空的变体）。
-  - 红证明按后端分成两个过滤器运行：`escape-proof.sh` 只打印失败输出的最后 80 行，14 个测试合在一次运行里时前两个失败的正文会被截掉。
-  - 两个自然键测试在 `7c182b1` 上停在第一次派发（`:760`，`NotNullViolation`），没有执行到「已有行不变」的断言。
-- 修复后：`bash scripts/escape-proof.sh --target {native,js} src db8a423 'insert-time RSM initial state*'`，`ESCAPE-PROOF: green`，14/14（`green-insert-time-rsm-{native,js}.txt`）。
-- 最近的既有测试在 `7c182b1` 上：四组过滤器都是 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。
-- 立项红测试成员 3（`evidence/d1/red/d1_red_slice_test.mbt`，`d1red_m3*`）在修复后的树上：native 2/2、js 2/2 通过。文件临时放入 `src/` 运行后删除，未入库（`green-d1-member3-after-fix.txt`）。
-- 完整 CI：`bash scripts/ci.sh` 在 `db8a423` 的树上退出 0；wasm-gc 81/81、native 734/734、js 733/733；墙钟 142 秒（`ci-db8a423.txt`）。CI 之后 `git status` 中没有源码或 `.mbti` 差异。`d457bc2` 的树上（12 个新测试时）退出 0，native 732/732、js 731/731（`ci-d457bc2.txt`）。
-- 快照比对：`ci-db8a423.txt` 与 `ci-d457bc2.txt` 对基线日志都退出 0，sqlite 与 postgres 均 identical（`snapcmp-db8a423.txt`、`snapcmp-d457bc2.txt`）。
-- 单点变异（native，`mutation-qualification.txt`）：只把 `create_owned_entity` 改回直接调用存储层，8 个 `Transform` 测试失败、6 个事件源测试通过；只把 `dispatch_event_source` 改回，6 个事件源测试失败、8 个 `Transform` 测试通过。
+**四处此前不物化的路径**（结果 2）：四处都复现，没有 `refuted`。
+- 红证明：`bash scripts/escape-proof.sh --target {native,js} src 9147d1f 'insert-time RSM initial state paths*({sqlite,pg})'`。四组都退出 0、`ESCAPE-PROOF: red [test-failure]`、8/8 失败。`9147d1f` 的产品代码同 `db8a423`（`red-paths-{native,js}-{sqlite,pg}.txt`）。
+- 失败位置：
+  - 非空变体：第一次派发抛出 `NotNullViolation`（`DocEvent.status`、`Slot.status`、`rel_DocTag.status`、`Bucket.status`）。
+  - 可空变体：`"Create(status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0)"`。
+  - 宿主路径的可空变体：`"Create(status=NULL,version=NULL);Update[cnt](status=NULL,version=NULL);Update[status,version](status=open,version=0)" != "Create(status=open,version=0);Update[cnt](status=open,version=0)"`。
+- 每个测试断言：
+  - 建行那次派发中该记录的变更事件形态（`Update` 带变更键）；
+  - 状态机随后从初值推进到 `closed/1`；
+  - 存储的行。
+- 宿主路径另断言：已关闭的宿主再收到一项时只有 `Update[cnt]`，状态仍为 `closed/1`。
+- 修复后：`escape-proof.sh --target {native,js} src e00e28b 'insert-time RSM initial state*'` 为 `ESCAPE-PROOF: green`，30/30（`green-insert-time-rsm-{native,js}.txt`）。
 
-**R-04 的清单**
-- 断言旧事件形态的既有测试：0 个。依据：修复后、未改任何既有测试时跑全套，native 728/728、js 727/727 通过（`r04-full-{native,js}-after-fix.txt`，当时树上有 8 个新测试）。
-- 执行普查（`r04-census-insert-time-materialization.txt`）：在入口临时插桩后跑 native 全套，入口实际补入状态或版本的调用共 16 次，全部来自新测试；既有测试中没有一个经这两条路径向挂 RSM 的记录建行。插桩未进入任何提交。
+**R-07**（结果 3）
+- `src/storage/upsert_insert_only_fields_test.mbt` 在 native 与 js、SQLite 与 PG 都通过（`ci-e00e28b.txt`）。断言：
+  - 插入时仅插入值进入行与 `Create`；
+  - 已有键再次 upsert 时 `Updated`，只改调用方的 `title`，时钟列 `stamp`、状态、版本不变，事件为 `Update[title]`；
+  - 调用方字段无差异时 `Unchanged`、无事件；
+  - 同一键两边都有时，插入取仅插入值，冲突分支写调用方的显式 Null。
+- 单点变异（`mutation-insert-only.txt`）：
+  - M1：冲突分支改为从插入行取补丁。存储层测试 2/2 失败（`Updated(a:second:open:0:2000:NULL)`），运行时入口测试 2/2 失败。
+  - M2：入口把解析出的值混进调用方字段。运行时入口测试 2/2 失败（`Updated(a:second:open:0)`）。
+  - 同一文件中，M1 与 M2 下 `KeyedProjection` 的根包测试都通过。原因是计算对已存在的键走 `update_locked_entity_if_changed`（`computations/keyed_projection.mbt:1317-1360`），只有两个事务并发首插同一键时才到达 upsert 的冲突分支（D-04 表下的说明）。所以入口的接线由白盒测试约束，不由根包测试约束。
+
+**已有物化的 13 处迁入后行为不变**（结果 4）
+- 迁移前（只修了四处时）先跑 native 全套：750/750，既有测试一行未改（`full-native-after-four-sites.txt`）。
+- 迁移后完整 CI：既有测试一行未改且全部通过。
 - 允许变更清单无新增候选。
-- 新测试对三条调用路径都断言建行那次派发中该记录的变更事件恰为一条 `Create`，其后没有 `Update`。
 
-**契约 2 B 类人口在本步之后的计数**（`b2-population-db8a423.txt`，检索命令同 `evidence/d1/slice-report.md` B2）：19 处（本步前 20 处）。
+**契约 2 B 类人口**（结果 1；`b2-population-e00e28b.txt`，检索命令同 `evidence/d1/slice-report.md` B2）
+- 共 5 处，全部在 `src/runtime/row_insert.mbt` 的入口函数内部，每种形态一处：`:41` 单行、`:58` 批量、`:81` 关系、`:113` 按键 upsert、`:138` 按键 ensure。
+- 原 20 处调用点全部改为调用入口函数。同文件列出了这 20 个调用位置。
+- 原 `controller.mbt:4623` 的空数组分支改为调用批量入口（`controller.mbt:4611`）。空数组经入口时插入 0 行，存储层仍校验实体名。
+- 人口之外的两类建行（依据写在台账普查表下）：
+  - `src/async_computations` 与 `src/migration` 中的直写 `INSERT` 共 11 处，同文件末尾列出。目标是：
+    - 框架内部表：`_Outbox_`、`_ScheduledTrigger_`、异步任务表、迁移清单、运行状态、操作日志、锁表；
+    - 列升格的影子表：整行复制已有行；
+    - `_RealDictionary_`。
+  - 存储层经外键字段隐式建关系：内联外键关系没有属性列，在其上声明 RSM 编译期报 `UnknownReference`。临时探针的执行输出见 `probe-inline-fk-relation-rsm.txt`，探针未入库。
 
-| 归类 | 处数 | 位置 |
-|---|---|---|
-| 入口内部 | 1 | `row_insert.mbt:39` |
-| 已经过入口（不再出现在检索结果中） | 2 | `protocol.mbt:611`（B2 #15）、`controller.mbt:4318`（#5） |
-| 留待第 2 步，之前已有物化调用 | 13 | `controller.mbt:520`、`555`、`668`、`4563`、`4643`、`4839`；`business_transaction.mbt:700`、`778`、`1001`、`1521`、`1558`；`audit.mbt:185`、`220` |
-| 留待第 2 步，之前没有物化调用 | 4 | `controller.mbt:3353`（#4）、`protocol.mbt:649`（#16）、`687`（#17）、`767`（#18） |
-| 不插入行 | 1 | `controller.mbt:4623`（#7，空数组分支） |
+**验证命令与退出码**（输出在 `evidence/cycle-7/`）
+- 完整 CI：`bash scripts/ci.sh` 在 `e00e28b` 的树上退出 0，墙钟 150 秒（`ci-e00e28b.txt`）。
+  - 计数：wasm-gc 81/81、native 754/754、js 753/753。
+  - 相对第 6 圈 734 / 733，多出的 20 个都是本步新测试。
+  - CI 之后 `git status` 中没有源码或 `.mbti` 差异。
+- 快照比对：`snapcmp.sh` 对基线日志退出 0，sqlite 与 postgres 都 identical（`snapcmp-e00e28b.txt`）。
+- 逃逸证明：最近的既有测试在 `9147d1f` 上原样运行，全部 `ESCAPE-PROOF: green`（`escape-nearest-tests-pre-fix.txt`）。包括：
+  - `KeyedProjection` 契约 12 个；
+  - `auto_create_host` 2 个；
+  - 事件轨 `Transform` 2 个；
+  - 专用事件实体 12 个；
+  - RSM 非空插入 2 个。
+- 立项红测试（`d1-members-3-4-after-step2.txt`，文件临时放入 `src/` 后删除）：
+  - 成员 3 在 native 与 js 上都通过；
+  - 成员 4（`NowMs`）仍为红：`Some(Null) != Some(Int(5000))`。
+- `moon check --deny-warn` native 与 js 退出 0；`moon info && moon fmt` 后无未提交差异。
 
-**供验收者核对的事实**
-1. 入口没有时钟参数。未使用的函数参数在 `moon check --deny-warn` 下报 `unused_value`，所以时钟默认值的位置只是函数体内的一段注释；第 3 步需要给入口及其调用点加上时钟读数。
-2. `create_owned_entity` 的调用方共四处：`computations/transform.mbt:449`、`457`（DataTrack）、`1278`（EventTrack）与 `async_computations/handle.mbt:134`（异步计算的实体输出）。前三处有测试；第四处经同一函数，本步没有为它写测试。
-3. 本步只建了单行实体建行这一种入口函数；批量、关系、按键 upsert、按键 ensure 的入口函数没有建。
-4. 自然键已存在时已有行不变，是存储层 `create_in_tx` 冲突分支的既有行为（设计 D-04 表第一行）。两个自然键测试只在修复后的树上断言这一点；红证明与单点变异 M2 中它们都停在第一次派发，没有任何一次运行显示「已有行不变」这条断言会失败。
-5. 没有写台账条目：设计第 6 节把 RSM 初值的台账放在 M-02 第 2 步。
+**进度量**：由验收者判定。工作者侧，REQ-05 的全部路径都已有测试并经入口；REQ-06（`NowMs`）属第 3 步。
 
-**进度量**：由验收者判定。工作者侧，本步没有使任何一条 REQ 整条成立（REQ-05 还差其余路径）。
+**实际投入**：一次工作会话，约 70 分钟。包括：
+- 1 次完整 CI、1 次修复中途的 native 全套；
+- 8 组红证明（修改测试前后各 4 组）、2 组绿证明、6 组最近测试的逃逸证明；
+- 3 个单点变异、1 个探针。
 
-**实际投入**：一次工作会话，约 30 分钟：3 次完整 CI、4 组红证明、2 次修复后全套测试、1 次插桩普查、2 个单点变异。
-
-**下一步**：第 6 圈验收。通过后进入 M-02 第 2 步。
+**下一步**：第 7 圈验收。通过后进入 M-02 第 3 步（`NowMs` 在入口解析，入口与全部调用点需要时钟读数）。
 
 **向主 agent 提过的问题**：无。
