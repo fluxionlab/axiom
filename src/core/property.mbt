@@ -85,12 +85,22 @@ pub(all) enum PropertyKind {
 ///   key out (by the storage layer, on every insert), and to existing rows by
 ///   schema migration backfill.
 /// - `NowMs`: the clock value of the write, applied to a new row whose writer
-///   leaves the key out. Every row insert of the runtime resolves it: inside an
-///   interaction dispatch to the dispatch's `now_ms`, otherwise to the
-///   `Controller` clock as read when the transaction started. A supplied value,
-///   explicit `Null` included, is kept. The storage layer has no clock: a row
-///   inserted by calling `ERStorage` directly does not receive it. Schema
-///   migration backfills existing rows with the migration clock.
+///   leaves the key out. Every row insert of the runtime resolves it, to:
+///   - the dispatch's `now_ms`, for rows inserted by an interaction dispatch,
+///     including a dispatch inside a business transaction;
+///   - the operation's time, for rows inserted by an operation that accepts a
+///     caller `now_ms` or spans several transactions (entity retention
+///     maintenance, a due-trigger drain, external process settlement, a
+///     scheduled trigger run): the caller's `now_ms`, or else the clock as read
+///     once when the operation starts, shared by all of its transactions;
+///   - otherwise, the `Controller` clock as read when the transaction started.
+///
+///   A supplied value, explicit `Null` included, is kept. On a concrete input of
+///   a merged record, the input's own declaration of the property takes
+///   precedence over the merged record's common declaration, as for `Literal`.
+///   The storage layer has no clock: a row inserted by calling `ERStorage`
+///   directly does not receive it. Schema migration backfills existing rows
+///   with the migration clock.
 /// - `NamedGenerator`: a registered generator, applied by schema migration
 ///   backfill.
 #derive(Eq, Debug)

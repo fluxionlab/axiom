@@ -7,8 +7,10 @@
 ///
 /// 1. clock-resolved column defaults (`DefaultValueSpec::NowMs`) for columns
 ///    the caller left out, set to the `now_ms` the caller passes: the dispatch's
-///    `now_ms` inside an interaction dispatch, otherwise the `Controller` clock
-///    as read when the transaction started;
+///    `now_ms` inside an interaction dispatch (including one inside a business
+///    transaction); the operation's time for an operation that accepts a caller
+///    `now_ms` or spans several transactions; otherwise the `Controller` clock
+///    as read when the transaction started (see `DefaultValueSpec::NowMs`);
 /// 2. `RecordStateMachine` initial state and initial version
 ///    (`materialize_rsm_initial_fields`), evaluated against the row exactly as
 ///    it is about to be inserted;
