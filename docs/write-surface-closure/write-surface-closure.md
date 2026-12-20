@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 5/53
+cycle: 6/53
 current-milestone: M-02
 milestones: 1/7
 risks: 3/10
-progress: atomic-write-symbols-open(down): 42, 36, 24, 0 || 4, 0
+progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367
 reentries: 0
-next-step: M-02 第 1 步：在本步提交上从权威来源派生 REQ-01 的全部人口行写进新建的 population.md（每条派生命令与原始条数可复跑），归类其中 4–6 行校准口径，其余标未归类；不改 src/。判据与预期见验收记录「下一步要达成的结果」
+next-step: 复评：M-02 第 1 步人口实测 373 行（设计估算约 145，第 5 圈预期 3 的 100–250 未命中），属「何时复评」③ 估算失真，需据实测修正 M-02 的步划分与 C，并就 3.1 取字面读法（168 行）还是遇公开符号即停（96 个）作出决定；同时第 1 步有一处阻塞的契约定义缺陷（句柄类型集未对公开包装类型闭合，掩盖 AsyncComputationDef.async_return 1 个成员）与两行校准依据不成立（HX-059、TR-151），见第 6 圈验收记录；恢复点：M-02 开放，第 1 步返工——派生命令、附录 A 与校准行 TR-135、TR-115、TR-164、HX-078 锁定，卡片 1、2 待关闭
 ```
 
 # 关闭交互之外的不透明写面：设计

@@ -1,0 +1,154 @@
+# Cycle 6 acceptance: independent checks on the clean clone of a876f3f (src identical to 0a81e35)
+
+## 1. S2 helper call sites: text search vs compiler probe (sites-s12.tsv)
+insert_entity_row_in_tx grep=8 probe=8
+insert_entity_rows_in_tx grep=6 probe=6
+insert_relation_link_in_tx grep=4 probe=4
+upsert_entity_row_by_key_in_tx grep=1 probe=1
+ensure_entity_row_by_key_in_tx grep=1 probe=1
+
+## 2. S1 ERStorage write methods outside storage: text search '(\.|::)name\(' vs probe; only differing names printed
+delete grep=2 probe=0
+src/driver/pg_js.mbt:88:  #|       if (pool.__axiomWaiters) pool.__axiomWaiters.delete(onClose);
+src/runtime/compliance.mbt:1285:          let _ = store.delete(desc.uri) catch {
+src/runtime/protocol.mbt:1561:pub fn PiiErasureMode::delete() -> PiiErasureMode {
+(the two 'delete' text hits are a JS Set.delete in a raw string and ExternalBlobStore::delete; neither is ERStorage::delete)
+
+## 3. ERStorage public methods not in SW/SN (read or in-memory only by name and body)
+ERStorage::aggregate ERStorage::aggregate_in_tx ERStorage::blob_store ERStorage::compile_find_sql ERStorage::count ERStorage::count_in_tx ERStorage::ensure_blob_store ERStorage::entity_creation_order ERStorage::eval_local_match_exp_bool ERStorage::find_beyond_cap_ids_in_tx ERStorage::find_dispatch_idempotency_candidates_in_tx ERStorage::find_first_relation_by_fields_in_tx ERStorage::find_relation_by_id ERStorage::find_relation_by_id_in_tx ERStorage::find_relations ERStorage::find_relations_in_tx ERStorage::get_global_value ERStorage::get_global_value_in_tx ERStorage::hydrate_equi_joins ERStorage::hydrate_equi_joins_in_tx ERStorage::load_dispatch_idempotency_in_tx ERStorage::new ERStorage::set_blob_store ERStorage::with_blob_store 
+
+## 4. git grep -E does not honour \s on this machine
+(iii)-4 as written: 12
+(iii)-4 with [[:space:]]: 23
+extra lines:
+> HEAD:src/runtime/protocol.mbt:131:  priv active_owner : ComputationTarget?
+> HEAD:src/runtime/protocol.mbt:152:    active_owner,
+> HEAD:src/runtime/protocol.mbt:600:/// Enforces `active_owner == Some(Global(key))`.
+> HEAD:src/runtime/protocol.mbt:614:/// Enforces `active_owner == Some(Entity(entity_name))`.
+> HEAD:src/runtime/protocol.mbt:634:/// Enforces `active_owner == Some(Entity(entity_name))`.
+> HEAD:src/runtime/protocol.mbt:658:/// Enforces `active_owner == Some(Entity(entity_name))`.
+> HEAD:src/runtime/protocol.mbt:680:/// Enforces `active_owner == Some(Entity(entity_name))`.
+> HEAD:src/runtime/protocol.mbt:695:/// Enforces `active_owner == Some(Relation(relation_name))`.
+> HEAD:src/runtime/protocol.mbt:719:/// Enforces `active_owner == Some(Relation(relation_name))`.
+> HEAD:src/runtime/protocol.mbt:741:/// Enforces `active_owner == Some(Relation(relation_name))`.
+> HEAD:src/runtime/protocol.mbt:764:/// Enforces `active_owner == Some(Property(entity=host_entity, ..))`, records any
+(protocol.mbt:131 is the private field declaration; :152 is inside ComputationContext::new, already row SC-010 at :143; the rest are doc comments. No owner-setting declaration without a row.)
+comment-line check with [[:space:]] outside driver/storage: 0; inside storage: 0
+
+## 5. Read-judged query sites (A.2 读/序列 + S4 read, 96) whose whole enclosing declaration contains DML text
+      96
+flagged declarations and whether they are already seeds:
+src/storage/atomic.mbt	441 seed=1
+src/storage/er_storage.mbt	541 seed=0
+src/storage/er_storage.mbt	3231 seed=1
+src/storage/idempotency.mbt	158 seed=0
+src/storage/idempotency.mbt	221 seed=1
+src/storage/relation_writes.mbt	428 seed=1
+src/async_computations/engine.mbt	925 seed=1
+src/async_computations/outbox.mbt	2387 seed=1
+src/async_computations/outbox.mbt	3311 seed=1
+src/async_computations/scheduled_trigger.mbt	1427 seed=1
+src/async_computations/scheduled_trigger.mbt	3107 seed=1
+src/migration/run_state.mbt	1086 seed=1
+(non-seeds: ERStorage::setup — its flagged queries are sequence scan/setval forwards, row SN; load_dispatch_idempotency_in_tx — SELECT ... with optional lock clause, DML words only in doc text.)
+forwarding reads outside storage (catalog.mbt:840/850, column_promotion.mbt:1372/1763): callers emit only SELECT/PRAGMA:
+introspect_catalog_with_query src/migration/catalog.mbt:549-790:    1 "PRAGMA    6 "SELECT 
+run_sqlite_promotion_prechecks_with_query src/migration/column_promotion.mbt:1223-1344:    2 "SELECT 
+
+## 6. Closure health
+#ERROR / native-js mismatch lines in the rerun log: 0
+121 non-test files; declarations wsc_pop cannot classify: 0
+impl methods that dispatch a METHODS name and are not closure nodes: src/runtime/protocol.mbt:1631 (private default 'impl PiiErasureHook :: on_erase_subject_with_context'); its callers are seeded because on_erase_subject_with_context is in METHODS.
+
+## 7. Handle-type set of handout.py is not closed over public wrapper types
+handout.py H = H = r'(ERStorage|TransactionConn|DatabaseDriver|SqliteDriver|PostgresDriver|FaultInjectingDriver|ComputationContext|ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|PostCommitContext)'
+public struct fields whose type contains a handle type:
+  src/async_computations/pkg.generated.mbti:54 AsyncCleanupHookContext | storage : @storage.ERStorage
+  src/async_computations/pkg.generated.mbti:55 AsyncCleanupHookContext | tx : &@driver.TransactionConn
+  src/async_computations/pkg.generated.mbti:77 AsyncComputationDef | resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) ->
+  src/async_computations/pkg.generated.mbti:78 AsyncComputationDef | compute : async (@runtime.ComputationContext, String?) -> AsyncComputeOutcome
+  src/async_computations/pkg.generated.mbti:140 AsyncReturnContext | comp_ctx : @runtime.ComputationContext
+  src/computations/pkg.generated.mbti:79 CustomComputationHandlers | compute_full : (async (@runtime.ComputationContext, String?, ResolvedDataDeps) -> @runtime
+  src/computations/pkg.generated.mbti:80 CustomComputationHandlers | compute_incremental : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, S
+  src/computations/pkg.generated.mbti:81 CustomComputationHandlers | apply_event : (async (@runtime.ComputationContext, @storage.RecordMutationEvent, String?, 
+  src/computations/pkg.generated.mbti:82 CustomComputationHandlers | resolve_target_ids : (async (@runtime.ComputationContext, @storage.RecordMutationEvent) ->
+  src/runtime/pkg.generated.mbti:358 Controller | storage : @storage.ERStorage
+uses of the two wrapper types (AsyncReturnContext, AsyncCleanupHookContext) in .mbti:
+src/pkg.generated.mbti:283:pub using @async_computations {type AsyncCleanupHookContext}
+src/pkg.generated.mbti:309:pub using @async_computations {type AsyncReturnContext}
+src/async_computations/pkg.generated.mbti:53:pub(all) struct AsyncCleanupHookContext {
+src/async_computations/pkg.generated.mbti:79:  async_return : async (AsyncReturnContext, @json.Json?, @json.Json) -> AsyncReturnApplyResult
+src/async_computations/pkg.generated.mbti:81:pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : 
+src/async_computations/pkg.generated.mbti:87:pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], optio
+src/async_computations/pkg.generated.mbti:139:pub(all) struct AsyncReturnContext {
+presence in handout.tsv:
+  NOT IN HANDOUT: src/async_computations/pkg.generated.mbti:79
+src/async_computations/pkg.generated.mbti:81	AsyncComputationDef::new	callback-param,callback-param
+  NOT IN HANDOUT: src/async_computations/pkg.generated.mbti:87
+population rows mentioning AsyncComputationDef.async_return: 0
+
+## 8. HX-059 basis: non-test callers of run_in_retryable_framework_transaction
+src/async_computations/engine.mbt:572:  let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/engine.mbt:638:  ) = controller.run_in_retryable_framework_transaction(
+src/async_computations/engine.mbt:1265:      ) = controller.run_in_retryable_framework_transaction(
+src/async_computations/external_process.mbt:1598:  let ((settle_outcome, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:1782:  let (saved, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:2248:  let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:2700:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3117:  let (ok, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3433:      let (marked, _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:3590:  let ((final_outcome_opt, committed_events), _att, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4001:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4212:  let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+src/async_computations/scheduled_trigger.mbt:4616:  let (claimed, _claim_attempts, _claim_iso) = controller.run_in_retryable_framework_transaction(
+src/computations/scoped_sequence.mbt:2397:  let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
+src/runtime/controller.mbt:1500:pub async fn[T] Controller::run_in_retryable_framework_transaction(
+count: 15 lines = 14 call sites + the definition line controller.mbt:1500 ('fn[T]' escapes the 'fn ' filter). Basis lists 9 call sites, "all in src/async_computations"; actual 14, 13 in src/async_computations and 1 in src/computations.
+
+## 9. TR-151 premise: a third self-chosen-owner path at this commit
+235:pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+320:pub(all) enum ComputationTarget {
+pub fn ComputationContext::new(
+  storage~ : @storage.ERStorage,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  hooks~ : Array[&RuntimeHook] = [],
+  active_owner~ : ComputationTarget? = None,
+) -> ComputationContext {
+  {
+    storage,
+    tx,
+    now_ms,
+    insert_clock_ms: now_ms,
+    hooks,
+    full_old_record_entities: None,
+    active_owner,
+    allow_external_process_fence: false,
+    auto_created_host_events: None,
+  }
+}
+///|
+fn ComputationContext::require_entity_owner(
+  self : ComputationContext,
+  entity_name : String,
+) -> Unit raise RuntimeError {
+  match self.active_owner {
+    Some(ComputationTarget::Entity(owned)) if owned == entity_name => ()
+(basis names D-11 and D-12 and the scheduler / register_computation / attach paths; it does not name ComputationContext::new(active_owner~), gated by D-04, already row SC-010.)
+
+## 10. Row facts for the review
+TR rows that are impl methods: 60  of which ComputationHandle impls: 42
+TR rows per package:
+  36 async_computations
+  43 computations
+  12 migration
+   6 root
+  71 runtime
+classification tally:
+   1 交互之内的写（属第 2、3 项）
+   1 内核跨包管道
+ 367 未归类
+   1 本项关闭
+   1 由声明驱动的框架写
+   1 由声明驱动的框架写（前提：D-11、D-12 落地）
+   1 范围外并已登记
