@@ -1,0 +1,18 @@
+## 4. (vii) 设计点名、本提交上不存在的符号
+
+下列符号与位置在本提交上不存在，不编造行。它们的行由下表的重新派生补上：
+
+| 设计中的名称 | 本提交上的检索 | 引入它的里程碑 | 补行的重新派生 |
+|---|---|---|---|
+| `Cap::mint()` 的非测试调用点（`src/internal/kernel` 与 `Cap` 尚不存在） | `src/internal` 目录不存在；`git grep -c -E 'Cap::mint' HEAD -- 'src/*.mbt'` 无输出 | M-03（第 1 步，D-01） | (iii) 的铸造点清单：M-04 第 3 步、M-07 |
+| `Controller::register_declared_computation` | `git grep -c -E 'register_declared_computation' HEAD -- 'src/*.mbt'` 无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `ComputationRegistry::register_declared_handle` | 同上检索 `register_declared_handle`，无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `schema_declares_async_computation_on` | 同上，无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `ComputationTarget::owned_copy` | 同上检索 `owned_copy`，无输出 | M-04（D-11、D-12） | M-04 第 3 步、M-07 |
+
+## 5. 校准行
+
+本步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：{cal_ids}。
+- 其中 `ComputationContext::create_owned_entity` 一行的「保留」以 D-11、D-12 落地为前提，前提在本提交上不成立。依据栏写明了这一点（契约 1「资格化方式」末句）。
+- 校准行的编号在第 3 节中以归类栏不是「未归类」识别。
+

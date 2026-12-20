@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# One-off: rerun every derivation command of population.md at HEAD and log output with exit codes.
+# Run from the repository root: bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-6/01-rerun-log.txt
+set -o pipefail
+D=docs/write-surface-closure/evidence/cycle-6/derive
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+P=docs/write-surface-closure/population.md
+echo "# HEAD $(git rev-parse --short HEAD); D=$D"
+run() { echo; echo "\$ $1"; bash -o pipefail -c "$1" 2>&1 | sed 's/^ *//'; echo "exit=${PIPESTATUS[0]}"; }
+run "git diff --stat 0a81e35 HEAD -- src | wc -l"
+run "git grep -n -E '\\.execute\\(|::execute\\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l"
+run "git grep -n -E '\\.query\\(|::query\\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l"
+run "grep -E '^\\| \`src/storage/' $P | awk -F'|' '\$4 ~ /DML/ {gsub(/[\` ]/,\"\",\$2); print \$2}' | python3 $D/wsc_pop.py enclose . | awk -F'\\t' '{split(\$1,a,\":\"); print a[1]\"\\t\"\$5\"\\t\"\$2}' | sort -u | diff - <(sort -u $D/storage-seeds.tsv) && echo storage-seeds-identical"
+run "grep -E '^\\| \`src/storage/' $P | awk -F'|' '\$4 ~ /DDL|会话/ {gsub(/[\` ]/,\"\",\$2); print \$2}' | python3 $D/wsc_pop.py enclose . | awk -F'\\t' '{split(\$1,a,\":\"); print a[1]\"\\t\"\$5\"\\t\"\$2}' | sort -u | diff - <(sort -u $D/storage-nondml-seeds.tsv) && echo storage-nondml-seeds-identical"
+run "python3 $D/closure.py HEAD $D/storage-seeds.tsv all src/storage/ | sort | diff - <(sort $D/storage-edges.tsv) && echo storage-edges-identical"
+run "python3 $D/closure.py HEAD $D/storage-nondml-seeds.tsv all src/storage/ | sort | diff - <(sort $D/storage-nondml-edges.tsv) && echo storage-nondml-edges-identical"
+run "git grep -n -E '\\.execute\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l"
+run "git grep -n -E '\\.query\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l"
+run "git grep -n -E '\\.execute\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 $D/sites-s3.tsv) && echo s3-identical"
+run "git grep -n -E '\\.query\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 $D/sites-s4.tsv) && echo s4-identical"
+run "git grep -n -E '::(execute|query)\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l"
+run "bash $D/sinkprobe.sh HEAD $D/targets-s1s2.tsv > $T/probe.out; for t in native js; do awk -F'\\t' -v t=\$t '\$1==t && \$3 !~ /_(wb)?test\\.mbt|\\.mbt\\.md/ && \$3 !~ /^src\\/storage\\//' $T/probe.out | wc -l; done; grep -c ERROR $T/probe.out || true"
+run "awk -F'\\t' '\$1==\"native\" && \$3 !~ /_(wb)?test\\.mbt|\\.mbt\\.md/ && \$3 !~ /^src\\/storage\\//{split(\$3,a,\":\"); print a[1]\":\"a[2]\"\\tS1S2:\"\$2}' $T/probe.out | sort | diff - <(sort $D/sites-s12.tsv) && echo s12-identical"
+run "cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\\t' '\$2!=\"S4:query-read\"{print \$1}' | python3 $D/wsc_pop.py enclose . | awk -F'\\t' '{split(\$1,a,\":\"); print a[1]\"\\t\"\$5\"\\t\"\$2\"\\t\"\$3\"\\t\"\$4}' | sort -u | diff - <(sort -u $D/sink-encl.tsv) && echo sink-encl-identical"
+run "git grep -n -E '(\\.|::)(before_commit|on_setup|on_schedule_timer|on_sync_output_produced|on_async_scheduled|on_mutations_propagated|on_erase_subject|after_setup|compute_full|compute_incremental|compute_batch_incremental|apply_event|resolve_target_ids)\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "wc -l < $D/trait-seeds-raw.tsv; cut -f1,2 $D/trait-seeds-raw.tsv | sort -u | wc -l; cat $D/sink-encl.tsv $D/trait-seeds.tsv | cut -f1,2 | sort -u | diff - <(cut -f1,2 $D/all-seeds.tsv | sort -u) && echo all-seeds-is-union"
+run "python3 $D/closure.py HEAD $D/all-seeds.tsv all src/ | sort | diff - <(sort $D/all-edges2.tsv) && echo all-edges-identical"
+run "python3 $D/handout.py | diff - $D/handout.tsv && echo handout-identical"
+run "grep -nE '^\\s+\\w+ : @?(runtime\\.)?Controller\\??\$' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l"
+run "git grep -n -E 'Scheduler::(new|build|from)[a-z_]*\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "git grep -n -E '\\.register_computation\\(|\\.register_handle\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "git grep -n -E 'Cap::mint\\(\\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "git grep -n -E 'active_owner\\s*=|active_owner~|with_owner_scope\\(|active_owner\\s*:|^\\s*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "grep -nE '&(@runtime\\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l"
+run "grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti | wc -l"
+run "git grep -n -E 'def\\.id([^a-z_]|\$)|resolve_task_table_name\\(|\\.require_entry\\(' HEAD -- 'src/async_computations/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l"
+run "for s in 'Cap::mint' register_declared_computation register_declared_handle schema_declares_async_computation_on owned_copy; do echo \"\$s \$(git grep -l -E \"\$s\" HEAD -- 'src/*.mbt' | wc -l)\"; done; test -d src/internal && echo internal-exists || echo no-src-internal"
+run "python3 $D/gen_population.py $D | diff - $P && echo population-identical"
+run "grep -cE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' $P; grep -cE '^\\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ .*\\| 未归类 \\|' $P"
+run "awk '/^### A.1/,/^### A.2/' $P | grep -cE '^\\| \`src/'; awk '/^### A.2/,/^## 附录 B/' $P | grep -cE '^\\| \`src/'"

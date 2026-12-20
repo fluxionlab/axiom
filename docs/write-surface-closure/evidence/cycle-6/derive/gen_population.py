@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+# One-off generator for docs/write-surface-closure/population.md (M-02 step 1). Not a gate, not maintained.
+# Inputs are the raw outputs of the derivation commands listed in the document (section 1); it only
+# joins them, numbers the rows and writes the tables. Run from the repository root:
+#   python3 gen_population.py <data-dir> > docs/write-surface-closure/population.md
+import sys, os, re, subprocess, collections
+DATA = sys.argv[1]
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import wsc_pop
+
+def rd(name):
+    return [l.rstrip('\n').split('\t') for l in open(os.path.join(DATA, name), encoding='utf-8') if l.strip() and not l.startswith('#')]
+
+def gg(pattern, *paths):
+    out = subprocess.run(['git', 'grep', '-n', '-E', pattern, 'HEAD', '--'] + list(paths), capture_output=True, text=True).stdout
+    return [l[len('HEAD:'):] for l in out.split('\n') if l]
+
+NT = [':!*_test.mbt', ':!*_wbtest.mbt']
+dcache = {}
+def encl(path, ln):
+    if path not in dcache:
+        dcache[path] = wsc_pop.decls(path)
+    best = None
+    for d in dcache[path]:
+        if d[0] <= ln: best = d
+        else: break
+    return best
+
+def pkg_of(path):
+    parts = path.split('/')
+    return parts[1] if len(parts) > 2 else '(root)'
+
+# ---------------------------------------------------------------- storage sites (vi)
+NONDML_EXEC = {'src/storage/er_storage.mbt:559': 'DDL', 'src/storage/er_storage.mbt:569': 'DDL', 'src/storage/er_storage.mbt:581': 'DDL',
+               'src/storage/er_storage.mbt:596': 'DDL', 'src/storage/er_storage.mbt:612': 'DDL（CREATE SEQUENCE）',
+               'src/storage/global_state.mbt:37': 'DDL', 'src/storage/idempotency.mbt:81': 'DDL',
+               'src/storage/er_storage.mbt:2534': '会话设置（hnsw 迭代扫描）', 'src/storage/rich_queries.mbt:1621': '会话设置（hnsw 迭代扫描）'}
+DML_QUERY_ST = set('src/storage/atomic.mbt:228 src/storage/atomic.mbt:303 src/storage/atomic.mbt:383 src/storage/atomic.mbt:555 src/storage/atomic.mbt:620 src/storage/atomic.mbt:667 src/storage/concurrency_primitives.mbt:247 src/storage/concurrency_primitives.mbt:387 src/storage/concurrency_primitives.mbt:698 src/storage/concurrency_primitives.mbt:1060 src/storage/concurrency_primitives.mbt:1405 src/storage/concurrency_primitives.mbt:1725 src/storage/concurrency_primitives.mbt:1840 src/storage/er_storage.mbt:2900 src/storage/er_storage.mbt:3084 src/storage/er_storage.mbt:3966'.split())
+SEQ_QUERY_ST = {'src/storage/er_storage.mbt:269': '序列 nextval', 'src/storage/er_storage.mbt:320': '序列 nextval',
+                'src/storage/er_storage.mbt:378': '序列 setval（转发闭包）', 'src/storage/er_storage.mbt:621': '序列 setval（转发闭包）'}
+st_exec = gg(r'\.execute\(|::execute\(', 'src/storage/*.mbt', ':!src/storage/*_test.mbt', ':!src/storage/*_wbtest.mbt')
+st_query = gg(r'\.query\(|::query\(', 'src/storage/*.mbt', ':!src/storage/*_test.mbt', ':!src/storage/*_wbtest.mbt')
+st_sites = []
+for l in st_exec:
+    p, n = l.split(':')[:2]; k = f'{p}:{n}'
+    st_sites.append((k, 'execute', NONDML_EXEC.get(k, 'DML')))
+for l in st_query:
+    p, n = l.split(':')[:2]; k = f'{p}:{n}'
+    v = 'DML（… RETURNING）' if k in DML_QUERY_ST else SEQ_QUERY_ST.get(k, '读')
+    st_sites.append((k, 'query', v))
+
+W = set()
+for e in rd('storage-edges.tsv'):
+    if e[2].startswith('src/storage/') and e[4] == 'pub':
+        W.add((e[2], e[3]))
+for s in rd('storage-seeds.tsv'):
+    d = encl(s[0], int(s[1]))
+    if d[2] == 'pub':
+        W.add((f'{s[0]}:{s[1]}', s[2]))
+W = sorted(W, key=lambda x: x[1])
+Wnames = set(n for _, n in W)
+nondml_pub = set()
+for e in rd('storage-nondml-edges.tsv'):
+    if e[2].startswith('src/storage/') and e[4] == 'pub' and e[3] not in Wnames:
+        nondml_pub.add((e[2], e[3]))
+for s in rd('storage-nondml-seeds.tsv'):
+    d = encl(s[0], int(s[1]))
+    if d[2] == 'pub' and s[2] not in Wnames:
+        nondml_pub.add((f'{s[0]}:{s[1]}', s[2]))
+nondml_pub = sorted(nondml_pub, key=lambda x: x[1])
+
+# ---------------------------------------------------------------- sink sites outside storage (i)
+s12 = rd('sites-s12.tsv')
+s3 = rd('sites-s3.tsv')
+s4 = rd('sites-s4.tsv')
+out_sites = [(a, b) for a, b in s12] + [(a, b) for a, b in s3] + [(a, b) for a, b in s4]
+
+# ---------------------------------------------------------------- graph
+nodes = {}
+for s in rd('sink-encl.tsv'):
+    nodes[f'{s[0]}:{s[1]}'] = {'name': s[2], 'vis': s[3], 'kind': s[4], 'how': 'sink'}
+for s in rd('trait-seeds.tsv'):
+    k = f'{s[0]}:{s[1]}'
+    if k not in nodes:
+        d = encl(s[0], int(s[1]))
+        nodes[k] = {'name': d[1], 'vis': d[2], 'kind': d[3], 'how': 'trait-dispatch'}
+callers = collections.defaultdict(set)
+callees = collections.defaultdict(set)
+for e in rd('all-edges2.tsv'):
+    if e[2] not in nodes:
+        nodes[e[2]] = {'name': e[3], 'vis': e[4], 'kind': e[5], 'how': 'caller'}
+    if e[2] != e[0]:
+        callers[e[0]].add(e[2]); callees[e[2]].add(e[0])
+# direct sink labels per node
+direct = collections.defaultdict(list)
+for site, kind in out_sites:
+    if kind.startswith('S4:query-read'):
+        continue
+    p, n = site.split(':')[:2]
+    d = encl(p, int(n))
+    direct[f'{p}:{d[0]}'].append(kind.split(':', 1)[1])
+trait_inv = collections.defaultdict(set)
+for s in rd('trait-seeds-raw.tsv'):
+    trait_inv[f'{s[0]}:{s[1]}'].add('trait dispatch')
+
+def is_terminal(k):
+    v = nodes[k]
+    return v['vis'] == 'pub' or v['kind'] in ('impl-method', 'using')
+
+# root re-exports
+reexp = collections.defaultdict(list)
+for k, v in nodes.items():
+    if v['kind'] == 'using':
+        for c in callees[k]:
+            reexp[c].append(k)
+
+def reach_summary(k):
+    labels = collections.Counter()
+    seen = set(); stack = [k]
+    while stack:
+        x = stack.pop()
+        if x in seen: continue
+        seen.add(x)
+        for lab in direct.get(x, []): labels[lab] += 1
+        if x in trait_inv: labels['trait dispatch'] += 1
+        stack.extend(callees.get(x, ()))
+    return labels
+
+def short(lbls):
+    items = sorted(lbls.items(), key=lambda t: (-t[1], t[0]))
+    s = ', '.join(f'{a}×{b}' for a, b in items[:4])
+    if len(items) > 4: s += f' …(+{len(items)-4})'
+    return s
+
+TR = [k for k in nodes if is_terminal(k) and nodes[k]['kind'] != 'using']
+TR.sort(key=lambda k: (pkg_of(k.split(':')[0]), k.split(':')[0], int(k.split(':')[1])))
+
+def tr_symbol(k):
+    v = nodes[k]
+    return v['name']
+
+# ---------------------------------------------------------------- hand-out (ii)
+hx = rd('handout.tsv')
+hx.append(['src/pkg.generated.mbti:224', 'ManagedRuntime.controller', 'public-field (Controller, P-4 (d))'])
+hx.append(['src/migration/pkg.generated.mbti:590', 'MigrationHandlerContext.controller', 'public-field (Controller, P-4 (d))'])
+
+def norm_sym(s):
+    s = s.replace('trait ', '')
+    return s
+
+tr_names = collections.defaultdict(list)
+for k in TR:
+    tr_names[nodes[k]['name']].append(k)
+
+# fold root-package duplicates of symbols that exist in another package
+nonroot_hx = set(r[1] for r in hx if not r[0].startswith('src/pkg.generated.mbti'))
+hx_rows, hx_folded = [], collections.defaultdict(list)
+for r in hx:
+    loc, sym, why = r[0], r[1], r[2]
+    if loc.startswith('src/pkg.generated.mbti') and sym in nonroot_hx:
+        hx_folded[sym].append(loc)
+        continue
+    hx_rows.append((loc, sym, why))
+
+# ---------------------------------------------------------------- (iii)
+iii_sched = gg(r'Scheduler::(new|build|from)[a-z_]*\(', 'src/*.mbt', *NT)
+iii_reg = gg(r'\.register_computation\(|\.register_handle\(', 'src/*.mbt', *NT)
+iii_mint = gg(r'Cap::mint\(\)', 'src/*.mbt', *NT)
+iii_owner = gg(r'active_owner\s*=|active_owner~|with_owner_scope\(|active_owner\s*:|^\s*active_owner,', 'src/*.mbt', *NT)
+iii_handle_sig = subprocess.run("grep -nE '&(@runtime\\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti", shell=True, capture_output=True, text=True).stdout.strip().split('\n')
+iii_sched_pub = subprocess.run("grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti", shell=True, capture_output=True, text=True).stdout.strip().split('\n')
+
+# ---------------------------------------------------------------- (iv)
+variants = []
+for enum, f in [('ComputationOutput', 'src/runtime/pkg.generated.mbti'), ('AsyncComputeOutcome', 'src/async_computations/pkg.generated.mbti'), ('AsyncReturnApplyResult', 'src/async_computations/pkg.generated.mbti')]:
+    lines = open(f).read().split('\n'); inside = False
+    for i, l in enumerate(lines, 1):
+        if re.match(r'^pub\(all\) enum ' + enum + r' \{', l): inside = True; continue
+        if inside and l.startswith('}'): inside = False; continue
+        if inside: variants.append((f'{f}:{i}', enum, l.strip()))
+
+# ---------------------------------------------------------------- (v)
+v_lines = gg(r'def\.id([^a-z_]|$)|resolve_task_table_name\(|\.require_entry\(', 'src/async_computations/*.mbt', *NT)
+v_groups = collections.OrderedDict()
+for l in v_lines:
+    p, n = l.split(':')[:2]
+    d = encl(p, int(n))
+    v_groups.setdefault((p, d[0], d[1], d[2], d[3]), []).append(int(n))
+
+# ================================================================ assemble rows
+rows = []  # dict(id, src, sym, loc, reach, cls, basis)
+by_sym = {}
+CAL = {}  # filled below by calibration
+
+def add(prefix, src, sym, loc, reach, key=None):
+    rid = f'{prefix}-{sum(1 for r in rows if r["id"].startswith(prefix + "-")) + 1:03d}'
+    r = {'id': rid, 'src': src, 'sym': sym, 'loc': loc, 'reach': reach, 'cls': '未归类', 'basis': ''}
+    rows.append(r)
+    by_sym[key or sym] = r
+    return r
+
+for k in TR:
+    v = nodes[k]
+    sym = v['name']
+    lab = reach_summary(k)
+    re_ = ''
+    if k in reexp:
+        re_ = '；根门面重导出（' + ', '.join(reexp[k]) + '）'
+    how = {'sink': '直接含汇点', 'trait-dispatch': '经 trait 派发', 'caller': '经调用'}[v['how']]
+    vis = '' if v['vis'] == 'pub' else '（非 pub 的 impl，经 trait 可达）'
+    add('TR', '(i)', sym + vis, k, f'{how}；{short(lab)}{re_}')
+
+def find_tr(sym):
+    for r in rows:
+        if r['id'].startswith('TR-') and r['sym'].split('（')[0] == sym:
+            return r
+    return None
+
+hx_in_tr, hx_new = [], []
+for loc, sym, why in hx_rows:
+    r = find_tr(norm_sym(sym))
+    fold = hx_folded.get(sym, [])
+    note = ('；根门面同名重导出 ' + ', '.join(fold)) if fold else ''
+    if r:
+        r['reach'] += f'；交出句柄：{why}（{loc}）{note}'
+        hx_in_tr.append((loc, sym, r['id']))
+    else:
+        rr = add('HX', '(ii)', sym, loc, f'交出句柄：{why}{note}')
+        hx_new.append((loc, sym, rr['id']))
+
+# (iii)
+sc_new, sc_xref = [], []
+def sc(loc, sym, what):
+    r = find_tr(sym) or by_sym.get(sym)
+    if r and r['id'].split('-')[0] in ('TR', 'HX'):
+        r['reach'] += f'；(iii) {what}'
+        sc_xref.append((loc, sym, r['id']))
+        return r
+    for rr in rows:
+        if rr['id'].startswith('SC-') and rr['loc'] == loc:
+            rr['reach'] += f'；{what}'
+            return rr
+    rr = add('SC', '(iii)', sym, loc, what)
+    sc_new.append((loc, sym, rr['id']))
+    return rr
+for l in iii_sched:
+    p, n = l.split(':')[:2]; d = encl(p, int(n))
+    if l.split(':', 2)[2].lstrip().startswith('pub fn'):
+        continue  # declarations, listed with the Scheduler methods below
+    sc(f'{p}:{n}', f'调度器构造点（{d[1]} 内）', '调度器 handle 来源：唯一的非测试构造点，handle 列表来自 ComputationRegistry::resolve_schema_handles')
+sc('src/runtime/protocol.mbt:1337', 'resolve_schema_handles 第 1 个来源（self.handles）', '调度器 handle 来源：直接注册的 handle（ComputationRegistry::register_handle），属主取 handle 自报 target()')
+sc('src/runtime/protocol.mbt:1352', 'resolve_schema_handles 第 2 个来源（build_handle_from_binding）', '调度器 handle 来源：工厂按 schema 绑定构造，属主取 handle 自报 target()')
+for l in iii_reg:
+    p, n = l.split(':')[:2]; d = encl(p, int(n))
+    sc(f'{p}:{n}', f'{d[1]} 内的注册调用', '直接注册入口的非测试调用点：' + l.split(':', 2)[2].strip())
+for l in iii_owner:
+    p, n = l.split(':')[:2]; d = encl(p, int(n))
+    sc(f'{p}:{n}', f'定属主位置（{d[1]}）', '给计算上下文定属主：' + l.split(':', 2)[2].strip())
+for l in iii_handle_sig:
+    f, n, rest = l.split(':', 2)
+    m = re.match(r'^pub (async )?fn(\[[^\]]*\])? ([\w:]+)|^pub type (\w+)', rest)
+    sym = (m.group(3) or 'type ' + m.group(4)) if m else rest[:40]
+    if f == 'src/pkg.generated.mbti':
+        # root re-exports of computations/runtime symbols
+        other = [x for x in iii_handle_sig if not x.startswith('src/pkg.generated.mbti') and (sym.replace('type ', '') in x)]
+        if other:
+            continue
+    sc(f'{f}:{n}', sym, '签名含 &ComputationHandle（D-11）')
+for l in iii_sched_pub:
+    f, n, rest = l.split(':', 2)
+    sym = re.match(r'^pub (async )?fn ([\w:]+)', rest).group(2)
+    sc(f'{f}:{n}', sym, 'Scheduler 的公开方法（D-11）')
+
+# (iv)
+for loc, enum, var in variants:
+    add('OV', '(iv)', f'{enum}::{var}', loc, '计算交给内核应用的输出变体（D-13、R-10）')
+
+# (v)
+ad_new, ad_xref = [], []
+for (p, dl, name, vis, kind), lines in v_groups.items():
+    what = '异步定义的 id / 任务表名使用点：' + ', '.join(f'{p}:{x}' for x in lines)
+    r = find_tr(name)
+    if r:
+        r['reach'] += f'；(v) {what}'
+        ad_xref.append((name, r['id']))
+        continue
+    if vis != 'pub' and kind == 'fn':
+        rr = add('AD', '(v)', f'{name}（非 pub）', f'{p}:{dl}', what)
+        ad_new.append((name, rr['id']))
+        continue
+    rr = add('AD', '(v)', name, f'{p}:{dl}', what)
+    ad_new.append((name, rr['id']))
+
+# (vi)
+for loc, name in W:
+    add('SW', '(vi)', name, loc, '存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query）')
+for loc, name in nondml_pub:
+    add('SN', '(vi) 旁注', name, loc, 'storage 包内只到达非 DML 的 execute（DDL 或会话设置）')
+
+# ================================================================ calibration (set by caller module)
+import calibration
+calibration.apply(rows)
+
+# ================================================================ output
+def esc(s):
+    return s.replace('|', '\\|')
+
+total = len(rows)
+uncl = sum(1 for r in rows if r['cls'] == '未归类')
+counts = collections.Counter(r['id'].split('-')[0] for r in rows)
+print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-head.tmpl'), encoding='utf-8').read().format(
+    total=total, uncl=uncl, cal=total - uncl,
+    n_tr=counts['TR'], n_hx=counts['HX'], n_sc=counts['SC'], n_ov=counts['OV'], n_ad=counts['AD'], n_sw=counts['SW'], n_sn=counts['SN'],
+    n_st_exec=len(st_exec), n_st_query=len(st_query), n_s12=len(s12), n_s3=len(s3), n_s4=len(s4),
+    n_s4_dml=sum(1 for a, b in s4 if b.endswith('DML')), n_s4_pass=sum(1 for a, b in s4 if b.endswith('passthrough')), n_s4_read=sum(1 for a, b in s4 if b.endswith('read')),
+    n_nodes=len(nodes), n_tr_pub=sum(1 for k in TR if nodes[k]['vis'] == 'pub'),
+    n_hx_all=len(hx), n_hx_rows=len(hx_rows), n_hx_fold=sum(len(v) for v in hx_folded.values()), n_hx_in_tr=len(hx_in_tr), n_hx_new=len(hx_new),
+    n_sched=len(iii_sched), n_reg=len(iii_reg), n_mint=len(iii_mint), n_owner=len(iii_owner), n_hsig=len(iii_handle_sig), n_spub=len(iii_sched_pub),
+    n_sc_xref=len(sc_xref), n_var=len(variants), n_v=len(v_lines), n_v_groups=len(v_groups), n_ad_xref=len(ad_xref),
+    n_w=len(W), n_nondml=len(nondml_pub),
+    n_a=len(TR), a_minus_b=len(TR) - len(hx_in_tr),
+))
+print('## 3. 行表\n')
+print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。\n')
+cur = None
+SEC = {'TR': '### 3.1 (i) 汇点追踪到的公开符号', 'HX': '### 3.2 (ii) 交出句柄、且不在 3.1 的公开符号（两路差集补行）', 'SC': '### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的', 'OV': '### 3.4 (iv) 计算输出变体', 'AD': '### 3.5 (v) 异步定义的 id 与任务表名使用点中不在前几节的', 'SW': '### 3.6 (vi) 存储写方法（机械派生的一组）', 'SN': '### 3.7 (vi) 旁注：storage 包内只到达非 DML execute 的公开方法'}
+for r in rows:
+    p = r['id'].split('-')[0]
+    if p != cur:
+        cur = p
+        print('\n' + SEC[p] + '\n')
+        print('| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |')
+        print('|---|---|---|---|---|---|---|')
+    print(f"| {r['id']} | {r['src']} | `{esc(r['sym'])}` | `{r['loc']}` | {esc(r['reach'])} | {r['cls']} | {esc(r['basis'])} |")
+
+print()
+print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-tail.tmpl'), encoding='utf-8').read().format(
+    cal_ids='、'.join(f"{r['id']}（`{r['sym']}`，{r['cls']}）" for r in rows if r['cls'] != '未归类')))
+# appendix: call sites
+print('\n## 附录 A. 汇点调用点逐条登记\n')
+print('每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/04-closure-edges.tsv`。\n')
+print(f'### A.1 storage 包之外（{len(out_sites)} 条 = S1/S2 {len(s12)} + S3 {len(s3)} + S4 {len(s4)}）\n')
+print('| 位置 | 类别 | 判定 | 所在声明 |')
+print('|---|---|---|---|')
+for site, kind in out_sites:
+    p, n = site.split(':')[:2]
+    d = encl(p, int(n))
+    cat, ver = kind.split(':', 1)
+    if cat == 'S1S2':
+        cat = 'S2 助手' if not ver.startswith('ERStorage::') else 'S1 存储写方法'
+        ver = ver
+    elif cat == 'S3':
+        ver = '汇点'
+    else:
+        ver = {'query-DML': '汇点（DML … RETURNING）', 'query-passthrough': '汇点（转发调用方的 SQL）', 'query-read': '非汇点（读）'}[ver]
+    print(f'| `{p}:{n}` | {cat} | {ver} | `{d[1]}` |')
+print(f'\n### A.2 storage 包之内（{len(st_sites)} 条 = execute {len(st_exec)} + query {len(st_query)}）\n')
+print('| 位置 | 调用 | 判定 | 所在声明 |')
+print('|---|---|---|---|')
+for k, c, v in st_sites:
+    p, n = k.split(':')
+    d = encl(p, int(n))
+    print(f'| `{k}` | {c} | {v} | `{d[1]}` |')
+
+print(f'\n## 附录 B. 两路对照的明细\n')
+print(f'(ii) 的 {len(hx)} 行中，{sum(len(v) for v in hx_folded.values())} 行是根门面对他包同名符号的重导出，并入原行；其余 {len(hx_rows)} 行：{len(hx_in_tr)} 行同时在 3.1（B∩A，标在该行「交出句柄」处），{len(hx_new)} 行不在 3.1（B\\A，补成 3.2 的行）。')
+print(f'3.1 的 {len(TR)} 行中 {len(TR) - len(hx_in_tr)} 行不在 (ii)（A\\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。\n')
+print('B∩A：' + '；'.join(f'`{s}`→{i}' for _, s, i in hx_in_tr) + '\n')

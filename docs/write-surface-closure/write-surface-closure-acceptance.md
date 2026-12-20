@@ -165,4 +165,60 @@ M-01 处置的六条台账，当前状态如下：
 
 ## 工作者提案
 
-（由 M-02 第 1 步的工作者覆盖写入。M-01 第 4 步的提案见提交 `e6e3945` 中本文件的版本。）
+M-02 第 1 步，工作者（Claude Opus 5.5 high）。M-01 第 4 步的提案见提交 `e6e3945` 中本文件的版本。
+
+**提交**：本段所在的检查点提交。新增：
+- `docs/write-surface-closure/population.md`
+- `docs/write-surface-closure/evidence/cycle-6/`（`01-rerun.sh`、`01-rerun-log.txt`、`derive/`）
+
+**各来源类别的派生命令与原始条数**：命令原文见 `population.md` 第 1 节。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。
+
+| 类别 | 原始条数 | 成行 |
+|---|---|---|
+| (vi) storage 包内 `.execute(` / `.query(` | 30 / 53（DML 21 + 16） | DML 所在声明 21 个 → 闭包得 `ERStorage` 写方法 44 个（3.6，SW-001–044）；只到非 DML 的公开方法 7 个（3.7，SN-001–007） |
+| (i) S1+S2（编译器，native = js） | 102 | 一并计入下一行 |
+| (i) S3 `.execute(` | 113 | 一并计入下一行 |
+| (i) S4 `.query(` | 70（DML 8、转发 3、读 59） | 汇点 226 条，所在声明 140 个；trait 派发种子 27 个（原始 63 行）；闭包节点 327 个 → 公开符号与 impl 方法 168 行（3.1，TR-001–168；其中 impl 方法 60 行） |
+| (ii) `.mbti` 交出句柄 | 101 + `Controller` 字段 2 = 103 | 根门面重导出 19 行并入原行；84 行进对照 |
+| (iii) 调度器构造 / 注册调用 / `Cap::mint()` / 定属主 / `&ComputationHandle` / `Scheduler` 公开方法 | 3 / 2 / 0 / 12 / 27 / 8 | 3.3（SC-001–042）；已在 3.1、3.2 的 4 处标在原行 |
+| (iv) 三个枚举的变体 | 18 | 3.4（OV-001–018） |
+| (v) 异步定义 id 与任务表名使用点 | 29 行，17 组 | 3.5（AD-001–011）；6 组在 3.1 原行 |
+| (vii) 本提交上不存在的符号 | 5 个名称，检索均为 0 | 不成行，列在第 4 节 |
+
+**两路差集**
+- A（汇点追踪的公开符号）168。
+- B（`.mbti` 交出句柄，去重后）84。
+- B∩A 1；B\A 83，补成 3.2 的行（HX-001–083）；A\B 167。
+
+**行数**
+- 总 373 行，未归类 367 行。
+- 校准 6 行：TR-135 本项关闭；TR-115 交互之内的写；TR-151 由声明驱动的框架写（前提 D-11、D-12）；TR-164 由声明驱动的框架写；HX-059 内核跨包管道；HX-078 范围外并已登记（OOS-03）。
+
+**进度量**：`unclassified-rows(down)` 实测初值 367。来源：`population.md` 第 2 节，复跑命令见 `01-rerun-log.txt` 末两段。本步没有运行 `progress` / `state`。
+
+**运行的核对命令与退出码**（`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，退出码 0，输出 `01-rerun-log.txt`）
+- 31 段命令逐段记录退出码。
+- 29 段为 0。
+- 2 段为 1：`::(execute|query)\(` 与 `Cap::mint\(\)` 两次 `git grep` 无匹配，计数 0。
+- 其中各中间文件（storage 种子与闭包边、S1/S2/S3/S4 调用点、所在声明、全量闭包边、交出句柄）与复跑输出逐行相同。`population.md` 与生成脚本的输出逐字节相同。
+- `git diff --stat 0a81e35 HEAD -- src` 为空。
+- 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索为 0。
+- REQ-11 检索（`01-rerun.sh` 之外，`grep -rniE 'mesh|medeo|iris|patient|clinic|hospital|doctor|medical|diagnos|prescri' docs/write-surface-closure/population.md docs/write-surface-closure/evidence/cycle-6`）为 0 行。
+
+**实际投入**：约 190 分钟（含上下文压缩后的续做）。
+
+**提请**：总行数 373 不在预期 3 的 100–250 之内（设计估算约 145）。各节行数：
+
+| 节 | 内容 | 行数 |
+|---|---|---|
+| 3.1 | 汇点追踪 | 168 |
+| 3.2 | 交出句柄差集 | 83 |
+| 3.3 | 调度器与属主 | 42 |
+| 3.4 | 输出变体 | 18 |
+| 3.5 | 异步定义使用点 | 11 |
+| 3.6 | 存储写方法 | 44 |
+| 3.7 | storage 非 DML | 7 |
+
+按预期 3，提请下一次复评据实测修正 M-02 的步数与 `C`。
+
+**向主 agent 的提问**：无。

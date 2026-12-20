@@ -1,0 +1,970 @@
+# 写入口人口（REQ-01）
+
+本文件是核心目标 1 契约 C 类的固定人口，由 M-02 第 1 步派生。`src/` 与提交 `0a81e35` 相同（`git diff --stat 0a81e35 HEAD -- src` 为空），下文的 `文件:行` 都指这棵树。第 3 节的行表与两个附录由一次性脚本 `evidence/cycle-6/derive/gen_population.py` 从第 1 节各命令的原始输出拼成；脚本只做连接与编号，不做判断。归类与依据只在第 3 节的「归类」「依据」两栏，校准行之外都是「未归类」。
+
+本节以下的 `$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。全部命令在仓库根目录以 bash 运行。`sinkprobe.sh`、`closure.py`、`wsc_pop.py`、`handout.py` 都是一次性取数脚本，不是门禁，不维护：
+- `sinkprobe.sh`：把仓库在给定提交上克隆到临时目录，给指定声明加 `#deprecated`，运行 `moon check --output-json`（native 与 js），列出编译器报告的每个引用点。
+- `wsc_pop.py`：把 `文件:行` 归到它之前最近的、顶格的顶层声明。可识别 `impl … with` 与 `fn[T]`（R-05）。
+- `closure.py`：用前者向上求调用闭包。
+- `handout.py`：扫描 `.mbti`。
+
+本文件由 `python3 $D/gen_population.py $D > docs/write-surface-closure/population.md` 生成；`calibration.py` 存放校准行的归类与依据，`population-head.tmpl` 与 `population-tail.tmpl` 存放说明文字。
+
+## 0. 口径
+
+- **写汇点**（契约 1）：
+  - S1：`ERStorage` 的写方法，名单见 (vi)；
+  - S2：`src/runtime/row_insert.mbt` 的五个助手；
+  - S3：`driver` 与 `storage` 两个包之外的 `.execute(`；
+  - S4：同样范围内发出 DML 的 `.query(`。
+  - storage 包内另按 D-03 派生写方法名单：汇点是该包内的 DML `execute` 与 DML `query`。
+- **S1、S2 的调用点由编译器按类型解析**，不按方法名检索。`.create(`、`.update(` 这类名字会命中别的类型。
+- **S3、S4 是 trait 对象上的调用，按文本检索。** 每一条原始输出都登记在附录 A，并逐条写判定：
+  - S4 的判定读该处实际拼出的 SQL；
+  - 转发调用方 SQL 的包装（迁移包的故障注入 driver）按汇点计。
+- **「追到能从包外到达它的全部公开符号」取字面。** 从每个汇点调用点的所在声明向上求引用闭包：
+  - 闭包穿过私有声明，也穿过公开声明，跨包继续；
+  - 每个遇到的公开函数与 `pub impl` 的方法都是一行。
+  - 引用包括调用与把函数当值传递，编译器都报告。
+- **trait 派发的边由编译器看不出，单独补。** 做法：
+  - 先检索调用点：被追到的 impl 方法所属 trait 的方法，在非测试代码中的全部调用点，见 (i)-5；
+  - 再把这些调用点的所在声明作为种子并入闭包。
+- **根门面的 `pub using` 重导出不另成行**，标在原符号的行上。
+- **storage 包内只到达 DDL 或会话设置的 `execute` 不作为 (vi) 的种子。**
+  - D-03 写明 `setup` 不加闸；
+  - 这类公开方法单列在 3.7，作为待归类的行。
+  - PostgreSQL 序列的 `nextval` / `setval` 是 `SELECT`，不是 DML，在附录 A.2 标为序列。它们的所在函数都只被建行路径与 `setup` 调用。
+- **(ii) 的「句柄类型」与「交出」：**
+  - 句柄类型：`ERStorage`，`TransactionConn`，driver（`DatabaseDriver` 及其公开实现 `SqliteDriver`、`PostgresDriver`、`FaultInjectingDriver`），可写上下文。
+  - 可写上下文：`ComputationContext`、`ActionWriteContext`、`BusinessTransactionScope`、`StorageTransactionScope`、`TransactionalAuditContext`，以及 `PostCommitContext`；`PostCommitContext` 的 `dispatch`、`dispatch_event_source`、`erase_subject` 到达汇点，见 3.1。
+  - 「交出」指以下任一：
+    - 返回值含句柄；
+    - 公开字段的类型含句柄；
+    - 回调参数或回调类型别名的参数含句柄；
+    - `pub(open)` trait 的方法参数含句柄。
+  - 只把句柄当入参接收的符号不算交出。它们若写库，已经在汇点追踪里成行。
+  - 另加 P-4 (d) 点名的两个 `Controller` 公开字段。`Controller` 本身不当作句柄：按 D-05，它的每个到达汇点的公开方法都在 3.1 各成一行。
+
+## 1. 派生命令与原始条数
+
+### (vi) 存储写方法（先派生，(i) 的 S1 用它）
+
+1. `git grep -n -E '\.execute\(|::execute\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l` → **30**。其中 DDL 7 条、会话设置 2 条，其余 21 条是 DML。逐条判定见附录 A.2。
+2. 同上，把 `execute` 换成 `query` → **53**。其中 DML（`UPDATE`/`INSERT`/`DELETE … RETURNING`）16 条，序列 4 条，其余是读。读包括转发闭包：转发闭包的调用方 SQL 已逐个核对为 `SELECT`。
+3. 种子：上面 37 条 DML 调用点的所在声明，共 21 个（`$D/storage-seeds.tsv`）。复跑：`` grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$2); print $2}' | python3 $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u ``。
+4. `python3 $D/closure.py HEAD $D/storage-seeds.tsv all src/storage/ > $D/storage-edges.tsv`。在 storage 包内穿过全部声明求闭包；公开方法是种子或调用方中的 `pub`。
+   - 结果：**44** 个 `ERStorage` 公开方法（3.6），全是 `ERStorage` 的方法。
+   - 与立项按方法名初判的 43 个相比，多出 `ERStorage::lock_global_key_in_tx`：它先 `INSERT … ON CONFLICT DO NOTHING` 写占位行，再加锁读取（`src/storage/global_state.mbt:286`）。
+   - 没有少的。
+5. 只到达非 DML 调用点的公开方法：以 9 条非 DML `execute` 的所在声明为种子，共 5 个（`$D/storage-nondml-seeds.tsv`；复跑同第 3 条，把 `/DML/` 换成 `/DDL|会话/`）。`python3 $D/closure.py HEAD $D/storage-nondml-seeds.tsv all src/storage/ > $D/storage-nondml-edges.tsv`，取公开方法，再减去第 4 条的那些 → **7** 个（3.7）。
+
+### (i) 汇点调用点与追到的公开符号
+
+1. S3：`git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l` → **113**。
+2. S4：同上，把 `execute` 换成 `query` → **70**。逐条读 SQL：DML **8**，转发 **3**，读 **59**。
+3. 三项检查，结果都是 0：
+   - 同范围内的 `::execute(` / `::query(` 写法：`git grep -n -E '::(execute|query)\(' …`；
+   - 注释行；
+   - 一行两次调用。
+4. S1、S2（编译器）：`bash $D/sinkprobe.sh HEAD $D/targets-s1s2.tsv | awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' | wc -l` → **102**。
+   - `targets-s1s2.tsv` 是 (vi) 的 44 个方法加五个助手。
+   - native 与 js 的引用集合逐条相同。
+   - 储存的行见 `$D/sites-s12.tsv`。
+5. 汇点调用点合计 102 + 113 + 70 条，全部登记在附录 A.1。
+   - 其中非汇点（读）59 条，其余 226 条是汇点。
+   - S3、S4 的原始输出连同逐条判定存为 `$D/sites-s3.tsv`、`$D/sites-s4.tsv`。前一栏与第 1、2 条的命令输出逐行相同；S4 的判定栏是逐条读 SQL 的结果。
+   - 226 条的所在声明共 140 个（`$D/sink-encl.tsv`）。复跑：`cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | wc -l`。
+6. trait 派发补边：`git grep -n -E '(\.|::)(before_commit|on_setup|on_schedule_timer|on_sync_output_produced|on_async_scheduled|on_mutations_propagated|on_erase_subject|after_setup|compute_full|compute_incremental|compute_batch_incremental|apply_event|resolve_target_ids)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → 63 行。
+   - 去掉 13 行，余 50 行：
+     - `ExtremumCore` 的同名私有函数定义行 3 行（`src/computations/extremum.mbt:1119`、`:1765`、`:1939`）；
+     - impl 方法里转发给 `self.core` 的调用 9 行（同文件 `:2377`–`:2694`），这些 impl 方法本身已是节点；
+     - trait 默认实现里转发给本 trait 方法的 1 行（`src/runtime/protocol.mbt:1632`）。
+   - 另加 `on_erase_subject_with_context(` 的调用 1 处（`src/runtime/controller.mbt:1434`），共 51 行（`$D/trait-seeds-raw.tsv`）。
+   - 这些行的所在函数共 27 个，作为种子（`$D/trait-seeds.tsv`）。
+7. `python3 $D/closure.py HEAD $D/all-seeds.tsv all src/ > $D/all-edges2.tsv`。
+   - 种子 152 个，即上两项的并集。
+   - 结果：节点 327 个，其中公开声明或 impl 方法 168 个（不含 3 个根门面 `pub using`）。这 168 个是 3.1 的行。
+
+### (ii) 签名交出句柄的公开符号
+
+1. `python3 $D/handout.py` → 九份 `.mbti` 中签名提及句柄类型的行共 376 行，其中交出句柄的 101 行。九份是根门面与八个包，没有 internal 包。每份交出的行数 / 提及的行数：
+   - `src/pkg.generated.mbti` 19 / 41
+   - `src/async_computations` 6 / 24
+   - `src/computations` 35 / 37
+   - `src/core` 0 / 0
+   - `src/driver` 8 / 17
+   - `src/migration` 2 / 17
+   - `src/runtime` 29 / 165
+   - `src/storage` 2 / 75
+   - `src/write_model_prototype`（原型包） 0 / 0
+   - 存为 `$D/handout.tsv`；`--all` 列出全部 376 行。
+   - 另 `grep -nE '^\s+\w+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti` → 2 行。
+   - 合计 **103** 行。
+2. 其中 19 行是根门面对他包同名符号的重导出（类型别名、`with_transaction`、`with_isolated_pg_db`），并入原行。其余 84 行进入两路对照（第 2 节）。
+
+### (iii) 调度器 handle 来源、`Cap::mint()` 调用点、定属主位置
+
+1. 调度器构造点：`git grep -n -E 'Scheduler::(new|build|from)[a-z_]*\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **3** 行（2 行是声明，1 行是调用）。
+   - 调用点的 handle 列表来自 `ComputationRegistry::resolve_schema_handles`。
+   - 该函数在本提交上只有两处 `push`（`src/runtime/protocol.mbt:1337`、`:1352`）。
+   - 立项草稿树上的第三个来源（按声明注册）不存在，见第 4 节。
+2. 直接注册入口的非测试调用点：`git grep -n -E '\.register_computation\(|\.register_handle\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **2** 行。
+3. `Cap::mint()` 的非测试调用点：`git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **0**。`src/internal/kernel` 尚未落地，见第 4 节。
+4. 定属主位置：`git grep -n -E 'active_owner\s*=|active_owner~|with_owner_scope\(|active_owner\s*:|^\s*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **12** 行。
+5. 签名含 `&ComputationHandle`：`grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti` → **27** 行。根门面重导出的同名行并入原行。
+6. `Scheduler` 的公开方法：`grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti` → **8** 行。
+7. 以上各行已在 3.1 或 3.2 的，标在那一行上，共 4 处；其余成为 3.3 的行。
+
+### (iv) 输出变体
+
+对三个枚举在各自的 `.mbti` 中取 `pub(all) enum <名> {` 与 `}` 之间的行 → **18** 个变体（`ComputationOutput` 6、`AsyncComputeOutcome` 7、`AsyncReturnApplyResult` 5），各一行（3.4）。
+
+### (v) 异步引擎点名函数与异步定义的 id、任务表名使用点
+
+1. `complete_task_as_worker`、`cleanup_async_tasks`、`invalidate_unapplied_tasks` 都已由汇点追踪到达，是 3.1 的行。
+2. `git grep -n -E 'def\.id([^a-z_]|$)|resolve_task_table_name\(|\.require_entry\(' HEAD -- 'src/async_computations/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'` → **29** 行，按所在声明分成 17 组。
+   - 任务表名不由定义自带，而是在 `register` 里由 `resolve_task_table_name(def.target, def.config)` 从目标与异步配置导出（`src/async_computations/engine.mbt:45`）。
+   - 所在声明已是 3.1 行的组，标在那一行上，共 6 组；其余成为 3.5 的行。
+
+## 2. 计数、两路对照与进度量初值
+
+- **行数：**
+  - 总 **373** 行：3.1 汇点追踪 168，3.2 交出句柄差集补行 83，3.3 调度器与属主 42，3.4 输出变体 18，3.5 异步定义使用点 11，3.6 存储写方法 44，3.7 storage 非 DML 7。
+  - 已归类 6 行（校准），**未归类 367 行**。
+  - `unclassified-rows(down)` 的实测初值为 **367**，由下一圈验收者复核后写入状态头。
+- **B (1)：汇点调用点条数相等。**
+  - storage 包之外：原始输出 102 + 113 + 70 条，附录 A.1 登记同样条数；
+  - storage 包之内：30 + 53 条，附录 A.2 登记同样条数。
+- **两路对照（R-05）。** A 是 3.1 的 168 个符号，B 是 (ii) 去掉根门面重复后的 84 行。
+  - B∩A：1 行。交出句柄这一事实标在 3.1 该行。
+  - B\A：83 行，补成 3.2 的行。多数只交出句柄、自身不写，归类时逐个裁定。
+  - A\B：167 行。签名不交出句柄，留在 3.1。
+  - 明细见附录 B。
+- **(ii) 全集的其余行。** 提及句柄、但只把句柄当入参接收的 `.mbti` 行（`handout.py --all` 中没有交出标记的 275 行）不成行，理由与归属如下：
+  - 写库的已在 3.1。例如 `Scheduler::propagate` 接收存储句柄与事务，在 3.1 成行。
+  - 不写库的被汇点追踪排除。例如 `ERStorage::find_in_tx` 只接收事务。
+  - 两路对照只对「交出」一侧。
+
+
+## 3. 行表
+
+字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。
+
+
+### 3.1 (i) 汇点追踪到的公开符号
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| TR-001 | (i) | `ManagedRuntime::setup` | `src/facade.mbt:699` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-002 | (i) | `ManagedRuntime::create_fact` | `src/facade.mbt:714` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-003 | (i) | `ManagedRuntime::create_facts_batch` | `src/facade.mbt:726` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
+| TR-004 | (i) | `ManagedRuntime::dispatch` | `src/facade.mbt:976` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-005 | (i) | `ManagedRuntime::dispatch_internal` | `src/facade.mbt:988` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-006 | (i) | `ManagedRuntime::drain_due_triggers` | `src/facade.mbt:1032` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-007 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_setup` | `src/async_computations/engine.mbt:343` | 经调用；execute×4 | 未归类 |  |
+| TR-008 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_sync_output_produced` | `src/async_computations/engine.mbt:371` | 经调用；execute×2 | 未归类 |  |
+| TR-009 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_async_scheduled` | `src/async_computations/engine.mbt:399` | 经调用；query-DML×2, execute×1 | 未归类 |  |
+| TR-010 | (i) | `impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_mutations_propagated` | `src/async_computations/engine.mbt:423` | 经调用；execute×3 | 未归类 |  |
+| TR-011 | (i) | `AsyncComputationEngine::complete_task_as_worker` | `src/async_computations/engine.mbt:528` | 直接含汇点；execute×1；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:535 | 未归类 |  |
+| TR-012 | (i) | `AsyncComputationEngine::invalidate_unapplied_tasks` | `src/async_computations/engine.mbt:564` | 经调用；execute×2；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:571 | 未归类 |  |
+| TR-013 | (i) | `AsyncComputationEngine::handle_async_return` | `src/async_computations/engine.mbt:624` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:631, src/async_computations/engine.mbt:833, src/async_computations/engine.mbt:846 | 未归类 |  |
+| TR-014 | (i) | `AsyncComputationEngine::cleanup_async_tasks` | `src/async_computations/engine.mbt:1228` | 经调用；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, query-DML×2 …(+3)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:1276, src/async_computations/engine.mbt:1286 | 未归类 |  |
+| TR-015 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: on_setup` | `src/async_computations/external_process.mbt:1019` | 经调用；execute×1 | 未归类 |  |
+| TR-016 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize` | `src/async_computations/external_process.mbt:1057` | 经调用；ERStorage::update_in_tx×1 | 未归类 |  |
+| TR-017 | (i) | `impl @runtime.RuntimeHook for ExternalProcessEngine :: before_commit` | `src/async_computations/external_process.mbt:1278` | 经调用；execute×3 | 未归类 |  |
+| TR-018 | (i) | `ExternalProcessEngine::settle_external_process` | `src/async_computations/external_process.mbt:1945` | 经调用；trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+4) | 未归类 |  |
+| TR-019 | (i) | `settle_external_process` | `src/async_computations/external_process.mbt:1966` | 经调用；trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+4)；根门面重导出（src/facade.mbt:428） | 未归类 |  |
+| TR-020 | (i) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full` | `src/async_computations/handle.mbt:521` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:527 | 未归类 |  |
+| TR-021 | (i) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_incremental` | `src/async_computations/handle.mbt:533` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5)；(v) 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:541 | 未归类 |  |
+| TR-022 | (i) | `ManagedWorker::poll_outbox_once` | `src/async_computations/managed_worker.mbt:335` | 经调用；execute×5, trait dispatch×4, ERStorage::set_global_value_in_tx×2, ERStorage::update_in_tx×2 …(+5) | 未归类 |  |
+| TR-023 | (i) | `ManagedWorker::poll_triggers_once` | `src/async_computations/managed_worker.mbt:520` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-024 | (i) | `ManagedWorker::tick_once` | `src/async_computations/managed_worker.mbt:636` | 经调用；trait dispatch×12, execute×11, ERStorage::delete_in_tx×5, ERStorage::compare_and_set_record_in_tx×4 …(+11) | 未归类 |  |
+| TR-025 | (i) | `impl @runtime.RuntimeHook for OutboxEngine :: on_setup` | `src/async_computations/outbox.mbt:1951` | 经调用；execute×1 | 未归类 |  |
+| TR-026 | (i) | `impl @runtime.RuntimeHook for OutboxEngine :: before_commit` | `src/async_computations/outbox.mbt:1983` | 经调用；execute×1 | 未归类 |  |
+| TR-027 | (i) | `impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject` | `src/async_computations/outbox.mbt:2387` | 直接含汇点；execute×2 | 未归类 |  |
+| TR-028 | (i) | `OutboxEngine::claim_outbox_batch_in_tx` | `src/async_computations/outbox.mbt:2678` | 直接含汇点；query-DML×2 | 未归类 |  |
+| TR-029 | (i) | `OutboxEngine::claim_outbox_batch` | `src/async_computations/outbox.mbt:3043` | 经调用；query-DML×2 | 未归类 |  |
+| TR-030 | (i) | `OutboxEngine::ack_outbox` | `src/async_computations/outbox.mbt:3099` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-031 | (i) | `OutboxEngine::fail_outbox` | `src/async_computations/outbox.mbt:3311` | 直接含汇点；execute×2 | 未归类 |  |
+| TR-032 | (i) | `OutboxEngine::reclaim_expired_leases` | `src/async_computations/outbox.mbt:3560` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-033 | (i) | `OutboxEngine::replay_dead_letter` | `src/async_computations/outbox.mbt:3621` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-034 | (i) | `OutboxEngine::cleanup_terminal_entries` | `src/async_computations/outbox.mbt:3708` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-035 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_setup` | `src/async_computations/scheduled_trigger.mbt:964` | 经调用；execute×1 | 未归类 |  |
+| TR-036 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer` | `src/async_computations/scheduled_trigger.mbt:1006` | 经调用；execute×2 | 未归类 |  |
+| TR-037 | (i) | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit` | `src/async_computations/scheduled_trigger.mbt:1042` | 经调用；execute×3 | 未归类 |  |
+| TR-038 | (i) | `ScheduledTriggerEngine::drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4570` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11) | 未归类 |  |
+| TR-039 | (i) | `drain_due_triggers` | `src/async_computations/scheduled_trigger.mbt:4703` | 经调用；trait dispatch×12, execute×6, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4 …(+11)；根门面重导出（src/facade.mbt:428） | 未归类 |  |
+| TR-040 | (i) | `ScheduledTriggerEngine::reclaim_expired_leases` | `src/async_computations/scheduled_trigger.mbt:4861` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-041 | (i) | `ScheduledTriggerEngine::cancel_trigger` | `src/async_computations/scheduled_trigger.mbt:4906` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-042 | (i) | `ScheduledTriggerEngine::cleanup_terminal_triggers` | `src/async_computations/scheduled_trigger.mbt:4957` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-043 | (i) | `impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids` | `src/computations/average.mbt:285` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-044 | (i) | `impl @runtime.ComputationHandle for AverageHandle :: compute_full` | `src/computations/average.mbt:300` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-045 | (i) | `impl @runtime.ComputationHandle for AverageHandle :: compute_incremental` | `src/computations/average.mbt:373` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-046 | (i) | `impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids` | `src/computations/bool_agg.mbt:421` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-047 | (i) | `impl @runtime.ComputationHandle for EveryHandle :: compute_full` | `src/computations/bool_agg.mbt:436` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-048 | (i) | `impl @runtime.ComputationHandle for EveryHandle :: compute_incremental` | `src/computations/bool_agg.mbt:471` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-049 | (i) | `impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids` | `src/computations/bool_agg.mbt:689` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-050 | (i) | `impl @runtime.ComputationHandle for AnyHandle :: compute_full` | `src/computations/bool_agg.mbt:704` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-051 | (i) | `impl @runtime.ComputationHandle for AnyHandle :: compute_incremental` | `src/computations/bool_agg.mbt:739` | 经调用；ERStorage::lock_global_key_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-052 | (i) | `impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids` | `src/computations/count.mbt:193` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-053 | (i) | `impl @runtime.ComputationHandle for CountHandle :: compute_full` | `src/computations/count.mbt:208` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-054 | (i) | `impl @runtime.ComputationHandle for CountHandle :: compute_incremental` | `src/computations/count.mbt:240` | 经调用；ERStorage::atomic_delta_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-055 | (i) | `impl @runtime.ComputationHandle for CountHandle :: compute_batch_incremental` | `src/computations/count.mbt:354` | 经调用；ERStorage::atomic_delta_in_tx×1 | 未归类 |  |
+| TR-056 | (i) | `impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids` | `src/computations/extremum.mbt:2372` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-057 | (i) | `impl @runtime.ComputationHandle for MinHandle :: compute_full` | `src/computations/extremum.mbt:2381` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-058 | (i) | `impl @runtime.ComputationHandle for MinHandle :: compute_incremental` | `src/computations/extremum.mbt:2390` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-059 | (i) | `impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids` | `src/computations/extremum.mbt:2519` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-060 | (i) | `impl @runtime.ComputationHandle for MaxHandle :: compute_full` | `src/computations/extremum.mbt:2528` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-061 | (i) | `impl @runtime.ComputationHandle for MaxHandle :: compute_incremental` | `src/computations/extremum.mbt:2537` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-062 | (i) | `impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids` | `src/computations/extremum.mbt:2669` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-063 | (i) | `impl @runtime.ComputationHandle for LatestByHandle :: compute_full` | `src/computations/extremum.mbt:2678` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-064 | (i) | `impl @runtime.ComputationHandle for LatestByHandle :: compute_incremental` | `src/computations/extremum.mbt:2687` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-065 | (i) | `impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_full` | `src/computations/keyed_projection.mbt:3102` | 经调用；ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1, ERStorage::set_global_value_in_tx×1 …(+5) | 未归类 |  |
+| TR-066 | (i) | `impl @runtime.ComputationHandle for KeyedProjectionHandle :: compute_incremental` | `src/computations/keyed_projection.mbt:3120` | 经调用；ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1, ERStorage::set_global_value_in_tx×1 …(+5) | 未归类 |  |
+| TR-067 | (i) | `impl @runtime.ComputationHandle for RealTimeHandle :: compute_full` | `src/computations/real_time.mbt:456` | 经调用；ERStorage::set_global_value_in_tx×1, trait dispatch×1 | 未归类 |  |
+| TR-068 | (i) | `impl @runtime.ComputationHandle for RealTimeHandle :: compute_incremental` | `src/computations/real_time.mbt:467` | 经调用；ERStorage::set_global_value_in_tx×1, trait dispatch×1 | 未归类 |  |
+| TR-069 | (i) | `impl @runtime.ComputationHandle for RecordStateMachineHandle :: apply_event` | `src/computations/record_state_machine.mbt:944` | 经调用；ERStorage::compare_and_set_record_in_tx×1, ERStorage::compare_and_set_relation_in_tx×1 | 未归类 |  |
+| TR-070 | (i) | `ScopedSequenceHandle::reserve_sequence_range_in_tx` | `src/computations/scoped_sequence.mbt:2256` | 经调用；ERStorage::atomic_compare_and_set_global_in_tx×1, ERStorage::atomic_increment_global_in_tx×1 | 未归类 |  |
+| TR-071 | (i) | `ScopedSequenceHandle::reserve_sequence_range` | `src/computations/scoped_sequence.mbt:2286` | 经调用；ERStorage::atomic_compare_and_set_global_in_tx×1, ERStorage::atomic_increment_global_in_tx×1 | 未归类 |  |
+| TR-072 | (i) | `reserve_sequence_range` | `src/computations/scoped_sequence.mbt:2380` | 经调用；ERStorage::atomic_compare_and_set_global_in_tx×1, ERStorage::atomic_increment_global_in_tx×1；根门面重导出（src/facade.mbt:365） | 未归类 |  |
+| TR-073 | (i) | `impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_full` | `src/computations/scoped_sequence.mbt:2493` | 经调用；ERStorage::atomic_compare_and_set_global_in_tx×1, ERStorage::atomic_increment_global_in_tx×1 | 未归类 |  |
+| TR-074 | (i) | `impl @runtime.ComputationHandle for StateMachineHandle :: compute_full` | `src/computations/state_machine.mbt:506` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-075 | (i) | `impl @runtime.ComputationHandle for StateMachineHandle :: apply_event` | `src/computations/state_machine.mbt:574` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-076 | (i) | `impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids` | `src/computations/summation.mbt:890` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-077 | (i) | `impl @runtime.ComputationHandle for SummationHandle :: compute_full` | `src/computations/summation.mbt:905` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-078 | (i) | `impl @runtime.ComputationHandle for SummationHandle :: compute_incremental` | `src/computations/summation.mbt:931` | 经调用；ERStorage::atomic_delta_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-079 | (i) | `impl @runtime.ComputationHandle for SummationHandle :: compute_batch_incremental` | `src/computations/summation.mbt:960` | 经调用；ERStorage::atomic_delta_in_tx×1 | 未归类 |  |
+| TR-080 | (i) | `impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids` | `src/computations/summation.mbt:1306` | 经调用；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-081 | (i) | `impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_full` | `src/computations/summation.mbt:1321` | 经调用；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-082 | (i) | `impl @runtime.ComputationHandle for WeightedSummationHandle :: compute_incremental` | `src/computations/summation.mbt:1347` | 经调用；ERStorage::atomic_delta_in_tx×1, ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-083 | (i) | `impl @runtime.ComputationHandle for TransformHandle :: compute_full` | `src/computations/transform.mbt:988` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5) | 未归类 |  |
+| TR-084 | (i) | `impl @runtime.ComputationHandle for TransformHandle :: compute_incremental` | `src/computations/transform.mbt:1130` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, ERStorage::delete_in_tx×1, ERStorage::delete_relation_in_tx×1 …(+5) | 未归类 |  |
+| TR-085 | (i) | `impl @runtime.ComputationHandle for TransformHandle :: apply_event` | `src/computations/transform.mbt:1247` | 经调用；ERStorage::create_in_tx×1, ERStorage::create_relation_in_tx×1, insert_entity_row_in_tx×1, insert_relation_link_in_tx×1 | 未归类 |  |
+| TR-086 | (i) | `MigrationEngine::generate_migration_diff` | `src/migration/diff.mbt:3963` | 经调用；execute×30, ERStorage::update_in_tx×6, ERStorage::update_relation_by_id_in_tx×6, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-087 | (i) | `MigrationEngine::validate_approved_diff` | `src/migration/diff_validation.mbt:1459` | 经调用；execute×30, ERStorage::update_in_tx×6, ERStorage::update_relation_by_id_in_tx×6, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-088 | (i) | `impl @driver.TransactionConn for FaultInjectingTxConn :: query（非 pub 的 impl，经 trait 可达）` | `src/migration/fault_injector.mbt:490` | 直接含汇点；query-passthrough×1 | 未归类 |  |
+| TR-089 | (i) | `impl @driver.TransactionConn for FaultInjectingTxConn :: execute（非 pub 的 impl，经 trait 可达）` | `src/migration/fault_injector.mbt:502` | 直接含汇点；execute×1 | 未归类 |  |
+| TR-090 | (i) | `impl @driver.DatabaseDriver for FaultInjectingDriver :: query` | `src/migration/fault_injector.mbt:550` | 直接含汇点；query-passthrough×2 | 未归类 |  |
+| TR-091 | (i) | `impl @driver.DatabaseDriver for FaultInjectingDriver :: execute` | `src/migration/fault_injector.mbt:565` | 直接含汇点；execute×2 | 未归类 |  |
+| TR-092 | (i) | `save_migration_manifest` | `src/migration/manifest.mbt:4516` | 直接含汇点；execute×2；根门面重导出（src/facade.mbt:475） | 未归类 |  |
+| TR-093 | (i) | `MigrationEngine::migrate` | `src/migration/migrate.mbt:389` | 经调用；execute×69, ERStorage::update_in_tx×6, ERStorage::update_relation_by_id_in_tx×6, ERStorage::set_global_value_in_tx×3 …(+3) | 未归类 |  |
+| TR-094 | (i) | `discard_unfinished_migration_run` | `src/migration/run_state.mbt:1086` | 直接含汇点；execute×2；根门面重导出（src/facade.mbt:475） | 未归类 |  |
+| TR-095 | (i) | `MigrationEngine::create_migration_baseline` | `src/migration/setup_acceptance.mbt:1059` | 经调用；execute×2 | 未归类 |  |
+| TR-096 | (i) | `MigrationEngine::setup` | `src/migration/setup_acceptance.mbt:1145` | 经调用；execute×4, trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3) | 未归类 |  |
+| TR-097 | (i) | `impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: after_setup` | `src/migration/setup_acceptance.mbt:1464` | 经调用；execute×4 | 未归类 |  |
+| TR-098 | (i) | `TransactionalAuditContext::create_fact` | `src/runtime/audit.mbt:168` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 未归类 |  |
+| TR-099 | (i) | `TransactionalAuditContext::create_facts_batch` | `src/runtime/audit.mbt:197` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 未归类 |  |
+| TR-100 | (i) | `BusinessTransactionScope::dispatch_internal` | `src/runtime/business_transaction.mbt:260` | 经调用；trait dispatch×6, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
+| TR-101 | (i) | `BusinessTransactionScope::dispatch` | `src/runtime/business_transaction.mbt:285` | 经调用；trait dispatch×6, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+7) | 未归类 |  |
+| TR-102 | (i) | `BusinessTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:681` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-103 | (i) | `BusinessTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:749` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 未归类 |  |
+| TR-104 | (i) | `BusinessTransactionScope::update_fact` | `src/runtime/business_transaction.mbt:821` | 直接含汇点；ERStorage::update_in_tx×3, trait dispatch×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-105 | (i) | `BusinessTransactionScope::delete_fact` | `src/runtime/business_transaction.mbt:908` | 直接含汇点；trait dispatch×3, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-106 | (i) | `BusinessTransactionScope::create_relation` | `src/runtime/business_transaction.mbt:970` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 未归类 |  |
+| TR-107 | (i) | `BusinessTransactionScope::update_relation` | `src/runtime/business_transaction.mbt:1038` | 直接含汇点；ERStorage::update_relation_by_id_in_tx×3, trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-108 | (i) | `BusinessTransactionScope::delete_relation` | `src/runtime/business_transaction.mbt:1104` | 直接含汇点；trait dispatch×3, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-109 | (i) | `StorageTransactionScope::create_fact` | `src/runtime/business_transaction.mbt:1435` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-110 | (i) | `StorageTransactionScope::create_facts_batch` | `src/runtime/business_transaction.mbt:1466` | 直接含汇点；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_batch_in_tx×1 …(+4) | 未归类 |  |
+| TR-111 | (i) | `Controller::run_in_business_transaction` | `src/runtime/business_transaction.mbt:1645` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3)；交出句柄：callback-param（src/runtime/pkg.generated.mbti:431） | 未归类 |  |
+| TR-112 | (i) | `Controller::erase_subject` | `src/runtime/compliance.mbt:2279` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-113 | (i) | `ActionWriteContext::create_fact` | `src/runtime/controller.mbt:500` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 未归类 |  |
+| TR-114 | (i) | `ActionWriteContext::create_facts_batch` | `src/runtime/controller.mbt:533` | 直接含汇点；ERStorage::create_batch_in_tx×1, insert_entity_rows_in_tx×1 | 未归类 |  |
+| TR-115 | (i) | `ActionWriteContext::update_fact` | `src/runtime/controller.mbt:565` | 直接含汇点；ERStorage::update_in_tx×1 | 交互之内的写（属第 2、3 项） | `src/runtime/controller.mbt:565`：只在处理器里拿得到——`ActionWriteContext` 没有公开构造函数，只经 `Controller::register_action` 注册的处理器在 `Controller::dispatch` 的事务内收到（`src/runtime/pkg.generated.mbti:410`）。形态不在本项改动（P-14 (i)，设计说明第 8 节把交互写集与决策钩子分给第 2、3 项）。 |
+| TR-116 | (i) | `ActionWriteContext::delete_fact` | `src/runtime/controller.mbt:621` | 直接含汇点；ERStorage::delete_in_tx×1 | 未归类 |  |
+| TR-117 | (i) | `ActionWriteContext::create_relation` | `src/runtime/controller.mbt:646` | 直接含汇点；ERStorage::create_relation_in_tx×1, insert_relation_link_in_tx×1 | 未归类 |  |
+| TR-118 | (i) | `ActionWriteContext::update_relation` | `src/runtime/controller.mbt:676` | 直接含汇点；ERStorage::update_relation_by_id_in_tx×1 | 未归类 |  |
+| TR-119 | (i) | `ActionWriteContext::delete_relation` | `src/runtime/controller.mbt:704` | 直接含汇点；ERStorage::delete_relation_in_tx×1 | 未归类 |  |
+| TR-120 | (i) | `ActionWriteContext::atomic_increment` | `src/runtime/controller.mbt:911` | 直接含汇点；ERStorage::atomic_increment_in_tx×1 | 未归类 |  |
+| TR-121 | (i) | `ActionWriteContext::atomic_compare_and_set` | `src/runtime/controller.mbt:937` | 直接含汇点；ERStorage::atomic_compare_and_set_in_tx×1 | 未归类 |  |
+| TR-122 | (i) | `Controller::notify_pii_erasure_hooks_with_context_in_tx` | `src/runtime/controller.mbt:1427` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
+| TR-123 | (i) | `Controller::notify_pii_erasure_hooks_in_tx` | `src/runtime/controller.mbt:1442` | 经调用；trait dispatch×1 | 未归类 |  |
+| TR-124 | (i) | `Controller::propagate_mutations_in_tx` | `src/runtime/controller.mbt:1548` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-125 | (i) | `Controller::propagate_mutations_with_phase1_in_tx` | `src/runtime/controller.mbt:1590` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-126 | (i) | `Controller::notify_before_commit_in_tx` | `src/runtime/controller.mbt:1688` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
+| TR-127 | (i) | `Controller::recompute_time_dependent` | `src/runtime/controller.mbt:1720` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-128 | (i) | `Controller::setup_with_mode` | `src/runtime/controller.mbt:2043` | 经 trait 派发；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-129 | (i) | `Controller::setup` | `src/runtime/controller.mbt:2097` | 经 trait 派发；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-130 | (i) | `Controller::dispatch_internal` | `src/runtime/controller.mbt:3773` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-131 | (i) | `Controller::dispatch` | `src/runtime/controller.mbt:3806` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-132 | (i) | `Controller::dispatch_event_source` | `src/runtime/controller.mbt:4158` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
+| TR-133 | (i) | `Controller::create_fact` | `src/runtime/controller.mbt:4597` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_in_tx×1 …(+4) | 未归类 |  |
+| TR-134 | (i) | `Controller::create_facts_batch` | `src/runtime/controller.mbt:4663` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, insert_entity_rows_in_tx×2 …(+4) | 未归类 |  |
+| TR-135 | (i) | `Controller::update_fact` | `src/runtime/controller.mbt:4759` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 本项关闭 | G1 成员，在设计 D-06 的删除清单上。`src/runtime/controller.mbt:4759`：实体名、匹配条件与补丁全由调用方给出，方法体只查 `derived_guard.check_write`，随后在自开的事务里调 `ERStorage::update_in_tx`；没有任何交互、事件源或计算绑定声明约束它写哪个实体、哪些行。写集由调用方选定，按 P-1 口径 (a) 不透明。删除在 M-05（设计第 6 节圈计划）。 |
+| TR-136 | (i) | `Controller::delete_fact` | `src/runtime/controller.mbt:4828` | 直接含汇点；trait dispatch×4, ERStorage::delete_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-137 | (i) | `Controller::create_relation` | `src/runtime/controller.mbt:4871` | 直接含汇点；trait dispatch×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::create_relation_in_tx×1 …(+4) | 未归类 |  |
+| TR-138 | (i) | `Controller::update_relation` | `src/runtime/controller.mbt:4937` | 直接含汇点；trait dispatch×4, ERStorage::update_relation_by_id_in_tx×3, ERStorage::update_in_tx×2, ERStorage::delete_in_tx×1 …(+2) | 未归类 |  |
+| TR-139 | (i) | `Controller::delete_relation` | `src/runtime/controller.mbt:4996` | 直接含汇点；trait dispatch×4, ERStorage::delete_relation_in_tx×2, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+2) | 未归类 |  |
+| TR-140 | (i) | `Controller::claim_idempotency_in_tx` | `src/runtime/idempotency.mbt:983` | 直接含汇点；ERStorage::claim_dispatch_idempotency_in_tx×1 | 未归类 |  |
+| TR-141 | (i) | `Controller::finish_idempotency_in_tx` | `src/runtime/idempotency.mbt:1037` | 直接含汇点；ERStorage::finish_dispatch_idempotency_in_tx×1 | 未归类 |  |
+| TR-142 | (i) | `PostCommitContext::dispatch` | `src/runtime/post_commit.mbt:370` | 经调用；trait dispatch×9, ERStorage::delete_in_tx×5, ERStorage::update_in_tx×4, ERStorage::update_relation_by_id_in_tx×3 …(+8) | 未归类 |  |
+| TR-143 | (i) | `PostCommitContext::dispatch_event_source` | `src/runtime/post_commit.mbt:400` | 经调用；trait dispatch×7, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+7) | 未归类 |  |
+| TR-144 | (i) | `PostCommitContext::erase_subject` | `src/runtime/post_commit.mbt:429` | 经调用；trait dispatch×5, ERStorage::update_in_tx×3, ERStorage::update_relation_by_id_in_tx×3, ERStorage::delete_in_tx×2 …(+3) | 未归类 |  |
+| TR-145 | (i) | `ComputationContext::schedule_timer` | `src/runtime/protocol.mbt:305` | 经 trait 派发；trait dispatch×1 | 未归类 |  |
+| TR-146 | (i) | `ComputationContext::lock_internal_state` | `src/runtime/protocol.mbt:540` | 直接含汇点；ERStorage::lock_global_key_in_tx×1 | 未归类 |  |
+| TR-147 | (i) | `ComputationContext::set_internal_state` | `src/runtime/protocol.mbt:553` | 直接含汇点；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-148 | (i) | `ComputationContext::atomic_compare_and_set_internal_state` | `src/runtime/protocol.mbt:566` | 直接含汇点；ERStorage::atomic_compare_and_set_global_in_tx×1 | 未归类 |  |
+| TR-149 | (i) | `ComputationContext::atomic_increment_internal_state` | `src/runtime/protocol.mbt:587` | 直接含汇点；ERStorage::atomic_increment_global_in_tx×1 | 未归类 |  |
+| TR-150 | (i) | `ComputationContext::set_owned_global_value` | `src/runtime/protocol.mbt:601` | 直接含汇点；ERStorage::set_global_value_in_tx×1 | 未归类 |  |
+| TR-151 | (i) | `ComputationContext::create_owned_entity` | `src/runtime/protocol.mbt:615` | 直接含汇点；ERStorage::create_in_tx×1, insert_entity_row_in_tx×1 | 由声明驱动的框架写（前提：D-11、D-12 落地） | 声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。写集：该实体的新行；行内取值来自计算。`src/runtime/protocol.mbt:615` 方法体首句 `require_entity_owner(entity_name)`（`:453`）要求 `active_owner == Some(Entity(entity_name))`。前提：属主来自 schema 声明。本提交上前提不成立：调度器以 handle 自报的 `handle.target()` 定属主（`src/runtime/scheduler.mbt:1715`–`:1716`、`:2076`–`:2077`，`:1956` 同类），而 `Controller::register_computation`（`src/runtime/controller.mbt:1226`）不带能力参数、不对照 schema，`AsyncComputationEngine::attach` 以调用方给的目标注册（`src/async_computations/engine.mbt:81`）（设计 F-10、F-15）。保留以 D-11（无声明注册入口加闸、工厂 handle 的属主钉住）与 D-12（异步定义对照 schema）在 M-04 落地为条件；不落地则改判本项关闭。 |
+| TR-152 | (i) | `ComputationContext::update_owned_entity` | `src/runtime/protocol.mbt:635` | 直接含汇点；ERStorage::update_in_tx×1 | 未归类 |  |
+| TR-153 | (i) | `ComputationContext::upsert_owned_entity_by_key` | `src/runtime/protocol.mbt:659` | 直接含汇点；ERStorage::upsert_by_key_in_tx×1, upsert_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-154 | (i) | `ComputationContext::delete_owned_entity` | `src/runtime/protocol.mbt:681` | 直接含汇点；ERStorage::delete_in_tx×1 | 未归类 |  |
+| TR-155 | (i) | `ComputationContext::create_owned_relation` | `src/runtime/protocol.mbt:696` | 直接含汇点；ERStorage::create_relation_in_tx×1, insert_relation_link_in_tx×1 | 未归类 |  |
+| TR-156 | (i) | `ComputationContext::update_owned_relation_by_id` | `src/runtime/protocol.mbt:720` | 直接含汇点；ERStorage::update_relation_by_id_in_tx×1 | 未归类 |  |
+| TR-157 | (i) | `ComputationContext::delete_owned_relation` | `src/runtime/protocol.mbt:742` | 直接含汇点；ERStorage::delete_relation_in_tx×1 | 未归类 |  |
+| TR-158 | (i) | `ComputationContext::ensure_group_host_by_key` | `src/runtime/protocol.mbt:767` | 直接含汇点；ERStorage::ensure_record_by_key_in_tx×1, ensure_entity_row_by_key_in_tx×1 | 未归类 |  |
+| TR-159 | (i) | `ComputationContext::update_owned_property` | `src/runtime/protocol.mbt:809` | 直接含汇点；ERStorage::update_in_tx×1, ERStorage::update_relation_by_id_in_tx×1 | 未归类 |  |
+| TR-160 | (i) | `ComputationContext::atomic_delta_owned` | `src/runtime/protocol.mbt:846` | 直接含汇点；ERStorage::atomic_delta_in_tx×1 | 未归类 |  |
+| TR-161 | (i) | `ComputationContext::compare_and_set_owned` | `src/runtime/protocol.mbt:870` | 直接含汇点；ERStorage::compare_and_set_record_in_tx×1 | 未归类 |  |
+| TR-162 | (i) | `ComputationContext::compare_and_set_relation_owned` | `src/runtime/protocol.mbt:900` | 直接含汇点；ERStorage::compare_and_set_relation_in_tx×1 | 未归类 |  |
+| TR-163 | (i) | `ComputationContext::advance_external_process_fence` | `src/runtime/protocol.mbt:929` | 直接含汇点；ERStorage::update_in_tx×1 | 未归类 |  |
+| TR-164 | (i) | `Controller::maintain_entity_retention` | `src/runtime/retention.mbt:415` | 经调用；trait dispatch×6, ERStorage::delete_in_tx×4, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2 …(+3) | 由声明驱动的框架写 | 声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。写集：只删除声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None \| Forever` 跳过，`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`）及审计事件行。调用方给的 `now_ms`、`batch_size` 是取值，`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。 |
+| TR-165 | (i) | `Scheduler::initialize_all_with_async_hooks` | `src/runtime/scheduler.mbt:1704` | 经 trait 派发；ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, trait dispatch×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
+| TR-166 | (i) | `Scheduler::initialize_all` | `src/runtime/scheduler.mbt:1836` | 经调用；ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, trait dispatch×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
+| TR-167 | (i) | `Scheduler::propagate_with_async_hooks` | `src/runtime/scheduler.mbt:1851` | 经调用；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
+| TR-168 | (i) | `Scheduler::propagate` | `src/runtime/scheduler.mbt:2351` | 经调用；trait dispatch×3, ERStorage::update_in_tx×2, ERStorage::update_relation_by_id_in_tx×2, ERStorage::delete_in_tx×1 …(+2)；(iii) Scheduler 的公开方法（D-11） | 未归类 |  |
+
+### 3.2 (ii) 交出句柄、且不在 3.1 的公开符号（两路差集补行）
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| HX-001 | (ii) | `AsyncCleanupHookContext.storage` | `src/async_computations/pkg.generated.mbti:54` | 交出句柄：public-field | 未归类 |  |
+| HX-002 | (ii) | `AsyncCleanupHookContext.tx` | `src/async_computations/pkg.generated.mbti:55` | 交出句柄：public-field | 未归类 |  |
+| HX-003 | (ii) | `AsyncComputationDef.resolve_target_ids` | `src/async_computations/pkg.generated.mbti:77` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-004 | (ii) | `AsyncComputationDef.compute` | `src/async_computations/pkg.generated.mbti:78` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-005 | (ii) | `AsyncComputationDef::new` | `src/async_computations/pkg.generated.mbti:81` | 交出句柄：callback-param,callback-param | 未归类 |  |
+| HX-006 | (ii) | `AsyncReturnContext.comp_ctx` | `src/async_computations/pkg.generated.mbti:140` | 交出句柄：public-field | 未归类 |  |
+| HX-007 | (ii) | `ComputationCallbacks::register_dictionary_compute` | `src/computations/pkg.generated.mbti:52` | 交出句柄：callback-param | 未归类 |  |
+| HX-008 | (ii) | `ComputationCallbacks::register_dictionary_incremental` | `src/computations/pkg.generated.mbti:53` | 交出句柄：callback-param | 未归类 |  |
+| HX-009 | (ii) | `ComputationCallbacks::register_keyed_projection` | `src/computations/pkg.generated.mbti:55` | 交出句柄：callback-param | 未归类 |  |
+| HX-010 | (ii) | `ComputationCallbacks::register_realtime_next` | `src/computations/pkg.generated.mbti:56` | 交出句柄：callback-param | 未归类 |  |
+| HX-011 | (ii) | `ComputationCallbacks::register_realtime_value` | `src/computations/pkg.generated.mbti:57` | 交出句柄：callback-param | 未归类 |  |
+| HX-012 | (ii) | `ComputationCallbacks::register_record_state_patch` | `src/computations/pkg.generated.mbti:58` | 交出句柄：callback-param | 未归类 |  |
+| HX-013 | (ii) | `ComputationCallbacks::register_state_mutation` | `src/computations/pkg.generated.mbti:59` | 交出句柄：callback-param | 未归类 |  |
+| HX-014 | (ii) | `ComputationCallbacks::register_state_target` | `src/computations/pkg.generated.mbti:60` | 交出句柄：callback-param | 未归类 |  |
+| HX-015 | (ii) | `ComputationCallbacks::register_transform_data` | `src/computations/pkg.generated.mbti:63` | 交出句柄：callback-param | 未归类 |  |
+| HX-016 | (ii) | `ComputationCallbacks::register_transform_event` | `src/computations/pkg.generated.mbti:64` | 交出句柄：callback-param | 未归类 |  |
+| HX-017 | (ii) | `ComputationCallbacks::register_transform_event_property` | `src/computations/pkg.generated.mbti:65` | 交出句柄：callback-param | 未归类 |  |
+| HX-018 | (ii) | `ComputationCallbacks::register_transform_event_target` | `src/computations/pkg.generated.mbti:66` | 交出句柄：callback-param | 未归类 |  |
+| HX-019 | (ii) | `ComputationCallbacks::register_transform_property` | `src/computations/pkg.generated.mbti:67` | 交出句柄：callback-param | 未归类 |  |
+| HX-020 | (ii) | `CustomComputationHandlers.compute_full` | `src/computations/pkg.generated.mbti:79` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-021 | (ii) | `CustomComputationHandlers.compute_incremental` | `src/computations/pkg.generated.mbti:80` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-022 | (ii) | `CustomComputationHandlers.apply_event` | `src/computations/pkg.generated.mbti:81` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-023 | (ii) | `CustomComputationHandlers.resolve_target_ids` | `src/computations/pkg.generated.mbti:82` | 交出句柄：field-callback-param | 未归类 |  |
+| HX-024 | (ii) | `CustomComputationHandlers::new` | `src/computations/pkg.generated.mbti:84` | 交出句柄：callback-param,callback-param,callback-param,callback-param | 未归类 |  |
+| HX-025 | (ii) | `type CustomEventFn` | `src/computations/pkg.generated.mbti:268` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:455 | 未归类 |  |
+| HX-026 | (ii) | `type CustomFullFn` | `src/computations/pkg.generated.mbti:270` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:457 | 未归类 |  |
+| HX-027 | (ii) | `type CustomIncrementalFn` | `src/computations/pkg.generated.mbti:272` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:461 | 未归类 |  |
+| HX-028 | (ii) | `type CustomTargetFn` | `src/computations/pkg.generated.mbti:276` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:469 | 未归类 |  |
+| HX-029 | (ii) | `type DictionaryComputeFn` | `src/computations/pkg.generated.mbti:278` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:499 | 未归类 |  |
+| HX-030 | (ii) | `type DictionaryIncrementalFn` | `src/computations/pkg.generated.mbti:280` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:501 | 未归类 |  |
+| HX-031 | (ii) | `type KeyedProjectionFn` | `src/computations/pkg.generated.mbti:284` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:667 | 未归类 |  |
+| HX-032 | (ii) | `type RealTimeNextFn` | `src/computations/pkg.generated.mbti:286` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:879 | 未归类 |  |
+| HX-033 | (ii) | `type RealTimeValueFn` | `src/computations/pkg.generated.mbti:288` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:883 | 未归类 |  |
+| HX-034 | (ii) | `type RecordStatePatchFn` | `src/computations/pkg.generated.mbti:290` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:905 | 未归类 |  |
+| HX-035 | (ii) | `type StateMutationFn` | `src/computations/pkg.generated.mbti:292` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1025 | 未归类 |  |
+| HX-036 | (ii) | `type StateTargetFn` | `src/computations/pkg.generated.mbti:294` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1029 | 未归类 |  |
+| HX-037 | (ii) | `type TransformDataFn` | `src/computations/pkg.generated.mbti:298` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1077 | 未归类 |  |
+| HX-038 | (ii) | `type TransformEventFn` | `src/computations/pkg.generated.mbti:300` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1079 | 未归类 |  |
+| HX-039 | (ii) | `type TransformEventPropertyFn` | `src/computations/pkg.generated.mbti:302` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1081 | 未归类 |  |
+| HX-040 | (ii) | `type TransformEventTargetFn` | `src/computations/pkg.generated.mbti:304` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1083 | 未归类 |  |
+| HX-041 | (ii) | `type TransformPropertyFn` | `src/computations/pkg.generated.mbti:306` | 交出句柄：callback-type-param；根门面同名重导出 src/pkg.generated.mbti:1087 | 未归类 |  |
+| HX-042 | (ii) | `with_isolated_pg_db` | `src/driver/pkg.generated.mbti:20` | 交出句柄：callback-param；根门面同名重导出 src/pkg.generated.mbti:216 | 未归类 |  |
+| HX-043 | (ii) | `with_transaction` | `src/driver/pkg.generated.mbti:22` | 交出句柄：callback-param；根门面同名重导出 src/pkg.generated.mbti:218 | 未归类 |  |
+| HX-044 | (ii) | `PostgresDriver::open` | `src/driver/pkg.generated.mbti:93` | 交出句柄：returns | 未归类 |  |
+| HX-045 | (ii) | `SqliteDriver::open` | `src/driver/pkg.generated.mbti:129` | 交出句柄：returns | 未归类 |  |
+| HX-046 | (ii) | `SqliteDriver::open_memory` | `src/driver/pkg.generated.mbti:130` | 交出句柄：returns | 未归类 |  |
+| HX-047 | (ii) | `trait DatabaseDriver::begin_transaction` | `src/driver/pkg.generated.mbti:147` | 交出句柄：returns | 未归类 |  |
+| HX-048 | (ii) | `trait DatabaseDriver::commit` | `src/driver/pkg.generated.mbti:148` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-049 | (ii) | `trait DatabaseDriver::rollback` | `src/driver/pkg.generated.mbti:149` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-050 | (ii) | `FaultInjectingDriver::inner` | `src/migration/pkg.generated.mbti:359` | 交出句柄：returns | 未归类 |  |
+| HX-051 | (ii) | `FaultInjectingDriver::wrap` | `src/migration/pkg.generated.mbti:363` | 交出句柄：returns | 未归类 |  |
+| HX-052 | (ii) | `ComputationContext::new` | `src/runtime/pkg.generated.mbti:235` | 交出句柄：returns | 未归类 |  |
+| HX-053 | (ii) | `Controller.storage` | `src/runtime/pkg.generated.mbti:358` | 交出句柄：public-field | 未归类 |  |
+| HX-054 | (ii) | `Controller::driver` | `src/runtime/pkg.generated.mbti:381` | 交出句柄：returns | 未归类 |  |
+| HX-055 | (ii) | `Controller::read_replica_driver` | `src/runtime/pkg.generated.mbti:407` | 交出句柄：returns | 未归类 |  |
+| HX-056 | (ii) | `Controller::register_action` | `src/runtime/pkg.generated.mbti:410` | 交出句柄：callback-param | 未归类 |  |
+| HX-057 | (ii) | `Controller::register_post_commit` | `src/runtime/pkg.generated.mbti:422` | 交出句柄：callback-param | 未归类 |  |
+| HX-058 | (ii) | `Controller::register_transactional_audit_callback` | `src/runtime/pkg.generated.mbti:426` | 交出句柄：callback-param | 未归类 |  |
+| HX-059 | (ii) | `Controller::run_in_retryable_framework_transaction` | `src/runtime/pkg.generated.mbti:432` | 交出句柄：callback-param | 内核跨包管道 | `src/runtime/controller.mbt:1500`：把框架事务的 `&TransactionConn` 交给调用方闭包 `f`，闭包里可执行任意 SQL；本身不对照任何声明。非测试调用方全在 `src/async_computations`（`engine.mbt:572`、`:638`、`:1265`，`external_process.mbt:1598`，`scheduled_trigger.mbt:1782`、`:2248`、`:2700`、`:3117`、`:3433`）。处置：设计 D-04 的已知成员，P-4 (b) 一律加能力参数（M-04 第 1 步）。 |
+| HX-060 | (ii) | `Controller::run_in_storage_transaction` | `src/runtime/pkg.generated.mbti:433` | 交出句柄：callback-param | 未归类 |  |
+| HX-061 | (ii) | `StorageTransactionScope::run_in_business_transaction` | `src/runtime/pkg.generated.mbti:771` | 交出句柄：callback-param | 未归类 |  |
+| HX-062 | (ii) | `trait AsyncTaskLifecycleHook::on_setup` | `src/runtime/pkg.generated.mbti:861` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-063 | (ii) | `trait AsyncTaskLifecycleHook::on_sync_output_produced` | `src/runtime/pkg.generated.mbti:863` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-064 | (ii) | `trait AsyncTaskLifecycleHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:864` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-065 | (ii) | `trait AsyncTaskLifecycleHook::on_mutations_propagated` | `src/runtime/pkg.generated.mbti:865` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-066 | (ii) | `trait ComputationHandle::resolve_target_ids` | `src/runtime/pkg.generated.mbti:881` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-067 | (ii) | `trait ComputationHandle::compute_full` | `src/runtime/pkg.generated.mbti:882` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-068 | (ii) | `trait ComputationHandle::compute_incremental` | `src/runtime/pkg.generated.mbti:883` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-069 | (ii) | `trait ComputationHandle::compute_batch_incremental` | `src/runtime/pkg.generated.mbti:884` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-070 | (ii) | `trait ComputationHandle::apply_event` | `src/runtime/pkg.generated.mbti:885` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-071 | (ii) | `trait PiiErasureHook::on_erase_subject` | `src/runtime/pkg.generated.mbti:889` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-072 | (ii) | `trait PiiErasureHook::on_erase_subject_with_context` | `src/runtime/pkg.generated.mbti:890` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-073 | (ii) | `trait RuntimeHook::on_setup` | `src/runtime/pkg.generated.mbti:905` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-074 | (ii) | `trait RuntimeHook::after_propagation_before_finalize` | `src/runtime/pkg.generated.mbti:906` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-075 | (ii) | `trait RuntimeHook::before_commit` | `src/runtime/pkg.generated.mbti:907` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-076 | (ii) | `trait RuntimeHook::on_async_scheduled` | `src/runtime/pkg.generated.mbti:909` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-077 | (ii) | `trait RuntimeHook::on_schedule_timer` | `src/runtime/pkg.generated.mbti:910` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-078 | (ii) | `trait SetupAcceptanceHook::before_setup` | `src/runtime/pkg.generated.mbti:916` | 交出句柄：open-trait-method-param | 范围外并已登记 | `src/runtime/pkg.generated.mbti:916`：`pub(open)` trait 的方法参数交出 `ERStorage` 与 `&DatabaseDriver`，属 P-4 (c)；登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。D-03 落地后经这个句柄只剩读与建表；参数里的 driver 可执行原始 SQL，按 OOS-03 另立任务。 |
+| HX-079 | (ii) | `trait SetupAcceptanceHook::after_setup` | `src/runtime/pkg.generated.mbti:917` | 交出句柄：open-trait-method-param | 未归类 |  |
+| HX-080 | (ii) | `ERStorage::new` | `src/storage/pkg.generated.mbti:292` | 交出句柄：returns | 未归类 |  |
+| HX-081 | (ii) | `ERStorage::with_blob_store` | `src/storage/pkg.generated.mbti:307` | 交出句柄：returns | 未归类 |  |
+| HX-082 | (ii) | `ManagedRuntime.controller` | `src/pkg.generated.mbti:224` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
+| HX-083 | (ii) | `MigrationHandlerContext.controller` | `src/migration/pkg.generated.mbti:590` | 交出句柄：public-field (Controller, P-4 (d)) | 未归类 |  |
+
+### 3.3 (iii) 调度器 handle 来源、定属主位置、签名含 handle 的符号与 Scheduler 公开方法中不在前两节的
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| SC-001 | (iii) | `调度器构造点（Controller::ensure_scheduler 内）` | `src/runtime/controller.mbt:1784` | 调度器 handle 来源：唯一的非测试构造点，handle 列表来自 ComputationRegistry::resolve_schema_handles | 未归类 |  |
+| SC-002 | (iii) | `resolve_schema_handles 第 1 个来源（self.handles）` | `src/runtime/protocol.mbt:1337` | 调度器 handle 来源：直接注册的 handle（ComputationRegistry::register_handle），属主取 handle 自报 target() | 未归类 |  |
+| SC-003 | (iii) | `resolve_schema_handles 第 2 个来源（build_handle_from_binding）` | `src/runtime/protocol.mbt:1352` | 调度器 handle 来源：工厂按 schema 绑定构造，属主取 handle 自报 target() | 未归类 |  |
+| SC-004 | (iii) | `AsyncComputationEngine::attach 内的注册调用` | `src/async_computations/engine.mbt:81` | 直接注册入口的非测试调用点：controller.register_computation(AsyncComputationHandle::new(entry.def)) | 未归类 |  |
+| SC-005 | (iii) | `Controller::register_computation 内的注册调用` | `src/runtime/controller.mbt:1226` | 直接注册入口的非测试调用点：self.registry.register_handle(handle) | 未归类 |  |
+| SC-006 | (iii) | `定属主位置（AsyncComputationEngine::handle_async_return）` | `src/async_computations/engine.mbt:824` | 给计算上下文定属主：active_owner=Some(entry.def.target), | 未归类 |  |
+| SC-007 | (iii) | `定属主位置（run_batched_short_tx_phase2）` | `src/migration/keyset_batch.mbt:1586` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
+| SC-008 | (iii) | `定属主位置（run_batched_short_tx_phase2）` | `src/migration/keyset_batch.mbt:1682` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
+| SC-009 | (iii) | `定属主位置（run_migration_recomputations_in_tx）` | `src/migration/recompute_executor.mbt:4211` | 给计算上下文定属主：active_owner=Some(target), | 未归类 |  |
+| SC-010 | (iii) | `定属主位置（ComputationContext::new）` | `src/runtime/protocol.mbt:143` | 给计算上下文定属主：active_owner~ : ComputationTarget? = None, | 未归类 |  |
+| SC-011 | (iii) | `定属主位置（ComputationContext::with_full_old_record_entities）` | `src/runtime/protocol.mbt:175` | 给计算上下文定属主：active_owner: None, | 未归类 |  |
+| SC-012 | (iii) | `定属主位置（ComputationContext::for_runtime_hook）` | `src/runtime/protocol.mbt:197` | 给计算上下文定属主：active_owner: None, | 未归类 |  |
+| SC-013 | (iii) | `定属主位置（ComputationContext::with_owner_scope）` | `src/runtime/protocol.mbt:204` | 给计算上下文定属主：fn ComputationContext::with_owner_scope( | 未归类 |  |
+| SC-014 | (iii) | `定属主位置（ComputationContext::with_owner_scope）` | `src/runtime/protocol.mbt:215` | 给计算上下文定属主：active_owner: owner, | 未归类 |  |
+| SC-015 | (iii) | `定属主位置（Scheduler::initialize_all_with_async_hooks）` | `src/runtime/scheduler.mbt:1716` | 给计算上下文定属主：let handle_ctx = ctx.with_owner_scope(Some(target)) | 未归类 |  |
+| SC-016 | (iii) | `定属主位置（Scheduler::propagate_with_insert_clock）` | `src/runtime/scheduler.mbt:1956` | 给计算上下文定属主：let t_ctx = ctx.with_owner_scope(Some(t_target)) | 未归类 |  |
+| SC-017 | (iii) | `定属主位置（Scheduler::propagate_with_insert_clock）` | `src/runtime/scheduler.mbt:2077` | 给计算上下文定属主：let handle_ctx = ctx.with_owner_scope(Some(target)) | 未归类 |  |
+| SC-018 | (iii) | `build_computation_handle` | `src/computations/pkg.generated.mbti:13` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-019 | (iii) | `build_computation_handle_from_binding` | `src/computations/pkg.generated.mbti:15` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-020 | (iii) | `ComputationRegistry::build_handle` | `src/runtime/pkg.generated.mbti:276` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-021 | (iii) | `ComputationRegistry::build_handle_from_binding` | `src/runtime/pkg.generated.mbti:277` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-022 | (iii) | `ComputationRegistry::register_binding_factory` | `src/runtime/pkg.generated.mbti:280` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-023 | (iii) | `ComputationRegistry::register_custom_binding_factory` | `src/runtime/pkg.generated.mbti:281` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-024 | (iii) | `ComputationRegistry::register_custom_factory` | `src/runtime/pkg.generated.mbti:282` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-025 | (iii) | `ComputationRegistry::register_factory` | `src/runtime/pkg.generated.mbti:283` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-026 | (iii) | `ComputationRegistry::register_handle` | `src/runtime/pkg.generated.mbti:284` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-027 | (iii) | `ComputationRegistry::registered_handles` | `src/runtime/pkg.generated.mbti:285` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-028 | (iii) | `ComputationRegistry::resolve_schema_handles` | `src/runtime/pkg.generated.mbti:286` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-029 | (iii) | `ComputationSourceMap::build` | `src/runtime/pkg.generated.mbti:309` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-030 | (iii) | `ComputationSourceMap::build_with_schema` | `src/runtime/pkg.generated.mbti:310` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-031 | (iii) | `Controller::register_computation` | `src/runtime/pkg.generated.mbti:413` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-032 | (iii) | `Controller::register_computation_binding_factory` | `src/runtime/pkg.generated.mbti:414` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-033 | (iii) | `Controller::register_computation_factory` | `src/runtime/pkg.generated.mbti:415` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-034 | (iii) | `Controller::register_custom_computation_binding_factory` | `src/runtime/pkg.generated.mbti:417` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-035 | (iii) | `Controller::register_custom_computation_factory` | `src/runtime/pkg.generated.mbti:418` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-036 | (iii) | `Controller::resolved_handles` | `src/runtime/pkg.generated.mbti:430` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-037 | (iii) | `Scheduler::new` | `src/runtime/pkg.generated.mbti:708` | 签名含 &ComputationHandle（D-11）；Scheduler 的公开方法（D-11） | 未归类 |  |
+| SC-038 | (iii) | `Scheduler::new_with_schema` | `src/runtime/pkg.generated.mbti:709` | 签名含 &ComputationHandle（D-11）；Scheduler 的公开方法（D-11） | 未归类 |  |
+| SC-039 | (iii) | `type ComputationBindingBuilder` | `src/runtime/pkg.generated.mbti:855` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-040 | (iii) | `type ComputationBuilder` | `src/runtime/pkg.generated.mbti:857` | 签名含 &ComputationHandle（D-11） | 未归类 |  |
+| SC-041 | (iii) | `Scheduler::last_routed_candidate_count` | `src/runtime/pkg.generated.mbti:706` | Scheduler 的公开方法（D-11） | 未归类 |  |
+| SC-042 | (iii) | `Scheduler::last_routed_computation_ids` | `src/runtime/pkg.generated.mbti:707` | Scheduler 的公开方法（D-11） | 未归类 |  |
+
+### 3.4 (iv) 计算输出变体
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| OV-001 | (iv) | `ComputationOutput::Value(@driver.SqlValue)` | `src/runtime/pkg.generated.mbti:265` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-002 | (iv) | `ComputationOutput::RecordPatch(Map[String, @driver.SqlValue])` | `src/runtime/pkg.generated.mbti:266` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-003 | (iv) | `ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])` | `src/runtime/pkg.generated.mbti:267` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-004 | (iv) | `ComputationOutput::Skip` | `src/runtime/pkg.generated.mbti:268` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-005 | (iv) | `ComputationOutput::AsyncScheduled(@json.Json)` | `src/runtime/pkg.generated.mbti:269` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-006 | (iv) | `ComputationOutput::FullRecomputeFallback(String)` | `src/runtime/pkg.generated.mbti:270` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-007 | (iv) | `AsyncComputeOutcome::SyncValue(@driver.SqlValue)` | `src/async_computations/pkg.generated.mbti:107` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-008 | (iv) | `AsyncComputeOutcome::SyncEntityRecords(Array[Map[String, @driver.SqlValue]])` | `src/async_computations/pkg.generated.mbti:108` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-009 | (iv) | `AsyncComputeOutcome::SyncRelationLinks(Array[AsyncRelationLink])` | `src/async_computations/pkg.generated.mbti:109` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-010 | (iv) | `AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])` | `src/async_computations/pkg.generated.mbti:110` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-011 | (iv) | `AsyncComputeOutcome::Resolved(result~ : @json.Json, args~ : @json.Json)` | `src/async_computations/pkg.generated.mbti:111` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-012 | (iv) | `AsyncComputeOutcome::Async(args~ : @json.Json, freshness_key~ : String?)` | `src/async_computations/pkg.generated.mbti:112` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-013 | (iv) | `AsyncComputeOutcome::Skip` | `src/async_computations/pkg.generated.mbti:113` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-014 | (iv) | `AsyncReturnApplyResult::Value(@driver.SqlValue)` | `src/async_computations/pkg.generated.mbti:132` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-015 | (iv) | `AsyncReturnApplyResult::EntityRecords(Array[Map[String, @driver.SqlValue]])` | `src/async_computations/pkg.generated.mbti:133` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-016 | (iv) | `AsyncReturnApplyResult::RelationLinks(Array[AsyncRelationLink])` | `src/async_computations/pkg.generated.mbti:134` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-017 | (iv) | `AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])` | `src/async_computations/pkg.generated.mbti:135` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+| OV-018 | (iv) | `AsyncReturnApplyResult::NoOp` | `src/async_computations/pkg.generated.mbti:136` | 计算交给内核应用的输出变体（D-13、R-10） | 未归类 |  |
+
+### 3.5 (v) 异步定义的 id 与任务表名使用点中不在前几节的
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| AD-001 | (v) | `resolve_task_table_name` | `src/async_computations/ddl.mbt:5` | 异步定义的 id / 任务表名使用点：src/async_computations/ddl.mbt:5 | 未归类 |  |
+| AD-002 | (v) | `AsyncComputationEngine::register` | `src/async_computations/engine.mbt:33` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:37, src/async_computations/engine.mbt:42, src/async_computations/engine.mbt:43, src/async_computations/engine.mbt:45, src/async_computations/engine.mbt:59, src/async_computations/engine.mbt:60 | 未归类 |  |
+| AD-003 | (v) | `AsyncComputationEngine::task_table_name` | `src/async_computations/engine.mbt:98` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:102 | 未归类 |  |
+| AD-004 | (v) | `AsyncComputationEngine::registered_computation_ids` | `src/async_computations/engine.mbt:107` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:110 | 未归类 |  |
+| AD-005 | (v) | `insert_pending_task_in_tx（非 pub）` | `src/async_computations/engine.mbt:159` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:226, src/async_computations/engine.mbt:234, src/async_computations/engine.mbt:275, src/async_computations/engine.mbt:283 | 未归类 |  |
+| AD-006 | (v) | `AsyncComputationEngine::list_tasks` | `src/async_computations/engine.mbt:468` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:473 | 未归类 |  |
+| AD-007 | (v) | `AsyncComputationEngine::find_task` | `src/async_computations/engine.mbt:497` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:503 | 未归类 |  |
+| AD-008 | (v) | `cleanup_single_task_table_in_tx（非 pub）` | `src/async_computations/engine.mbt:925` | 异步定义的 id / 任务表名使用点：src/async_computations/engine.mbt:1123, src/async_computations/engine.mbt:1128 | 未归类 |  |
+| AD-009 | (v) | `execute_compute_outcome_in_tx（非 pub）` | `src/async_computations/handle.mbt:284` | 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:325 | 未归类 |  |
+| AD-010 | (v) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: id` | `src/async_computations/handle.mbt:389` | 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:390 | 未归类 |  |
+| AD-011 | (v) | `impl @runtime.ComputationHandle for AsyncComputationHandle :: resolve_target_ids` | `src/async_computations/handle.mbt:481` | 异步定义的 id / 任务表名使用点：src/async_computations/handle.mbt:489 | 未归类 |  |
+
+### 3.6 (vi) 存储写方法（机械派生的一组）
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| SW-001 | (vi) | `ERStorage::atomic_compare_and_set` | `src/storage/atomic.mbt:679` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-002 | (vi) | `ERStorage::atomic_compare_and_set_global` | `src/storage/atomic.mbt:747` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-003 | (vi) | `ERStorage::atomic_compare_and_set_global_in_tx` | `src/storage/atomic.mbt:726` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-004 | (vi) | `ERStorage::atomic_compare_and_set_in_tx` | `src/storage/atomic.mbt:441` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-005 | (vi) | `ERStorage::atomic_delta` | `src/storage/concurrency_primitives.mbt:1921` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-006 | (vi) | `ERStorage::atomic_delta_in_tx` | `src/storage/concurrency_primitives.mbt:1619` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-007 | (vi) | `ERStorage::atomic_increment` | `src/storage/atomic.mbt:420` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-008 | (vi) | `ERStorage::atomic_increment_global` | `src/storage/atomic.mbt:715` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-009 | (vi) | `ERStorage::atomic_increment_global_in_tx` | `src/storage/atomic.mbt:704` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-010 | (vi) | `ERStorage::atomic_increment_in_tx` | `src/storage/atomic.mbt:144` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-011 | (vi) | `ERStorage::claim_dispatch_idempotency_in_tx` | `src/storage/idempotency.mbt:221` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-012 | (vi) | `ERStorage::compare_and_set_record` | `src/storage/concurrency_primitives.mbt:458` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-013 | (vi) | `ERStorage::compare_and_set_record_in_tx` | `src/storage/concurrency_primitives.mbt:85` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-014 | (vi) | `ERStorage::compare_and_set_relation` | `src/storage/concurrency_primitives.mbt:752` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-015 | (vi) | `ERStorage::compare_and_set_relation_in_tx` | `src/storage/concurrency_primitives.mbt:497` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-016 | (vi) | `ERStorage::create` | `src/storage/er_storage.mbt:5180` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-017 | (vi) | `ERStorage::create_batch` | `src/storage/er_storage.mbt:5203` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-018 | (vi) | `ERStorage::create_batch_in_tx` | `src/storage/er_storage.mbt:978` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-019 | (vi) | `ERStorage::create_in_tx` | `src/storage/er_storage.mbt:642` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-020 | (vi) | `ERStorage::create_relation` | `src/storage/er_storage.mbt:5280` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-021 | (vi) | `ERStorage::create_relation_in_tx` | `src/storage/er_storage.mbt:4149` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-022 | (vi) | `ERStorage::create_with_relations` | `src/storage/relation_writes.mbt:1561` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-023 | (vi) | `ERStorage::create_with_relations_in_tx` | `src/storage/relation_writes.mbt:1527` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-024 | (vi) | `ERStorage::delete` | `src/storage/er_storage.mbt:5258` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-025 | (vi) | `ERStorage::delete_beyond_cap_window_in_tx` | `src/storage/rich_queries.mbt:1760` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-026 | (vi) | `ERStorage::delete_dispatch_idempotency_entries_in_tx` | `src/storage/idempotency.mbt:494` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-027 | (vi) | `ERStorage::delete_in_tx` | `src/storage/er_storage.mbt:3214` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-028 | (vi) | `ERStorage::delete_relation` | `src/storage/er_storage.mbt:5311` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-029 | (vi) | `ERStorage::delete_relation_in_tx` | `src/storage/er_storage.mbt:4497` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-030 | (vi) | `ERStorage::ensure_record_by_key_in_tx` | `src/storage/concurrency_primitives.mbt:1177` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-031 | (vi) | `ERStorage::finish_dispatch_idempotency_in_tx` | `src/storage/idempotency.mbt:335` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-032 | (vi) | `ERStorage::lock_global_key_in_tx` | `src/storage/global_state.mbt:277` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-033 | (vi) | `ERStorage::set_global_value` | `src/storage/global_state.mbt:358` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-034 | (vi) | `ERStorage::set_global_value_in_tx` | `src/storage/global_state.mbt:343` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-035 | (vi) | `ERStorage::update` | `src/storage/er_storage.mbt:5226` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-036 | (vi) | `ERStorage::update_in_tx` | `src/storage/er_storage.mbt:2765` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-037 | (vi) | `ERStorage::update_relation` | `src/storage/relation_writes.mbt:692` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-038 | (vi) | `ERStorage::update_relation_by_id` | `src/storage/relation_writes.mbt:783` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-039 | (vi) | `ERStorage::update_relation_by_id_in_tx` | `src/storage/relation_writes.mbt:718` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-040 | (vi) | `ERStorage::update_relation_in_tx` | `src/storage/relation_writes.mbt:407` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-041 | (vi) | `ERStorage::update_with_relations` | `src/storage/relation_writes.mbt:1848` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-042 | (vi) | `ERStorage::update_with_relations_in_tx` | `src/storage/relation_writes.mbt:1587` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-043 | (vi) | `ERStorage::upsert_by_key` | `src/storage/concurrency_primitives.mbt:1470` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+| SW-044 | (vi) | `ERStorage::upsert_by_key_in_tx` | `src/storage/concurrency_primitives.mbt:797` | 存储写方法（机械派生：经调用图到达 storage 包内的 DML execute / DML query） | 未归类 |  |
+
+### 3.7 (vi) 旁注：storage 包内只到达非 DML execute 的公开方法
+
+| 编号 | 来源 | 符号 | 位置 | 到达的汇点 / 交出的句柄 | 归类 | 依据 |
+|---|---|---|---|---|---|---|
+| SN-001 | (vi) 旁注 | `ERStorage::find` | `src/storage/er_storage.mbt:5108` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-002 | (vi) 旁注 | `ERStorage::find_in_tx` | `src/storage/er_storage.mbt:2508` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-003 | (vi) 旁注 | `ERStorage::find_one` | `src/storage/er_storage.mbt:5150` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-004 | (vi) 旁注 | `ERStorage::find_one_in_tx` | `src/storage/er_storage.mbt:2547` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-005 | (vi) 旁注 | `ERStorage::find_page` | `src/storage/rich_queries.mbt:1636` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-006 | (vi) 旁注 | `ERStorage::find_page_in_tx` | `src/storage/rich_queries.mbt:1597` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+| SN-007 | (vi) 旁注 | `ERStorage::setup` | `src/storage/er_storage.mbt:541` | storage 包内只到达非 DML 的 execute（DDL 或会话设置） | 未归类 |  |
+
+## 4. (vii) 设计点名、本提交上不存在的符号
+
+下列符号与位置在本提交上不存在，不编造行。它们的行由下表的重新派生补上：
+
+| 设计中的名称 | 本提交上的检索 | 引入它的里程碑 | 补行的重新派生 |
+|---|---|---|---|
+| `Cap::mint()` 的非测试调用点（`src/internal/kernel` 与 `Cap` 尚不存在） | `src/internal` 目录不存在；`git grep -c -E 'Cap::mint' HEAD -- 'src/*.mbt'` 无输出 | M-03（第 1 步，D-01） | (iii) 的铸造点清单：M-04 第 3 步、M-07 |
+| `Controller::register_declared_computation` | `git grep -c -E 'register_declared_computation' HEAD -- 'src/*.mbt'` 无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `ComputationRegistry::register_declared_handle` | 同上检索 `register_declared_handle`，无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `schema_declares_async_computation_on` | 同上，无输出 | M-04（第 4 步，D-12） | M-04 第 3 步、M-07 |
+| `ComputationTarget::owned_copy` | 同上检索 `owned_copy`，无输出 | M-04（D-11、D-12） | M-04 第 3 步、M-07 |
+
+## 5. 校准行
+
+本步归类 6 行，REQ-01 的五类全部出现：本项关闭 1 行，交互之内的写 1 行，由声明驱动的框架写 2 行，内核跨包管道 1 行，范围外并已登记 1 行。编号：TR-115（`ActionWriteContext::update_fact`，交互之内的写（属第 2、3 项））、TR-135（`Controller::update_fact`，本项关闭）、TR-151（`ComputationContext::create_owned_entity`，由声明驱动的框架写（前提：D-11、D-12 落地））、TR-164（`Controller::maintain_entity_retention`，由声明驱动的框架写）、HX-059（`Controller::run_in_retryable_framework_transaction`，内核跨包管道）、HX-078（`trait SetupAcceptanceHook::before_setup`，范围外并已登记）。
+- 其中 `ComputationContext::create_owned_entity` 一行的「保留」以 D-11、D-12 落地为前提，前提在本提交上不成立。依据栏写明了这一点（契约 1「资格化方式」末句）。
+- 校准行的编号在第 3 节中以归类栏不是「未归类」识别。
+
+
+
+## 附录 A. 汇点调用点逐条登记
+
+每条：位置；类别；判定；所在声明。storage 包之外的行属于 (i)，storage 包之内的行属于 (vi)。所在声明到公开符号的边在证据 `evidence/cycle-6/derive/04-closure-edges.tsv`。
+
+### A.1 storage 包之外（285 条 = S1/S2 102 + S3 113 + S4 70）
+
+| 位置 | 类别 | 判定 | 所在声明 |
+|---|---|---|---|
+| `src/runtime/protocol.mbt:574` | S1 存储写方法 | ERStorage::atomic_compare_and_set_global_in_tx | `ComputationContext::atomic_compare_and_set_internal_state` |
+| `src/runtime/controller.mbt:951` | S1 存储写方法 | ERStorage::atomic_compare_and_set_in_tx | `ActionWriteContext::atomic_compare_and_set` |
+| `src/runtime/protocol.mbt:855` | S1 存储写方法 | ERStorage::atomic_delta_in_tx | `ComputationContext::atomic_delta_owned` |
+| `src/runtime/protocol.mbt:593` | S1 存储写方法 | ERStorage::atomic_increment_global_in_tx | `ComputationContext::atomic_increment_internal_state` |
+| `src/runtime/controller.mbt:923` | S1 存储写方法 | ERStorage::atomic_increment_in_tx | `ActionWriteContext::atomic_increment` |
+| `src/runtime/controller.mbt:3249` | S1 存储写方法 | ERStorage::claim_dispatch_idempotency_in_tx | `Controller::execute_dispatch_attempt_in_tx_inner` |
+| `src/runtime/controller.mbt:4320` | S1 存储写方法 | ERStorage::claim_dispatch_idempotency_in_tx | `Controller::dispatch_event_source_with_post_commit_depth` |
+| `src/runtime/idempotency.mbt:995` | S1 存储写方法 | ERStorage::claim_dispatch_idempotency_in_tx | `Controller::claim_idempotency_in_tx` |
+| `src/async_computations/external_process.mbt:1792` | S1 存储写方法 | ERStorage::compare_and_set_record_in_tx | `settle_external_process_impl` |
+| `src/async_computations/scheduled_trigger.mbt:2908` | S1 存储写方法 | ERStorage::compare_and_set_record_in_tx | `ScheduledTriggerEngine::execute_spec_trigger_atomic` |
+| `src/async_computations/scheduled_trigger.mbt:3856` | S1 存储写方法 | ERStorage::compare_and_set_record_in_tx | `ScheduledTriggerEngine::execute_spec_trigger_with_dispatch` |
+| `src/async_computations/scheduled_trigger.mbt:4425` | S1 存储写方法 | ERStorage::compare_and_set_record_in_tx | `ScheduledTriggerEngine::execute_external_process_timeout_trigger` |
+| `src/runtime/protocol.mbt:882` | S1 存储写方法 | ERStorage::compare_and_set_record_in_tx | `ComputationContext::compare_and_set_owned` |
+| `src/runtime/protocol.mbt:911` | S1 存储写方法 | ERStorage::compare_and_set_relation_in_tx | `ComputationContext::compare_and_set_relation_owned` |
+| `src/runtime/row_insert.mbt:68` | S1 存储写方法 | ERStorage::create_batch_in_tx | `insert_entity_rows_in_tx` |
+| `src/runtime/row_insert.mbt:50` | S1 存储写方法 | ERStorage::create_in_tx | `insert_entity_row_in_tx` |
+| `src/runtime/row_insert.mbt:98` | S1 存储写方法 | ERStorage::create_relation_in_tx | `insert_relation_link_in_tx` |
+| `src/runtime/retention.mbt:244` | S1 存储写方法 | ERStorage::delete_beyond_cap_window_in_tx | `Controller::delete_beyond_cap` |
+| `src/runtime/compliance.mbt:2233` | S1 存储写方法 | ERStorage::delete_dispatch_idempotency_entries_in_tx | `Controller::erase_subject_in_tx` |
+| `src/migration/recompute_executor.mbt:2699` | S1 存储写方法 | ERStorage::delete_in_tx | `write_migration_scalar_value_in_tx` |
+| `src/migration/recompute_executor.mbt:4162` | S1 存储写方法 | ERStorage::delete_in_tx | `run_migration_recomputations_in_tx` |
+| `src/runtime/business_transaction.mbt:922` | S1 存储写方法 | ERStorage::delete_in_tx | `BusinessTransactionScope::delete_fact` |
+| `src/runtime/compliance.mbt:2042` | S1 存储写方法 | ERStorage::delete_in_tx | `Controller::erase_subject_in_tx` |
+| `src/runtime/controller.mbt:4842` | S1 存储写方法 | ERStorage::delete_in_tx | `Controller::delete_fact` |
+| `src/runtime/controller.mbt:628` | S1 存储写方法 | ERStorage::delete_in_tx | `ActionWriteContext::delete_fact` |
+| `src/runtime/protocol.mbt:688` | S1 存储写方法 | ERStorage::delete_in_tx | `ComputationContext::delete_owned_entity` |
+| `src/runtime/retention.mbt:190` | S1 存储写方法 | ERStorage::delete_in_tx | `Controller::delete_expired_by_ttl` |
+| `src/runtime/retention.mbt:276` | S1 存储写方法 | ERStorage::delete_in_tx | `Controller::delete_beyond_cap` |
+| `src/runtime/retention.mbt:361` | S1 存储写方法 | ERStorage::delete_in_tx | `Controller::delete_expired_audit_for_interaction` |
+| `src/runtime/scheduler.mbt:1381` | S1 存储写方法 | ERStorage::delete_in_tx | `hard_delete_host_in_tx` |
+| `src/migration/recompute_executor.mbt:2679` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `write_migration_scalar_value_in_tx` |
+| `src/migration/recompute_executor.mbt:4193` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `run_migration_recomputations_in_tx` |
+| `src/runtime/business_transaction.mbt:1119` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `BusinessTransactionScope::delete_relation` |
+| `src/runtime/compliance.mbt:1837` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `Controller::erase_subject_in_tx` |
+| `src/runtime/controller.mbt:5010` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `Controller::delete_relation` |
+| `src/runtime/controller.mbt:711` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `ActionWriteContext::delete_relation` |
+| `src/runtime/protocol.mbt:750` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `ComputationContext::delete_owned_relation` |
+| `src/runtime/scheduler.mbt:1357` | S1 存储写方法 | ERStorage::delete_relation_in_tx | `hard_delete_host_in_tx` |
+| `src/runtime/row_insert.mbt:157` | S1 存储写方法 | ERStorage::ensure_record_by_key_in_tx | `ensure_entity_row_by_key_in_tx` |
+| `src/runtime/controller.mbt:3685` | S1 存储写方法 | ERStorage::finish_dispatch_idempotency_in_tx | `Controller::execute_dispatch_attempt_in_tx_inner` |
+| `src/runtime/controller.mbt:4450` | S1 存储写方法 | ERStorage::finish_dispatch_idempotency_in_tx | `Controller::dispatch_event_source_with_post_commit_depth` |
+| `src/runtime/idempotency.mbt:1059` | S1 存储写方法 | ERStorage::finish_dispatch_idempotency_in_tx | `Controller::finish_idempotency_in_tx` |
+| `src/runtime/protocol.mbt:545` | S1 存储写方法 | ERStorage::lock_global_key_in_tx | `ComputationContext::lock_internal_state` |
+| `src/async_computations/external_process.mbt:1870` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `settle_external_process_impl` |
+| `src/async_computations/scheduled_trigger.mbt:4504` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `ScheduledTriggerEngine::execute_external_process_timeout_trigger` |
+| `src/migration/recompute_executor.mbt:2630` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `write_migration_scalar_value_in_tx` |
+| `src/migration/recompute_executor.mbt:4927` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `seed_scoped_sequences_in_tx` |
+| `src/migration/state_machine_migration.mbt:52` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `write_persisted_sm_state_in_tx` |
+| `src/runtime/protocol.mbt:559` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `ComputationContext::set_internal_state` |
+| `src/runtime/protocol.mbt:607` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `ComputationContext::set_owned_global_value` |
+| `src/runtime/scheduler.mbt:1575` | S1 存储写方法 | ERStorage::set_global_value_in_tx | `apply_computation_output` |
+| `src/migration/recompute_executor.mbt:213` | S1 存储写方法 | ERStorage::update_in_tx | `apply_fact_backfill_row_in_tx` |
+| `src/migration/recompute_executor.mbt:2741` | S1 存储写方法 | ERStorage::update_in_tx | `write_migration_scalar_value_in_tx` |
+| `src/migration/recompute_executor.mbt:2791` | S1 存储写方法 | ERStorage::update_in_tx | `apply_migration_computation_output_in_tx` |
+| `src/migration/recompute_executor.mbt:2844` | S1 存储写方法 | ERStorage::update_in_tx | `apply_migration_computation_output_in_tx` |
+| `src/migration/recompute_executor.mbt:3513` | S1 存储写方法 | ERStorage::update_in_tx | `apply_event_rebuild_properties_row_in_tx` |
+| `src/migration/state_machine_migration.mbt:491` | S1 存储写方法 | ERStorage::update_in_tx | `apply_rsm_state_graph_mapping_in_tx` |
+| `src/runtime/business_transaction.mbt:856` | S1 存储写方法 | ERStorage::update_in_tx | `BusinessTransactionScope::update_fact` |
+| `src/runtime/compliance.mbt:2095` | S1 存储写方法 | ERStorage::update_in_tx | `Controller::erase_subject_in_tx` |
+| `src/runtime/controller.mbt:3594` | S1 存储写方法 | ERStorage::update_in_tx | `Controller::execute_dispatch_attempt_in_tx_inner` |
+| `src/runtime/controller.mbt:4780` | S1 存储写方法 | ERStorage::update_in_tx | `Controller::update_fact` |
+| `src/runtime/controller.mbt:601` | S1 存储写方法 | ERStorage::update_in_tx | `ActionWriteContext::update_fact` |
+| `src/runtime/protocol.mbt:644` | S1 存储写方法 | ERStorage::update_in_tx | `ComputationContext::update_owned_entity` |
+| `src/runtime/protocol.mbt:831` | S1 存储写方法 | ERStorage::update_in_tx | `ComputationContext::update_owned_property` |
+| `src/runtime/protocol.mbt:957` | S1 存储写方法 | ERStorage::update_in_tx | `ComputationContext::advance_external_process_fence` |
+| `src/runtime/scheduler.mbt:1490` | S1 存储写方法 | ERStorage::update_in_tx | `apply_record_patch_in_tx` |
+| `src/runtime/scheduler.mbt:1653` | S1 存储写方法 | ERStorage::update_in_tx | `apply_computation_output` |
+| `src/migration/recompute_executor.mbt:203` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_fact_backfill_row_in_tx` |
+| `src/migration/recompute_executor.mbt:2720` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `write_migration_scalar_value_in_tx` |
+| `src/migration/recompute_executor.mbt:2785` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_migration_computation_output_in_tx` |
+| `src/migration/recompute_executor.mbt:2838` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_migration_computation_output_in_tx` |
+| `src/migration/recompute_executor.mbt:3507` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_event_rebuild_properties_row_in_tx` |
+| `src/migration/state_machine_migration.mbt:485` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_rsm_state_graph_mapping_in_tx` |
+| `src/runtime/business_transaction.mbt:1059` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `BusinessTransactionScope::update_relation` |
+| `src/runtime/compliance.mbt:1887` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `Controller::erase_subject_in_tx` |
+| `src/runtime/controller.mbt:4950` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `Controller::update_relation` |
+| `src/runtime/controller.mbt:692` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `ActionWriteContext::update_relation` |
+| `src/runtime/protocol.mbt:728` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `ComputationContext::update_owned_relation_by_id` |
+| `src/runtime/protocol.mbt:821` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `ComputationContext::update_owned_property` |
+| `src/runtime/scheduler.mbt:1455` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_record_patch_in_tx` |
+| `src/runtime/scheduler.mbt:1628` | S1 存储写方法 | ERStorage::update_relation_by_id_in_tx | `apply_computation_output` |
+| `src/runtime/row_insert.mbt:131` | S1 存储写方法 | ERStorage::upsert_by_key_in_tx | `upsert_entity_row_by_key_in_tx` |
+| `src/runtime/protocol.mbt:785` | S2 助手 | ensure_entity_row_by_key_in_tx | `ComputationContext::ensure_group_host_by_key` |
+| `src/runtime/audit.mbt:184` | S2 助手 | insert_entity_row_in_tx | `TransactionalAuditContext::create_fact` |
+| `src/runtime/business_transaction.mbt:1445` | S2 助手 | insert_entity_row_in_tx | `StorageTransactionScope::create_fact` |
+| `src/runtime/business_transaction.mbt:701` | S2 助手 | insert_entity_row_in_tx | `BusinessTransactionScope::create_fact` |
+| `src/runtime/controller.mbt:3355` | S2 助手 | insert_entity_row_in_tx | `Controller::execute_dispatch_attempt_in_tx_inner` |
+| `src/runtime/controller.mbt:4365` | S2 助手 | insert_entity_row_in_tx | `Controller::dispatch_event_source_with_post_commit_depth` |
+| `src/runtime/controller.mbt:4610` | S2 助手 | insert_entity_row_in_tx | `Controller::create_fact` |
+| `src/runtime/controller.mbt:519` | S2 助手 | insert_entity_row_in_tx | `ActionWriteContext::create_fact` |
+| `src/runtime/protocol.mbt:622` | S2 助手 | insert_entity_row_in_tx | `ComputationContext::create_owned_entity` |
+| `src/runtime/audit.mbt:218` | S2 助手 | insert_entity_rows_in_tx | `TransactionalAuditContext::create_facts_batch` |
+| `src/runtime/business_transaction.mbt:1478` | S2 助手 | insert_entity_rows_in_tx | `StorageTransactionScope::create_facts_batch` |
+| `src/runtime/business_transaction.mbt:775` | S2 助手 | insert_entity_rows_in_tx | `BusinessTransactionScope::create_facts_batch` |
+| `src/runtime/controller.mbt:4675` | S2 助手 | insert_entity_rows_in_tx | `Controller::create_facts_batch` |
+| `src/runtime/controller.mbt:4695` | S2 助手 | insert_entity_rows_in_tx | `Controller::create_facts_batch` |
+| `src/runtime/controller.mbt:554` | S2 助手 | insert_entity_rows_in_tx | `ActionWriteContext::create_facts_batch` |
+| `src/runtime/business_transaction.mbt:992` | S2 助手 | insert_relation_link_in_tx | `BusinessTransactionScope::create_relation` |
+| `src/runtime/controller.mbt:4885` | S2 助手 | insert_relation_link_in_tx | `Controller::create_relation` |
+| `src/runtime/controller.mbt:663` | S2 助手 | insert_relation_link_in_tx | `ActionWriteContext::create_relation` |
+| `src/runtime/protocol.mbt:705` | S2 助手 | insert_relation_link_in_tx | `ComputationContext::create_owned_relation` |
+| `src/runtime/protocol.mbt:667` | S2 助手 | upsert_entity_row_by_key_in_tx | `ComputationContext::upsert_owned_entity_by_key` |
+| `src/async_computations/ddl.mbt:171` | S3 | 汇点 | `setup_async_task_table` |
+| `src/async_computations/ddl.mbt:192` | S3 | 汇点 | `setup_async_task_table` |
+| `src/async_computations/ddl.mbt:213` | S3 | 汇点 | `setup_async_task_table` |
+| `src/async_computations/ddl.mbt:237` | S3 | 汇点 | `setup_async_task_table` |
+| `src/async_computations/engine.mbt:139` | S3 | 汇点 | `invalidate_unapplied_in_tx` |
+| `src/async_computations/engine.mbt:150` | S3 | 汇点 | `invalidate_unapplied_in_tx` |
+| `src/async_computations/engine.mbt:184` | S3 | 汇点 | `insert_pending_task_in_tx` |
+| `src/async_computations/engine.mbt:311` | S3 | 汇点 | `detach_host_tasks_on_delete_in_tx` |
+| `src/async_computations/engine.mbt:322` | S3 | 汇点 | `detach_host_tasks_on_delete_in_tx` |
+| `src/async_computations/engine.mbt:335` | S3 | 汇点 | `detach_host_tasks_on_delete_in_tx` |
+| `src/async_computations/engine.mbt:551` | S3 | 汇点 | `AsyncComputationEngine::complete_task_as_worker` |
+| `src/async_computations/engine.mbt:602` | S3 | 汇点 | `mark_task_status_in_tx` |
+| `src/async_computations/external_process.mbt:953` | S3 | 汇点 | `cancel_pending_external_process_timeouts_in_tx` |
+| `src/async_computations/managed_effects_ddl.mbt:300` | S3 | 汇点 | `execute_managed_ddl` |
+| `src/async_computations/outbox.mbt:1904` | S3 | 汇点 | `insert_outbox_entry_in_tx` |
+| `src/async_computations/outbox.mbt:2548` | S3 | 汇点 | `impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject` |
+| `src/async_computations/outbox.mbt:2583` | S3 | 汇点 | `impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject` |
+| `src/async_computations/outbox.mbt:3151` | S3 | 汇点 | `OutboxEngine::ack_outbox` |
+| `src/async_computations/outbox.mbt:3469` | S3 | 汇点 | `OutboxEngine::fail_outbox` |
+| `src/async_computations/outbox.mbt:3530` | S3 | 汇点 | `OutboxEngine::fail_outbox` |
+| `src/async_computations/outbox.mbt:3613` | S3 | 汇点 | `OutboxEngine::reclaim_expired_leases` |
+| `src/async_computations/outbox.mbt:3699` | S3 | 汇点 | `OutboxEngine::replay_dead_letter` |
+| `src/async_computations/outbox.mbt:3771` | S3 | 汇点 | `OutboxEngine::cleanup_terminal_entries` |
+| `src/async_computations/scheduled_trigger.mbt:501` | S3 | 汇点 | `upsert_scheduled_trigger_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:555` | S3 | 汇点 | `cancel_scheduled_trigger_by_key_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:594` | S3 | 汇点 | `refresh_pending_trigger_payload_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1828` | S3 | 汇点 | `save_trigger_dispatch_progress` |
+| `src/async_computations/scheduled_trigger.mbt:1916` | S3 | 汇点 | `mark_trigger_status_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:2585` | S3 | 汇点 | `ScheduledTriggerEngine::record_trigger_failure` |
+| `src/async_computations/scheduled_trigger.mbt:2665` | S3 | 汇点 | `ScheduledTriggerEngine::record_trigger_failure` |
+| `src/async_computations/scheduled_trigger.mbt:3189` | S3 | 汇点 | `reschedule_trigger_via_defer_signal` |
+| `src/async_computations/scheduled_trigger.mbt:3260` | S3 | 汇点 | `reschedule_trigger_via_defer_signal` |
+| `src/async_computations/scheduled_trigger.mbt:4893` | S3 | 汇点 | `ScheduledTriggerEngine::reclaim_expired_leases` |
+| `src/async_computations/scheduled_trigger.mbt:4942` | S3 | 汇点 | `ScheduledTriggerEngine::cancel_trigger` |
+| `src/async_computations/scheduled_trigger.mbt:5015` | S3 | 汇点 | `ScheduledTriggerEngine::cleanup_terminal_triggers` |
+| `src/migration/column_promotion.mbt:1386` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1391` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1404` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1407` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1410` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1413` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1416` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1420` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1444` | S3 | 汇点 | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1520` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1540` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1565` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1577` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1586` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1626` | S3 | 汇点 | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1773` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/column_promotion.mbt:1776` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/column_promotion.mbt:1779` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/column_promotion.mbt:1782` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/column_promotion.mbt:1785` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/column_promotion.mbt:1789` | S3 | 汇点 | `apply_table_evolutions_in_tx` |
+| `src/migration/ddl_executor.mbt:1168` | S3 | 汇点 | `apply_pre_recompute_ddl_with_op_log` |
+| `src/migration/ddl_executor.mbt:1527` | S3 | 汇点 | `apply_pre_recompute_ddl_in_tx` |
+| `src/migration/ddl_executor.mbt:1551` | S3 | 汇点 | `apply_pre_recompute_constraint_cleanup_in_tx` |
+| `src/migration/ddl_executor.mbt:1566` | S3 | 汇点 | `apply_pre_recompute_constraint_cleanup_in_tx` |
+| `src/migration/ddl_executor.mbt:1617` | S3 | 汇点 | `ensure_entity_identity_index_for_entity_in_tx` |
+| `src/migration/ddl_executor.mbt:1649` | S3 | 汇点 | `ensure_entity_identity_indexes_in_tx` |
+| `src/migration/ddl_executor.mbt:1718` | S3 | 汇点 | `assert_and_drop_empty_fact_tables_in_tx` |
+| `src/migration/ddl_executor.mbt:1769` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1779` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1791` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1811` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1825` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1867` | S3 | 汇点 | `reconcile_post_recompute_constraints_in_tx` |
+| `src/migration/ddl_executor.mbt:1960` | S3 | 汇点 | `reconcile_post_recompute_managed_indexes_in_tx` |
+| `src/migration/ddl_executor.mbt:1968` | S3 | 汇点 | `reconcile_post_recompute_managed_indexes_in_tx` |
+| `src/migration/ddl_executor.mbt:1978` | S3 | 汇点 | `reconcile_post_recompute_managed_indexes_in_tx` |
+| `src/migration/ddl_executor.mbt:1994` | S3 | 汇点 | `reconcile_post_recompute_managed_indexes_in_tx` |
+| `src/migration/destructive_audit.mbt:480` | S3 | 汇点 | `simulate_cascade_deletion_scope_inner` |
+| `src/migration/destructive_audit.mbt:487` | S3 | 汇点 | `simulate_cascade_deletion_scope_inner` |
+| `src/migration/destructive_audit.mbt:556` | S3 | 汇点 | `simulate_cascade_deletion_scope_inner` |
+| `src/migration/destructive_audit.mbt:573` | S3 | 汇点 | `simulate_cascade_deletion_scope_inner` |
+| `src/migration/fault_injector.mbt:508` | S3 | 汇点 | `impl @driver.TransactionConn for FaultInjectingTxConn :: execute` |
+| `src/migration/fault_injector.mbt:572` | S3 | 汇点 | `impl @driver.DatabaseDriver for FaultInjectingDriver :: execute` |
+| `src/migration/fault_injector.mbt:575` | S3 | 汇点 | `impl @driver.DatabaseDriver for FaultInjectingDriver :: execute` |
+| `src/migration/lock.mbt:276` | S3 | 汇点 | `acquire_migration_lock` |
+| `src/migration/lock.mbt:332` | S3 | 汇点 | `acquire_migration_lock` |
+| `src/migration/lock.mbt:431` | S3 | 汇点 | `MigrationLockGuard::heartbeat` |
+| `src/migration/lock.mbt:483` | S3 | 汇点 | `MigrationLockGuard::release` |
+| `src/migration/manifest.mbt:4450` | S3 | 汇点 | `ensure_migration_manifest_table` |
+| `src/migration/manifest.mbt:4461` | S3 | 汇点 | `ensure_migration_manifest_table_in_tx` |
+| `src/migration/manifest.mbt:4524` | S3 | 汇点 | `save_migration_manifest` |
+| `src/migration/manifest.mbt:4545` | S3 | 汇点 | `save_migration_manifest_in_tx` |
+| `src/migration/recompute_executor.mbt:1651` | S3 | 汇点 | `invalidate_async_task_table_by_name_in_tx` |
+| `src/migration/recompute_executor.mbt:1773` | S3 | 汇点 | `clear_computation_internal_cache_in_tx` |
+| `src/migration/recompute_executor.mbt:1785` | S3 | 汇点 | `clear_computation_internal_cache_in_tx` |
+| `src/migration/run_state.mbt:299` | S3 | 汇点 | `ensure_migration_control_tables` |
+| `src/migration/run_state.mbt:310` | S3 | 汇点 | `ensure_migration_control_tables` |
+| `src/migration/run_state.mbt:314` | S3 | 汇点 | `ensure_migration_control_tables` |
+| `src/migration/run_state.mbt:642` | S3 | 汇点 | `mark_migration_op_complete` |
+| `src/migration/run_state.mbt:660` | S3 | 汇点 | `mark_migration_op_complete_in_tx` |
+| `src/migration/run_state.mbt:780` | S3 | 汇点 | `begin_or_resume_migration_run` |
+| `src/migration/run_state.mbt:833` | S3 | 汇点 | `begin_or_resume_migration_run` |
+| `src/migration/run_state.mbt:913` | S3 | 汇点 | `update_migration_run_phase` |
+| `src/migration/run_state.mbt:955` | S3 | 汇点 | `update_migration_run_phase_in_tx` |
+| `src/migration/run_state.mbt:993` | S3 | 汇点 | `update_migration_run_checkpoint_in_tx` |
+| `src/migration/run_state.mbt:1038` | S3 | 汇点 | `finish_migration_run` |
+| `src/migration/run_state.mbt:1070` | S3 | 汇点 | `finish_migration_run` |
+| `src/migration/run_state.mbt:1131` | S3 | 汇点 | `discard_unfinished_migration_run` |
+| `src/migration/run_state.mbt:1141` | S3 | 汇点 | `discard_unfinished_migration_run` |
+| `src/migration/set_backfill.mbt:1006` | S3 | 汇点 | `try_backfill_fact_property_set_sql_in_tx` |
+| `src/migration/set_backfill.mbt:1960` | S3 | 汇点 | `try_recompute_lookup_set_sql_in_tx` |
+| `src/migration/set_backfill.mbt:2689` | S3 | 汇点 | `try_recompute_abelian_agg_set_sql_in_tx` |
+| `src/migration/set_backfill.mbt:2694` | S3 | 汇点 | `try_recompute_abelian_agg_set_sql_in_tx` |
+| `src/migration/set_backfill.mbt:2697` | S3 | 汇点 | `try_recompute_abelian_agg_set_sql_in_tx` |
+| `src/migration/set_backfill.mbt:2979` | S3 | 汇点 | `try_recompute_extremum_set_sql_in_tx` |
+| `src/migration/setup_acceptance.mbt:1096` | S3 | 汇点 | `ensure_v2_port_system_tables` |
+| `src/migration/setup_acceptance.mbt:1103` | S3 | 汇点 | `ensure_v2_port_system_tables` |
+| `src/async_computations/engine.mbt:216` | S4 | 汇点（DML … RETURNING） | `insert_pending_task_in_tx` |
+| `src/async_computations/engine.mbt:265` | S4 | 汇点（DML … RETURNING） | `insert_pending_task_in_tx` |
+| `src/async_computations/engine.mbt:482` | S4 | 非汇点（读） | `AsyncComputationEngine::list_tasks` |
+| `src/async_computations/engine.mbt:513` | S4 | 非汇点（读） | `AsyncComputationEngine::find_task` |
+| `src/async_computations/engine.mbt:655` | S4 | 非汇点（读） | `AsyncComputationEngine::handle_async_return` |
+| `src/async_computations/engine.mbt:687` | S4 | 非汇点（读） | `AsyncComputationEngine::handle_async_return` |
+| `src/async_computations/engine.mbt:701` | S4 | 非汇点（读） | `AsyncComputationEngine::handle_async_return` |
+| `src/async_computations/engine.mbt:785` | S4 | 非汇点（读） | `AsyncComputationEngine::handle_async_return` |
+| `src/async_computations/engine.mbt:965` | S4 | 非汇点（读） | `cleanup_single_task_table_in_tx` |
+| `src/async_computations/engine.mbt:1039` | S4 | 非汇点（读） | `cleanup_single_task_table_in_tx` |
+| `src/async_computations/engine.mbt:1069` | S4 | 汇点（DML … RETURNING） | `cleanup_single_task_table_in_tx` |
+| `src/async_computations/engine.mbt:1087` | S4 | 汇点（DML … RETURNING） | `cleanup_single_task_table_in_tx` |
+| `src/async_computations/outbox.mbt:1211` | S4 | 非汇点（读） | `resolve_subject_id_along_path_in_tx` |
+| `src/async_computations/outbox.mbt:2444` | S4 | 非汇点（读） | `impl @runtime.PiiErasureHook for OutboxEngine :: on_erase_subject` |
+| `src/async_computations/outbox.mbt:2823` | S4 | 汇点（DML … RETURNING） | `OutboxEngine::claim_outbox_batch_in_tx` |
+| `src/async_computations/outbox.mbt:2975` | S4 | 汇点（DML … RETURNING） | `OutboxEngine::claim_outbox_batch_in_tx` |
+| `src/async_computations/outbox.mbt:3262` | S4 | 非汇点（读） | `collect_target_record_secrets_in_tx` |
+| `src/async_computations/outbox.mbt:3360` | S4 | 非汇点（读） | `OutboxEngine::fail_outbox` |
+| `src/async_computations/outbox.mbt:3794` | S4 | 非汇点（读） | `OutboxEngine::find_entry` |
+| `src/async_computations/outbox.mbt:3849` | S4 | 非汇点（读） | `OutboxEngine::list_entries` |
+| `src/async_computations/scheduled_trigger.mbt:868` | S4 | 非汇点（读） | `lookup_trigger_status_by_key_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1324` | S4 | 非汇点（读） | `impl @runtime.RuntimeHook for ScheduledTriggerEngine :: before_commit` |
+| `src/async_computations/scheduled_trigger.mbt:1498` | S4 | 汇点（DML … RETURNING） | `claim_due_triggers_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1549` | S4 | 非汇点（读） | `claim_due_triggers_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1606` | S4 | 汇点（DML … RETURNING） | `claim_due_triggers_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1661` | S4 | 非汇点（读） | `verify_trigger_lease_and_progress_in_tx` |
+| `src/async_computations/scheduled_trigger.mbt:1733` | S4 | 非汇点（读） | `load_leased_trigger_progress` |
+| `src/async_computations/scheduled_trigger.mbt:3208` | S4 | 非汇点（读） | `reschedule_trigger_via_defer_signal` |
+| `src/async_computations/scheduled_trigger.mbt:3304` | S4 | 非汇点（读） | `confirm_trigger_rescheduled_pending` |
+| `src/async_computations/scheduled_trigger.mbt:3621` | S4 | 非汇点（读） | `ScheduledTriggerEngine::execute_spec_trigger_with_dispatch` |
+| `src/async_computations/scheduled_trigger.mbt:4742` | S4 | 非汇点（读） | `ScheduledTriggerEngine::find_trigger` |
+| `src/async_computations/scheduled_trigger.mbt:4773` | S4 | 非汇点（读） | `ScheduledTriggerEngine::find_trigger_by_key` |
+| `src/async_computations/scheduled_trigger.mbt:4845` | S4 | 非汇点（读） | `ScheduledTriggerEngine::list_triggers` |
+| `src/migration/catalog.mbt:345` | S4 | 非汇点（读） | `resolve_pg_regtype` |
+| `src/migration/catalog.mbt:840` | S4 | 非汇点（读） | `introspect_database_catalog` |
+| `src/migration/catalog.mbt:850` | S4 | 非汇点（读） | `introspect_database_catalog_in_tx` |
+| `src/migration/column_promotion.mbt:1372` | S4 | 非汇点（读） | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1424` | S4 | 非汇点（读） | `execute_sqlite_table_evolution_with_op_log` |
+| `src/migration/column_promotion.mbt:1468` | S4 | 非汇点（读） | `apply_postgres_table_evolution_in_tx` |
+| `src/migration/column_promotion.mbt:1763` | S4 | 非汇点（读） | `apply_table_evolutions_in_tx` |
+| `src/migration/ddl_executor.mbt:1692` | S4 | 非汇点（读） | `assert_and_drop_empty_fact_tables_in_tx` |
+| `src/migration/diff.mbt:3543` | S4 | 非汇点（读） | `query_table_row_count` |
+| `src/migration/diff.mbt:3565` | S4 | 非汇点（读） | `query_table_non_null_count` |
+| `src/migration/diff.mbt:3591` | S4 | 非汇点（读） | `query_table_row_ids` |
+| `src/migration/diff.mbt:3670` | S4 | 非汇点（读） | `query_table_any_non_null_count` |
+| `src/migration/fault_injector.mbt:496` | S4 | 汇点（转发调用方的 SQL） | `impl @driver.TransactionConn for FaultInjectingTxConn :: query` |
+| `src/migration/fault_injector.mbt:556` | S4 | 汇点（转发调用方的 SQL） | `impl @driver.DatabaseDriver for FaultInjectingDriver :: query` |
+| `src/migration/fault_injector.mbt:559` | S4 | 汇点（转发调用方的 SQL） | `impl @driver.DatabaseDriver for FaultInjectingDriver :: query` |
+| `src/migration/keyset_batch.mbt:204` | S4 | 非汇点（读） | `fetch_relation_keyset_batch_in_tx` |
+| `src/migration/lock.mbt:119` | S4 | 非汇点（读） | `load_migration_lock_lease` |
+| `src/migration/lock.mbt:144` | S4 | 非汇点（读） | `query_sqlite_lock_holder` |
+| `src/migration/manifest.mbt:4628` | S4 | 非汇点（读） | `load_migration_manifest` |
+| `src/migration/recompute_executor.mbt:1127` | S4 | 非汇点（读） | `query_record_count_in_tx` |
+| `src/migration/recompute_executor.mbt:1229` | S4 | 非汇点（读） | `query_host_and_non_null_counts_in_tx` |
+| `src/migration/recompute_executor.mbt:1962` | S4 | 非汇点（读） | `validate_takeover_preserve_check_constraints_in_tx` |
+| `src/migration/recompute_executor.mbt:2101` | S4 | 非汇点（读） | `validate_takeover_preserve_checks_before_phase1` |
+| `src/migration/recompute_executor.mbt:2210` | S4 | 非汇点（读） | `validate_and_sync_takeover_preserve_existing_in_tx` |
+| `src/migration/run_state.mbt:484` | S4 | 非汇点（读） | `load_latest_migration_run` |
+| `src/migration/run_state.mbt:519` | S4 | 非汇点（读） | `load_unfinished_migration_run` |
+| `src/migration/run_state.mbt:551` | S4 | 非汇点（读） | `list_migration_runs` |
+| `src/migration/run_state.mbt:607` | S4 | 非汇点（读） | `is_migration_op_complete` |
+| `src/migration/run_state.mbt:624` | S4 | 非汇点（读） | `is_migration_op_complete_in_tx` |
+| `src/migration/run_state.mbt:704` | S4 | 非汇点（读） | `next_monotonic_run_timestamp` |
+| `src/migration/run_state.mbt:899` | S4 | 非汇点（读） | `update_migration_run_phase` |
+| `src/migration/run_state.mbt:941` | S4 | 非汇点（读） | `update_migration_run_phase_in_tx` |
+| `src/migration/run_state.mbt:1108` | S4 | 非汇点（读） | `discard_unfinished_migration_run` |
+| `src/migration/set_backfill.mbt:1475` | S4 | 非汇点（读） | `sqlite_col_scale_fits_int64_in_tx` |
+| `src/migration/set_backfill.mbt:1529` | S4 | 非汇点（读） | `sqlite_join_table_row_count_in_tx` |
+| `src/migration/set_backfill.mbt:1570` | S4 | 非汇点（读） | `sqlite_sum_fits_int64_in_tx` |
+| `src/migration/set_backfill.mbt:1643` | S4 | 非汇点（读） | `sqlite_weighted_sum_fits_int64_in_tx` |
+
+### A.2 storage 包之内（83 条 = execute 30 + query 53）
+
+| 位置 | 调用 | 判定 | 所在声明 |
+|---|---|---|---|
+| `src/storage/atomic.mbt:272` | execute | DML | `ERStorage::atomic_increment_in_tx` |
+| `src/storage/atomic.mbt:343` | execute | DML | `ERStorage::atomic_increment_in_tx` |
+| `src/storage/atomic.mbt:506` | execute | DML | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/er_storage.mbt:559` | execute | DDL | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:569` | execute | DDL | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:581` | execute | DDL | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:596` | execute | DDL | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:612` | execute | DDL（CREATE SEQUENCE） | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:868` | execute | DML | `ERStorage::create_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:929` | execute | DML | `ERStorage::create_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:1274` | execute | DML | `ERStorage::create_batch_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:2534` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_in_tx` |
+| `src/storage/er_storage.mbt:3117` | execute | DML | `ERStorage::update_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3720` | execute | DML | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3884` | execute | DML | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:4005` | execute | DML | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:4026` | execute | DML | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:4461` | execute | DML | `ERStorage::create_relation_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:4695` | execute | DML | `ERStorage::delete_relation_in_tx_with_ledger` |
+| `src/storage/global_state.mbt:37` | execute | DDL | `setup_real_dictionary_table` |
+| `src/storage/global_state.mbt:286` | execute | DML | `ERStorage::lock_global_key_in_tx` |
+| `src/storage/global_state.mbt:351` | execute | DML | `ERStorage::set_global_value_in_tx` |
+| `src/storage/global_state.mbt:366` | execute | DML | `ERStorage::set_global_value` |
+| `src/storage/idempotency.mbt:81` | execute | DDL | `setup_dispatch_idempotency_table` |
+| `src/storage/idempotency.mbt:263` | execute | DML | `ERStorage::claim_dispatch_idempotency_in_tx` |
+| `src/storage/idempotency.mbt:386` | execute | DML | `ERStorage::finish_dispatch_idempotency_in_tx` |
+| `src/storage/idempotency.mbt:532` | execute | DML | `ERStorage::delete_dispatch_idempotency_entries_in_tx` |
+| `src/storage/relation_writes.mbt:649` | execute | DML | `ERStorage::update_relation_in_tx_with_ledger` |
+| `src/storage/rich_queries.mbt:1621` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_page_in_tx` |
+| `src/storage/rich_queries.mbt:1784` | execute | DML | `ERStorage::delete_beyond_cap_window_in_tx` |
+| `src/storage/atomic.mbt:228` | query | DML（… RETURNING） | `ERStorage::atomic_increment_in_tx` |
+| `src/storage/atomic.mbt:303` | query | DML（… RETURNING） | `ERStorage::atomic_increment_in_tx` |
+| `src/storage/atomic.mbt:383` | query | DML（… RETURNING） | `ERStorage::atomic_increment_in_tx` |
+| `src/storage/atomic.mbt:480` | query | 读 | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/atomic.mbt:555` | query | DML（… RETURNING） | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/atomic.mbt:576` | query | 读 | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/atomic.mbt:620` | query | DML（… RETURNING） | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/atomic.mbt:667` | query | DML（… RETURNING） | `ERStorage::atomic_compare_and_set_in_tx` |
+| `src/storage/concurrency_primitives.mbt:247` | query | DML（… RETURNING） | `ERStorage::compare_and_set_record_in_tx_inner` |
+| `src/storage/concurrency_primitives.mbt:387` | query | DML（… RETURNING） | `ERStorage::compare_and_set_record_in_tx_inner` |
+| `src/storage/concurrency_primitives.mbt:698` | query | DML（… RETURNING） | `ERStorage::compare_and_set_relation_in_tx_inner` |
+| `src/storage/concurrency_primitives.mbt:1060` | query | DML（… RETURNING） | `ERStorage::upsert_by_key_in_tx_inner` |
+| `src/storage/concurrency_primitives.mbt:1405` | query | DML（… RETURNING） | `ERStorage::ensure_record_by_key_in_tx_inner` |
+| `src/storage/concurrency_primitives.mbt:1725` | query | DML（… RETURNING） | `ERStorage::atomic_delta_in_tx` |
+| `src/storage/concurrency_primitives.mbt:1840` | query | DML（… RETURNING） | `ERStorage::atomic_delta_in_tx` |
+| `src/storage/equi_join_hydration.mbt:383` | query | 读 | `ERStorage::hydrate_equi_joins_in_tx` |
+| `src/storage/equi_join_hydration.mbt:399` | query | 读 | `ERStorage::hydrate_equi_joins` |
+| `src/storage/er_storage.mbt:269` | query | 序列 nextval | `ERStorage::allocate_id_in_tx` |
+| `src/storage/er_storage.mbt:293` | query | 读 | `ERStorage::allocate_id_in_tx` |
+| `src/storage/er_storage.mbt:320` | query | 序列 nextval | `ERStorage::allocate_ids_batch_in_tx` |
+| `src/storage/er_storage.mbt:351` | query | 读 | `ERStorage::allocate_ids_batch_in_tx` |
+| `src/storage/er_storage.mbt:378` | query | 序列 setval（转发闭包） | `ERStorage::observe_explicit_id_in_tx` |
+| `src/storage/er_storage.mbt:617` | query | 读 | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:621` | query | 序列 setval（转发闭包） | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:629` | query | 读 | `ERStorage::setup` |
+| `src/storage/er_storage.mbt:2522` | query | 读 | `ERStorage::find_in_tx` |
+| `src/storage/er_storage.mbt:2900` | query | DML（… RETURNING） | `ERStorage::update_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3084` | query | DML（… RETURNING） | `ERStorage::update_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3325` | query | 读 | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3344` | query | 读 | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3646` | query | 读 | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3775` | query | 读 | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:3966` | query | DML（… RETURNING） | `ERStorage::delete_in_tx_with_ledger` |
+| `src/storage/er_storage.mbt:5080` | query | 读 | `ERStorage::find_relations_in_tx` |
+| `src/storage/er_storage.mbt:5097` | query | 读 | `ERStorage::find_relations` |
+| `src/storage/er_storage.mbt:5137` | query | 读 | `ERStorage::find` |
+| `src/storage/filtered_views.mbt:427` | query | 读 | `ERStorage::check_entity_ids_match_view_in_tx` |
+| `src/storage/global_state.mbt:290` | query | 读 | `ERStorage::lock_global_key_in_tx` |
+| `src/storage/global_state.mbt:312` | query | 读 | `ERStorage::get_global_value_in_tx` |
+| `src/storage/global_state.mbt:331` | query | 读 | `ERStorage::get_global_value` |
+| `src/storage/idempotency.mbt:202` | query | 读 | `ERStorage::load_dispatch_idempotency_in_tx` |
+| `src/storage/idempotency.mbt:303` | query | 读 | `ERStorage::claim_dispatch_idempotency_in_tx` |
+| `src/storage/idempotency.mbt:476` | query | 读 | `ERStorage::find_dispatch_idempotency_candidates_in_tx` |
+| `src/storage/relation_writes.mbt:168` | query | 读 | `ERStorage::find_relation_by_id_in_tx` |
+| `src/storage/relation_writes.mbt:397` | query | 读 | `ERStorage::find_relation_by_id` |
+| `src/storage/relation_writes.mbt:534` | query | 读 | `ERStorage::update_relation_in_tx_with_ledger` |
+| `src/storage/rich_queries.mbt:243` | query | 读 | `ERStorage::count_in_tx` |
+| `src/storage/rich_queries.mbt:258` | query | 读 | `ERStorage::count` |
+| `src/storage/rich_queries.mbt:904` | query | 读 | `ERStorage::aggregate_in_tx` |
+| `src/storage/rich_queries.mbt:919` | query | 读 | `ERStorage::aggregate` |
+| `src/storage/rich_queries.mbt:1610` | query | 读 | `ERStorage::find_page_in_tx` |
+| `src/storage/rich_queries.mbt:1667` | query | 读 | `ERStorage::find_page` |
+| `src/storage/sql_compiler.mbt:3391` | query | 读 | `ERStorage::checked_query_tx` |
+
+## 附录 B. 两路对照的明细
+
+(ii) 的 103 行中，19 行是根门面对他包同名符号的重导出，并入原行；其余 84 行：1 行同时在 3.1（B∩A，标在该行「交出句柄」处），83 行不在 3.1（B\A，补成 3.2 的行）。
+3.1 的 168 行中 167 行不在 (ii)（A\B）：签名不交出句柄、经汇点追踪到达写汇点，留在 3.1。
+
+B∩A：`Controller::run_in_business_transaction`→TR-111
+
