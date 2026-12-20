@@ -184,41 +184,78 @@
 
 ## 工作者提案
 
-M-02 第 3 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。本段只列变更、计数与命令位置，不复述依据。
+M-02 第 4 步，工作者（Claude Opus 5.5 high）。`$D` 指 `docs/write-surface-closure/evidence/cycle-6/derive`。本段只列变更、编号、计数与命令位置。
 
 **提交**
-- `30c0060`：卡片 3 与两组归类。改 `$D/handout.py`、`$D/handout.tsv`、`$D/classified.py`、`$D/population-head.tmpl`、`evidence/cycle-6/01-rerun.sh`，重新生成 `population.md`。
-- `76477df`：第一次的重跑日志与提案。
-- `c7fcb43`（检查点）：交回前自查改了 6 行依据。HX-085、HX-086 对作用域交出途径的列举原来漏了 `:203`，改为列出 `:431`、`:771`、`:203`、`:206` 四条并说明哪些不调用回调。改正了 HX-056、HX-060 和 HX-085、HX-086 共用段的几处行号。HX-085、HX-086 增加第二个前提：TR-100、TR-101 归交互之内的写。HX-001 写明为什么不归 OOS-03。归类与计数不变。
-- 随后一个提交：在 `c7fcb43` 上重跑的 `evidence/cycle-10/01-rerun-log.txt` 与 `02-card3-acceptor-scripts.txt`（覆盖第一次的日志），以及本段与 `retro.md` 的记录。
-- `src/` 未改；`row-ids.tsv`、`calibration.py`、`handle_types.py`、`gen_population.py`、尾模板未改。
+- `d922587`（检查点）：派生汇点集与句柄基础集，新增 34 行，30 行标处置。
+- `358f62c`（检查点）：自查后的修改，见第 5 条。
+- 随后一个提交：`evidence/cycle-12/01-rerun-log.txt`（在 `358f62c` 上运行）、本段与 `retro.md`。
+- `src/` 未改：`git diff --stat ecaf7c4 HEAD -- src` 为空（日志末段）。
 
-**1. 卡片 3**
-- `handout.py`：方法签名里接收者之外的每个 `Self` 先换成接收者类型再判断交出（文件第 105–115 行）。`--all` 与改前相比只有 `:203`、`:206` 两行的标记由 `takes-or-receiver` 变为 `callback-param`。
-- 人口 374 → **376** 行；新行 HX-085（`:203`）、HX-086（`:206`），在 3.2，接在 HX-084 之后；原 374 行的编号与前五栏不变（日志 `population-identical`、`view-rows-identical`；与上一提交逐行比对，前五栏只多出这两行）。
-- 另一路覆盖核对：`population.md` 第 1 节 (ii)-2 新增的命令（不经 `handout.py`）→ 9 处，`MISSING` 0（日志第 375 行起）；在第 9 圈的 `population.md` 上同一命令报 `:203`、`:206` 两处 `MISSING`。trait 一侧 0 处，`pub type` 别名 0 行（同节）。
-- 验收者的三个脚本在 `c7fcb43` 上（`evidence/cycle-10/02-card3-acceptor-scripts.txt`，三个都退出 0）：`self_in_callbacks.py` 2 处，`self_positions.py` 9 处全部 `in-handout=yes`，`trait_self_positions.py` 0 处。
-- 因卡片 3 改动的锁定文字：(viii)-1 (b) 另一路对照命令的输出由 5 行改为 7 行，删去「`handout.py` 不标为交出」一句（命令本身逐字未改）；(ii)-2 的 103 → 105、`src/runtime` 29 → 31、第 2 节的 277 → 275。
+**1. 改动的文件**
+- `$D/handle_types.py`：追加 `--derived [--trace]`，即第 0 节的写能力 trait、公开实现与接收者类型，排除 `Controller`，再闭合。不带参数时输出不变（日志 `python3 -B $D/handle_types.py | wc -l` → 14）。
+- `$D/handout.py`：追加 `--derived`；不带参数时输出不变（日志 `handout-identical`）。
+- `$D/gen_population.py`：追加第二遍。只为 `handout-derived.tsv` 里不在第 3 节的位置添行；位置或符号已是行的记在附录 D。另加附录 A.3、C、D。
+- `$D/population-head.tmpl`：第 0 节追加一段；第 1 节追加 (ix)、(x)、(xi)；(viii) 共用口径一段改为引用契约；第 2 节追加两条；首段「两个附录」改为「四个附录」。
+- `$D/classified.py`、`$D/calibration.py`：处置标记与扫查句，见第 3、4 条。
+- `$D/row-ids.tsv`：376 → 410 行，追加 HX-084–HX-086 与 HX-087–HX-120。
+- 新增 `$D/sites-s5.tsv`（13 行）、`$D/s5-seeds.tsv`（3 行）、`$D/s5-edges.tsv`（398 行）、`$D/handout-derived.tsv`（141 行）、`evidence/cycle-12/sens_hook_traits.py`（一次性取数，不维护）。
+- `evidence/cycle-6/01-rerun.sh`：删 1 行、改为打印编号与计数；追加 26 段。
+- `population.md`：重新生成。
 
 **2. 范围与计量**
-- 本步 15 行，12 个判断。
-  - G1 接收者交出途径组 6 行，6 个判断：HX-056、HX-058、HX-060、HX-061、HX-085、HX-086 各一。
-  - 存储与 driver 直接交出组 9 行，6 个判断：HX-001；HX-002；HX-050 与 HX-051；HX-053；HX-054 与 HX-055；HX-080 与 HX-081。
-- `unclassified-rows`：343（卡片 3 之后）→ **328**。出处：`population.md` 第 2 节、第 6 节末行。
+- 人口 376 → **410** 行。新增 34 行：HX-087–HX-120，都在 3.2，来源 `(x)`，都未归类。原 376 行的编号与前五栏不变（日志 `first-five-columns-identical-376`）。
+- `row-ids.tsv` 与人口的编号差集为空（日志第 41 段无输出）。
+- `unclassified-rows`：328 → **362**（= 328 + 34）。出处：`population.md` 第 2 节、第 6 节末行。
+- 第 0 节写能力 trait 表 12 个 trait，12 个判断。
+- 排除：只有 `Controller`。
+- 处置 30 行。第 0 节的处置提取命令输出：删除 22、改为私有 1、加闸 3、保留 4。
+- 定向扫查：(xi)-1 的命令 → 11 行。依据加一句的 5 行：HX-001、HX-058、HX-078、HX-080、HX-081。只在 (xi)-2 记录的 6 行：HX-002、HX-050、HX-051、HX-056、HX-085、HX-086。
+- 派生数：
+  - S5 原始输出 13 条、汇点 6 条；种子 3 个。
+  - S5 闭包节点 203 个，其中公开声明或 impl 方法 121 个，已是行的 121 个；另有根门面 `using` 1 个。
+  - 派生类型集 42 个：基础集 40 个加闭合 2 个。基础集的 33 个接收者 = `review-c10/receiver-types.txt` 的 26 个 + 原句柄类型中的 7 个。
+  - `handout.py --derived` 141 行，比 `handout.tsv` 多 36 行、少 0 行。36 行中：34 行成新行；2 行已是 SC-037、SC-038（`Scheduler::new`、`Scheduler::new_with_schema`），记在附录 D。
+  - 新的 `Self` 覆盖核对 35 处，`MISSING` 0 处。
+- 设计点名的四个符号对应的行：`Controller::blob_store` HX-116、`Controller::initialize_scheduler_only` HX-117、`ERStorage::blob_store` HX-118、`ERStorage::ensure_blob_store` HX-119。
 
-**3. 共用条件命令与组外反例**（命令全文在 `population.md` 第 1 节 (viii)-3、(viii)-4，两组共用的归类口径在其前一段）
-- G1 接收者交出途径组：(viii)-3 (a) → 7 行；(b) → 25 行。组外反例：TR-111（在 (a) 里，但是 3.1 的行），HX-057（`:422`，交出 `PostCommitContext`，不在 (a) 里）。
-- 存储与 driver 直接交出组：(viii)-4 (a) → 11 行。组外反例：HX-006、HX-052（交出 `ComputationContext`）。
+**3. 处置标记（30 行，只改归类栏文字）**
+- 删除：TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133–TR-139、HX-060、HX-061。
+- 改为私有：HX-053。
+- 加闸：HX-043、HX-054、HX-055。
+- 保留：HX-001、HX-058、HX-080、HX-081。
+- 标签格式是 `本项关闭（处置：X）`；原有前提并在同一括号里，写作 `本项关闭（处置：X；前提：…）`。
 
-**4. 锁定与编号**
-- 第 9 圈及以前锁定的行（33 行）的「归类」「依据」两栏未改；第 3 节只有本步 15 行的两栏与新增 2 行有变化。
+**4. 锁定文字的改动（逐条）**
+- 30 行的归类栏，见第 3 条。
+- 依据末尾各加一句扫查结果：HX-001、HX-058、HX-078、HX-080、HX-081。其中 HX-001、HX-078、HX-080、HX-081 这句写入新前提「HX-118、HX-119 加闸」。
+- 第 1 节 (viii)：两组共用的归类口径一段改为引用契约 1 C 类。
+- `01-rerun.sh`：打印 `$7` 的一段改为打印编号与行数。
+- 随标签与新定义改变的计数与汇总：
+  - 第 2 节：行数，3.2 的 86 → 120，未归类 328 → 362；
+  - 第 5 节：TR-135 的标签；
+  - 第 6 节：组内按标签的汇总行。HX-053 与 HX-054/HX-055 因标签不同分成两行；末行 328 → 362；
+  - 首段「两个附录」→「四个附录」。
+- 原有派生命令都未改，新命令都是追加的。
+
+**5. 自查后的修改（`358f62c`）**
+- `set_blob_store` 的说法从 HX-001、HX-078、HX-080、HX-081 的依据里移出，改记在第 1 节 (x)-6，作为开放项。
+- 追加 (x)-5 敏感性核对。
+- (ix)-4 写明到达 driver 包内两处 `execute` 的公开符号是 HX-042。
+- 五行扫查句各改为一句。
 
 **核对命令与退出码**
-- 在 `c7fcb43` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-10/01-rerun-log.txt`，脚本退出码 0，墙钟 87 秒。
-- 共 60 段：第 9 圈的 51 段加本步 9 段。54 段退出码 0；6 段退出码 1，都是检索无匹配、计数为 0（原有 4 段，加本步的 trait `Self` 计数与 `pub type` 别名计数）。
+- 在 `358f62c` 上运行 `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > docs/write-surface-closure/evidence/cycle-12/01-rerun-log.txt`：脚本退出码 0，墙钟 132 秒。
+- 共 86 段（原 60 段加本步 26 段）。73 段退出码 0；13 段退出码 1：
+  - 原有 6 段：检索无匹配，计数为 0。
+  - 本步 7 段：
+    - 5 段计数为 0：`::(execute|query)(` 复查、`handout.tsv` 相对新表缺的行、派生 trait 侧 `Self`、派生 `pub type` 别名、`set_blob_store`；
+    - 2 段是有差异的 `diff`：敏感性核对多出 12 行；新编号列表 34 个。
+- 日志里归类栏与第 6 节都不出现。处置只出现计数。
+- 无归类视图：`--view` 输出 410 行，不含附录与第 1 节文字（日志 `view-rows-identical`）。
 
-**向主 agent 的提问与回答**
-- Q1 `Controller::read_replica_driver` 怎样归类。回答：本项关闭，与 `driver()` 同样处置，登记为设计 D-15（主 agent 依 P-15 代定）。HX-055 依此。
-- Q2 保留的交出句柄行怎样归类。回答（澄清）：按全部关闭落地之后被交出的句柄还剩的写归类，与锁定的 HX-078 同一口径；不剩写的归本项关闭；依赖未落地关闭的写成前提并引用人口行。写进 `population.md` 第 1 节 (viii) 两组共用的归类口径。
+**向主 agent 的提问**（已发出，等待回答；回答之前本文件按下面的现状）
+- Q1 设计 D-16 (v) 要求 M-02 逐行裁定 `Controller::set_blob_store`（`src/runtime/pkg.generated.mbti:434`）与 `ERStorage::set_blob_store`（`src/storage/pkg.generated.mbti:293`）。按契约 1 的派生定义，两者都不成行：不经 S1–S5，签名也不交出句柄。替换存储算不算写（若算，两者成行），还是修订 D-16 (v)？现状：不成行，记在 (x)-6。
+- Q2 第 0 节写能力 trait 表的口径是「经实现方自身（`Self`）能否改动」。5 个扩展点 trait 判为「否（接口本身）」。若改为「经参数能写也算」，另有 3 个位置成行：`CustomHandle::new`、`LookupHandle::new`、`RealDictionaryHandle::new`（(x)-5）。采用哪个口径？现状：采用前者。
 
-**实际投入**：执行环境未报告；自估约 75 分钟。
+**实际投入**：执行环境未报告；自估约 110 分钟。
