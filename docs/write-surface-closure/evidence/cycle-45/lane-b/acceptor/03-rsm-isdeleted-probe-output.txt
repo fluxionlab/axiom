@@ -1,0 +1,7 @@
+# cycle 45 lane B acceptor: compile probe on 42d6a42 (clean clone), file copied to src/core/zz_c45b_rsm_isdeleted_test.mbt (source: 03-rsm-isdeleted-probe.mbt.txt), removed afterwards
+$ moon test --target wasm-gc -p fluxionlab/axiom/core -f 'c45b*'
+C45B probe state_property=_isDeleted_ (declared string): ACCEPTED derived(_isDeleted_)=true derived(status)=false
+C45B probe state_property=_isDeleted_ (declared boolean): ACCEPTED derived(_isDeleted_)=true derived(status)=false
+C45B control state_property=status: ACCEPTED derived(_isDeleted_)=false derived(status)=true
+Total tests: 1, passed: 1, failed: 0.
+moon test --target wasm-gc -p fluxionlab/axiom/core -f 'c45b*'  0.04s user 0.03s system 128% cpu 0.053 total
