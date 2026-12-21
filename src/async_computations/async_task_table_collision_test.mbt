@@ -248,3 +248,55 @@ async test "async task table collision: names of a relation's join table, of fra
   }
   assert_eq(outcomes, names.map(fn(n) { (n, "rejected") }))
 }
+
+///|
+/// A definition registered after `attach` was not checked there; `setup` must
+/// refuse its task table before creating any task table. The engine is attached
+/// with a definition whose task table does not collide, then gets a second
+/// definition on the same target whose task table is `Tk`. Returns whether
+/// setup was refused for that name, and the tables present afterwards.
+async fn register_after_attach_outcome() -> (Bool, Array[String]) raise Error {
+  let schema = collision_schema("")
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(collision_def(""))
+  engine.attach(ctrl)
+  let late = @async_computations.AsyncComputationDef::new(
+    "shadow_async_late",
+    @runtime.ComputationTarget::Entity("Shadow"),
+    config=@core.AsyncConfig::new(task_record_name="Tk"),
+    skip_setup_init=Some(true),
+    compute=fn(_ctx, _id) {
+      @async_computations.AsyncComputeOutcome::Async(
+        args=Json::object(Map([])),
+        freshness_key=None,
+      )
+    },
+    async_return=fn(_rc, _args, _result) {
+      @async_computations.AsyncReturnApplyResult::NoOp
+    },
+  )
+  engine.register(late)
+  let refused = try {
+    ctrl.setup()
+    false
+  } catch {
+    @runtime.RuntimeError::Unsupported(message) =>
+      message.contains("async task table 'Tk'")
+    _ => false
+  }
+  let tables = driver
+    .query(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_AsyncTask\\_%' ESCAPE '\\' ORDER BY name",
+      [],
+    )
+    .map(fn(r) { r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("?") })
+  driver.close()
+  (refused, tables)
+}
+
+///|
+async test "async task table collision: a definition registered after attach is refused by setup before any task table is created" {
+  assert_eq(register_after_attach_outcome(), (true, []))
+}
