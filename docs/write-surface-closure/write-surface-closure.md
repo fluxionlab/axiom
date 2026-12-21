@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 37/84
+cycle: 38/84
 current-milestone: M-04
 milestones: 3/7
 risks: 5/11
-progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5, 3
+progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5, 3, 3
 reentries: 0
-next-step: 两路一轮（复评 c36）：A 路 M-05 第 (1a) 步（TestWriter、全部单元的划分、契约 3 B 类第 5 条、TestWriter 的人口行）；B 路 M-04 第 (2a0) 步（派生链在当前树上重建：P1 输入表与 stale_check 门禁、派生全链、B (7) 上溯命令、carry.py）。之后 (2a) 首批与 M-05 (1b) 配对；预期见验收记录「下一步要达成的结果」
+next-step: A 路：M-05 第 (1b) 步（全部有同名同参测试支撑入口的调用改写，README 除外；交筛选表；预期见验收记录 A 路一节「下一步要达成的结果」；提案写在 evidence/cycle-39/lane-a/proposal.md）。B 路：第 38 圈的 M-04 第 (2a0) 步尚在进行，验收接受后单独合并（不另计圈，任务文件 P-22 补充结论 3），随后是 M-04 第 (2a) 步首批（校准批）。M-05 的进度量 direct-write-units 初值 339，写在 A 路的 acceptance.md；状态头的 progress 仍记 M-04 的 ungated-plumbing，M-04 的只读步期间它保持为 3 是计划内的。
 ```
 
 # 关闭交互之外的不透明写面：设计
