@@ -1,4 +1,10 @@
 $ moon test --target native src/wsc_c43b_acc_probes_test.mbt
+W43|sched|a5_ord|n=1|rej=0|unused=0|nt=0|ord=inc
+A5 sqlite [A5 dispatch] accepted
+A5 sqlite [A5 dispatch] _Outbox_ 1 a5ord.pay:Pay | A5Ord rows: 1
+W43|sched|a5_ord|n=1|rej=0|unused=0|nt=0|ord=inc
+A5 sqlite [A5 writer] accepted
+A5 sqlite [A5 writer] _Outbox_ 1 a5ord.pay:Pay | A5Ord rows: 2
 A sqlite [A3/A4 skip] accepted
 A sqlite [A3/A4 skip] _Outbox_ 1 a3trig.created:rec_1
 W43|sched|a3_out|n=1|rej=1|unused=0|nt=1|own=A3Out|ntnames=A3Trig|first=Create A3Trig/rec_2|keymatch=no|ord=inc
@@ -11,17 +17,23 @@ W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=A3Ord|first=Create A3Ord/fo
 A sqlite [A3/A4 hook] accepted
 A sqlite [A3/A4 hook] _Outbox_ 3 a3trig.created:rec_1 a3trig.created:rec_3 a3ord.created:forged-hook
 A sqlite A3Ord rows: 0
+W43|sched|a5_ord|n=1|rej=0|unused=0|nt=0|ord=inc
+A5 postgres [A5 dispatch] accepted
 A postgres [A3/A4 skip] accepted
 A postgres [A3/A4 skip] _Outbox_ 1 a3trig.created:rec_1
+A5 postgres [A5 dispatch] _Outbox_ 1 a5ord.pay:Pay | A5Ord rows: 1
 W43|sched|a3_out|n=1|rej=1|unused=0|nt=1|own=A3Out|ntnames=A3Trig|first=Create A3Trig/rec_2|keymatch=no|ord=inc
 A postgres [A3/A4 replay] raised: ComputationFailed(
   computation="a3_out",
   message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create A3Trig/rec_2",
 )
 A postgres [A3/A4 replay] _Outbox_ 1 a3trig.created:rec_1
+W43|sched|a5_ord|n=1|rej=0|unused=0|nt=0|ord=inc
+A5 postgres [A5 writer] accepted
 W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=A3Ord|first=Create A3Ord/forged-hook|keymatch=no|ord=inc
+A5 postgres [A5 writer] _Outbox_ 1 a5ord.pay:Pay | A5Ord rows: 2
 A postgres [A3/A4 hook] accepted
 A postgres [A3/A4 hook] _Outbox_ 3 a3trig.created:rec_1 a3trig.created:rec_3 a3ord.created:forged-hook
 A postgres A3Ord rows: 0
-Total tests: 1, passed: 1, failed: 0.
+Total tests: 2, passed: 2, failed: 0.
 exit=0

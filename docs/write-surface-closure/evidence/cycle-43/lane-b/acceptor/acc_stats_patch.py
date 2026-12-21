@@ -2,6 +2,9 @@
 # Acceptor (cycle 43 lane B) add-on to the worker's C1 tree: per-invocation window statistics
 # ("ledger entries recorded since the previous output point" vs "events the computation handed back"),
 # printed as W43S lines, for every output (not only non-empty Mutations).
+# Closure lines: W43R (entries recorded by one write-method call, with the context's owner), W43D (entries
+# dropped by wsc_settle after an output point), so that sum(W43R.k) = sum(W43S.W) + sum(W43D.n) + entries that
+# never reached an output point.
 # usage: python3 -I acc_stats_patch.py <c1-tree>
 import sys, pathlib, re
 
@@ -98,7 +101,9 @@ pub fn ComputationContext::wsc_window(
     "3m"
   }
   println(
-    "W43S|\{channel}|\{computation}|out=\{out}|W=\{w}|R=\{r}|m=\{matched}|cat=\{cat}|ord=" +
+    "W43S|\{channel}|\{computation}|out=\{out}|W=\{w}|R=\{r}|m=\{matched}|cat=\{cat}|own=" +
+    self.wsc_owner_text() +
+    "|ord=" +
     (if in_order { "inc" } else { "noninc" }) +
     "|unret=" +
     unret.join(",") +
@@ -109,12 +114,42 @@ pub fn ComputationContext::wsc_window(
 
 ///|
 /// Acceptor add-on: moves the window mark to the end without printing (framework writes after an output point).
-pub fn ComputationContext::wsc_settle(self : ComputationContext) -> Unit {
+pub fn ComputationContext::wsc_settle(
+  self : ComputationContext,
+  label~ : String = "sched-framework",
+) -> Unit {
+  let n = self.event_ledger.entries.length() - self.event_ledger.mark
+  if n > 0 {
+    println("W43D|\{label}|own=" + self.wsc_owner_text() + "|n=\{n}")
+  }
   self.event_ledger.mark = self.event_ledger.entries.length()
+}
+
+///|
+fn ComputationContext::wsc_owner_text(self : ComputationContext) -> String {
+  match self.active_owner {
+    Some(ComputationTarget::Entity(n)) => "Entity:" + n
+    Some(ComputationTarget::Relation(n)) => "Relation:" + n
+    Some(ComputationTarget::Property(entity~, property~)) => "Property:" + entity + "." + property
+    Some(ComputationTarget::Properties(record~, ..)) => "Properties:" + record
+    Some(ComputationTarget::Global(k)) => "Global:" + k
+    None => "none"
+  }
 }
 '''
 p = root / "src/runtime/wsc_r10_trial.mbt"
 p.write_text(p.read_text() + STATS)
+
+sub("src/runtime/wsc_r10_trial.mbt",
+    """    self.event_ledger.used.push(false)
+  }
+}""",
+    """    self.event_ledger.used.push(false)
+  }
+  if emitted.length() > from {
+    println("W43R|own=" + self.wsc_owner_text() + "|k=\\{emitted.length() - from}")
+  }
+}""")
 
 # 2. scheduler: wrap apply_computation_output.
 sub("src/runtime/scheduler.mbt",
@@ -186,6 +221,11 @@ sub("src/async_computations/engine.mbt",
       apply_return_result_in_tx(
         comp_ctx,
 ''')
+# 4b. engine: framework writes of apply_return_result_in_tx (Value / EntityRecords / RelationLinks) after the
+#     window are dropped with a W43D line labelled ov017h-framework.
+sub("src/async_computations/engine.mbt",
+    "        apply_res,\n        emitted,\n      )\n",
+    "        apply_res,\n        emitted,\n      )\n      comp_ctx.wsc_settle(label=\"ov017h-framework\")\n")
 
 # 5. migration: every output of apply_migration_computation_output_in_tx with a context.
 sub("src/migration/recompute_executor.mbt",

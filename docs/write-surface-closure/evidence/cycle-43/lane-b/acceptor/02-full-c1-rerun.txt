@@ -1,8 +1,8 @@
-# Acceptor full runs, cycle 43 lane B. Tree: 6fc6214 + instrumentation/c1.diff + acceptor/acc_stats_patch.py
-# (C1 rejection on, plus W43S window lines). run-full.sh started:
-Tue Dec 22 02:42:44 CST 2026
-Tue Dec 22 02:44:20 CST 2026
-Tue Dec 22 02:45:34 CST 2026
+# Acceptor full runs, cycle 43 lane B. Tree: 6fc6214 + instrumentation/c1.diff + acceptor/acc_stats_patch.py (final version)
+# (C1 rejection on, plus W43S/W43R/W43D statistics lines). run-full.sh times (start, after native, after js):
+Tue Dec 22 02:59:07 CST 2026
+Tue Dec 22 03:00:36 CST 2026
+Tue Dec 22 03:01:49 CST 2026
 ## native: summarize.sh (C1 W43 lines)
 Total tests: 849, passed: 849, failed: 0.
 native exit=0
@@ -11,7 +11,7 @@ ov017h                     18       18      0        0          0        0
 hook                     2592     2596      2        0       2596        0
 batch                      16       36      0        0          0        0
 migration                 408      772      0        0        132        0
-sched                   27584    37292      0        0       2111        0
+sched                   27581    37287      0        0       2111        0
 -- unchecked migration outputs (no context passed): 0
 -- lines with rej>0:
 W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=_InteractionEvent_|first=Create _InteractionEvent_/nmd-phase1-event|keymatch=no|ord=inc
@@ -24,8 +24,9 @@ ov017h                     18       18      0        0          0        0
 hook                     2592     2596      2        0       2596        0
 batch                      16       36      0        0          0        0
 migration                 408      772      0        0        132        0
-sched                   27583    37289      0        0       2111        0
+sched                   27579    37282      0        0       2111        0
 -- unchecked migration outputs (no context passed): 0
 -- lines with rej>0:
 W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=_InteractionEvent_|first=Create _InteractionEvent_/nmd-phase1-event|keymatch=no|ord=inc
 W43|hook|phase1|n=1|rej=1|unused=0|nt=1|own=|ntnames=_InteractionEvent_|first=Create _InteractionEvent_/nmd-phase1-event|keymatch=no|ord=inc
+# An earlier run of the same tree with the first version of acc_stats_patch.py (without W43R/W43D) gave the same C1 table except sched native 27584 calls / 37292 events, js 27583 / 37289.
