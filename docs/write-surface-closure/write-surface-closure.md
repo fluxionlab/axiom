@@ -7,7 +7,7 @@ milestones: 2/7
 risks: 4/11
 progress: ungated-storage-symbols(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3
 reentries: 0
-next-step: M-03 第 (3) 步（第 28 圈）：D-16 的三个访问器（Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store）加 @kernel.Cap 参数，D-17 (i) 删除两个 set_blob_store，新增按描述符取载荷的只读入口（签名由主 agent 依 P-15 在派发前选定并登记为一条 D-n，满足 D-16「签名」五条，按能力增强交付 tier: capability 台账条目），契约 1 A 类第 (3) 段对三个访问器各补一段模块之外的攻击并补一个经只读入口读载荷的对照；可与第 (3b) 步并行（设计第 6 节「派发的补充」）。要成立的条件、预期与预计投入见验收记录「下一步要达成的结果」（第 27 圈）。Opus 5.5 high。
+next-step: 第 28 圈，两路并行（设计第 6 节「派发的补充」；试行第一对）。A 路：M-03 第 (3) 步——D-16 的三个访问器（Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store）加 @kernel.Cap 参数，D-17 (i) 删除两个 set_blob_store，按设计 D-20 的签名新增按描述符取载荷的只读入口（满足 D-16「签名」五条，按能力增强交付 tier: capability 台账条目），契约 1 A 类第 (3) 段对三个访问器各补一段模块之外的攻击并补一个经只读入口读载荷的对照。B 路：M-03 第 (3b) 步——构建 M-07 第 (2) 步的比对命令并在本路起点提交上运行，带正反对照，不改 src/。两路要成立的条件、预期与预计投入见验收记录「下一步要达成的结果」（第 27 圈）；各路写哪些文件、验收结论与运行记录放在哪里，见设计第 6 节「派发的补充」(2)。Opus 5.5 high。
 ```
 
 # 关闭交互之外的不透明写面：设计
@@ -164,6 +164,7 @@ next-step: M-03 第 (3) 步（第 28 圈）：D-16 的三个访问器（Controll
     - 维持逐方法检查、逐行裁定：不消除这一机制，每个保留行仍要读方法体。
     - 在存储层统一检查：存储层不知道当前属主，`ERStorage` 的写方法也被交互与框架写调用。
   - **若它错了。** 某个内建计算有合法的写落在允许集之外、又不是生命周期后果：按 R-11 的分支处理。
+- **D-20 按描述符取载荷的只读入口的签名（主 agent 依任务文件 P-15 代定，2026-12-21；D-16 (iii)「签名」一条指定由主 agent 在 M-03 第 (3) 步派发前选定）。** (i) **签名。** 在 `storage` 包新增 `pub(all) suberror ExternalBlobReadError { NotFound(uri~ : String); Store(StorageError) }`，并经根门面重导出，使应用能写出它的名字；`pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError`；`pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError`，后者只转发前者。类型名、方法名、参数与返回类型以此为准；派生的 trait、文档注释与形参名由实现定。(ii) **语义。** 结果是该 `ERStorage` 所持存储的 `get(descriptor.uri)` 返回的字节；没有绑定存储、或存储在该 URI 下没有载荷，报 `NotFound`；存储自己的 `get` 报错，包成 `Store`。入口不绑定存储（不经 `ensure_blob_store`），不交出存储，不要求能力。它不核对 `sha256` 与 `byte_length`：读取时的完整性校验是另一项能力，会改变应用自带存储的既有行为，登记为 OOS-17。(iii) **为什么是两个方法而不是一个。** D-16「签名」第 4 条要求经钩子参数拿到 `ERStorage` 的代码也能读，所以入口在 `ERStorage` 上；M-03 第 (2) 步之后只持有 `Controller` 的代码取不到 `ERStorage`，所以 `Controller` 上另设一个转发。(iv) **被否的选项与依据。** 返回 `Bytes?`：不满足「签名」第 1 条的类型化错误。只读视图类型：第 2 条要靠「以后不给它加返回存储的方法」这一约定成立，编译器不保证，还多出一个要进人口的类型与访问器。拆分只读 trait：改动应用要实现的开放 trait，父 trait 对象能否转回可写对象未验证。给 `StorageError` 加变体：在副本上试过，`--deny-warn` 下 4 处穷尽匹配中断，其中 3 处在既有测试文件里，契约 3 没有这类改动的位置。`Controller` 的入口改抛 `RuntimeError`：`RuntimeError::Storage` 只包 `StorageError`，要给 `RuntimeError` 加变体，同样打断穷尽匹配。(v) **写进设计之前的试跑（第 6 节「新定义先试跑」）。** 在 `b536eba` 的仓库外副本上加入本签名：`moon check --deny-warn` 在 native 与 js 上通过；`moon info` 后新增的 `.mbti` 行是上述 1 个类型与 2 个方法，其中不含 `kernel`、`ExternalBlobStore`、`put`、`delete`（`evidence/d20/signature-trial.txt`）。「签名」五条是否成立由 M-03 第 (3) 步验收者按 D-16 判定，本条不预判。依据：任务文件 P-15；事实取自 `evidence/process-review-1/m03-steps-2-3-facts.md` 第 4 节。
 
 ## 4. 风险清单
 

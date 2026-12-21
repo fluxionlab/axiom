@@ -1,0 +1,61 @@
+# D-16 (iii) candidate signature trial on b536eba (copy outside the repo)
+## trial source appended to src/storage/blob_store.mbt
+
+///|
+/// Errors of `ERStorage::read_external_blob` and `Controller::read_external_blob`.
+#derive(Debug)
+pub(all) suberror ExternalBlobReadError {
+  /// The storage engine holds no payload at this URI: either no store is bound
+  /// or the bound store has nothing at `uri`.
+  NotFound(uri~ : String)
+  /// The bound store failed while reading.
+  Store(StorageError)
+}
+
+///|
+/// Reads the payload an `ExternalBlobDescriptor` refers to from the store this
+/// storage engine holds. Never binds a store and never hands the store out.
+pub async fn ERStorage::read_external_blob(
+  self : ERStorage,
+  descriptor : ExternalBlobDescriptor,
+) -> Bytes raise ExternalBlobReadError {
+  match self.blob_store {
+    None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+    Some(store) => {
+      let found = store.get(descriptor.uri) catch {
+        err => raise ExternalBlobReadError::Store(err)
+      }
+      match found {
+        Some(bytes) => bytes
+        None => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)
+      }
+    }
+  }
+}
+## trial source appended to src/runtime/controller.mbt
+
+///|
+/// Reads the payload an `ExternalBlobDescriptor` refers to from the store the
+/// controller's storage engine holds.
+pub async fn Controller::read_external_blob(
+  self : Controller,
+  descriptor : @storage.ExternalBlobDescriptor,
+) -> Bytes raise @storage.ExternalBlobReadError {
+  self.storage.read_external_blob(descriptor)
+}
+## moon check --deny-warn
+target native: Finished. moon: ran 10 tasks, now up to date
+target js: Finished. moon: no work to do
+## new .mbti lines
+src/storage/pkg.generated.mbti
+> #derive(@debug.Debug)
+> pub(all) suberror ExternalBlobReadError {
+>   NotFound(uri~ : String)
+>   Store(StorageError)
+> }
+> 
+> pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+src/runtime/pkg.generated.mbti
+> pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+## rejected variant: adding StorageError::ExternalBlobNotFound broke 4 exhaustive matches under --deny-warn
+src/storage/secret_sanitize.mbt:162 (product), src/storage/driver_differential_fuzz_test.mbt:959 and :1010, src/storage/write_path_structural_fuzz_test.mbt:1802 (tests)
