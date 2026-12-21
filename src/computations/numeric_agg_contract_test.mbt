@@ -1886,7 +1886,7 @@ async fn verify_q04_c1_a3_average_suite(
     trace=Some(tracer.get_or_create("ActiveCourse.active_avg_score")),
     callbacks=Some(callbacks),
   )
-  reg.register_handle(active_avg_handle)
+  reg.register_handle(@kernel.Cap::mint(), active_avg_handle)
   let ctrl = @runtime.Controller::new(schema, driver, registry=reg)
 
   ctrl.register_action("SubmitAndMaybeAbort", async fn(wctx, ictx) {

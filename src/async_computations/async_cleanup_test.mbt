@@ -1453,7 +1453,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
   let observer = CleanupTaskLinkObserverHandle::new(
     "downstream:clean_link_observer", "clean_link_observer", tbl1,
   )
-  controller.register_computation(observer)
+  controller.register_computation(@kernel.Cap::mint(), observer)
 
   engine.attach(controller)
   controller.setup()

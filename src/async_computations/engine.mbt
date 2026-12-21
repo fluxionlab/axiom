@@ -78,7 +78,13 @@ pub fn AsyncComputationEngine::attach(
 ) -> Unit {
   controller.register_async_hook(self)
   for entry in self.entries {
-    controller.register_computation(AsyncComputationHandle::new(entry.def))
+    // Temporary: the definition's target is still the caller's choice here; the
+    // registration is checked against the schema's asynchronous computation
+    // bindings in a following change, which removes this capability.
+    controller.register_computation(
+      @kernel.Cap::mint(),
+      AsyncComputationHandle::new(entry.def),
+    )
   }
 }
 

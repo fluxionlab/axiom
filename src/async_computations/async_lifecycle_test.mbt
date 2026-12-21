@@ -647,6 +647,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
 
   engine.attach(controller)
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "URL.content_summary",
@@ -657,6 +658,7 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
       } : DownstreamPrefixHandle),
   )
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "Membership.badge_tag",
@@ -1084,6 +1086,7 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
 
   engine.attach(controller)
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:productStatsBanner",
@@ -1556,6 +1559,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   engine.attach(controller)
   // Downstream derived property on async Entity
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "Recommendation.label",
@@ -1567,6 +1571,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   )
   // Downstream derived property on async Relation
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "UserItem.display_score",
@@ -1578,6 +1583,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   )
   // Downstream global counts on async Entity and Relation
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:rec_count",
@@ -1587,6 +1593,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
       } : DownstreamCountHandle),
   )
   controller.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:user_item_count",

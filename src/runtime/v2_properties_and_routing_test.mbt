@@ -604,9 +604,9 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
     invokes: 0,
   }
 
-  ctrl.register_computation(lifecycle_handle)
-  ctrl.register_computation(lookup_handle)
-  ctrl.register_computation(badge_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), lifecycle_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), lookup_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), badge_handle)
 
   // Verify acyclic topological sort orders lookup_version BEFORE lifecycle!
   let sm = ctrl.build_source_map()
@@ -1039,8 +1039,8 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
     invokes: 0,
   }
 
-  ctrl.register_computation(task_handle)
-  ctrl.register_computation(rel_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), task_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), rel_handle)
   ctrl.setup()
 
   let o = ctrl
@@ -1361,7 +1361,7 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
       "cat_label", "cat_code",
     ]),
   )
-  reg.register_handle(direct_lookup)
+  reg.register_handle(@kernel.Cap::mint(), direct_lookup)
 
   let handles = reg.resolve_schema_handles(schema, strict=true)
   assert_eq(handles.length(), 6)
@@ -1418,7 +1418,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with 
       watched_by_record=Map([("Doc", [wf])]),
     )
     handles.push(h)
-    ctrl.register_computation(h)
+    ctrl.register_computation(@kernel.Cap::mint(), h)
   }
   ctrl.setup()
   for h in handles {
@@ -1482,7 +1482,7 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with 
     ev_deps: [@core.interaction_event_entity_name],
     invokes: 0,
   }
-  ctrl.register_computation(legacy)
+  ctrl.register_computation(@kernel.Cap::mint(), legacy)
   let sm2 = ctrl.build_source_map()
   assert_eq(sm2.subscribers_for_interaction("act_137").length(), 2)
   let _ = ctrl.dispatch("act_137", @runtime.InteractionContext::new())
@@ -1573,7 +1573,7 @@ async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isol
     },
     invokes: 0,
   }
-  ctrl.register_computation(summary_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), summary_handle)
   ctrl.setup()
 
   // Inside BusinessTransactionScope: create_fact triggers Properties Phase A RecordPatch,
@@ -2175,10 +2175,10 @@ async fn run_d_c7_01_invariant_c_on_driver(
     invokes: 0,
   }
 
-  ctrl.register_computation(badge_h)
-  ctrl.register_computation(status_h)
-  ctrl.register_computation(weight_h)
-  ctrl.register_computation(triage_h)
+  ctrl.register_computation(@kernel.Cap::mint(), badge_h)
+  ctrl.register_computation(@kernel.Cap::mint(), status_h)
+  ctrl.register_computation(@kernel.Cap::mint(), weight_h)
+  ctrl.register_computation(@kernel.Cap::mint(), triage_h)
   ctrl.setup()
 
   // 1. Order with nullable=false externally bound Property & Properties inserts cleanly!

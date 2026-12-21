@@ -265,6 +265,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   }
   ctrl1.register_setup_hook(proceed_hook)
   ctrl1.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemCount",
@@ -306,6 +307,7 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   }
   ctrl2.register_setup_hook(skip_hook)
   ctrl2.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemCount",
@@ -411,6 +413,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   let ctrl = @runtime.Controller::new(schema, driver)
   // Register downstream consumers FIRST (worst-case reverse registration order)
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:activeItemCount",
@@ -420,6 +423,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:workEntryCount",
@@ -429,6 +433,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:childDetailCount",
@@ -438,6 +443,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : GlobalCountHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "global:itemTagCount",
@@ -448,6 +454,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
   )
   // Register _isDeleted_ handles AFTER all downstream consumers
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "Item._isDeleted_",
@@ -457,6 +464,7 @@ async test "_isDeleted_ hard-deletes entity, relation, reliance cascade, and pro
       } : FlagHardDeleteHandle),
   )
   ctrl.register_computation(
+    @kernel.Cap::mint(),
     (
       {
         comp_id: "ItemTag._isDeleted_",

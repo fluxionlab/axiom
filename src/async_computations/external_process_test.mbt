@@ -622,6 +622,7 @@ fn build_render_lifecycle_schema(
 
   let rsm_spec = @core.RecordStateMachineSpec::new(
     state_property="status",
+    owned_properties=["retry_count", "held_credits", "refunded_credits"],
     states=[
       @core.StateNodeSpec::new("draft"),
       @core.StateNodeSpec::new("queued"),

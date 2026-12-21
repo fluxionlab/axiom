@@ -196,6 +196,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let ctrl_fail = @runtime.Controller::new(init_schema, driver)
   ctrl_fail.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: true, } :
       FailingInitHandle),
@@ -226,6 +227,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Retry install after fixing failing computation -> succeeds and writes manifest
   let ctrl_ok = @runtime.Controller::new(init_schema, driver)
   ctrl_ok.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
       FailingInitHandle),
@@ -243,6 +245,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // Exact idempotent attach preserves state
   let ctrl_exact = @runtime.Controller::new(init_schema, driver)
   ctrl_exact.register_computation(
+    @kernel.Cap::mint(),
     (
       { comp_id: "global:bootVal", global_key: "bootVal", should_fail: false, } :
       FailingInitHandle),

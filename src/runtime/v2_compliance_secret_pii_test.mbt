@@ -664,7 +664,7 @@ async fn verify_secret_full_channel_redaction(
     blob_store=Some(blob_store),
   )
   let secret_handle : SecretPresenceComputation = { id_: "vault_has_secret", }
-  ctrl.register_computation(secret_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), secret_handle)
   ctrl.register_hook(audit_hook)
 
   let post_commit_mutations : Array[@storage.RecordMutationEvent] = []
@@ -1845,9 +1845,9 @@ async fn verify_erase_subject_end_to_end(
   let count_handle : PiiUserCountHandle = { id_: "count_pii_users", }
   let sum_handle : PiiNoteScoreSumHandle = { id_: "sum_note_scores", }
   let mirror_handle : PiiEmailMirrorHandle = { id_: "mirror_pii_email", }
-  ctrl.register_computation(count_handle)
-  ctrl.register_computation(sum_handle)
-  ctrl.register_computation(mirror_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), count_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), sum_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), mirror_handle)
 
   ctrl.register_action("onboard_pii_user", async fn(wctx, ctx) {
     let uid = match ctx.payload.get("uid") {

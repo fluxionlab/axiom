@@ -266,7 +266,7 @@ async fn run_q02_c3_r4_suite(
     target_val: @runtime.ComputationTarget::Global("total_work_items"),
     source_entity: "WorkItem",
   }
-  ctrl.register_computation(count_comp)
+  ctrl.register_computation(@kernel.Cap::mint(), count_comp)
   let hook = BtHookSpy::new()
   ctrl.register_hook(hook)
 
@@ -1061,7 +1061,7 @@ async fn run_q02_c3_r5_suite(driver : &@driver.DatabaseDriver) -> Unit {
     target_val: @runtime.ComputationTarget::Global("total_work_items"),
     source_entity: "WorkItem",
   }
-  ctrl.register_computation(count_comp)
+  ctrl.register_computation(@kernel.Cap::mint(), count_comp)
 
   let fail_after_dispatch : Ref[Bool] = { val: false, }
   let fail_pc_primary : Ref[Bool] = { val: false, }

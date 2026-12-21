@@ -283,7 +283,7 @@ pub fn ComputationRegistry::register_binding_factory(Self, String, (String, Comp
 pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
-pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
+pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
 pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
 pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
 
@@ -407,7 +407,7 @@ pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEve
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
 pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
-pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
 pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit

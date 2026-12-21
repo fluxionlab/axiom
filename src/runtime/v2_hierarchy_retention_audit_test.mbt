@@ -752,11 +752,13 @@ async test "Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0
     )
     let reg = @runtime.ComputationRegistry::new()
     reg.register_handle(
+      @kernel.Cap::mint(),
       (
         { target_key: "sub_cap_live_count", record_name: "SubCapLog", } :
         Rt22GlobalCountHandle),
     )
     reg.register_handle(
+      @kernel.Cap::mint(),
       (
         {
           target_key: "field_sub_cap_sum",

@@ -1238,11 +1238,16 @@ pub fn Controller::register_action(
 }
 
 ///|
+/// Registers a pre-constructed handle with no schema binding behind it. The
+/// handle's target is taken as reported, so this entry requires the kernel
+/// capability; computations declared in the schema are built through the
+/// registered factories instead, whose handles are checked against their binding.
 pub fn Controller::register_computation(
   self : Controller,
+  cap : @kernel.Cap,
   handle : &ComputationHandle,
 ) -> Unit {
-  self.registry.register_handle(handle)
+  self.registry.register_handle(cap, handle)
   self.scheduler_dirty = true
 }
 

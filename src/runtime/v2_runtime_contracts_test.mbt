@@ -1708,7 +1708,7 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
     create_count: 0,
     update_count: 0,
   }
-  ctrl.register_computation(tracker)
+  ctrl.register_computation(@kernel.Cap::mint(), tracker)
 
   let two_phase_hook = V2TwoPhaseSpyHook::new(advance_job_fence=true)
   let legacy_hook : V2LegacyFourMethodHook = { commits: 0, }
