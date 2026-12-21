@@ -1,0 +1,129 @@
+# revision 1b09462 = 1b09462
+## A. handle sources
+### A1. Scheduler construction sites ((iii)-1): git grep -nE 'Scheduler::(new|build|from)[a-z_]*\(' -- src non-test
+1b09462:src/runtime/controller.mbt:1846:      let sched = Scheduler::new_with_schema(
+1b09462:src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+1b09462:src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(
+### A2. pushes into the result of resolve_schema_handles (src/runtime/protocol.mbt)
+protocol.mbt:1597:       out.push(h)
+protocol.mbt:1613:     out.push(PinnedHandle::{
+protocol.mbt:1632:       out.push(handle)
+### A3. non-test callers of the gated registration entrance ((iii)-2): '\.register_computation\(|\.register_handle\('
+1b09462:src/runtime/controller.mbt:1250:  self.registry.register_handle(cap, handle)
+### A4. non-test uses of the declared registration entrance: 'register_declared_(handle|computation)\('
+1b09462:src/async_computations/engine.mbt:88:    controller.register_declared_computation(
+1b09462:src/runtime/controller.mbt:1259:pub fn Controller::register_declared_computation(
+1b09462:src/runtime/controller.mbt:1263:  self.registry.register_declared_handle(handle)
+1b09462:src/runtime/protocol.mbt:1251:pub fn ComputationRegistry::register_declared_handle(
+### A5. what each attach function registers on the controller
+-- src/async_computations/engine.mbt:82: pub fn AsyncComputationEngine::attach(
+       controller.register_async_hook(self)
+         controller.register_declared_computation(
+-- src/async_computations/external_process.mbt:458: pub fn ExternalProcessEngine::attach(
+       controller.register_hook(self)
+-- src/async_computations/outbox.mbt:127: pub fn OutboxEngine::attach(
+       controller.register_hook(self)
+       controller.register_pii_erasure_hook(self)
+-- src/async_computations/scheduled_trigger.mbt:212: pub fn ScheduledTriggerEngine::attach(
+       controller.register_hook(self)
+-- src/migration/setup_acceptance.mbt:36: pub fn SetupMigrationOptions::attach(
+## B. mint sites ((iii)-3): git grep -nE 'Cap::mint\(\)' -- src non-test, src/internal excluded
+count: 358
+### B1. per file
+1b09462:src/async_computations/engine.mbt:12
+1b09462:src/async_computations/external_process.mbt:10
+1b09462:src/async_computations/managed_worker.mbt:2
+1b09462:src/async_computations/outbox.mbt:2
+1b09462:src/async_computations/scheduled_trigger.mbt:46
+1b09462:src/computations/agg_common.mbt:1
+1b09462:src/computations/scoped_sequence.mbt:4
+1b09462:src/facade.mbt:1
+1b09462:src/migration/column_promotion.mbt:2
+1b09462:src/migration/destructive_audit.mbt:5
+1b09462:src/migration/diff.mbt:3
+1b09462:src/migration/diff_validation.mbt:3
+1b09462:src/migration/keyset_batch.mbt:24
+1b09462:src/migration/migrate.mbt:11
+1b09462:src/migration/recompute_executor.mbt:79
+1b09462:src/migration/run_state.mbt:1
+1b09462:src/migration/set_backfill.mbt:4
+1b09462:src/migration/setup_acceptance.mbt:12
+1b09462:src/migration/state_machine_migration.mbt:7
+1b09462:src/runtime/business_transaction.mbt:5
+1b09462:src/runtime/compliance.mbt:7
+1b09462:src/runtime/controller.mbt:25
+1b09462:src/runtime/idempotency.mbt:2
+1b09462:src/runtime/protocol.mbt:15
+1b09462:src/runtime/retention.mbt:8
+1b09462:src/runtime/row_insert.mbt:5
+1b09462:src/runtime/scheduler.mbt:10
+1b09462:src/runtime/test_writer.mbt:11
+1b09462:src/runtime/transaction_retry.mbt:1
+1b09462:src/storage/atomic.mbt:8
+1b09462:src/storage/blob_store.mbt:2
+1b09462:src/storage/concurrency_primitives.mbt:8
+1b09462:src/storage/er_storage.mbt:13
+1b09462:src/storage/relation_writes.mbt:8
+1b09462:src/storage/rich_queries.mbt:1
+### B2. in src/async_computations/engine.mbt
+1b09462:src/async_computations/engine.mbt:582:    @kernel.Cap::mint(),
+1b09462:src/async_computations/engine.mbt:668:    @kernel.Cap::mint(),
+1b09462:src/async_computations/engine.mbt:769:              let host_row = if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+1b09462:src/async_computations/engine.mbt:773:                .storage(@kernel.Cap::mint())
+1b09462:src/async_computations/engine.mbt:779:                .storage(@kernel.Cap::mint())
+1b09462:src/async_computations/engine.mbt:855:        @kernel.Cap::mint(),
+1b09462:src/async_computations/engine.mbt:856:        storage=controller.storage(@kernel.Cap::mint()),
+1b09462:src/async_computations/engine.mbt:879:        @kernel.Cap::mint(),
+1b09462:src/async_computations/engine.mbt:892:      controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
+1b09462:src/async_computations/engine.mbt:1155:          storage: controller.storage(@kernel.Cap::mint()),
+1b09462:src/async_computations/engine.mbt:1170:      @kernel.Cap::mint(),
+1b09462:src/async_computations/engine.mbt:1303:        @kernel.Cap::mint(),
+## C. owner sites ((iii)-4)
+1b09462:src/async_computations/engine.mbt:859:        active_owner=Some(entry.def.target),
+1b09462:src/migration/keyset_batch.mbt:1594:                active_owner=Some(target),
+1b09462:src/migration/keyset_batch.mbt:1691:                  active_owner=Some(target),
+1b09462:src/migration/recompute_executor.mbt:4281:      active_owner=Some(target),
+1b09462:src/runtime/protocol.mbt:131:  priv active_owner : ComputationTarget?
+1b09462:src/runtime/protocol.mbt:144:  active_owner~ : ComputationTarget? = None,
+1b09462:src/runtime/protocol.mbt:153:    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+1b09462:src/runtime/protocol.mbt:176:    active_owner: None,
+1b09462:src/runtime/protocol.mbt:198:    active_owner: None,
+1b09462:src/runtime/protocol.mbt:207:fn ComputationContext::with_owner_scope(
+1b09462:src/runtime/protocol.mbt:218:    active_owner: owner.map(fn(t) { t.owned_copy() }),
+1b09462:src/runtime/scheduler.mbt:1736:    let handle_ctx = ctx.with_owner_scope(Some(target))
+1b09462:src/runtime/scheduler.mbt:1985:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+1b09462:src/runtime/scheduler.mbt:2106:      let handle_ctx = ctx.with_owner_scope(Some(target))
+count: 14
+### C1. where the async engine scopes a context's owner
+1b09462:src/async_computations/engine.mbt:859:        active_owner=Some(entry.def.target),
+## D. non-internal .mbti lines whose signature mentions &ComputationHandle ((iii)-5)
+src/pkg.generated.mbti:24:pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:26:pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : @computations.ExecutionTraceBook?, callbacks? : @computations.ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:385:pub type ComputationBindingBuilder = (String, @runtime.ComputationTarget, @core.ComputationBinding) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/pkg.generated.mbti:387:pub type ComputationBuilder = (String, @runtime.ComputationTarget, @core.ComputationSpec) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/computations/pkg.generated.mbti:13:pub fn build_computation_handle(String, @runtime.ComputationTarget, @core.ComputationSpec, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/computations/pkg.generated.mbti:15:pub fn build_computation_handle_from_binding(String, @runtime.ComputationTarget, @core.ComputationBinding, schema? : @core.Schema?, tracer? : ExecutionTraceBook?, callbacks? : ComputationCallbacks?) -> &@runtime.ComputationHandle raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:280:pub fn ComputationRegistry::build_handle(Self, String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:281:pub fn ComputationRegistry::build_handle_from_binding(Self, String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:284:pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:285:pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:286:pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:287:pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:288:pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:289:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:290:pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
+src/runtime/pkg.generated.mbti:291:pub fn ComputationRegistry::resolve_schema_handles(Self, @core.Schema, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+src/runtime/pkg.generated.mbti:314:pub fn ComputationSourceMap::build(Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:315:pub fn ComputationSourceMap::build_with_schema(Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:414:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:415:pub fn Controller::register_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:416:pub fn Controller::register_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:418:pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:419:pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+src/runtime/pkg.generated.mbti:420:pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:432:pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationHandle] raise RuntimeError
+src/runtime/pkg.generated.mbti:709:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:710:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:865:pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
+src/runtime/pkg.generated.mbti:867:pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
+count: 29

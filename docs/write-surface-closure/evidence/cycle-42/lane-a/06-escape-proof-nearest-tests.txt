@@ -1,0 +1,10 @@
+# run in a temporary checkout of c3b0d89 (red tests only, = c8edb4e + src/async_computations/async_declared_target_test.mbt)
+## bash scripts/escape-proof.sh --target native src/async_computations c8edb4e 'entity-scope and relation-scope async lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/async_computations c8edb4e 'parallel worktree hygiene*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target native src/runtime c8edb4e 'computation owner pinning*'
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green
