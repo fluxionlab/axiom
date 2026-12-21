@@ -1,0 +1,28 @@
+# rev c8edb4e, target js, register_declared_computation present: False
+## moon -C outsider test --target js -p outsider/app/x  (exit 0)
+asyncdef/context-write: setup ok
+asyncdef/context-write: Acct rows 1
+asyncdef/SyncEntityRecords: setup ok
+asyncdef/SyncEntityRecords: Acct rows 1
+asyncreturn: honest engine setup ok
+asyncreturn: tasks 1
+asyncreturn: worker completion rows 1
+asyncreturn: never-attached engine applied: Applied
+asyncreturn: Acct rows 1
+Total tests: 1, passed: 1, failed: 0.
+# rev 1b09462, target js, register_declared_computation present: True
+## moon -C outsider test --target js -p outsider/app/x  (exit 0)
+asyncdef/context-write: setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+asyncdef/context-write: Acct rows 0
+asyncdef/SyncEntityRecords: setup error: Unsupported("asynchronous computation 'forged_async' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+asyncdef/SyncEntityRecords: Acct rows 0
+asyncreturn: honest engine setup ok
+asyncreturn: tasks 1
+asyncreturn: worker completion rows 1
+asyncreturn: never-attached engine error: InvalidConfiguration("async computation 'shadow_async' targets 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+asyncreturn: Acct rows 0
+declared/Acct: setup error: Unsupported("asynchronous computation 'rogue' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it")
+declared/Acct: rows 0
+declared/Shadow: setup ok
+declared/Shadow: rows 1
+Total tests: 2, passed: 2, failed: 0.
