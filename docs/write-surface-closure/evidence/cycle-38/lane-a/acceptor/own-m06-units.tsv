@@ -1,0 +1,32 @@
+file	start	kind	name	nsites	receivers	methods	site_lines
+src/async_computations/async_freshness_and_orphan_test.mbt	1183	fn	run_c1_s5_orphan_parking_and_displacement	1	BusinessTransactionScope	delete_fact	1980
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	195	fn	run_bt_direct_hooks_suite	11	BusinessTransactionScope	create_fact,create_relation,delete_fact,delete_relation,update_fact,update_relation	255,264,273,278,282,289,296,301,387,462,470
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	894	fn	run_bt_with_savepoint_suite	7	BusinessTransactionScope	create_fact,update_fact	1048,1060,1067,1082,1104,1115,1120
+src/computations/agg_differential_oracle_test.mbt	1998	fn	run_m01_agg_diff_oracle_seed	3	BusinessTransactionScope	update_fact,update_relation	2803,2808,2813
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	356	fn	run_v21_auto_create_host_matrix	2	BusinessTransactionScope	create_fact	780,795
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	660	fn	run_atomic_init_rules_case	2	BusinessTransactionScope	create_fact,create_facts_batch	1005,1021
+src/facade_test.mbt	1711	test	"facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation"	3	BusinessTransactionScope,Controller,_/0	create_facts_batch,run_in_storage_transaction	1959,1960,2025
+src/filtered_views_cascade_test.mbt	421	fn	verify_f3_filtered_views_reactive_cascade	1	BusinessTransactionScope	update_relation	810
+src/insert_time_rsm_initial_state_write_api_test.mbt	87	fn	itrsw_run	6	BusinessTransactionScope,Controller,TransactionalAuditContext,_/0	create_fact,create_facts_batch,create_relation,run_in_storage_transaction	126,130,192,206,207,208
+src/merged_and_downstream_freeze_test.mbt	494	fn	verify_d1_downstream_freeze_suite	2	BusinessTransactionScope	update_relation	779,793
+src/now_ms_default_insert_paths_test.mbt	229	fn	nmd_write_api_controller	4	TransactionalAuditContext	create_fact,create_facts_batch	275,276,280,281
+src/now_ms_default_insert_paths_test.mbt	368	fn	nmd_business_tx_run	6	BusinessTransactionScope	create_fact,create_facts_batch,create_relation	377,381,382,384,391,395
+src/now_ms_default_insert_paths_test.mbt	425	fn	nmd_storage_tx_run	5	Controller,_/0	create_fact,create_facts_batch,run_in_storage_transaction	428,430,431,432,434
+src/now_ms_default_insert_paths_test.mbt	759	fn	nmd_tx_computation_run	6	BusinessTransactionScope,Controller,_/0	create_fact,create_facts_batch,run_in_storage_transaction,update_fact	767,773,779,791,794,800
+src/now_ms_default_insert_paths_test.mbt	946	fn	nmd_phase1_run	1	BusinessTransactionScope	create_fact	1010
+src/perceus_stress_test.mbt	882	fn	run_perceus_managed_worker_iteration	1	TransactionalAuditContext	create_fact	929
+src/pg_full_stack_transactions_e2e_test.mbt	117	fn	run_full_stack_tx_e2e	2	BusinessTransactionScope	create_fact	387,391
+src/runtime/async_hook_test.mbt	60	test	"AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths"	4	BusinessTransactionScope,Controller,_/0	create_fact,delete_fact,run_in_storage_transaction	95,99,110,111
+src/runtime/external_process_coownership_guard_test.mbt	28	fn	run_ep_coownership_guard_matrix	1	BusinessTransactionScope	update_fact	603
+src/runtime/pg_business_tx_and_post_commit_test.mbt	257	fn	run_q02_c3_r4_suite	3	BusinessTransactionScope,Controller	create_fact,run_in_storage_transaction	403,626,904
+src/runtime/v21_row_lock_and_lock_records_test.mbt	59	fn	run_row_locking_parity_suite	4	BusinessTransactionScope	create_fact	156,164,172,181
+src/runtime/v21_row_lock_and_lock_records_test.mbt	281	test	"pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records zero AB-BA deadlock"	8	BusinessTransactionScope	create_fact,update_fact	347,355,363,372,463,477,504,518
+src/runtime/v21_transactional_audit_test.mbt	176	fn	run_tx_audit_single_dispatch_suite	2	TransactionalAuditContext	create_fact,create_facts_batch	367,386
+src/runtime/v21_transactional_audit_test.mbt	576	fn	run_tx_audit_business_tx_suite	2	BusinessTransactionScope,TransactionalAuditContext	create_fact,update_fact	686,754
+src/runtime/v2_properties_and_routing_test.mbt	1471	test	"Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation"	2	BusinessTransactionScope	create_fact,update_fact	1559,1566
+src/runtime/v2_update_policy_pushdown_test.mbt	365	fn	run_runtime_update_policy_pushdown_suite	1	BusinessTransactionScope	update_fact	456
+src/v21_batch_create_and_facade_test.mbt	9	fn	run_batch_create_full_stack	2	BusinessTransactionScope	create_facts_batch	224,236
+src/v21_managed_worker_and_audit_facade_test.mbt	112	fn	run_facade_mw_audit_e2e	1	TransactionalAuditContext	create_fact	171
+src/v21_record_reader_and_policy_test.mbt	204	fn	run_record_reader_all_8_types_suite	1	BusinessTransactionScope	create_fact	512
+src/v21_record_reader_and_policy_test.mbt	567	fn	run_policy_decision_and_action_rejected_suite	2	BusinessTransactionScope	create_fact	1443,1487
+src/v21_related_record_lock_test.mbt	784	test	"PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence"	2	BusinessTransactionScope	update_fact	931,943
