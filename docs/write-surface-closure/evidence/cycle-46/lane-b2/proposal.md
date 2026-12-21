@@ -1,0 +1,23 @@
+# 工作者提案 · 第 46 圈 B 路第二批 · M-05 第 (6) 步第二批
+
+- **本批单元**（共 17 个，按账本 N-70 (3) 所列顺序全部取完）：C2-07、C2-15、C2-16、C2-18、C2-20、C2-21、C2-23、C2-27、C2-29、C2-30、C2-31、C2-32、C2-33、C2-34、C2-35、C2-36、C2-66。
+- **步提交。** `55b790e`（逐组内容、筛选表、证据），`98cb384`（按顾问意见修订同一节，见 `retro-entry.md`）。本提案所在的提交只改本文件与同目录的 `retro-entry.md`。
+- **逐组内容的位置。** `test-changes.md`「M-05 第 (6) 步第二批：十七个单元（第 46 圈 B 路）」一节，`98cb384` 第 710–775 行。
+- **修改的文件**（`git diff --name-only f8e47e5 98cb384`）：
+  - `docs/write-surface-closure/test-changes.md`：新增上述一节；第 (1b) 步筛选表中本批 17 个单元所在行的「裁定在」一栏（第 578、586、587、589、591、592、594、598、600、601、602、603、604、605、606、607、637 行）。
+  - `docs/write-surface-closure/evidence/cycle-46/lane-b2/` 下 4 个文件：`guard-self-check.sh` / `.txt`、`rev-compare-f8e47e5.txt`、`ci-f8e47e5.txt`。
+  - `src/` 下没有改动的文件。
+- **账本 N-65 (2)(4)、N-70 (3) 的限制**（命令输出）：
+  - `git diff --name-only f8e47e5 98cb384 -- src | grep -vE '_(wb)?test\.mbt$' | wc -l`：0；`git diff --name-only f8e47e5 98cb384 -- src`：0 行，所以与排除名单 22 个文件的交集为 0。
+  - `git diff -U0 f8e47e5 98cb384 -- docs/write-surface-closure/test-changes.md | grep '^@@'`：`-578`、`-586,2`、`-589`、`-591,2`、`-594`、`-598`、`-600,8`、`-637`、`+710,66`。没有改第 419 行附近，没有在文件末尾追加；新增一节在首批一节之后、「可执行文档」之前。
+  - 读的 `src/` 是任务分支提交 `f8e47e5`。
+- **判断数。** 17（计法见该节「判断数」一条），每单元 1.0。
+- **执行的验证与退出码。**
+  - `bash scripts/ci.sh`，在本路工作副本上运行，`src/`、`scripts/`、`moon.mod`、`moon.pkg`、`README.mbt.md` 与 `f8e47e5` 相同：退出码 0；wasm-gc 82、native 857、js 824，全部通过（`ci-f8e47e5.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/rev_compare.py f8e47e5 <暂存目录>`：退出码 0，输出 `rev-compare-f8e47e5.txt`。`98cb384` 与 `f8e47e5` 的 `src/` 与 `README.mbt.md` 相同。
+  - `bash docs/write-surface-closure/evidence/cycle-46/lane-b2/guard-self-check.sh <暂存目录> f8e47e5`：退出码 0，输出 `guard-self-check.txt`（2 个变体 × 6 个测试块）。脚本只在暂存目录的副本里改产品代码；改动的行数不是 7 时不运行该变体。
+- **进度量** `m05-class2-units-open(down)`：本步之前（`f8e47e5`）33，本步之后（`98cb384`）16。命令同第 46 圈 B 路验收记录：`git show <提交>:docs/write-surface-closure/test-changes.md | grep '^| 筛 C2-' | awk -F'|' '{s=$(NF-1); gsub(/^ +| +$/,"",s); if (s=="M-05") n++} END {print n}'`。
+- **供上一圈预期第 2 条与 B4 核对的数**：本批 17 / 17 = 1.0；两批合计 (6 + 17) / (5 + 17) = 23 / 22 ≈ 1.05。剩余 16 个单元：C2-09、C2-13、C2-14、C2-37–C2-43、C2-48、C2-49、C2-53、C2-55、C2-56、C2-64。它们都在 `evidence/cycle-46/lane-b-excluded-test-files.md` 所列的文件里，在第 (1a) 步表中的调用处合计 117 处。
+- **下一步。** M-05 第 (6) 步余下 16 个单元。按账本 N-65 (2)，要等 A 路第 (5b) 步合并之后，才能在文件集不相交的条件下取这些单元。
+- **向主 agent 的提问。** 无。
+- **实际投入。** 约 25 分钟：本路分支快进到 `f8e47e5` 在 06:22:18，第一个步提交 `55b790e` 在 06:33:32，修订提交 `98cb384` 在 06:42:15，提案提交在其后。其中 `ci.sh` 用了 2 分 25 秒，自查脚本与它部分重叠。
