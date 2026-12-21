@@ -58,3 +58,25 @@
   6. 「只转交」类陈旧文字。照做：检索两份文档，HX-133–HX-139 之外只有无关的 HX-130 一处。`test-changes.md`「新增测试文件」的 `test_writer_test.mbt` 一行补了搬移后判别对照的出处。测试名「forwards」列为后续事项，不重开步提交。`Controller::test_writer` 的注释仍然成立。
   7. A1 改写后，原断言里「收敛的建行返回已有记录」一半像是被静默丢弃。照做：在 `test-changes.md` 该行写出已有覆盖：C2-23 的 `TestWriter::create_fact` 同键断言、共用的 `insert_entity_row_in_tx`，以及存储层的批内断言。
 - **下一步**：本路验收者。
+
+## 第 40 圈 A 路 · 验收者 · 2026-12-22 · M-05 第 (5) 步
+
+- **模型与强度**：Claude Opus 5.5，high（新起；中途上下文压缩一次，压缩后接着做）。
+- **结论**：接受。M-05 保持 `开放`；A 路下一步是 M-04 第 (3) 步（D-11），进度量换回 `ungated-plumbing`（本角色在 `a23e9fb` 上复跑为 3）。结论与判据在本目录 `acceptance.md`。
+- **对上一轮预期的逐条核对**（`aefaae5` 上验收记录 A 路「下一圈的预期」）：
+  1. 九行 `.mbti` 不存在、两个目标 `moon check --deny-warn` 通过、`direct-write-units` 为 0：命中（`acceptor/02-checks.txt` A、B 节）。
+  2. README 各组处置写出；README 之外的文件与起点相同：命中（C、D 节；README 之外的测试文件本步一个未改）。
+  3. `ci.sh` 退出码 0，82 / 843 / 810：命中（F 节）。
+- **本轮写下的预期与预计投入**：见 `acceptance.md`「下一圈的预期」三条；工作者 60–120 分钟，验收者 40–60 分钟。
+- **偏离某项做法**：
+  - 进入后第一条命令用了 `git log`，看到了本路四个提交的标题与改动的文件名（标题里有「A1 existing coverage」等字样），没有看内容。README 六个单元的独立裁定在 `573fc85` 单独提交，之后才打开 `proposal.md`、本文件的工作者条目与 `test-changes.md` 本步新增的一节。
+  - `evidence/cycle-34/outsider.py` 运行的是只改工作目录的副本，与第 39 圈相同。
+  - 第 38 圈的 `census.py` 在步提交上不能运行（它要求被删的定义存在）；`direct-write-units` = 0 由定义不存在加编译器通过取得。
+  - 没有运行工作者的 `readme_probes.sh`、`move_compare.py`、`discrimination.sh` 与改过 README 规则的 `rev_compare.py`；对应的检查都用本角色自己的命令。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-40/lane-a/acceptor/`，索引 `02-checks.txt`。
+- **进度量**：`direct-write-units(down)` 6 → 0（本角色取得）。状态头由主 agent 处理，本路不写。
+- **缺陷检索行**：本圈无新增、复发或关闭的缺陷。
+- **本轮用量**：无（执行环境未向验收者报告）。
+- **活动墙钟**：约 15 分钟以上（`ci.sh` 开始于 23:47:16，独立裁定提交 `573fc85` 23:57:40，验收提交的时刻见 `git log`）；其中 `ci.sh` 2 分 57 秒，与探针、门禁、outsider 对照并行。压缩之前的读判据时间没有带时刻的记录。
+- **顾问调用**：按 brief 调用一次，时点在本条与 `acceptance.md` 写完并提交之后、最后一次提交之前。
+- **下一步**：主 agent 合并本路；A 路派发 M-04 第 (3) 步。
