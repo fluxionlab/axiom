@@ -162,4 +162,33 @@
 
 ## 工作者提案
 
-（由下一步的工作者覆盖本段。）
+M-02 第 7 步第二次返工（第 20 圈工作者一侧），工作者 Claude Opus 5.5 high（第二次续用）。步提交 `f3c90a0`；重跑日志、本段与 retro 在其后的提交。
+
+1. **范围与计量**（只列编号与计数）：
+   - 第 1 节 (xiii)：新增 5–7（(A)–(D) 四个来源、决策表 7 行 × 4 列、反向核对），3 的 K3 之后新增 K13。
+   - 附录 G（新）：反向核对逐行列出，49 行、194 个（行，调用点）对，未归到 0 处。
+   - 附录 F 改动 3 行：SW-021、SW-025、SW-027（SW-024 经「同」继承）。
+   - 依据改写 2 行：TR-154、TR-164（写集一句）。
+   - 定向扫查：第 1 节 (xiv)-4，命令给出 2 行（TR-154、TR-164），另外重开 0 行。
+   - 判断数 2（计法见 `population.md` 第 6 节「M-02 第 7 步第二次返工的判断数」）；本步新归类 0 行，`unclassified-rows` 仍为 299。
+2. **修改的文件：**
+   - `docs/write-surface-closure/evidence/cycle-6/derive/writeset.py`：SW-021、SW-025、SW-027 三行；末尾新增反向核对用的 `SITE`、`CTX`、`FORWARD`、`attribute`；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py`：末尾追加附录 G 的生成与对 49/194/0 的断言；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl`：(xiii)-3 的 K13，(xiii)-5–7 与决策表，(xiv)-4；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/population-tail.tmpl`：第 6 节判断数，改一条、加一条；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/classified.py`、`calibration.py`：TR-154、TR-164 的写集一句；
+   - `docs/write-surface-closure/population.md`：由生成脚本重新生成；
+   - `docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：末尾追加本步 7 段，原有各段不变；
+   - `docs/write-surface-closure/evidence/cycle-20/01-rerun-log.txt`：在 `f3c90a0` 上的重跑日志；
+   - `docs/write-surface-closure/retro.md`：本轮记录；本文件只改本段。
+   - `src/` 无改动（`git diff --stat 0a81e35 HEAD -- src | wc -l` → 0）。
+3. **执行的验证与退出码：**
+   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：148 段，132 段退出码 0、16 段退出码 1。退出码 1 的 16 段与 `evidence/cycle-18/01-rerun-log.txt` 的相同；前 141 段的输出与该日志只差首行 HEAD 与临时目录名。
+     - 输出的标记：`population-identical`、`view-rows-identical`、`row-ids-identical`、`first-five-columns-identical-416`、`first-five-columns-identical-27c1cc6`、`first-five-columns-identical-3e37d9f`、`writeset-edges-identical`；
+     - 附录 F 可达集一栏的独立复算：`49 rows 0 mismatches`；反向核对的独立复算：`49 rows 194 pairs 0 unattributed`；定向扫查的行集：`2 rows: TR-154(SW-027) TR-164(SW-025,SW-027)`；
+     - 日志隐去了第 0 节处置提取命令的输出，做法同前几步。
+   - 以 `D` = `3e37d9f` 为基准逐行比对 416 行：整行有变化的恰是 TR-154、TR-164；附录 F 49 行里整行有变化的恰是 SW-021、SW-025、SW-027。
+   - hunk 核对：`B_acc` = `63da1c7`，在写入本段的工作树上 0 个越界。
+4. **读码、未执行的部分**：决策表「窗口删」一行的前后两格与 SW-025 对象一栏里「数据库外键拒绝」的分支；`atomic_compare_and_set_in_tx` 一格（账本 N-25）。K13 本身由复评 c18 的探针执行过。
+5. **向主 agent 的提问：** 无。
+6. **实际投入：** 约 70 分钟（自估）。
