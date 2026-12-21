@@ -1,0 +1,13 @@
+## stale_check --at 0 sink-encl (with dispatch edges)
+HEAD	rows=140	resolve=140	stale=0
+exit=0
+## stale_check --at 0 all-edges2 (with dispatch edges)
+HEAD	rows=627	resolve=627	stale=0
+exit=0
+## stale_check --at 2 all-edges2 (with dispatch edges)
+HEAD	rows=739	resolve=739	stale=0
+exit=0
+## P1 before (chain tables)
+exit=0
+## P1 after (chain tables + closure extension + dispatch edges)
+exit=0
