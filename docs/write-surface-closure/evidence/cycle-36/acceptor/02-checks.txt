@@ -404,7 +404,7 @@ src/migration/keyset_batch.mbt 22 -> 24
 src/migration/recompute_executor.mbt 78 -> 79
 src/runtime/protocol.mbt 15 -> 15
 src/runtime/scheduler.mbt 9 -> 10
-## functions that were not mint sites before: ScopedSequenceHandle::reserve_sequence_range (public; population row TR-071, M-04 末) and the private set_internal_state_in_tx (agg_common.mbt:2922); callers of the latter:
+## functions that were not mint sites before (checked per function after the advisor call): ScopedSequenceHandle::reserve_sequence_range (public; population row TR-071, M-04 末), the private set_internal_state_in_tx (agg_common.mbt:2922), and Scheduler::initialize_all_with_async_hooks (0 mint lines in its body on 902f660; it takes a @kernel.Cap itself, so the upward search of contract 1 B (7) stops at its callers, which already mint). The other added mints sit in functions that already minted on 902f660 (the adjacent `controller.storage(@kernel.Cap::mint())` argument in engine.mbt, the free reserve_sequence_range, keyset_batch.mbt, recompute_executor.mbt). Callers of set_internal_state_in_tx:
 src/computations/agg_common.mbt:3028:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
 src/computations/agg_common.mbt:3130:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
 src/computations/agg_common.mbt:3166:  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
@@ -424,6 +424,13 @@ pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, Str
 pub async fn ComputationContext::atomic_increment_internal_state(Self, String, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub async fn ComputationContext::lock_internal_state(Self, String) -> @driver.SqlValue? raise RuntimeError
 ## test and README call sites of the other three guarded methods:        0 files
+## keys of the other 7 test calls of set_internal_state (added after the advisor call), f1e0dd4
+async_concurrency_and_retry_test.mbt:931  literal "__axiom_test_retry_audit:" + ...
+async_concurrency_and_retry_test.mbt:1441 own_key = "__axiom_test_ssi_budget:" + ...
+scheduled_trigger_test.mbt:200,236,255    sub_rt_next_key(rid) = "__axiom_test_sub_rt__:" + rid + ":next" (line 155-156)
+v2_sequence_range_and_realtime_timer_test.mbt:106  key = prefix + trigger_key, prefix from persist_prefix; the only construction with a prefix is line 1312, Some("__axiom_test_timer__:")
+runtime_test.mbt:757                      literal "__axiom_mock_async:" + ...
+=> all 7 use keys starting with __axiom_; the encapsulation unit (v2_patch_and_rsm_contracts_test.mbt:1448) is the only test call with a non-internal key
 
 ## step (3) symbols: call lines in tests and README by package, f1e0dd4 (for the R-07 branch-1 question)
 register_computation\(
