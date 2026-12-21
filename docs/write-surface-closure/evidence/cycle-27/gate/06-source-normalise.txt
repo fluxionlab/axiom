@@ -1,0 +1,20 @@
+# 808fc15 -> 7b20b6c: non-test non-internal .mbt files changed: 27
+== DIFFERS src/facade.mbt
+159d158
+<   with_transaction,
+== DIFFERS src/runtime/controller.mbt
+1050c1050
+<   storage : @storage.ERStorage
+---
+>   priv storage : @storage.ERStorage
+1453a1454,1462
+> /// Returns the relational storage handle this controller built from its schema.
+> /// The kernel capability parameter keeps the handle inside this module: code
+> /// outside the module cannot mint the capability and therefore cannot reach the
+> /// storage handle through a controller.
+> pub fn Controller::storage(self : Controller) -> @storage.ERStorage {
+>   self.storage
+> }
+> 
+> ///|
+identical after normalisation: 25 of 27

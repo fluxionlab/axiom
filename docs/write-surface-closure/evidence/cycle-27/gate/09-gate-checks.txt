@@ -1,0 +1,31 @@
+# step commit 7b20b6c
+## bash scripts/ci.sh
+==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
+==> [1/6] Checking formatting (moon fmt --check)...
+==> [2/6] Updating & verifying package interfaces (.mbti)...
+==> [3/6] Typechecking across native & js targets (moon check --deny-warn)...
+==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
+Total tests: 82, passed: 82, failed: 0.
+==> [5/6] Running MoonBit Native test suites (moon test --target native)...
+Total tests: 840, passed: 840, failed: 0.
+==> [6/6] Running MoonBit JS test suites (moon test --target js)...
+Total tests: 807, passed: 807, failed: 0.
+==> All axiom CI gates passed.
+bash scripts/ci.sh  292.44s user 72.13s system 229% cpu 2:38.99 total
+ci exit=0
+## git status --short -- src README.mbt.md after ci.sh
+## git status --short -- src README.mbt.md after moon info && moon fmt
+## Controller::atomic_* / BusinessTransactionScope::atomic_* in the nine non-internal .mbti
+0
+## Controller.storage field / with_transaction in .mbti
+field lines: 0
+root facade with_transaction lines: 0
+## moon.mod.json / moon.pkg.json tracked or present
+## src/write_model_prototype vs e225a67
+## src/core/moon.pkg imports internal/kernel?
+0
+## moon.pkg changes in this step
+ src/computations/moon.pkg | 2 +-
+ src/driver/moon.pkg       | 1 +
+ src/moon.pkg              | 2 +-
+ 3 files changed, 3 insertions(+), 2 deletions(-)

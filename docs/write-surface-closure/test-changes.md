@@ -1,6 +1,6 @@
 # 允许变更清单（REQ-07）
 
-本文件是契约 3 的允许变更清单，由删除写面的各步追加。三节：第一类（只替换数据进入方式）、第二类（以被关闭写面为被测对象）、新增测试文件。三节之外被改动的测试文件即失败。
+本文件是契约 3 的允许变更清单，由删除写面的各步追加。四节：第一类（只替换数据进入方式）、第二类（以被关闭写面为被测对象）、可执行文档、新增测试文件（设计契约 3）。四节之外被改动的测试文件即失败。
 
 - 基线：`e225a67`（本分支在 M-01 第 4 步之前的提交，产品代码与它相同，测试文件也与它相同：`git diff --stat e225a67 b62855c -- src` 为空）。下文的「基线行」指该提交上的行号。
 - 单元：测试文件里一个顶层 `test` 块或一个顶层函数。人口取删除符号之后编译器的报错位置，不以检索代替。
@@ -15,6 +15,16 @@
 - **唯一的记号。** 44 个加闸方法（`population.md` 3.6 的 SW-001–SW-044）的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`。
 - **证据。** 反向替换脚本是 `evidence/cycle-25/gate/05-reverse.py`，比对输出在 `05-reverse-compare.txt`。
 - **与 M-01 第二类重叠的文件。** `src/pg_retention_and_atomic_test.mbt` 同时含 M-01 的第二类单元 W2-C 和本步的一处能力实参。它反向还原后，与 `a54b1dd` 上的版本逐字节相同。
+
+### M-03 第 (2) 步：存储访问器、两个 driver 访问器与 `with_transaction` 加闸
+
+- **文件名单。** `git diff --name-only 808fc15 7b20b6c -- '*_test.mbt' '*_wbtest.mbt' ':!docs/**'`，共 79 个文件（可执行文档 `README.mbt.md` 见「可执行文档」一节）。
+- **记号。** 只有下列几种，再经 `moon fmt`：
+  - 经 `Controller` 公开字段的读 `X.storage` 改为访问器调用 `X.storage(@kernel.Cap::mint())`（访问器名 `storage`）；
+  - `with_transaction(`、`.driver(`、`.read_replica_driver(` 的调用处多一个 `@kernel.Cap::mint()` 实参；
+  - 基线上用根门面重导出的 3 个文件（`src/facade_test.mbt`、`src/mesh_reference_archetype_test.mbt`、`src/v2_routing_realtime_hierarchy_e2e_test.mbt`），`@axiom.with_transaction(` 改为 `@driver.with_transaction(`。
+- **证据。** 反向替换脚本是 `evidence/cycle-27/gate/05-reverse.py`（设计契约 3 B 类第 1–3 条，按此顺序；访问器名是脚本里的常量），比对脚本与输出是 `05-reverse-compare.sh`、`05-reverse-compare.txt`。基线测试与可执行文档中 `.storage(` 出现 0 次，在同一输出的开头。
+- **与 M-01 第二类重叠的文件。** M-01 改过的两个文件（W2-A/B、W2-C）本步也有改动；它们按上面三条还原后，与第 (1) 步提交 `254b1e4` 按第 (1) 步的规则还原的结果逐字节相同（同一输出末段）。
 
 ## 第二类：以被关闭写面为被测对象
 
@@ -81,6 +91,20 @@
 - 处置：迁到交互派发 7 组（A1–A5、C1、C2），随写面删除 3 组（B1–B3）。留在测试支撑入口 0 组（D-07 不为原子写提供该入口）。
 - 被删除的断言 2 行（B1）；被删除的测试块 0 个；测试总数相对基线只增不减（新增 1 个测试块，见下节）。
 - 耗时：读三个单元与相关生产代码并逐组裁定约 25 分钟（含核对 `ActionWriteContext` 基线表是否与作用域共享），改写与运行约 20 分钟；即每组裁定约 2–3 分钟，改写另计。
+
+## 可执行文档
+
+设计契约 3「可执行文档」一条：对被关闭符号的调用改为语义等价的公开入口，不写铸造能力；与基线的差异只落在被改写的调用表达式所在的行，断言行不变。
+
+### M-03 第 (2) 步
+
+| 基线行 | 旧表达式 | 新表达式 |
+|---|---|---|
+| `README.mbt.md:314` | `ctrl.storage.find(db, "Asset")` | `ctrl.find_records("Asset")` |
+| `README.mbt.md:322` | `ctrl.storage.find(db, "CatalogEntry")` | `ctrl.find_records("CatalogEntry")` |
+
+- 该测试块里的 `ctrl` 由 `@axiom.Controller::new(schema, db, …)` 构造（`README.mbt.md:204`–`:206`），所以控制器持有的 driver 就是 `db`。`Controller::find_records`（`src/runtime/controller.mbt:5090`）的方法体是 `self.storage.find(self.driver, entity_name, …)`，其余参数取默认值，错误包成 `RuntimeError::Storage`。
+- 编译器没有报出 README 里本步符号的其它调用。与基线的差异见 `evidence/cycle-27/gate/05-reverse-compare.txt` 的「README.mbt.md」一段，只有这两行。
 
 ## 新增测试文件
 
