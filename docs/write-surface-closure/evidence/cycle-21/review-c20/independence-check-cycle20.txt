@@ -1,0 +1,11 @@
+# bash docs/write-surface-closure/evidence/cycle-21/review-c20/independence-check.sh <圈号> <步提交>；输出为空即条件成立
+## 第 20 圈，步提交 6ec7dd3：4 行
+  - SW-025 的对象一栏除了规定的那一点（方法本身不排除内联外键的宿主，唯一调用方在 `retention.mbt:121`–`:142` 排除），还写了两个分支：
+   - 依据改写 2 行：TR-154、TR-164（写集一句）。
+   - `docs/write-surface-closure/evidence/cycle-6/derive/classified.py`、`calibration.py`：TR-154、TR-164 的写集一句；
+4. **读码、未执行的部分**：决策表「窗口删」一行的前后两格与 SW-025 对象一栏里「数据库外键拒绝」的分支；`atomic_compare_and_set_in_tx` 一格（账本 N-25）。K13 本身由复评 c18 的探针执
+## 第 18 圈，步提交 6e0eff9：1 行
+   - 写集表：`population.md` 附录 F，49 行（3.6 的 SW-001–SW-044 与 S2 的 5 个助手），派生方法与对象种类在第 1 节 (xiii)。
+## 第 16 圈，步提交 001ecff：0 行
+## 第 14 圈，步提交 cf51f10：0 行
+## 第 13 圈，步提交 a5eb5e8：0 行
