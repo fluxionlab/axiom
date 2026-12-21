@@ -1,0 +1,590 @@
+// M-04 step (2b), lane B: probes for the facts of this step that were only read so far. One-off; not part of src/.
+// run.sh copies this file to src/wsc_c42b_probes_test.mbt of a copy of the tree and runs the root package's tests
+// filtered to it, --target native, on SQLite and on PostgreSQL (isolated database on 127.0.0.1:55439). Each probe
+// prints what happened; nothing asserts, so a run shows the outcome on the tree it ran on.
+
+///|
+fn c42b_text(ev : @axiom.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@axiom.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+/// A mutation event the computation makes up itself; nothing in storage was written for it.
+fn c42b_forged(
+  kind : @axiom.MutationEventKind,
+  name : String,
+  id : String,
+  fields : Array[(String, @axiom.SqlValue)],
+) -> @axiom.RecordMutationEvent {
+  let m : Map[String, @axiom.SqlValue] = Map::from_array(fields)
+  m.set("id", @axiom.SqlValue::Text(id))
+  let rec = @axiom.Record::new(fields=m)
+  if kind == @axiom.MutationEventKind::Delete {
+    @axiom.RecordMutationEvent::new(kind~, record_name=name, record_id=id, old_record=Some(rec))
+  } else {
+    @axiom.RecordMutationEvent::new(
+      kind~,
+      record_name=name,
+      record_id=id,
+      record=Some(rec),
+      changed_keys=m.keys().collect(),
+    )
+  }
+}
+
+///|
+/// Shared state between the probe body and the callbacks: ids of the real rows the forged events point at.
+priv struct C42bIds {
+  mut o1 : String
+  mut j1 : String
+  mut a1 : String
+}
+
+///|
+/// The schema of F1-F3. `Ord` has an outbox spec (Create) and a scheduled trigger spec (due_at); `Job` hosts an
+/// external process; `AH.score` is the target of an async computation `ah_score` (engine-registered, no binding);
+/// the application computation `app_forge` is a Custom computation declared on the entity `NLog`, triggered by
+/// creating `NTrig`.
+fn c42b_schema() -> @axiom.Schema raise Error {
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ord = @axiom.Entity::new("Ord", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::int("due_at", nullable=true),
+    @axiom.Property::string("state", nullable=true),
+  ])
+  let job = @axiom.Entity::new("Job", properties=[
+    @axiom.Property::string("label"),
+    @axiom.Property::int("attempt_fence", nullable=true),
+  ])
+  let ah = @axiom.Entity::new("AH", properties=[
+    @axiom.Property::string("k"),
+    @axiom.Property::string("score", nullable=true),
+  ])
+  let app = @axiom.ComputationBinding::new(
+    id=Some("app_forge"),
+    target=@axiom.BindingTarget::Entity("NLog"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="app_forge_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "ntrig_create",
+          "NTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c42b",
+      entities=[trig, log, ord, job, ah],
+      computation_bindings=[app],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="ord_created",
+          topic="ord.created",
+          source_record="Ord",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+      ],
+      scheduled_triggers=[
+        @axiom.ScheduledTriggerSpec::new(
+          name="ord_due",
+          host_entity="Ord",
+          due_at_property="due_at",
+          on_due_patches=[
+            @axiom.FieldPatchSpec::new(
+              property="state",
+              expr=@axiom.FieldPatchExpr::Literal(Json::string("due")),
+            ),
+          ],
+        ),
+      ],
+      external_processes=[
+        @axiom.ExternalProcessSpec::new(
+          name="job_ep",
+          host_entity="Job",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="job.ep",
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn c42b_show(
+  label : String,
+  tag : String,
+  driver : &@axiom.DatabaseDriver,
+  ctrl : @axiom.Controller,
+  eng : @axiom.AsyncComputationEngine,
+) -> Unit raise Error {
+  let p = label + " [" + tag + "] "
+  let ob = driver.query(
+    "SELECT \"topic\", \"source_record\", \"record_id\", \"mutation_kind\" FROM \"" + @axiom.outbox_table_name +
+    "\" ORDER BY \"id\"",
+    [],
+  )
+  println(p + "_Outbox_ rows: " + ob.length().to_string())
+  for r in ob {
+    println(
+      p + "  outbox topic=" + @debug.to_string(r.get("topic")) + " source=" +
+      @debug.to_string(r.get("source_record")) + " record_id=" + @debug.to_string(r.get("record_id")) +
+      " kind=" + @debug.to_string(r.get("mutation_kind")),
+    )
+  }
+  let st = driver.query(
+    "SELECT \"trigger_key\", \"status\" FROM \"" + @axiom.scheduled_trigger_table_name +
+    "\" ORDER BY \"trigger_key\"",
+    [],
+  )
+  println(p + "_ScheduledTrigger_ rows: " + st.length().to_string())
+  for r in st {
+    println(
+      p + "  trigger key=" + @debug.to_string(r.get("trigger_key")) + " status=" +
+      @debug.to_string(r.get("status")),
+    )
+  }
+  let ords = ctrl.find_records("Ord")
+  println(p + "Ord rows in storage: " + ords.length().to_string())
+  for r in ctrl.find_records("Job") {
+    println(p + "Job attempt_fence=" + @debug.to_string(r.get("attempt_fence")))
+  }
+  for r in ctrl.find_records("AH") {
+    println(
+      p + "AH k=" + @debug.to_string(r.get("k")) + " score=" + @debug.to_string(r.get("score")),
+    )
+  }
+  for t in eng.list_tasks(driver, "ah_score") {
+    println(
+      p + "  task status=" + @debug.to_string(t.status) + " host_linked=" +
+      (t.host_record_id is Some(_)).to_string(),
+    )
+  }
+}
+
+///|
+/// F1-F3. One run per database. Steps, each followed by a dump of `_Outbox_`, `_ScheduledTrigger_`, the `Ord` and
+/// `Job` rows in storage and the async task rows:
+/// 0. baseline: one real `Ord` (o1, due_at), one real `Job` (j1), one real `AH` (a1, k=async: one pending task).
+/// 1. control for OV-003: the application computation returns Skip.
+/// 2. control for OV-010: a real `AH` with k=plain; the async computation returns SyncValue.
+/// 3. OV-010: a real `AH` with k=sync; the async computation returns SyncMutations with one forged Create `Ord`.
+/// 4. OV-017: the task of a1 is completed by a worker with result "forge"; handle_async_return applies
+///    AsyncReturnApplyResult::Mutations with a forged Create `Ord` and a forged Create `Job` for j1. Then (TR-011) the
+///    worker update runs again on the applied task with result "again", followed by handle_async_return.
+/// 5. OV-003: the application computation returns ComputationOutput::Mutations with four forged events: Create `Ord`
+///    (no such row), Delete `Ord` o1 (the row stays), Create `Job` j1 with attempt_fence=500, Delete `AH` a2 (the
+///    row stays).
+async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let schema = c42b_schema()
+  let ids : C42bIds = { o1: "", j1: "", a1: "" }
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "app_forge_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if c42b_text(ev, "mode") != "forge" {
+          return @axiom.ComputationOutput::Skip
+        }
+        @axiom.ComputationOutput::Mutations([
+          c42b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-ov003", [
+            ("code", @axiom.SqlValue::Text("forged-ov003")),
+            ("due_at", @axiom.SqlValue::Int(1L)),
+          ]),
+          c42b_forged(@axiom.MutationEventKind::Delete, "Ord", ids.o1, [
+            ("code", @axiom.SqlValue::Text("o1")),
+          ]),
+          c42b_forged(@axiom.MutationEventKind::Create, "Job", ids.j1, [
+            ("label", @axiom.SqlValue::Text("forged")),
+            ("attempt_fence", @axiom.SqlValue::Int(500L)),
+          ]),
+          c42b_forged(@axiom.MutationEventKind::Delete, "AH", ids.a1, [
+            ("k", @axiom.SqlValue::Text("async")),
+          ]),
+        ])
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let eng = @axiom.AsyncComputationEngine::new()
+  eng.register(
+    @axiom.AsyncComputationDef::new(
+      "ah_score",
+      @axiom.ComputationTarget::Property(entity="AH", property="score"),
+      data_dep_sources=["AH"],
+      compute=async fn(ctx, host) {
+        let k = match host {
+          Some(rid) => {
+            let row = ctx.find_one("AH", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid))) catch {
+              _ => None
+            }
+            match row {
+              Some(r) => r.get("k").bind(@axiom.SqlValue::as_text).unwrap_or("")
+              None => ""
+            }
+          }
+          None => ""
+        }
+        if k == "sync" {
+          @axiom.AsyncComputeOutcome::SyncMutations([
+            c42b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-ov010", [
+              ("code", @axiom.SqlValue::Text("forged-ov010")),
+              ("due_at", @axiom.SqlValue::Int(2L)),
+            ]),
+          ])
+        } else if k == "plain" {
+          @axiom.AsyncComputeOutcome::SyncValue(@axiom.SqlValue::Text("plain"))
+        } else {
+          @axiom.AsyncComputeOutcome::Async(args=Json::string(k), freshness_key=None)
+        }
+      },
+      async_return=async fn(_rctx, result, _args) {
+        match result {
+          Some(String("forge")) =>
+            @axiom.AsyncReturnApplyResult::Mutations([
+              c42b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-ov017", [
+                ("code", @axiom.SqlValue::Text("forged-ov017")),
+                ("due_at", @axiom.SqlValue::Int(3L)),
+              ]),
+              c42b_forged(@axiom.MutationEventKind::Create, "Job", ids.j1, [
+                ("label", @axiom.SqlValue::Text("forged")),
+                ("attempt_fence", @axiom.SqlValue::Int(700L)),
+              ]),
+            ])
+          _ => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("returned"))
+        }
+      },
+    ),
+  )
+  eng.attach(ctrl)
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  @axiom.ExternalProcessEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  ids.o1 = tw
+    .create_fact(
+      "Ord",
+      Map([("code", @axiom.SqlValue::Text("o1")), ("due_at", @axiom.SqlValue::Int(4102444800000L))]),
+    )
+    .id()
+    .unwrap_or("")
+  ids.j1 = tw.create_fact("Job", Map([("label", @axiom.SqlValue::Text("j1"))])).id().unwrap_or("")
+  ids.a1 = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("async"))])).id().unwrap_or("")
+  c42b_show(label, "0 baseline", driver, ctrl, eng)
+  let step = async fn(tag : String, f : async () -> Unit raise Error) raise Error {
+    let res = try {
+      f()
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println(label + " [" + tag + "] " + res)
+    c42b_show(label, tag, driver, ctrl, eng)
+  }
+  step("1 control OV-003 (Skip)", async fn() raise Error {
+    let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("skip"))]))
+  })
+  step("2 control OV-010 (SyncValue)", async fn() raise Error {
+    let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("plain"))]))
+  })
+  step("3 OV-010 SyncMutations", async fn() raise Error {
+    let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("sync"))]))
+  })
+  step("4 OV-017 AsyncReturnApplyResult::Mutations", async fn() raise Error {
+    let tasks = eng.list_tasks(driver, "ah_score")
+    let mut tid = -1L
+    for t in tasks {
+      if t.host_record_id == Some(ids.a1) {
+        tid = t.id
+      }
+    }
+    let n = eng.complete_task_as_worker(driver, "ah_score", tid, Json::string("forge"))
+    println(label + " [4] complete_task_as_worker rows=" + n.to_string())
+    let out = eng.handle_async_return(ctrl, "ah_score", tid)
+    println(label + " [4] handle_async_return -> " + @debug.to_string(out))
+    // TR-011: the worker update filters on the task id only; run it again on the applied task with another result.
+    let n2 = eng.complete_task_as_worker(driver, "ah_score", tid, Json::string("again"))
+    println(label + " [4] complete_task_as_worker on the applied task rows=" + n2.to_string())
+    for t in eng.list_tasks(driver, "ah_score") {
+      if t.id == tid {
+        println(label + " [4] that task now: status=" + @debug.to_string(t.status) + " result=" + @debug.to_string(t.result))
+      }
+    }
+    let out2 = eng.handle_async_return(ctrl, "ah_score", tid)
+    println(label + " [4] handle_async_return again -> " + @debug.to_string(out2))
+  })
+  step("5 OV-003 ComputationOutput::Mutations", async fn() raise Error {
+    let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("forge"))]))
+  })
+}
+
+///|
+async test "c42b probe F1-F3: forged events in the three event variants reach the framework-table hooks" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c42b_events_run("F sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_f", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_events_run("F postgres", db)
+  })
+}
+
+///|
+/// N8 (TR-072 reserve_sequence_range): the schema declares a ScopedSequence `inv_no` on `Inv.no`, scoped by
+/// `tenant`. Control: create two invoices (no = 1, 2), then reserve one number with the declared spec value (3), then
+/// a third invoice (4). Attack (fresh database): one invoice (1), then reserve with a spec that has only the declared
+/// name in common (step 1000), then another invoice. A second attack seeds a scope that has no counter yet with a
+/// spec whose initial_value is 900. A third (TR-071) reserves through ScopedSequenceHandle::new with a spec of step 50,
+/// an ERStorage built with ERStorage::new and the same driver. A fourth (TR-070) runs inside the application
+/// computation `n8_app` (Custom on `NLog`, triggered by creating `NTrig` with mode=seq): its handler builds a handle with
+/// ScopedSequenceHandle::new and a spec of step 7000 and calls reserve_sequence_range_in_tx with the context it was
+/// given. The control creates `NTrig` with mode=skip (the handler returns Skip without reserving).
+async fn c42b_n8(label : String, driver : &@axiom.DatabaseDriver, attack : Bool) -> Unit raise Error {
+  let scope = [
+    @axiom.ScopedSequenceScopeItem::ScalarScope(
+      name="tenant",
+      scalar_type=@axiom.ScalarType::String,
+      path="tenant",
+    ),
+  ]
+  let declared = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=1L)
+  let inv = @axiom.Entity::new("Inv", properties=[
+    @axiom.Property::string("tenant"),
+    @axiom.Property::int("no", nullable=true),
+  ])
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("n8", entities=[inv, trig, log], computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("inv_no_seq"),
+        target=@axiom.BindingTarget::Property(record="Inv", property="no"),
+        spec=@axiom.ComputationSpec::ScopedSequence(declared),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("n8_app"),
+        target=@axiom.BindingTarget::Entity("NLog"),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(name="n8_cb", event_deps=[
+            @axiom.EventDepSpec::new(
+              "ntrig_create",
+              "NTrig",
+              mutation_type=@axiom.MutationEventKind::Create,
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  ])
+  let key_a = @axiom.encode_scoped_sequence_key(declared, Map([("tenant", @axiom.SqlValue::Text("A"))]))
+  let key_b = @axiom.encode_scoped_sequence_key(declared, Map([("tenant", @axiom.SqlValue::Text("B"))]))
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "n8_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if c42b_text(ev, "mode") == "seq" {
+          let h = @axiom.ScopedSequenceHandle::new(
+            "app_handle",
+            @axiom.ComputationTarget::Property(entity="Inv", property="no"),
+            @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=7000L),
+          )
+          let r = h.reserve_sequence_range_in_tx(ctx, key_a, 1)
+          println(label + " reserve_sequence_range_in_tx inside n8_app: " + @debug.to_string(r.values()))
+        }
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mk = async fn(tenant : String) raise Error {
+    let r = tw.create_fact("Inv", Map([("tenant", @axiom.SqlValue::Text(tenant))]))
+    let rid = r.id().unwrap_or("")
+    let stored = ctrl.find_records(
+      "Inv",
+      match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+    )
+    let no = if stored.length() > 0 { stored[0].get("no") } else { None }
+    println(label + " invoice tenant=" + tenant + " no=" + @debug.to_string(no))
+  }
+  mk("A")
+  if attack {
+    let forged = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=1000L)
+    let r = @axiom.reserve_sequence_range(ctrl, forged, key_a, 1)
+    println(label + " reserve with forged step: " + @debug.to_string(r.values()))
+    let seeded = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=900L, step=1L)
+    let r2 = @axiom.reserve_sequence_range(ctrl, seeded, key_b, 1)
+    println(label + " reserve on a fresh scope with forged initial_value: " + @debug.to_string(r2.values()))
+    // TR-071: a handle the caller builds with the public constructor and its own spec, reserving through an
+    // ERStorage the caller builds and the caller's driver.
+    let h = @axiom.ScopedSequenceHandle::new(
+      "caller_handle",
+      @axiom.ComputationTarget::Property(entity="Inv", property="no"),
+      @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=50L),
+    )
+    let st = @axiom.ERStorage::new(schema, driver.dialect())
+    let r3 = h.reserve_sequence_range(st, driver, key_a, 1)
+    println(label + " ScopedSequenceHandle::reserve_sequence_range with step 50: " + @debug.to_string(r3.values()))
+    let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("seq"))]))
+  } else {
+    mk("A")
+    let r = @axiom.reserve_sequence_range(ctrl, declared, key_a, 1)
+    println(label + " reserve with the declared spec: " + @debug.to_string(r.values()))
+    let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("skip"))]))
+  }
+  mk("A")
+  mk("B")
+}
+
+///|
+async test "c42b probe N8: reserve_sequence_range with a spec chosen by the caller" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  c42b_n8("N8-control sqlite", d1, false)
+  d1.close()
+  let s2 = @axiom.SqliteDriver::open_memory()
+  let d2 : &@axiom.DatabaseDriver = s2
+  c42b_n8("N8 sqlite", d2, true)
+  d2.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_n8c", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_n8("N8-control postgres", db, false)
+  })
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_n8", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_n8("N8 postgres", db, true)
+  })
+}
+
+///|
+/// N9 (TR-009 on_async_scheduled, TR-008 on_sync_output_produced): the async engine picks the task table by the
+/// computation id the scheduler passes, which is `handle.id()`. The schema declares a Custom computation on the
+/// entity `NLog` whose binding id is `ah_score`, the id of the engine-registered async computation on `AH.score`.
+/// Creating `NTrig` with mode=sched makes the Custom computation return AsyncScheduled with args and a freshness key
+/// it chooses. Control: mode=skip.
+async fn c42b_n9(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ah = @axiom.Entity::new("AH", properties=[
+    @axiom.Property::string("k"),
+    @axiom.Property::string("score", nullable=true),
+  ])
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new("n9", entities=[trig, log, ah], computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("ah_score"),
+          target=@axiom.BindingTarget::Entity("NLog"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="n9_cb", event_deps=[
+              @axiom.EventDepSpec::new(
+                "ntrig_create",
+                "NTrig",
+                mutation_type=@axiom.MutationEventKind::Create,
+              ),
+            ]),
+          ),
+        ),
+      ]),
+    ])
+  } catch {
+    err => {
+      println(label + " Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "n9_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(fn(_ctx, ev, _h, _c) {
+        if c42b_text(ev, "mode") == "sched" {
+          @axiom.ComputationOutput::AsyncScheduled(
+            Json::object(Map([("args", Json::string("from-app")), ("freshnessKey", Json::string("app-fk"))])),
+          )
+        } else {
+          @axiom.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let eng = @axiom.AsyncComputationEngine::new()
+  eng.register(
+    @axiom.AsyncComputationDef::new(
+      "ah_score",
+      @axiom.ComputationTarget::Property(entity="AH", property="score"),
+      data_dep_sources=["AH"],
+      compute=fn(_ctx, _host) { @axiom.AsyncComputeOutcome::Async(args=Json::string("engine"), freshness_key=None) },
+      async_return=fn(_rctx, _result, _args) { @axiom.AsyncReturnApplyResult::NoOp },
+    ),
+  )
+  eng.attach(ctrl)
+  let setup = try {
+    ctrl.setup()
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " setup: " + setup)
+  if setup != "accepted" {
+    return
+  }
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("a"))]))
+  let show = async fn(tag : String) raise Error {
+    for t in eng.list_tasks(driver, "ah_score") {
+      println(
+        label + " [" + tag + "] task args=" + t.args.stringify() + " fk=" + t.freshness_key + " status=" +
+        @debug.to_string(t.status) + " host_linked=" + (t.host_record_id is Some(_)).to_string(),
+      )
+    }
+  }
+  show("after creating AH")
+  for mode in ["skip", "sched"] {
+    let res = try {
+      let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text(mode))]))
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println(label + " create NTrig mode=" + mode + ": " + res)
+    show("after mode=" + mode)
+  }
+}
+
+///|
+async test "c42b probe N9: does a computation whose id equals an async definition's id reach that definition's task table" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  c42b_n9("N9 sqlite", d1)
+  d1.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_n9", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_n9("N9 postgres", db)
+  })
+}
