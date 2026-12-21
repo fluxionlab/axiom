@@ -1,0 +1,7 @@
+class	adjudicated_in	path	kind	name	lines_rev	lines_base	sites	receivers	R1	R2	R4	readme	also_m06	fixture_catch	enclosing_catch
+2	M-05	README.mbt.md	test	readme: open schema modules, decimal check constraint, and relational IVM	55-327	55-327	4	Controller		R2b:try{@251		yes			251:no-assert
+2	M-05	README.mbt.md	test	readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure	335-489	335-489	1	Controller				yes			
+2	M-05	README.mbt.md	test	readme: record state machine, fenced external process, outbox, and scheduled triggers	499-700	499-700	2	Controller				yes			
+2	M-05	README.mbt.md	test	readme: modular V1 to V2 online migration with Keyset takeover	708-865	708-865	4	Controller				yes			
+2	M-05	README.mbt.md	test	readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration	873-1200	873-1200	2	ManagedRuntime				yes			
+2	M-05	README.mbt.md	test	readme: application-supplied record ids	1215-1236	1215-1236	2	Controller				yes			
