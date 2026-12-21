@@ -1,0 +1,4 @@
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::register_computation (SC-031): ungated
+distinct symbols 17; ungated 3

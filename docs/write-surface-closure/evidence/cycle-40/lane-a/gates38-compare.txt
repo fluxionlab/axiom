@@ -1,0 +1,45 @@
+# evidence/cycle-38/lane-a/gates.sh d9076f6 <scratch> (output gates38-on-d9076f6.txt) compared with the references named in the acceptance record (lane A, gates that must not regress)
+## (i)(ii)(iv) vs cycle-38/lane-a/acceptor/gates-own.txt
+### section ### (i)
+[diff exit 0]
+### section ### (ii)
+3,11c3,11
+< 441:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+< 817:type TestWriter
+< 818:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+< 819:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+< 820:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+< 821:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+< 822:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+< 823:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+< 824:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+---
+> 436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+> 810:type TestWriter
+> 811:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> 812:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+> 813:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> 814:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+> 815:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+> 816:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+> 817:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+[diff exit 1]
+### section ### (iv)
+24c24
+< src/runtime/pkg.generated.mbti:441:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+---
+> src/runtime/pkg.generated.mbti:436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+[diff exit 1]
+## (iii) vs cycle-39/lane-a/acceptor/gates38-on-652d219.txt
+2c2
+< $ python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c39a-acceptor/g38/imports.py; echo main-blocks-outside-runtime=$(python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c39a-acceptor/g38/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+---
+> $ python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates38/imports.py; echo main-blocks-outside-runtime=$(python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c40a-worker/gates38/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+[diff exit 1]
+## (v)(vi) of this run: necessarily changed (acceptance record: replaced by the next-step items 2 and 3, see gates.txt (v)(vi))
+- (v): the Controller side of the diff is now empty, so the diff lists the 7 TestWriter lines and exits 1 (gates38-on-d9076f6.txt).
+- (vi): the bodies are no longer one forwarding call; the section prints the moved bodies (gates38-on-d9076f6.txt).
+## summary
+- (i): identical to cycle-38 acceptor gates-own.txt.
+- (ii), (iv): differ only in the .mbti line numbers (test_writer 441 -> 436; type TestWriter and its seven methods 817-824 -> 810-817), because the seven Controller lines above them were deleted.
+- (iii): identical to cycle-39 acceptor gates38-on-652d219.txt except the scratch path in the echoed command.

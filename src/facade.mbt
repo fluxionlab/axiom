@@ -709,29 +709,6 @@ pub async fn ManagedRuntime::setup(
 }
 
 ///|
-/// Creates a fact record through the managed controller, enforcing `DerivedFieldGuard`
-/// and propagating reactive computations and attached engine hooks.
-pub async fn ManagedRuntime::create_fact(
-  self : ManagedRuntime,
-  entity_name : String,
-  data : Map[String, SqlValue],
-) -> Record raise RuntimeError {
-  self.controller.create_fact(entity_name, data)
-}
-
-///|
-/// Batch-creates fact records in a single transaction through the managed controller,
-/// enforcing `DerivedFieldGuard` and propagating reactive computations and attached
-/// engine hooks in one coalesced pass.
-pub async fn ManagedRuntime::create_facts_batch(
-  self : ManagedRuntime,
-  entity_name : String,
-  rows : Array[Map[String, SqlValue]],
-) -> Array[Record] raise RuntimeError {
-  self.controller.create_facts_batch(entity_name, rows)
-}
-
-///|
 /// Queries a single record matching `match_exp` through the managed controller.
 pub async fn ManagedRuntime::find_one(
   self : ManagedRuntime,

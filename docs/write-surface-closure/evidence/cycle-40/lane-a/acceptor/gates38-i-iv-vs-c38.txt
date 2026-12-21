@@ -1,0 +1,35 @@
+12,20c12,20
+< 441:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+< 817:type TestWriter
+< 818:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+< 819:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+< 820:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+< 821:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+< 822:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+< 823:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+< 824:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+---
+> 436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+> 810:type TestWriter
+> 811:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> 812:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+> 813:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> 814:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+> 815:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+> 816:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+> 817:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+26c26,32
+< $ python3 -I <S>/g/imports.py; echo main-blocks-outside-runtime=$(python3 -I <S>/g/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+---
+> $ python3 -I <S>/imports.py; echo main-blocks-outside-runtime=$(python3 -I <S>/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+> src/async_computations/moon.pkg block: test
+> src/async_computations/moon.pkg block: wbtest
+> src/computations/moon.pkg block: test
+> src/migration/moon.pkg block: test
+> src/migration/moon.pkg block: wbtest
+> src/moon.pkg block: test
+51c57
+< src/runtime/pkg.generated.mbti:441:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+---
+> src/runtime/pkg.generated.mbti:436:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+iii-identical-modulo-scratch-path

@@ -1,0 +1,15 @@
+# direct-write-units on d9076f6 (lane A worktree, src/ and README.mbt.md equal to d9076f6 as the next line shows)
+git diff --quiet d9076f6 -- src README.mbt.md: exit 0
+## the nine definitions are absent at d9076f6 (census.py's mutate step has nothing to rename, so the compiler population is the plain check)
+definitions left: 0
+moon check --target native --deny-warn --no-mbti --output-json: exit 0; diagnostics naming a missing direct-write method: 0; diagnostics in total: 0
+moon check --target js --deny-warn --no-mbti --output-json: exit 0; diagnostics naming a missing direct-write method: 0; diagnostics in total: 0
+## before the README rewrite (same deletion, README at aefaae5): 01-delete-before-readme-{native,js}.txt, 15 sites in 6 units C2-01..C2-06
+direct-write-units: 6 -> 0
+
+## census.py itself on a `git archive d9076f6` copy
+$ python3 -I docs/write-surface-closure/evidence/cycle-38/lane-a/census.py <copy of d9076f6> m05 native <out>
+expected 1 occurrence(s) of 'pub async fn Controller::create_fact(' in src/runtime/controller.mbt, found 0
+[exit 1]
+(its mutate step requires the nine definitions to exist; they are deleted at d9076f6, so it stops before checking.
+The plain check above is the same population: with the definitions gone, every remaining call would be a [4015].)

@@ -227,8 +227,6 @@ pub struct ManagedRuntime {
 pub async fn ManagedRuntime::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::close(Self) -> Unit raise @driver.DriverError
 pub async fn ManagedRuntime::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise @runtime.RuntimeError
-pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
-pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
 pub fn ManagedRuntime::decode_entity_patch_json(Self, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 pub fn ManagedRuntime::decode_interaction_payload_json(Self, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise @runtime.RuntimeError
 pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
