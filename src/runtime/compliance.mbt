@@ -1276,7 +1276,7 @@ async fn Controller::reclaim_committed_external_blobs(
   if blobs.length() == 0 {
     return
   }
-  match self.storage.blob_store() {
+  match self.storage.blob_store(@kernel.Cap::mint()) {
     Some(store) => {
       let seen_uris : Map[String, Bool] = Map([])
       for desc in blobs {

@@ -361,7 +361,7 @@ pub struct Controller {
   // private fields
 }
 pub async fn Controller::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
-pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
+pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
 pub fn Controller::build_source_map(Self, strict? : Bool) -> ComputationSourceMap raise RuntimeError
 pub fn Controller::capabilities(Self) -> @driver.DriverCapability
 pub async fn Controller::claim_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
@@ -404,6 +404,7 @@ pub fn Controller::notify_rollback(Self, Int64) -> Unit
 pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
@@ -431,7 +432,6 @@ pub fn Controller::resolved_handles(Self, strict? : Bool) -> Array[&ComputationH
 pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) -> T) -> BusinessTransactionResult[T] raise RuntimeError
 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
 pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.IsolationLevel) -> T raise RuntimeError
-pub fn Controller::set_blob_store(Self, &@storage.ExternalBlobStore?) -> Unit
 pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Unit
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError

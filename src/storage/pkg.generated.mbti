@@ -79,6 +79,12 @@ pub fn utf8_decode_bytes(Bytes) -> String?
 pub fn utf8_encode_string(String) -> Bytes
 
 // Errors
+#derive(@debug.Debug)
+pub(all) suberror ExternalBlobReadError {
+  NotFound(uri~ : String)
+  Store(StorageError)
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) suberror StorageError {
   UnknownEntity(String)
@@ -243,7 +249,7 @@ pub async fn ERStorage::atomic_increment(Self, @kernel.Cap, &@driver.DatabaseDri
 pub async fn ERStorage::atomic_increment_global(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
-pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
+pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
@@ -266,7 +272,7 @@ pub async fn ERStorage::delete_dispatch_idempotency_entries_in_tx(Self, @kernel.
 pub async fn ERStorage::delete_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, MatchExp, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
 pub async fn ERStorage::delete_relation_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, String, Array[RecordMutationEvent]) -> Array[Record] raise StorageError
-pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
 pub async fn ERStorage::ensure_record_by_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[String], Map[String, @driver.SqlValue], Array[RecordMutationEvent]) -> (Record, Bool) raise StorageError
 pub fn ERStorage::entity_creation_order(Self) -> Array[String]
 pub fn ERStorage::eval_local_match_exp_bool(Self, EntityMapping, MatchExp, Map[String, @driver.SqlValue]) -> Bool raise StorageError
@@ -291,7 +297,7 @@ pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn,
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
-pub fn ERStorage::set_blob_store(Self, &ExternalBlobStore?) -> Unit
+pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::set_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> Unit raise StorageError
 pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError

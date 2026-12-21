@@ -73,25 +73,11 @@ pub fn ERStorage::with_blob_store(
 }
 
 ///|
-/// Updates the `ExternalBlobStore` bound to this `ERStorage`.
-pub fn ERStorage::set_blob_store(
-  self : ERStorage,
-  blob_store : &ExternalBlobStore?,
-) -> Unit {
-  self.blob_store = match blob_store {
-    Some(s) => Some(s)
-    None =>
-      if schema_declares_external_blob_ref(self.schema) {
-        Some((InMemoryBlobStore::new() : &ExternalBlobStore))
-      } else {
-        None
-      }
-  }
-}
-
-///|
 /// Returns the currently bound `ExternalBlobStore`, if any.
-pub fn ERStorage::blob_store(self : ERStorage) -> &ExternalBlobStore? {
+pub fn ERStorage::blob_store(
+  self : ERStorage,
+  _cap : @kernel.Cap,
+) -> &ExternalBlobStore? {
   self.blob_store
 }
 

@@ -572,6 +572,8 @@ pub using @core {type ExternalBlobColumn}
 
 pub using @storage {type ExternalBlobDescriptor}
 
+pub using @storage {type ExternalBlobReadError}
+
 pub using @async_computations {type ExternalProcessCommand}
 
 pub using @async_computations {type ExternalProcessEngine}
