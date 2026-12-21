@@ -854,6 +854,7 @@ pub async fn BusinessTransactionScope::update_fact(
   let events : Array[@storage.RecordMutationEvent] = []
   let updated = try {
     let recs = self.controller.storage.update_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       entity_name,
       match_exp,
@@ -920,6 +921,7 @@ pub async fn BusinessTransactionScope::delete_fact(
   let events : Array[@storage.RecordMutationEvent] = []
   let deleted = try {
     let recs = self.controller.storage.delete_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       entity_name,
       match_exp,
@@ -1057,6 +1059,7 @@ pub async fn BusinessTransactionScope::update_relation(
   let events : Array[@storage.RecordMutationEvent] = []
   let rec = try {
     let r = self.controller.storage.update_relation_by_id_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       relation_name,
       link_id,
@@ -1117,6 +1120,7 @@ pub async fn BusinessTransactionScope::delete_relation(
   let events : Array[@storage.RecordMutationEvent] = []
   let deleted = try {
     let recs = self.controller.storage.delete_relation_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       relation_name,
       source_id,

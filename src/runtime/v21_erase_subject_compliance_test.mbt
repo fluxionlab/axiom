@@ -594,6 +594,7 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
       ctrl.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "GovJob",
         Map([

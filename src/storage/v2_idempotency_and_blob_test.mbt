@@ -146,12 +146,20 @@ async fn verify_idempotency_key_hash_contract(
   // Claim -> InFlight -> Load -> Finish -> Replay
   @driver.with_transaction(driver, async fn(tx) {
     let claim1 = storage.claim_dispatch_idempotency_in_tx(
-      tx, "ns:alpha", long_key, 1000L,
+      @kernel.Cap::mint(),
+      tx,
+      "ns:alpha",
+      long_key,
+      1000L,
     )
     assert_eq(claim1, @storage.DispatchIdempotencyClaimOutcome::Claimed)
 
     let claim_dup = storage.claim_dispatch_idempotency_in_tx(
-      tx, "ns:alpha", long_key, 1001L,
+      @kernel.Cap::mint(),
+      tx,
+      "ns:alpha",
+      long_key,
+      1001L,
     )
     match claim_dup {
       @storage.DispatchIdempotencyClaimOutcome::AlreadyInFlight(row) => {
@@ -171,6 +179,7 @@ async fn verify_idempotency_key_hash_contract(
     assert_eq(loaded.unwrap().idempotency_key, long_key)
 
     let finished = storage.finish_dispatch_idempotency_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "ns:alpha",
       long_key,
@@ -181,7 +190,11 @@ async fn verify_idempotency_key_hash_contract(
     assert_true(finished)
 
     let replay = storage.claim_dispatch_idempotency_in_tx(
-      tx, "ns:alpha", long_key, 2001L,
+      @kernel.Cap::mint(),
+      tx,
+      "ns:alpha",
+      long_key,
+      2001L,
     )
     match replay {
       @storage.DispatchIdempotencyClaimOutcome::AlreadySucceeded(row) => {
@@ -195,7 +208,11 @@ async fn verify_idempotency_key_hash_contract(
 
     // Same 9KB key in a different namespace must claim independently
     let claim_other_ns = storage.claim_dispatch_idempotency_in_tx(
-      tx, "ns:beta", long_key, 2002L,
+      @kernel.Cap::mint(),
+      tx,
+      "ns:beta",
+      long_key,
+      2002L,
     )
     assert_eq(claim_other_ns, @storage.DispatchIdempotencyClaimOutcome::Claimed)
   })
@@ -244,6 +261,7 @@ async fn verify_idempotency_key_hash_contract(
     assert_true(loaded_none is None)
 
     let finished_false = storage.finish_dispatch_idempotency_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "ns:collision",
       target_key,
@@ -255,7 +273,11 @@ async fn verify_idempotency_key_hash_contract(
 
     let mut saw_collision_err = false
     let _ = storage.claim_dispatch_idempotency_in_tx(
-      tx, "ns:collision", target_key, 3002L,
+      @kernel.Cap::mint(),
+      tx,
+      "ns:collision",
+      target_key,
+      3002L,
     ) catch {
       @storage.StorageError::InvalidRecord(msg) if msg.contains("collision") => {
         saw_collision_err = true
@@ -365,6 +387,7 @@ async fn verify_external_blob_storage_contract(
 
   let big_default = make_uncompressible_random_key(0xB101U, 120)
   let rec_def = default_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     Map([
@@ -405,6 +428,7 @@ async fn verify_external_blob_storage_contract(
 
   // 2a. Inline within threshold
   let rec_inline = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     Map([
@@ -426,6 +450,7 @@ async fn verify_external_blob_storage_contract(
 
   // 2b. Over threshold across Text (multi-byte UTF-8!), Json (PG JSONB!), Bytes (PG BYTEA!)
   let rec_off = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     Map([
@@ -498,6 +523,7 @@ async fn verify_external_blob_storage_contract(
   // 2c. Idempotent re-write of already-offloaded descriptor (no double-wrapping / no extra put)
   let puts_before_rew = store.put_count()
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rec_off.id().unwrap())),
@@ -510,6 +536,7 @@ async fn verify_external_blob_storage_contract(
   // 2d. Update (BlindSetUpdate), compare_and_set, and upsert_by_key all offload oversized values
   let updated_big = make_uncompressible_random_key(0xB105U, 100)
   let upd_recs = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rec_off.id().unwrap())),
@@ -531,6 +558,7 @@ async fn verify_external_blob_storage_contract(
 
   let cas_big = make_uncompressible_random_key(0xB106U, 96)
   let cas_out = storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     rec_off.id().unwrap(),
@@ -560,6 +588,7 @@ async fn verify_external_blob_storage_contract(
 
   let upsert_big = make_uncompressible_random_key(0xB107U, 110)
   let up_out = storage.upsert_by_key(
+    @kernel.Cap::mint(),
     driver,
     "BlobDoc",
     ["code"],
@@ -590,6 +619,7 @@ async fn verify_external_blob_storage_contract(
 
   // 2e. Relation property create & update offloading
   let tag_rec = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "BlobTag",
     Map([("name", @driver.SqlValue::Text("important"))]),
@@ -597,6 +627,7 @@ async fn verify_external_blob_storage_contract(
   )
   let rel_big = make_uncompressible_random_key(0xB108U, 80)
   let link = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "BlobDocTag",
     rec_off.id().unwrap(),
@@ -618,6 +649,7 @@ async fn verify_external_blob_storage_contract(
 
   let rel_big2 = make_uncompressible_random_key(0xB109U, 85)
   let link_upd = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "BlobDocTag",
     link.id().unwrap(),

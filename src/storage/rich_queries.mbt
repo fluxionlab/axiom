@@ -1759,6 +1759,7 @@ fn ERStorage::compile_cap_window_subquery(
 /// (zero `SELECT` round-trips) when the entity has no downstream `Delete` subscribers or cascades.
 pub async fn ERStorage::delete_beyond_cap_window_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   partition_by : Array[String],

@@ -797,6 +797,7 @@ async fn verify_r1_allowed_host_topologies(
   raw_storage.setup(driver)
   let init_evs : Array[@storage.RecordMutationEvent] = []
   let o1 = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1Owner",
     Map([("code", @driver.SqlValue::Text("O1"))]),
@@ -804,6 +805,7 @@ async fn verify_r1_allowed_host_topologies(
   )
   let o1_id = o1.id().unwrap()
   let t1 = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1Target",
     Map([("label", @driver.SqlValue::Text("T1"))]),
@@ -811,6 +813,7 @@ async fn verify_r1_allowed_host_topologies(
   )
   let t1_id = t1.id().unwrap()
   let t2 = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1Target",
     Map([("label", @driver.SqlValue::Text("T2"))]),
@@ -818,6 +821,7 @@ async fn verify_r1_allowed_host_topologies(
   )
   let t2_id = t2.id().unwrap()
   let t3 = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1Target",
     Map([("label", @driver.SqlValue::Text("T3"))]),
@@ -825,6 +829,7 @@ async fn verify_r1_allowed_host_topologies(
   )
   let t3_id = t3.id().unwrap()
   let _ = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1LegacySeed",
     Map([
@@ -834,6 +839,7 @@ async fn verify_r1_allowed_host_topologies(
     init_evs,
   )
   let pre_ord = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1OrdItem",
     Map([
@@ -844,6 +850,7 @@ async fn verify_r1_allowed_host_topologies(
     init_evs,
   )
   let pre_mix_a = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1MixConA",
     Map([
@@ -853,6 +860,7 @@ async fn verify_r1_allowed_host_topologies(
     init_evs,
   )
   let pre_pure_w = raw_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "R1PureW",
     Map([
@@ -862,6 +870,7 @@ async fn verify_r1_allowed_host_topologies(
     init_evs,
   )
   let pre_ord_link = raw_storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "R1OrdLink",
     o1_id,
@@ -870,10 +879,20 @@ async fn verify_r1_allowed_host_topologies(
     properties=Map([("active", @driver.SqlValue::Bool(true))]),
   )
   let pre_mix_rel_a = raw_storage.create_relation(
-    driver, "R1MixRelA", o1_id, t1_id, init_evs,
+    @kernel.Cap::mint(),
+    driver,
+    "R1MixRelA",
+    o1_id,
+    t1_id,
+    init_evs,
   )
   let pre_pure_rel_x = raw_storage.create_relation(
-    driver, "R1PureRelX", o1_id, t1_id, init_evs,
+    @kernel.Cap::mint(),
+    driver,
+    "R1PureRelX",
+    o1_id,
+    t1_id,
+    init_evs,
   )
 
   // Verify strict resolution succeeds with ZERO Unsupported across all 9 allowed host types
@@ -1386,6 +1405,7 @@ async fn verify_r1_allowed_host_topologies(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "R1OrdItem",
         Map([
@@ -1398,6 +1418,7 @@ async fn verify_r1_allowed_host_topologies(
       )
       // Even wiping seq_strict to Null in the same batch MUST NOT bypass Phase B check on Create snapshot!
       let _ = storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "R1OrdItem",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text("man_bad_ord")),
@@ -1418,6 +1439,7 @@ async fn verify_r1_allowed_host_topologies(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "R1MixConB",
         Map([
@@ -1439,6 +1461,7 @@ async fn verify_r1_allowed_host_topologies(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "R1PureA",
         Map([
@@ -1460,6 +1483,7 @@ async fn verify_r1_allowed_host_topologies(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_relation_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "R1MixRelB",
         o1_id,
@@ -1481,6 +1505,7 @@ async fn verify_r1_allowed_host_topologies(
   let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1MixConB",
       Map([
@@ -1491,6 +1516,7 @@ async fn verify_r1_allowed_host_topologies(
       evs,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1PureA",
       Map([
@@ -1501,6 +1527,7 @@ async fn verify_r1_allowed_host_topologies(
       evs,
     )
     let _ = storage.create_relation_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1MixRelB",
       o1_id,
@@ -1567,6 +1594,7 @@ async fn verify_r1_allowed_host_topologies(
     tx.savepoint("sp_abort")
     let evs_abort : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1OrdItem",
       Map([
@@ -1577,6 +1605,7 @@ async fn verify_r1_allowed_host_topologies(
       evs_abort,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1MixConA",
       Map([
@@ -1586,6 +1615,7 @@ async fn verify_r1_allowed_host_topologies(
       evs_abort,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1PureW",
       Map([
@@ -1602,6 +1632,7 @@ async fn verify_r1_allowed_host_topologies(
     tx.savepoint("sp_commit")
     let evs_ok : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1OrdItem",
       Map([
@@ -1612,6 +1643,7 @@ async fn verify_r1_allowed_host_topologies(
       evs_ok,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1MixConA",
       Map([
@@ -1621,6 +1653,7 @@ async fn verify_r1_allowed_host_topologies(
       evs_ok,
     )
     let _ = storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "R1PureW",
       Map([
@@ -3047,6 +3080,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
         let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = storage.create_in_tx(
+            @kernel.Cap::mint(),
             tx,
             "SwOrd",
             Map([
@@ -3074,6 +3108,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
             let evs : Array[@storage.RecordMutationEvent] = []
             if bad_ent == "SwOrd" {
               let _ = storage.create_in_tx(
+                @kernel.Cap::mint(),
                 tx,
                 "SwOrd",
                 Map([
@@ -3086,6 +3121,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
               )
             } else {
               let _ = storage.create_in_tx(
+                @kernel.Cap::mint(),
                 tx,
                 "SwConA",
                 Map([
@@ -3119,6 +3155,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
           tx.savepoint("sp_sw")
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = storage.create_in_tx(
+            @kernel.Cap::mint(),
             tx,
             "SwConA",
             Map([

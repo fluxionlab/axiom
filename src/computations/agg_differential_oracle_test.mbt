@@ -92,7 +92,13 @@ async fn build_fresh_oracle_controller(
           None => ()
         }
       }
-      let _ = fresh_storage.create(fresh_drv, ename, fields, evs)
+      let _ = fresh_storage.create(
+        @kernel.Cap::mint(),
+        fresh_drv,
+        ename,
+        fields,
+        evs,
+      )
     }
   }
   for rpair in join_relations {
@@ -115,6 +121,7 @@ async fn build_fresh_oracle_controller(
         }
       }
       let _ = fresh_storage.create_relation(
+        @kernel.Cap::mint(),
         fresh_drv,
         rname,
         sid,
@@ -276,6 +283,7 @@ async fn replay_raw_ops_to_oracle(
     match op {
       RawFactOp::CreateEntity(ent, fields) => {
         let _ = fresh_storage.create(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           clone_field_map(fields),
@@ -284,6 +292,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::UpdateEntity(ent, rid, patch) => {
         let _ = fresh_storage.update(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -293,6 +302,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::DeleteEntity(ent, rid) => {
         let _ = fresh_storage.delete(
+          @kernel.Cap::mint(),
           fresh_drv,
           ent,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -301,6 +311,7 @@ async fn replay_raw_ops_to_oracle(
       }
       RawFactOp::CreateRel(rel, main_lid, sid, tid, props) => {
         let rec = fresh_storage.create_relation(
+          @kernel.Cap::mint(),
           fresh_drv,
           rel,
           sid,
@@ -318,6 +329,7 @@ async fn replay_raw_ops_to_oracle(
       RawFactOp::UpdateRel(rel, lid, patch) => {
         let mapped_lid = rel_id_map.get(rel + ":" + lid).unwrap_or(lid)
         let _ = fresh_storage.update_relation_by_id(
+          @kernel.Cap::mint(),
           fresh_drv,
           rel,
           mapped_lid,
@@ -326,7 +338,14 @@ async fn replay_raw_ops_to_oracle(
         )
       }
       RawFactOp::DeleteRel(rel, sid, tid) => {
-        let _ = fresh_storage.delete_relation(fresh_drv, rel, sid, tid, evs)
+        let _ = fresh_storage.delete_relation(
+          @kernel.Cap::mint(),
+          fresh_drv,
+          rel,
+          sid,
+          tid,
+          evs,
+        )
       }
     }
   }

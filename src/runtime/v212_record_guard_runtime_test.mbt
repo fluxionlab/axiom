@@ -572,6 +572,7 @@ async fn run_record_guard_runtime_suite(
   // Seed two documents owned by alice and bob via raw_driver
   let seed_evs : Array[@storage.RecordMutationEvent] = []
   let d1 = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RgDoc",
     Map([
@@ -583,6 +584,7 @@ async fn run_record_guard_runtime_suite(
   )
   let d1_id = d1.id().unwrap()
   let d2 = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RgDoc",
     Map([
@@ -596,6 +598,7 @@ async fn run_record_guard_runtime_suite(
   // Seed a numeric-string ID record ("42") owned by alice to prove SqlValue::Int(42L)
   // is still strictly Fail-Closed rejected even when row "42" exists and is owned by caller.
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RgDoc",
     Map([
@@ -608,6 +611,7 @@ async fn run_record_guard_runtime_suite(
   )
   // Seed a row with NULL owner_id to prove NULL owner fails closed with 403
   let d_null_owner = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RgDoc",
     Map([

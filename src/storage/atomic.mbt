@@ -143,6 +143,7 @@ fn validate_mutable_record_atomic_column(
 /// inside an active transaction, returning the new persisted value.
 pub async fn ERStorage::atomic_increment_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   delta : @driver.SqlValue,
@@ -419,12 +420,13 @@ pub async fn ERStorage::atomic_increment_in_tx(
 /// in its own standalone transaction on `driver`, returning the new persisted value.
 pub async fn ERStorage::atomic_increment(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   target : AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
   @driver.with_transaction(driver, async fn(tx) {
-    self.atomic_increment_in_tx(tx, target, delta)
+    self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
   }
@@ -440,6 +442,7 @@ pub async fn ERStorage::atomic_increment(
 ///   atomic first-write `INSERT ... ON CONFLICT ("key") DO NOTHING RETURNING`.
 pub async fn ERStorage::atomic_compare_and_set_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   target : AtomicTarget,
   expected : @driver.SqlValue,
@@ -678,6 +681,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
 /// in its own standalone transaction on `driver`, honoring `DriverCapability::supports_for_update`.
 pub async fn ERStorage::atomic_compare_and_set(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   target : AtomicTarget,
   expected : @driver.SqlValue,
@@ -687,6 +691,7 @@ pub async fn ERStorage::atomic_compare_and_set(
   let supports_for_update = Some(driver.capabilities().supports_for_update)
   @driver.with_transaction(driver, async fn(tx) {
     self.atomic_compare_and_set_in_tx(
+      @kernel.Cap::mint(),
       tx,
       target,
       expected,
@@ -703,28 +708,41 @@ pub async fn ERStorage::atomic_compare_and_set(
 /// Convenience wrapper for `atomic_increment_in_tx` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_increment_global_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  self.atomic_increment_in_tx(tx, AtomicTarget::GlobalKey(key), delta)
+  self.atomic_increment_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    AtomicTarget::GlobalKey(key),
+    delta,
+  )
 }
 
 ///|
 /// Convenience wrapper for `atomic_increment` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_increment_global(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   key : String,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  self.atomic_increment(driver, AtomicTarget::GlobalKey(key), delta)
+  self.atomic_increment(
+    @kernel.Cap::mint(),
+    driver,
+    AtomicTarget::GlobalKey(key),
+    delta,
+  )
 }
 
 ///|
 /// Convenience wrapper for `atomic_compare_and_set_in_tx` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
   expected : @driver.SqlValue,
@@ -733,6 +751,7 @@ pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
   supports_for_update~ : Bool? = None,
 ) -> Bool raise StorageError {
   self.atomic_compare_and_set_in_tx(
+    @kernel.Cap::mint(),
     tx,
     AtomicTarget::GlobalKey(key),
     expected,
@@ -746,6 +765,7 @@ pub async fn ERStorage::atomic_compare_and_set_global_in_tx(
 /// Convenience wrapper for `atomic_compare_and_set` targeting a `_RealDictionary_` global key.
 pub async fn ERStorage::atomic_compare_and_set_global(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   key : String,
   expected : @driver.SqlValue,
@@ -753,6 +773,7 @@ pub async fn ERStorage::atomic_compare_and_set_global(
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise StorageError {
   self.atomic_compare_and_set(
+    @kernel.Cap::mint(),
     driver,
     AtomicTarget::GlobalKey(key),
     expected,

@@ -313,6 +313,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   let pre_storage = @storage.ERStorage::new(schema, driver.dialect())
   pre_storage.setup(driver)
   let a1 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Author",
     Map([("name", @driver.SqlValue::Text("Ada"))]),
@@ -320,6 +321,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
   let a1_id = a1.id().unwrap()
   let b1 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Bucket",
     Map([("code", @driver.SqlValue::Text("US"))]),
@@ -327,6 +329,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
   let b1_id = b1.id().unwrap()
   let b2 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Bucket",
     Map([("code", @driver.SqlValue::Text("EU"))]),
@@ -334,6 +337,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
   let b2_id = b2.id().unwrap()
   let t1 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([("label", @driver.SqlValue::Text("vip"))]),
@@ -341,6 +345,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
   let t1_id = t1.id().unwrap()
   let t2 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([("label", @driver.SqlValue::Text("rush"))]),
@@ -348,6 +353,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
   let t2_id = t2.id().unwrap()
   let t3 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([("label", @driver.SqlValue::Text("bulk"))]),
@@ -356,6 +362,7 @@ async fn verify_q04_c1_t1_data_track_suite(
   let t3_id = t3.id().unwrap()
 
   let seed_order = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Order",
     Map([
@@ -1632,6 +1639,7 @@ async fn run_transform_data_track_reference_sweep(
     ora_pre.setup(ora_db)
     for bi = 0; bi < 2; bi = bi + 1 {
       let _ = ora_pre.create(
+        @kernel.Cap::mint(),
         ora_db,
         "SwBucket",
         Map([
@@ -1643,6 +1651,7 @@ async fn run_transform_data_track_reference_sweep(
     }
     for ti = 0; ti < 2; ti = ti + 1 {
       let _ = ora_pre.create(
+        @kernel.Cap::mint(),
         ora_db,
         "SwTag",
         Map([
@@ -1654,6 +1663,7 @@ async fn run_transform_data_track_reference_sweep(
     }
     for it in model {
       let _ = ora_pre.create(
+        @kernel.Cap::mint(),
         ora_db,
         "SwItem",
         Map([
@@ -1874,6 +1884,7 @@ async fn verify_q04_c2_t2_event_track_suite(
   let pre_storage = @storage.ERStorage::new(schema, driver.dialect())
   pre_storage.setup(driver)
   let tag1 = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "EvTag",
     Map([("label", @driver.SqlValue::Text("primary"))]),
@@ -1881,6 +1892,7 @@ async fn verify_q04_c2_t2_event_track_suite(
   )
   let tag1_id = tag1.id().unwrap()
   let pre_order = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "EvOrder",
     Map([

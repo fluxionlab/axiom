@@ -2,6 +2,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
+  "fluxionlab/axiom/internal/kernel",
   "moonbitlang/core/async",
   "moonbitlang/core/json",
 }

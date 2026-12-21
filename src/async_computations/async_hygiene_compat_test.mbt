@@ -541,6 +541,7 @@ async fn run_c3_z3_pure_legacy_sync_contract(
       direct_sched.initialize_all(controller.storage, tx, 100L, [])
       let emitted : Array[@storage.RecordMutationEvent] = []
       let created_direct = controller.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "LegacyNote",
         Map([("body", @driver.SqlValue::Text("direct"))]),

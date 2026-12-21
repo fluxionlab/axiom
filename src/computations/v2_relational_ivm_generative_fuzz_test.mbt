@@ -1289,7 +1289,7 @@ async fn assert_v2_ivm_fresh_db_oracle(
         ("org_code", o.get("org_code").unwrap()),
         ("region", o.get("region").unwrap()),
       ])
-      let _ = storage.create_in_tx(tx, "FuzzOrg", m, evs)
+      let _ = storage.create_in_tx(@kernel.Cap::mint(), tx, "FuzzOrg", m, evs)
     }
     for rv in snap.rate_versions {
       let m : Map[String, @driver.SqlValue] = Map([
@@ -1302,7 +1302,13 @@ async fn assert_v2_ivm_fresh_db_oracle(
           None => ()
         }
       }
-      let _ = storage.create_in_tx(tx, "FuzzRateVersion", m, evs)
+      let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        "FuzzRateVersion",
+        m,
+        evs,
+      )
     }
     for e in snap.entries {
       let m : Map[String, @driver.SqlValue] = Map([
@@ -1318,7 +1324,7 @@ async fn assert_v2_ivm_fresh_db_oracle(
           None => ()
         }
       }
-      let _ = storage.create_in_tx(tx, "FuzzEntry", m, evs)
+      let _ = storage.create_in_tx(@kernel.Cap::mint(), tx, "FuzzEntry", m, evs)
     }
     for b in snap.boosts {
       let m : Map[String, @driver.SqlValue] = Map([
@@ -1330,7 +1336,7 @@ async fn assert_v2_ivm_fresh_db_oracle(
           None => ()
         }
       }
-      let _ = storage.create_in_tx(tx, "FuzzBoost", m, evs)
+      let _ = storage.create_in_tx(@kernel.Cap::mint(), tx, "FuzzBoost", m, evs)
     }
   })
 

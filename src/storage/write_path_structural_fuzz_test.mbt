@@ -1969,7 +1969,7 @@ async fn run_wp_fuzz_seed(
           data.set("balance", bal)
           data.set("reserved", res)
         }
-        let _ = storage.create(driver, ename, data, events)
+        let _ = storage.create(@kernel.Cap::mint(), driver, ename, data, events)
       } else if roll < 28 {
         // Create MergedEntity concrete input (WpInputA or WpInputB)
         let is_a = rng.chance(1, 2)
@@ -1983,7 +1983,7 @@ async fn run_wp_fuzz_seed(
         } else if !is_a && rng.chance(1, 2) {
           data.set("tagB", @driver.SqlValue::Text(rng.pick(["b1", "b2"])))
         }
-        let _ = storage.create(driver, ename, data, events)
+        let _ = storage.create(@kernel.Cap::mint(), driver, ename, data, events)
       } else if roll < 38 {
         // CreateWithRelations on WpE0 (nested WpE1 or link existing WpE1 via WpR0)
         op_desc = "create_with_relations(WpE0,r0_src)"
@@ -2034,7 +2034,13 @@ async fn run_wp_fuzz_seed(
             )
           }
         }
-        let _ = storage.create_with_relations(driver, "WpE0", wr, events)
+        let _ = storage.create_with_relations(
+          @kernel.Cap::mint(),
+          driver,
+          "WpE0",
+          wr,
+          events,
+        )
       } else if roll < 45 {
         // PlanDriven blind set UPDATE on WpE2 (no FilteredEntity/FilteredRelation views, no live_old_columns):
         // MUST execute with 0 pre-write SELECTs and emit old_record=None!
@@ -2053,6 +2059,7 @@ async fn run_wp_fuzz_seed(
           }
           spy_log.clear()
           let _ = storage.update(
+            @kernel.Cap::mint(),
             spy_drv,
             "WpE2",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -2096,6 +2103,7 @@ async fn run_wp_fuzz_seed(
             patch.set("reserved", res)
           }
           let _ = storage.update(
+            @kernel.Cap::mint(),
             driver,
             target_name,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -2143,6 +2151,7 @@ async fn run_wp_fuzz_seed(
             }
           }
           let _ = storage.update_with_relations(
+            @kernel.Cap::mint(),
             driver,
             "WpE0",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
@@ -2173,6 +2182,7 @@ async fn run_wp_fuzz_seed(
             }
           }
           let _ = storage.update_with_relations(
+            @kernel.Cap::mint(),
             driver,
             "WpE2",
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sid)),
@@ -2188,6 +2198,7 @@ async fn run_wp_fuzz_seed(
             rprops.set("weight", gen_wp_score(rng))
           }
           let _ = storage.create_relation(
+            @kernel.Cap::mint(),
             driver,
             "WpR1",
             sid,
@@ -2211,6 +2222,7 @@ async fn run_wp_fuzz_seed(
             rprops.set("note", gen_wp_label(rng))
           }
           let _ = storage.create_relation(
+            @kernel.Cap::mint(),
             driver,
             "WpR0",
             sid,
@@ -2227,6 +2239,7 @@ async fn run_wp_fuzz_seed(
             rprops.set("weight", gen_wp_score(rng))
           }
           let _ = storage.create_relation(
+            @kernel.Cap::mint(),
             driver,
             "WpR1",
             sid,
@@ -2245,6 +2258,7 @@ async fn run_wp_fuzz_seed(
               rprops.set("rank", gen_wp_score(rng))
             }
             let _ = storage.create_relation(
+              @kernel.Cap::mint(),
               driver,
               "WpR2",
               sid,
@@ -2259,7 +2273,14 @@ async fn run_wp_fuzz_seed(
           let sid = rng.pick(e2_ids)
           let tid = rng.pick(mu_ids)
           op_desc = "create_relation(WpR3," + sid + "->" + tid + ")"
-          let _ = storage.create_relation(driver, "WpR3", sid, tid, events)
+          let _ = storage.create_relation(
+            @kernel.Cap::mint(),
+            driver,
+            "WpR3",
+            sid,
+            tid,
+            events,
+          )
         } else if e0_ids.length() > 0 && e1_ids.length() > 0 {
           let is_a = which == 4
           let rname = if is_a { "WpMrA" } else { "WpMrB" }
@@ -2274,6 +2295,7 @@ async fn run_wp_fuzz_seed(
             rprops.set("kindB", @driver.SqlValue::Text("kb1"))
           }
           let _ = storage.create_relation(
+            @kernel.Cap::mint(),
             driver,
             rname,
             sid,
@@ -2308,10 +2330,16 @@ async fn run_wp_fuzz_seed(
           patch.set(prop_name, gen_wp_score(rng))
           if rng.chance(1, 2) {
             let _ = storage.update_relation_by_id(
-              driver, rname, lid, patch, events,
+              @kernel.Cap::mint(),
+              driver,
+              rname,
+              lid,
+              patch,
+              events,
             )
           } else {
             let _ = storage.update_relation(
+              @kernel.Cap::mint(),
               driver,
               rname,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lid)),
@@ -2353,6 +2381,7 @@ async fn run_wp_fuzz_seed(
             dt +
             ")"
           let _ = storage.delete_relation(
+            @kernel.Cap::mint(),
             driver,
             rel_choice.name,
             ds,
@@ -2382,6 +2411,7 @@ async fn run_wp_fuzz_seed(
           let id = rng.pick(pool)
           op_desc = "delete(" + target_name + "#" + id + ")"
           let _ = storage.delete(
+            @kernel.Cap::mint(),
             driver,
             target_name,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -2403,7 +2433,13 @@ async fn run_wp_fuzz_seed(
             data.set("label", gen_wp_label(rng))
             data.set("balance", bal)
             data.set("reserved", res)
-            let _ = storage.create(driver, "WpE0", data, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "WpE0",
+              data,
+              events,
+            )
           }
           1 =>
             if e2_ids.length() > 0 {
@@ -2415,6 +2451,7 @@ async fn run_wp_fuzz_seed(
               patch.set("balance", bal)
               patch.set("reserved", res)
               let _ = storage.update(
+                @kernel.Cap::mint(),
                 driver,
                 "WpE2",
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -2430,7 +2467,13 @@ async fn run_wp_fuzz_seed(
               data.set("label", gen_wp_label(rng))
               data.set("balance", bal)
               data.set("reserved", res)
-              let _ = storage.create(driver, "WpE2", data, events)
+              let _ = storage.create(
+                @kernel.Cap::mint(),
+                driver,
+                "WpE2",
+                data,
+                events,
+              )
             }
           2 =>
             if e0_ids.length() > 0 {
@@ -2442,6 +2485,7 @@ async fn run_wp_fuzz_seed(
               patch.set("balance", bal)
               patch.set("reserved", res)
               let _ = storage.update(
+                @kernel.Cap::mint(),
                 driver,
                 "WpE0",
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -2456,27 +2500,51 @@ async fn run_wp_fuzz_seed(
               data.set("label", gen_wp_label(rng))
               data.set("balance", bal)
               data.set("reserved", res)
-              let _ = storage.create(driver, "WpE0", data, events)
+              let _ = storage.create(
+                @kernel.Cap::mint(),
+                driver,
+                "WpE0",
+                data,
+                events,
+              )
             }
           3 => {
             op_desc = "guard_abstract_create(WpUnion)"
             let data : Map[String, @driver.SqlValue] = Map([])
             data.set("label", @driver.SqlValue::Text("illegal"))
-            let _ = storage.create(driver, "WpUnion", data, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "WpUnion",
+              data,
+              events,
+            )
           }
           4 => {
             op_desc = "guard_sibling_pollution(WpInputA.tagB)"
             let data : Map[String, @driver.SqlValue] = Map([])
             data.set("label", @driver.SqlValue::Text("illegal"))
             data.set("tagB", @driver.SqlValue::Text("polluted"))
-            let _ = storage.create(driver, "WpInputA", data, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "WpInputA",
+              data,
+              events,
+            )
           }
           _ => {
             op_desc = "guard_unknown_field(WpE0.no_such_col)"
             let data : Map[String, @driver.SqlValue] = Map([])
             data.set("label", @driver.SqlValue::Text("illegal"))
             data.set("no_such_col", @driver.SqlValue::Int(1L))
-            let _ = storage.create(driver, "WpE0", data, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "WpE0",
+              data,
+              events,
+            )
           }
         }
       }

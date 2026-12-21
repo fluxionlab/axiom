@@ -1972,6 +1972,7 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
     let _ = @driver.with_transaction(drv_a, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = ctrl_a.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "PgLoopLedger",
         Map([

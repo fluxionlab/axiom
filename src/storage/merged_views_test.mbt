@@ -135,6 +135,7 @@ async fn verify_m1_merged_entity_suite(
   let abstract_create_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Contact",
       Map([
@@ -153,6 +154,7 @@ async fn verify_m1_merged_entity_suite(
   let filtered_over_merged_create_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "ActiveContact",
       Map([
@@ -172,6 +174,7 @@ async fn verify_m1_merged_entity_suite(
   let explicit_type_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Customer",
       Map([
@@ -192,6 +195,7 @@ async fn verify_m1_merged_entity_suite(
   let sibling_create_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Customer",
       Map([
@@ -215,6 +219,7 @@ async fn verify_m1_merged_entity_suite(
   let missing_req_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Vendor",
       Map([
@@ -233,6 +238,7 @@ async fn verify_m1_merged_entity_suite(
   // 6. Concrete input writes dispatch per-input defaults and stamp __type accurately
   let ev_c1 : Array[@storage.RecordMutationEvent] = []
   let c1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Customer",
     Map([
@@ -289,6 +295,7 @@ async fn verify_m1_merged_entity_suite(
 
   let ev_v1 : Array[@storage.RecordMutationEvent] = []
   let v1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Vendor",
     Map([
@@ -315,6 +322,7 @@ async fn verify_m1_merged_entity_suite(
   let dup_cust_email = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Customer",
       Map([
@@ -332,6 +340,7 @@ async fn verify_m1_merged_entity_suite(
 
   let ev_e1 : Array[@storage.RecordMutationEvent] = []
   let e1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -375,6 +384,7 @@ async fn verify_m1_merged_entity_suite(
   let upd_type_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Contact",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
@@ -390,6 +400,7 @@ async fn verify_m1_merged_entity_suite(
 
   let atomic_type_err = try {
     let _ = storage.atomic_compare_and_set(
+      @kernel.Cap::mint(),
       driver,
       @storage.AtomicTarget::RecordField(
         entity="Contact",
@@ -410,6 +421,7 @@ async fn verify_m1_merged_entity_suite(
   let sibling_upd_concrete_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Customer",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
@@ -429,6 +441,7 @@ async fn verify_m1_merged_entity_suite(
   let sibling_upd_abstract_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Contact",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
@@ -449,6 +462,7 @@ async fn verify_m1_merged_entity_suite(
   let null_req_upd_err = try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Contact",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
@@ -465,6 +479,7 @@ async fn verify_m1_merged_entity_suite(
   // 10. Valid update through Contact & Customer triggers exact FilteredEntity enter/stay/leave events
   let ev_upd_v : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Contact",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
@@ -507,6 +522,7 @@ async fn verify_m1_merged_entity_suite(
 
   let ev_upd_c : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Customer",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
@@ -526,6 +542,7 @@ async fn verify_m1_merged_entity_suite(
   // 11. Delete via abstract Contact emits exact 1 physical + 1 concrete view + 1 ActiveContact delete
   let ev_del_e : Array[@storage.RecordMutationEvent] = []
   let _ = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Contact",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e1_id)),
@@ -561,6 +578,7 @@ async fn verify_m1_merged_entity_suite(
   // MemberBase with tier='bronze' is NOT in VipMember or VipDirectory until promoted to 'vip'
   let ev_mb : Array[@storage.RecordMutationEvent] = []
   let mb = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "MemberBase",
     Map([
@@ -583,6 +601,7 @@ async fn verify_m1_merged_entity_suite(
   )
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Partner",
     Map([
@@ -595,6 +614,7 @@ async fn verify_m1_merged_entity_suite(
 
   let ev_promote : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "MemberBase",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(mb_id)),
@@ -780,24 +800,28 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   storage.setup(driver)
 
   let u1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("username", @driver.SqlValue::Text("alice"))]),
     [],
   )
   let u2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("username", @driver.SqlValue::Text("bob"))]),
     [],
   )
   let p1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([("title", @driver.SqlValue::Text("Post 1"))]),
     [],
   )
   let p2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([("title", @driver.SqlValue::Text("Post 2"))]),
@@ -811,6 +835,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // 1. Direct create on abstract MergedRelation and FilteredRelation-over-MergedRelation fails fast
   let abstract_rel_err = try {
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       driver,
       "UserInteractsWithPost",
       u1_id,
@@ -826,6 +851,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let filtered_over_merged_rel_err = try {
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       driver,
       "HighRatingInteractions",
       u1_id,
@@ -842,6 +868,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // 2. Sibling property pollution & explicit __type & missing required property fail fast
   let sibling_rel_prop_err = try {
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       driver,
       "UserLikesPost",
       u1_id,
@@ -861,6 +888,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let explicit_rel_type_err = try {
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       driver,
       "UserLikesPost",
       u1_id,
@@ -876,7 +904,14 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   assert_true(explicit_rel_type_err)
 
   let missing_share_platform_err = try {
-    let _ = storage.create_relation(driver, "UserSharesPost", u1_id, p1_id, [])
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "UserSharesPost",
+      u1_id,
+      p1_id,
+      [],
+    )
     false
   } catch {
     @storage.StorageError::InvalidRecord(_) => true
@@ -887,7 +922,12 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // 3. Same (u1, p1) pair can belong to BOTH UserLikesPost and UserBookmarksPost!
   let ev_like : Array[@storage.RecordMutationEvent] = []
   let like_rec = storage.create_relation(
-    driver, "UserLikesPost", u1_id, p1_id, ev_like,
+    @kernel.Cap::mint(),
+    driver,
+    "UserLikesPost",
+    u1_id,
+    p1_id,
+    ev_like,
   )
   let like_id = like_rec.id().unwrap()
   assert_eq(
@@ -922,6 +962,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let ev_bm : Array[@storage.RecordMutationEvent] = []
   let bm_rec = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserBookmarksPost",
     u1_id,
@@ -945,6 +986,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   )
 
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserSharesPost",
     u2_id,
@@ -994,6 +1036,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // 4. Update through abstract MergedRelation enforces sibling pollution & triggers FilteredRelation leave
   let rel_pollute_abstract = try {
     let _ = storage.update_relation_by_id(
+      @kernel.Cap::mint(),
       driver,
       "UserInteractsWithPost",
       like_id,
@@ -1012,6 +1055,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let ev_downgrade : Array[@storage.RecordMutationEvent] = []
   let updated_like = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "UserInteractsWithPost",
     like_id,
@@ -1039,7 +1083,12 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // 5. Delete via concrete input UserLikesPost leaves UserBookmarksPost on same (u1, p1) intact
   let ev_del_like : Array[@storage.RecordMutationEvent] = []
   let _ = storage.delete_relation(
-    driver, "UserLikesPost", u1_id, p1_id, ev_del_like,
+    @kernel.Cap::mint(),
+    driver,
+    "UserLikesPost",
+    u1_id,
+    p1_id,
+    ev_del_like,
   )
   assert_eq(storage.find_relations(driver, "UserLikesPost").length(), 0)
   assert_eq(storage.find_relations(driver, "UserBookmarksPost").length(), 1)
@@ -1047,6 +1096,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   // 6. Exclusive n:1 MergedRelation allows same source u1 to hold BOTH primaryPost and pinnedPost
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserPrimaryPost",
     u1_id,
@@ -1055,6 +1105,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
     properties=Map([("note", @driver.SqlValue::Text("main"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserPinnedPost",
     u1_id,
@@ -1065,11 +1116,32 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   assert_eq(storage.find_relations(driver, "UserFeaturedPost").length(), 2)
 
   // 7. Symmetric MergedRelation allows same (u1, u2) as BOTH Friend and Colleague, while blocking reverse Friend (u2, u1)
-  let _ = storage.create_relation(driver, "UserFriend", u1_id, u2_id, [])
-  let _ = storage.create_relation(driver, "UserColleague", u1_id, u2_id, [])
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "UserFriend",
+    u1_id,
+    u2_id,
+    [],
+  )
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "UserColleague",
+    u1_id,
+    u2_id,
+    [],
+  )
   assert_eq(storage.find_relations(driver, "UserSocial").length(), 2)
   let rev_friend_dup = try {
-    let _ = storage.create_relation(driver, "UserFriend", u2_id, u1_id, [])
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "UserFriend",
+      u2_id,
+      u1_id,
+      [],
+    )
     false
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
@@ -1119,6 +1191,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   let r1_storage = @storage.ERStorage::new(r1_schema, driver.dialect())
   r1_storage.setup(driver)
   let b1 = r1_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "MwrB",
     Map([("label", @driver.SqlValue::Text("b1"))]),
@@ -1126,6 +1199,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   )
   let b1_id = b1.id().unwrap()
   let a1 = r1_storage.create_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "MwrA",
     @storage.WriteWithRelations::new(
@@ -1146,10 +1220,20 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let ev_unlink : Array[@storage.RecordMutationEvent] = []
   let _ = r1_storage.delete_relation(
-    driver, "MwrAOutB", a1_id, b1_id, ev_unlink,
+    @kernel.Cap::mint(),
+    driver,
+    "MwrAOutB",
+    a1_id,
+    b1_id,
+    ev_unlink,
   )
   let _ = r1_storage.delete_relation(
-    driver, "MwrAInlineB", a1_id, b1_id, ev_unlink,
+    @kernel.Cap::mint(),
+    driver,
+    "MwrAInlineB",
+    a1_id,
+    b1_id,
+    ev_unlink,
   )
   // Host MwrA / MwrM MUST survive with zero Delete events for MwrA or MwrM
   assert_eq(r1_storage.find(driver, "MwrA").length(), 1)
@@ -1203,6 +1287,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   // First create MwrDefE to advance physical sequence, then nested-create MwrDefC via MwrDefD.own
   let e_rec = r234_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "MwrDefE",
     Map([("label", @driver.SqlValue::Text("e1"))]),
@@ -1212,6 +1297,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
 
   let ev_nested : Array[@storage.RecordMutationEvent] = []
   let d_rec = r234_storage.create_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "MwrDefD",
     @storage.WriteWithRelations::new(
@@ -1281,6 +1367,7 @@ async fn verify_m2_merged_relation_and_regressions_suite(
   // EXACT 1 Delete under physical name MwrDefM AND EXACT 1 Delete under view name MwrDefC
   let ev_cascade : Array[@storage.RecordMutationEvent] = []
   let _ = r234_storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "MwrDefD",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d_id)),
@@ -1528,6 +1615,7 @@ async fn verify_c5_storage_regressions_suite(
   storage_a.setup(driver)
 
   let p1 = storage_a.create(
+    @kernel.Cap::mint(),
     driver,
     "Person",
     Map([
@@ -1539,6 +1627,7 @@ async fn verify_c5_storage_regressions_suite(
   )
   let p1_id = p1.id().unwrap()
   let o1 = storage_a.create(
+    @kernel.Cap::mint(),
     driver,
     "Org",
     Map([
@@ -1550,6 +1639,7 @@ async fn verify_c5_storage_regressions_suite(
   )
   let o1_id = o1.id().unwrap()
   let b1 = storage_a.create(
+    @kernel.Cap::mint(),
     driver,
     "Book",
     Map([("title", @driver.SqlValue::Text("MoonBit"))]),
@@ -1557,6 +1647,7 @@ async fn verify_c5_storage_regressions_suite(
   )
   let b1_id = b1.id().unwrap()
   let c1 = storage_a.create(
+    @kernel.Cap::mint(),
     driver,
     "Contract",
     Map([("code", @driver.SqlValue::Text("C-1"))]),
@@ -1564,6 +1655,7 @@ async fn verify_c5_storage_regressions_suite(
   )
   let c1_id = c1.id().unwrap()
   let d1 = storage_a.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([("title", @driver.SqlValue::Text("Eng"))]),
@@ -1574,6 +1666,7 @@ async fn verify_c5_storage_regressions_suite(
   // 1. Abstract MergedEntity update_with_relations MUST reject sibling JoinTable relation (`books` on Org)
   let blocked_abs_jt = try {
     let _ = storage_a.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "Actor",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
@@ -1599,6 +1692,7 @@ async fn verify_c5_storage_regressions_suite(
   // 2. 2-level abstract FilteredEntity (VipActiveActor) MUST also reject sibling JoinTable & InlineFK relations
   let blocked_2lvl_abs_jt = try {
     let _ = storage_a.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "VipActiveActor",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
@@ -1622,6 +1716,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let blocked_abs_fk = try {
     let _ = storage_a.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "Actor",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
@@ -1644,7 +1739,14 @@ async fn verify_c5_storage_regressions_suite(
 
   // 3. Direct create_relation MUST reject sibling-type source/target endpoint pollution
   let blocked_direct_cr = try {
-    let _ = storage_a.create_relation(driver, "PersonBooks", o1_id, b1_id, [])
+    let _ = storage_a.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "PersonBooks",
+      o1_id,
+      b1_id,
+      [],
+    )
     false
   } catch {
     @storage.StorageError::InvalidRecord(_) => true
@@ -1656,6 +1758,7 @@ async fn verify_c5_storage_regressions_suite(
   // 4. 2-level & 3-level nested FilteredEntity over concrete merged input MUST reject sibling relation & property (incl. 0-row match)
   let blocked_2lvl_rel = try {
     let _ = storage_a.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "VipActivePerson",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
@@ -1682,6 +1785,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let blocked_3lvl_0row_prop = try {
     let _ = storage_a.update(
+      @kernel.Cap::mint(),
       driver,
       "SuperVipPerson",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("no_such_row")),
@@ -1701,6 +1805,7 @@ async fn verify_c5_storage_regressions_suite(
   // 5. 2-level & 3-level nested FilteredRelation over concrete merged input MUST fail-fast on sibling property even on 0 matching rows
   let blocked_2lvl_frel = try {
     let _ = storage_a.update_relation(
+      @kernel.Cap::mint(),
       driver,
       "StarActiveLikeRel",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("no_such_link")),
@@ -1719,6 +1824,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let blocked_3lvl_frel_by_id = try {
     let _ = storage_a.update_relation_by_id(
+      @kernel.Cap::mint(),
       driver,
       "TopStarLikeRel",
       "no_such_link",
@@ -1799,6 +1905,7 @@ async fn verify_c5_storage_regressions_suite(
   storage_b.setup(driver)
 
   let f1 = storage_b.create(
+    @kernel.Cap::mint(),
     driver,
     "Folder",
     Map([("name", @driver.SqlValue::Text("Root"))]),
@@ -1806,6 +1913,7 @@ async fn verify_c5_storage_regressions_suite(
   )
   let f1_id = f1.id().unwrap()
   let owned_item = storage_b.create(
+    @kernel.Cap::mint(),
     driver,
     "Item",
     Map([("label", @driver.SqlValue::Text("OwnedDoc"))]),
@@ -1813,17 +1921,33 @@ async fn verify_c5_storage_regressions_suite(
   )
   let owned_item_id = owned_item.id().unwrap()
   let ref_item = storage_b.create(
+    @kernel.Cap::mint(),
     driver,
     "Item",
     Map([("label", @driver.SqlValue::Text("SharedDoc"))]),
     [],
   )
   let ref_item_id = ref_item.id().unwrap()
-  let _ = storage_b.create_relation(driver, "OwnedLink", f1_id, owned_item_id, [])
-  let _ = storage_b.create_relation(driver, "RefLink", f1_id, ref_item_id, [])
+  let _ = storage_b.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "OwnedLink",
+    f1_id,
+    owned_item_id,
+    [],
+  )
+  let _ = storage_b.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "RefLink",
+    f1_id,
+    ref_item_id,
+    [],
+  )
 
   let ev_del_folder : Array[@storage.RecordMutationEvent] = []
   let _ = storage_b.delete(
+    @kernel.Cap::mint(),
     driver,
     "Folder",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(f1_id)),
@@ -1967,6 +2091,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let all_evs : Array[@storage.RecordMutationEvent] = []
   let fo = storage_c.create(
+    @kernel.Cap::mint(),
     driver,
     "FiOrg",
     Map([("name", @driver.SqlValue::Text("Org1"))]),
@@ -1992,6 +2117,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let fp_evs : Array[@storage.RecordMutationEvent] = []
   let fp = storage_c.create(
+    @kernel.Cap::mint(),
     driver,
     "FiPerson",
     Map([("name", @driver.SqlValue::Text("Bob"))]),
@@ -2017,6 +2143,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let fp_upd_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_c.update(
+    @kernel.Cap::mint(),
     driver,
     "FiPerson",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fp.id().unwrap())),
@@ -2044,6 +2171,7 @@ async fn verify_c5_storage_regressions_suite(
   // Relation create / update / delete with synthetic "__FiActiveSocial_base"
   let rel_cr_evs : Array[@storage.RecordMutationEvent] = []
   let fl = storage_c.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "FiFollow",
     fo.id().unwrap(),
@@ -2070,6 +2198,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let rel_upd_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_c.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "FiFollow",
     fl.id().unwrap(),
@@ -2096,6 +2225,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let rel_del_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_c.delete_relation(
+    @kernel.Cap::mint(),
     driver,
     "FiFollow",
     fo.id().unwrap(),
@@ -2114,6 +2244,7 @@ async fn verify_c5_storage_regressions_suite(
 
   let del_org_evs : Array[@storage.RecordMutationEvent] = []
   let _ = storage_c.delete(
+    @kernel.Cap::mint(),
     driver,
     "FiOrg",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fo.id().unwrap())),

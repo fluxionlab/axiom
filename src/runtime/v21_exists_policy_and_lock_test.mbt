@@ -258,6 +258,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
   // Seed folders, docs, and ACLs via ERStorage directly on raw_driver
   let evs : Array[@storage.RecordMutationEvent] = []
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExFolder",
     Map([
@@ -268,6 +269,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     evs,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExFolder",
     Map([
@@ -278,6 +280,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     evs,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExFolder",
     Map([
@@ -289,6 +292,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
   )
 
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExDoc",
     Map([
@@ -300,6 +304,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     evs,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExDoc",
     Map([
@@ -311,6 +316,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     evs,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExDoc",
     Map([
@@ -323,6 +329,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
   )
 
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExAcl",
     Map([
@@ -334,6 +341,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
     evs,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExAcl",
     Map([
@@ -346,6 +354,7 @@ async fn run_runtime_exists_policy_and_lock_suite(
   )
   // Inactive ACL on rf-root -> rd-3 has NO active ACL
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "RtExAcl",
     Map([

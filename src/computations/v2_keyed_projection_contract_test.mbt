@@ -567,6 +567,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
       )
       let evs : Array[@storage.RecordMutationEvent] = []
       let rec = ctrl_race.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "KpOrderLine",
         Map([
@@ -1204,6 +1205,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
   ctrl.storage.setup(drv)
   let seed_ev : Array[@storage.RecordMutationEvent] = []
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     drv,
     "KpDerivedItem",
     Map([
@@ -1216,6 +1218,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
     seed_ev,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     drv,
     "KpTaxConfig",
     Map([
@@ -1225,6 +1228,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
     seed_ev,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     drv,
     "KpVendor",
     Map([
@@ -1234,6 +1238,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
     seed_ev,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     drv,
     "KpOrg",
     Map([
@@ -1243,6 +1248,7 @@ async fn run_v2_kp_relation_deps_and_cascade_contract(
     seed_ev,
   )
   let _ = ctrl.storage.create(
+    @kernel.Cap::mint(),
     drv,
     "KpRawItem",
     Map([
@@ -2177,6 +2183,7 @@ async fn run_v2_kp_oracle_seed(
   let evs : Array[@storage.RecordMutationEvent] = []
   for tid in tenants {
     let _ = fresh_ctrl.storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "OrKpTenant",
       Map([("id", @driver.SqlValue::Text(tid))]),
@@ -2185,6 +2192,7 @@ async fn run_v2_kp_oracle_seed(
   }
   for a in src_a {
     let _ = fresh_ctrl.storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "KpOrderLine",
       Map([
@@ -2208,6 +2216,7 @@ async fn run_v2_kp_oracle_seed(
   }
   for b in src_b {
     let _ = fresh_ctrl.storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "KpManualAdj",
       Map([

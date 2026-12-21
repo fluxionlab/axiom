@@ -943,6 +943,7 @@ async fn verify_secret_full_channel_redaction(
   try {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = ctrl.storage.create(
+      @kernel.Cap::mint(),
       driver,
       "VaultAccount",
       Map([

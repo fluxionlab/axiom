@@ -1489,6 +1489,7 @@ async fn run_c2_r2_isolation_contract_on_driver(
           // Write a canary inside attempt 1 tx to prove attempt 1 is truly rolled back
           let canary_events : Array[@storage.RecordMutationEvent] = []
           let _ = hctx.storage.create_in_tx(
+            @kernel.Cap::mint(),
             hctx.tx,
             "CleanCanary",
             Map([("marker", @driver.SqlValue::Text("attempt1_must_rollback"))]),

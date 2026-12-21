@@ -206,6 +206,7 @@ async test "realtime_targeted_wakeup_no_full_scan" {
       let evs : Array[@axiom.RecordMutationEvent] = []
       for i = 0; i < 495; i = i + 1 {
         let _ = ctrl.storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "LargeLease",
           Map([

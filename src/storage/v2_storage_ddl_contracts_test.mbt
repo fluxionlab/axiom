@@ -409,6 +409,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
     let b_val = c01_dec("1.250000")
     let c_val = a_val.add(b_val).add(c01_dec("10.000000"))
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "LedgerAccount",
       Map([
@@ -496,6 +497,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   let prng = C01Prng::new(20261209U)
   let mut acc = c01_dec("1000.000000")
   let op_rec = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "LedgerAccount",
     Map([
@@ -537,6 +539,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
     // Persist every 25th checkpoint and the final 1000th step to SQLite/PG & assert exact round-trip
     if step % 25 == 0 || step == 999 {
       let updated = storage.update(
+        @kernel.Cap::mint(),
         driver,
         "LedgerAccount",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text("chain_acc")),
@@ -558,6 +561,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   // Verify SQL atomic_increment on Decimal(18, 6)
   let delta_inc = c01_dec("12.345678")
   let after_inc = storage.atomic_increment(
+    @kernel.Cap::mint(),
     driver,
     @storage.AtomicTarget::RecordField(
       entity="LedgerAccount",
@@ -601,6 +605,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       // First insert a valid record inside the same tx
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "LedgerAccount",
         Map([
@@ -615,6 +620,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
       )
       // Second insert violates CHECK (a + b <= c): 6.5 + 4.0 = 10.5 > 10.0
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "LedgerAccount",
         Map([
@@ -660,6 +666,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   let mut got_update_chk = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "LedgerAccount",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("seed_0")),
@@ -686,6 +693,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   let mut got_atomic_layer2_chk = false
   try {
     let _ = storage.atomic_increment(
+      @kernel.Cap::mint(),
       driver,
       @storage.AtomicTarget::RecordField(
         entity="LedgerAccount",
@@ -714,6 +722,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   let mut got_scale_overflow = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "LedgerAccount",
       Map([
@@ -823,6 +832,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
 
   // Verify physical unique enforcement of KeyedProjection idx_kp_* index
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "TransferSummary",
     Map([
@@ -836,6 +846,7 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   let mut saw_kp_unique_err = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "TransferSummary",
       Map([
@@ -971,6 +982,7 @@ async test "Decimal precision > 18 rejected on SQLite with Unsupported and works
     let events : Array[@storage.RecordMutationEvent] = []
     let big_val = c01_dec("123456789012345.6789")
     let rec = pg_store.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "TreasuryVault",
       Map([
@@ -1053,6 +1065,7 @@ async test "Readable physical naming (>63B ASCII & multi-byte UTF-8 truncation +
     store.setup(drv)
     let evs : Array[@storage.RecordMutationEvent] = []
     let created = store.create(
+      @kernel.Cap::mint(),
       drv,
       long_ascii_a,
       Map([

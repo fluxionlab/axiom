@@ -154,20 +154,26 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   let alice_data : Map[String, @driver.SqlValue] = Map([])
   alice_data.set("name", @driver.SqlValue::Text("Alice"))
   alice_data.set("email", @driver.SqlValue::Text("alice@example.com"))
-  let alice = storage.create(driver, "User", alice_data, events)
+  let alice = storage.create(
+    @kernel.Cap::mint(),
+    driver,
+    "User",
+    alice_data,
+    events,
+  )
   let alice_id = alice.id().unwrap()
 
   let p1 : Map[String, @driver.SqlValue] = Map([])
   p1.set("bio", @driver.SqlValue::Text("Primary bio"))
   p1.set("owner", @driver.SqlValue::Text(alice_id))
-  let _ = storage.create(driver, "Profile", p1, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Profile", p1, events)
 
   let mut saw_one_to_one_unique = false
   let p2 : Map[String, @driver.SqlValue] = Map([])
   p2.set("bio", @driver.SqlValue::Text("Duplicate owner bio"))
   p2.set("owner", @driver.SqlValue::Text(alice_id))
   try {
-    let _ = storage.create(driver, "Profile", p2, events)
+    let _ = storage.create(@kernel.Cap::mint(), driver, "Profile", p2, events)
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_one_to_one_unique = true
@@ -180,8 +186,20 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   orphan1.set("bio", @driver.SqlValue::Text("Unbound 1"))
   let orphan2 : Map[String, @driver.SqlValue] = Map([])
   orphan2.set("bio", @driver.SqlValue::Text("Unbound 2"))
-  let _ = storage.create(driver, "Profile", orphan1, events)
-  let _ = storage.create(driver, "Profile", orphan2, events)
+  let _ = storage.create(
+    @kernel.Cap::mint(),
+    driver,
+    "Profile",
+    orphan1,
+    events,
+  )
+  let _ = storage.create(
+    @kernel.Cap::mint(),
+    driver,
+    "Profile",
+    orphan2,
+    events,
+  )
   assert_eq(storage.find(driver, "Profile").length(), 3)
 
   // ForeignKey constraint rejects dangling inline FK reference and rolls back without leaking events
@@ -191,7 +209,13 @@ async test "ERStorage compiles acyclic relation table map and sets up inline FK 
   bad_post.set("author", @driver.SqlValue::Text("nonexistent_user"))
   let mut saw_fk_err = false
   try {
-    let _ = storage.create(driver, "Post", bad_post, events)
+    let _ = storage.create(
+      @kernel.Cap::mint(),
+      driver,
+      "Post",
+      bad_post,
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::ForeignKeyViolation(..)) =>
       saw_fk_err = true
@@ -227,11 +251,16 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     ("name", @driver.SqlValue::Text("Carol")),
     ("active", @driver.SqlValue::Bool(true)),
   ])
-  let _ = storage.create(driver, "User", u1_data, events)
-  let _ = storage.create(driver, "User", u2_data, events)
-  let _ = storage.create(driver, "User", u3_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "User", u1_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "User", u2_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "User", u3_data, events)
   let _ = storage.create_relation(
-    driver, "User_friends_User", "u1", "u2", events,
+    @kernel.Cap::mint(),
+    driver,
+    "User_friends_User",
+    "u1",
+    "u2",
+    events,
   )
 
   // Seed posts with varied likes (10, 2, NULL) and relations
@@ -255,9 +284,9 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     ("title", @driver.SqlValue::Text("Gamma")),
     ("published", @driver.SqlValue::Bool(true)),
   ])
-  let _ = storage.create(driver, "Post", p1_data, events)
-  let _ = storage.create(driver, "Post", p2_data, events)
-  let _ = storage.create(driver, "Post", p3_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Post", p1_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Post", p2_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Post", p3_data, events)
 
   // Seed tags and n:n links
   let t1_data : Map[String, @driver.SqlValue] = Map([
@@ -270,9 +299,10 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     ("label", @driver.SqlValue::Text("sql")),
     ("featured", @driver.SqlValue::Bool(false)),
   ])
-  let _ = storage.create(driver, "Tag", t1_data, events)
-  let _ = storage.create(driver, "Tag", t2_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Tag", t1_data, events)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "Tag", t2_data, events)
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Post_tags_posts_Tag",
     "p1",
@@ -281,6 +311,7 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     properties=Map([("weight", @driver.SqlValue::Int(100L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Post_tags_posts_Tag",
     "p1",
@@ -289,7 +320,12 @@ async test "ERStorage MatchExp supports In, empty In, NULL semantics, nested boo
     properties=Map([("weight", @driver.SqlValue::Int(50L))]),
   )
   let _ = storage.create_relation(
-    driver, "Post_tags_posts_Tag", "p2", "t2", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_tags_posts_Tag",
+    "p2",
+    "t2",
+    events,
   )
 
   // 1. In([]) returns 0 rows; Not(In([])) returns all 3 rows including NULL likes
@@ -540,6 +576,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
   let events : Array[@storage.RecordMutationEvent] = []
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -549,6 +586,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -558,6 +596,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Profile",
     Map([
@@ -568,6 +607,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([
@@ -578,6 +618,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([
@@ -587,6 +628,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([
@@ -597,6 +639,7 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([
@@ -607,10 +650,20 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
     events,
   )
   let _ = storage.create_relation(
-    driver, "Post_tags_posts_Tag", "p1", "t1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_tags_posts_Tag",
+    "p1",
+    "t1",
+    events,
   )
   let _ = storage.create_relation(
-    driver, "Post_tags_posts_Tag", "p1", "t2", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_tags_posts_Tag",
+    "p1",
+    "t2",
+    events,
   )
 
   // AttributeQuery::Fields(["*"]) returns all columns including normalized Bool and inline FK
@@ -718,7 +771,12 @@ async test "ERStorage AttributeQuery Tree hydrates n:1, 1:1, 1:n, and n:n relati
   )
 
   let _ = storage.create_relation(
-    driver, "User_friends_User", "u1", "u2", events,
+    @kernel.Cap::mint(),
+    driver,
+    "User_friends_User",
+    "u1",
+    "u2",
+    events,
   )
   let users_friends = storage.find(
     driver,
@@ -771,6 +829,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
 
   // Create user (default active=true)
   let u1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -791,6 +850,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
   // Updating active=Bool(true) (unchanged from SQLite stored 1) alongside name change:
   // changed_keys MUST contain ONLY ["name"], NOT "active"
   let updated_u1 = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -819,6 +879,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
 
   // Create post linked to u1, create tag, and link via n:n join table with property weight=42
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([
@@ -829,6 +890,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([
@@ -839,6 +901,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
   )
   let link_ev_idx = events.length()
   let link = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Post_tags_posts_Tag",
     "p1",
@@ -867,7 +930,12 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
   let mut saw_dup_link = false
   try {
     let _ = storage.create_relation(
-      driver, "Post_tags_posts_Tag", "p1", "t1", events,
+      @kernel.Cap::mint(),
+      driver,
+      "Post_tags_posts_Tag",
+      "p1",
+      "t1",
+      events,
     )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
@@ -889,7 +957,12 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
     Some(@driver.SqlValue::Text("p1")),
   )
   let _ = storage.delete_relation(
-    driver, "Post_author_posts_User", "p1", "u1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_author_posts_User",
+    "p1",
+    "u1",
+    events,
   )
   assert_eq(
     storage
@@ -898,7 +971,12 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
     0,
   )
   let _ = storage.create_relation(
-    driver, "Post_author_posts_User", "p1", "u1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_author_posts_User",
+    "p1",
+    "u1",
+    events,
   )
   assert_eq(
     storage
@@ -910,7 +988,12 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
   // Explicit delete_relation emits Delete snapshot for join-table link
   let unlink_ev_idx = events.length()
   let removed_links = storage.delete_relation(
-    driver, "Post_tags_posts_Tag", "p1", "t1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_tags_posts_Tag",
+    "p1",
+    "t1",
+    events,
   )
   assert_eq(removed_links.length(), 1)
   assert_eq(events[unlink_ev_idx].kind, @core.MutationEventKind::Delete)
@@ -924,10 +1007,16 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
 
   // Re-link and verify deleting User unlinks Post.author (emitting Update) before deleting User (emitting Delete)
   let _ = storage.create_relation(
-    driver, "Post_tags_posts_Tag", "p1", "t1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "Post_tags_posts_Tag",
+    "p1",
+    "t1",
+    events,
   )
   let before_user_del = events.length()
   let del_users = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -957,6 +1046,7 @@ async test "ERStorage emits exact before/after snapshots, normalized changed_key
   // Deleting Post cascades cleanup of n:n join row with exact Delete event before Post Delete event
   let before_post_del = events.length()
   let _ = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
@@ -992,15 +1082,40 @@ async test "ERStorage safely parameterizes SQL-injection payloads and avoids aut
   s1.setup(d1)
   // Clear prior runs if temp file exists
   let cleanup_events : Array[@storage.RecordMutationEvent] = []
-  let _ = s1.delete(d1, "Profile", @storage.MatchExp::All, cleanup_events)
-  let _ = s1.delete(d1, "Post", @storage.MatchExp::All, cleanup_events)
-  let _ = s1.delete(d1, "Tag", @storage.MatchExp::All, cleanup_events)
-  let _ = s1.delete(d1, "User", @storage.MatchExp::All, cleanup_events)
+  let _ = s1.delete(
+    @kernel.Cap::mint(),
+    d1,
+    "Profile",
+    @storage.MatchExp::All,
+    cleanup_events,
+  )
+  let _ = s1.delete(
+    @kernel.Cap::mint(),
+    d1,
+    "Post",
+    @storage.MatchExp::All,
+    cleanup_events,
+  )
+  let _ = s1.delete(
+    @kernel.Cap::mint(),
+    d1,
+    "Tag",
+    @storage.MatchExp::All,
+    cleanup_events,
+  )
+  let _ = s1.delete(
+    @kernel.Cap::mint(),
+    d1,
+    "User",
+    @storage.MatchExp::All,
+    cleanup_events,
+  )
 
   let events : Array[@storage.RecordMutationEvent] = []
   let evil_name = "Alice'; DROP TABLE \"Post\"; --"
   let evil_title = "Hello \"world\" 'quoted' \\slash\nline2 OR 1=1"
   let u = s1.create(
+    @kernel.Cap::mint(),
     d1,
     "User",
     Map([("name", @driver.SqlValue::Text(evil_name))]),
@@ -1008,6 +1123,7 @@ async test "ERStorage safely parameterizes SQL-injection payloads and avoids aut
   )
   let u_id = u.id().unwrap()
   let p = s1.create(
+    @kernel.Cap::mint(),
     d1,
     "Post",
     Map([
@@ -1046,6 +1162,7 @@ async test "ERStorage safely parameterizes SQL-injection payloads and avoids aut
   let d2 : &@driver.DatabaseDriver = @driver.SqliteDriver::open(db_path)
   let s2 = @storage.ERStorage::new(schema, d2.dialect())
   let p_next = s2.create(
+    @kernel.Cap::mint(),
     d2,
     "Post",
     Map([
@@ -1130,7 +1247,14 @@ async test "ERStorage rejects unknown entity, property, relation, invalid query,
 
   let mut saw_unknown_rel_link = false
   try {
-    let _ = storage.create_relation(driver, "NoSuchRel", "a", "b", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "NoSuchRel",
+      "a",
+      "b",
+      events,
+    )
   } catch {
     @storage.StorageError::UnknownRelation(relation~, ..) =>
       saw_unknown_rel_link = relation == "NoSuchRel"
@@ -1167,6 +1291,7 @@ async test "ERStorage rejects unknown entity, property, relation, invalid query,
 
   // 5. InvalidRecord: primary key mutation rejected
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1178,6 +1303,7 @@ async test "ERStorage rejects unknown entity, property, relation, invalid query,
   let mut saw_pk_mutate = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "User",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -1194,7 +1320,12 @@ async test "ERStorage rejects unknown entity, property, relation, invalid query,
   let mut saw_not_found = false
   try {
     let _ = storage.create_relation(
-      driver, "Post_author_posts_User", "missing_post", "u1", events,
+      @kernel.Cap::mint(),
+      driver,
+      "Post_author_posts_User",
+      "missing_post",
+      "u1",
+      events,
     )
   } catch {
     @storage.StorageError::RecordNotFound(entity~, id~) =>

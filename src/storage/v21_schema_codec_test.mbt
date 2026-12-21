@@ -1143,7 +1143,7 @@ async fn run_storage_codec_db_roundtrip(
     options=@storage.JsonDecodeOptions::new(require_non_null_fields=true),
   )
   let evs : Array[@storage.RecordMutationEvent] = []
-  let _ = storage.create(driver, "LedgerItem", fields, evs)
+  let _ = storage.create(@kernel.Cap::mint(), driver, "LedgerItem", fields, evs)
 
   // Query via FilteredEntity view and encode to JSON
   let found = storage.find(driver, "SettledItem")
@@ -1187,6 +1187,7 @@ async fn run_storage_codec_db_roundtrip(
 
   // Real DB 2-hop nested AttributeQuery::Tree (DbOrg -> teams -> members) strips secrets at every depth
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "DbOrg",
     Map([
@@ -1197,6 +1198,7 @@ async fn run_storage_codec_db_roundtrip(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "DbTeam",
     Map([
@@ -1208,6 +1210,7 @@ async fn run_storage_codec_db_roundtrip(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "DbMember",
     Map([
@@ -1244,7 +1247,13 @@ async fn run_storage_codec_db_roundtrip(
       "{\"id\":\"sa-1\",\"a_label\":\"Alpha\",\"a_secret\":\"DB_SUBA_SECRET\",\"common_tag\":\"shared\",\"common_secret\":\"DB_COMMON_SECRET_PII\"}",
     ),
   )
-  let _ = storage.create(driver, "DbSubA", sub_a_fields, evs)
+  let _ = storage.create(
+    @kernel.Cap::mint(),
+    driver,
+    "DbSubA",
+    sub_a_fields,
+    evs,
+  )
   let merged_rows = storage.find(driver, "DbMergedAB")
   assert_eq(merged_rows.length(), 1)
   let merged_str = @storage.encode_record_json(
@@ -1265,7 +1274,13 @@ async fn run_storage_codec_db_roundtrip(
     let pg_fields = @storage.decode_entity_fields_json(
       schema, "PgBigDecimal", pg_in,
     )
-    let _ = storage.create(driver, "PgBigDecimal", pg_fields, evs)
+    let _ = storage.create(
+      @kernel.Cap::mint(),
+      driver,
+      "PgBigDecimal",
+      pg_fields,
+      evs,
+    )
     let pg_rows = storage.find(driver, "PgBigDecimal")
     assert_eq(pg_rows.length(), 1)
     let pg_enc = @storage.encode_record_json(schema, "PgBigDecimal", pg_rows[0])

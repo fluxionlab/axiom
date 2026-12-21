@@ -136,6 +136,7 @@ async fn verify_dialect_crud_and_fk_parity(
 
   let events : Array[@storage.RecordMutationEvent] = []
   let alice = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("name", @driver.SqlValue::Text("Alice"))]),
@@ -146,6 +147,7 @@ async fn verify_dialect_crud_and_fk_parity(
 
   // Self-referencing FK (User.manager -> User)
   let bob = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -160,6 +162,7 @@ async fn verify_dialect_crud_and_fk_parity(
   // Post with all scalar types (Text, Int, Float, Bool, Json, Bytes) + inline FK
   let raw_bytes = Bytes::from_array([b'\x00', b'\x2a', b'\xff'])
   let post1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Post",
     Map([
@@ -176,6 +179,7 @@ async fn verify_dialect_crud_and_fk_parity(
   let post1_id = post1.id().unwrap()
 
   let comment1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Comment",
     Map([
@@ -187,12 +191,14 @@ async fn verify_dialect_crud_and_fk_parity(
   assert_true(comment1.id() is Some(_))
 
   let tag1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([("label", @driver.SqlValue::Text("db"))]),
     events,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Post_tags_posts_Tag",
     post1_id,
@@ -245,6 +251,7 @@ async fn verify_dialect_crud_and_fk_parity(
 
   // Mutual FK cycle enforcement (including deferred FK on PostgreSQL)
   let dept1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     Map([("name", @driver.SqlValue::Text("Core"))]),
@@ -252,6 +259,7 @@ async fn verify_dialect_crud_and_fk_parity(
   )
   let dept1_id = dept1.id().unwrap()
   let emp1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -262,6 +270,7 @@ async fn verify_dialect_crud_and_fk_parity(
   )
   let emp1_id = emp1.id().unwrap()
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Department",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dept1_id)),
@@ -272,6 +281,7 @@ async fn verify_dialect_crud_and_fk_parity(
   let mut saw_deferred_fk_err = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Department",
       Map([
@@ -289,6 +299,7 @@ async fn verify_dialect_crud_and_fk_parity(
 
   // Explicit rec_500 advances auto-ID sequence so subsequent auto ID never collides
   let explicit = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -299,6 +310,7 @@ async fn verify_dialect_crud_and_fk_parity(
   )
   assert_eq(explicit.id(), Some("rec_500"))
   let after_explicit = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("name", @driver.SqlValue::Text("After500"))]),
@@ -363,6 +375,7 @@ async test "SchemaDialect, FK topological DDL ordering, and concurrent-safe sequ
     let replica_a = @storage.ERStorage::new(schema, @driver.Dialect::Postgres)
     let seed_events : Array[@storage.RecordMutationEvent] = []
     let _ = replica_a.create(
+      @kernel.Cap::mint(),
       pg_drv,
       "User",
       Map([
@@ -394,6 +407,7 @@ async test "SchemaDialect, FK topological DDL ordering, and concurrent-safe sequ
             let local_events : Array[@storage.RecordMutationEvent] = []
             let rec = if idx % 2 == 0 {
               replica_a.create(
+                @kernel.Cap::mint(),
                 pg_drv,
                 "User",
                 Map([
@@ -403,6 +417,7 @@ async test "SchemaDialect, FK topological DDL ordering, and concurrent-safe sequ
               )
             } else {
               replica_b.create(
+                @kernel.Cap::mint(),
                 pg2_drv,
                 "User",
                 Map([
@@ -531,6 +546,7 @@ async fn run_managed_constraints_suite(
 
   // 1. Valid insert passes all managed constraints
   let a1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Account",
     Map([
@@ -553,12 +569,14 @@ async fn run_managed_constraints_suite(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let local_ev : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "Team",
         Map([("name", @driver.SqlValue::Text("RolledBackTeam"))]),
         local_ev,
       )
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "Account",
         Map([
@@ -587,6 +605,7 @@ async fn run_managed_constraints_suite(
 
   // 3. Partial UniqueConstraint (active = true): multiple inactive rows with same handle ALLOWED
   let inactive1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Account",
     Map([
@@ -601,6 +620,7 @@ async fn run_managed_constraints_suite(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Account",
     Map([
@@ -619,6 +639,7 @@ async fn run_managed_constraints_suite(
   let mut saw_partial_active_dup = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       Map([
@@ -647,6 +668,7 @@ async fn run_managed_constraints_suite(
   let mut saw_update_partial_dup = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       @storage.MatchExp::Eq(
@@ -669,6 +691,7 @@ async fn run_managed_constraints_suite(
 
   // 4. Second partial UniqueConstraint (status IN ('open','pending') AND deleted_at IS NULL)
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Account",
     Map([
@@ -684,6 +707,7 @@ async fn run_managed_constraints_suite(
   )
   // Soft-deleted row (deleted_at IS NOT NULL) with same handle & status='pending' is ALLOWED
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Account",
     Map([
@@ -702,6 +726,7 @@ async fn run_managed_constraints_suite(
   let mut saw_live_open_dup = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       Map([
@@ -730,6 +755,7 @@ async fn run_managed_constraints_suite(
   let mut saw_nn_create = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       Map([
@@ -754,6 +780,7 @@ async fn run_managed_constraints_suite(
   let mut saw_nn_update = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1_id)),
@@ -788,6 +815,7 @@ async fn run_managed_constraints_suite(
   let mut saw_col_not_null = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "Account",
       Map([
@@ -806,18 +834,21 @@ async fn run_managed_constraints_suite(
 
   // 7. Join-table relation UniqueConstraint vs built-in (source_id, target_id) uniqueness
   let team1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([("name", @driver.SqlValue::Text("Alpha"))]),
     events,
   )
   let team2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([("name", @driver.SqlValue::Text("Beta"))]),
     events,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Account_teams_members_Team",
     a1_id,
@@ -828,6 +859,7 @@ async fn run_managed_constraints_suite(
   let mut saw_seat_dup = false
   try {
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       driver,
       "Account_teams_members_Team",
       a1_id,
@@ -899,6 +931,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   // 1. First natural-key observe inserts row and emits exactly 1 Create event
   let r1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "SessionToken",
     Map([
@@ -917,6 +950,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   // 2. Duplicate natural-key observe converges to existing row with ZERO new Create events
   let r2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "SessionToken",
     Map([
@@ -941,6 +975,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let local_ev : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "AuditEntry",
         Map([("note", @driver.SqlValue::Text("must_rollback"))]),
@@ -948,6 +983,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
       )
       // Different natural key (epoch=2, tok_002), but collides on external_ref = ext_001
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "SessionToken",
         Map([
@@ -977,6 +1013,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let mut saw_pk_err = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "SessionToken",
       Map([
@@ -998,6 +1035,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   // 5. Updating non-identity field succeeds; mutating identity property fails; null identity fails
   let updated = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "SessionToken",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
@@ -1013,6 +1051,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let mut saw_mut_ident_err = false
   try {
     let _ = storage.update(
+      @kernel.Cap::mint(),
       driver,
       "SessionToken",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
@@ -1028,6 +1067,7 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
   let mut saw_null_ident_err = false
   try {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       driver,
       "SessionToken",
       Map([

@@ -1472,11 +1472,13 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     // 3 rounds of genuine PG SSI 40001 write-skew retry inside handle_async_return
     for r = 1; r <= 3; r = r + 1 {
       controller.storage.set_global_value(
+        @kernel.Cap::mint(),
         driver,
         "__axiom_test_ssi_budget:" + r.to_string() + ":s1",
         @driver.SqlValue::Text("active"),
       )
       controller.storage.set_global_value(
+        @kernel.Cap::mint(),
         driver,
         "__axiom_test_ssi_budget:" + r.to_string() + ":s2",
         @driver.SqlValue::Text("active"),

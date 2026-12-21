@@ -5133,6 +5133,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   // Approve exact diff first, then mutate 1 extra row to score=-1 right before migrate -> TOCTOU!
   let del_appr_stale = c0209_approve_all_with_takeover_and_destructive(del_diff)
   let _ = c_del_v1.storage.update(
+    @kernel.Cap::mint(),
     drv_del,
     "K10Doc",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
@@ -5318,6 +5319,7 @@ async fn run_c02_10_atomic_guards_on_driver(
 
   // Fix duplicate and re-run with batch_size=Some(17) -> succeeds atomically with Keyset pagination!
   let _ = c_uq_v1.storage.update(
+    @kernel.Cap::mint(),
     drv_uq,
     "K10User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),

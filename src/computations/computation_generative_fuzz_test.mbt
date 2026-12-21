@@ -2170,7 +2170,13 @@ async fn assert_data_fresh_db_oracle(
               None => ()
             }
           }
-          let _ = ora_storage.create_in_tx(tx, ename, fields, evs)
+          let _ = ora_storage.create_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            ename,
+            fields,
+            evs,
+          )
         }
       }
       for rgroup in base_rels {
@@ -2186,6 +2192,7 @@ async fn assert_data_fresh_db_oracle(
             }
           }
           let _ = ora_storage.create_relation_in_tx(
+            @kernel.Cap::mint(),
             tx,
             rname,
             sid,

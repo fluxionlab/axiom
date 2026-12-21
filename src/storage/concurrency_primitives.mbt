@@ -84,6 +84,7 @@ fn build_cas_match_exp(
 ///   `StateMismatch(actual~)`, `VersionMismatch(actual~)`, and `FenceMismatch(actual~)`.
 pub async fn ERStorage::compare_and_set_record_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   record_id : String,
@@ -457,6 +458,7 @@ async fn ERStorage::compare_and_set_record_in_tx_inner(
 /// Non-transactional convenience wrapper around `compare_and_set_record_in_tx`.
 pub async fn ERStorage::compare_and_set_record(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   record_id : String,
@@ -470,6 +472,7 @@ pub async fn ERStorage::compare_and_set_record(
   let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let out = self.compare_and_set_record_in_tx(
+      @kernel.Cap::mint(),
       tx,
       entity_name,
       record_id,
@@ -496,6 +499,7 @@ pub async fn ERStorage::compare_and_set_record(
 /// guards using a single database-level `UPDATE <rel_table> SET ... WHERE id = $1 AND ... RETURNING ...`.
 pub async fn ERStorage::compare_and_set_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   link_id : String,
@@ -751,6 +755,7 @@ async fn ERStorage::compare_and_set_relation_in_tx_inner(
 /// Non-transactional convenience wrapper around `compare_and_set_relation_in_tx`.
 pub async fn ERStorage::compare_and_set_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   link_id : String,
@@ -763,6 +768,7 @@ pub async fn ERStorage::compare_and_set_relation(
   let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let out = self.compare_and_set_relation_in_tx(
+      @kernel.Cap::mint(),
       tx,
       relation_name,
       link_id,
@@ -796,6 +802,7 @@ pub async fn ERStorage::compare_and_set_relation(
 /// patch is built from `fields` alone.
 pub async fn ERStorage::upsert_by_key_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   key_properties : Array[String],
@@ -1176,6 +1183,7 @@ async fn ERStorage::upsert_by_key_in_tx_inner(
 ///   `(existing_record, false)`.
 pub async fn ERStorage::ensure_record_by_key_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   key_properties : Array[String],
@@ -1469,6 +1477,7 @@ async fn ERStorage::ensure_record_by_key_in_tx_inner(
 /// Non-transactional convenience wrapper around `upsert_by_key_in_tx`.
 pub async fn ERStorage::upsert_by_key(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   key_properties : Array[String],
@@ -1478,7 +1487,12 @@ pub async fn ERStorage::upsert_by_key(
   let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let out = self.upsert_by_key_in_tx(
-      tx, entity_name, key_properties, fields, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      key_properties,
+      fields,
+      local_events,
     )
     (out, local_events)
   }) catch {
@@ -1618,6 +1632,7 @@ fn validate_returned_decimal_precisions(
 /// emitting accurate `Update` mutation events (and view diffs when present).
 pub async fn ERStorage::atomic_delta_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -1920,6 +1935,7 @@ pub async fn ERStorage::atomic_delta_in_tx(
 /// Non-transactional convenience wrapper around `atomic_delta_in_tx`.
 pub async fn ERStorage::atomic_delta(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
@@ -1930,6 +1946,7 @@ pub async fn ERStorage::atomic_delta(
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.atomic_delta_in_tx(
+      @kernel.Cap::mint(),
       tx,
       entity_name,
       match_exp,

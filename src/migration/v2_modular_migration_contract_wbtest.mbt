@@ -1571,6 +1571,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   let install_out = engine.setup(c_v1, options=SetupMigrationOptions::install())
   let v1_hash = install_out.model_hash
   let _ = c_v1.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Order",
     Map([
@@ -1679,6 +1680,7 @@ async fn run_c01_07_08_rolling_compat_suite(
   )
   assert_eq(attach_out.mode, Some(SetupManifestMode::DeclaredCompatible))
   let created_by_v1 = c_v1_replica.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Order",
     Map([
@@ -1951,7 +1953,12 @@ async fn run_c01_09_cache_cleanup_suite(
     ("__axiom_seq__:Order.min_amt:s1", "42"),
   ]
   for pair in seed_entries {
-    storage.set_global_value(driver, pair.0, @driver.SqlValue::Text(pair.1))
+    storage.set_global_value(
+      @kernel.Cap::mint(),
+      driver,
+      pair.0,
+      @driver.SqlValue::Text(pair.1),
+    )
   }
 
   let _ = @driver.with_transaction(driver, async fn(tx) {

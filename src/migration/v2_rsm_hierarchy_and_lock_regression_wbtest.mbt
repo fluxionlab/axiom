@@ -489,6 +489,7 @@ async fn run_rsm_state_graph_mapping_suite(
   // 2. Negative check: inject an unmapped corrupted state row and verify legality gate blocks migration
   let raw_events : Array[@storage.RecordMutationEvent] = []
   let bad_rec = c1.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "RsmArticle",
     Map([
@@ -558,6 +559,7 @@ async fn run_rsm_state_graph_mapping_suite(
   }
   let del_events : Array[@storage.RecordMutationEvent] = []
   let _ = c1.storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "RsmArticle",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_id)),

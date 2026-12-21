@@ -201,6 +201,7 @@ async fn apply_fact_backfill_row_in_tx(
       patch.set(bf.property_name, val)
       if tm.is_relation_or_relation_view(bf.record_name) {
         let _ = storage.update_relation_by_id_in_tx(
+          @kernel.Cap::mint(),
           tx,
           bf.record_name,
           rid,
@@ -211,6 +212,7 @@ async fn apply_fact_backfill_row_in_tx(
         }
       } else {
         let _ = storage.update_in_tx(
+          @kernel.Cap::mint(),
           tx,
           bf.record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -2627,7 +2629,7 @@ async fn write_migration_scalar_value_in_tx(
         err => raise MigrationError::Storage(err)
       }
       if old_val != Some(new_val) {
-        storage.set_global_value_in_tx(tx, key, new_val) catch {
+        storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, new_val) catch {
           err => raise MigrationError::Storage(err)
         }
         let new_fields : Map[String, @driver.SqlValue] = Map([])
@@ -2677,7 +2679,12 @@ async fn write_migration_scalar_value_in_tx(
                     ) {
                     (Some(src_id), Some(tgt_id)) => {
                       let _ = storage.delete_relation_in_tx(
-                        tx, entity, src_id, tgt_id, emitted_out,
+                        @kernel.Cap::mint(),
+                        tx,
+                        entity,
+                        src_id,
+                        tgt_id,
+                        emitted_out,
                       ) catch {
                         err => raise MigrationError::Storage(err)
                       }
@@ -2697,6 +2704,7 @@ async fn write_migration_scalar_value_in_tx(
                 None => ()
                 Some(_) => {
                   let _ = storage.delete_in_tx(
+                    @kernel.Cap::mint(),
                     tx,
                     entity,
                     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -2718,7 +2726,12 @@ async fn write_migration_scalar_value_in_tx(
                   let patch : Map[String, @driver.SqlValue] = Map([])
                   patch.set(property, new_val)
                   let _ = storage.update_relation_by_id_in_tx(
-                    tx, entity, rid, patch, emitted_out,
+                    @kernel.Cap::mint(),
+                    tx,
+                    entity,
+                    rid,
+                    patch,
+                    emitted_out,
                   ) catch {
                     err => raise MigrationError::Storage(err)
                   }
@@ -2739,6 +2752,7 @@ async fn write_migration_scalar_value_in_tx(
                   let patch : Map[String, @driver.SqlValue] = Map([])
                   patch.set(property, new_val)
                   let _ = storage.update_in_tx(
+                    @kernel.Cap::mint(),
                     tx,
                     entity,
                     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -2783,12 +2797,18 @@ async fn apply_migration_computation_output_in_tx(
                 }
                 if storage.table_map.is_relation_or_relation_view(record) {
                   let _ = storage.update_relation_by_id_in_tx(
-                    tx, record, rid, patch, emitted_out,
+                    @kernel.Cap::mint(),
+                    tx,
+                    record,
+                    rid,
+                    patch,
+                    emitted_out,
                   ) catch {
                     err => raise MigrationError::Storage(err)
                   }
                 } else {
                   let _ = storage.update_in_tx(
+                    @kernel.Cap::mint(),
                     tx,
                     record,
                     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -2836,12 +2856,18 @@ async fn apply_migration_computation_output_in_tx(
         ) if patch.length() > 0 =>
           if storage.table_map.is_relation_or_relation_view(record) {
             let _ = storage.update_relation_by_id_in_tx(
-              tx, record, rid, patch, emitted_out,
+              @kernel.Cap::mint(),
+              tx,
+              record,
+              rid,
+              patch,
+              emitted_out,
             ) catch {
               err => raise MigrationError::Storage(err)
             }
           } else {
             let _ = storage.update_in_tx(
+              @kernel.Cap::mint(),
               tx,
               record,
               @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -3505,12 +3531,18 @@ async fn apply_event_rebuild_properties_row_in_tx(
   if patch.length() > 0 {
     if controller.storage.table_map.is_relation_or_relation_view(record) {
       let _ = controller.storage.update_relation_by_id_in_tx(
-        tx, record, rid, patch, item_events,
+        @kernel.Cap::mint(),
+        tx,
+        record,
+        rid,
+        patch,
+        item_events,
       ) catch {
         err => raise MigrationError::Storage(err)
       }
     } else {
       let _ = controller.storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         record,
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -4160,6 +4192,7 @@ async fn run_migration_recomputations_in_tx(
       match target {
         @runtime.ComputationTarget::Entity(ename) => {
           let _ = controller.storage.delete_in_tx(
+            @kernel.Cap::mint(),
             tx,
             ename,
             @storage.MatchExp::All,
@@ -4191,7 +4224,12 @@ async fn run_migration_recomputations_in_tx(
               ) {
               (Some(sid), Some(tid)) => {
                 let _ = controller.storage.delete_relation_in_tx(
-                  tx, rname, sid, tid, item_events,
+                  @kernel.Cap::mint(),
+                  tx,
+                  rname,
+                  sid,
+                  tid,
+                  item_events,
                 ) catch {
                   err => raise MigrationError::Storage(err)
                 }
@@ -4925,6 +4963,7 @@ async fn seed_scoped_sequences_in_tx(
             }
           }
           storage.set_global_value_in_tx(
+            @kernel.Cap::mint(),
             tx,
             counter_key,
             @driver.SqlValue::Int(final_val),

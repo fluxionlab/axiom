@@ -2354,6 +2354,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     let _ = @driver.with_transaction(drv, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = ctrl.storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "OracleJob",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_cas_id)),
@@ -2384,6 +2385,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     let mut saw_torn_row = false
     let _ = @driver.with_transaction(drv, async fn(tx) {
       let _ = ctrl.storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "OracleJob",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
@@ -2399,6 +2401,7 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
         None => ()
       }
       let _ = ctrl.storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "OracleJob",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),

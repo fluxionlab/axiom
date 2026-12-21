@@ -641,6 +641,7 @@ pub async fn ERStorage::setup(
 /// Declared `UniqueConstraint` / `NonNullConstraint` violations always raise typed errors without being swallowed.
 pub async fn ERStorage::create_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
@@ -977,6 +978,7 @@ priv struct PreparedBatchCreateRow {
 /// constraint classification.
 pub async fn ERStorage::create_batch_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
@@ -2764,6 +2766,7 @@ fn ERStorage::resolve_update_execution_plan(
 ///   `UPDATE ... RETURNING` (0 pre-SELECTs) when safe, or project only the minimal active column set.
 pub async fn ERStorage::update_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -3213,6 +3216,7 @@ fn chunk_strings(
 /// and appending relation unlink/delete events followed by view and base `Delete` events.
 pub async fn ERStorage::delete_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -4148,6 +4152,7 @@ async fn ERStorage::delete_in_tx_with_ledger(
 /// For `InlineForeignKey` relations, updates the host entity's FK column and emits `Update` + view events.
 pub async fn ERStorage::create_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   source_id : String,
@@ -4496,6 +4501,7 @@ async fn ERStorage::create_relation_in_tx_with_ledger(
 /// For `InlineForeignKey` relations, sets the host FK column to `NULL` if currently linked and emits `Update` + view events.
 pub async fn ERStorage::delete_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   source_id : String,
@@ -5179,6 +5185,7 @@ pub async fn ERStorage::find_one(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::create(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
@@ -5186,7 +5193,13 @@ pub async fn ERStorage::create(
 ) -> Record raise StorageError {
   let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
-    let created = self.create_in_tx(tx, entity_name, data, local_events)
+    let created = self.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      data,
+      local_events,
+    )
     (created, local_events)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -5202,6 +5215,7 @@ pub async fn ERStorage::create(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::create_batch(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
@@ -5209,7 +5223,13 @@ pub async fn ERStorage::create_batch(
 ) -> Array[Record] raise StorageError {
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
-    let created = self.create_batch_in_tx(tx, entity_name, rows, local_events)
+    let created = self.create_batch_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      rows,
+      local_events,
+    )
     (created, local_events)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -5225,6 +5245,7 @@ pub async fn ERStorage::create_batch(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::update(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
@@ -5235,6 +5256,7 @@ pub async fn ERStorage::update(
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.update_in_tx(
+      @kernel.Cap::mint(),
       tx,
       entity_name,
       match_exp,
@@ -5257,6 +5279,7 @@ pub async fn ERStorage::update(
 /// Mutation events are appended to `events` only after the transaction commits.
 pub async fn ERStorage::delete(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
@@ -5264,7 +5287,13 @@ pub async fn ERStorage::delete(
 ) -> Array[Record] raise StorageError {
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
-    let deleted = self.delete_in_tx(tx, entity_name, match_exp, local_events)
+    let deleted = self.delete_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      local_events,
+    )
     (deleted, local_events)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -5279,6 +5308,7 @@ pub async fn ERStorage::delete(
 /// Creates a relation link in an atomic transaction on `driver`.
 pub async fn ERStorage::create_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   source_id : String,
@@ -5289,6 +5319,7 @@ pub async fn ERStorage::create_relation(
   let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let created = self.create_relation_in_tx(
+      @kernel.Cap::mint(),
       tx,
       relation_name,
       source_id,
@@ -5310,6 +5341,7 @@ pub async fn ERStorage::create_relation(
 /// Removes a relation link in an atomic transaction on `driver`.
 pub async fn ERStorage::delete_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   source_id : String,
@@ -5319,7 +5351,12 @@ pub async fn ERStorage::delete_relation(
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let deleted = self.delete_relation_in_tx(
-      tx, relation_name, source_id, target_id, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      local_events,
     )
     (deleted, local_events)
   }) catch {

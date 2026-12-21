@@ -188,6 +188,7 @@ async fn Controller::delete_expired_by_ttl(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         entity_name,
         @storage.MatchExp::In("id", id_vals),
@@ -242,7 +243,12 @@ async fn Controller::delete_beyond_cap(
   if self.can_use_direct_window_cap_delete(sched, entity_name) {
     return self.run_retention_batch_tx(op_name, async fn(tx) {
       self.storage.delete_beyond_cap_window_in_tx(
-        tx, entity_name, partition_by, retain_latest, order_by,
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        partition_by,
+        retain_latest,
+        order_by,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
@@ -274,6 +280,7 @@ async fn Controller::delete_beyond_cap(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         entity_name,
         @storage.MatchExp::In("id", batch_id_vals),
@@ -359,6 +366,7 @@ async fn Controller::delete_expired_audit_for_interaction(
       }
       let events : Array[@storage.RecordMutationEvent] = []
       let deleted = self.storage.delete_in_tx(
+        @kernel.Cap::mint(),
         tx,
         event_entity_name,
         @storage.MatchExp::In("id", id_vals),

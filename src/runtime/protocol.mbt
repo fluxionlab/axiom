@@ -542,7 +542,7 @@ pub async fn ComputationContext::lock_internal_state(
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
   require_internal_state_key(key)
-  self.storage.lock_global_key_in_tx(self.tx, key) catch {
+  self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), self.tx, key) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -556,7 +556,7 @@ pub async fn ComputationContext::set_internal_state(
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
   require_internal_state_key(key)
-  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -572,6 +572,7 @@ pub async fn ComputationContext::atomic_compare_and_set_internal_state(
 ) -> Bool raise RuntimeError {
   require_internal_state_key(key)
   self.storage.atomic_compare_and_set_global_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     key,
     expected,
@@ -590,7 +591,12 @@ pub async fn ComputationContext::atomic_increment_internal_state(
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise RuntimeError {
   require_internal_state_key(key)
-  self.storage.atomic_increment_global_in_tx(self.tx, key, delta) catch {
+  self.storage.atomic_increment_global_in_tx(
+    @kernel.Cap::mint(),
+    self.tx,
+    key,
+    delta,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -604,7 +610,7 @@ pub async fn ComputationContext::set_owned_global_value(
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
   self.require_global_owner(key)
-  self.storage.set_global_value_in_tx(self.tx, key, value) catch {
+  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -642,6 +648,7 @@ pub async fn ComputationContext::update_owned_entity(
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_entity_owner(entity_name)
   self.storage.update_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     entity_name,
     match_exp,
@@ -685,7 +692,13 @@ pub async fn ComputationContext::delete_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_entity_owner(entity_name)
-  self.storage.delete_in_tx(self.tx, entity_name, match_exp, emitted) catch {
+  self.storage.delete_in_tx(
+    @kernel.Cap::mint(),
+    self.tx,
+    entity_name,
+    match_exp,
+    emitted,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -726,6 +739,7 @@ pub async fn ComputationContext::update_owned_relation_by_id(
 ) -> @storage.Record raise RuntimeError {
   self.require_relation_owner(relation_name)
   self.storage.update_relation_by_id_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     relation_name,
     link_id,
@@ -748,6 +762,7 @@ pub async fn ComputationContext::delete_owned_relation(
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_relation_owner(relation_name)
   self.storage.delete_relation_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     relation_name,
     source_id,
@@ -819,6 +834,7 @@ pub async fn ComputationContext::update_owned_property(
   patch.set(property, value)
   if self.storage.table_map.is_relation_or_relation_view(record_name) {
     let _ = self.storage.update_relation_by_id_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       record_name,
       record_id,
@@ -829,6 +845,7 @@ pub async fn ComputationContext::update_owned_property(
     }
   } else {
     let _ = self.storage.update_in_tx(
+      @kernel.Cap::mint(),
       self.tx,
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
@@ -853,6 +870,7 @@ pub async fn ComputationContext::atomic_delta_owned(
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_patch_properties_owned(entity_name, deltas)
   self.storage.atomic_delta_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     entity_name,
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
@@ -880,6 +898,7 @@ pub async fn ComputationContext::compare_and_set_owned(
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
   self.require_patch_properties_owned(entity_name, patch)
   self.storage.compare_and_set_record_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     entity_name,
     record_id,
@@ -909,6 +928,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
   self.require_patch_properties_owned(relation_name, patch)
   self.storage.compare_and_set_relation_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     relation_name,
     link_id,
@@ -955,6 +975,7 @@ pub async fn ComputationContext::advance_external_process_fence(
       )
   }
   self.storage.update_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     proc.host_entity,
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),

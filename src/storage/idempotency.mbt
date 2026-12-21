@@ -220,6 +220,7 @@ pub async fn ERStorage::load_dispatch_idempotency_in_tx(
 /// On conflict, reloads by BOTH `key_hash` and full `idempotency_key` to guarantee zero collision matches.
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
@@ -334,6 +335,7 @@ pub async fn ERStorage::claim_dispatch_idempotency_in_tx(
 /// Returns `true` if the entry transitioned cleanly.
 pub async fn ERStorage::finish_dispatch_idempotency_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
@@ -493,6 +495,7 @@ pub async fn ERStorage::find_dispatch_idempotency_candidates_in_tx(
 /// inside an active transaction and returns the total number of deleted rows.
 pub async fn ERStorage::delete_dispatch_idempotency_entries_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entries : Array[(String, String)],
 ) -> Int32 raise StorageError {

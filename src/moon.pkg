@@ -19,6 +19,7 @@ import {
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/computations",
+  "fluxionlab/axiom/internal/kernel",
 } for "test"
 
 supported_targets = "native+js"

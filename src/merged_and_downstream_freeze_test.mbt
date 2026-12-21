@@ -634,18 +634,21 @@ async fn verify_d1_downstream_freeze_suite(
   let pre_storage = @storage.ERStorage::new(schema, driver.dialect())
   pre_storage.setup(driver)
   let u_seed = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([("name", @driver.SqlValue::Text("SeedUser"))]),
     [],
   )
   let g_seed = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Group",
     Map([("name", @driver.SqlValue::Text("SeedGroup"))]),
     [],
   )
   let seed_link = pre_storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "Membership",
     u_seed.id().unwrap(),

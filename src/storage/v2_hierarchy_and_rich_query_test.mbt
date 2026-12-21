@@ -261,6 +261,7 @@ async fn m22_run_hierarchy_suite(
       @driver.SqlValue::Text(node_ids[i - 1])
     }
     let rec = storage.create(
+      @kernel.Cap::mint(),
       spy,
       "OrgNode",
       Map([
@@ -276,6 +277,7 @@ async fn m22_run_hierarchy_suite(
     node_ids.push(rec.id().unwrap())
   }
   let b1 = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -286,6 +288,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -296,6 +299,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -308,6 +312,7 @@ async fn m22_run_hierarchy_suite(
 
   // 2. Self-loop node and mutual 3-cycle + hanging child
   let self_loop = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -319,6 +324,7 @@ async fn m22_run_hierarchy_suite(
   )
   let self_id = self_loop.id().unwrap()
   let _ = storage.update(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(self_id)),
@@ -327,6 +333,7 @@ async fn m22_run_hierarchy_suite(
   )
 
   let c1 = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -337,6 +344,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let c2 = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -347,6 +355,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let c3 = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -357,6 +366,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.update(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1.id().unwrap())),
@@ -364,6 +374,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -379,6 +390,7 @@ async fn m22_run_hierarchy_suite(
   let esc_mid_id = "org|mid%7C"
   let esc_leaf_id = "org|leaf%25%7C"
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -390,6 +402,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -401,6 +414,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "OrgNode",
     Map([
@@ -575,30 +589,35 @@ async fn m22_run_hierarchy_suite(
 
   // 4. Self-referential inline FK relation name (`parent_key="parent"`) via `bool_exp_to_match_exp`
   let f_root = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "Folder",
     Map([("name", @driver.SqlValue::Text("root"))]),
     evs,
   )
   let f_a = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "Folder",
     Map([("name", @driver.SqlValue::Text("a"))]),
     evs,
   )
   let f_a1 = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "Folder",
     Map([("name", @driver.SqlValue::Text("a1"))]),
     evs,
   )
   let f_b = storage.create(
+    @kernel.Cap::mint(),
     spy,
     "Folder",
     Map([("name", @driver.SqlValue::Text("b"))]),
     evs,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     spy,
     "Folder_parent_children",
     f_a.id().unwrap(),
@@ -606,6 +625,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     spy,
     "Folder_parent_children",
     f_a1.id().unwrap(),
@@ -613,6 +633,7 @@ async fn m22_run_hierarchy_suite(
     evs,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     spy,
     "Folder_parent_children",
     f_b.id().unwrap(),
@@ -947,14 +968,22 @@ async fn m22_run_rich_query_suite(
         },
       ),
     ])
-    let rec = storage.create(spy, "LedgerEntry", fields, evs)
+    let rec = storage.create(
+      @kernel.Cap::mint(),
+      spy,
+      "LedgerEntry",
+      fields,
+      evs,
+    )
     let note = storage.create(
+      @kernel.Cap::mint(),
       spy,
       "LedgerNote",
       Map([("body", @driver.SqlValue::Text("note_" + i.to_string()))]),
       evs,
     )
     let _ = storage.create_relation(
+      @kernel.Cap::mint(),
       spy,
       "LedgerEntry_notes_entry_LedgerNote",
       rec.id().unwrap(),
@@ -1169,6 +1198,7 @@ async test "count, aggregate (Decimal(18,6) + HAVING + exact AVG), find_page (Of
   let evs : Array[@storage.RecordMutationEvent] = []
   for _k = 0; _k < 20; _k = _k + 1 {
     let _ = sqlite_storage.create(
+      @kernel.Cap::mint(),
       sqlite_drv,
       "LedgerEntry",
       Map([
@@ -1313,6 +1343,7 @@ async test "storage layer: SQL ROW_NUMBER() window delete_beyond_cap_window_in_t
     for item in rows_in {
       let (id, tenant, seq) = item
       let _ = storage.create(
+        @kernel.Cap::mint(),
         spy,
         "WindowLog",
         Map([
@@ -1352,9 +1383,14 @@ async test "storage layer: SQL ROW_NUMBER() window delete_beyond_cap_window_in_t
     // 2. delete_beyond_cap_window_in_tx -> strictly 0 SELECTs, 1 DELETE with ROW_NUMBER() OVER
     log.clear()
     let deleted_cnt : Int32 = @driver.with_transaction(spy, async fn(tx) {
-      storage.delete_beyond_cap_window_in_tx(tx, "WindowLog", ["tenant"], 2, [
-        "seq",
-      ])
+      storage.delete_beyond_cap_window_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        "WindowLog",
+        ["tenant"],
+        2,
+        ["seq"],
+      )
     })
     assert_eq(deleted_cnt, 5)
     assert_eq(log.count_kind("SELECT"), 0)
@@ -1482,6 +1518,7 @@ async test "regression: find_page Offset(limit=0) boundary matrix & Keyset Bytes
     for item in rows_data {
       let (id, b, n, f, d, fl, t) = item
       let _ = storage.create(
+        @kernel.Cap::mint(),
         spy,
         "CursorMatrix",
         Map([

@@ -1228,6 +1228,7 @@ async fn run_destructive_fuzz_seed(
     DestrFuzzBadTruth::StaleTransformRowLeftBehind => {
       // Simulate TransformShrink failing to delete a stale derived row
       let _ = ctrl_v2.storage.create(
+        @kernel.Cap::mint(),
         drv_v2,
         "MigDrv",
         Map([
@@ -1241,6 +1242,7 @@ async fn run_destructive_fuzz_seed(
     DestrFuzzBadTruth::FilteredExitMissedDownstream =>
       // Simulate FilteredEntity exit not propagating to downstream bigSum
       ctrl_v2.storage.set_global_value(
+        @kernel.Cap::mint(),
         drv_v2,
         "migd_big_sum",
         @driver.SqlValue::Float(999999.0),

@@ -406,6 +406,7 @@ pub async fn ERStorage::find_relation_by_id(
 /// and stateless view membership diff events.
 pub async fn ERStorage::update_relation_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   match_exp : MatchExp,
@@ -691,6 +692,7 @@ async fn ERStorage::update_relation_in_tx_with_ledger(
 /// Updates attached properties on matching relation links in an atomic transaction on `driver`.
 pub async fn ERStorage::update_relation(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   match_exp : MatchExp,
@@ -700,7 +702,12 @@ pub async fn ERStorage::update_relation(
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.update_relation_in_tx(
-      tx, relation_name, match_exp, patch, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      match_exp,
+      patch,
+      local_events,
     )
     (updated, local_events)
   }) catch {
@@ -717,6 +724,7 @@ pub async fn ERStorage::update_relation(
 /// Raises `RecordNotFound` if `link_id` does not exist.
 pub async fn ERStorage::update_relation_by_id_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   relation_name : String,
   link_id : String,
@@ -782,6 +790,7 @@ async fn ERStorage::update_relation_by_id_in_tx_with_ledger(
 /// Updates attached properties of a single relation link by `link_id` in an atomic transaction on `driver`.
 pub async fn ERStorage::update_relation_by_id(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   relation_name : String,
   link_id : String,
@@ -791,7 +800,12 @@ pub async fn ERStorage::update_relation_by_id(
   let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.update_relation_by_id_in_tx(
-      tx, relation_name, link_id, patch, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      link_id,
+      patch,
+      local_events,
     )
     (updated, local_events)
   }) catch {
@@ -1526,6 +1540,7 @@ async fn ERStorage::create_nested_node_in_tx(
 /// inside an active transaction, failing fast before any write if any field or relation is invalid.
 pub async fn ERStorage::create_with_relations_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   input : WriteWithRelations,
@@ -1560,6 +1575,7 @@ pub async fn ERStorage::create_with_relations_in_tx(
 /// Creates a record with nested relations in an atomic transaction on `driver`.
 pub async fn ERStorage::create_with_relations(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   input : WriteWithRelations,
@@ -1568,7 +1584,11 @@ pub async fn ERStorage::create_with_relations(
   let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let created = self.create_with_relations_in_tx(
-      tx, entity_name, input, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      input,
+      local_events,
     )
     (created, local_events)
   }) catch {
@@ -1586,6 +1606,7 @@ pub async fn ERStorage::create_with_relations(
 /// Validates all fields, relation names, and nested payloads up front (fail-fast).
 pub async fn ERStorage::update_with_relations_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   entity_name : String,
   match_exp : MatchExp,
@@ -1847,6 +1868,7 @@ async fn ERStorage::update_with_relations_in_tx_inner(
 /// Updates matching records with nested relations/rebinding in an atomic transaction on `driver`.
 pub async fn ERStorage::update_with_relations(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   entity_name : String,
   match_exp : MatchExp,
@@ -1856,7 +1878,12 @@ pub async fn ERStorage::update_with_relations(
   let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.update_with_relations_in_tx(
-      tx, entity_name, match_exp, input, local_events,
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      input,
+      local_events,
     )
     (updated, local_events)
   }) catch {

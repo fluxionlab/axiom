@@ -1330,13 +1330,20 @@ async fn execute_df_intent(
   try {
     match intent {
       DfOpIntent::CreateEntity(e, fields) => {
-        let _ = storage.create(driver, e, fields, events)
+        let _ = storage.create(@kernel.Cap::mint(), driver, e, fields, events)
       }
       DfOpIntent::CreateWithRelations(e, w) => {
-        let _ = storage.create_with_relations(driver, e, w, events)
+        let _ = storage.create_with_relations(
+          @kernel.Cap::mint(),
+          driver,
+          e,
+          w,
+          events,
+        )
       }
       DfOpIntent::UpdateEntity(e, id, patch) => {
         let _ = storage.update(
+          @kernel.Cap::mint(),
           driver,
           e,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -1346,6 +1353,7 @@ async fn execute_df_intent(
       }
       DfOpIntent::AtomicDeltaDecimal(e, id, deltas) => {
         let _ = storage.atomic_delta(
+          @kernel.Cap::mint(),
           driver,
           e,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -1356,6 +1364,7 @@ async fn execute_df_intent(
       }
       DfOpIntent::UpdateWithRelations(e, id, w) => {
         let _ = storage.update_with_relations(
+          @kernel.Cap::mint(),
           driver,
           e,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -1365,6 +1374,7 @@ async fn execute_df_intent(
       }
       DfOpIntent::CreateRelation(r, s, t, props) => {
         let _ = storage.create_relation(
+          @kernel.Cap::mint(),
           driver,
           r,
           s,
@@ -1374,10 +1384,18 @@ async fn execute_df_intent(
         )
       }
       DfOpIntent::UpdateRelationById(r, lid, patch) => {
-        let _ = storage.update_relation_by_id(driver, r, lid, patch, events)
+        let _ = storage.update_relation_by_id(
+          @kernel.Cap::mint(),
+          driver,
+          r,
+          lid,
+          patch,
+          events,
+        )
       }
       DfOpIntent::UpdateRelationByMatch(r, lid, patch) => {
         let _ = storage.update_relation(
+          @kernel.Cap::mint(),
           driver,
           r,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lid)),
@@ -1386,10 +1404,18 @@ async fn execute_df_intent(
         )
       }
       DfOpIntent::DeleteRelation(r, s, t) => {
-        let _ = storage.delete_relation(driver, r, s, t, events)
+        let _ = storage.delete_relation(
+          @kernel.Cap::mint(),
+          driver,
+          r,
+          s,
+          t,
+          events,
+        )
       }
       DfOpIntent::DeleteEntity(e, id) => {
         let _ = storage.delete(
+          @kernel.Cap::mint(),
           driver,
           e,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
@@ -1402,17 +1428,34 @@ async fn execute_df_intent(
             let d : Map[String, @driver.SqlValue] = Map([])
             d.set("seq", @driver.SqlValue::Int(999L))
             d.set("label", @driver.SqlValue::Text("illegal"))
-            let _ = storage.create(driver, "DfUnion", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfUnion",
+              d,
+              events,
+            )
           }
           1 => {
             let d : Map[String, @driver.SqlValue] = Map([])
             d.set("seq", @driver.SqlValue::Int(999L))
             d.set("label", @driver.SqlValue::Text("illegal"))
-            let _ = storage.create(driver, "DfHighUnion", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfHighUnion",
+              d,
+              events,
+            )
           }
           2 => {
             let _ = storage.create_relation(
-              driver, "DfMrUnion", "x", "y", events,
+              @kernel.Cap::mint(),
+              driver,
+              "DfMrUnion",
+              "x",
+              "y",
+              events,
             )
           }
           3 => {
@@ -1420,21 +1463,39 @@ async fn execute_df_intent(
             d.set("seq", @driver.SqlValue::Int(999L))
             d.set("label", @driver.SqlValue::Text("illegal"))
             d.set("tagB", @driver.SqlValue::Text("polluted"))
-            let _ = storage.create(driver, "DfInputA", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfInputA",
+              d,
+              events,
+            )
           }
           4 => {
             let d : Map[String, @driver.SqlValue] = Map([])
             d.set("seq", @driver.SqlValue::Int(999L))
             d.set("label", @driver.SqlValue::Text("illegal"))
             d.set("__type", @driver.SqlValue::Text("DfInputB"))
-            let _ = storage.create(driver, "DfInputA", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfInputA",
+              d,
+              events,
+            )
           }
           5 => {
             let d : Map[String, @driver.SqlValue] = Map([])
             d.set("seq", @driver.SqlValue::Int(999L))
             d.set("label", @driver.SqlValue::Text("illegal"))
             d.set("no_such_col", @driver.SqlValue::Int(1L))
-            let _ = storage.create(driver, "DfE0", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfE0",
+              d,
+              events,
+            )
           }
           6 => {
             let d : Map[String, @driver.SqlValue] = Map([])
@@ -1443,6 +1504,7 @@ async fn execute_df_intent(
             let rels : Map[String, @storage.RelationWriteOp] = Map([])
             rels.set("no_such_rel", @storage.RelationWriteOp::Unlink)
             let _ = storage.create_with_relations(
+              @kernel.Cap::mint(),
               driver,
               "DfE0",
               @storage.WriteWithRelations::new(fields=d, relations=rels),
@@ -1455,6 +1517,7 @@ async fn execute_df_intent(
                 let props : Map[String, @driver.SqlValue] = Map([])
                 props.set("kindB", @driver.SqlValue::Text("polluted"))
                 let _ = storage.create_relation(
+                  @kernel.Cap::mint(),
                   driver,
                   "DfMrA",
                   e0,
@@ -1467,14 +1530,26 @@ async fn execute_df_intent(
                 let d : Map[String, @driver.SqlValue] = Map([])
                 d.set("seq", @driver.SqlValue::Int(999L))
                 d.set("label", @driver.SqlValue::Text("illegal"))
-                let _ = storage.create(driver, "DfUnion", d, events)
+                let _ = storage.create(
+                  @kernel.Cap::mint(),
+                  driver,
+                  "DfUnion",
+                  d,
+                  events,
+                )
               }
             }
           8 => {
             // Missing required non-null property `seq` on DfE0
             let d : Map[String, @driver.SqlValue] = Map([])
             d.set("label", @driver.SqlValue::Text("missing_seq"))
-            let _ = storage.create(driver, "DfE0", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfE0",
+              d,
+              events,
+            )
           }
           9 => {
             // CheckConstraint violation on create (9.500000 < 10.000000)
@@ -1483,7 +1558,13 @@ async fn execute_df_intent(
             d.set("label", @driver.SqlValue::Text("check_fail_create"))
             d.set("balance", @driver.SqlValue::Decimal(fuzz_dec("9.500000")))
             d.set("reserved", @driver.SqlValue::Decimal(fuzz_dec("10.000000")))
-            let _ = storage.create(driver, "DfE0", d, events)
+            let _ = storage.create(
+              @kernel.Cap::mint(),
+              driver,
+              "DfE0",
+              d,
+              events,
+            )
           }
           10 =>
             match maybe_e0_id {
@@ -1499,6 +1580,7 @@ async fn execute_df_intent(
                   @driver.SqlValue::Decimal(fuzz_dec("-12.500000")),
                 )
                 let _ = storage.update(
+                  @kernel.Cap::mint(),
                   driver,
                   "DfE0",
                   @storage.MatchExp::Eq("id", @driver.SqlValue::Text(e0id)),
@@ -1518,7 +1600,13 @@ async fn execute_df_intent(
                   "reserved",
                   @driver.SqlValue::Decimal(fuzz_dec("0.000001")),
                 )
-                let _ = storage.create(driver, "DfE0", d, events)
+                let _ = storage.create(
+                  @kernel.Cap::mint(),
+                  driver,
+                  "DfE0",
+                  d,
+                  events,
+                )
               }
             }
           _ =>
@@ -1527,6 +1615,7 @@ async fn execute_df_intent(
                 let d : Map[String, @driver.SqlValue] = Map([])
                 d.set("__type", @driver.SqlValue::Text("DfInputB"))
                 let _ = storage.update(
+                  @kernel.Cap::mint(),
                   driver,
                   "DfInputA",
                   @storage.MatchExp::Eq("id", @driver.SqlValue::Text(aid)),
@@ -1538,7 +1627,13 @@ async fn execute_df_intent(
                 let d : Map[String, @driver.SqlValue] = Map([])
                 d.set("seq", @driver.SqlValue::Int(999L))
                 d.set("label", @driver.SqlValue::Text("illegal"))
-                let _ = storage.create(driver, "DfUnion", d, events)
+                let _ = storage.create(
+                  @kernel.Cap::mint(),
+                  driver,
+                  "DfUnion",
+                  d,
+                  events,
+                )
               }
             }
         }

@@ -2906,6 +2906,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
           None => None
         }
         let cas_out = controller.storage.compare_and_set_record_in_tx(
+          @kernel.Cap::mint(),
           tx,
           spec.host_entity,
           entry.record_id,
@@ -3854,6 +3855,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
             None => None
           }
           let cas_out = controller.storage.compare_and_set_record_in_tx(
+            @kernel.Cap::mint(),
             tx,
             spec.host_entity,
             entry.record_id,
@@ -4423,6 +4425,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
         let cas_out = controller.storage.compare_and_set_record_in_tx(
+          @kernel.Cap::mint(),
           tx,
           proc.host_entity,
           entry.record_id,
@@ -4502,6 +4505,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       }
 
       controller.storage.set_global_value_in_tx(
+        @kernel.Cap::mint(),
         tx,
         dict_key,
         @driver.SqlValue::Text(entry.generation_fence.to_string() + ":expired"),

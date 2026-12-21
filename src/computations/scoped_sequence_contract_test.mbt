@@ -615,6 +615,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let rec = ctrl.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "SqInvoice",
         Map([
@@ -784,6 +785,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = ctrl.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "SqInvoice",
         Map([
@@ -815,6 +817,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   let non_match_manual_id = @driver.with_transaction(driver, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let created = ctrl.storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "SqInvoice",
       Map([
@@ -851,6 +854,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   let manual_ok_id = @driver.with_transaction(driver, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let created = ctrl.storage.create_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "SqInvoice",
       Map([
@@ -1014,6 +1018,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   pre_storage.setup(driver)
   let pre_evs : Array[@storage.RecordMutationEvent] = []
   let _ = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "SqSelfSeed",
     Map([
@@ -1024,6 +1029,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     pre_evs,
   )
   let null_pre = pre_storage.create(
+    @kernel.Cap::mint(),
     driver,
     "SqSelfSeed",
     Map([
@@ -2461,6 +2467,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
         let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = ctrl.storage.create_in_tx(
+            @kernel.Cap::mint(),
             tx,
             "SwDoc",
             Map([
@@ -2487,6 +2494,7 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       let rid = @driver.with_transaction(driver, async fn(tx) {
         let evs : Array[@storage.RecordMutationEvent] = []
         let created = ctrl.storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "SwDoc",
           Map([

@@ -2671,6 +2671,7 @@ async fn run_v2_lookup_oracle_seed(
   let dummy_events : Array[@storage.RecordMutationEvent] = []
   for f in folders {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "OrFolder",
       Map([("id", @driver.SqlValue::Text(f.id))]),
@@ -2679,6 +2680,7 @@ async fn run_v2_lookup_oracle_seed(
   }
   for v in versions {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "OrVersion",
       Map([
@@ -2695,6 +2697,7 @@ async fn run_v2_lookup_oracle_seed(
   }
   for n in nodes {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "OrNode",
       Map([

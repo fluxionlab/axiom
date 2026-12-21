@@ -2401,11 +2401,13 @@ async fn run_e2_backfill_and_filtered_on_driver(
   // Write sentinel values to metric_unchanged & metric_state_only so we can prove
   // neither Unchanged nor StateOnly overwrites persisted outputs during migration!
   ctrl_v1.storage.set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "metric_unchanged",
     @driver.SqlValue::Int(777L),
   )
   ctrl_v1.storage.set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "metric_state_only",
     @driver.SqlValue::Int(888L),
@@ -2997,6 +2999,7 @@ async fn run_e2_scoped_sequence_on_driver(
   // 3. Test Max mode preserves already-higher counter vs Replace mode lowers counter back to max row
   let org_a_key = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]"
   ctrl_v2.storage.set_global_value(
+    @kernel.Cap::mint(),
     driver,
     org_a_key,
     @driver.SqlValue::Int(50L),

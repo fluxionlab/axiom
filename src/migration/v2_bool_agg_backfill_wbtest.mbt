@@ -95,26 +95,31 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   let stale_ghost = "__axiom_bool__:bm_all_ok_vac:deleted_ghost_host"
   let unrelated_key = "__axiom_bool__:other_handle:" + b_mix_id
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_vac,
     @driver.SqlValue::Text("{\"t\":99,\"m\":99}"),
   )
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_ne,
     @driver.SqlValue::Text("{\"t\":99,\"m\":0}"),
   )
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_mix_any,
     @driver.SqlValue::Text("{\"t\":99,\"m\":99}"),
   )
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_ghost,
     @driver.SqlValue::Text("{\"t\":5,\"m\":5}"),
   )
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     unrelated_key,
     @driver.SqlValue::Text("{\"t\":7,\"m\":3}"),
@@ -135,6 +140,7 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   // Re-inject stale key before set-based SQL backfill migration to verify set_backfill.mbt
   // also cleans and reseeds fresh dual counters atomically.
   c1.storage.set_global_value(
+    @kernel.Cap::mint(),
     raw_drv,
     stale_ghost,
     @driver.SqlValue::Text("{\"t\":88,\"m\":88}"),

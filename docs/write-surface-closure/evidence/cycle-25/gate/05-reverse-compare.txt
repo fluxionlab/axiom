@@ -1,0 +1,31 @@
+# working tree of a54b1dd copied to scratch
+files changed or added since e225a67: 61
+moon fmt exit=0
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+identical: 58; differ: 2; new: 1
+## remaining hunks of the differing files (new-side line ranges are in the HEAD-reversed file; old side is the baseline)
+== src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+@@ -891,186 +890,0 @@
+@@ -1233 +1047 @@
+@@ -1241,8 +1054,0 @@
+@@ -1251 +1057 @@
+@@ -1275,9 +1081 @@
+@@ -1289,8 +1086,0 @@
+@@ -1323,2 +1113,2 @@
+@@ -1386,2 +1176,2 @@
+@@ -1394 +1183,0 @@
+@@ -1402 +1190,0 @@
+== src/pg_retention_and_atomic_test.mbt
+@@ -731 +731,22 @@
+@@ -733,0 +755,24 @@
+@@ -772,8 +817,4 @@
+@@ -780,0 +822,2 @@
+@@ -785,8 +828,4 @@
+@@ -794 +832,0 @@
+@@ -795,0 +834,2 @@
+
+## extra: the file this step touched among the three M-01 files
+src/pg_retention_and_atomic_test.mbt: after reverse substitution and moon fmt it is byte-identical to its version at a54b1dd (before this step's src change): yes
+the other two M-01 files are not touched by this step (git diff --stat empty)

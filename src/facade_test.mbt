@@ -1284,6 +1284,7 @@ async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and 
   let wid = rec.id().unwrap()
   let cas_events : Array[@axiom.RecordMutationEvent] = []
   let cas_out : @axiom.CasUpdateOutcome = ctrl.storage.compare_and_set_record(
+    @kernel.Cap::mint(),
     primary,
     "FacadeWallet",
     wid,
@@ -1848,6 +1849,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   )
   let evs_direct : Array[@axiom.RecordMutationEvent] = []
   let direct_created = st_with_blob.create_batch(
+    @kernel.Cap::mint(),
     st_drv,
     "FacadeV21Item",
     [
@@ -1865,6 +1867,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     async fn(tx) {
       let evs_tx : Array[@axiom.RecordMutationEvent] = []
       let _ = st_with_blob.create_batch_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "FacadeV21Item",
         [
@@ -1876,6 +1879,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
         evs_tx,
       )
       st_with_blob.ensure_record_by_key_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "FacadeV21Item",
         ["code"],

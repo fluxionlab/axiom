@@ -674,12 +674,14 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   oracle_storage.setup(oracle_db)
   let evs : Array[@storage.RecordMutationEvent] = []
   let ob1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Badge",
     Map([("label", @driver.SqlValue::Text("Gold"))]),
     evs,
   )
   let op1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Person",
     Map([
@@ -689,18 +691,21 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     evs,
   )
   let op2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Person",
     Map([("name", @driver.SqlValue::Text("Bob"))]),
     evs,
   )
   let obot = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Bot",
     Map([("name", @driver.SqlValue::Text("HelperBot"))]),
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "Follow",
     op1.id().unwrap(),
@@ -709,6 +714,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     properties=Map([("strength", @driver.SqlValue::Int(7L))]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "Endorse",
     op1.id().unwrap(),
@@ -717,6 +723,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     properties=Map([("strength", @driver.SqlValue::Int(8L))]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "Friendship",
     op1.id().unwrap(),
@@ -724,6 +731,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "Friendship",
     op1.id().unwrap(),
@@ -731,18 +739,21 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     evs,
   )
   let oo1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Org",
     Map([("name", @driver.SqlValue::Text("Acme"))]),
     evs,
   )
   let oo2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Org",
     Map([("name", @driver.SqlValue::Text("Beta"))]),
     evs,
   )
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Team",
     Map([
@@ -752,6 +763,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     evs,
   )
   let ot2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Team",
     Map([
@@ -761,6 +773,7 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
     evs,
   )
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Post",
     Map([
@@ -2990,18 +3003,21 @@ async fn verify_join_table_filter_regression(
   oracle_storage.setup(oracle_db)
   let evs : Array[@storage.RecordMutationEvent] = []
   let ocat1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Cat",
     Map([("name", @driver.SqlValue::Text("books"))]),
     evs,
   )
   let ocat2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Cat",
     Map([("name", @driver.SqlValue::Text("books"))]),
     evs,
   )
   let os1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Sku",
     Map([
@@ -3013,6 +3029,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let os2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Sku",
     Map([
@@ -3024,6 +3041,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let oc1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Cart",
     Map([
@@ -3034,6 +3052,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let oc2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Cart",
     Map([
@@ -3044,6 +3063,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "CartLine",
     oc1.id().unwrap(),
@@ -3056,6 +3076,7 @@ async fn verify_join_table_filter_regression(
     ]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "CartLine",
     oc1.id().unwrap(),
@@ -3068,6 +3089,7 @@ async fn verify_join_table_filter_regression(
     ]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "CartLine",
     oc2.id().unwrap(),
@@ -3079,6 +3101,7 @@ async fn verify_join_table_filter_regression(
     ]),
   )
   let os3 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Sku",
     Map([
@@ -3090,6 +3113,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "ActiveCartLine",
     oc1.id().unwrap(),
@@ -3098,6 +3122,7 @@ async fn verify_join_table_filter_regression(
     properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "ActiveCartLine",
     oc1.id().unwrap(),
@@ -3106,12 +3131,14 @@ async fn verify_join_table_filter_regression(
     properties=Map([("enabled", @driver.SqlValue::Bool(false))]),
   )
   let ors1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "RevSku",
     Map([("code", @driver.SqlValue::Text("RB1"))]),
     evs,
   )
   let orc1 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "RevCart",
     Map([
@@ -3122,6 +3149,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let orc2 = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "RevCart",
     Map([
@@ -3132,6 +3160,7 @@ async fn verify_join_table_filter_regression(
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "RevLine",
     orc1.id().unwrap(),
@@ -3144,6 +3173,7 @@ async fn verify_join_table_filter_regression(
     ]),
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "RevLine",
     orc2.id().unwrap(),
@@ -3489,6 +3519,7 @@ async fn verify_int_target_fractional_sum_regression(
   oracle_storage.setup(oracle_db)
   let evs : Array[@storage.RecordMutationEvent] = []
   let ob = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Box",
     Map([("name", @driver.SqlValue::Text("B1"))]),
@@ -3496,6 +3527,7 @@ async fn verify_int_target_fractional_sum_regression(
   )
   let ob_id = ob.id().unwrap()
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Parcel",
     Map([
@@ -3507,6 +3539,7 @@ async fn verify_int_target_fractional_sum_regression(
     evs,
   )
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Parcel",
     Map([
@@ -3518,6 +3551,7 @@ async fn verify_int_target_fractional_sum_regression(
     evs,
   )
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Parcel",
     Map([
@@ -3529,6 +3563,7 @@ async fn verify_int_target_fractional_sum_regression(
     evs,
   )
   let _ = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "Parcel",
     Map([
@@ -4171,6 +4206,7 @@ async fn verify_d_c2_01_colliding_view_fields(
   oracle_storage.setup(oracle_db)
   let evs : Array[@storage.RecordMutationEvent] = []
   let osku = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollSku",
     Map([
@@ -4181,12 +4217,14 @@ async fn verify_d_c2_01_colliding_view_fields(
     evs,
   )
   let ocart = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollCart",
     Map([("name", @driver.SqlValue::Text("Cart1"))]),
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollLine",
     ocart.id().unwrap(),
@@ -4199,6 +4237,7 @@ async fn verify_d_c2_01_colliding_view_fields(
     ]),
   )
   let oord = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollOrd",
     Map([
@@ -4210,12 +4249,14 @@ async fn verify_d_c2_01_colliding_view_fields(
     evs,
   )
   let oprod = oracle_storage.create(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollProd",
     Map([("name", @driver.SqlValue::Text("Prod1"))]),
     evs,
   )
   let _ = oracle_storage.create_relation(
+    @kernel.Cap::mint(),
     oracle_db,
     "CollRevLine",
     oord.id().unwrap(),

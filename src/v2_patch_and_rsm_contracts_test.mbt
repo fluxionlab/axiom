@@ -1068,6 +1068,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
   // 1. Direct ERStorage::compare_and_set_relation mismatch classification (StateMismatch, VersionMismatch, FenceMismatch, NotFound)
   let cas_evs : Array[@axiom.RecordMutationEvent] = []
   let st_mis = ctrl.storage.compare_and_set_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamMembership",
     lid,
@@ -1078,6 +1079,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
   assert_true(st_mis is @axiom.CasUpdateOutcome::StateMismatch(..))
 
   let ver_mis = ctrl.storage.compare_and_set_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamMembership",
     lid,
@@ -1089,6 +1091,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
   assert_true(ver_mis is @axiom.CasUpdateOutcome::VersionMismatch(..))
 
   let fnc_mis = ctrl.storage.compare_and_set_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamMembership",
     lid,
@@ -1101,6 +1104,7 @@ async fn run_relation_rsm_sql_where_cas_suite(
   assert_true(fnc_mis is @axiom.CasUpdateOutcome::FenceMismatch(..))
 
   let not_found = ctrl.storage.compare_and_set_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamMembership",
     "missing-link-id",

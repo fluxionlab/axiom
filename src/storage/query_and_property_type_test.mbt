@@ -67,7 +67,7 @@ async fn verify_q1_match_exp_and_3vl(driver : &@driver.DatabaseDriver) -> Unit {
     ]),
   ]
   for row in rows_data {
-    let _ = storage.create(driver, "Item", row, events)
+    let _ = storage.create(@kernel.Cap::mint(), driver, "Item", row, events)
   }
 
   // 1. Eq / Ne with NULL (IS NULL / IS NOT NULL) vs non-NULL (3VL UNKNOWN on NULL rows)
@@ -797,6 +797,7 @@ async fn seed_org_graph(
 ) -> Unit {
   let events : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     Map([
@@ -807,6 +808,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     Map([
@@ -817,6 +819,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Company",
     Map([
@@ -828,6 +831,7 @@ async fn seed_org_graph(
   )
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([
@@ -840,6 +844,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([
@@ -852,6 +857,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([
@@ -864,6 +870,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([
@@ -877,6 +884,7 @@ async fn seed_org_graph(
 
   // e1: d1 -> c1(US), score 120, tier 1, no manager
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -890,6 +898,7 @@ async fn seed_org_graph(
   )
   // e2: d2 -> c2(JP), manager e1, score 80, tier 1
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -904,6 +913,7 @@ async fn seed_org_graph(
   )
   // e3: d3 -> c3(NULL country), manager e2, score NULL, tier 2
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -918,6 +928,7 @@ async fn seed_org_graph(
   )
   // e4: d4 (no company), score 80, tier NULL
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -931,6 +942,7 @@ async fn seed_org_graph(
   )
   // e5: no dept at all, score 200, tier 2
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -943,6 +955,7 @@ async fn seed_org_graph(
   )
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Locker",
     Map([
@@ -952,6 +965,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpLocker",
     "e1",
@@ -961,6 +975,7 @@ async fn seed_org_graph(
   )
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -970,6 +985,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -979,6 +995,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Team",
     Map([
@@ -989,6 +1006,7 @@ async fn seed_org_graph(
   )
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Skill",
     Map([
@@ -999,6 +1017,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Skill",
     Map([
@@ -1009,6 +1028,7 @@ async fn seed_org_graph(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Skill",
     Map([
@@ -1021,6 +1041,7 @@ async fn seed_org_graph(
 
   // e1 is in BOTH tm1 and tm2 (triggers fan-out if query isn't duplicate-free!)
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpTeams",
     "e1",
@@ -1029,6 +1050,7 @@ async fn seed_org_graph(
     properties=Map([("role", @driver.SqlValue::Text("lead"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpTeams",
     "e1",
@@ -1037,6 +1059,7 @@ async fn seed_org_graph(
     properties=Map([("role", @driver.SqlValue::Text("member"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpTeams",
     "e2",
@@ -1045,6 +1068,7 @@ async fn seed_org_graph(
     properties=Map([("role", @driver.SqlValue::Text("lead"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpTeams",
     "e3",
@@ -1055,6 +1079,7 @@ async fn seed_org_graph(
 
   // tm1 has sk1 (w=100) and sk2 (w=80); tm2 has sk2 (w=40) and sk3 (w=10); tm3 has no skills
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamSkills",
     "tm1",
@@ -1063,6 +1088,7 @@ async fn seed_org_graph(
     properties=Map([("weight", @driver.SqlValue::Int(100L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamSkills",
     "tm1",
@@ -1071,6 +1097,7 @@ async fn seed_org_graph(
     properties=Map([("weight", @driver.SqlValue::Int(80L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamSkills",
     "tm2",
@@ -1079,6 +1106,7 @@ async fn seed_org_graph(
     properties=Map([("weight", @driver.SqlValue::Int(40L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TeamSkills",
     "tm2",
@@ -1089,6 +1117,7 @@ async fn seed_org_graph(
 
   // Symmetric friends: (e1, e2, since=2020), (e2, e5, since=2024)
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpFriends",
     "e1",
@@ -1097,6 +1126,7 @@ async fn seed_org_graph(
     properties=Map([("since", @driver.SqlValue::Int(2020L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "EmpFriends",
     "e2",
@@ -1784,6 +1814,7 @@ async fn verify_q3_arena_attribute_query_and_modifier(
   // Shared target Arena isolation: add e6 in same dept d1 as e1 and verify independent 2-hop hydration
   let extra_events : Array[@storage.RecordMutationEvent] = []
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Employee",
     Map([
@@ -2165,6 +2196,7 @@ async fn verify_p1_custom_property_type_registry(
 
   let events : Array[@storage.RecordMutationEvent] = []
   let p1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     Map([
@@ -2177,6 +2209,7 @@ async fn verify_p1_custom_property_type_registry(
   )
   // Default value "5.00" encoded on write and decoded in return + event
   let p2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     Map([
@@ -2187,6 +2220,7 @@ async fn verify_p1_custom_property_type_registry(
   )
   // Explicit NULL custom property
   let p3 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     Map([
@@ -2339,6 +2373,7 @@ async fn verify_p1_custom_property_type_registry(
 
   // 5. Hydration, dotted x:1 custom match, relation attached custom property, update & events roundtrip
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Order",
     Map([
@@ -2349,6 +2384,7 @@ async fn verify_p1_custom_property_type_registry(
     events,
   )
   let link = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "OrderItems",
     "o1",
@@ -2405,6 +2441,7 @@ async fn verify_p1_custom_property_type_registry(
   // Relation update + no-op canonical update on Product
   let upd_rel_events : Array[@storage.RecordMutationEvent] = []
   let upd_links = storage.update_relation(
+    @kernel.Cap::mint(),
     driver,
     "OrderItems",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(link.id().unwrap())),
@@ -2428,6 +2465,7 @@ async fn verify_p1_custom_property_type_registry(
   // No-op canonical update (" 12.34 " encodes to 1234 -> decodes to "12.34" == old) produces empty changed_keys
   let noop_events : Array[@storage.RecordMutationEvent] = []
   let _ = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
@@ -2439,6 +2477,7 @@ async fn verify_p1_custom_property_type_registry(
   // Real update + delete event logical snapshot roundtrip
   let upd_events : Array[@storage.RecordMutationEvent] = []
   let upd_p1 = storage.update(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),
@@ -2458,6 +2497,7 @@ async fn verify_p1_custom_property_type_registry(
 
   let del_events : Array[@storage.RecordMutationEvent] = []
   let del_p1 = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Product",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("p1")),

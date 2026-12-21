@@ -3679,6 +3679,7 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
     let stale_ext_key = "__axiom_ext__:TkAccount.max_pts:" + a1_id
     let stale_sum_key = "__axiom_sum__:TkAccount.total_amt:" + a1_id
     c1.storage.set_global_value(
+      @kernel.Cap::mint(),
       driver,
       stale_ext_key,
       @driver.SqlValue::Text(
@@ -3686,6 +3687,7 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
       ),
     )
     c1.storage.set_global_value(
+      @kernel.Cap::mint(),
       driver,
       stale_sum_key,
       @driver.SqlValue::Text("99999"),

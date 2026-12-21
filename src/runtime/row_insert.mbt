@@ -47,7 +47,7 @@ async fn insert_entity_row_in_tx(
   now_ms : Int64,
 ) -> @storage.Record raise RuntimeError {
   let row = resolve_insert_row(storage, entity_name, fields, now_ms)
-  storage.create_in_tx(tx, entity_name, row, events) catch {
+  storage.create_in_tx(@kernel.Cap::mint(), tx, entity_name, row, events) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -65,7 +65,13 @@ async fn insert_entity_rows_in_tx(
   now_ms : Int64,
 ) -> Array[@storage.Record] raise RuntimeError {
   let resolved = resolve_insert_rows(storage, entity_name, rows, now_ms)
-  storage.create_batch_in_tx(tx, entity_name, resolved, events) catch {
+  storage.create_batch_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    entity_name,
+    resolved,
+    events,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
 }
@@ -96,6 +102,7 @@ async fn insert_relation_link_in_tx(
     ],
   )
   storage.create_relation_in_tx(
+    @kernel.Cap::mint(),
     tx,
     relation_name,
     source_id,
@@ -129,6 +136,7 @@ async fn upsert_entity_row_by_key_in_tx(
     }
   })
   storage.upsert_by_key_in_tx(
+    @kernel.Cap::mint(),
     tx,
     entity_name,
     key_properties,
@@ -155,7 +163,12 @@ async fn ensure_entity_row_by_key_in_tx(
 ) -> (@storage.Record, Bool) raise RuntimeError {
   let resolved = resolve_insert_row(storage, entity_name, fields, now_ms)
   storage.ensure_record_by_key_in_tx(
-    tx, entity_name, key_properties, resolved, events,
+    @kernel.Cap::mint(),
+    tx,
+    entity_name,
+    key_properties,
+    resolved,
+    events,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }

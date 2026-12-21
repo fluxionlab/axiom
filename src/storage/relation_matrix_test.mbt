@@ -171,6 +171,7 @@ async fn verify_complete_relation_matrix(
 
   let events : Array[@storage.RecordMutationEvent] = []
   let p1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Person",
     Map([
@@ -180,6 +181,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let p2 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Person",
     Map([
@@ -189,6 +191,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let p3 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Person",
     Map([
@@ -199,6 +202,7 @@ async fn verify_complete_relation_matrix(
   )
   let _ = (p1, p2, p3)
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Passport",
     Map([
@@ -208,6 +212,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Locker",
     Map([
@@ -217,6 +222,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Locker",
     Map([
@@ -226,6 +232,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Dept",
     Map([
@@ -235,6 +242,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     Map([
@@ -244,6 +252,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Project",
     Map([
@@ -253,6 +262,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     Map([
@@ -262,6 +272,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Task",
     Map([
@@ -271,6 +282,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Label",
     Map([
@@ -281,11 +293,23 @@ async fn verify_complete_relation_matrix(
   )
 
   // 2. 1:1 peer inline FK exclusivity
-  let _ = storage.create_relation(driver, "PersonPassport", "p1", "pp1", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "PersonPassport",
+    "p1",
+    "pp1",
+    events,
+  )
   let mut saw_1to1_inline_dup = false
   try {
     let _ = storage.create_relation(
-      driver, "PersonPassport", "p2", "pp1", events,
+      @kernel.Cap::mint(),
+      driver,
+      "PersonPassport",
+      "p2",
+      "pp1",
+      events,
     )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
@@ -296,6 +320,7 @@ async fn verify_complete_relation_matrix(
 
   // 3. 1:1 with attached properties (JoinTable): both source_id and target_id exclusive
   let lock_link = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "PersonLocker",
     "p1",
@@ -307,7 +332,14 @@ async fn verify_complete_relation_matrix(
   // Source exclusive violation (p1 -> lk2)
   let mut saw_1to1_jt_src_dup = false
   try {
-    let _ = storage.create_relation(driver, "PersonLocker", "p1", "lk2", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "PersonLocker",
+      "p1",
+      "lk2",
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_1to1_jt_src_dup = true
@@ -317,7 +349,14 @@ async fn verify_complete_relation_matrix(
   // Target exclusive violation (p2 -> lk1)
   let mut saw_1to1_jt_tgt_dup = false
   try {
-    let _ = storage.create_relation(driver, "PersonLocker", "p2", "lk1", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "PersonLocker",
+      "p2",
+      "lk1",
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_1to1_jt_tgt_dup = true
@@ -353,8 +392,22 @@ async fn verify_complete_relation_matrix(
   )
 
   // 4. 1:n peer inline FK & 1:n with attached properties (JoinTable, target exclusive)
-  let _ = storage.create_relation(driver, "DeptProjects", "d1", "pr1", events)
-  let _ = storage.create_relation(driver, "DeptProjects", "d1", "pr2", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "DeptProjects",
+    "d1",
+    "pr1",
+    events,
+  )
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "DeptProjects",
+    "d1",
+    "pr2",
+    events,
+  )
   let dept_with_proj = storage
     .find_one(
       driver,
@@ -368,6 +421,7 @@ async fn verify_complete_relation_matrix(
   assert_eq(dept_with_proj.get_related_many("projects").unwrap().length(), 2)
 
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "ProjectTasks",
     "pr1",
@@ -376,6 +430,7 @@ async fn verify_complete_relation_matrix(
     properties=Map([("priority", @driver.SqlValue::Int(1L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "ProjectTasks",
     "pr1",
@@ -387,7 +442,12 @@ async fn verify_complete_relation_matrix(
   let mut saw_1ton_jt_tgt_dup = false
   try {
     let _ = storage.create_relation(
-      driver, "ProjectTasks", "pr2", "tk1", events,
+      @kernel.Cap::mint(),
+      driver,
+      "ProjectTasks",
+      "pr2",
+      "tk1",
+      events,
     )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
@@ -424,6 +484,7 @@ async fn verify_complete_relation_matrix(
 
   // 5. n:1 with attached properties (JoinTable, source exclusive)
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TaskLead",
     "tk1",
@@ -432,6 +493,7 @@ async fn verify_complete_relation_matrix(
     properties=Map([("role", @driver.SqlValue::Text("owner"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TaskLead",
     "tk2",
@@ -442,7 +504,14 @@ async fn verify_complete_relation_matrix(
   // Source exclusive violation: tk1 already has lead p1
   let mut saw_nto1_jt_src_dup = false
   try {
-    let _ = storage.create_relation(driver, "TaskLead", "tk1", "p2", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TaskLead",
+      "tk1",
+      "p2",
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_nto1_jt_src_dup = true
@@ -475,6 +544,7 @@ async fn verify_complete_relation_matrix(
 
   // 6. n:n with attached properties
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TaskLabels",
     "tk1",
@@ -483,6 +553,7 @@ async fn verify_complete_relation_matrix(
     properties=Map([("weight", @driver.SqlValue::Int(10L))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "TaskLabels",
     "tk2",
@@ -496,8 +567,22 @@ async fn verify_complete_relation_matrix(
   )
 
   // 7. Self-referencing n:1 and 1:1
-  let _ = storage.create_relation(driver, "PersonMentor", "p2", "p1", events)
-  let _ = storage.create_relation(driver, "PersonMentor", "p3", "p1", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "PersonMentor",
+    "p2",
+    "p1",
+    events,
+  )
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "PersonMentor",
+    "p3",
+    "p1",
+    events,
+  )
   let p1_mentees = storage
     .find_one(
       driver,
@@ -511,6 +596,7 @@ async fn verify_complete_relation_matrix(
   assert_eq(p1_mentees.get_related_many("mentees").unwrap().length(), 2)
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Node",
     Map([
@@ -520,6 +606,7 @@ async fn verify_complete_relation_matrix(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Node",
     Map([
@@ -528,7 +615,14 @@ async fn verify_complete_relation_matrix(
     ]),
     events,
   )
-  let _ = storage.create_relation(driver, "NodeNext", "n1", "n2", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "NodeNext",
+    "n1",
+    "n2",
+    events,
+  )
   let n2_prev = storage
     .find_one(
       driver,
@@ -543,6 +637,7 @@ async fn verify_complete_relation_matrix(
 
   // 8. Self-symmetric relation: reverse-edge dedup + bidirectional query/match/hydrate/delete
   let friend_link = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "PersonFriends",
     "p1",
@@ -555,7 +650,14 @@ async fn verify_complete_relation_matrix(
   // Forward duplicate rejected
   let mut saw_sym_fwd_dup = false
   try {
-    let _ = storage.create_relation(driver, "PersonFriends", "p1", "p2", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "PersonFriends",
+      "p1",
+      "p2",
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_sym_fwd_dup = true
@@ -566,7 +668,14 @@ async fn verify_complete_relation_matrix(
   // Reverse duplicate (p2, p1) rejected!
   let mut saw_sym_rev_dup = false
   try {
-    let _ = storage.create_relation(driver, "PersonFriends", "p2", "p1", events)
+    let _ = storage.create_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "PersonFriends",
+      "p2",
+      "p1",
+      events,
+    )
   } catch {
     @storage.StorageError::Driver(@driver.DriverError::UniqueViolation(..)) =>
       saw_sym_rev_dup = true
@@ -656,7 +765,12 @@ async fn verify_complete_relation_matrix(
   // Bidirectional delete_relation using reverse order (p2, p1)
   let ev_before_sym_del = events.length()
   let deleted_sym = storage.delete_relation(
-    driver, "PersonFriends", "p2", "p1", events,
+    @kernel.Cap::mint(),
+    driver,
+    "PersonFriends",
+    "p2",
+    "p1",
+    events,
   )
   assert_eq(deleted_sym.length(), 1)
   assert_eq(deleted_sym[0].id(), friend_link.id())
@@ -881,6 +995,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // --- A. Nested creation (3 levels deep across InlineFK + JoinTable with props) ---
   let tag1 = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Tag",
     Map([
@@ -961,7 +1076,11 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     @storage.RelationWriteOp::create_nested_many([(mid_idx, Map([]))]),
   )
   let root_rec = storage.create_with_relations(
-    driver, "Root", write_tree, events,
+    @kernel.Cap::mint(),
+    driver,
+    "Root",
+    write_tree,
+    events,
   )
   assert_eq(root_rec.id(), Some("r1"))
   assert_eq(storage.find(driver, "Mid").length(), 1)
@@ -980,6 +1099,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   let ev_before_rel_upd = events.length()
   let upd_link = storage.update_relation_by_id(
+    @kernel.Cap::mint(),
     driver,
     "MidLeaf",
     ml_id,
@@ -1003,6 +1123,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // update_relation by MatchExp on LeafTags
   let updated_tags = storage.update_relation(
+    @kernel.Cap::mint(),
     driver,
     "LeafTags",
     @storage.MatchExp::Eq("source_id", @driver.SqlValue::Text("l1")),
@@ -1014,6 +1135,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // UniqueConstraint on 1:1 JoinTable attached property enforced on update_relation
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Mid",
     Map([
@@ -1023,6 +1145,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Leaf",
     Map([
@@ -1032,6 +1155,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let ml2 = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "MidLeaf",
     "m2",
@@ -1045,6 +1169,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_rel_uq = false
   try {
     let _ = storage.update_relation_by_id(
+      @kernel.Cap::mint(),
       driver,
       "MidLeaf",
       ml2.id().unwrap(),
@@ -1067,6 +1192,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Clean up m2 (which cascades to l2)
   let _ = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Mid",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("m2")),
@@ -1083,6 +1209,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // --- C. Multi-hop reliance cascade with surviving non-reliance links ---
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Watcher",
     Map([
@@ -1094,6 +1221,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   )
   let ev_before_cascade = events.length()
   let deleted_roots = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "Root",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("r1")),
@@ -1147,6 +1275,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // --- D. Mutual reliance cycles (1:n cycle AND 1:1 cycle) terminate cleanly ---
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "MCycA",
     Map([
@@ -1156,6 +1285,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "MCycB",
     Map([
@@ -1164,9 +1294,24 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     ]),
     events,
   )
-  let _ = storage.create_relation(driver, "MCycAB", "ma1", "mb1", events)
-  let _ = storage.create_relation(driver, "MCycBA", "mb1", "ma1", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "MCycAB",
+    "ma1",
+    "mb1",
+    events,
+  )
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "MCycBA",
+    "mb1",
+    "ma1",
+    events,
+  )
   let del_mcyc = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "MCycA",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ma1")),
@@ -1177,6 +1322,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   assert_eq(storage.find(driver, "MCycB").length(), 0)
 
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "OCycA",
     Map([
@@ -1186,6 +1332,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "OCycB",
     Map([
@@ -1194,9 +1341,24 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     ]),
     events,
   )
-  let _ = storage.create_relation(driver, "OCycAB", "oa1", "ob1", events)
-  let _ = storage.create_relation(driver, "OCycBA", "ob1", "oa1", events)
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "OCycAB",
+    "oa1",
+    "ob1",
+    events,
+  )
+  let _ = storage.create_relation(
+    @kernel.Cap::mint(),
+    driver,
+    "OCycBA",
+    "ob1",
+    "oa1",
+    events,
+  )
   let del_ocyc = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "OCycA",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("oa1")),
@@ -1208,6 +1370,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Self-loop reliance deletion (cn_self -> cn_self) terminates cleanly with 1 Delete event
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "ChainNode",
     Map([
@@ -1217,10 +1380,16 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create_relation(
-    driver, "ChainNext", "cn_self", "cn_self", events,
+    @kernel.Cap::mint(),
+    driver,
+    "ChainNext",
+    "cn_self",
+    "cn_self",
+    events,
   )
   let self_del_events : Array[@storage.RecordMutationEvent] = []
   let del_self = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "ChainNode",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cn_self")),
@@ -1239,6 +1408,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     for i = 0; i < depth; i = i + 1 {
       let nid = "cn_" + i.to_string()
       let _ = storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "ChainNode",
         Map([
@@ -1249,7 +1419,12 @@ async fn verify_relation_props_nested_cascade_and_failfast(
       )
       if i > 0 {
         let _ = storage.create_relation_in_tx(
-          tx, "ChainNext", prev_id, nid, local_ev,
+          @kernel.Cap::mint(),
+          tx,
+          "ChainNext",
+          prev_id,
+          nid,
+          local_ev,
         )
       }
       prev_id = nid
@@ -1259,6 +1434,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   assert_eq(storage.find(driver, "ChainNode").length(), depth)
   let chain_del_events : Array[@storage.RecordMutationEvent] = []
   let del_head = storage.delete(
+    @kernel.Cap::mint(),
     driver,
     "ChainNode",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cn_0")),
@@ -1272,6 +1448,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // --- F. Relation rebinding (exclusive-side old-edge unbind) & Unlink via update_with_relations ---
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1281,6 +1458,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1290,6 +1468,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "User",
     Map([
@@ -1299,6 +1478,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Profile",
     Map([
@@ -1309,6 +1489,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Profile",
     Map([
@@ -1321,6 +1502,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Rebind 1:1 inline FK: pf1.owner -> u2 automatically unlinks pf2.owner -> NULL
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "Profile",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("pf1")),
@@ -1355,6 +1537,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Unlink 1:1 inline FK via Null semantics
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "Profile",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("pf1")),
@@ -1377,6 +1560,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Rebind 1:1 JoinTable with attached properties: u1 <-> bg1, u2 <-> bg2 => u1 <-> bg2
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Badge",
     Map([
@@ -1386,6 +1570,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Badge",
     Map([
@@ -1395,6 +1580,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserBadge",
     "u1",
@@ -1403,6 +1589,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     properties=Map([("note", @driver.SqlValue::Text("init1"))]),
   )
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserBadge",
     "u2",
@@ -1411,6 +1598,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     properties=Map([("note", @driver.SqlValue::Text("init2"))]),
   )
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -1435,6 +1623,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // Symmetric rebind & property update in place + Unlink
   let _ = storage.create_relation(
+    @kernel.Cap::mint(),
     driver,
     "UserFriends",
     "u1",
@@ -1444,6 +1633,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   )
   // From u2's side, keep u1 with updated closeness=10 and add u3 with closeness=8
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u2")),
@@ -1476,6 +1666,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   assert_eq(u1_u2_link[0].get("closeness"), Some(@driver.SqlValue::Int(10L)))
   // Unlink all of u2's symmetric friends
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "User",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u2")),
@@ -1488,6 +1679,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // 1:n inline FK rebind across owners: ra owns [ma, mb], rb owns [mc] -> ra.mids = [mb, mc]
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Root",
     Map([
@@ -1497,6 +1689,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Root",
     Map([
@@ -1506,6 +1699,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Mid",
     Map([
@@ -1516,6 +1710,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Mid",
     Map([
@@ -1526,6 +1721,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "Mid",
     Map([
@@ -1536,6 +1732,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
     events,
   )
   let _ = storage.update_with_relations(
+    @kernel.Cap::mint(),
     driver,
     "Root",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ra")),
@@ -1599,7 +1796,11 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_nested_unknown_prop = false
   try {
     let _ = storage.create_with_relations(
-      driver, "User", bad_nested_prop, events,
+      @kernel.Cap::mint(),
+      driver,
+      "User",
+      bad_nested_prop,
+      events,
     )
   } catch {
     @storage.StorageError::UnknownProperty(entity~, property~) =>
@@ -1613,6 +1814,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_bad_rel_prop = false
   try {
     let _ = storage.create_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "User",
       @storage.WriteWithRelations::new(
@@ -1641,6 +1843,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_bad_rel_name = false
   try {
     let _ = storage.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "User",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -1660,6 +1863,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_card_err = false
   try {
     let _ = storage.update_with_relations(
+      @kernel.Cap::mint(),
       driver,
       "User",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u1")),
@@ -1696,7 +1900,13 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   )
   let mut saw_cyc_err = false
   try {
-    let _ = storage.create_with_relations(driver, "User", cyc_write, events)
+    let _ = storage.create_with_relations(
+      @kernel.Cap::mint(),
+      driver,
+      "User",
+      cyc_write,
+      events,
+    )
   } catch {
     @storage.StorageError::InvalidRecord(_) => saw_cyc_err = true
     _ => ()
@@ -1708,6 +1918,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_reserved = false
   try {
     let _ = storage.update_relation(
+      @kernel.Cap::mint(),
       driver,
       "UserBadge",
       @storage.MatchExp::All,
@@ -1723,6 +1934,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_unknown_rel_upd_prop = false
   try {
     let _ = storage.update_relation(
+      @kernel.Cap::mint(),
       driver,
       "UserBadge",
       @storage.MatchExp::All,
@@ -1740,6 +1952,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
   let mut saw_missing_link = false
   try {
     let _ = storage.update_relation_by_id(
+      @kernel.Cap::mint(),
       driver,
       "UserBadge",
       "nonexistent_link_id",

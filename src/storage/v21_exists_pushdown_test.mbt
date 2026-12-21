@@ -234,6 +234,7 @@ async fn run_exists_pushdown_suite(
     title : String,
   ) -> Unit {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       raw_driver,
       "ExsFolder",
       Map([
@@ -263,6 +264,7 @@ async fn run_exists_pushdown_suite(
     price : @driver.SqlValue,
   ) -> Unit {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       raw_driver,
       "ExsDoc",
       Map([
@@ -345,6 +347,7 @@ async fn run_exists_pushdown_suite(
     active : Bool,
   ) -> Unit {
     let _ = storage.create(
+      @kernel.Cap::mint(),
       raw_driver,
       "ExsGrant",
       Map([
@@ -394,6 +397,7 @@ async fn run_exists_pushdown_suite(
 
   // Compliance flag on f-eng (critical) -> d2's folder is flagged
   let _ = storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsFlagAudit",
     Map([
@@ -406,6 +410,7 @@ async fn run_exists_pushdown_suite(
 
   // Cross-scale Decimal quota rule: scale=4 matching d1 & d3 (12.50 == 12.5000), non-matching 12.5001
   let _ = storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsQuotaRule",
     Map([
@@ -420,6 +425,7 @@ async fn run_exists_pushdown_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsQuotaRule",
     Map([
@@ -436,6 +442,7 @@ async fn run_exists_pushdown_suite(
 
   // MergedEntity attachments: d1 has VideoAtt, d2 has NoteAtt
   let _ = storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsVideoAtt",
     Map([
@@ -446,6 +453,7 @@ async fn run_exists_pushdown_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsNoteAtt",
     Map([
@@ -687,6 +695,7 @@ async fn run_exists_pushdown_suite(
   // 7. Set-level UPDATE with Exists WHERE (updates d1 & d2 status -> "verified")
   let upd_evs : Array[@storage.RecordMutationEvent] = []
   let updated = storage.update(
+    @kernel.Cap::mint(),
     raw_driver,
     "ExsDoc",
     active_grant_exists,
@@ -706,7 +715,13 @@ async fn run_exists_pushdown_suite(
 
   // 8. DELETE with NotExists WHERE (deletes d3, d4, d5; keeps d1, d2)
   let del_evs : Array[@storage.RecordMutationEvent] = []
-  let deleted = storage.delete(raw_driver, "ExsDoc", no_active_grant, del_evs)
+  let deleted = storage.delete(
+    @kernel.Cap::mint(),
+    raw_driver,
+    "ExsDoc",
+    no_active_grant,
+    del_evs,
+  )
   assert_eq(extract_sorted_ids(deleted), ["d3", "d4", "d5"])
   let remaining = storage.find(raw_driver, "ExsDoc")
   assert_eq(extract_sorted_ids(remaining), ["d1", "d2"])

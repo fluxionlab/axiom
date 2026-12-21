@@ -125,6 +125,7 @@ async fn riw_run(drv : &@driver.DatabaseDriver) -> Unit {
   // The row moves on, as the state machine would move it.
   let _ = @driver.with_transaction(drv, async fn(tx) {
     storage.update_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "Slot",
       @storage.MatchExp::Eq("code", riw_text("a")),

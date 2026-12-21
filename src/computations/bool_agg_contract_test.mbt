@@ -1224,10 +1224,17 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("note", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolItem", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolItem",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BoolBadge") {
     let _ = raw_storage.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BoolBadge",
       Map([
@@ -1240,6 +1247,7 @@ async fn run_c1_a4_core_scenario(
   }
   for row in controller.find_records("BoolTeam") {
     let _ = raw_storage.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BoolTeam",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -1256,7 +1264,13 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("team", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolTask", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolTask",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BoolMember") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -1267,7 +1281,13 @@ async fn run_c1_a4_core_scenario(
       Some(v) => f.set("badge", v)
       None => ()
     }
-    let _ = raw_storage.create(fresh_driver, "BoolMember", f, mut_sink)
+    let _ = raw_storage.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolMember",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BoolAuditLink") {
     let sid = match row.get("source_id") {
@@ -1279,7 +1299,12 @@ async fn run_c1_a4_core_scenario(
       _ => ""
     }
     let _ = raw_storage.create_relation(
-      fresh_driver, "BoolAuditLink", sid, tid, mut_sink,
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BoolAuditLink",
+      sid,
+      tid,
+      mut_sink,
     )
   }
 
@@ -2317,6 +2342,7 @@ async fn run_c1_a4_advanced_scenario(
   let mut_sink : Array[@storage.RecordMutationEvent] = []
   for row in controller.find_records("BA_Category") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Category",
       Map([
@@ -2329,6 +2355,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_RevOwner") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_RevOwner",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2347,10 +2374,11 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("cat", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Doc", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "BA_Doc", f, mut_sink)
   }
   for row in controller.find_records("BA_Project") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Project",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2359,6 +2387,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_Peer") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Peer",
       Map([
@@ -2371,6 +2400,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_SrcA") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_SrcA",
       Map([("id", row.get("id").unwrap()), ("ok", row.get("ok").unwrap())]),
@@ -2379,6 +2409,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_SrcB") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_SrcB",
       Map([("id", row.get("id").unwrap()), ("ok", row.get("ok").unwrap())]),
@@ -2387,6 +2418,7 @@ async fn run_c1_a4_advanced_scenario(
   }
   for row in controller.find_records("BA_Cust") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_Cust",
       Map([("id", row.get("id").unwrap()), ("name", row.get("name").unwrap())]),
@@ -2402,7 +2434,13 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("cust", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Order", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_Order",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("BA_Line") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -2413,7 +2451,13 @@ async fn run_c1_a4_advanced_scenario(
       Some(v) => f.set("order", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "BA_Line", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_Line",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BA_OwnerDoc") {
     let sid = match row.get("source_id") {
@@ -2424,7 +2468,14 @@ async fn run_c1_a4_advanced_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "BA_OwnerDoc", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_OwnerDoc",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
   for row in controller.find_relations("BA_ProjectDoc") {
     let sid = match row.get("source_id") {
@@ -2436,6 +2487,7 @@ async fn run_c1_a4_advanced_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_ProjectDoc",
       sid,
@@ -2454,6 +2506,7 @@ async fn run_c1_a4_advanced_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "BA_ActiveReview",
       sid,
@@ -2471,7 +2524,14 @@ async fn run_c1_a4_advanced_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "BA_PeerLink", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "BA_PeerLink",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
 
   let oracle = @runtime.Controller::new(schema, fresh_driver)
@@ -3700,6 +3760,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   let mut_sink : Array[@storage.RecordMutationEvent] = []
   for row in controller.find_records("D4Proj") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Proj",
       Map([
@@ -3727,6 +3788,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
     // Insert active=true first so FilteredEntity relation D4ActiveProjTag links can be replayed,
     // then flip inactive tags back to active=false before running oracle.setup().
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Tag",
       Map([
@@ -3739,6 +3801,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4RevProj") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevProj",
       Map([
@@ -3751,6 +3814,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4RevTag") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevTag",
       Map([("id", row.get("id").unwrap()), ("label", row.get("label").unwrap())]),
@@ -3759,6 +3823,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for row in controller.find_records("D4Node") {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Node",
       Map([
@@ -3779,6 +3844,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4ProjTag",
       sid,
@@ -3797,6 +3863,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4RevProjTag",
       sid,
@@ -3815,6 +3882,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4ActiveProjTag",
       sid,
@@ -3825,6 +3893,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
   }
   for tid in inactive_tag_ids {
     let _ = raw.update(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4Tag",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
@@ -3842,6 +3911,7 @@ async fn run_c1_a4_d_c4_01_dual_update_scenario(
       _ => ""
     }
     let _ = raw.create_relation(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D4NodeLink",
       sid,
@@ -4540,6 +4610,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
   // Insert all rows first without self-FK, then update self-FKs cleanly
   for row in rows {
     let _ = raw.create(
+      @kernel.Cap::mint(),
       fresh_driver,
       "D6Emp",
       Map([
@@ -4560,6 +4631,7 @@ async fn run_c1_a4_d_c6_01_self_inline_host_scenario(
           _ => ""
         }
         let _ = raw.update(
+          @kernel.Cap::mint(),
           fresh_driver,
           "D6Emp",
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -4983,7 +5055,13 @@ async fn run_c1_a4_d_c6_02_in_null_3vl_scenario(
       Some(v) => f.set("score", v)
       None => ()
     }
-    let _ = raw.create(fresh_driver, "D6InItem", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D6InItem",
+      f,
+      mut_sink,
+    )
   }
   let oracle = @runtime.Controller::new(schema, fresh_driver)
   @computations.register_builtin_computations_on_controller(oracle)
@@ -6254,7 +6332,7 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
       ("label", row.get("label").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Org", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "D7Org", f, mut_sink)
   }
   for row in controller.find_records("D7Vendor") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6262,7 +6340,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
       ("tier", row.get("tier").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Vendor", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Vendor",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Account") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6271,14 +6355,26 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("credit", row.get("credit").unwrap()),
       ("org", row.get("org").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Account", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Account",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Customer") {
     let f : Map[String, @driver.SqlValue] = Map([
       ("id", row.get("id").unwrap()),
       ("name", row.get("name").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Customer", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Customer",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Order") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6291,7 +6387,13 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("customer", row.get("customer").unwrap_or(@driver.SqlValue::Null)),
       ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Order", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Order",
+      f,
+      mut_sink,
+    )
   }
   for row in controller.find_records("D7Tag") {
     let f : Map[String, @driver.SqlValue] = Map([
@@ -6301,14 +6403,20 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       ("weight", row.get("weight").unwrap()),
       ("vendor", row.get("vendor").unwrap_or(@driver.SqlValue::Null)),
     ])
-    let _ = raw.create(fresh_driver, "D7Tag", f, mut_sink)
+    let _ = raw.create(@kernel.Cap::mint(), fresh_driver, "D7Tag", f, mut_sink)
   }
   for row in controller.find_records("D7Project") {
     let f : Map[String, @driver.SqlValue] = Map([
       ("id", row.get("id").unwrap()),
       ("title", row.get("title").unwrap()),
     ])
-    let _ = raw.create(fresh_driver, "D7Project", f, mut_sink)
+    let _ = raw.create(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7Project",
+      f,
+      mut_sink,
+    )
   }
   for rel in controller.find_relations("D7ProjTag") {
     let sid = match rel.get("source_id") {
@@ -6319,7 +6427,14 @@ async fn run_c1_a4_d_c7_01_nested_match_ops_scenario(
       Some(@driver.SqlValue::Text(s)) => s
       _ => ""
     }
-    let _ = raw.create_relation(fresh_driver, "D7ProjTag", sid, tid, mut_sink)
+    let _ = raw.create_relation(
+      @kernel.Cap::mint(),
+      fresh_driver,
+      "D7ProjTag",
+      sid,
+      tid,
+      mut_sink,
+    )
   }
 
   let oracle = @runtime.Controller::new(schema, fresh_driver)

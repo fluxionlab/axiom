@@ -924,6 +924,7 @@ async fn run_generative_fuzz_seed(
         match m {
           GenMutation::AddGlobalCount(dict_name~, ..) => {
             ctrl_v2.storage.set_global_value(
+              @kernel.Cap::mint(),
               drv_v2,
               dict_name,
               @driver.SqlValue::Int(99999L),

@@ -49,7 +49,12 @@ async fn write_persisted_sm_state_in_tx(
   state_name : String,
 ) -> Unit raise MigrationError {
   let key = sm_migration_state_key(handle_id, host_id)
-  storage.set_global_value_in_tx(tx, key, @driver.SqlValue::Text(state_name)) catch {
+  storage.set_global_value_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    key,
+    @driver.SqlValue::Text(state_name),
+  ) catch {
     err => raise MigrationError::Storage(err)
   }
 }
@@ -483,12 +488,18 @@ async fn apply_rsm_state_graph_mapping_in_tx(
             patch.set(state_prop, @driver.SqlValue::Text(next_state))
             if is_rel {
               let _ = storage.update_relation_by_id_in_tx(
-                tx, host_record, rid, patch, emitted_out,
+                @kernel.Cap::mint(),
+                tx,
+                host_record,
+                rid,
+                patch,
+                emitted_out,
               ) catch {
                 err => raise MigrationError::Storage(err)
               }
             } else {
               let _ = storage.update_in_tx(
+                @kernel.Cap::mint(),
                 tx,
                 host_record,
                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),

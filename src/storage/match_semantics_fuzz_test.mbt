@@ -1182,7 +1182,13 @@ async fn populate_match_fuzz_world_in_tx(
         None => @driver.SqlValue::Null
       },
     )
-    let rec = storage.create_in_tx(tx, "MsDept", data, events)
+    let rec = storage.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "MsDept",
+      data,
+      events,
+    )
     let id = rec.id().unwrap()
     let row : MsDeptRow = { id, region, budget, code, limit_amt, }
     depts.push(row)
@@ -1207,7 +1213,13 @@ async fn populate_match_fuzz_world_in_tx(
         None => @driver.SqlValue::Null
       },
     )
-    let rec = storage.create_in_tx(tx, "MsMember", data, events)
+    let rec = storage.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "MsMember",
+      data,
+      events,
+    )
     let id = rec.id().unwrap()
     let row : MsMemberRow = { id, role, level, }
     members.push(row)
@@ -1237,7 +1249,13 @@ async fn populate_match_fuzz_world_in_tx(
         None => @driver.SqlValue::Null
       },
     )
-    let rec = storage.create_in_tx(tx, "MsTeam", data, events)
+    let rec = storage.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "MsTeam",
+      data,
+      events,
+    )
     let tid = rec.id().unwrap()
     let m_ids : Array[String] = []
     let m_cnt = rng.next_int(3)
@@ -1245,7 +1263,12 @@ async fn populate_match_fuzz_world_in_tx(
       let idx = rng.next_int(avail_members.length())
       let mid = avail_members.remove(idx)
       let _ = storage.create_relation_in_tx(
-        tx, "MsTeamMembers", tid, mid, events,
+        @kernel.Cap::mint(),
+        tx,
+        "MsTeamMembers",
+        tid,
+        mid,
+        events,
       )
       m_ids.push(mid)
       team_by_member_id.set(mid, tid)
@@ -1313,12 +1336,23 @@ async fn populate_match_fuzz_world_in_tx(
         None => @driver.SqlValue::Null
       },
     )
-    let rec = storage.create_in_tx(tx, "MsUser", data, events)
+    let rec = storage.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "MsUser",
+      data,
+      events,
+    )
     let uid = rec.id().unwrap()
     match dept_id {
       Some(did) => {
         let _ = storage.create_relation_in_tx(
-          tx, "MsUserDept", uid, did, events,
+          @kernel.Cap::mint(),
+          tx,
+          "MsUserDept",
+          uid,
+          did,
+          events,
         )
       }
       None => ()
@@ -1329,6 +1363,7 @@ async fn populate_match_fuzz_world_in_tx(
       let tidx = avail_team_indices.remove(pick_pos)
       let old_t = teams[tidx]
       let _ = storage.create_relation_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "MsUserTeams",
         uid,
@@ -1377,6 +1412,7 @@ async fn populate_match_fuzz_world_in_tx(
           },
         )
         let _ = storage.create_relation_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "MsUserCollabs",
           uid,
@@ -1407,6 +1443,7 @@ async fn populate_match_fuzz_world_in_tx(
       let cid = users[child_idx].id
       let pid = users[parent_idx].id
       let _ = storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         "MsUser",
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cid)),
@@ -1453,6 +1490,7 @@ async fn populate_match_fuzz_world_in_tx(
       },
     )
     let _ = storage.create_relation_in_tx(
+      @kernel.Cap::mint(),
       tx,
       "MsUserFriends",
       a,

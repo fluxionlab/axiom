@@ -410,7 +410,13 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
   // (inserted directly via ERStorage bypassing Phase A), then verify COALESCE(col, 0) + $delta.
   let w_null = @driver.with_transaction(driver, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
-    controller.storage.create_in_tx(tx, "Wallet", Map([]), evs)
+    controller.storage.create_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "Wallet",
+      Map([]),
+      evs,
+    )
   })
   let w_null_id = w_null.id().unwrap()
   let w_null_before = controller
@@ -1160,6 +1166,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
       let evs : Array[@storage.RecordMutationEvent] = []
       for acct in accounts {
         let r = fresh_storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "LedgerAccount",
           Map([
@@ -1172,6 +1179,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
       }
       for e in entries {
         let _ = fresh_storage.create_in_tx(
+          @kernel.Cap::mint(),
           tx,
           "LedgerEntry",
           Map([

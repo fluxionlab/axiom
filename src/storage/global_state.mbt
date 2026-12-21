@@ -276,6 +276,7 @@ fn build_ensure_global_placeholder_sql(d : @driver.Dialect) -> String {
 /// cleanly even on initial creation.
 pub async fn ERStorage::lock_global_key_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
@@ -342,6 +343,7 @@ pub async fn ERStorage::get_global_value(
 /// Upserts a global state value into `_RealDictionary_` inside an active transaction.
 pub async fn ERStorage::set_global_value_in_tx(
   self : ERStorage,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   key : String,
   val : @driver.SqlValue,
@@ -357,6 +359,7 @@ pub async fn ERStorage::set_global_value_in_tx(
 /// Upserts a global state value into `_RealDictionary_` directly on `driver`.
 pub async fn ERStorage::set_global_value(
   self : ERStorage,
+  _cap : @kernel.Cap,
   driver : &@driver.DatabaseDriver,
   key : String,
   val : @driver.SqlValue,

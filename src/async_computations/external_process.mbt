@@ -1790,6 +1790,7 @@ async fn settle_external_process_impl(
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
         let cas_out = controller.storage.compare_and_set_record_in_tx(
+          @kernel.Cap::mint(),
           tx,
           proc.host_entity,
           record_id,
@@ -1868,6 +1869,7 @@ async fn settle_external_process_impl(
         attempt_fence.to_string() + ":" + outcome_kind
       }
       controller.storage.set_global_value_in_tx(
+        @kernel.Cap::mint(),
         tx,
         dict_key,
         @driver.SqlValue::Text(marker_text),

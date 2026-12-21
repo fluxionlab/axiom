@@ -599,6 +599,7 @@ pub async fn ActionWriteContext::update_fact(
   }
   let start_idx = self.events.length()
   let updated = self.storage.update_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     entity_name,
     match_exp,
@@ -626,6 +627,7 @@ pub async fn ActionWriteContext::delete_fact(
   self.derived_guard.check_delete(entity_name)
   let start_idx = self.events.length()
   let deleted = self.storage.delete_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     entity_name,
     match_exp,
@@ -690,6 +692,7 @@ pub async fn ActionWriteContext::update_relation(
   }
   self.derived_guard.check_relation_write(relation_name, properties)
   self.storage.update_relation_by_id_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     relation_name,
     link_id,
@@ -709,6 +712,7 @@ pub async fn ActionWriteContext::delete_relation(
 ) -> Array[@storage.Record] raise RuntimeError {
   self.derived_guard.check_relation_delete(relation_name)
   self.storage.delete_relation_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     relation_name,
     source_id,
@@ -920,7 +924,12 @@ pub async fn ActionWriteContext::atomic_increment(
     target,
     self.supports_for_update,
   )
-  let next_val = self.storage.atomic_increment_in_tx(self.tx, target, delta) catch {
+  let next_val = self.storage.atomic_increment_in_tx(
+    @kernel.Cap::mint(),
+    self.tx,
+    target,
+    delta,
+  ) catch {
     err => raise RuntimeError::Storage(err)
   }
   record_tx_baseline_after_atomic(
@@ -949,6 +958,7 @@ pub async fn ActionWriteContext::atomic_compare_and_set(
     self.supports_for_update,
   )
   let ok = self.storage.atomic_compare_and_set_in_tx(
+    @kernel.Cap::mint(),
     self.tx,
     target,
     expected,
@@ -3247,6 +3257,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         None => ()
       }
       let claim = self.storage.claim_dispatch_idempotency_in_tx(
+        @kernel.Cap::mint(),
         tx,
         ns,
         key,
@@ -3592,6 +3603,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
       let ids_json = Json::array(result_ids).stringify()
       let audit_events : Array[@storage.RecordMutationEvent] = []
       let _ = self.storage.update_in_tx(
+        @kernel.Cap::mint(),
         tx,
         interaction.event_entity_name,
         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev_id)),
@@ -3683,6 +3695,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         clean_after_dispatch_context,
       )
       let ok = self.storage.finish_dispatch_idempotency_in_tx(
+        @kernel.Cap::mint(),
         tx,
         ns,
         key,
@@ -4318,6 +4331,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
               None => ()
             }
             let claim = self.storage.claim_dispatch_idempotency_in_tx(
+              @kernel.Cap::mint(),
               tx,
               ns,
               key,
@@ -4448,6 +4462,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
               clean_after_dispatch_context,
             )
             let ok = self.storage.finish_dispatch_idempotency_in_tx(
+              @kernel.Cap::mint(),
               tx,
               ns,
               key,
@@ -4778,6 +4793,7 @@ pub async fn Controller::update_fact(
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let updated = self.storage.update_in_tx(
+      @kernel.Cap::mint(),
       tx,
       entity_name,
       match_exp,
@@ -4839,7 +4855,13 @@ pub async fn Controller::delete_fact(
     Array[@storage.RecordMutationEvent],
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
-    let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
+    let deleted = self.storage.delete_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      entity_name,
+      match_exp,
+      events,
+    ) catch {
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
@@ -4948,7 +4970,12 @@ pub async fn Controller::update_relation(
     ) {
       let events : Array[@storage.RecordMutationEvent] = []
       let rec = self.storage.update_relation_by_id_in_tx(
-        tx, relation_name, link_id, properties, events,
+        @kernel.Cap::mint(),
+        tx,
+        relation_name,
+        link_id,
+        properties,
+        events,
       ) catch {
         err => raise RuntimeError::Storage(err)
       }
@@ -5008,7 +5035,12 @@ pub async fn Controller::delete_relation(
   ) = self.with_hooked_transaction(async fn(tx) {
     let events : Array[@storage.RecordMutationEvent] = []
     let deleted = self.storage.delete_relation_in_tx(
-      tx, relation_name, source_id, target_id, events,
+      @kernel.Cap::mint(),
+      tx,
+      relation_name,
+      source_id,
+      target_id,
+      events,
     ) catch {
       err => raise RuntimeError::Storage(err)
     }

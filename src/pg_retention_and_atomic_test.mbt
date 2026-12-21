@@ -803,6 +803,7 @@ async fn run_real_dict_interop_on_driver(
   // Global value written via storage.atomic_increment_global is readable via ctrl.get_global_value
   assert_eq(
     ctrl.storage.atomic_increment_global(
+      @kernel.Cap::mint(),
       driver,
       "global_seq",
       @driver.SqlValue::Int(3L),

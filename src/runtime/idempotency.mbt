@@ -993,6 +993,7 @@ pub async fn Controller::claim_idempotency_in_tx(
   }
   let use_for_update = self.driver.capabilities().supports_for_update
   let outcome = self.storage.claim_dispatch_idempotency_in_tx(
+    @kernel.Cap::mint(),
     tx,
     scope_namespace,
     idempotency_key,
@@ -1057,7 +1058,12 @@ pub async fn Controller::finish_idempotency_in_tx(
     None => None
   }
   let ok = self.storage.finish_dispatch_idempotency_in_tx(
-    tx, scope_namespace, idempotency_key, clean_result_json, clean_context_json,
+    @kernel.Cap::mint(),
+    tx,
+    scope_namespace,
+    idempotency_key,
+    clean_result_json,
+    clean_context_json,
     ts,
   ) catch {
     err => raise RuntimeError::Storage(err)

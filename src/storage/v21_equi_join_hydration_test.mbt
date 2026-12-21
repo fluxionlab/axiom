@@ -221,12 +221,19 @@ async fn run_equi_join_storage_suite(
       ("secret_token", @driver.SqlValue::Text("sec-null")),
     ]),
   ]
-  let _ = storage.create_batch(driver, "EjCustomer", cust_rows, evs)
+  let _ = storage.create_batch(
+    @kernel.Cap::mint(),
+    driver,
+    "EjCustomer",
+    cust_rows,
+    evs,
+  )
 
   // Seed SKUs (1 active, 1 inactive)
   let p_sku1 = @core.DecimalValue::from_string("12.5000")
   let p_sku2 = @core.DecimalValue::from_string("99.0000")
   let _ = storage.create_batch(
+    @kernel.Cap::mint(),
     driver,
     "EjSku",
     [
@@ -250,6 +257,7 @@ async fn run_equi_join_storage_suite(
 
   // Seed region notes (multiple per (tenant, region) with varying seq for filter + order_by)
   let _ = storage.create_batch(
+    @kernel.Cap::mint(),
     driver,
     "EjRegionNote",
     [
@@ -294,6 +302,7 @@ async fn run_equi_join_storage_suite(
 
   // Seed mixed-type (Text, Int, Decimal(12,4), Bool) target & MergedEntity members
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "EjPriceTier",
     Map([
@@ -310,6 +319,7 @@ async fn run_equi_join_storage_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "EjAssetImg",
     Map([
@@ -320,6 +330,7 @@ async fn run_equi_join_storage_suite(
     evs,
   )
   let _ = storage.create(
+    @kernel.Cap::mint(),
     driver,
     "EjAssetVid",
     Map([
@@ -417,7 +428,13 @@ async fn run_equi_join_storage_suite(
       ]),
     )
   }
-  let _ = storage.create_batch(driver, "EjOrder", order_rows, evs)
+  let _ = storage.create_batch(
+    @kernel.Cap::mint(),
+    driver,
+    "EjOrder",
+    order_rows,
+    evs,
+  )
 
   let parent_records = storage.find(
     driver,

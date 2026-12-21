@@ -1852,6 +1852,7 @@ async fn run_v2_extremum_oracle_seed(
   let dummy_events : Array[@storage.RecordMutationEvent] = []
   for h in hosts {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "Portfolio",
       Map([
@@ -1865,6 +1866,7 @@ async fn run_v2_extremum_oracle_seed(
   }
   for q in quotes {
     let _ = fresh_storage.create(
+      @kernel.Cap::mint(),
       fresh_drv,
       "Quote",
       Map([

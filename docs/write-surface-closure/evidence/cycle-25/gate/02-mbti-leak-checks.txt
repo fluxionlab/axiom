@@ -1,0 +1,18 @@
+# HEAD a54b1dd (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      44
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  44 Self, @kernel.Cap, 
+## packages importing internal/kernel (from .mbti import blocks)
+src/storage/pkg.generated.mbti

@@ -810,6 +810,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
     let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = controller.storage.create_in_tx(
+        @kernel.Cap::mint(),
         tx,
         @core.interaction_event_entity_name,
         Map([
@@ -2269,6 +2270,7 @@ async fn verify_state_machine_reference_sweep(
         let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = ctrl.storage.create_in_tx(
+            @kernel.Cap::mint(),
             tx,
             @core.interaction_event_entity_name,
             Map([

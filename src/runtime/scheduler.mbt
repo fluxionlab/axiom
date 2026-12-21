@@ -1355,6 +1355,7 @@ async fn hard_delete_host_in_tx(
           ) {
           (Some(src_id), Some(tgt_id)) => {
             let _ = ctx.storage.delete_relation_in_tx(
+              @kernel.Cap::mint(),
               ctx.tx,
               record_name,
               src_id,
@@ -1379,6 +1380,7 @@ async fn hard_delete_host_in_tx(
       None => ()
       Some(_) => {
         let _ = ctx.storage.delete_in_tx(
+          @kernel.Cap::mint(),
           ctx.tx,
           record_name,
           @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -1453,6 +1455,7 @@ async fn apply_record_patch_in_tx(
         }
         if effective.length() > 0 {
           let _ = ctx.storage.update_relation_by_id_in_tx(
+            @kernel.Cap::mint(),
             ctx.tx,
             record_name,
             rid,
@@ -1488,6 +1491,7 @@ async fn apply_record_patch_in_tx(
         }
         if effective.length() > 0 {
           let _ = ctx.storage.update_in_tx(
+            @kernel.Cap::mint(),
             ctx.tx,
             record_name,
             @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -1572,7 +1576,12 @@ async fn apply_computation_output(
             err => raise RuntimeError::Storage(err)
           }
           if old_val != Some(new_val) {
-            ctx.storage.set_global_value_in_tx(ctx.tx, key, new_val) catch {
+            ctx.storage.set_global_value_in_tx(
+              @kernel.Cap::mint(),
+              ctx.tx,
+              key,
+              new_val,
+            ) catch {
               err => raise RuntimeError::Storage(err)
             }
             let new_fields : Map[String, @driver.SqlValue] = Map([])
@@ -1626,6 +1635,7 @@ async fn apply_computation_output(
                       let patch : Map[String, @driver.SqlValue] = Map([])
                       patch.set(property, new_val)
                       let _ = ctx.storage.update_relation_by_id_in_tx(
+                        @kernel.Cap::mint(),
                         ctx.tx,
                         entity,
                         rid,
@@ -1651,6 +1661,7 @@ async fn apply_computation_output(
                       let patch : Map[String, @driver.SqlValue] = Map([])
                       patch.set(property, new_val)
                       let _ = ctx.storage.update_in_tx(
+                        @kernel.Cap::mint(),
                         ctx.tx,
                         entity,
                         @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),

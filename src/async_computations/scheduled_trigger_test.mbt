@@ -3084,6 +3084,7 @@ async fn run_c02_external_process_timeout_suite(
 
   // Seed 3 hosts directly via storage (bypassing DerivedFieldGuard on attempt_fence for direct timeout tests)
   let _ = controller.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "RenderJob",
     Map([
@@ -3095,6 +3096,7 @@ async fn run_c02_external_process_timeout_suite(
     [],
   )
   let _ = controller.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "RenderJob",
     Map([
@@ -3106,6 +3108,7 @@ async fn run_c02_external_process_timeout_suite(
     [],
   )
   let _ = controller.storage.create(
+    @kernel.Cap::mint(),
     driver,
     "RenderJob",
     Map([
@@ -3118,6 +3121,7 @@ async fn run_c02_external_process_timeout_suite(
   )
   // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_
   controller.storage.set_global_value(
+    @kernel.Cap::mint(),
     driver,
     "__axiom_ep_settled__:render_video:rj_settled",
     @driver.SqlValue::Text("2:completed"),

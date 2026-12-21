@@ -8,6 +8,7 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "fluxionlab/axiom/internal/kernel",
 } for "test"
 
 supported_targets = "native+js"

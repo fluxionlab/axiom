@@ -1835,6 +1835,7 @@ async fn Controller::erase_subject_in_tx(
               blob_cols,
             )
             let deleted = self.storage.delete_relation_in_tx(
+              @kernel.Cap::mint(),
               tx,
               rname,
               link.sid,
@@ -1885,6 +1886,7 @@ async fn Controller::erase_subject_in_tx(
                   blob_cols,
                 )
                 let _ = self.storage.update_relation_by_id_in_tx(
+                  @kernel.Cap::mint(),
                   tx,
                   rname,
                   link.lid,
@@ -2040,6 +2042,7 @@ async fn Controller::erase_subject_in_tx(
           id_vals.push(@driver.SqlValue::Text(ids[j]))
         }
         let deleted = self.storage.delete_in_tx(
+          @kernel.Cap::mint(),
           tx,
           ename,
           @storage.MatchExp::In("id", id_vals),
@@ -2093,6 +2096,7 @@ async fn Controller::erase_subject_in_tx(
                 id_vals.push(@driver.SqlValue::Text(ids[j]))
               }
               let updated = self.storage.update_in_tx(
+                @kernel.Cap::mint(),
                 tx,
                 ename,
                 @storage.MatchExp::In("id", id_vals),
@@ -2231,7 +2235,9 @@ async fn Controller::erase_subject_in_tx(
     }
   }
   let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
-    tx, matched_idem_keys,
+    @kernel.Cap::mint(),
+    tx,
+    matched_idem_keys,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
