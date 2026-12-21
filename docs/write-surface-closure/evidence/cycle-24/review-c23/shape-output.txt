@@ -1,0 +1,29 @@
+1 GUARDED runtime S1S2:insert_entity_row_in_tx | ComputationContext::create_owned_entity
+1 GUARDED runtime S1S2:insert_relation_link_in_tx | ComputationContext::create_owned_relation
+1 GUARDED runtime S1S2:upsert_entity_row_by_key_in_tx | ComputationContext::upsert_owned_entity_by_key
+1 GUARDED runtime atomic_delta_in_tx | ComputationContext::atomic_delta_owned
+1 GUARDED runtime compare_and_set_record_in_tx | ComputationContext::compare_and_set_owned
+1 GUARDED runtime compare_and_set_relation_in_tx | ComputationContext::compare_and_set_relation_owned
+1 GUARDED runtime delete_in_tx | ComputationContext::delete_owned_entity
+1 GUARDED runtime delete_relation_in_tx | ComputationContext::delete_owned_relation
+1 GUARDED runtime set_global_value_in_tx | ComputationContext::set_owned_global_value
+1 GUARDED runtime update_in_tx | ComputationContext::update_owned_entity
+1 GUARDED runtime update_in_tx,update_relation_by_id_in_tx | ComputationContext::update_owned_property
+1 GUARDED runtime update_relation_by_id_in_tx | ComputationContext::update_owned_relation_by_id
+1 REPORT async_computations S3:execute | mark_task_status_in_tx
+13 REPORT migration S3:execute | apply_pre_recompute_constraint_cleanup_in_tx; ensure_entity_identity_index_for_entity_in_tx; ensure_entity_identity_indexes_in_tx; MigrationLockGuard::heartbeat; invalidate_async_task_table_by_name_in_tx; clear_computation_internal_cache_in_tx; mark_migration_op_complete_in_tx; update_migration_run_phase_in_tx; update_migration_run_checkpoint_in_tx; try_recompute_lookup_set_sql_in_tx; try_recompute_abelian_agg_set_sql_in_tx; try_recompute_extremum_set_sql_in_tx; try_backfill_fact_property_set_sql_in_tx
+1 REPORT migration delete_in_tx,delete_relation_in_tx | run_migration_recomputations_in_tx
+1 REPORT migration delete_in_tx,delete_relation_in_tx,set_global_value_in_tx,update_in_tx,update_relation_by_id_in_tx | write_migration_scalar_value_in_tx
+2 REPORT migration set_global_value_in_tx | seed_scoped_sequences_in_tx; write_persisted_sm_state_in_tx
+4 REPORT migration update_in_tx,update_relation_by_id_in_tx | apply_fact_backfill_row_in_tx; apply_migration_computation_output_in_tx; apply_event_rebuild_properties_row_in_tx; apply_rsm_state_graph_mapping_in_tx
+1 REPORT runtime S1S2:ensure_entity_row_by_key_in_tx | ComputationContext::ensure_group_host_by_key
+1 REPORT runtime atomic_compare_and_set_global_in_tx | ComputationContext::atomic_compare_and_set_internal_state
+1 REPORT runtime atomic_increment_global_in_tx | ComputationContext::atomic_increment_internal_state
+1 REPORT runtime delete_in_tx,delete_relation_in_tx | hard_delete_host_in_tx
+1 REPORT runtime ensure_record_by_key_in_tx | ensure_entity_row_by_key_in_tx
+1 REPORT runtime lock_global_key_in_tx | ComputationContext::lock_internal_state
+1 REPORT runtime set_global_value_in_tx | ComputationContext::set_internal_state
+1 REPORT runtime set_global_value_in_tx,update_in_tx,update_relation_by_id_in_tx | apply_computation_output
+1 REPORT runtime update_in_tx | ComputationContext::advance_external_process_fence
+1 REPORT runtime update_in_tx,update_relation_by_id_in_tx | apply_record_patch_in_tx
+decls 44 shapes 28
