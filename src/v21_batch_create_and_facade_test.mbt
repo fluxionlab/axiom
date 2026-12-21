@@ -353,33 +353,81 @@ async fn run_batch_260_benchmark(
       source_property="bucket_code",
     ),
   ])
+  // Batch import: one interaction whose handler writes the rows staged in
+  // `staged_rows` into the entity named by the payload with a single
+  // `ActionWriteContext::create_facts_batch`; single-row create: one
+  // interaction whose handler writes its payload as one `PerfRow`.
+  let import_rows = @axiom.Interaction::new(
+    name="ImportPerfRows",
+    action=@axiom.Action::new("ImportPerfRows"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
+  let create_row = @axiom.Interaction::new(
+    name="CreatePerfRow",
+    action=@axiom.Action::new("CreatePerfRow"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
   let schema = @axiom.Schema::compile([
-    @axiom.SchemaModule::new("perf_batch_mod", entities=[bucket, row_ent], computation_bindings=[
-      @axiom.ComputationBinding::new(
-        target=@axiom.BindingTarget::Property(
-          record="PerfBucket",
-          property="cnt",
+    @axiom.SchemaModule::new(
+      "perf_batch_mod",
+      entities=[bucket, row_ent],
+      interactions=[import_rows, create_row],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          target=@axiom.BindingTarget::Property(
+            record="PerfBucket",
+            property="cnt",
+          ),
+          join_key=Some(jk),
+          spec=@axiom.ComputationSpec::Count(
+            @axiom.CountSpec::new(record_name="PerfRow"),
+          ),
         ),
-        join_key=Some(jk),
-        spec=@axiom.ComputationSpec::Count(
-          @axiom.CountSpec::new(record_name="PerfRow"),
+        @axiom.ComputationBinding::new(
+          target=@axiom.BindingTarget::Property(
+            record="PerfBucket",
+            property="total",
+          ),
+          join_key=Some(jk),
+          spec=@axiom.ComputationSpec::Summation(
+            @axiom.SummationSpec::new(
+              record_name="PerfRow",
+              value_field="amount",
+            ),
+          ),
         ),
-      ),
-      @axiom.ComputationBinding::new(
-        target=@axiom.BindingTarget::Property(
-          record="PerfBucket",
-          property="total",
-        ),
-        join_key=Some(jk),
-        spec=@axiom.ComputationSpec::Summation(
-          @axiom.SummationSpec::new(record_name="PerfRow", value_field="amount"),
-        ),
-      ),
-    ]),
+      ],
+    ),
   ])
   let managed = @axiom.new_managed_controller(schema, drv)
   let ctrl = managed.controller
+  let staged_rows : Ref[Array[Map[String, @axiom.SqlValue]]] = Ref([])
+  let imported : Ref[Array[@axiom.Record]] = Ref([])
+  ctrl.register_action("ImportPerfRows", async fn(wctx, ictx) {
+    let entity_name = match ictx.payload.get("entity") {
+      Some(@axiom.SqlValue::Text(name)) => name
+      _ => abort("ImportPerfRows expects a text `entity` payload item")
+    }
+    imported.val = wctx.create_facts_batch(entity_name, staged_rows.val)
+  })
+  ctrl.register_action("CreatePerfRow", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("PerfRow", ictx.payload)
+  })
   ctrl.setup()
+  let import_into = async fn(
+    entity_name : String,
+    rows : Array[Map[String, @axiom.SqlValue]],
+  ) -> Array[@axiom.Record] {
+    staged_rows.val = rows
+    imported.val = []
+    let _ = ctrl.dispatch(
+      "ImportPerfRows",
+      @axiom.InteractionContext::new(
+        payload=Map([("entity", @axiom.SqlValue::Text(entity_name))]),
+      ),
+    )
+    imported.val
+  }
 
   let bucket_rows : Array[Map[String, @axiom.SqlValue]] = []
   for b = 0; b < 5; b = b + 1 {
@@ -391,9 +439,7 @@ async fn run_batch_260_benchmark(
       ]),
     )
   }
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_facts_batch("PerfBucket", bucket_rows)
+  let _ = import_into("PerfBucket", bucket_rows)
 
   let n = 260
   let batch_input : Array[Map[String, @axiom.SqlValue]] = []
@@ -407,14 +453,10 @@ async fn run_batch_260_benchmark(
     )
   }
   // Warm up scheduler & statement caches once before timing
-  let _ = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_facts_batch("PerfRow", [])
+  let _ = import_into("PerfRow", [])
 
   let t0 = @driver.current_time_ms()
-  let inserted = ctrl
-    .test_writer(@test_support.TestCap::mint())
-    .create_facts_batch("PerfRow", batch_input)
+  let inserted = import_into("PerfRow", batch_input)
   let batch_ms = @driver.current_time_ms() - t0
   assert_eq(inserted.length(), n)
 
@@ -447,19 +489,19 @@ async fn run_batch_260_benchmark(
   // Sum 1..260 = 260 * 261 / 2 = 33930
   assert_eq(sum_tot, 33930L)
 
-  // Compare against 260 separate single-row create_fact calls
+  // Compare against 260 separate single-row create_fact interactions
   let t1 = @driver.current_time_ms()
   for i = 0; i < n; i = i + 1 {
-    let _ = ctrl
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "PerfRow",
-        Map([
+    let _ = ctrl.dispatch(
+      "CreatePerfRow",
+      @axiom.InteractionContext::new(
+        payload=Map([
           ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
           ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
           ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
         ]),
-      )
+      ),
+    )
   }
   let single_ms = @driver.current_time_ms() - t1
   println(

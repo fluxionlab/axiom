@@ -1,0 +1,20 @@
+# product code from a153770; unit from the ref named per variant
+# src/ outside src/v21_batch_create_and_facade_test.mbt identical between refs: yes
+## variant: after-AWC-create_fact-raises (unit at a153770; edit: src/runtime/controller.mbt)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:520 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+Total tests: 1, passed: 0, failed: 1.
+
+## variant: after-TW-create_fact-raises (unit at a153770; edit: src/runtime/test_writer.mbt)
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=1 single_260_ms=24
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=5 single_260_ms=315
+Total tests: 1, passed: 1, failed: 0.
+
+## variant: before-AWC-create_fact-raises (unit at 7b59fcc; edit: src/runtime/controller.mbt)
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=2 single_260_ms=19
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=4 single_260_ms=257
+Total tests: 1, passed: 1, failed: 0.
+
+## variant: before-TW-create_fact-raises (unit at 7b59fcc; edit: src/runtime/test_writer.mbt)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:478 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.ComputationFailed
+Total tests: 1, passed: 0, failed: 1.
+

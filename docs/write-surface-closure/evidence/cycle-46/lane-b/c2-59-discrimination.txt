@@ -1,0 +1,38 @@
+# working tree of 7b59fcc plus uncommitted changes: 1 src paths
+## variant: none
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=1 single_260_ms=23
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=5 single_260_ms=326
+Total tests: 1, passed: 1, failed: 0.
+
+## variant: AWC-drop-last
+edit: src/runtime/controller.mbt
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:520 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: src/v21_batch_create_and_facade_test.mbt:461:3-461:34@fluxionlab/axiom FAILED: `259 != 260`
+Total tests: 1, passed: 0, failed: 1.
+
+## variant: AWC-no-events
+edit: src/runtime/controller.mbt
+expected int cnt
+    at @fluxionlab/axiom_blackbox_test.run_batch_260_benchmark.*async_driver (src/v21_batch_create_and_facade_test.mbt:478)
+    at @fluxionlab/axiom_blackbox_test.run_batch_260_benchmark (src/v21_batch_create_and_facade_test.mbt:405)
+Error: failed to run test for target Native
+    The test executable exited with signal: 6 (SIGABRT)
+
+## variant: TW-drop-last
+edit: src/runtime/test_writer.mbt
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=1 single_260_ms=23
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=5 single_260_ms=313
+Total tests: 1, passed: 1, failed: 0.
+
+(test file taken from HEAD 7b59fcc, i.e. the unit before this step)
+## variant: HEAD-unit-TW-drop-last
+edit: src/runtime/test_writer.mbt
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:478 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: src/v21_batch_create_and_facade_test.mbt:419:3-419:34@fluxionlab/axiom FAILED: `259 != 260`
+Total tests: 1, passed: 0, failed: 1.
+
+(test file taken from HEAD 7b59fcc, i.e. the unit before this step)
+## variant: HEAD-unit-AWC-drop-last
+edit: src/runtime/controller.mbt
+PERF_CREATE_FACTS_BATCH_260[sqlite]: batch_ms=1 single_260_ms=19
+PERF_CREATE_FACTS_BATCH_260[postgres]: batch_ms=4 single_260_ms=265
+Total tests: 1, passed: 1, failed: 0.
+

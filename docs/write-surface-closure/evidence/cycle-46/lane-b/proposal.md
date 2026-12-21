@@ -1,0 +1,30 @@
+# 工作者提案 · 第 46 圈 B 路 · M-05 第 (6) 步首批（B4 的校准批）
+
+- **步提交。** `a153770`（单元改写与自查证据）、`df15ea4`（`test-changes.md` 一节与门禁输出）、`90af082`（顾问之后：C2-59 G2 的判别与行号更正）。本提案所在的提交只改本文件与同目录的 `retro-entry.md`。
+- **本批单元。** C2-22、C2-47、C2-52、C2-59、C2-60：5 个单元、6 组。逐组内容在 `test-changes.md`「M-05 第 (6) 步首批：五个单元（B4 的校准批，第 46 圈 B 路）」一节（`90af082` 第 688–709 行）。
+- **修改的文件**（`git diff --name-only 7b59fcc..90af082`）：
+  - `src/v21_batch_create_and_facade_test.mbt`：差异只在单元 C2-59 的范围内（`rev-compare-a153770.txt`：11 个差异块，都在基线 327–459 之内）；
+  - `docs/write-surface-closure/test-changes.md`：新增一节（第 688–709 行）；第 (1b) 步筛选表第 593、618、623、630、631 行的「裁定在」一栏；
+  - `docs/write-surface-closure/evidence/cycle-46/lane-b/` 下 9 个文件：`c2-59-discrimination.sh` / `.txt`、`c2-59-g2-check.sh` / `.txt`、`c2-47-self-check.sh` / `.txt`、`rev-compare-7b59fcc.txt`、`rev-compare-a153770.txt`、`ci-a153770.txt`。
+- **账本 N-65 (2)(4) 的限制**（命令输出）：
+  - `git diff --name-only 7b59fcc..90af082 -- src | grep -vE '_(wb)?test\.mbt$'`：0 行（没有非测试的 `src/` 文件）；
+  - 改动的 `src/` 文件与 `evidence/cycle-46/lane-b-excluded-test-files.md` 所列 22 个文件的交集：0；
+  - `git diff -U0 7b59fcc 90af082 -- docs/write-surface-closure/test-changes.md | grep '^@@'`：`-593`、`-618`、`-623`、`-630,2`、`+688,22`；没有改第 419 行附近，没有在文件末尾追加；
+  - 读的 `src/` 是任务分支提交 `7b59fcc`。
+- **判断数。** 6（计法见该节「判断数」一条）。
+- **执行的验证与退出码。**
+  - `bash scripts/ci.sh`，在 `a153770` 上：退出码 0；wasm-gc 82、native 857、js 824，全部通过（`ci-a153770.txt`）。
+  - `moon test --target native src/v21_batch_create_and_facade_test.mbt` 与 `NODE_PATH="$PWD/node_modules" moon test --target js src/v21_batch_create_and_facade_test.mbt`，改写后：各 3/3 通过；改写前（native）3/3 通过。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/rev_compare.py <提交> <暂存目录>`，在 `7b59fcc` 与 `a153770` 上：输出 `rev-compare-7b59fcc.txt`、`rev-compare-a153770.txt`。
+  - `bash docs/write-surface-closure/evidence/cycle-46/lane-b/c2-59-discrimination.sh <暂存目录>`：输出 `c2-59-discrimination.txt`（6 个变体）。
+  - `bash docs/write-surface-closure/evidence/cycle-46/lane-b/c2-59-g2-check.sh <暂存目录> 7b59fcc a153770`：输出 `c2-59-g2-check.txt`（4 个变体）。
+  - `bash docs/write-surface-closure/evidence/cycle-46/lane-b/c2-47-self-check.sh <暂存目录>`：输出 `c2-47-self-check.txt`（2 个变体）。
+  - 两个脚本只在暂存目录的副本里改产品代码，不改仓库。
+- **进度量。** M-05 的 `direct-write-units(down)` 自第 40 圈起为 0，表示不了第 (6) 步起余下的工作。本步实测：「裁定在」为 M-05、不在 `README.mbt.md`、尚未裁定的第二类单元，本步之前 38，之后 33（来源：`test-changes.md` 第 (1a) 步第二类表「裁定在」一栏为 M-05 的行 44 个，减去第 (5) 步已裁定的 C2-01–C2-06，再减去本批 5 个）。请求换量为这一计数（例如 `m05-class2-units-open(down)`，38 → 33），由验收者定。
+- **分支 B4 的输入**（由验收者判定）：
+  - 本批的每单元判断数 6 / 5 = 1.2；剩余 33 个单元；33 × 1.2 = 39.6，⌈39.6 / 20⌉ = 2。
+  - 供判定代表性的事实：本批 5 个单元在第 (1a) 步表里的调用处是 2、1、3、4、1（均值 2.2）；剩余 33 个单元合计 344 处（均值 10.4）。按本批单元判断数的最大值 2 计，⌈66 / 20⌉ = 4。
+  - 剩余 33 个里有 16 个在排除名单的文件里（C2-09、C2-13、C2-14、C2-37–C2-43、C2-48、C2-49、C2-53、C2-55、C2-56、C2-64），要等 A 路第 (5b) 步合并之后才能在不相交的条件下取；其余 17 个是 C2-07、C2-15、C2-16、C2-18、C2-20、C2-21、C2-23、C2-27、C2-29、C2-30、C2-31、C2-32、C2-33、C2-34、C2-35、C2-36、C2-66。
+- **下一步。** M-05 第 (6) 步余批，按 B4 重算后的步长；B 路继续时从上面 17 个里取。
+- **向主 agent 的提问。** 无。
+- **实际投入。** 约 26 分钟（本路分支快进到 `7b59fcc` 在 05:36，`90af082` 在 05:59）；其中 `ci.sh` 一次 2 分 38 秒。`ci.sh` 跑在 `a153770` 上，`df15ea4`、`90af082` 只改 `docs/`。
