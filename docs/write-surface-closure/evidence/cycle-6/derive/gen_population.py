@@ -612,3 +612,56 @@ for k_, i_, l_ in ws_keys:
     reach_ = ws_reach(sw_loc[writeset.S2_CALLS[k_]] if i_ == 'S2' else l_)
     named_, other_, by_, src_ = writeset.W[k_]
     print(f"| `{esc(k_)}` | {i_} | `{l_}` | {esc(', '.join(reach_))} | {esc(named_)} | {esc(other_)} | {esc(by_)} | {esc(src_)} |")
+# appendix G: reverse check of source (B) (M-02 step 7 second rework, contract 1 C 「对象一栏怎样算穷尽」).
+ws_sites = [(k, v) for k, c, v in st_sites if v.startswith('DML') or v.startswith('序列')]
+assert set(k for k, v in ws_sites) == set(writeset.SITE), sorted(set(k for k, v in ws_sites) ^ set(writeset.SITE))
+ws_site_decl = {}
+for k_, v_ in ws_sites:
+    p_, n_ = k_.split(':')
+    ws_site_decl[k_] = f'{p_}:{encl(p_, int(n_))[0]}'
+def ws_reach_locs(loc):
+    st, seen = [loc], {loc}
+    while st:
+        x = st.pop()
+        for y in ws_down.get(x, ()):
+            if y not in seen:
+                seen.add(y)
+                st.append(y)
+    return seen
+def ws_text(k_, depth=0):
+    named_, other_, by_, src_ = writeset.W[k_]
+    t = named_ + ' ' + other_
+    for ref in re.findall(r'(?:同|以及) `([^`]+)`', named_ + ' ' + other_):
+        for cand in (ref, 'ERStorage::' + ref):
+            if cand in writeset.W and cand != k_ and depth < 3:
+                t += ' ' + ws_text(cand, depth + 1)
+    return t
+ws_n_pairs = ws_n_bad = 0
+ws_g_rows = []
+for k_, i_, l_ in ws_keys:
+    base = sw_loc[writeset.S2_CALLS[k_]] if i_ == 'S2' else l_
+    sym_ = writeset.S2_CALLS[k_] if i_ == 'S2' else k_
+    seen_ = ws_reach_locs(base)
+    sites_ = sorted((s for s in writeset.SITE if ws_site_decl[s] in seen_), key=lambda s: (s.split(':')[0], int(s.split(':')[1])))
+    text_ = ws_text(k_)
+    cells, missing_ = [], []
+    for s in sites_:
+        a_ = writeset.attribute(sym_, s)
+        ws_n_pairs += 1
+        if not a_.startswith('不经'):
+            for code in a_.split():
+                if code != '点名' and not re.search(code + r'(?!\d)', text_):
+                    missing_.append(f'{s} {code}')
+        p_, n_ = s.split(':')
+        cells.append(f'`{p_.replace("src/storage/", "")}:{n_}` {a_}')
+    ws_n_bad += len(missing_)
+    ws_g_rows.append((k_, i_, cells, missing_))
+assert (len(ws_g_rows), ws_n_pairs, ws_n_bad) == (49, 194, 0), (len(ws_g_rows), ws_n_pairs, ws_n_bad)
+print(f'\n## 附录 G. 写集表的反向核对（第 1 节 (xiii)-7）\n')
+print(f'附录 F 每行可达的每个 DML 或序列调用点（附录 A.2 中判定为 DML 或序列的 {len(ws_sites)} 条；可达按附录 F 同一张边表求，S2 取所转调的行），'
+      f'逐个归到点名的记录或对象种类。归属写在 `$D/writeset.py` 的 `SITE` 与按行的 `CTX`；「未归到」一栏由生成脚本核对：归属里的每个 K 编号都须出现在该行（含「同」「以及」所引的行）的点名记录或对象一栏里。'
+      f'共 {len(ws_g_rows)} 行、{ws_n_pairs} 个（行，调用点）对，未归到 {ws_n_bad} 处。\n')
+print('| 方法 | 行 | 可达的调用点与归属 | 未归到 |')
+print('|---|---|---|---|')
+for k_, i_, cells, missing_ in ws_g_rows:
+    print(f"| `{esc(k_)}` | {i_} | {esc('；'.join(cells))} | {esc('；'.join(missing_)) or '无'} |")

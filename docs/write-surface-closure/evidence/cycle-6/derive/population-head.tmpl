@@ -331,6 +331,7 @@
    - **K1 reliance 级联**：删除时沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳找出依赖方实体的行并删除（`src/storage/er_storage.mbt:3261`–`:3420` 发现，`:3943`–`:4026` 删除）。生命周期后果。
    - **K2 连接表的连接**：删除时，以被删行为端点的连接表关系的连接（`:3604`–`:3720`）。连接表布局用于多对多或带属性的关系（`src/storage/table_map.mbt:2419`–`:2427`）。生命周期后果。
    - **K3 引用方的内联外键**：外键放在别的实体上、指向被删行的关系，存活宿主行的外键置空（`:3743`–`:3805`，经 `update_in_tx_with_ledger`，发 `Update` 事件）；被删集合内的宿主行静默置空（`:3856`–`:3884`）。生命周期后果。
+   - **K13 被删行自身外键列上存放的连接**（M-02 第 7 步第二次返工补出，第 18 圈卡片 2）：外键放在本实体上、被引用一端存活的关系，连接存放在宿主行的外键列里（`src/storage/table_map.mbt:2484`），宿主行被删时随行消失；不另发语句，内核只为过滤关系视图采集成员并发视图事件（`src/storage/er_storage.mbt:3504`–`:3591`、`:4038` 起），不发关系级事件（OOS-15）。由基数与布局决定（`src/storage/table_map.mbt:2419`–`:2446`），生命周期后果。已执行：复评 c18（`evidence/cycle-19/review-c18/probes-output-native.txt`）。
    - **K4 字段或补丁里的内联外键属性**：外键放在本实体上的关系（`src/storage/table_map.mbt:2428`–`:2446` 定布局，`:2470`–`:2486` 把外键列登记为宿主实体的列），按调用方给的值新建、改连或解除连接。由调用方选定；所写关系不在实体属主的目标里（设计 D-13 (iv)，F-17 的 E3）。`atomic_delta_in_tx` 拒绝它（`src/storage/concurrency_primitives.mbt:1672`）。
    - **K5 大对象存储的载荷**：声明为 `ExternalBlobRef` 的列（`src/storage/blob_store.mbt:490` 起，`put` 于 `:530`、`:553`）。列由声明，载荷是该列取值的一部分（设计 D-16 (i)）。
    - **K6 id 序列**：内核的计数器，不是基础事实。
@@ -338,6 +339,25 @@
    - **K8–K11**：`create_with_relations*`、`update_with_relations*` 按输入建别的实体里的嵌套行（K8）、建或更新输入点名关系的连接（K9）、解除独占一侧的冲突连接（K10，由基数决定、因新连接触发）、解除根在该关系上不在保留集里的连接（K11）。K8、K9、K11 由调用方的输入结构选定。
    - **K12 行入口补上的列**：S2 助手在新行上按声明补时钟默认列与状态机的初始状态、初始版本列（`src/runtime/row_insert.mbt:167`–`:190`）。由声明决定。
 4. 一次性核对线索（不是派生的一部分）：`` git grep -n -E 'fk_property|offload_external_blob_fields\(|is_target_reliance|patch_touches_inline_fk' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' `` 列出 K1、K4、K5 的全部出处。
+
+5. **穷尽判据**（M-02 第 7 步第二次返工，契约 1 C 类「对象一栏怎样算穷尽」）。附录 F 每行的对象一栏是下面四个来源之并：
+   - **(A) 被写的物理行存放的对象。** `table_map` 给物理表登记列的位置只有五处（`` grep -n 'columns.push\|column_by_property.set' src/storage/table_map.mbt ``）：实体表的 `id` 与属性（`src/storage/table_map.mbt:352`–`:367`）、连接表的 `id`、两端与属性（`:631`–`:645`）、合并实体的判别列（`:1387`–`:1477`）、合并关系（`:2018`–`:2110`）、宿主实体表上的内联外键列（`:2484`）；另有交互事件表补的 `result_ids_json`（`:1788`–`:1789`），是框架表的列。所以实体行存放本实体的一条记录与外键放在本实体上的各关系的连接：插入或改写它就是 K4，删除它就是 K13；连接表的行只存放一条连接（点名）。
+   - **(B) 内核另发语句写的对象。** 即第 3 条的 K1–K3、K7–K11 等，按语句派生；反向核对见第 7 条。
+   - **(C) 不发 SQL 的副作用。** 即第 1 条的四个种子（K5、K6）。齐全：storage 包里的 S5 汇点只有 `src/storage/blob_store.mbt:530`、`:553` 两处 `put`，都在 `offload_external_blob_fields` 里（`$D/sites-s5.tsv`）；storage 包不删载荷。
+   - **(D) 组合。** 转调或组合别的写方法的行，对象是它可达的各写声明的对象之并；可达集即附录 F 第 4 栏，由第 2 条复算。
+   - **数据库自身不另外写。** `` git grep -n -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' `` → 1 处，是文档注释里跨词的子串（`src/async_computations/scheduled_trigger.mbt:2230` 的 `transaction deleted`），加 `-w` → 0；外键 DDL 只拼 ` REFERENCES <表>(id)`（`src/storage/sql_compiler.mbt:243`、`:281`、`:405`；迁移里同样，如 `src/migration/ddl_executor.mbt:125`、`:162`），默认 `NO ACTION`，只会拒绝；SQLite 连接打开外键检查（`src/driver/sqlite_stub.c:217`、`src/driver/sqlite_js.mbt:23`）。
+6. **决策表**（列在第 7 条之后）：操作 × 本行在关系里的角色。每格写对象种类或「无」，带出处或使它为「无」的规则。「本行」指方法点名的记录所在的实体行或连接行；同一实体可同时担任几种角色，对象取各格之并。
+7. **(B) 的反向核对**：附录 F 每行可达的每个 DML 或序列调用点（附录 A.2 中判定为 DML 或序列的 41 条），逐个归到点名的记录或对象种类，结果逐行列在附录 G：**49** 行、**194** 个（行，调用点）对，未归到 **0** 处。归属写在 `$D/writeset.py` 的 `SITE`（按调用点）与 `CTX`（同一调用点经不同写声明到达时按行区分，例如 `update_in_tx_with_ledger` 的三处 `UPDATE` 经 `delete_in_tx` 到达时是 K3）；对象种类按 (A) 计：写实体行的调用点带 K4（插入、改写）或 K13（删除）。生成脚本核对每个归属的 K 编号都出现在该行（含「同」「以及」所引的行）的点名记录或对象一栏里。生成脚本断言这三个数与附录 G 一致。
+
+| 操作 \ 本行的角色 | 连接表端点 | 内联外键的宿主（外键列在本行） | 内联外键的目标（被别的行的外键引用） | reliance 的源端 |
+|---|---|---|---|---|
+| 建行（`create_in_tx`、`create_batch_in_tx`、`upsert_by_key_in_tx` 新建、`ensure_record_by_key_in_tx`） | 无：插入只写本实体表（`src/storage/er_storage.mbt:859`、`:921`、`:1274`，`src/storage/concurrency_primitives.mbt:1060`、`:1405`），连接表的行只由连接操作与嵌套写插入（`src/storage/er_storage.mbt:4461`） | K4（(A)；`src/storage/er_storage.mbt:812`–`:841`、`:1071`、`:1210`，`src/storage/concurrency_primitives.mbt:1018`–`:1030`、`:1365`–`:1372`） | 无：目标行不存放外键列（外键列只登记在宿主表，`src/storage/table_map.mbt:2484`） | 无：reliance 只在删除里读（storage 包非测试源码里 `is_target_reliance` 只出现在 `src/storage/er_storage.mbt:3211`、`:3261`、`:3284` 与 `table_map.mbt` 的登记处） |
+| 改行（`update_in_tx`、`compare_and_set_record_in_tx`、`upsert_by_key_in_tx` 更新） | 无：`UPDATE` 只写本实体表（`src/storage/er_storage.mbt:2889`、`:3073`、`:3108`，`src/storage/concurrency_primitives.mbt:247`、`:387`） | K4（`src/storage/er_storage.mbt:2992`，`src/storage/concurrency_primitives.mbt:324`–`:330`、`:1153`） | 无：`id` 不可改（`src/storage/er_storage.mbt:2807`，`src/storage/concurrency_primitives.mbt:137`、`:1127`），引用它的连接不受影响 | 无：同上，reliance 只在删除里读 |
+| 原子写（`atomic_increment_in_tx`、`atomic_compare_and_set_in_tx`、`atomic_delta_in_tx`） | 无：只写本实体表的一列或 `_RealDictionary_` 的一行（`src/storage/atomic.mbt:228`、`:506`、`:555`，`src/storage/concurrency_primitives.mbt:1725`、`:1840`） | `atomic_compare_and_set_in_tx` 的 `RecordField`：K4（列校验不排除外键列，`src/storage/atomic.mbt:106`–`:139`；读码，未执行，账本 N-25）；`atomic_increment_in_tx`：无（只收 Int、Float 列，`:155`–`:201`，外键列是 Text，`src/storage/table_map.mbt:2470`–`:2480`）；`atomic_delta_in_tx`：无（拒绝外键列，`src/storage/concurrency_primitives.mbt:1672`） | 无：`id` 被拒（`src/storage/atomic.mbt:111`，`src/storage/concurrency_primitives.mbt:1637`） | 无 |
+| 删行（`delete_in_tx`） | K2（`src/storage/er_storage.mbt:3604`–`:3720`） | K13（(A)；`src/storage/er_storage.mbt:3504`–`:3591`） | K3（`:3743`–`:3805`、`:3856`–`:3884`） | K1（`:3261`–`:3420`、`:3943`–`:4026`）；K1 的行再按各自的角色取本行各格 |
+| 窗口删（`delete_beyond_cap_window_in_tx`） | 无：数据库外键拒绝（第 5 条「数据库自身不另外写」；源码里没有 `DEFERRABLE`；读码，未执行） | 带条件的 K13：方法本身不排除；唯一调用方排除这种实体（`src/runtime/retention.mbt:121`–`:142`）。合并表上只删本实体视图里的行（`src/storage/rich_queries.mbt:1768`、`:1718`–`:1723`） | 无：数据库外键拒绝（读码，未执行） | 无：不级联，依赖方的行不删；两者之间的连接按布局落在本行其余各格（被拒或 K13） |
+| 连接操作（`create_relation_in_tx`、`delete_relation_in_tx`、`update_relation_in_tx`、`compare_and_set_relation_in_tx`） | 点名的连接行（`src/storage/er_storage.mbt:4461`、`:4695`，`src/storage/relation_writes.mbt:649`，`src/storage/concurrency_primitives.mbt:698`）；附带属性另有 K5，连接 id 有 K6 | 建：点名的连接即宿主行的外键列，K7（`src/storage/er_storage.mbt:4254`–`:4281`）；删：外键置空（`:4527`–`:4556`）；改属性与 CAS：无（只接受连接表布局，`src/storage/relation_writes.mbt:2`–`:4`、`:449`，`src/storage/concurrency_primitives.mbt:552`–`:560`；带属性的关系一律是连接表，`src/storage/table_map.mbt:2419`–`:2427`） | 无：连接存放在宿主行里，目标行不写 | 无：连接操作不调用 `delete_in_tx`（第 2 条的可达集） |
+| 嵌套写（`create_with_relations_in_tx`、`update_with_relations_in_tx`） | K9 新建连接表的连接或更新保留连接的附带属性、K10 解除独占一侧的冲突连接、K11 解除不在保留集里的连接（出处见附录 F 这两行：`src/storage/relation_writes.mbt:1510`、`:1796`、`:1819`、`:1092`–`:1170`、`:1680`、`:1178`–`:1310`、`:1785`） | 根行与每个新行的 K4；本行做宿主的关系里 K9、K10、K11 改写本行的外键列，K7（同 `create_in_tx`、`update_in_tx`、`create_relation_in_tx`） | K9、K10、K11 改写引用本行的别的宿主行的外键列（出处同左）；K8 的新行做宿主时指向本行 | 无：可达集不含 `delete_in_tx_with_ledger`（附录 F 第 4 栏，附录 G 这两行不含 `er_storage.mbt:3966`）；另有 K8 新行、K5、K6 |
 
 ### (xiv) 定向扫查（M-02 第 7 步返工，契约 1 C 类「对已锁定行的定向扫查」）
 
@@ -355,6 +375,7 @@
      - HX-058 交出的上下文只经 TR-098、TR-099 写，附录 F 不改变这一点；
      - HX-052、HX-059 的依据写的是「调用方选定的任何对象」或「任意 SQL」，已覆盖附录 F 的全部对象；
      - SN-007 不到达任何 DML 种子与 (xiii)-1 的标记。
+4. 第二次返工的定向扫查（M-02 第 7 步第二次返工；验收记录「下一步要达成的结果」第 3 条）：附录 F 本轮改动 SW-021、SW-025、SW-027（SW-024 经「同」继承）。SW-021 只补编号，对象不变，不另扫。行集是第 1 条的 20 行里、调用图上可达 `ERStorage::delete_in_tx`、`ERStorage::delete`、`ERStorage::delete_beyond_cap_window_in_tx` 调用点（`$D/sites-s12.tsv`）的行，可达按 `$D/all-edges2.tsv` 从行的位置向下求（`evidence/cycle-6/01-rerun.sh` 的第 7 步第二次返工段）→ **2** 行：TR-154（SW-027）、TR-164（SW-025、SW-027）。这条命令量的是：从行的位置沿调用图向下，能否到达这三个方法的调用点；其余 18 行都不能。其中 HX-001、HX-052、HX-058、HX-059、HX-080、HX-081 是交出句柄的行，交出的句柄能调到全部 SW 方法，它们的依据已整体覆盖附录 F（见第 3 条），不受本轮改动影响；TR-150–TR-153、TR-155–TR-157、TR-159–TR-162、SN-007 不到达这三个方法，按第 6 条的决策表 K13 只出自删行与窗口删两格，所以也不受影响。两行都按「下一步要达成的结果」第 2 条改写写集一句，扫查没有重开别的行。
 
 ## 2. 计数、两路对照与进度量初值
 

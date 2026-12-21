@@ -285,3 +285,99 @@ run "git grep -n -E 'fk_property|offload_external_blob_fields\\(|is_target_relia
 run "sed -n '121,142p;190p;244p;276p;361p' src/runtime/retention.mbt"
 # Guard: the 416 rows of the rework dispatch commit 27c1cc6 keep their ids and first five columns
 run "diff <(git show 27c1cc6:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-27c1cc6"
+# M-02 step 7 second rework: exhaustiveness sources of contract 1 C, reverse check (B), directed sweep for SW-024/025/027
+run "git grep -n -E 'columns.push|column_by_property.set' HEAD -- src/storage/table_map.mbt | cut -d: -f3"
+run "git grep -n -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3; { git grep -n -w -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true; } | wc -l"
+run "git grep -n -E 'foreign_keys = ON' HEAD -- src/driver | cut -d: -f2,3"
+run "sed -n '3504p;4038p' src/storage/er_storage.mbt; sed -n '2484p' src/storage/table_map.mbt; sed -n '1784p' src/storage/rich_queries.mbt"
+run "$(cat <<'CMD'
+python3 -B - <<'PY'
+import collections, re, sys
+D = 'docs/write-surface-closure/evidence/cycle-6/derive'
+sys.path.insert(0, D)
+import writeset, wsc_pop
+pop = open('docs/write-surface-closure/population.md').read()
+a2 = pop.split('### A.2 ')[1].split('### A.3 ')[0]
+sites = [m.group(1) for m in re.finditer(r'^\| `([^`]*)` \| (?:execute|query) \| (?:DML|序列)', a2, re.M)]
+assert sorted(sites) == sorted(writeset.SITE), 'A.2 write sites differ from writeset.SITE'
+dc = {}
+def decl(s):
+    p, n = s.split(':')
+    if p not in dc: dc[p] = wsc_pop.decls(p)
+    return f'{p}:{[x for x in dc[p] if x[0] <= int(n)][-1][0]}'
+down = collections.defaultdict(set)
+for fn in ('storage-edges.tsv', 'writeset-edges.tsv'):
+    for l in open(f'{D}/{fn}'):
+        f = l.rstrip('\n').split('\t')
+        if len(f) > 2 and f[2].startswith('src/storage/'):
+            down[f[2]].add(f[0])
+def reach(loc):
+    st, seen = [loc], {loc}
+    while st:
+        for y in down.get(st.pop(), ()):
+            if y not in seen:
+                seen.add(y); st.append(y)
+    return seen
+sw = {m.group(2): m.group(3) for m in re.finditer(r'^\| (SW-\d+) \|[^|]*\| `([^`]*)` \| `([^`]*)` \|', pop, re.M)}
+tab = pop.split('## 附录 F.')[1].split('## 附录 G.')[0]
+rows = {}
+for l in tab.splitlines():
+    m = re.match(r'^\| `([^`]*)` \| (SW-\d+|S2) \| `([^`]*)` \| [^|]* \| ([^|]*) \| ([^|]*) \|', l)
+    if m: rows[m.group(1)] = m.groups()
+def text(sym, d=0):
+    t = rows[sym][3] + ' ' + rows[sym][4]
+    for ref in re.findall(r'(?:同|以及) `([^`]+)`', t):
+        for c in (ref, 'ERStorage::' + ref):
+            if c in rows and c != sym and d < 3: t += ' ' + text(c, d + 1)
+    return t
+n = pairs = bad = 0
+for sym, (_, rid, loc, _, _) in rows.items():
+    base_sym = writeset.S2_CALLS[sym] if rid == 'S2' else sym
+    seen = reach(sw[base_sym] if rid == 'S2' else loc)
+    n += 1
+    for s in sorted(writeset.SITE):
+        if decl(s) not in seen: continue
+        pairs += 1
+        a = writeset.attribute(base_sym, s)
+        if a.startswith('不经'): continue
+        for k in a.split():
+            if k != '点名' and not re.search(k + r'(?!\d)', text(sym)):
+                bad += 1; print('UNATTRIBUTED', rid, sym, s, k)
+print(n, 'rows', pairs, 'pairs', bad, 'unattributed')
+PY
+CMD
+)"
+run "$(cat <<'CMD'
+python3 -B - <<'PY'
+import collections, re, sys
+D = 'docs/write-surface-closure/evidence/cycle-6/derive'
+sys.path.insert(0, D)
+import wsc_pop
+down = collections.defaultdict(set)
+for l in open(f'{D}/all-edges2.tsv'):
+    f = l.rstrip('\n').split('\t')
+    down[f[2]].add(f[0])
+want = {'ERStorage::delete_in_tx': 'SW-027', 'ERStorage::delete': 'SW-024', 'ERStorage::delete_beyond_cap_window_in_tx': 'SW-025'}
+hit, dc = collections.defaultdict(set), {}
+for l in open(f'{D}/sites-s12.tsv'):
+    site, lab = l.rstrip('\n').split('\t')[:2]
+    if lab.split(':', 1)[1] in want:
+        p, n = site.split(':')[:2]
+        if p not in dc: dc[p] = wsc_pop.decls(p)
+        hit[f'{p}:{[x for x in dc[p] if x[0] <= int(n)][-1][0]}'].add(want[lab.split(':', 1)[1]])
+out = []
+for l in open('docs/write-surface-closure/population.md'):
+    m = re.match(r'^\| ([A-Z]{2}-\d+) \|[^|]*\|[^|]*\| `([^`]*)` \|[^|]*\|([^|]*)\|', l)
+    if not m or not re.search(r'由声明驱动的框架写|内核跨包管道|处置：保留', m.group(3)): continue
+    st, seen = [m.group(2)], {m.group(2)}
+    while st:
+        for y in down.get(st.pop(), ()):
+            if y not in seen: seen.add(y); st.append(y)
+    r = sorted(set().union(*[hit[s] for s in seen if s in hit])) if any(s in hit for s in seen) else []
+    if r: out.append(m.group(1) + '(' + ','.join(r) + ')')
+print(len(out), 'rows:', ' '.join(out))
+PY
+CMD
+)"
+# Guard: the 416 rows of the second-rework dispatch commit 3e37d9f keep their ids and first five columns
+run "diff <(git show 3e37d9f:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-3e37d9f"

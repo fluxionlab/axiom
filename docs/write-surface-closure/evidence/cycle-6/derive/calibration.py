@@ -38,14 +38,12 @@ CAL = {
     'Controller::maintain_entity_retention': (
         '由声明驱动的框架写',
         '声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。'
-        '写集（M-02 第 7 步返工按附录 F 写集表改写；分法按设计 D-04「所写对象与写集」）：所写对象是声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None | Forever` 跳过，'
+        '写集（M-02 第 7 步第二次返工按契约 1 C 类「引用的写法」改写；分法按设计 D-04「所写对象与写集」）：所写对象是声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None | Forever` 跳过，'
         '`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`），以及声明了 `audit_retention_ttl_ms` 的交互的事件行（同文件 `:526` 起遍历 `interaction_plans`，走 `delete_expired_audit_for_interaction`）；三条删除路径都在同一事务里调 `Scheduler::propagate_with_async_hooks`（同文件 `:198`、`:284`、`:369`）驱动下游派生计算。变更种类是删除。'
-        '生命周期后果（附录 F `ERStorage::delete_in_tx` 一行）：`Ttl` 一路、`Cap` 的逐行一路与审计一路都调 `delete_in_tx`（同文件 `:190`、`:276`、`:361`），'
-        '删除随之带来 K1 沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳删除依赖方实体的行、K2 以被删行为端点的连接表关系的连接、'
-        'K3 外键放在别的实体上、指向被删行的关系的宿主行外键置空（`src/storage/er_storage.mbt:3261`–`:3420`、`:3604`–`:3720`、`:3743`–`:3805`、`:3856`–`:3884`）；'
-        '这些对象与变更种类由关系声明（reliance、基数与布局）确定，留存只选根行。依赖方与引用方可以是没有留存策略的普通事实实体，所以「只删除声明了留存策略的实体的行」不成立。'
-        '`Cap` 的窗口直删一路（同文件 `:244`，`ERStorage::delete_beyond_cap_window_in_tx`，附录 F 该行无其它对象）只在实体不做任何关系端点、没有指向它的外键时才走（同文件 `:121`–`:142`），不级联。'
-        '没有调用方选定、落在声明之外的对象（外键置空的补丁由内核构造，只含 `NULL`）。编译器不对级联建模，登记为 OOS-06。'
+        '生命周期后果：`Ttl` 一路、`Cap` 的逐行一路与审计一路都调 `delete_in_tx`（同文件 `:190`、`:276`、`:361`），后果是附录 F `ERStorage::delete_in_tx` 一行「由谁决定」中由声明决定的全部对象；'
+        '`Cap` 的窗口直删一路（同文件 `:244`）调 `delete_beyond_cap_window_in_tx`，后果是附录 F 该行「由谁决定」中由声明决定的对象。留存只选根行；这些对象可以落在没有留存策略的普通事实实体上。'
+        '本行自己的部分：根行由声明（`Entity.retention`、`audit_retention_ttl_ms`）与调用方给的 `now_ms` 选出；窗口直删一路只在实体没有判别列、不做任何关系端点、没有指向它的外键时才走（同文件 `:121`–`:142`），所以这一路上附录 F 该行的带条件对象为空。'
+        '没有调用方选定、落在声明之外的对象。编译器不对级联建模，登记为 OOS-06。'
         '调用方给的 `now_ms`、`batch_size` 是取值，'
         '`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。'),
     'Controller::run_in_retryable_framework_transaction': (

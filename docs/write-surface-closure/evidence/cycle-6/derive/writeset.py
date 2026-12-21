@@ -18,11 +18,13 @@ _K5 = 'K5 声明为 `ExternalBlobRef` 的列的载荷写入大对象存储（列
 _K5_SRC = '`src/storage/blob_store.mbt:490`（`put` 于 `:530`、`:553`）'
 _K6 = 'K6 内核的 id 序列（不是基础事实）'
 _DEL_OBJ = ('K1 沿 reliance 关系多跳删除依赖方实体的行；K2 以被删行为端点的连接表关系的连接（删除）；'
-            'K3 外键放在别的实体上、指向被删行的关系：存活宿主行的外键置空（发 `Update` 事件），被删集合内的宿主行外键静默置空')
-_DEL_BY = ('K1–K3 都是生命周期后果：由关系声明决定——`Relation.is_target_reliance`（`src/core/relation.mbt:73`）、'
+            'K3 外键放在别的实体上、指向被删行的关系：存活宿主行的外键置空（发 `Update` 事件），被删集合内的宿主行外键静默置空；'
+            'K13 被删行（根行与 K1 的行）自身外键列上存放的连接：外键放在本实体上、被引用一端存活的关系的连接随行删除（不另发语句，不发关系级事件，OOS-15）')
+_DEL_BY = ('K1–K3、K13 都是生命周期后果：由关系声明决定——`Relation.is_target_reliance`（`src/core/relation.mbt:73`）、'
            '`reliance_input_types`、基数与布局（`src/storage/table_map.mbt:2419`–`:2446`）；调用方只选根行（`match_exp`）。外键置空的补丁由内核构造，只含 `NULL`')
 _DEL_SRC = ('K1 `src/storage/er_storage.mbt:3261`–`:3420`（发现）、`:3943`–`:4026`（删除）；K2 `:3604`–`:3720`；'
-            'K3 `:3743`–`:3805`（经 `update_in_tx_with_ledger`）、`:3856`–`:3884`')
+            'K3 `:3743`–`:3805`（经 `update_in_tx_with_ledger`）、`:3856`–`:3884`；'
+            'K13 随 `:3966`、`:4005`、`:4026` 的行删除，外键列登记于 `src/storage/table_map.mbt:2484`，内核为它采集过滤关系视图成员 `src/storage/er_storage.mbt:3504`–`:3591`、发视图 `Delete` 事件 `:4038` 起；已执行：复评 c18（`evidence/cycle-19/review-c18/probes-output-native.txt`）')
 
 W = {
     'ERStorage::atomic_compare_and_set': (
@@ -88,7 +90,7 @@ W = {
         '同 `create_relation_in_tx`', '同 `create_relation_in_tx`', '同 `create_relation_in_tx`', '`src/storage/er_storage.mbt:5280`：在自开事务里转调'),
     'ERStorage::create_relation_in_tx': (
         '调用方给的关系里一条新连接：连接表布局插入一行；内联外键布局改写宿主行的外键列（不接受附带属性）',
-        'K7 内联外键布局下，宿主在该关系里原有的连接被替换；连接表布局下 ' + _K5[3:] + '；' + _K6 + '（连接 id）',
+        'K7 内联外键布局下，宿主在该关系里原有的连接被替换；连接表布局下 ' + _K5 + '；' + _K6 + '（连接 id）',
         'K7 生命周期后果：由关系的基数与布局决定，仍在该关系之内；K5 列由声明，载荷由调用方；K6 内核',
         '`src/storage/er_storage.mbt:4149`、`:4172` 起；K7 `:4254`–`:4281`（经 `update_in_tx_with_ledger`）；K5 `:4317`；K6 `:4384`；DML `:4461`'),
     'ERStorage::create_with_relations': (
@@ -104,9 +106,9 @@ W = {
         '同 `delete_in_tx`', '同 `delete_in_tx`', '同 `delete_in_tx`', '`src/storage/er_storage.mbt:5258`：在自开事务里转调'),
     'ERStorage::delete_beyond_cap_window_in_tx': (
         '调用方给的实体里按分区与排序超出保留数的行（删除）',
-        '无：一条 `DELETE`，不级联；数据库外键没有 `ON DELETE` 动作',
-        '—（调用方 `Controller::delete_beyond_cap` 只在实体不做关系端点、没有指向它的外键时才走这一路：`src/runtime/retention.mbt:121`–`:142`）',
-        '`src/storage/rich_queries.mbt:1760` 起；DML `:1784`；外键 DDL `src/storage/sql_compiler.mbt:243`、`:281`、`:405`'),
+        '带条件：实体做内联外键的宿主时，K13 被删行自身外键列上存放的连接随行删除；实体做连接表端点或被别的行的外键引用时，数据库外键（不带动作、不可延迟，SQLite 打开外键检查）拒绝这条 `DELETE`，不写（读码，未执行）；合并表上只删本实体视图里的行（子查询带视图条件），不碰同表别的实体的行；不级联（K1–K3 都没有）。方法本身不排除前两种实体',
+        'K13 由关系的基数与布局决定（生命周期后果）。唯一的非测试调用方 `Controller::delete_beyond_cap`（`src/runtime/retention.mbt:244`）只在实体没有判别列、不做任何关系端点、没有指向它的外键时才走这一路（`:121`–`:142`），所以对这一调用方 K13 为空、也不会被拒',
+        '`src/storage/rich_queries.mbt:1760` 起；DML `:1784`；视图条件 `:1768`、`:1718`–`:1723`；外键 DDL `src/storage/sql_compiler.mbt:243`、`:281`、`:405`；SQLite 外键检查 `src/driver/sqlite_stub.c:217`、`src/driver/sqlite_js.mbt:23`；外键列登记 `src/storage/table_map.mbt:2484`'),
     'ERStorage::delete_dispatch_idempotency_entries_in_tx': (
         '框架表 `_DispatchIdempotency_` 中调用方给的若干键的行', '无', '—', '`src/storage/idempotency.mbt:494` 起；DML `:532`'),
     'ERStorage::delete_in_tx': (
@@ -198,3 +200,53 @@ S2 = [('src/runtime/row_insert.mbt:41', 'insert_entity_row_in_tx'), ('src/runtim
 S2_CALLS = {'insert_entity_row_in_tx': 'ERStorage::create_in_tx', 'insert_entity_rows_in_tx': 'ERStorage::create_batch_in_tx',
             'insert_relation_link_in_tx': 'ERStorage::create_relation_in_tx', 'upsert_entity_row_by_key_in_tx': 'ERStorage::upsert_by_key_in_tx',
             'ensure_entity_row_by_key_in_tx': 'ERStorage::ensure_record_by_key_in_tx'}
+
+# Reverse check of source (B) (contract 1 C, M-02 step 7 second rework): every DML or sequence call site of
+# appendix A.2 that a row of appendix F reaches is attributed to the named record ('点名') or to object kinds.
+# '不经' marks a site of a reached declaration that the row's fixed arguments never take (written with the reason).
+_E, _C, _A, _G, _I, _R, _Q = ('src/storage/er_storage.mbt', 'src/storage/concurrency_primitives.mbt', 'src/storage/atomic.mbt',
+                              'src/storage/global_state.mbt', 'src/storage/idempotency.mbt', 'src/storage/relation_writes.mbt',
+                              'src/storage/rich_queries.mbt')
+SITE = {
+    f'{_A}:228': '点名', f'{_A}:272': '点名', f'{_A}:303': '点名', f'{_A}:343': '点名', f'{_A}:383': '点名',
+    f'{_A}:506': '点名 K4', f'{_A}:555': '点名 K4', f'{_A}:620': '点名', f'{_A}:667': '点名',
+    f'{_C}:247': '点名 K4', f'{_C}:387': '点名 K4', f'{_C}:698': '点名', f'{_C}:1060': '点名 K4', f'{_C}:1405': '点名 K4',
+    f'{_C}:1725': '点名', f'{_C}:1840': '点名',
+    f'{_E}:868': '点名 K4', f'{_E}:929': '点名 K4', f'{_E}:1274': '点名 K4',
+    f'{_E}:2900': '点名 K4', f'{_E}:3084': '点名 K4', f'{_E}:3117': '点名 K4',
+    f'{_E}:3720': 'K2', f'{_E}:3884': 'K3', f'{_E}:3966': '点名 K13', f'{_E}:4005': 'K1 K13', f'{_E}:4026': 'K1 K13',
+    f'{_E}:4461': '点名', f'{_E}:4695': '点名',
+    f'{_E}:269': 'K6', f'{_E}:320': 'K6', f'{_E}:378': 'K6', f'{_E}:621': 'K6',
+    f'{_G}:286': '点名', f'{_G}:351': '点名', f'{_G}:366': '点名',
+    f'{_I}:263': '点名', f'{_I}:386': '点名', f'{_I}:532': '点名',
+    f'{_R}:649': '点名', f'{_Q}:1784': '点名 K13',
+}
+_UPD = (f'{_E}:2900', f'{_E}:3084', f'{_E}:3117')
+_GLOBAL_ONLY = '不经（目标固定为 `AtomicTarget::GlobalKey`）'
+_CTX_RAW = {
+    # update_in_tx_with_ledger reached from another write declaration
+    ('ERStorage::delete_in_tx', _UPD): 'K3',
+    ('ERStorage::create_relation_in_tx', _UPD): '点名 K7',
+    ('ERStorage::delete_relation_in_tx', _UPD): '点名',
+    ('ERStorage::create_with_relations_in_tx', _UPD): 'K9 K7 K10',
+    ('ERStorage::update_with_relations_in_tx', _UPD): '点名 K4 K9 K7 K10 K11',
+    ('ERStorage::create_with_relations_in_tx', (f'{_E}:868', f'{_E}:929')): '点名 K4 K8',
+    ('ERStorage::update_with_relations_in_tx', (f'{_E}:868', f'{_E}:929')): 'K8 K4',
+    ('ERStorage::create_with_relations_in_tx', (f'{_E}:4461',)): 'K9',
+    ('ERStorage::update_with_relations_in_tx', (f'{_E}:4461',)): 'K9',
+    ('ERStorage::create_with_relations_in_tx', (f'{_E}:4695',)): 'K10',
+    ('ERStorage::update_with_relations_in_tx', (f'{_E}:4695',)): 'K10 K11',
+    ('ERStorage::update_with_relations_in_tx', (f'{_R}:649',)): 'K9',
+    ('ERStorage::atomic_increment_global_in_tx', (f'{_A}:228',)): _GLOBAL_ONLY,
+    ('ERStorage::atomic_compare_and_set_global_in_tx', (f'{_A}:506', f'{_A}:555')): _GLOBAL_ONLY,
+}
+# wrappers that only forward (same reach and same arguments) use the context of the method they forward to
+FORWARD = {'ERStorage::delete': 'ERStorage::delete_in_tx', 'ERStorage::create_relation': 'ERStorage::create_relation_in_tx',
+           'ERStorage::delete_relation': 'ERStorage::delete_relation_in_tx', 'ERStorage::create_with_relations': 'ERStorage::create_with_relations_in_tx',
+           'ERStorage::update_with_relations': 'ERStorage::update_with_relations_in_tx', 'ERStorage::atomic_increment_global': 'ERStorage::atomic_increment_global_in_tx',
+           'ERStorage::atomic_compare_and_set_global': 'ERStorage::atomic_compare_and_set_global_in_tx'}
+CTX = {(k, site): v for (k, sites), v in _CTX_RAW.items() for site in sites}
+
+def attribute(sym, site):
+    sym = FORWARD.get(sym, sym)
+    return CTX.get((sym, site), SITE[site])
