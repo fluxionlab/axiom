@@ -1,4 +1,4 @@
-# working tree of a54b1dd copied to scratch
+# working tree of 254b1e4 copied to scratch
 files changed or added since e225a67: 61
 moon fmt exit=0
 NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
@@ -28,4 +28,4 @@ identical: 58; differ: 2; new: 1
 
 ## extra: the file this step touched among the three M-01 files
 src/pg_retention_and_atomic_test.mbt: after reverse substitution and moon fmt it is byte-identical to its version at a54b1dd (before this step's src change): yes
-the other two M-01 files are not touched by this step (git diff --stat empty)
+the other two M-01 files are not touched by this step:        0 diff-stat lines

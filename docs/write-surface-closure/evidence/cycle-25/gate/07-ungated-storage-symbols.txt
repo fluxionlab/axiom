@@ -1,0 +1,16 @@
+# rev a54b1dd
+storage write methods ungated: 44 of       44
+other storage-side symbols ungated: 7
+ungated-storage-symbols: 51
+
+# rev 254b1e4
+storage write methods ungated: 0 of       44
+ungated Controller.storage (public field of Controller):   storage : @storage.ERStorage
+ungated Controller::driver: pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+ungated Controller::read_replica_driver: pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+ungated @driver.with_transaction: pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+ungated Controller::blob_store: pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
+ungated ERStorage::blob_store: pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
+ungated ERStorage::ensure_blob_store: pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
+other storage-side symbols ungated: 7
+ungated-storage-symbols: 7

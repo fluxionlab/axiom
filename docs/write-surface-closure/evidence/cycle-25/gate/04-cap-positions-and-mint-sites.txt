@@ -1,4 +1,4 @@
-# HEAD a54b1dd (working tree)
+# HEAD 254b1e4 (working tree)
 ## every line mentioning kernel.Cap, by form
 total:      146
 parameter declarations '_cap : @kernel.Cap,' : 44
