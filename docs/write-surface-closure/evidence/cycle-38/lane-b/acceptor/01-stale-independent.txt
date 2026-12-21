@@ -1,0 +1,18 @@
+0e88642	rows=140	resolve=140	stale=0
+0a81e35	rows=140	resolve=66	stale=74
+new --at 0 sink-encl exit=1
+0e88642	rows=205	resolve=205	stale=0
+0a81e35	rows=205	resolve=116	stale=89
+new --at 0 all-edges2 exit=1
+0e88642	rows=232	resolve=232	stale=0
+0a81e35	rows=232	resolve=156	stale=76
+new --at 2 all-edges2 exit=1
+0e88642	rows=140	resolve=65	stale=75
+0a81e35	rows=140	resolve=140	stale=0
+old --at 0 sink-encl exit=1
+0e88642	rows=205	resolve=118	stale=87
+0a81e35	rows=205	resolve=205	stale=0
+old --at 0 all-edges2 exit=1
+0e88642	rows=232	resolve=156	stale=76
+0a81e35	rows=232	resolve=232	stale=0
+old --at 2 all-edges2 exit=1

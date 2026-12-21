@@ -1,0 +1,4 @@
+out-variant2/trace.tsv:src/runtime/controller.mbt:5277	public	src/runtime/controller.mbt:5272	Controller::acc_b7_local_binding
+out-variant/trace.tsv:src/runtime/controller.mbt:5290	public	src/runtime/controller.mbt:5267	Controller::acc_b7_two_level
+out-variant/trace.tsv:src/runtime/controller.mbt:5310	public	src/runtime/controller.mbt:5295	Controller::acc_b7_value_ref
+out-variant/trace.tsv:src/runtime/controller.mbt:5321	public	src/runtime/controller.mbt:5315	Controller::acc_b7_closure

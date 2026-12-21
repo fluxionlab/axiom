@@ -1,0 +1,13 @@
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index bc62089..0bd88f7 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -436,7 +436,7 @@ pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Un
+ pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
+ pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+ pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
+-pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
++pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorageX
+ pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+ pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+ pub fn Controller::verify_handler_closure(Self, ignore? : Array[String]) -> Unit raise RuntimeError
