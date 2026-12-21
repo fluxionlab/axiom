@@ -21,6 +21,47 @@ pub fn resolve_task_table_name(
 }
 
 ///|
+/// Physical names of the framework tables that live in the same database as the
+/// asynchronous task tables. The four migration tables are named by value
+/// because the migration package depends on this one; a white-box test in the
+/// migration package checks them against that package's constants.
+let framework_table_names : Array[String] = [
+  @core.interaction_event_entity_name, @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
+  outbox_table_name, scheduled_trigger_table_name, "_MigrationLock_", "_MigrationManifest_",
+  "_MigrationOpLog_", "_MigrationRunState_",
+]
+
+///|
+/// Describes the table whose physical name `task_table` would also be: the table
+/// of an entity, the join table of a relation (both from `table_map`), or a
+/// framework table. Names are compared ignoring ASCII case, because SQLite does
+/// so for table names; the same name is then refused on PostgreSQL too.
+fn task_table_collision(
+  table_map : @storage.EntityToTableMap,
+  task_table : String,
+) -> String? {
+  let key = task_table.to_lower()
+  for name, mapping in table_map.entities {
+    if mapping.table_name.to_lower() == key {
+      return Some("the table of entity '" + name + "'")
+    }
+  }
+  for name, mapping in table_map.relations {
+    match mapping.layout {
+      @storage.RelationLayout::JoinTable(table_name~, ..) if table_name.to_lower() ==
+        key => return Some("the join table of relation '" + name + "'")
+      _ => ()
+    }
+  }
+  for name in framework_table_names {
+    if name.to_lower() == key {
+      return Some("the framework table '" + name + "'")
+    }
+  }
+  None
+}
+
+///|
 fn async_utf8_byte_length(s : String) -> Int32 {
   let mut total : Int32 = 0
   for c in s.to_array() {

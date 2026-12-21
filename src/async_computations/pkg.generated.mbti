@@ -83,7 +83,7 @@ pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sou
 pub struct AsyncComputationEngine {
   // private fields
 }
-pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
+pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit raise AsyncError
 pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_deleted? : (async (AsyncCleanupHookContext) -> Unit)?) -> Array[AsyncCleanupTableReport] raise AsyncError
 pub async fn AsyncComputationEngine::complete_task_as_worker(Self, &@driver.DatabaseDriver, String, Int64, @json.Json) -> Int64 raise AsyncError
 pub async fn AsyncComputationEngine::find_task(Self, &@driver.DatabaseDriver, String, Int64) -> AsyncTaskRecord? raise AsyncError
