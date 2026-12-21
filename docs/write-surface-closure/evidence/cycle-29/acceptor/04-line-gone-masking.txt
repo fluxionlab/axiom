@@ -1,0 +1,20 @@
+# target d8989bb (main run)
+same premises rerun: 47
+# positions without image in that premise tree:
+premise-d8989bb-from-0a81e35/docs/write-surface-closure/population.md:3
+premise-d8989bb-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv:1
+premise-d8989bb-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv:2
+premise-d8989bb-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv:2
+
+# target da991a5 (the trial, 11-trial-da991a5.txt)
+C38 same, LINE_GONE in stdout: 2 |  HX-125 | `Controller::set_blob_store` | `src/runtime/controller.mbt:99999999`  ||  HX-126 | `ERStorage::set_blob_store` | `src/storage/er_storage.mbt:99999999` 
+C39 same, LINE_GONE in stdout: 1 | src/storage/er_storage.mbt:99999999	REBIND:blob_store
+C40 same, LINE_GONE in stdout: 1 | src/storage/er_storage.mbt:99999999	ERStorage::set_blob_store	src/runtime/controller.mbt:99999999	Controller::set_blob_store	pub	fn	src/runtime/controller.mbt:99999999:16
+same premises rerun: 46
+# positions without image in that premise tree:
+premise-da991a5-from-0a81e35/docs/write-surface-closure/population.md:9
+premise-da991a5-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv:3
+premise-da991a5-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv:2
+premise-da991a5-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/rebind-edges.tsv:1
+premise-da991a5-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/rebind-sites.tsv:1
+premise-da991a5-from-0a81e35/docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv:2

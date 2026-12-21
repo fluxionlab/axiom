@@ -1,0 +1,72 @@
+# 1. C22: the one line of (viii)-4 (a) that differs. 0a81e35 src/runtime/pkg.generated.mbti:355-360 (git show):
+
+pub struct Controller {
+  schema : @core.Schema
+  storage : @storage.ERStorage
+  derived_guard : DerivedFieldGuard
+  config : ControllerConfig
+# d8989bb: public field 'storage : @storage.ERStorage' lines, and the accessor:
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+# 2. (viii)-2: driver interface and moon.pkg, 0a81e35 -> d8989bb (raw git diff):
+diff --git a/src/driver/moon.pkg b/src/driver/moon.pkg
+index 4c6431e..d69524e 100644
+--- a/src/driver/moon.pkg
++++ b/src/driver/moon.pkg
+@@ -2,6 +2,7 @@ import {
+   "fluxionlab/axiom/core",
+   "moonbitlang/core/async",
+   "moonbitlang/core/encoding/utf8",
++  "fluxionlab/axiom/internal/kernel",
+ }
+ 
+ #cfg(target="native")
+diff --git a/src/driver/pkg.generated.mbti b/src/driver/pkg.generated.mbti
+index 5a5c663..5d53e5d 100644
+--- a/src/driver/pkg.generated.mbti
++++ b/src/driver/pkg.generated.mbti
+@@ -3,6 +3,7 @@ package "fluxionlab/axiom/driver"
+ 
+ import {
+   "fluxionlab/axiom/core",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/debug",
+ }
+ 
+@@ -19,7 +20,7 @@ pub fn validate_test_pg_url(String) -> Unit raise DriverError
+ 
+ pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (PostgresDriver) -> T) -> T
+ 
+-pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
++pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+ 
+ // Errors
+ #derive(Eq, @debug.Debug)
+# 3. files under src/ (non-test, outside internal/) that differ after normalisation (06-normalised-diff.txt); the
+#    non-test .mbt sources among them are only src/facade.mbt and src/runtime/controller.mbt (storage and driver
+#    sources are identical after normalisation)
+norm-full-d8989bb/src/README.mbt.md
+norm-full-d8989bb/src/async_computations/moon.pkg
+norm-full-d8989bb/src/computations/moon.pkg
+norm-full-d8989bb/src/driver/moon.pkg
+norm-full-d8989bb/src/driver/pkg.generated.mbti
+norm-full-d8989bb/src/facade.mbt
+norm-full-d8989bb/src/migration/moon.pkg
+norm-full-d8989bb/src/moon.pkg
+norm-full-d8989bb/src/pkg.generated.mbti
+norm-full-d8989bb/src/runtime/controller.mbt
+norm-full-d8989bb/src/runtime/moon.pkg
+norm-full-d8989bb/src/runtime/pkg.generated.mbti
+norm-full-d8989bb/src/storage/moon.pkg
+norm-full-d8989bb/src/storage/pkg.generated.mbti
+# 4. counts recomputed from rows.tsv
+沿用 36
+重裁 380
+不再裁定 沿用 36
+不再裁定 重裁 62
+  重裁 by 处置 不关闭 12
+  重裁 by 处置 改为私有 1
+  重裁 by 处置 删除 1
+  重裁 by 处置 加闸 48
+附录 H M-03 末 rows: 36 (TR-127 moved to M-04 末 by review c23: 35)
+# 5. carried rows that cite (by id) a row reached by a premise that is not same: (none expected)
+rows reached by a premise not same: 62 ; carried rows citing one of them: none
