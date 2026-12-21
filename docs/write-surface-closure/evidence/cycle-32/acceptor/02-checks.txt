@@ -2,8 +2,10 @@
 # src/ and README.mbt.md identical to de04ad1 and 49bba66: `git diff --stat de04ad1 HEAD -- src README.mbt.md` empty).
 
 ## 1. Structural condition
-# step commits (per-commit name-only; the design's recipe with Q = second line of `git log -n2 -- population.md` gives Q = 8fc9285
-# and lists only 84f2d27, because two step commits changed population.md)
+# step commits (per-commit name-only). Correction: the acceptor first took Q from population.md and got only 84f2d27; the
+# recipe's <same file> is the acceptance record (review-c30/04-read-recipe-replay.txt): Q = `git log --format=%h -n2 1abedf2
+# -- <acceptance> | sed -n 2p` = 10391da; `git log --format=%h 10391da..0443bcd -- population.md` = 84f2d27, 8fc9285;
+# parent of the first step commit de04ad1 -- same as below. The recipe is fine.
 de04ad1: retro.md                                   (main agent's dispatch commit = parent of the first step commit)
 8fc9285: evidence/cycle-32/{consumers.py,.txt,derive-changes.txt,hx057-facts.sh,.txt,positions.py,.txt,premises.sh,.txt},
          evidence/cycle-6/derive/{classified.py,disposition.py,population-head.tmpl,storage-consumers.tsv}, population.md
@@ -48,6 +50,52 @@ entry group 10 (TR-131, TR-130, TR-132, TR-143, TR-144, TR-112, TR-128, TR-129 1
 hook group 2 (common condition 1; HX-063-HX-065, HX-071, HX-072, HX-075 twins 1, signature and call site per row from premises.txt (7))
 total 16 <= 20; rows 23 (+ TR-001 re-check) <= 30.
 
-## 7. Not run
+## 10. Not run
 # ci.sh and moon info/fmt: the step changes no executable code (src/, README.mbt.md unchanged since 49bba66); task file
 # 「验收的范围」. evidence/cycle-29/run.sh d8989bb: inputs unchanged.
+
+## 7. Twin rows, mechanical diff (after reading the worker's bases)
+# basis cell = line.split(' | ')[-1]; masked: every `...` -> `X`, SW-ddd -> SW-n; diff against the first row of each group
+## handler reference TR-114
+TR-116 delete '`X`（同 `X`，' -> ''
+TR-116 replace '）' -> ' `X`'
+TR-117 identical after masking
+TR-118 delete '`X`（同 `X`，' -> ''
+TR-118 replace '）' -> ' `X`'
+TR-119 delete '`X`（同 `X`，' -> ''
+TR-119 replace '）' -> ' `X`'
+## hooks reference HX-063
+HX-064 identical after masking
+HX-065 identical after masking
+HX-071 identical after masking
+HX-072 identical after masking
+HX-075 identical after masking
+## fwd reference TR-004
+TR-005 replace '1），参数' -> '0），凭据与选项'
+TR-005 replace '1' -> '0'
+TR-005 replace '5' -> '4'
+# all 23 basis cells read in full (the per-row part of TR-117, TR-118, TR-119, TR-121, HX-064, HX-065, HX-071 read separately).
+# TR-121 writes SW-004 K4 (FK column via RecordField, N-25); appendix F SW-004 lists K4; SW-010 (TR-120) accepts Int/Float only: consistent.
+
+## 8. Write-set objects checked after reading the worker's bases (not part of the independent adjudication)
+# TR-112: read src/runtime/compliance.mbt 1525-1605 (event entities = _InteractionEvent_ + each interaction's
+#   event_entity_name; candidate rows: user_id == subject_id, or payload_json / result_ids_json mention it via
+#   text_mentions_subject_id), 1718-1742 (event rows without a matching @pii column join the per-entity erase lists),
+#   2190-2245 (idempotency rows whose key / result / context mention the subject id or an erased event id; deleted via
+#   delete_dispatch_idempotency_entries_in_tx). No check on subject_kind for these two kinds of rows.
+# TR-132 / TR-143: DerivedFieldGuard::new (src/runtime/protocol.mbt:1694-1720) adds the inline FK property of every
+#   derived relation (OneToOne/ManyToOne: source_property; OneToMany: target_property) to the host's derived fields;
+#   check_write (:1991) rejects them. Event-source payload cannot create links of a computation-bound relation.
+
+## 9. Reverse check of rules L4/U8 (all rows whose position is an .mbti line, any source; line read on 0a81e35)
+# .mbti line matches \bERStorage\b|AsyncCleanupHookContext|AsyncReturnContext, disposition not 删除/改为私有/加闸:
+HX-001 | (ii) | 保留 | M-04 末 | 规则 L4
+HX-005 | (ii) | 暂定 | M-04 末 | 规则 U5
+HX-062 | (ii) | 暂定 | M-04 末 | 规则 U8
+HX-073 | (ii) | 暂定 | M-04 末 | 规则 U8
+HX-078 | (ii) | 不关闭 | M-04 末 | 规则 L4
+HX-079 | (ii) | 暂定 | M-04 末 | 规则 U8
+HX-080 | (ii) | 保留 | M-04 末 | 规则 L2
+HX-081 | (ii) | 保留 | M-04 末 | 规则 L4
+HX-084 | (ii) | 暂定 | M-04 末 | 规则 U5
+# none earlier than M-04 末.
