@@ -4,6 +4,7 @@
 # root on a clean working tree whose HEAD has the same src/ and README.mbt.md as the step commit. Each command is
 # echoed with its exit. Temporary files go under <scratch-dir> (TMPDIR is pointed there for the reused scripts).
 # usage: bash docs/write-surface-closure/evidence/cycle-39/lane-a/gates.sh <step-commit> <scratch-dir>
+# (<scratch-dir> must be an absolute path: the outsider copy below builds its workspace under it)
 export PATH="$HOME/.moon/bin:/Users/camus/.nvm/versions/node/v26.11.1/bin:/opt/homebrew/opt/libpq/bin:/opt/homebrew/bin:$PATH"
 R=$1; S=$2; E=docs/write-surface-closure/evidence; B=d2fef42
 mkdir -p "$S/tmp"; export TMPDIR="$S/tmp"
@@ -54,9 +55,9 @@ run "bash $E/cycle-28/lane-a/06-new-pub-lines.sh $R | grep -E '^(Controller::tes
 echo "## contract 3 class B with rules 1-5 and the screening table: see rev_compare.py / rev-compare.txt (run separately)"
 echo "## ungated storage symbols (contract 1 B (2)(3), M-03) and outsider attacks (contract 1 A (1)-(3), test-support boundary)"
 run "bash $E/cycle-25/gate/07-ungated-storage-symbols.sh $R | tail -1"
-# evidence/cycle-34/outsider.py hard-codes its workspace under another role's scratch subdirectory; it is run from a
-# copy whose only change is that path, pointed under <scratch-dir>.
-sed "s#/scratchpad/c34-outsider/#/scratchpad/c39a-worker/c34-outsider/#" $E/cycle-34/outsider.py > "$S/outsider-c34.py"
+# evidence/cycle-34/outsider.py hard-codes its workspace under the cycle-34 role's scratch subdirectory; it is run from
+# a copy whose only change is that path, pointed under <scratch-dir>.
+sed "s#/private/tmp/claude-501/s/189661908435/scratchpad/c34-outsider/#$S/c34-outsider/#" $E/cycle-34/outsider.py > "$S/outsider-c34.py"
 run "diff $E/cycle-34/outsider.py $S/outsider-c34.py | grep -c '^[<>]'"
 for t in native js; do
   run "python3 -B $S/outsider-c34.py $R $t 2>&1 | tail -2"

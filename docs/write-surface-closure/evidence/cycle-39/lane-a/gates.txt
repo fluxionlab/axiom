@@ -1,6 +1,6 @@
 ## commit
 $ git rev-parse --short HEAD; git rev-parse --short 652d219; git diff --stat 652d219 HEAD -- src README.mbt.md; echo src-and-readme-diff-vs-step-done
-652d219
+effa479
 652d219
 src-and-readme-diff-vs-step-done
 [exit 0]
@@ -305,7 +305,7 @@ baseline e225a67:
 [exit 0]
 
 $ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
-# HEAD 652d219 (working tree)
+# HEAD effa479 (working tree)
 files:        9
 ## lines mentioning @kernel.Cap
       65

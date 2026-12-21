@@ -97,14 +97,8 @@ tc = open(TC).read()
 ROW = re.compile(r'^\| (C[12]-\d+) \| `([^`]+)` \| `((?:[^`]|``)+)` \| (\d+)–(\d+) \|', re.M)
 c2 = []     # (id, path, name, bstart, bend)
 c1 = {}
-seen_ids = {}
 for m in ROW.finditer(tc):
     rid, path, name, a, b = m.group(1), m.group(2), m.group(3), int(m.group(4)), int(m.group(5))
-    # the step (1b) screening table repeats C2 ids with the same file, unit and baseline range: read each id once
-    if rid in seen_ids:
-        assert seen_ids[rid] == (path, name, a, b), f'{rid}: rows disagree in test-changes.md'
-        continue
-    seen_ids[rid] = (path, name, a, b)
     (c2.append((rid, path, name, a, b)) if rid.startswith('C2') else c1.__setitem__(rid, (path, name, a, b)))
 # M-04 step (2) unit (same unit as C2-65) and the M-01 step 4 units W2-A..W2-C (test-changes.md, class-2 section;
 # their baseline ranges start at the `fn` line, one line after the separator).
@@ -188,6 +182,17 @@ for f in L:
     outside += len(bad)
     print(f'DIFFERS {f}: {len(hunks)} hunk(s), outside listed ranges: {len(bad)}')
 print(f'identical: {same}; differ: {differ}; new: {new}; hunks outside listed class-2 ranges: {outside}')
+
+# the files changed by this step (REF..rev), split by the comparison with the baseline
+LS = set(sh('git', 'diff', '--name-only', REF, rev, '--', '*_test.mbt', '*_wbtest.mbt', '*.mbt.md', ':!docs/**').stdout.split())
+sp = collections.Counter()
+for f in sorted(LS):
+    b = base_text(f)
+    k = 'new' if b is None else ('identical' if open(os.path.join(T, f)).read() == b else 'differ')
+    sp[k] += 1
+    if k != 'identical':
+        print(f'  changed by {REF}..{rev} and not identical to the baseline: {k} {f}')
+print(f"files changed by {REF}..{rev}: {len(LS)}; identical to the baseline {sp['identical']}, differ {sp['differ']}, new {sp['new']}")
 
 # files with no class-2 unit that differ (must be 0)
 c2files = set(ranges) | {'README.mbt.md'}

@@ -34,6 +34,11 @@ NEW src/runtime/external_blob_read_test.mbt
 NEW src/runtime/test_writer_test.mbt
 NEW src/storage/external_blob_read_test.mbt
 identical: 137; differ: 4; new: 4; hunks outside listed class-2 ranges: 1
+  changed by d2fef42..652d219 and not identical to the baseline: differ src/async_computations/async_concurrency_and_retry_test.mbt
+  changed by d2fef42..652d219 and not identical to the baseline: new src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+  changed by d2fef42..652d219 and not identical to the baseline: differ src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  changed by d2fef42..652d219 and not identical to the baseline: differ src/pg_retention_and_atomic_test.mbt
+files changed by d2fef42..652d219: 106; identical to the baseline 102, differ 3, new 1
 differing files without any class-2 unit: 0
 DIFFERS-FROM-REVERSED-d2fef42 src/async_computations/async_concurrency_and_retry_test.mbt
 files whose reversed text differs from the reversed text at d2fef42: 1 of 145
