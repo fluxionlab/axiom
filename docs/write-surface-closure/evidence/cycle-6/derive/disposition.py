@@ -38,8 +38,11 @@ STEP_OVERRIDE = {
     'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),
     'HX-090': ('M-04 末', '交出 ExternalProcessEngine，其写方法（TR-015–TR-019）在 M-04 末裁定'),
     'HX-091': ('M-04 末', '返回 ManagedWorker，其写方法（TR-022–TR-024）在 M-04 末裁定'),
-    # M-03 step (4), cycle 30: was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行')
-    'HX-078': ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立'),
+    # M-03 step (4), cycle 30: HX-078 was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行'),
+    # then ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立').
+    # M-03 step (4) batch A, cycle 32: removed; rule L4 gives the same step (design contract 1 C 「落进附录 H」).
+    # M-03 step (4) batch A, cycle 32: TR-127 added (design contract 1 C 「转发行」, review c23).
+    'TR-127': ('M-04 末', '转发行（契约 1 C 类，复评 c23）：方法体转给 TR-167 `Scheduler::propagate_with_async_hooks`（M-04 末裁定），取两者中较晚的裁定步'),
 }
 # milestone in which each decision lands (design section 6)
 DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',
@@ -211,6 +214,44 @@ def unlocked_step(r, disp_dec, tcls):
         return 'M-04 末', 'U6 位置在计算族的包或文件'
     return 'M-03 末', 'U7 其余'
 
+# ------------------------------------------------------------------ rule L4 / U8 (M-03 step (4) batch A, cycle 32)
+# Design contract 1 C 「前提随结论」, handle rows, and 「落进附录 H」 (review c30, N-44 (1)): a row of section 3.2 whose
+# .mbti line hands out a storage-handle type and whose disposition is not a closing one states that no write is left
+# through the handle; every ungated consumer of the type is then a premise, and the row's step is the latest step at
+# which a consumer is gated (closing consumer: the milestone its decision lands in) or adjudicated (other consumer:
+# its own step). The consumer list is an input saved under $D (storage-consumers.tsv, derived by
+# evidence/cycle-32/consumers.py on the adjudication commit). The rule only moves a step later.
+HANDLE_TYPES = r'@storage\.ERStorage|\bERStorage\b|AsyncCleanupHookContext|AsyncReturnContext'
+CLOSING = ('删除', '改为私有', '加闸')
+def consumers():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'storage-consumers.tsv')
+    return [l.split('\t')[0] for l in open(path, encoding='utf-8').read().split('\n') if l and not l.startswith('#')]
+def consumer_rule(out, rows, member):
+    by_id = {o['id']: o for o in out}
+    src = {r['id']: r for r in rows}
+    cons = consumers()
+    def cstep(cid):
+        o = by_id[cid]
+        if o['disp'] in CLOSING:
+            ms = [DEC_MS[dec] for label, dec, disp in member.get(cid, []) if dec in DEC_MS]
+            assert ms, ('closing consumer without a named decision', cid)
+            return max(ms) + ' 末'
+        return o['step']
+    steps = {c: cstep(c) for c in cons}
+    for o in out:
+        r = src[o['id']]
+        if r['src'] != '(ii)' or o['disp'] in CLOSING or o['id'] in STEP_OVERRIDE:
+            continue
+        if not re.search(HANDLE_TYPES, mbti_line(r['loc'])):
+            continue
+        late = max(steps.values(), key=STEPS.index)
+        if STEPS.index(late) > STEPS.index(o['step']):
+            first = [c for c in cons if steps[c] == late]
+            code = 'L4' if o['lock'] != '未锁定' else 'U8'
+            o['step'] = late
+            o['rule'] = (f'{code} .mbti 行交出存储句柄类型、结论为经它不剩写：取消费者（$D/storage-consumers.tsv）加闸或裁定的最晚一步，'
+                         f'即 {"、".join(first)} 的 {late}')
+
 def derive(rows, design_text):
     ns = named_sets(design_text, rows)
     member = collections.defaultdict(list)   # row id -> [(label, dec, disp)]
@@ -238,6 +279,7 @@ def derive(rows, design_text):
             tc, crule = tentative(r)
             st, rule = unlocked_step(r, None, tc)
             out.append(dict(id=r['id'], lock='未锁定', disp='暂定', src=crule, tcls=tc, step=st, rule=rule))
+    consumer_rule(out, rows, member)
     return out, ns
 
 def short(t):

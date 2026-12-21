@@ -776,6 +776,220 @@ ROWS['HX-080'] = (ROWS['HX-080'][0], ROWS['HX-080'][1], _HX080_NEW_CLS, ROWS['HX
     '归类栏的前提改写为未成立的一项（HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04）；已成立的 SW-001–SW-044、HX-118、HX-119、HX-126 一项移出归类栏。'
     '前提在裁定提交上不成立，按「每行取它的前提全部成立的最早一个裁定步」，本行的裁定步是 M-04 末；归类 TR-071 的那一步须复核本行，不一致时随之改判。')
 
+# ================================================================ M-03 step (4), batch A (cycle 32)
+# Row-by-row semantic adjudication on the adjudication commit de04ad1 (its src/ is that of 49bba66). Positions in the
+# texts below are on that commit, not on 0a81e35 (the tree of the position column). The command outputs cited as
+# premises.txt are evidence/cycle-32/premises.txt (script evidence/cycle-32/premises.sh). Every basis below starts with
+# the marker _A32; evidence/cycle-32/positions.py lists every `file:line` in the whole basis cell of these rows.
+# TR-001 (group 首批校准) is re-checked in place: its conditional lock is released (text appended, class unchanged).
+# HX-057 is held out of this batch (main agent's answer in cycle 32): not classified here.
+GROUPS += [
+    ('M-03 第 (4) 步', 'A 批·处理器写方法',
+     '`evidence/cycle-32/premises.sh` 的输出 `evidence/cycle-32/premises.txt` 第 (1)(2) 节',
+     'TR-134 `Controller::create_facts_batch`：与 TR-114 同名、同样到达 `insert_entity_rows_in_tx`，但接收者由应用经 `Controller::new` 构造，'
+     '不满足第 (1) 节「接收者只在声明交互的派发事务里构造」；组内同一接收者的 TR-113、TR-115 已锁定，不在本组',
+     4),
+    ('M-03 第 (4) 步', 'A 批·入口',
+     '`evidence/cycle-32/premises.sh` 的输出 `evidence/cycle-32/premises.txt` 第 (3)–(6) 节（逐行裁定，不按共用条件成组）',
+     '无：入口行与转发行逐行裁定；入口行经别的人口行做的写按契约 1 C 类「前提随结论」只按编号引用。'
+     '同批另有已锁定的 TR-001 就地复核（条件锁定解除），归类与依据仍在第 30 圈的「首批校准」组',
+     10),
+    ('M-03 第 (4) 步', 'A 批·只交出事务的钩子方法',
+     '`evidence/cycle-32/premises.sh` 的输出 `evidence/cycle-32/premises.txt` 第 (7) 节',
+     'HX-062 `AsyncTaskLifecycleHook::on_setup`、HX-073 `RuntimeHook::on_setup`：同为开放 trait 的方法，但参数交出 `ERStorage`，'
+     '不只是事务连接，按「前提随结论」以消费者为前提（附录 H 规则 U8）；HX-074、HX-077 的参数交出 `ComputationContext`（附录 H 规则 U5）',
+     2),
+]
+
+_A32 = '裁定：第 32 圈，位置取自 de04ad1。'
+_P32 = '（M-03 第 (4) 步 A 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-32/premises.txt`）'
+_AWC32 = ('共用条件（premises.txt 第 (1) 节）：接收者 `ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`；'
+          '`src/runtime/controller.mbt:469`–`:485`，15 个字段都是 `priv`），全仓唯一的构造点是 `src/runtime/controller.mbt:3422`，'
+          '在私有的 `execute_dispatch_attempt_in_tx_inner`（`:3209` 起）里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造，'
+          '交给该处理器（`:3439`）。处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`）按交互名注册（`src/runtime/controller.mbt:1237`）。'
+          '这个私有函数只经私有的 `execute_dispatch_attempt_in_tx`（`:3172`、`:3190`）调用，后者的非测试调用点有两处：'
+          'TR-131 的派发路（`:3971`）与 TR-101 业务事务作用域的派发（`src/runtime/business_transaction.mbt:413`），两处传入的都是在 schema 里查到的声明交互。'
+          '所以本组各方法只由某个声明交互的处理器、在该交互的派发事务 `self.tx` 上调用，与已锁定的 TR-113、TR-115 同一接收者、同一途径。')
+_AWC32_TAIL = ('写哪个实体或关系、哪些记录与字段由处理器选定；形态不在本项改动，交互的写集与决策钩子分给第 2、3 项（P-14 (i)，设计说明第 8 节）。')
+def _awc32(a, b, guard, g, call, w, e, frow):
+    return (_A32 + _P32 + _AWC32 +
+            f'本行（premises.txt 第 (2) 节本行一条）：方法体 `src/runtime/controller.mbt:{a}`–`:{b}`，先调 `{guard}`（`:{g}`），'
+            f'再在派发事务上调 `{call}`（`:{w}`），并把派发的事件数组 `self.events` 传给它（`:{e}`），写出的事件随派发进入传播。'
+            f'写集：附录 F {frow} 一行「由声明决定」的全部对象。' + _AWC32_TAIL +
+            'TR-114、TR-116–TR-119 五行是孪生行：依据只在符号、`文件:行` 与第 (2) 节同一条命令给出的守卫、写调用及其附录 F 行上不同，合计 1 个判断。'
+            '不带前提。与暂定类别（规则 C2）相同。')
+_OOS0810 = ('两处缺陷已在基线复现，按 P-9 在台账记 open、修复归第 2 项：不经派生字段守卫（评审账本 OOS-08，`docs/write-surface-closure/write-surface-closure-review.md` 第 21 行；'
+            '台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-derived-guard.md`）；提交后不驱动读取目标的下游计算'
+            '（OOS-10，同一账本第 31 行；台账 `docs/escaped-defects/2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`）。'
+            '缺陷不改变类别：写入口仍是声明交互的处理器，修复的位置在第 2 项。')
+_ENTRY32 = '本行是入口行（契约 1 C 类「前提随结论」）：经别的人口行做的写归那些行，下面只按编号引用，不陈述它们的归类，也不作本行的前提。'
+_FWD32 = '本行是转发行（契约 1 C 类「转发行」，复评 c23）：'
+
+ROWS.update({
+    'TR-114': ('A 批·处理器写方法', 'ActionWriteContext::create_facts_batch', '交互之内的写（属第 2、3 项）',
+        _awc32(533, 562, 'derived_guard.check_action_create', 548, 'insert_entity_rows_in_tx', 554, 559, '`insert_entity_rows_in_tx`（同 `ERStorage::create_batch_in_tx`，SW-018）')),
+    'TR-116': ('A 批·处理器写方法', 'ActionWriteContext::delete_fact', '交互之内的写（属第 2、3 项）',
+        _awc32(622, 645, 'derived_guard.check_delete', 627, 'ERStorage::delete_in_tx', 629, 634, 'SW-027 `ERStorage::delete_in_tx`')),
+    'TR-117': ('A 批·处理器写方法', 'ActionWriteContext::create_relation', '交互之内的写（属第 2、3 项）',
+        _awc32(648, 675, 'derived_guard.check_relation_write', 664, 'insert_relation_link_in_tx', 665, 672, '`insert_relation_link_in_tx`（同 `ERStorage::create_relation_in_tx`，SW-021）')),
+    'TR-118': ('A 批·处理器写方法', 'ActionWriteContext::update_relation', '交互之内的写（属第 2、3 项）',
+        _awc32(678, 704, 'derived_guard.check_relation_write', 693, 'ERStorage::update_relation_by_id_in_tx', 694, 700, 'SW-039 `ERStorage::update_relation_by_id_in_tx`')),
+    'TR-119': ('A 批·处理器写方法', 'ActionWriteContext::delete_relation', '交互之内的写（属第 2、3 项）',
+        _awc32(707, 724, 'derived_guard.check_relation_delete', 713, 'ERStorage::delete_relation_in_tx', 714, 720, 'SW-029 `ERStorage::delete_relation_in_tx`')),
+    'TR-120': ('A 批·处理器写方法', 'ActionWriteContext::atomic_increment', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _AWC32 +
+        '本行（premises.txt 第 (2) 节本行一条：guard=NONE、events=NONE）：方法体 `src/runtime/controller.mbt:915`–`:942` 不调派生字段守卫，也不把事件追加进派发的事件数组：'
+        '先调 `pre_read_tx_baseline_if_needed`（`:920`），再在派发事务上调 `ERStorage::atomic_increment_in_tx`（`:927`），之后调 `record_tx_baseline_after_atomic`（`:935`）。'
+        '写集：附录 F SW-010 一行「由声明决定」的全部对象；目标（`RecordField` 的实体、记录 id 与数值列，或 `GlobalKey` 的键）与增量由处理器选定。' +
+        _OOS0810 + _AWC32_TAIL + '不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-121': ('A 批·处理器写方法', 'ActionWriteContext::atomic_compare_and_set', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _AWC32 +
+        '本行（premises.txt 第 (2) 节本行一条：guard=NONE、events=NONE）：方法体 `src/runtime/controller.mbt:946`–`:980` 不调派生字段守卫，也不把事件追加进派发的事件数组：'
+        '先调 `pre_read_tx_baseline_if_needed`（`:953`），再在派发事务上调 `ERStorage::atomic_compare_and_set_in_tx`（`:960`），成功时（`:971`）调 `record_tx_baseline_after_atomic`（`:972`）。'
+        '写集：附录 F SW-004 一行「由声明决定」的全部对象；目标（`RecordField` 的实体、记录 id 与列，或 `GlobalKey` 的键）、期望值与新值由处理器选定。'
+        '其中 `RecordField` 一路的列校验只排除 id、判别列与 identity 列，外键放在该实体上的关系的外键列能过，即可经本行改写关系的连接'
+        '（K4，评审账本 N-25，`docs/write-surface-closure/write-surface-closure-review.md` 第 48 行；附录 F SW-004「除点名记录之外还写的对象」一栏）。' +
+        _OOS0810 + _AWC32_TAIL + '不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-131': ('A 批·入口', 'Controller::dispatch', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _ENTRY32 +
+        '方法体 `src/runtime/controller.mbt:3847`–`:3859` 只以深度 0 调私有的 `dispatch_with_post_commit_depth`（`:3853`–`:3858`）。'
+        '后者（`:3862` 起）按名字在 schema 里查交互、查不到报 `UnknownInteraction`（`:3875`–`:3878`），经内部可见性闸与载荷校验（`:3879`、`:3880`）；'
+        '`ReadOnlyQuery` 计划的交互走只读路（`:3889` 起，不开写事务），其余按 `dispatch_static_isolation`（`:3779` 起）与计划给出的隔离级，'
+        '在框架可重试事务里执行 `execute_dispatch_attempt_in_tx`（`:3971`）。'
+        '本行自己的写都在这一个派发事务里（premises.txt 第 (3) 节）：'
+        '(1) 幂等键的认领与结算（`:3287`–`:3288`、`:3725`–`:3726`；附录 F SW-011、SW-031，框架表 `_DispatchIdempotency_` 中该键的一行）；'
+        '(2) 准入（快照 `:3334`，条件不成立报 `AdmissionDenied`，`:3359`–`:3363`）之后，在该交互声明的事件实体 `interaction.event_entity_name` 上插入一行事件'
+        '（`:3394`–`:3397`；附录 F `insert_entity_row_in_tx`）；载荷项按 `ExternalBlobRef` 声明超限时先写入大对象存储'
+        '（`:3377` 调 `serialize_interaction_payload_json`，其中的 `store.put` 在 `:2902`、`:2914`、`:2926`，汇点 S5；开了遥测时，只读路与提交后的遥测也调它，`:3914`、`:4036`）；'
+        '(3) 事件行的 `result_ids_json` 列（`:3633`–`:3638`；附录 F SW-036，只在事件实体有这一列时）；'
+        '(4) 尾段的主体擦除（`:3509` 起，私有的 `erase_subject_in_tx` 在 `:3555`）：主体取自该交互声明的 `auto_erase_subject`，'
+        '或处理器经 `ActionWriteContext::schedule_erase_subject`（`src/runtime/pkg.generated.mbti:96`）排入的请求，所写的记录与列由 schema 的 `@pii` 声明决定（与 TR-112 同一私有函数）。'
+        '经别的人口行做的写：处理器经 `ActionWriteContext` 的写（TR-113–TR-121；处理器由 HX-056 注册）；'
+        '调度器传播（`src/runtime/controller.mbt:3463`，TR-167）；第一阶段钩子与其后的传播（`:3486`，HX-074）；'
+        '`RuntimeHook::before_commit`（`:3755`，HX-075）；事务内审计回调（`:3701`，HX-058）；'
+        '提交后阶段（`:4063`，经 HX-057 注册的回调与 TR-142–TR-144）；留存维护（`:4077`，TR-164）。'
+        '本行在这些之外只多提交后回收被擦除行引用的大对象（`:4018`）。'
+        '所以本行自己写什么由被派发交互的声明决定；调用方给的是交互名、载荷与幂等键，交互名须在 schema 里有声明。'
+        '交互派发是唯一有交互声明、经准入、落事件行的写入口（任务文件背景「为什么这是一个写面问题」），本行就是这个入口。'
+        '不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-130': ('A 批·入口', 'Controller::dispatch_internal', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _FWD32 +
+        '方法体 `src/runtime/controller.mbt:3814`–`:3828` 只调 TR-131 `Controller::dispatch`（`:3823`–`:3827`），'
+        '把调用方给的 `InternalDispatchCredential` 放进派发选项（`options.with_internal_credential(credential)`，`:3826`），自身没有别的写（premises.txt 第 (3) 节）。'
+        '凭据只在 TR-131 路上的内部可见性闸（`:3879`）起作用，不改变所写的对象。'
+        '归类引 TR-131 的归类：交互之内的写；裁定步取两者中较晚的，两者都在 M-03 末。不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-004': ('A 批·入口', 'ManagedRuntime::dispatch', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _FWD32 +
+        '根门面方法 `src/facade.mbt:976`–`:983` 只调 `self.controller.dispatch(interaction_name, ctx, options~)`（`:982`，TR-131），参数原样传入，自身没有别的写（premises.txt 第 (3) 节）。'
+        '归类引 TR-131 的归类：交互之内的写；裁定步取两者中较晚的，两者都在 M-03 末。'
+        '与 TR-005 是孪生行：依据只在符号、`文件:行` 与被转发行上不同，被转发行由第 (3) 节同一条命令给出，合计 1 个判断。不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-005': ('A 批·入口', 'ManagedRuntime::dispatch_internal', '交互之内的写（属第 2、3 项）',
+        _A32 + _P32 + _FWD32 +
+        '根门面方法 `src/facade.mbt:988`–`:1003` 只调 `self.controller.dispatch_internal(...)`（`:997`，TR-130），凭据与选项原样传入，自身没有别的写（premises.txt 第 (3) 节）。'
+        '归类引 TR-130 的归类：交互之内的写；裁定步取两者中较晚的，两者都在 M-03 末。'
+        '与 TR-004 是孪生行：依据只在符号、`文件:行` 与被转发行上不同，被转发行由第 (3) 节同一条命令给出，合计 1 个判断。不带前提。与暂定类别（规则 C2）相同。'),
+    'TR-132': ('A 批·入口', 'Controller::dispatch_event_source', '由声明驱动的框架写',
+        _A32 + _P32 + _ENTRY32 +
+        '方法体 `src/runtime/controller.mbt:4199`–`:4211` 只以深度 0 调私有的 `dispatch_event_source_with_post_commit_depth`（`:4205`）。'
+        '后者（`:4214` 起）按名字在 schema 里查事件源、查不到报 `UnknownInteraction`（`:4224`–`:4226`），按该事件源的执行计划取是否落事件与隔离级（`:4246`–`:4248`）。'
+        '本行自己的写（premises.txt 第 (4) 节）：'
+        '(1) 计划要求落事件时，在事件源声明的实体 `es.entity_name` 上插入一行（`:4407`；附录 F `insert_entity_row_in_tx`）。'
+        '行数据由 `build_event_source_row_data`（`:4123` 起）构造：实体是内建的交互事件实体时只写交互名、用户、载荷 JSON 与时间（`:4131`–`:4147`）；'
+        '其余实体只拷贝载荷里该实体映射了列的键（`:4163`），再由内核覆盖系统列（`:4164` 起）；写入前过 `derived_guard.check_write`（`:4255`）。'
+        '(2) 幂等键的认领与结算（`:4361`–`:4362`、`:4492`–`:4493`；附录 F SW-011、SW-031）。'
+        '经别的人口行做的写：调度器传播（`:4427`，TR-167）；第一阶段钩子与其后的传播（`:4437`，HX-074）；`RuntimeHook::before_commit`（`:4521`，HX-075）；'
+        '提交后阶段（`:4583`，经 HX-057 注册的回调与 TR-142–TR-144）；留存维护（`:4597`，TR-164）。'
+        '所凭的声明：schema 的 `EventSource`（名字、实体、幂等参与方式）与它的执行计划（是否落事件、隔离级），以及被写实体的列映射。'
+        '写集：附录 F `insert_entity_row_in_tx` 一行与 SW-011、SW-031 两行「由声明决定」的全部对象。'
+        '调用方选定的是事件源名（须有声明）、载荷里映射到声明列的值与幂等键，都落在声明的目标之内，按 P-1 口径 (a) 写集由声明静态确定，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。'
+        '本行不经条件、策略与载荷校验，这一点登记为评审账本 OOS-01（`docs/write-surface-closure/write-surface-closure-review.md` 第 14 行，设计 D-09），不改变类别。'
+        '不带前提。与暂定类别（规则 C7）相同。'),
+    'TR-143': ('A 批·入口', 'PostCommitContext::dispatch_event_source', '由声明驱动的框架写',
+        _A32 + _P32 +
+        '接收者 `PostCommitContext` 是带私有字段的公开结构（`src/runtime/pkg.generated.mbti:626`；`driver`、`storage`、`controller` 等私有，`src/runtime/post_commit.mbt:233`–`:238`），'
+        '全仓唯一的构造点是 `src/runtime/post_commit.mbt:687`，在外层事务提交之后交给经 HX-057 注册的回调（premises.txt 第 (4) 节），与已锁定的 TR-142 同一接收者。'
+        '方法体 `:400`–`:424`：深度到 `max_post_commit_dispatch_depth` 即报错（`:406`），否则以深度加一调私有的 `Controller::dispatch_event_source_with_post_commit_depth`（`:418`–`:422`）。'
+        'TR-132 也只以深度 0 调这个函数（`src/runtime/controller.mbt:4205`），该函数的非测试调用点只有这两处（第 (4) 节），所以两者是同一条事件源派发路，本行只多一个深度上限。'
+        '它不是转发行（被调的是私有函数，不是人口里的另一行），有自己的写，与 TR-142 对 TR-131 的处理相同；本行的写即 TR-132 依据里的 (1)(2) 两项，'
+        '经别的人口行做的写同 TR-132 所引各行，只按编号引用（契约 1 C 类「前提随结论」）。'
+        '所凭的声明与写集同 TR-132：附录 F `insert_entity_row_in_tx` 一行与 SW-011、SW-031 两行「由声明决定」的全部对象；'
+        '回调选定的是事件源名（须有声明）、载荷值与幂等键，落在声明的目标之内，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。不经准入一点同 TR-132（OOS-01）。'
+        '不带前提。与暂定类别（规则 C7）相同。'),
+    'TR-144': ('A 批·入口', 'PostCommitContext::erase_subject', '由声明驱动的框架写',
+        _A32 + _P32 + _FWD32 +
+        '接收者同 TR-143（经 HX-057 注册的回调在提交后收到）。方法体 `src/runtime/post_commit.mbt:429`–`:447`：深度到上限即报错（`:436`），'
+        '否则调 TR-112 `Controller::erase_subject`（`:446`），主体种类、主体 id、模式与选项原样传入，自身没有别的写（premises.txt 第 (5) 节）。'
+        '归类引 TR-112 的归类：由声明驱动的框架写；裁定步取两者中较晚的，两者都在 M-03 末。不带前提。与暂定类别（规则 C7）相同。'),
+    'TR-112': ('A 批·入口', 'Controller::erase_subject', '由声明驱动的框架写',
+        _A32 + _P32 + _ENTRY32 +
+        '方法体 `src/runtime/compliance.mbt:2285`–`:2343`：主体种类或 id 为空即报错；否则在框架可重试事务里（`:2314`）调私有的 `erase_subject_in_tx`（`:2319`；定义 `:1305` 起），'
+        '提交后回收被擦除行引用的大对象（`:2336`；`reclaim_committed_external_blobs` 在 `:1285` 调 `ExternalBlobStore::delete`，汇点 S5），再以脱敏后的事件调 `after_commit`（`:2340`）。'
+        '`erase_subject_in_tx` 只取 schema 为该主体种类声明的 `@pii` 绑定（`plan.pii_bindings_for_subject`，`:1336`）。本行自己的写（premises.txt 第 (5) 节）落在这些绑定所在的记录与列上，'
+        '按模式 `Erase` 删除、`Pseudonymize(token)` 改写（分支在 `:1480`、`:1822`、`:1933`）：关系的连接（`:1837`–`:1838` SW-029，`:1888`–`:1889` SW-039）、'
+        '实体行与事件实体中匹配的行（`:2044`–`:2045` SW-027，`:2098`–`:2099` SW-036），以及 `_DispatchIdempotency_` 中与该主体相关的行（`:2237`–`:2238`，SW-026）。'
+        '经别的人口行做的写：调度器传播（`:2177`，TR-167）；第一阶段钩子与其后的传播（`:2186`，HX-074）；`PiiErasureHook`（`:2256`，HX-071、HX-072）；`RuntimeHook::before_commit`（`:2262`，HX-075）。'
+        '所凭的声明：schema 的 `@pii` 注解（主体种类、主体键路径与列）与实体、关系的定义。'
+        '写集：附录 F SW-027、SW-029、SW-036、SW-039、SW-026 各行「由声明决定」的全部对象，加上提交后对被引用载荷的删除（S5）。'
+        '调用方选定的是主体种类、主体 id 与模式（含假名记号）；被写的实体、关系与列只取自该主体种类的 `@pii` 声明，被写的记录是主体匹配的记录，'
+        '落在声明的目标之内，按 P-1 口径 (a) 写集由声明静态确定，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。'
+        '不带前提。与暂定类别（规则 C7）相同。'),
+    'TR-128': ('A 批·入口', 'Controller::setup_with_mode', '由声明驱动的框架写',
+        _A32 + _P32 + _ENTRY32 +
+        '方法体 `src/runtime/controller.mbt:2079`–`:2127`（premises.txt 第 (6) 节）：没有设置钩子时 `Attach` 模式跳过初始化（`:2086`）；'
+        '有设置钩子时依次调 `before_setup`（`:2091`，HX-078），按返回值整体返回或跳过初始化（`:2092`–`:2093`）。'
+        '不跳过时调 `ERStorage::setup`（`:2101`，SN-007），调已注册钩子的 `on_setup`（`:2105` HX-073，`:2108` HX-062），'
+        '在框架事务里（`:2112`）调 `Scheduler::initialize_all_with_async_hooks`（`:2113`，TR-165）为调度器的每个 handle 写初值；最后调设置钩子的 `after_setup`（`:2125`，HX-079）。'
+        '本行的写都经上述人口行做：建表、约束与索引由 SN-007 按 schema 声明静态确定，不写行；初值由 TR-165 与计算族的行在 M-04 末裁定，与已锁定的 TR-001、TR-164 的处理相同；'
+        '钩子的写由 HX-062、HX-073、HX-078、HX-079 与实现它们的行裁定。调用方给的只有模式与是否忽略不支持的索引方法，本行自身不选定任何写的对象。'
+        '所凭的声明：schema 的实体、关系、属性、约束与索引；计算绑定（经 TR-165）。'
+        '写集：本行自身不调附录 F 的任何一行；经 TR-165 的写集按计算族各行（TR-150–TR-162）依据中按附录 F 写的写集一句。'
+        '与已锁定的 TR-001 的依据一致：TR-001 按本行与 TR-129 的方法体写出的四种写，与上面逐条相同。不带前提。与暂定类别（规则 C7）相同。'),
+    'TR-129': ('A 批·入口', 'Controller::setup', '由声明驱动的框架写',
+        _A32 + _P32 + _ENTRY32 +
+        '方法体 `src/runtime/controller.mbt:2133`–`:2160`（premises.txt 第 (6) 节）：有设置钩子时转给 TR-128（`:2135`–`:2136`）；'
+        '否则调 `ERStorage::setup`（`:2138`，SN-007），调已注册钩子的 `on_setup`（`:2142` HX-073，`:2145` HX-062），'
+        '在框架事务里（`:2149`）调 `Scheduler::initialize_all_with_async_hooks`（`:2150`，TR-165），与 TR-128 不跳过初始化的分支相同。'
+        '本行的写都经上述人口行做：SN-007 按 schema 声明建表，不写行；初值由 TR-165 与计算族的行在 M-04 末裁定，与已锁定的 TR-001、TR-164 的处理相同；钩子的写由 HX-062、HX-073 与实现它们的行裁定。'
+        '调用方不给任何参数，本行自身不选定任何写的对象。所凭的声明：schema 的实体、关系、属性、约束与索引；计算绑定（经 TR-165）。'
+        '写集：本行自身不调附录 F 的任何一行；经 TR-165 的写集按计算族各行（TR-150–TR-162）依据中按附录 F 写的写集一句。'
+        '与已锁定的 TR-001 的依据一致。不带前提。与暂定类别（规则 C7）相同。'),
+})
+
+_TXH32 = ('共用条件（premises.txt 第 (7) 节）：本组各行是 `pub(open)` trait（`src/runtime/pkg.generated.mbti:861` `AsyncTaskLifecycleHook`、`:889` `PiiErasureHook`、`:905` `RuntimeHook`）的方法，'
+          '参数里可写的只有内核的事务连接 `&@driver.TransactionConn`，其余参数都是值：字符串、`ComputationTarget`（`:321` 起，变体只含字符串）、`@json.Json`、事件数组、'
+          '`PiiErasureMode`、`PiiErasureHookContext`（`:593` 起，`pub(all)`，只有值字段）。钩子由不带能力参数的 `register_async_hook`、`register_hook`、`register_pii_erasure_hook`'
+          '（`:413`、`:420`、`:421`）注册，内核在自己的事务里调用它们。持有事务连接就能在内核的事务里执行任意 SQL，不经任何声明；'
+          '本任务不关闭开放 trait 与回调参数里的事务连接：它属 P-4 (c)，登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行），另立任务。'
+          '按契约 1 C 类「只交出句柄」一条，剩下的写是原始 SQL；按「前提随结论」，只交出事务连接的行不因别的行关闭而改变，不带前提。与已锁定的 HX-002、HX-078 同一处置。')
+def _txh32(n, sig, site):
+    return (_A32 + _P32 + _TXH32 +
+            f'本行：`src/runtime/pkg.generated.mbti:{n}` `{sig}`；内核调用点之一 `{site}`（第 (7) 节）。'
+            'HX-063–HX-065、HX-071、HX-072、HX-075 六行是孪生行：依据只在符号、`文件:行` 与第 (7) 节同一组命令给出的签名和调用点上不同，合计 1 个判断。'
+            '不带前提。与暂定类别（规则 C1）相同。')
+ROWS.update({
+    'HX-063': ('A 批·只交出事务的钩子方法', 'trait AsyncTaskLifecycleHook::on_sync_output_produced', '范围外并已登记',
+        _txh32(864, 'on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?)', 'src/runtime/scheduler.mbt:1534')),
+    'HX-064': ('A 批·只交出事务的钩子方法', 'trait AsyncTaskLifecycleHook::on_async_scheduled', '范围外并已登记',
+        _txh32(865, 'on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json)', 'src/runtime/scheduler.mbt:1529')),
+    'HX-065': ('A 批·只交出事务的钩子方法', 'trait AsyncTaskLifecycleHook::on_mutations_propagated', '范围外并已登记',
+        _txh32(866, 'on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent])', 'src/runtime/scheduler.mbt:2355')),
+    'HX-071': ('A 批·只交出事务的钩子方法', 'trait PiiErasureHook::on_erase_subject', '范围外并已登记',
+        _txh32(890, 'on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode)', 'src/runtime/protocol.mbt:1653')),
+    'HX-072': ('A 批·只交出事务的钩子方法', 'trait PiiErasureHook::on_erase_subject_with_context', '范围外并已登记',
+        _txh32(891, 'on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext)', 'src/runtime/controller.mbt:1453')),
+    'HX-075': ('A 批·只交出事务的钩子方法', 'trait RuntimeHook::before_commit', '范围外并已登记',
+        _txh32(908, 'before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent])', 'src/runtime/controller.mbt:3755')),
+})
+
+# TR-001: conditional lock released in place (cycle 30 acceptance: released when TR-128, TR-129 are classified in line
+# with its basis). Class and step unchanged.
+_TR001_CLS = '由声明驱动的框架写'
+assert ROWS['TR-001'][2] == _TR001_CLS
+ROWS['TR-001'] = (ROWS['TR-001'][0], ROWS['TR-001'][1], _TR001_CLS, ROWS['TR-001'][3] +
+    '条件锁定解除（' + _A32 + _P32 + '）：TR-128、TR-129 在本批归由声明驱动的框架写，依据按各自的方法体'
+    '（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`，与上文所引行号相同）写出与上文 (1)–(4) 相同的四种写，与本行的依据一致；'
+    '按上文「归类 TR-128、TR-129 的一步须与本行一致」，条件锁定在本步解除，归类与裁定步不变。')
+
 def ids():
     return set(ROWS)
 

@@ -1,0 +1,75 @@
+# rev HEAD = de04ad1; .mbti files: 9
+#   src/async_computations/pkg.generated.mbti
+#   src/computations/pkg.generated.mbti
+#   src/core/pkg.generated.mbti
+#   src/driver/pkg.generated.mbti
+#   src/migration/pkg.generated.mbti
+#   src/pkg.generated.mbti
+#   src/runtime/pkg.generated.mbti
+#   src/storage/pkg.generated.mbti
+#   src/write_model_prototype/pkg.generated.mbti
+# candidates (types anywhere in the signature, no capability parameter, not ERStorage::): 8
+src/async_computations/pkg.generated.mbti:81	hand-out only (types only inside a callback type)	pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.A
+src/async_computations/pkg.generated.mbti:87	hand-out only (types only inside a callback type)	pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_dele
+src/computations/pkg.generated.mbti:222	consumer	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange raise @runtime.Runtim
+src/runtime/pkg.generated.mbti:236	consumer	pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTa
+src/runtime/pkg.generated.mbti:705	consumer	pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:706	consumer	pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) ->
+src/runtime/pkg.generated.mbti:711	consumer	pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise Runti
+src/runtime/pkg.generated.mbti:712	consumer	pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Ar
+# consumers: 6
+TR-071	ScopedSequenceHandle::reserve_sequence_range	src/computations/pkg.generated.mbti
+HX-052	ComputationContext::new	src/runtime/pkg.generated.mbti
+TR-166	Scheduler::initialize_all	src/runtime/pkg.generated.mbti
+TR-165	Scheduler::initialize_all_with_async_hooks	src/runtime/pkg.generated.mbti
+TR-168	Scheduler::propagate	src/runtime/pkg.generated.mbti
+TR-167	Scheduler::propagate_with_async_hooks	src/runtime/pkg.generated.mbti
+
+# second check: kernel public implementations of open-trait methods whose parameters carry the types
+src/runtime/pkg.generated.mbti:862	open trait AsyncTaskLifecycleHook::on_setup
+    impl	src/async_computations/engine.mbt:343:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+      uses	src/async_computations/engine.mbt:345:storage,
+      uses	src/async_computations/engine.mbt:350:storage.schema_dialect,
+src/runtime/pkg.generated.mbti:906	open trait RuntimeHook::on_setup
+    impl	src/async_computations/external_process.mbt:1019:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
+      uses	src/async_computations/external_process.mbt:1021:storage,
+      uses	src/async_computations/external_process.mbt:1024:self.storage_cache = Some(storage)
+      uses	src/async_computations/external_process.mbt:1025:setup_outbox_table(storage.schema_dialect, driver)
+      uses	src/async_computations/external_process.mbt:1026:setup_scheduled_trigger_table(storage.schema_dialect, driver)
+    impl	src/async_computations/outbox.mbt:1951:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
+      uses	src/async_computations/outbox.mbt:1953:storage,
+      uses	src/async_computations/outbox.mbt:1956:setup_outbox_table(storage.schema_dialect, driver)
+    impl	src/async_computations/scheduled_trigger.mbt:964:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
+      uses	src/async_computations/scheduled_trigger.mbt:966:storage,
+      uses	src/async_computations/scheduled_trigger.mbt:969:self.storage_cache = Some(storage)
+      uses	src/async_computations/scheduled_trigger.mbt:970:setup_scheduled_trigger_table(storage.schema_dialect, driver)
+src/runtime/pkg.generated.mbti:917	open trait SetupAcceptanceHook::before_setup
+    impl	src/migration/setup_acceptance.mbt:1330:pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
+      uses	src/migration/setup_acceptance.mbt:1333:storage,
+      uses	src/migration/setup_acceptance.mbt:1425:storage,
+      uses	src/migration/setup_acceptance.mbt:1446:find_constraint_reconciliation_violations(storage, catalog) catch {
+src/runtime/pkg.generated.mbti:918	open trait SetupAcceptanceHook::after_setup
+    impl	src/migration/setup_acceptance.mbt:1478:pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(
+      uses	src/migration/setup_acceptance.mbt:1481:storage,
+      uses	src/migration/setup_acceptance.mbt:1486:ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
+# uses of the handle after the impl returns: fields that keep it, and every read of those fields
+src/async_computations/external_process.mbt:419:  priv mut storage_cache : @storage.ERStorage?
+src/async_computations/external_process.mbt:452:    storage_cache: None,
+src/async_computations/external_process.mbt:470:  match self.storage_cache {
+src/async_computations/external_process.mbt:1024:  self.storage_cache = Some(storage)
+src/async_computations/scheduled_trigger.mbt:174:  priv mut storage_cache : @storage.ERStorage?
+src/async_computations/scheduled_trigger.mbt:206:    storage_cache: None,
+src/async_computations/scheduled_trigger.mbt:674:  match self.storage_cache {
+src/async_computations/scheduled_trigger.mbt:969:  self.storage_cache = Some(storage)
+
+src/async_computations/external_process.mbt:466:fn ExternalProcessEngine::resolve_storage_for_tx(
+src/async_computations/external_process.mbt:1490:                let s = self.resolve_storage_for_tx(tx)
+src/async_computations/external_process.mbt:1518:            let s = self.resolve_storage_for_tx(tx)
+src/async_computations/scheduled_trigger.mbt:670:fn ScheduledTriggerEngine::resolve_storage_for_tx(
+src/async_computations/scheduled_trigger.mbt:1059:  let storage = self.resolve_storage_for_tx(tx)
+
+# every use of the resolved handle within the 40 lines after each call site (the handle is bound to `storage`)
+src/async_computations/external_process.mbt:1490	src/async_computations/external_process.mbt:1499:let settled_val = storage.get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/external_process.mbt:1490	src/async_computations/external_process.mbt:1524:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
+src/async_computations/external_process.mbt:1518	src/async_computations/external_process.mbt:1524:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
+src/async_computations/scheduled_trigger.mbt:1059	src/async_computations/scheduled_trigger.mbt:1082:storage,   (argument of: let matches = check_spec_match_exp_in_tx()

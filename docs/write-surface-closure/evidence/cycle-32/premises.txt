@@ -1,0 +1,450 @@
+## commit
+$ git rev-parse --short HEAD; git diff --stat 49bba66 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-49bba66-done
+de04ad1
+src-diff-vs-49bba66-done
+[exit 0]
+
+## (1) ActionWriteContext: fields private, one construction point, handlers keyed by interaction
+$ sed -n '72,73p' src/runtime/pkg.generated.mbti; sed -n '469,485p' src/runtime/controller.mbt
+pub struct ActionWriteContext {
+  // private fields
+pub struct ActionWriteContext {
+  priv tx : &@driver.TransactionConn
+  priv storage : @storage.ERStorage
+  priv derived_guard : DerivedFieldGuard
+  priv events : Array[@storage.RecordMutationEvent]
+  priv current_ms : Int64
+  priv isolation : @driver.IsolationLevel
+  priv supports_for_update : Bool
+  priv interaction_name : String
+  priv interaction_visibility : @core.InteractionVisibility
+  priv hooks : Array[&RuntimeHook]
+  priv full_old_record_entities : Map[String, Bool]
+  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
+  priv touched_secret_values : Array[String]
+  priv scheduled_erasures : Array[ScheduledSubjectErasure]
+  priv deferred_trigger_due_at_ms : Array[Int64]
+}
+[exit 0]
+
+$ git grep -nE 'ActionWriteContext = \{' HEAD -- 'src/*.mbt'
+HEAD:src/runtime/controller.mbt:3422:        let write_ctx : ActionWriteContext = {
+[exit 0]
+
+$ git grep -nE 'action_handlers\.(get|set)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:1237:  self.action_handlers.set(interaction_name, handler)
+HEAD:src/runtime/controller.mbt:3420:    match self.action_handlers.get(interaction_name) {
+[exit 0]
+
+$ git grep -nE 'execute_dispatch_attempt_in_tx(_inner)?\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/business_transaction.mbt:413:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3172:async fn Controller::execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3190:  self.execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3209:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3971:        self.execute_dispatch_attempt_in_tx(
+[exit 0]
+
+$ sed -n '411p' src/runtime/pkg.generated.mbti; sed -n '3419,3422p' src/runtime/controller.mbt
+pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+  if !is_get {
+    match self.action_handlers.get(interaction_name) {
+      Some(action_fn) => {
+        let write_ctx : ActionWriteContext = {
+[exit 0]
+
+## (2) ActionWriteContext write methods: body range, guard call, store or helper call (per-row facts of the group)
+$ for m in create_facts_batch delete_fact create_relation update_relation delete_relation atomic_increment atomic_compare_and_set; do s=$(grep -nE "^pub async fn ActionWriteContext::$m\(" src/runtime/controller.mbt | cut -d: -f1); awk -v s=$s -v m=$m 'NR>=s { if (NR>s && /^\/\/\/\|/) {exit} if (!g && match($0, /derived_guard\.check_[a-z_]+/)) {g=substr($0,RSTART,RLENGTH)" @"NR} if (!k && match($0, /(self\.storage\.[a-z_]+_in_tx|insert_[a-z_]+_in_tx)\(/)) {k=substr($0,RSTART,RLENGTH-1)" @"NR} if (!v && /self\.events,/) {v="self.events @"NR} e=NR } END {printf "%s %d-%d guard=%s write=%s events=%s\n", m, s, e-1, (g?g:"NONE"), (k?k:"NONE"), (v?v:"NONE")}' src/runtime/controller.mbt; done
+create_facts_batch 533-562 guard=derived_guard.check_action_create @548 write=insert_entity_rows_in_tx @554 events=self.events @559
+delete_fact 622-645 guard=derived_guard.check_delete @627 write=self.storage.delete_in_tx @629 events=self.events @634
+create_relation 648-675 guard=derived_guard.check_relation_write @664 write=insert_relation_link_in_tx @665 events=self.events @672
+update_relation 678-704 guard=derived_guard.check_relation_write @693 write=self.storage.update_relation_by_id_in_tx @694 events=self.events @700
+delete_relation 707-724 guard=derived_guard.check_relation_delete @713 write=self.storage.delete_relation_in_tx @714 events=self.events @720
+atomic_increment 915-942 guard=NONE write=self.storage.atomic_increment_in_tx @927 events=NONE
+atomic_compare_and_set 946-980 guard=NONE write=self.storage.atomic_compare_and_set_in_tx @960 events=NONE
+[exit 0]
+
+## (3) Controller dispatch path (TR-130, TR-131; forwarded by TR-004, TR-005)
+$ sed -n '378p;380p' src/runtime/pkg.generated.mbti; sed -n '234,235p' src/pkg.generated.mbti
+pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn ManagedRuntime::dispatch(Self, String, @runtime.InteractionContext, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+pub async fn ManagedRuntime::dispatch_internal(Self, String, @runtime.InteractionContext, credential? : @runtime.InternalDispatchCredential, options? : @runtime.DispatchOptions) -> @runtime.DispatchResult raise @runtime.RuntimeError
+[exit 0]
+
+$ grep -nE 'self\.controller\.dispatch(_internal)?\(' src/facade.mbt
+982:  self.controller.dispatch(interaction_name, ctx, options~)
+997:  self.controller.dispatch_internal(
+[exit 0]
+
+$ sed -n '3823,3827p;3853,3858p' src/runtime/controller.mbt
+  self.dispatch(
+    interaction_name,
+    ctx,
+    options=options.with_internal_credential(credential),
+  )
+  self.dispatch_with_post_commit_depth(
+    interaction_name,
+    ctx,
+    options~,
+    post_commit_depth=0,
+  )
+[exit 0]
+
+$ sed -n '3875,3881p;3889p;3943,3946p' src/runtime/controller.mbt
+    let interaction = match self.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    enforce_internal_visibility_gate(interaction, options.internal_credential)
+    validate_payload(interaction, ctx)
+    let plan_opt = self.schema.plan().find_interaction_plan(interaction_name)
+      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+      Some(plan) =>
+        resolve_plan_isolation(
+          self.dispatch_static_isolation(interaction, plan.isolation),
+          options,
+[exit 0]
+
+$ awk 'NR>=3209 && NR<=3778 && /Cap::mint\(\)|insert_entity_row_in_tx\(|propagate_with_async_hooks\(|run_phase1_hooks_and_propagate_once\(|erase_subject_in_tx\(|run_transactional_audit_callbacks_in_tx\(|hook\.before_commit\(|action_fn\(|acquire_admission_snapshot\(|evaluate_conditions\(|AdmissionDenied/ {print FILENAME":"NR": "$0}' src/runtime/controller.mbt
+src/runtime/controller.mbt:3288:         @kernel.Cap::mint(),
+src/runtime/controller.mbt:3334:   let snapshot = acquire_admission_snapshot(
+src/runtime/controller.mbt:3359:       let (admitted, fail_info) = self.evaluate_conditions(
+src/runtime/controller.mbt:3363:         raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:3394:     let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:3439:         action_fn(write_ctx, ctx) catch {
+src/runtime/controller.mbt:3463:     sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3486:   self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:3555:       let (_rep, erase_events, erase_blobs) = self.erase_subject_in_tx(
+src/runtime/controller.mbt:3634:         @kernel.Cap::mint(),
+src/runtime/controller.mbt:3701:     self.run_transactional_audit_callbacks_in_tx(
+src/runtime/controller.mbt:3726:         @kernel.Cap::mint(),
+src/runtime/controller.mbt:3755:     hook.before_commit(tx, events)
+[exit 0]
+
+$ awk 'NR>=3862 && NR<=4122 && /run_post_commit_phase\(|maintain_entity_retention\(|reclaim_committed_external_blobs\(/ {print FILENAME":"NR": "$0}' src/runtime/controller.mbt
+src/runtime/controller.mbt:4018:     self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
+src/runtime/controller.mbt:4063:     let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4077:         let report = self.maintain_entity_retention()
+[exit 0]
+
+$ sed -n '3509,3512p;3524,3535p' src/runtime/controller.mbt
+  match interaction.auto_erase_subject {
+    Some(auto_spec) => {
+      let resolved_sid = match
+        extract_context_path_string(ctx, auto_spec.subject_id_path) {
+      for req in scheduled_erasures {
+        if req.subject_kind == auto_spec.subject_kind &&
+          req.subject_id == resolved_sid &&
+          req.mode == pii_mode {
+          already_queued = true
+          break
+        }
+      }
+      if !already_queued {
+        scheduled_erasures.push({
+          subject_kind: auto_spec.subject_kind,
+          subject_id: resolved_sid,
+[exit 0]
+
+$ sed -n '3377p;3394,3398p;3633,3638p;3654p' src/runtime/controller.mbt
+    let payload_json = self.serialize_interaction_payload_json(
+    let event_rec = insert_entity_row_in_tx(
+      self.storage,
+      tx,
+      interaction.event_entity_name,
+      event_data,
+      let _ = self.storage.update_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        interaction.event_entity_name,
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ev_id)),
+        Map([("result_ids_json", @driver.SqlValue::Text(ids_json))]),
+  match self.after_dispatch_handlers.get(interaction_name) {
+[exit 0]
+
+$ grep -nE 'schedule_erase_subject' src/runtime/pkg.generated.mbti
+96:pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit
+[exit 0]
+
+$ awk 'NR>=2829 && NR<=2960 && /store\.put\(/ {print FILENAME":"NR": "$0}' src/runtime/controller.mbt
+src/runtime/controller.mbt:2902:                   let desc = store.put(raw) catch {
+src/runtime/controller.mbt:2914:               let desc = store.put(b) catch {
+src/runtime/controller.mbt:2926:               let desc = store.put(raw) catch {
+[exit 0]
+
+$ awk '/^pub struct AfterDispatchContext/,/^}/' src/runtime/pkg.generated.mbti; sed -n '412p' src/runtime/pkg.generated.mbti
+pub struct AfterDispatchContext {
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  // private fields
+}
+pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
+[exit 0]
+
+$ sed -n '837,870p' src/runtime/post_commit.mbt | grep -nE 'fn |run_post_commit_handlers|run_record_mutation_side_effects'
+1:async fn Controller::run_post_commit_phase(
+14:  self.run_post_commit_handlers(
+26:  self.run_record_mutation_side_effects(
+[exit 0]
+
+## (4) dispatch_event_source (TR-132; TR-143)
+$ sed -n '4224,4227p;4246,4258p' src/runtime/controller.mbt
+    let es = match self.schema.find_event_source(event_source_name) {
+      Some(s) => s
+      None => raise RuntimeError::UnknownInteraction(event_source_name)
+    }
+    let effective_options = match es_plan_opt {
+      Some(p) => resolve_plan_isolation(p.isolation, options)
+      None => options
+    }
+    let participation = resolve_event_source_idempotency_participation(es, ctx)
+    let now_ms = self.clock.now_ms()
+
+    let prepared_event_data : Map[String, @driver.SqlValue]? = if persist_event {
+      let data = self.build_event_source_row_data(es, ctx, now_ms)
+      self.derived_guard.check_write(es.entity_name, data)
+      Some(data)
+    } else {
+      None
+[exit 0]
+
+$ awk 'NR>=4214 && NR<=4640 && /Cap::mint\(\)|insert_entity_row_in_tx\(|propagate_with_async_hooks\(|run_phase1_hooks_and_propagate_once\(|hook\.before_commit\(|run_post_commit_phase\(|maintain_entity_retention\(|admission|evaluate_conditions|validate_payload|enforce_internal/ {print FILENAME":"NR": "$0}' src/runtime/controller.mbt
+src/runtime/controller.mbt:4362:               @kernel.Cap::mint(),
+src/runtime/controller.mbt:4407:             let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4427:           sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4437:         self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4493:               @kernel.Cap::mint(),
+src/runtime/controller.mbt:4521:           hook.before_commit(tx, events)
+src/runtime/controller.mbt:4583:     let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4597:         let report = self.maintain_entity_retention()
+[exit 0]
+
+$ sed -n '4123,4130p;4161,4168p' src/runtime/controller.mbt
+fn Controller::build_event_source_row_data(
+  self : Controller,
+  es : @core.EventSource,
+  ctx : InteractionContext,
+  now_ms : Int64,
+) -> Map[String, @driver.SqlValue] {
+  let redacted_cols = self.collect_event_source_secret_columns(es)
+  let event_data : Map[String, @driver.SqlValue] = Map([])
+    }
+  }
+  ctx.payload.each(fn(k, v) { if has_col(k) { event_data.set(k, v) } })
+  // Authoritatively overwrite framework system columns so external payloads cannot spoof them.
+  if has_col("interaction_name") {
+    event_data.set("interaction_name", @driver.SqlValue::Text(es.name))
+  }
+  if has_col("event_source_name") {
+[exit 0]
+
+$ sed -n '400,427p' src/runtime/post_commit.mbt | grep -nE 'depth|dispatch_event_source_with_post_commit_depth'
+7:  if self.post_commit_depth >= max_post_commit_dispatch_depth {
+10:      message="PostCommitContext dispatch_event_source recursion depth limit (" +
+11:        max_post_commit_dispatch_depth.to_string() +
+19:  self.controller.dispatch_event_source_with_post_commit_depth(
+23:    post_commit_depth=self.post_commit_depth + 1,
+[exit 0]
+
+$ git grep -nE 'dispatch_event_source_with_post_commit_depth\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:4205:  self.dispatch_event_source_with_post_commit_depth(
+HEAD:src/runtime/controller.mbt:4214:async fn Controller::dispatch_event_source_with_post_commit_depth(
+HEAD:src/runtime/post_commit.mbt:418:  self.controller.dispatch_event_source_with_post_commit_depth(
+[exit 0]
+
+$ sed -n '626p' src/runtime/pkg.generated.mbti; sed -n '233,238p' src/runtime/post_commit.mbt; git grep -nE ': PostCommitContext = \{|PostCommitContext::\{' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'; sed -n '423p' src/runtime/pkg.generated.mbti; sed -n '683,684p' src/runtime/post_commit.mbt
+pub struct PostCommitContext {
+pub struct PostCommitContext {
+  priv driver : &@driver.DatabaseDriver
+  priv storage : @storage.ERStorage
+  priv controller : Controller
+  priv post_commit_depth : Int32
+  priv current_ms : Int64
+HEAD:src/runtime/post_commit.mbt:687:      let pc_ctx : PostCommitContext = {
+pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+  match self.post_commit_handlers.get(interaction_name) {
+    None => ()
+[exit 0]
+
+## (5) erase_subject (TR-112; TR-144)
+$ sed -n '384p' src/runtime/pkg.generated.mbti; sed -n '2285,2291p' src/runtime/compliance.mbt
+pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
+pub async fn Controller::erase_subject(
+  self : Controller,
+  subject_kind : String,
+  subject_id : String,
+  mode : PiiErasureMode,
+  options~ : DispatchOptions = DispatchOptions::default(),
+) -> SubjectErasureReport raise RuntimeError {
+[exit 0]
+
+$ awk 'NR>=2285 && NR<=2345 && /run_with_transaction_retry|erase_subject_in_tx\(|reclaim_committed_external_blobs\(|after_commit\(/ {print FILENAME":"NR": "$0}' src/runtime/compliance.mbt
+src/runtime/compliance.mbt:2314:   ) = run_with_transaction_retry(
+src/runtime/compliance.mbt:2319:       self.erase_subject_in_tx(
+src/runtime/compliance.mbt:2336:   self.reclaim_committed_external_blobs(committed_blobs_to_delete)
+src/runtime/compliance.mbt:2340:     hook.after_commit("erase_subject", redacted_committed)
+[exit 0]
+
+$ awk 'NR>=1305 && NR<=2280 && /pii_bindings_for_subject|Cap::mint\(\)|propagate_with_async_hooks\(|run_phase1_hooks_and_propagate_once\(|notify_pii_erasure_hooks_with_context_in_tx\(|hook\.before_commit\(|match mode/ {print FILENAME":"NR": "$0}' src/runtime/compliance.mbt
+src/runtime/compliance.mbt:1336:   let raw_bindings = plan.pii_bindings_for_subject(subject_kind)
+src/runtime/compliance.mbt:1480:   let ordered_entities = match mode {
+src/runtime/compliance.mbt:1822:     match mode {
+src/runtime/compliance.mbt:1838:               @kernel.Cap::mint(),
+src/runtime/compliance.mbt:1889:                   @kernel.Cap::mint(),
+src/runtime/compliance.mbt:1933:     let pseudonym_token : String? = match mode {
+src/runtime/compliance.mbt:2045:           @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2099:                 @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2177:     sched.propagate_with_async_hooks(
+src/runtime/compliance.mbt:2186:     self.run_phase1_hooks_and_propagate_once(
+src/runtime/compliance.mbt:2238:     @kernel.Cap::mint(),
+src/runtime/compliance.mbt:2256:   let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+src/runtime/compliance.mbt:2262:       hook.before_commit(tx, fact_events)
+[exit 0]
+
+$ awk 'NR>=1272 && NR<=1300 && /store\.delete|fn Controller::reclaim/ {print FILENAME":"NR": "$0}' src/runtime/compliance.mbt
+src/runtime/compliance.mbt:1272: async fn Controller::reclaim_committed_external_blobs(
+src/runtime/compliance.mbt:1285:           let _ = store.delete(desc.uri) catch {
+[exit 0]
+
+$ awk '/^pub\(all\) enum PiiErasureMode/,/^}/' src/runtime/pkg.generated.mbti
+pub(all) enum PiiErasureMode {
+  Erase
+  Pseudonymize(String)
+}
+[exit 0]
+
+$ sed -n '429,450p' src/runtime/post_commit.mbt | grep -nE 'depth|self\.controller\.'
+8:  if self.post_commit_depth >= max_post_commit_dispatch_depth {
+11:      message="PostCommitContext erase_subject recursion depth limit (" +
+12:        max_post_commit_dispatch_depth.to_string() +
+18:  self.controller.erase_subject(subject_kind, subject_id, mode, options~)
+[exit 0]
+
+$ git grep -nE 'erase_subject_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/compliance.mbt:1305:async fn Controller::erase_subject_in_tx(
+HEAD:src/runtime/compliance.mbt:2319:      self.erase_subject_in_tx(
+HEAD:src/runtime/controller.mbt:3555:      let (_rep, erase_events, erase_blobs) = self.erase_subject_in_tx(
+[exit 0]
+
+## (6) setup (TR-128, TR-129; TR-001 forwards to them)
+$ sed -n '437,438p' src/runtime/pkg.generated.mbti
+pub async fn Controller::setup(Self) -> Unit raise RuntimeError
+pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
+[exit 0]
+
+$ awk 'NR>=2079 && NR<=2160 && /before_setup|after_setup|storage\.setup|on_setup|initialize_all_with_async_hooks|with_hooked_transaction|setup_with_mode\(SetupMode|return|SkipInit|Attach/ {print FILENAME":"NR": "$0}' src/runtime/controller.mbt
+src/runtime/controller.mbt:2086:     if mode == SetupMode::Attach {
+src/runtime/controller.mbt:2091:       match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:2092:         SetupAction::Handled => return
+src/runtime/controller.mbt:2093:         SetupAction::SkipInit => skip_init = true
+src/runtime/controller.mbt:2101:     self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
+src/runtime/controller.mbt:2105:       hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2108:       ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2112:     self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:2113:       sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2125:     shook.after_setup(self.schema, self.storage, self.driver, mode)
+src/runtime/controller.mbt:2131: /// state table, invokes `RuntimeHook::on_setup` hooks, validates the acyclic
+src/runtime/controller.mbt:2135:     self.setup_with_mode(SetupMode::Default)
+src/runtime/controller.mbt:2136:     return
+src/runtime/controller.mbt:2138:   self.storage.setup(self.driver) catch {
+src/runtime/controller.mbt:2142:     hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2145:     ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2149:   self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:2150:     sched.initialize_all_with_async_hooks(
+[exit 0]
+
+$ sed -n '699,709p' src/facade.mbt
+pub async fn ManagedRuntime::setup(
+  self : ManagedRuntime,
+  mode~ : SetupMode = SetupMode::Default,
+  ignore_unsupported_index_methods~ : Bool = false,
+) -> Unit raise RuntimeError {
+  if mode == SetupMode::Default && !ignore_unsupported_index_methods {
+    self.controller.setup()
+  } else {
+    self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)
+  }
+}
+[exit 0]
+
+## (7) open-trait methods that hand out only the kernel's transaction (HX-063-HX-065, HX-071, HX-072, HX-075)
+$ awk 'NR>=861 && NR<=920' src/runtime/pkg.generated.mbti | grep -nE 'TransactionConn' 
+4:  async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
+5:  async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+6:  async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+30:  async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+31:  async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
+48:  async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+51:  async fn on_schedule_timer(Self, &@driver.TransactionConn, ComputationContext, TimerScheduleRequest) -> Unit raise RuntimeError = _
+[exit 0]
+
+$ grep -nE '^pub\(open\) trait (AsyncTaskLifecycleHook|PiiErasureHook|RuntimeHook) ' src/runtime/pkg.generated.mbti; grep -nE '^  async fn (on_sync_output_produced|on_async_scheduled|on_mutations_propagated|on_erase_subject|on_erase_subject_with_context|before_commit)\(Self, &@driver\.TransactionConn' src/runtime/pkg.generated.mbti
+861:pub(open) trait AsyncTaskLifecycleHook {
+889:pub(open) trait PiiErasureHook {
+905:pub(open) trait RuntimeHook {
+864:  async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
+865:  async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+866:  async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+890:  async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+891:  async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
+908:  async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+[exit 0]
+
+$ awk 'NR>=321 && NR<=330' src/runtime/pkg.generated.mbti | sed -n '/^pub(all) enum ComputationTarget/,/^}/p'
+pub(all) enum ComputationTarget {
+  Global(String)
+  Entity(String)
+  Property(entity~ : String, property~ : String)
+  Properties(record~ : String, properties~ : Array[String])
+  Relation(String)
+}
+[exit 0]
+
+$ awk '/^pub\(all\) struct PiiErasureHookContext/,/^}/' src/runtime/pkg.generated.mbti
+pub(all) struct PiiErasureHookContext {
+  subject_kind : String
+  subject_id : String
+  mode : PiiErasureMode
+  before_snapshots : Array[PiiErasureSnapshot]
+  external_blobs : Array[@storage.ExternalBlobDescriptor]
+}
+[exit 0]
+
+$ git grep -nE '\.(on_sync_output_produced|on_async_scheduled|on_mutations_propagated|on_erase_subject|on_erase_subject_with_context|before_commit)\(' HEAD -- 'src/runtime/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/compliance.mbt:2262:      hook.before_commit(tx, fact_events)
+HEAD:src/runtime/controller.mbt:1453:    total = total + hook.on_erase_subject_with_context(tx, ctx)
+HEAD:src/runtime/controller.mbt:1613:      hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:1717:      hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:1730:    hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:1788:        hook.before_commit(tx, derived_events)
+HEAD:src/runtime/controller.mbt:3755:    hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4521:          hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4672:        hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4758:        hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4845:      hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4906:      hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:4955:        hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:5020:        hook.before_commit(tx, events)
+HEAD:src/runtime/controller.mbt:5085:      hook.before_commit(tx, events)
+HEAD:src/runtime/protocol.mbt:1653:  self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+HEAD:src/runtime/retention.mbt:208:        hook.before_commit(tx, events)
+HEAD:src/runtime/retention.mbt:300:        hook.before_commit(tx, events)
+HEAD:src/runtime/retention.mbt:386:        hook.before_commit(tx, events)
+HEAD:src/runtime/scheduler.mbt:1526:        hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+HEAD:src/runtime/scheduler.mbt:1529:        ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
+HEAD:src/runtime/scheduler.mbt:1534:        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+HEAD:src/runtime/scheduler.mbt:1542:        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+HEAD:src/runtime/scheduler.mbt:1571:        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+HEAD:src/runtime/scheduler.mbt:2194:                  ahook.on_sync_output_produced(
+HEAD:src/runtime/scheduler.mbt:2224:                    hook.on_async_scheduled(
+HEAD:src/runtime/scheduler.mbt:2233:                    ahook.on_async_scheduled(
+HEAD:src/runtime/scheduler.mbt:2355:    ahook.on_mutations_propagated(tx, events)
+[exit 0]
+
+$ sed -n '413p;420p;421p' src/runtime/pkg.generated.mbti
+pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+[exit 0]
+

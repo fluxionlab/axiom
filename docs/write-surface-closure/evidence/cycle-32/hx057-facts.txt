@@ -1,0 +1,164 @@
+## commit
+$ git rev-parse --short HEAD
+de04ad1
+[exit 0]
+
+## (1) the hand-out position: signature and body (stores the callback under the interaction name)
+$ sed -n '423p' src/runtime/pkg.generated.mbti
+pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+[exit 0]
+
+$ sed -n '601,613p' src/runtime/post_commit.mbt
+pub fn Controller::register_post_commit(
+  self : Controller,
+  interaction_name : String,
+  handler : async (PostCommitContext) -> Json?,
+  name~ : String = "__postCommit",
+) -> Unit {
+  let entry : PostCommitHandlerEntry = { name, handler, }
+  match self.post_commit_handlers.get(interaction_name) {
+    Some(list) => list.push(entry)
+    None => self.post_commit_handlers.set(interaction_name, [entry])
+  }
+}
+
+[exit 0]
+
+## (2) the handed object: PostCommitContext fields (public / private) and its public methods
+$ awk 'NR>=626 && NR<=646' src/runtime/pkg.generated.mbti
+pub struct PostCommitContext {
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, @json.Json]
+  // private fields
+}
+pub async fn PostCommitContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+pub async fn PostCommitContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+pub async fn PostCommitContext::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
+pub async fn PostCommitContext::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
+pub async fn PostCommitContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+pub async fn PostCommitContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+pub async fn PostCommitContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+pub async fn PostCommitContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+pub async fn PostCommitContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
+pub fn PostCommitContext::now_ms(Self) -> Int64
+pub impl RecordReader for PostCommitContext
+[exit 0]
+
+$ sed -n '233,244p' src/runtime/post_commit.mbt
+pub struct PostCommitContext {
+  priv driver : &@driver.DatabaseDriver
+  priv storage : @storage.ERStorage
+  priv controller : Controller
+  priv post_commit_depth : Int32
+  priv current_ms : Int64
+  interaction_name : String
+  event_id : String
+  interaction_ctx : InteractionContext
+  mutations : Array[@storage.RecordMutationEvent]
+  after_dispatch_context : Map[String, Json]
+}
+[exit 0]
+
+## (3) construction point (non-test) and where the callbacks run (after the outer transaction commits)
+$ git grep -nE ': PostCommitContext = \{' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/post_commit.mbt:687:      let pc_ctx : PostCommitContext = {
+[exit 0]
+
+$ sed -n '683,692p' src/runtime/post_commit.mbt
+  match self.post_commit_handlers.get(interaction_name) {
+    None => ()
+    Some(entries) => {
+      let now_ms = self.clock.now_ms()
+      let pc_ctx : PostCommitContext = {
+        driver: self.driver,
+        storage: self.storage,
+        controller: self,
+        post_commit_depth,
+        current_ms: now_ms,
+[exit 0]
+
+$ git grep -nE 'run_post_commit_handlers\(|run_post_commit_phase\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/business_transaction.mbt:1860:    let (phase, se_results) = self.run_post_commit_phase(
+HEAD:src/runtime/controller.mbt:4063:    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+HEAD:src/runtime/controller.mbt:4583:    let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+HEAD:src/runtime/post_commit.mbt:670:async fn Controller::run_post_commit_handlers(
+HEAD:src/runtime/post_commit.mbt:837:async fn Controller::run_post_commit_phase(
+HEAD:src/runtime/post_commit.mbt:850:  self.run_post_commit_handlers(
+HEAD:src/runtime/post_commit.mbt:937:  self.run_post_commit_handlers(
+[exit 0]
+
+## (4) the three PostCommitContext methods that reach a write, and the path each takes
+$ awk 'NR>=370 && NR<=394 && /depth|self\.controller\./ {print FILENAME":"NR": "$0}' src/runtime/post_commit.mbt
+src/runtime/post_commit.mbt:376:   if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:379:       message="PostCommitContext dispatch recursion depth limit (" +
+src/runtime/post_commit.mbt:380:         max_post_commit_dispatch_depth.to_string() +
+src/runtime/post_commit.mbt:388:   self.controller.dispatch_with_post_commit_depth(
+src/runtime/post_commit.mbt:392:     post_commit_depth=self.post_commit_depth + 1,
+[exit 0]
+
+$ awk 'NR>=400 && NR<=424 && /depth|self\.controller\./ {print FILENAME":"NR": "$0}' src/runtime/post_commit.mbt
+src/runtime/post_commit.mbt:406:   if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:409:       message="PostCommitContext dispatch_event_source recursion depth limit (" +
+src/runtime/post_commit.mbt:410:         max_post_commit_dispatch_depth.to_string() +
+src/runtime/post_commit.mbt:418:   self.controller.dispatch_event_source_with_post_commit_depth(
+src/runtime/post_commit.mbt:422:     post_commit_depth=self.post_commit_depth + 1,
+[exit 0]
+
+$ awk 'NR>=429 && NR<=447 && /depth|self\.controller\./ {print FILENAME":"NR": "$0}' src/runtime/post_commit.mbt
+src/runtime/post_commit.mbt:436:   if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:439:       message="PostCommitContext erase_subject recursion depth limit (" +
+src/runtime/post_commit.mbt:440:         max_post_commit_dispatch_depth.to_string() +
+src/runtime/post_commit.mbt:446:   self.controller.erase_subject(subject_kind, subject_id, mode, options~)
+[exit 0]
+
+$ git grep -nE 'dispatch_with_post_commit_depth\(|dispatch_event_source_with_post_commit_depth\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:3853:  self.dispatch_with_post_commit_depth(
+HEAD:src/runtime/controller.mbt:3862:async fn Controller::dispatch_with_post_commit_depth(
+HEAD:src/runtime/controller.mbt:4205:  self.dispatch_event_source_with_post_commit_depth(
+HEAD:src/runtime/controller.mbt:4214:async fn Controller::dispatch_event_source_with_post_commit_depth(
+HEAD:src/runtime/post_commit.mbt:388:  self.controller.dispatch_with_post_commit_depth(
+HEAD:src/runtime/post_commit.mbt:418:  self.controller.dispatch_event_source_with_post_commit_depth(
+[exit 0]
+
+## (5) the population rows of those three methods and of the paths they reach (population.md section 3: id, source, symbol, position on 0a81e35)
+$ grep -E '^\| (TR-142|TR-143|TR-144|TR-131|TR-132|TR-112|HX-057) \|' docs/write-surface-closure/population.md | cut -d'|' -f2-5
+ TR-112 | (i) | `Controller::erase_subject` | `src/runtime/compliance.mbt:2279` 
+ TR-131 | (i) | `Controller::dispatch` | `src/runtime/controller.mbt:3806` 
+ TR-132 | (i) | `Controller::dispatch_event_source` | `src/runtime/controller.mbt:4158` 
+ TR-142 | (i) | `PostCommitContext::dispatch` | `src/runtime/post_commit.mbt:370` 
+ TR-143 | (i) | `PostCommitContext::dispatch_event_source` | `src/runtime/post_commit.mbt:400` 
+ TR-144 | (i) | `PostCommitContext::erase_subject` | `src/runtime/post_commit.mbt:429` 
+ HX-057 | (ii) | `Controller::register_post_commit` | `src/runtime/pkg.generated.mbti:422` 
+[exit 0]
+
+## (6) every use of the private driver and storage fields in the PostCommitContext methods (post_commit.mbt lines 233-600)
+$ grep -nE 'self\.(driver|storage)\b' src/runtime/post_commit.mbt | awk -F: '$1>=233 && $1<=600'
+258:  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+270:  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+282:  self.storage.find_relations(
+283:    self.driver,
+297:  self.storage.get_global_value(self.driver, key) catch {
+308:  self.storage.count(self.driver, entity_name, match_exp~) catch {
+319:  self.storage.aggregate(self.driver, entity_name, request) catch {
+336:  self.storage.find_page(
+337:    self.driver,
+359:  ReadExecutor::Driver(self.driver).hydrate_lookups(
+360:    self.storage,
+470:  self.storage.find(self.driver, entity_name, match_exp~, query~) catch {
+482:  self.storage.find_one(self.driver, entity_name, match_exp, query~) catch {
+494:  self.storage.find_relations(
+495:    self.driver,
+509:  self.storage.get_global_value(self.driver, key) catch {
+520:  self.storage.count(self.driver, entity_name, match_exp~) catch {
+531:  self.storage.aggregate(self.driver, entity_name, request) catch {
+548:  self.storage.find_page(
+549:    self.driver,
+571:  ReadExecutor::Driver(self.driver).hydrate_lookups(
+572:    self.storage,
+[exit 0]
+

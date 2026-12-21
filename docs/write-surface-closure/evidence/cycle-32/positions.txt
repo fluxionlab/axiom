@@ -1,0 +1,392 @@
+## TR-004
+src/facade.mbt:976	pub async fn ManagedRuntime::dispatch(
+src/facade.mbt:983	}
+src/facade.mbt:982	self.controller.dispatch(interaction_name, ctx, options~)
+## TR-005
+src/facade.mbt:988	pub async fn ManagedRuntime::dispatch_internal(
+src/facade.mbt:1003	}
+src/facade.mbt:997	self.controller.dispatch_internal(
+## TR-112
+src/runtime/compliance.mbt:2285	pub async fn Controller::erase_subject(
+src/runtime/compliance.mbt:2343	}
+src/runtime/compliance.mbt:2314	) = run_with_transaction_retry(
+src/runtime/compliance.mbt:2319	self.erase_subject_in_tx(
+src/runtime/compliance.mbt:1305	async fn Controller::erase_subject_in_tx(
+src/runtime/compliance.mbt:2336	self.reclaim_committed_external_blobs(committed_blobs_to_delete)
+src/runtime/compliance.mbt:1285	let _ = store.delete(desc.uri) catch {
+src/runtime/compliance.mbt:2340	hook.after_commit("erase_subject", redacted_committed)
+src/runtime/compliance.mbt:1336	let raw_bindings = plan.pii_bindings_for_subject(subject_kind)
+src/runtime/compliance.mbt:1480	let ordered_entities = match mode {
+src/runtime/compliance.mbt:1822	match mode {
+src/runtime/compliance.mbt:1933	let pseudonym_token : String? = match mode {
+src/runtime/compliance.mbt:1837	let deleted = self.storage.delete_relation_in_tx(
+src/runtime/compliance.mbt:1838	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:1888	let _ = self.storage.update_relation_by_id_in_tx(
+src/runtime/compliance.mbt:1889	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:2044	let deleted = self.storage.delete_in_tx(
+src/runtime/compliance.mbt:2045	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:2098	let updated = self.storage.update_in_tx(
+src/runtime/compliance.mbt:2099	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:2237	let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
+src/runtime/compliance.mbt:2238	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:2177	sched.propagate_with_async_hooks(
+src/runtime/compliance.mbt:2186	self.run_phase1_hooks_and_propagate_once(
+src/runtime/compliance.mbt:2256	let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
+src/runtime/compliance.mbt:2262	hook.before_commit(tx, fact_events)
+## TR-114
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:533	pub async fn ActionWriteContext::create_facts_batch(
+src/runtime/controller.mbt:562	}
+src/runtime/controller.mbt:548	self.derived_guard.check_action_create(
+src/runtime/controller.mbt:554	insert_entity_rows_in_tx(
+src/runtime/controller.mbt:559	self.events,
+## TR-116
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:622	pub async fn ActionWriteContext::delete_fact(
+src/runtime/controller.mbt:645	}
+src/runtime/controller.mbt:627	self.derived_guard.check_delete(entity_name)
+src/runtime/controller.mbt:629	let deleted = self.storage.delete_in_tx(
+src/runtime/controller.mbt:634	self.events,
+## TR-117
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:648	pub async fn ActionWriteContext::create_relation(
+src/runtime/controller.mbt:675	}
+src/runtime/controller.mbt:664	self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/controller.mbt:665	insert_relation_link_in_tx(
+src/runtime/controller.mbt:672	self.events,
+## TR-118
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:678	pub async fn ActionWriteContext::update_relation(
+src/runtime/controller.mbt:704	}
+src/runtime/controller.mbt:693	self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/controller.mbt:694	self.storage.update_relation_by_id_in_tx(
+src/runtime/controller.mbt:700	self.events,
+## TR-119
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:707	pub async fn ActionWriteContext::delete_relation(
+src/runtime/controller.mbt:724	}
+src/runtime/controller.mbt:713	self.derived_guard.check_relation_delete(relation_name)
+src/runtime/controller.mbt:714	self.storage.delete_relation_in_tx(
+src/runtime/controller.mbt:720	self.events,
+## TR-120
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:915	pub async fn ActionWriteContext::atomic_increment(
+src/runtime/controller.mbt:942	}
+src/runtime/controller.mbt:920	let pre_read = pre_read_tx_baseline_if_needed(
+src/runtime/controller.mbt:927	let next_val = self.storage.atomic_increment_in_tx(
+src/runtime/controller.mbt:935	record_tx_baseline_after_atomic(
+## TR-121
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3209	async fn Controller::execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/controller.mbt:3439	action_fn(write_ctx, ctx) catch {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1237	self.action_handlers.set(interaction_name, handler)
+src/runtime/controller.mbt:3172	async fn Controller::execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3190	self.execute_dispatch_attempt_in_tx_inner(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/business_transaction.mbt:413	let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:946	pub async fn ActionWriteContext::atomic_compare_and_set(
+src/runtime/controller.mbt:980	}
+src/runtime/controller.mbt:953	let pre_read = pre_read_tx_baseline_if_needed(
+src/runtime/controller.mbt:960	let ok = self.storage.atomic_compare_and_set_in_tx(
+src/runtime/controller.mbt:971	if ok {
+src/runtime/controller.mbt:972	record_tx_baseline_after_atomic(
+## TR-128
+src/runtime/controller.mbt:2079	pub async fn Controller::setup_with_mode(
+src/runtime/controller.mbt:2127	}
+src/runtime/controller.mbt:2086	if mode == SetupMode::Attach {
+src/runtime/controller.mbt:2091	match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:2092	SetupAction::Handled => return
+src/runtime/controller.mbt:2093	SetupAction::SkipInit => skip_init = true
+src/runtime/controller.mbt:2101	self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
+src/runtime/controller.mbt:2105	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2108	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2112	self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:2113	sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2125	shook.after_setup(self.schema, self.storage, self.driver, mode)
+## TR-129
+src/runtime/controller.mbt:2133	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+src/runtime/controller.mbt:2160	}
+src/runtime/controller.mbt:2135	self.setup_with_mode(SetupMode::Default)
+src/runtime/controller.mbt:2136	return
+src/runtime/controller.mbt:2138	self.storage.setup(self.driver) catch {
+src/runtime/controller.mbt:2142	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2145	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2149	self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:2150	sched.initialize_all_with_async_hooks(
+## TR-130
+src/runtime/controller.mbt:3814	pub async fn Controller::dispatch_internal(
+src/runtime/controller.mbt:3828	}
+src/runtime/controller.mbt:3823	self.dispatch(
+src/runtime/controller.mbt:3827	)
+src/runtime/controller.mbt:3826	options=options.with_internal_credential(credential),
+src/runtime/controller.mbt:3879	enforce_internal_visibility_gate(interaction, options.internal_credential)
+## TR-131
+src/runtime/controller.mbt:3847	pub async fn Controller::dispatch(
+src/runtime/controller.mbt:3859	}
+src/runtime/controller.mbt:3853	self.dispatch_with_post_commit_depth(
+src/runtime/controller.mbt:3858	)
+src/runtime/controller.mbt:3862	async fn Controller::dispatch_with_post_commit_depth(
+src/runtime/controller.mbt:3875	let interaction = match self.schema.find_interaction(interaction_name) {
+src/runtime/controller.mbt:3878	}
+src/runtime/controller.mbt:3879	enforce_internal_visibility_gate(interaction, options.internal_credential)
+src/runtime/controller.mbt:3880	validate_payload(interaction, ctx)
+src/runtime/controller.mbt:3889	Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {
+src/runtime/controller.mbt:3779	fn Controller::dispatch_static_isolation(
+src/runtime/controller.mbt:3971	self.execute_dispatch_attempt_in_tx(
+src/runtime/controller.mbt:3287	let claim = self.storage.claim_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:3288	@kernel.Cap::mint(),
+src/runtime/controller.mbt:3725	let ok = self.storage.finish_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:3726	@kernel.Cap::mint(),
+src/runtime/controller.mbt:3334	let snapshot = acquire_admission_snapshot(
+src/runtime/controller.mbt:3359	let (admitted, fail_info) = self.evaluate_conditions(
+src/runtime/controller.mbt:3363	raise RuntimeError::AdmissionDenied(
+src/runtime/controller.mbt:3394	let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:3397	interaction.event_entity_name,
+src/runtime/controller.mbt:3377	let payload_json = self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:2902	let desc = store.put(raw) catch {
+src/runtime/controller.mbt:2914	let desc = store.put(b) catch {
+src/runtime/controller.mbt:2926	let desc = store.put(raw) catch {
+src/runtime/controller.mbt:3914	let payload_json = self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:4036	self.serialize_interaction_payload_json(
+src/runtime/controller.mbt:3633	let _ = self.storage.update_in_tx(
+src/runtime/controller.mbt:3638	Map([("result_ids_json", @driver.SqlValue::Text(ids_json))]),
+src/runtime/controller.mbt:3509	match interaction.auto_erase_subject {
+src/runtime/controller.mbt:3555	let (_rep, erase_events, erase_blobs) = self.erase_subject_in_tx(
+src/runtime/pkg.generated.mbti:96	pub fn ActionWriteContext::schedule_erase_subject(Self, String, String, PiiErasureMode) -> Unit
+src/runtime/controller.mbt:3463	sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:3486	self.run_phase1_hooks_and_propagate_once(
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
+src/runtime/controller.mbt:3701	self.run_transactional_audit_callbacks_in_tx(
+src/runtime/controller.mbt:4063	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4077	let report = self.maintain_entity_retention()
+src/runtime/controller.mbt:4018	self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
+## TR-132
+src/runtime/controller.mbt:4199	pub async fn Controller::dispatch_event_source(
+src/runtime/controller.mbt:4211	}
+src/runtime/controller.mbt:4205	self.dispatch_event_source_with_post_commit_depth(
+src/runtime/controller.mbt:4214	async fn Controller::dispatch_event_source_with_post_commit_depth(
+src/runtime/controller.mbt:4224	let es = match self.schema.find_event_source(event_source_name) {
+src/runtime/controller.mbt:4226	None => raise RuntimeError::UnknownInteraction(event_source_name)
+src/runtime/controller.mbt:4246	let effective_options = match es_plan_opt {
+src/runtime/controller.mbt:4248	None => options
+src/runtime/controller.mbt:4407	let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4123	fn Controller::build_event_source_row_data(
+src/runtime/controller.mbt:4131	if es.entity_name == @core.interaction_event_entity_name {
+src/runtime/controller.mbt:4147	return event_data
+src/runtime/controller.mbt:4163	ctx.payload.each(fn(k, v) { if has_col(k) { event_data.set(k, v) } })
+src/runtime/controller.mbt:4164	// Authoritatively overwrite framework system columns so external payloads cannot spoof them.
+src/runtime/controller.mbt:4255	self.derived_guard.check_write(es.entity_name, data)
+src/runtime/controller.mbt:4361	let claim = self.storage.claim_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:4362	@kernel.Cap::mint(),
+src/runtime/controller.mbt:4492	let ok = self.storage.finish_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:4493	@kernel.Cap::mint(),
+src/runtime/controller.mbt:4427	sched.propagate_with_async_hooks(
+src/runtime/controller.mbt:4437	self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/controller.mbt:4521	hook.before_commit(tx, events)
+src/runtime/controller.mbt:4583	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
+src/runtime/controller.mbt:4597	let report = self.maintain_entity_retention()
+## TR-143
+src/runtime/pkg.generated.mbti:626	pub struct PostCommitContext {
+src/runtime/post_commit.mbt:233	pub struct PostCommitContext {
+src/runtime/post_commit.mbt:238	priv current_ms : Int64
+src/runtime/post_commit.mbt:687	let pc_ctx : PostCommitContext = {
+src/runtime/post_commit.mbt:400	pub async fn PostCommitContext::dispatch_event_source(
+src/runtime/post_commit.mbt:424	}
+src/runtime/post_commit.mbt:406	if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:418	self.controller.dispatch_event_source_with_post_commit_depth(
+src/runtime/post_commit.mbt:422	post_commit_depth=self.post_commit_depth + 1,
+src/runtime/controller.mbt:4205	self.dispatch_event_source_with_post_commit_depth(
+## TR-144
+src/runtime/post_commit.mbt:429	pub async fn PostCommitContext::erase_subject(
+src/runtime/post_commit.mbt:447	}
+src/runtime/post_commit.mbt:436	if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:446	self.controller.erase_subject(subject_kind, subject_id, mode, options~)
+## HX-063
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:864	async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
+src/runtime/scheduler.mbt:1534	ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+## HX-064
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:865	async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
+src/runtime/scheduler.mbt:1529	ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
+## HX-065
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:866	async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/scheduler.mbt:2355	ahook.on_mutations_propagated(tx, events)
+## HX-071
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:890	async fn on_erase_subject(Self, &@driver.TransactionConn, String, String, PiiErasureMode) -> Int32 raise RuntimeError
+src/runtime/protocol.mbt:1653	self.on_erase_subject(tx, ctx.subject_kind, ctx.subject_id, ctx.mode)
+## HX-072
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:891	async fn on_erase_subject_with_context(Self, &@driver.TransactionConn, PiiErasureHookContext) -> Int32 raise RuntimeError = _
+src/runtime/controller.mbt:1453	total = total + hook.on_erase_subject_with_context(tx, ctx)
+## HX-075
+src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
+src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
+src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+src/runtime/pkg.generated.mbti:421	pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+src/runtime/pkg.generated.mbti:908	async fn before_commit(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
+## TR-001
+src/facade.mbt:699	pub async fn ManagedRuntime::setup(
+src/facade.mbt:709	}
+src/facade.mbt:705	self.controller.setup()
+src/facade.mbt:707	self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)
+src/runtime/controller.mbt:2079	pub async fn Controller::setup_with_mode(
+src/runtime/controller.mbt:2127	}
+src/runtime/controller.mbt:2133	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+src/runtime/controller.mbt:2160	}
+src/runtime/controller.mbt:2101	self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
+src/runtime/controller.mbt:2138	self.storage.setup(self.driver) catch {
+src/runtime/controller.mbt:2105	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2108	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2142	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2145	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2091	match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:2125	shook.after_setup(self.schema, self.storage, self.driver, mode)
+src/runtime/controller.mbt:2113	sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2150	sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:1812	fn Controller::ensure_scheduler(
+src/runtime/controller.mbt:1826	}
+src/runtime/protocol.mbt:1357	for h in self.handles {
+src/runtime/protocol.mbt:1360	}
+src/runtime/pkg.generated.mbti:414	pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+src/runtime/controller.mbt:1241	pub fn Controller::register_computation(
+src/runtime/controller.mbt:1247	}
+src/pkg.generated.mbti:222	controller : @runtime.Controller
+src/runtime/controller.mbt:2079	pub async fn Controller::setup_with_mode(
+src/runtime/controller.mbt:2127	}
+src/runtime/controller.mbt:2133	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+src/runtime/controller.mbt:2160	}
+rows 24 errors 0
