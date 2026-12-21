@@ -1,0 +1,8 @@
+# direct-write-units on d9076f6 (lane A worktree, src/ and README.mbt.md equal to d9076f6 as the next line shows)
+git diff --quiet d9076f6 -- src README.mbt.md: exit 0
+## the nine definitions are absent at d9076f6 (census.py's mutate step has nothing to rename, so the compiler population is the plain check)
+definitions left: 0
+moon check --target native --deny-warn --no-mbti --output-json: exit 0; diagnostics naming a missing direct-write method: 0; diagnostics in total: 0
+moon check --target js --deny-warn --no-mbti --output-json: exit 0; diagnostics naming a missing direct-write method: 0; diagnostics in total: 0
+## before the README rewrite (same deletion, README at aefaae5): 01-delete-before-readme-{native,js}.txt, 15 sites in 6 units C2-01..C2-06
+direct-write-units: 6 -> 0

@@ -1,0 +1,139 @@
+# rev d9076f6; baseline e225a67
+class-2 rows read from test-changes.md: 66 (C2), class-1 rows: 272; extra class-2 units: 4
+files changed or added since e225a67: 145
+reverse.py exit=0
+moon fmt exit=0
+reference aefaae5: files present 145 of 145; reverse.py exit=0; moon fmt exit=0
+  hunk README.mbt.md baseline 97-97 (n=0): inside C2-01
+  hunk README.mbt.md baseline 101-101 (n=1): inside C2-01
+  hunk README.mbt.md baseline 227-227 (n=0): inside C2-01
+  hunk README.mbt.md baseline 232-237 (n=6): inside C2-01
+  hunk README.mbt.md baseline 239-239 (n=1): inside C2-01
+  hunk README.mbt.md baseline 241-244 (n=4): inside C2-01
+  hunk README.mbt.md baseline 246-246 (n=1): inside C2-01
+  hunk README.mbt.md baseline 251-259 (n=9): inside C2-01
+  hunk README.mbt.md baseline 287-293 (n=7): inside C2-01
+  hunk README.mbt.md baseline 314-314 (n=1): inside executable-document lines; C2-01
+  hunk README.mbt.md baseline 322-322 (n=1): inside executable-document lines; C2-01
+  hunk README.mbt.md baseline 374-374 (n=0): inside C2-02
+  hunk README.mbt.md baseline 387-387 (n=1): inside C2-02
+  hunk README.mbt.md baseline 420-420 (n=0): inside C2-02
+  hunk README.mbt.md baseline 423-429 (n=7): inside C2-02
+  hunk README.mbt.md baseline 517-517 (n=0): inside C2-03
+  hunk README.mbt.md baseline 578-578 (n=1): inside C2-03
+  hunk README.mbt.md baseline 600-600 (n=0): inside C2-03
+  hunk README.mbt.md baseline 606-609 (n=4): inside C2-03
+  hunk README.mbt.md baseline 611-614 (n=4): inside C2-03
+  hunk README.mbt.md baseline 717-717 (n=0): inside C2-04
+  hunk README.mbt.md baseline 719-719 (n=1): inside C2-04
+  hunk README.mbt.md baseline 720-720 (n=0): inside C2-04
+  hunk README.mbt.md baseline 728-728 (n=0): inside C2-04
+  hunk README.mbt.md baseline 733-736 (n=4): inside C2-04
+  hunk README.mbt.md baseline 738-743 (n=6): inside C2-04
+  hunk README.mbt.md baseline 745-750 (n=6): inside C2-04
+  hunk README.mbt.md baseline 775-775 (n=1): inside C2-04
+  hunk README.mbt.md baseline 784-784 (n=0): inside C2-04
+  hunk README.mbt.md baseline 845-850 (n=6): inside C2-04
+  hunk README.mbt.md baseline 977-977 (n=0): inside C2-05
+  hunk README.mbt.md baseline 983-983 (n=1): inside C2-05
+  hunk README.mbt.md baseline 1041-1041 (n=0): inside C2-05
+  hunk README.mbt.md baseline 1044-1050 (n=7): inside C2-05
+  hunk README.mbt.md baseline 1125-1130 (n=6): inside C2-05
+  hunk README.mbt.md baseline 1217-1219 (n=3): inside C2-06
+  hunk README.mbt.md baseline 1221-1221 (n=0): inside C2-06
+  hunk README.mbt.md baseline 1223-1229 (n=7): inside C2-06
+  hunk README.mbt.md baseline 1231-1235 (n=5): inside C2-06
+DIFFERS README.mbt.md: 39 hunk(s), outside listed ranges: 0
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 891-1076 (n=186): inside W2-A
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1233-1233 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1241-1248 (n=8): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1251-1251 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1275-1283 (n=9): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1289-1296 (n=8): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1323-1324 (n=2): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1386-1387 (n=2): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1394-1394 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1402-1402 (n=1): inside C2-11,W2-B
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: 10 hunk(s), outside listed ranges: 0
+  hunk src/pg_retention_and_atomic_test.mbt baseline 731-731 (n=1): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 733-733 (n=0): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 772-779 (n=8): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 780-780 (n=0): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 785-792 (n=8): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 794-794 (n=1): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 795-795 (n=0): inside W2-C
+DIFFERS src/pg_retention_and_atomic_test.mbt: 7 hunk(s), outside listed ranges: 0
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/runtime/test_writer_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 138; differ: 3; new: 4; hunks outside listed class-2 ranges: 0
+  changed by aefaae5..d9076f6 and not identical to the baseline: differ README.mbt.md
+files changed by aefaae5..d9076f6: 1; identical to the baseline 0, differ 1, new 0
+differing files without any class-2 unit: 0
+DIFFERS-FROM-REVERSED-aefaae5 README.mbt.md
+files whose reversed text differs from the reversed text at aefaae5: 1 of 145
+## screening table: class-2 units outside README.mbt.md, unit text after reverse vs baseline
+| # | file | unit | baseline lines | reversed lines | byte-identical to the baseline | identical to the reversed unit at aefaae5 |
+|---|---|---|---|---|---|---|
+| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | yes | yes |
+| C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | yes | yes |
+| C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | yes | yes |
+| C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | yes | yes |
+| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | NO | yes |
+| C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | yes | yes |
+| C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | yes | yes |
+| C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | yes | yes |
+| C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | yes | yes |
+| C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | yes | yes |
+| C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | yes | yes |
+| C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | yes | yes |
+| C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1128 | yes | yes |
+| C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1326–1589 | yes | yes |
+| C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–607 | yes | yes |
+| C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 491–3957 | 491–3957 | yes | yes |
+| C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | yes | yes |
+| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1698–2057 | yes | yes |
+| C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | yes | yes |
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | yes | yes |
+| C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | yes | yes |
+| C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–885 | yes | yes |
+| C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 901–1164 | yes | yes |
+| C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1296–1813 | yes | yes |
+| C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2942 | yes | yes |
+| C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 394–1032 | 394–1032 | yes | yes |
+| C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 580–1728 | 580–1728 | yes | yes |
+| C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1436 | yes | yes |
+| C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 847–1219 | yes | yes |
+| C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1761–2306 | yes | yes |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | yes | yes |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | yes | yes |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | yes | yes |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | yes | yes |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | yes | yes |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | yes | yes |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | yes | yes |
+| C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | yes | yes |
+| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | yes | yes |
+| C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | yes | yes |
+| C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 806–1099 | 806–1099 | yes | yes |
+| C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | yes | yes |
+| C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | yes | yes |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | yes | yes |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | yes | yes |
+| C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 656–852 | 656–852 | yes | yes |
+| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | yes | yes |
+| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1125 | yes | yes |
+| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | yes | yes |
+| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | yes | yes |
+| C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | yes | yes |
+| C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–313 | yes | yes |
+| C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 327–459 | 327–459 | yes | yes |
+| C2-60 | `src/v21_batch_create_and_facade_test.mbt` | `top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config` | 473–538 | 473–538 | yes | yes |
+| C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | yes | yes |
+| C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | yes | yes |
+| C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | yes | yes |
+| C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | yes | yes |
+| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | yes | yes |
+| C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | yes | yes |
+screened: 60; byte-identical to the baseline: 59; differ: 1; unknown: 0; identical to the reversed unit at aefaae5: 60, not: 0

@@ -580,6 +580,55 @@
 | 筛 C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | 是 | 是 | M-04 第 (3) 步 |
 | 筛 C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 |
 
+### M-05 第 (5) 步：README 六个单元迁到交互派发
+
+被删除的符号：`Controller::create_fact`、`create_facts_batch`、`update_fact`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation`，`ManagedRuntime::create_fact`、`create_facts_batch`。方法体按 D-07 原样搬入 `TestWriter`（`src/runtime/test_writer.mbt`）。
+
+人口：在派发提交 `aefaae5` 上只删这九个方法，README 尚未改写。`moon check --deny-warn` 在 native 与 js 上各报 15 处 `[4015]`，全部在 `README.mbt.md`，两份报错位置相同（`evidence/cycle-40/lane-a/01-delete-before-readme-native.txt`、`01-delete-before-readme-js.txt`）。按基线行，这 15 处是：
+
+- C2-01：232、239、251、287；
+- C2-02：423；
+- C2-03：606、611；
+- C2-04：733、738、745、845；
+- C2-05：1044、1125；
+- C2-06：1223、1231。
+
+与上文第二类表「调用处」一列的 4、1、2、4、2、2 相同。非 README 文件没有报错，因为它们已在 M-05 第 (1b) 步改经测试支撑入口。
+
+改写方式：每个单元在自己的 schema 里声明 `Interaction::public`，动作为 `ActionKind::Create`、数据为被播种的实体；`register_action` 的处理器做 `wctx.create_fact(<实体>, ictx.payload)`。原来的直写改为派发该交互，需要记录时取 `DispatchResult::latest_record(<实体>)`。原来的断言行除下表注明的两处外未改。README 与基线 `e225a67` 的差异有 39 个块，全部落在 C2-01–C2-06 的基线行范围内，其中两块是已登记的 314、322 行（`evidence/cycle-40/lane-a/rev-compare.txt` 的「README.mbt.md」一段，范围外 0 块）。README 中 `@test_support`、`TestCap`、`@kernel.Cap`、`test_writer`、`TestWriter` 各出现 0 次（`readme-checks.txt`）。
+
+下表的「组」是涉及被删符号的断言组，以及断言读到被删符号所建记录的组。新行号取自提交 `d9076f6`。
+
+| 单元 | 组 | 基线行 | 原断言表达的行为 | 处置 | 迁移后位置（`d9076f6` 行） | 理由 |
+|---|---|---|---|---|---|---|
+| C2-01 | 播种交互 | — | — | — | 声明 98–110，模块 `interactions` 114，处理器 241–247 | 为下面四组提供写入口 |
+| C2-01 | A1 | 230–247（调用 232、239，断言 246） | 同一自然键 `slug` 写两次收敛为同一行：两次直写返回同一个 `id` | 迁到交互派发；断言改写 | 250–279（派发 252–263、264–272，断言 277–278） | 第二次派发经 `Entity.identity` 收敛，不产生 `Workspace` 变更，它的 `DispatchResult` 里没有记录（`readme-probes.txt` 第 1 项：`mutations=0`，`latest_record` 为 `None`）。所以 `ws2.id()` 无从取得，原断言 `ws1.id() == ws2.id()` 改为「`slug = studio-alpha` 的行恰有 1 行，且 `id` 等于第一次所建」。被断言的仍是「重复自然键收敛到已有行」。负对照：去掉 `identity` 后第 277 行报 `2 != 1`（`readme-probes.txt` 第 4 项） |
+| C2-01 | A2 | 249–264（调用 251 在 `try` 内，断言 264） | 负的 `Decimal` 余额被 `CheckConstraint` 拒绝 | 迁到交互派发 | 281–300（派发 283，断言 300） | 约束在交互内的写入同样生效；`catch` 分支与基线相同。负对照：去掉 `CheckConstraint` 后派发成功，第 300 行的断言失败（改动后的文件少 8 行，报在第 292 行；`readme-probes.txt` 第 5 项） |
+| C2-01 | A3 | 266–284 | 受保护交互以跨模块 `PolicyBinding` 拒绝非法载荷 | 不涉及被删符号，未改 | 302–320 | 只读取 A1 所建行的 `ws_id` |
+| C2-01 | A4 | 286–324（调用 287；断言 304、312、315–320、323–324） | 合法派发使无键 `Summation`、多列 `Lookup` 与 `KeyedProjection` 一并收敛 | 迁到交互派发 | 322–365（播种 323–334；断言 345、353、356–361、364–365） | 只换 `AssetVersion` 的播种方式；断言行未改。314、322 两行是 M-03 第 (2) 步已登记的改写（见下文「可执行文档」） |
+| C2-02 | 播种交互 | — | — | — | 声明 416–420，模块 433，处理器在 `replica_ctrl` 上 467–469 | 文档写在副本库上，与基线相同 |
+| C2-02 | B1 | 415–430（调用 423，断言 430） | 超过内联上限的载荷建行时卸载到 `ExternalBlobStore` | 迁到交互派发 | 471–484（派发 472–483，断言 484） | 卸载发生在存储写入，交互内写入同样经过。负对照：把内联上限改大后第 484 行失败（`readme-probes.txt` 第 6 项） |
+| C2-02 | B2 | 432–456 | 未订阅的 `Auto` Get 路由到副本，主库 `_InteractionEvent_` 为 0 行；读回的描述符与字节等于原载荷 | 迁到交互派发（只换种子） | 486–510（断言未改） | 播种的派发由 `replica_ctrl` 在副本库执行，事件行落在副本库，主库计数仍为 0 |
+| C2-03 | 播种交互 | — | — | — | 声明 572–576，模块 637，处理器 660–662（在 `verify_handler_closure` 之前） | `handler_closure_violations` 仍为空（665） |
+| C2-03 | C1 | 606–615 | 两个任务以 `draft` 状态建立 | 迁到交互派发 | 668–687 | 记录取自 `latest_record("RenderJob")` |
+| C2-03 | C2–C4 | 617–697（断言 642、644、657、668、678、686–690、697） | RSM 迁移、事务内 `_Outbox_` 两条、过期围栏被忽略、匹配围栏结算、定时触发器使第二个任务过期 | 迁到交互派发（只换种子） | 689–769（断言 714、716、729、740、750、758–763、769） | 断言行未改；`createJob` 的事件不在 RSM 的转移表里 |
+| C2-04 | 播种交互 | — | — | — | 声明 790–800，`schema_v1` 801–807，`schema_v2` 880–887（同一组交互），注册函数 808–816，调用 825、895 | v1 与 v2 声明同一组交互，迁移差异不含交互变化 |
+| C2-04 | D1 | 733–751 | v1 播种一个项目、两个片段 | 迁到交互派发 | 830–857 | — |
+| C2-04 | D2 | 836–842 | 接管回填后 `clip_count = 2` | 迁到交互派发（只换种子） | 947–953 | 断言行未改 |
+| C2-04 | D3 | 844–858（调用 845，断言 858） | 迁移后新增片段，`clip_count` 实时变为 3 | 迁到交互派发 | 955–971（派发 956，断言 971） | 交互内建行同样触发 `Count` 增量 |
+| C2-04 | D4 | 859–862 | 存储的迁移清单哈希等于 `schema_v2` 构建的哈希 | 不涉及被删符号，未改 | 972–975 | 两侧都由同一个 `schema_v2` 得出 |
+| C2-05 | 播种交互 | — | — | — | 声明 1091–1116，模块 1122，处理器 1181–1187 | `CreateStudioOwner` 的载荷把 `signing_key` 声明为 `Secret`。该交互的 `_InteractionEvent_` 行的 `payload_json` 只有 `display_name`，任何文本列都不含原始密钥（`readme-probes.txt` 第 3 项） |
+| C2-05 | E1 | 1044–1051，以及读到它的 1053–1122、1156–1185 | 建立所有者；策略条件 `owner_must_exist` 放行；水合后的 JSON 含所有者名，不含两个密钥 | 迁到交互派发 | 1190–1202；读到它的断言 1233、1258–1273、1334–1338 未改 | 记录取自 `latest_record("StudioOwner")` |
+| C2-05 | E2 | 1124–1154（调用 1125，断言 1140、1154） | 跨实体 `Exists` / `NotExists` 半连接下推 | 迁到交互派发 | 1275–1307（派发 1276，断言 1293、1307） | — |
+| C2-06 | 播种交互 | — | — | — | `Schema::new(..., interactions=[CreateInvoice])` 1370–1384，处理器 1387–1390 | 处理器把载荷（含可选的 `id`）原样作为建行数据 |
+| C2-06 | F1 | 1223–1230 | 建行数据里给出的文本 `id` 原样作为记录 ID | 迁到交互派发 | 1392–1404 | 断言行未改 |
+| C2-06 | F2 | 1231–1235 | 不给 `id` 时取全局序列的 `rec_<n>`；基线为 `rec_1` | 迁到交互派发；期望值改为 `rec_3` | 1405–1415（断言 1415，注释 1414） | 两次派发各写一行 `_InteractionEvent_`，它们与业务行共用同一序列，先取走 `rec_1`、`rec_2`（`readme-probes.txt` 第 2 项）。README 第 1358 行（基线 1205）说明这个序列「shared by all entities and internal rows」，新期望值正是这句话的实例。断言仍是对序列取值的精确断言 |
+
+- **处置合计。** 6 个单元，15 处调用全部迁到交互派发，在原单元内迁移，没有新文件。其中 2 处的断言改写：A1 的断言形式、F2 的期望值。另有 5 组只换种子、断言行未改，2 组不涉及被删符号。留在测试支撑入口 0 组：README 是对外文档，不写 `TestCap`（契约 3「可执行文档」）。随写面删除 0 组。
+- **测试数。** README 仍为 7 个测试块；`ci.sh` 在 `d9076f6` 上为 82 / 843 / 810，与基线相同，没有减少（`evidence/cycle-40/lane-a/ci.txt`）。
+- **反向还原（契约 3 B 类）。** 非 README 的 144 个文件按 B 类还原后，与派发提交 `aefaae5` 上同样还原的结果逐字节相同。145 个文件里只有 README 不同，它的 39 个块都在 C2-01–C2-06 的范围内（`rev-compare.txt`；负对照见 `rev-compare-neg.txt`）。
+- **README 里留下的文档句子。** README 第 1360 行（基线 1207）的说明文字仍列出 `Controller::create_fact`。它在单元范围之外，本步不改（README 的差异只允许落在单元范围与 314、322 行之内）。按 R-08，文档句子在 M-07 第 1 步检索取数。
+
 ## 可执行文档
 
 设计契约 3「可执行文档」一条：对被关闭符号的调用改为语义等价的公开入口，不写铸造能力；与基线的差异只落在被改写的调用表达式所在的行，断言行不变。
@@ -593,6 +642,10 @@
 
 - 该测试块里的 `ctrl` 由 `@axiom.Controller::new(schema, db, …)` 构造（`README.mbt.md:204`–`:206`），所以控制器持有的 driver 就是 `db`。`Controller::find_records`（`src/runtime/controller.mbt:5090`）的方法体是 `self.storage.find(self.driver, entity_name, …)`，其余参数取默认值，错误包成 `RuntimeError::Storage`。
 - 编译器没有报出 README 里本步符号的其它调用。与基线的差异见 `evidence/cycle-27/gate/05-reverse-compare.txt` 的「README.mbt.md」一段，只有这两行。
+
+### M-05 第 (5) 步
+
+README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写单元的划分（第二类 66 个）」），按第二类的三种处置逐组裁定，见上文「M-05 第 (5) 步：README 六个单元迁到交互派发」。它们的改写不是本节「改为语义等价的公开入口、断言行不变」的情形。本节 M-03 第 (2) 步的两行仍是与基线相同的改写。
 
 ## 新增测试文件
 
