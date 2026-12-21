@@ -181,57 +181,45 @@
 
 ## 工作者提案
 
-M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：
-- `a54b1dd`：收口复跑的证据；
-- `254b1e4`：步提交，改 `src/`；
-- `9754745`、`5528013`：本步证据；
-- `c049245`：允许变更清单；
-- `c0cce4b` 与其后单独的最后一个提交：本段与 `retro.md` 工作者条目。这两个提交只改这两个文件，最后一个提交是对前一个的更新。
+M-03 第 (2) 步（第 27 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：
+- `7b20b6c`：步提交，改 `src/` 与 `README.mbt.md`；
+- `e06e54e`：证据 `evidence/cycle-27/gate/`、`test-changes.md` 两节、新建 `population-additions.md`；
+- `372a7b0`：探针编译证据 `10-probes.*`；
+- 其后单独的最后一个提交：本段与 `retro.md` 工作者条目，只改这两个文件。
 
-**M-02：标 `待审`。**
+M-03 保持 `开放`（第 (3) 步起未做），不标 `待审`。
 
-1. **收口提交是 `14e37d2`**，即派发时的 HEAD，三项复跑都在它上面运行，当时工作树干净。`14e37d2` 与复评 c23 的第二个提交 `eb1fd76` 之间只差主 agent 的派发记录 `14e37d2`：`git diff --stat eb1fd76 14e37d2` 只有 `retro.md`，派生输入不在其中。`a54b1dd` 只新增 `evidence/cycle-25/m02-closure/`。
-2. **复跑结果**，在 `evidence/cycle-25/m02-closure/` 下，说明见 `00-summary.txt`：
-   - `01-rerun.txt`：`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，退出码 0，墙钟 3 分 09 秒，共 162 段。`exit=` 序列与 `evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt` 逐段相同。临时目录名归一后，全文只差首行 HEAD，以及对方文件里那段 17 行的 git 分离检出提示。
-   - `02-disposition-check.txt`：`violations 0`。
-   - `03-p1-base-output.txt` 与 `evidence/cycle-22/p1-base-output.txt` 逐行相同；`04-p1-all-output.txt` 与 `evidence/cycle-22/p1-output.txt` 逐行相同。两者都在 bash 下运行（`population.md` 第 1 节 (xvi)-1）。
-   - 先在 zsh 下误跑过一次：检查名列表没有被切分，输出不同。那次的输出没有保留。
-
-**M-03 第 (1) 步。**
-
-3. **改动的文件**，在 `254b1e4`：
-   - 新增 `src/internal/kernel/`，含 `kernel.mbt`（抽象类型 `Cap` 与 `Cap::mint()`）、`moon.pkg`（`native+js`）与 `pkg.generated.mbti`。
-   - `src/storage` 有 7 个源文件，44 个方法定义各在 `self : ERStorage,` 之后加一行 `_cap : @kernel.Cap,`。`pkg.generated.mbti` 的变化是 44 行签名与一行导入。
-   - 内核非测试代码中的调用点：storage 包 4 个文件，runtime 8 个，async_computations 2 个，migration 2 个。
-   - 测试文件 59 个。它们作为第一类写进 `test-changes.md`，在「M-03 第 (1) 步」一小节，提交是 `c049245`。该节写明取数命令、唯一的记号与证据位置。
-   - 6 份 `moon.pkg`：storage、runtime、async_computations、migration 在主导入块导入 `internal/kernel`；computations 与根包在 `for "test"` 块导入。
-   - 两份 `README.mbt.md` 与 `src/write_model_prototype/` 不调用这 44 个方法，没有改动。
-4. **做法。**
-   - 名单由 `population.md` 第 1 节 (vi)-4 的命令取得：44 行，`MISSING` 0，见 `gate/sw44-names.txt`。
-   - 定义由 `gate/add_cap_param.py` 改写：44 处，缺 0。
-   - 调用点由 F-6 切片二的 `gatefix.py` 原样改写：6 轮，共 977 处，最后一轮 0 个报错，见 `gate/gatefix-log.txt`。
-   - 调用处一律写 `@kernel.Cap::mint()`。加闸方法体内转调另一个加闸方法时，同样铸造，不转传参数，所以 44 个参数都名为 `_cap`。
-5. **验证命令与结果**，在 `evidence/cycle-25/gate/`，索引见 `00-summary.txt`：
-   - `bash scripts/ci.sh`（在 `254b1e4` 上）：退出码 0，测试数 82 / 840 / 807 全部通过，墙钟 153 秒（`06-ci-summary.txt`）。之后 `git status --short -- src` 为空。
-   - `02-mbti-leak-checks.sh`：覆盖全部 9 份非内部 `.mbti`。D-02 的五种形态各为 0；含 `@kernel.Cap` 的 44 行都是 `Self, @kernel.Cap, …` 形式的方法签名。
-   - `03-new-pub-lines.sh`：与 `e225a67` 比，非内部 `.mbti` 新增 45 行。其中 44 行 `pub`，各对应一个 SW 编号，`MISSING` 0；另 1 行是导入。
-   - `04-cap-positions-and-mint-sites.sh`：非测试、非内部源码中含 `kernel.Cap` 的行共 146 行：参数声明 44 行，调用实参 `@kernel.Cap::mint()` 102 行，其它形式 0 行。102 个铸造点逐个列出，按包为 storage 20、runtime 57、migration 19、async_computations 6，供 M-04 的 B (7) 使用，本步不判。
-   - `05-reverse-compare.sh`：在工作树的副本上对 61 个文件执行 `05-reverse.py`，再运行 `moon fmt`，然后与 `e225a67` 逐字节比对。这 61 个文件是自 `e225a67` 以来改动或新增的全部测试文件与可执行文档。结果：
-     - 58 个相同；
-     - 1 个新增，是 M-01 的新文件；
-     - 2 个不同，是 M-01 改过的两个文件，剩余的块头旧侧都落在 `test-changes.md` 第二类的 W2-A、W2-B、W2-C 范围内；
-     - 本步动过的那一个 M-01 文件，反向还原后与 `a54b1dd` 上的版本逐字节相同。
-
-     只因本步而与基线不同的测试文件为 0 个（R-09 的阈值是 10）。
-   - 九份 `.mbti` 中检索 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*`，结果为 0。
-6. **进度量。** `ungated-storage-symbols`：`a54b1dd` 上为 51（44 + 7），`254b1e4` 上为 7。命令是 `bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh [rev]`，输出在 `07-ungated-storage-symbols.txt`。剩下的 7 个是 `Controller.storage`、`driver()`、`read_replica_driver`、`with_transaction`，以及 D-16 的三个访问器，属第 (2)(3) 步。
-7. **第 3 圈的全局键探针在 HEAD 上的预期变化。** 把 `evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 拷入 HEAD 的草稿副本，执行 `moon check`，结果是 8 个错误：
-   - 4 个 `[4015]`，在第 260、265、273、278 行，与第 5–23 圈相同；
-   - 4 个在第 189 行，即正对照 `ctrl.storage.set_global_value_in_tx`，现在要求 5 个实参。
-
-   输出在 `gate/08-cycle3-probe-at-head.txt`。基线上的复跑没有执行。
-   - 未创建 `moon.mod.json` / `moon.pkg.json`：`git ls-files | grep -E 'moon\.(mod|pkg)\.json'` 为空。
+1. **改动的文件**（`git diff --stat 808fc15 7b20b6c`：113 个文件）：
+   - `src/runtime/controller.mbt`：字段 `storage` 改为 `priv`；新增 `pub fn Controller::storage(self, _cap : @kernel.Cap) -> @storage.ERStorage`（带文档注释）；`Controller::driver`、`Controller::read_replica_driver` 加 `_cap : @kernel.Cap` 参数。
+   - `src/driver/traits.mbt`：`with_transaction` 加首个参数 `_cap : @kernel.Cap`。`src/facade.mbt`：删去 `with_transaction` 的重导出。
+   - 内核非测试代码的调用点铸造能力：runtime 3 个文件、async_computations 5 个、computations 1 个、migration 11 个、storage 5 个、根包 1 个（`facade.mbt`）。
+   - `moon.pkg` 3 份：`driver` 主导入块加 `internal/kernel`；`computations` 与根包把它从 `for "test"` 块移到主导入块（根门面 `facade.mbt` 调 `controller.driver(...)`，`scoped_sequence.mbt` 调访问器）。
+   - `.mbti` 3 份：`src/runtime`（删字段行，新增访问器行，两个 driver 访问器签名加 `@kernel.Cap`，导入块加一行）、`src/driver`（`with_transaction` 签名加 `@kernel.Cap`，导入块加一行）、`src/pkg.generated.mbti`（删 `with_transaction` 重导出）。
+   - 测试文件 79 个；`README.mbt.md` 两行。
+2. **做法。** 复评 c25 合跑用的三个脚本原样拷入 `evidence/cycle-27/gate/` 并在工作树上运行，输出 `01-forward-log.txt`：访问器 449 处、`with_transaction` 123 处、两个 driver 访问器 27 处，每个脚本最后一轮 0 个报错。README 的两处读在运行脚本之前先手改为 `ctrl.find_records(...)`，所以访问器比合跑少 2 处。之后 `moon fmt`、`moon info`，native 与 js 的 `moon check --deny-warn` 都是 0。
+3. **验证命令与结果**（`evidence/cycle-27/gate/`，索引见 `00-summary.txt`）：
+   - `bash scripts/ci.sh`（在 `7b20b6c` 上）：退出码 0，测试数 82 / 840 / 807 全部通过，墙钟 159 秒；之后与 `moon info && moon fmt` 之后，`git status --short -- src README.mbt.md` 都为空（`09-gate-checks.txt`）。
+   - `09-gate-checks.txt` 另含：九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索 0；`src/runtime/pkg.generated.mbti` 中字段行 `storage : @storage.ERStorage` 0 行；根门面 `.mbti` 中 `with_transaction` 0 行；没有 `moon.mod.json` / `moon.pkg.json`；`src/write_model_prototype/` 与 `e225a67` 无差异；`src/core/moon.pkg` 不导入 `internal/kernel`。
+   - `02-mbti-leak-checks.txt`（第 25 圈脚本）：D-02 五种形态各 0；含 `@kernel.Cap` 的 48 行，44 行是 `Self, @kernel.Cap, …`，另 4 行是 `with_transaction`、`Controller::driver`、`Controller::read_replica_driver`、`Controller::storage` 的签名。
+   - `03-new-pub-lines.sh`：与 `e225a67` 比，九份非内部 `.mbti` 新增 51 行，其中 `pub` 48 行，另 3 行是导入；48 行逐行对到 `population.md` 或 `population-additions.md` 的一行，`MISSING` 0。
+   - `04-cap-positions-and-mint-sites.txt`（第 25 圈脚本）：非测试、非内部源码中含 `kernel.Cap` 的 348 行，参数声明 48 行，调用实参 300 行，两者之外 0 行；按包为 migration 148、runtime 60、async_computations 52、storage 38、computations 1、根包 1。
+   - `05-reverse-compare.sh`：基线测试与可执行文档中 `.storage(` 出现 0 次；用 `@axiom.with_transaction(` 的基线文件恰为那 3 个，其中含 `@driver.with_transaction(` 的 0 个。对自 `e225a67` 以来改动或新增的 96 个文件按 `05-reverse.py` 还原并 `moon fmt` 后：相同 92，新增 1（M-01 的新文件），不同 3：
+     - `README.mbt.md`：只剩第 314、322 两行；
+     - M-01 的两个文件：与第 (1) 步提交 `254b1e4` 按第 (1) 步规则还原的结果逐字节相同。
+   - `06-source-normalise.sh`：`808fc15` 到 `7b20b6c` 改过的 27 个非测试、非内部源文件，按规则 1、2 还原并删去 `_cap : @kernel.Cap,` 行之后，25 个相同；剩下的是 `facade.mbt` 的一行重导出与 `controller.mbt` 的 `priv` 加访问器。
+   - 转出的一次性核对（未存文件）：`grep -nE -- '-> .*(DatabaseDriver|ERStorage)' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -v kernel.Cap` 只有 `FaultInjectingDriver::inner` 一行（人口已有，HX-050）。根包唯一的铸造点在 `ManagedRuntime::close`（`src/facade.mbt:1086`），关闭受管运行时的 driver，返回 `Unit`。
+   - `08-negative-controls.sh`：在一个改过的测试文件里多改一个字面量，不同文件由 3 变 4，多出的正是该文件；规则顺序颠倒时不同 58 个。
+4. **新访问器的登记。** `population-additions.md` 新建，表头同 `population.md` 第 3 节，一行 HX-127。`population.md` 未改。
+5. **允许变更清单。** `test-changes.md` 第一类新增「M-03 第 (2) 步」一小节（79 个文件、记号、证据）；新设「可执行文档」一节，成对列出 README 两行的旧、新表达式；文件开头的节数由三改为四。
+6. **进度量。** `ungated-storage-symbols`：`808fc15` 上 7，`7b20b6c` 上 3（`07-ungated-storage-symbols-before.txt`、`07-ungated-storage-symbols.txt`），余下 `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store`。
+7. **探针**（`10-probes.sh`，第 25 圈验收者的 `probes.sh` 改为导出 `7b20b6c` 后运行）：`[4015]` 共 12 处，与第 5–25 圈相同（两份持有者探针、全局键探针各 4 处）。全局键探针第 189 行原来的 4 个错误（`[4080]`、`[4014]` ×2、`[4018]`）变为第 188、189 行各 1 个 `[4091]`，即经 `ctrl.storage` 取句柄处的编译错误，门禁一节已预期。另外四份探针编译无错。
 8. **偏离某项做法：** 无。
 9. **向主 agent 的提问：** 无。
-10. **实际投入：** 约 60 分钟（自估），其中派生复跑约 3 分钟、门禁约 3 分钟，都在后台运行。
-11. **下一步：** 按验收记录与设计第 6 节，下一步是 M-03 第 (2) 步。
+10. **实际投入：** 约 30 分钟（自估）。`ci.sh` 运行三次：
+    - 第一次在步提交之前，`.mbti` 尚未提交，在第 2 道失败，不到 1 秒；
+    - 第二次在 amend 之前的步提交上，完整通过（2 分 36 秒）；
+    - 之后改了一次访问器的文档注释（去掉注释里的 `@kernel.Cap` 字样，免得落进 B (7) 第三句的「两者之外」），以 amend 并入步提交，得到 `7b20b6c`；
+    - 第三次在 `7b20b6c` 上，完整通过（2 分 39 秒），即 `09-gate-checks.txt` 所记。
+
+    证据 `02`–`10` 都在 `7b20b6c` 上取得；`01-forward-log.txt` 是正向改写时的输出。
+11. **下一步：** 按设计第 6 节，M-03 第 (3) 步（D-16 三个访问器加闸、只读入口、D-17 (i) 删除两个 `set_blob_store`）。
