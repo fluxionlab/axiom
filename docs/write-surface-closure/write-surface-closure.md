@@ -7,7 +7,7 @@ milestones: 3/7
 risks: 6/11
 progress: direct-write-units(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5, 3, 3 || 339, 6, 0
 reentries: 0
-next-step: A 路：M-04 第 (3) 步（D-11：Controller::register_computation 与 ComputationRegistry::register_handle 加 @kernel.Cap；D-11 (ii)(iii) 先红后绿并入台账；两个 F-10 夹具与 C2-65 的第二类裁定；预期见验收记录 A 路一节「下一步要达成的结果」；提案写在 evidence/cycle-41/lane-a/proposal.md）。B 路：M-04 第 (2a) 步首批验收中，接受后单独合并。各路验收后各自合并，在 A 路合并时计圈（任务文件 P-22 补充结论 3）。状态头的 progress 本圈记 M-05 的 direct-write-units（已到 0；M-05 余下第 (6) 步起的第二类裁定批与里程碑验收）；A 路回到 M-04，下一圈起换回 ungated-plumbing（现为 3）。
+next-step: A 路：M-04 第 (3) 步，进行中（第 41 圈；提案写在 evidence/cycle-41/lane-a/proposal.md）。B 路：M-04 第 (2a) 步第二批（19 行：其余 11 个停止点、7 个非迁移的报出、TR-145；含 D-19 点名的 TR-145、TR-146、TR-148、TR-149、TR-163；预期见验收记录 B 路一节「下一步要达成的结果」；提案写在 evidence/cycle-41/lane-b/proposal.md）。B 路此后的次序由主 agent 排定：第二批之后先做第 (2b) 步，再做第 (2a) 步第三批（迁移的 20 行）——第 (5) 步要等第 (2b) 步接受，第 (2a) 步的余批只是第 (6) 步的输入。各路验收后各自合并，在 A 路合并时计圈（任务文件 P-22 补充结论 3）。N4 的口径在派发第 (6) 步之前定（账本 N-53 (1)）。
 ```
 
 # 关闭交互之外的不透明写面：设计
