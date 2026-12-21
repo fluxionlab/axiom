@@ -1,0 +1,42 @@
+# 02 钩子返回的事件（HX-074）与钩子手里的事务连接（d7035e6，读码）
+
+## 1. RuntimeHook 是 pub(open)，第一阶段返回事件，before_commit 拿到 &TransactionConn
+1775:pub(open) trait RuntimeHook {
+1776-  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+1777-  async fn after_propagation_before_finalize(
+1778-    Self,
+1779-    ComputationContext,
+1780-    Array[@storage.RecordMutationEvent],
+1781-  ) -> Array[@storage.RecordMutationEvent] raise RuntimeError = _
+1782-  async fn before_commit(
+1783-    Self,
+1784-    &@driver.TransactionConn,
+1785-    Array[@storage.RecordMutationEvent],
+1786-  ) -> Unit raise RuntimeError
+1787-  async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+
+## 2. 注册入口公开
+421:pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
+
+## 3. 第一阶段返回值并入传播（controller.mbt）
+1641:/// transaction `tx`, followed by bounded-depth Phase 1 hook waves (`after_propagation_before_finalize`)
+1699:        let extra = hook.after_propagation_before_finalize(
+3004:/// Invokes `RuntimeHook::after_propagation_before_finalize` once per hook after initial
+3008:/// events (never re-invoking `after_propagation_before_finalize`).
+3035:    let extra = hook.after_propagation_before_finalize(
+3876:///   propagation -> Phase 1 non-reentrant `after_propagation_before_finalize` hook ->
+
+## 4. 同类已登记：OOS-03、OOS-18（账本）
+16:| OOS-03 | d0 | out-of-scope | P-4 (c) 开放扩展 trait 与回调参数 | RuntimeHook、AsyncTaskLifecycleHook、PiiErasureHook、SetupAcceptanceHook 等方法参数里的事务连接（可执行原始 SQL）与可写上下文；F-7 的五处句柄在 D-03 之后只剩读与建表。另立任务（D-09）。ComputationHandle 自报属主一路的归属见 B-01 | note | c6: 措辞补充（第 
+74:| OOS-18 | c32 | out-of-scope | OOS-03 的范围：钩子拿到的派发事件数组 | 第 32 圈验收者读码、复评 c32 复核（未运行）：Controller 在提交前把同一个派发事件数组依次交给每个 RuntimeHook 的 before_commit（src/runtime/controller.mbt:3753–3755）；内核的 OutboxEngine 等在 before_commit 里按其中的事件写框架表（src/async_computati
+
+## 5. 测试里实现第一阶段的钩子
+src/now_ms_default_insert_paths_test.mbt:927:impl @runtime.RuntimeHook for NmdPhase1Hook with fn after_propagation_before_finalize(
+src/runtime/v2_runtime_contracts_test.mbt:240:/// Spy hook implementing all two-phase methods (`after_propagation_before_finalize`,
+src/runtime/v2_runtime_contracts_test.mbt:277:impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn after_propagation_before_finalize(
+
+## 6. 非测试代码里的实现（内核自己的钩子）
+src/runtime/protocol.mbt:1807:impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+src/async_computations/outbox.mbt:1960:pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_finalize(
+src/async_computations/scheduled_trigger.mbt:994:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagation_before_finalize(
+src/async_computations/external_process.mbt:1057:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(

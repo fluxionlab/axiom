@@ -1,0 +1,178 @@
+# 03 N4 的排除集：「绑定拥有的列」与已编译的派生列集（d7035e6，读码）
+
+## 1. binding_owned_property_pairs 只看计算绑定（含 Lookup、RSM 附带列），不含外部过程与定时触发管辖的列
+fn binding_owned_property_pairs(
+  b : ComputationBinding,
+) -> Array[(String, String)] {
+  let out : Array[(String, String)] = []
+  let seen : Map[String, Bool] = Map([])
+  let add = fn(rec : String, prop : String) -> Unit {
+    let k = rec + "." + prop
+    if !seen.contains(k) {
+      seen[k] = true
+      out.push((rec, prop))
+    }
+  }
+  match b.target {
+    BindingTarget::Property(record~, property~) => {
+      add(record, property)
+      match b.spec {
+        Lookup(lk) =>
+          for p in lk.owned_properties() {
+            add(record, p)
+          }
+        RecordStateMachine(rsm) =>
+          for p in rsm.all_owned_properties() {
+            add(record, p)
+          }
+        _ => ()
+      }
+    }
+    BindingTarget::Properties(record~, properties~) => {
+      for p in properties {
+        add(record, p)
+      }
+      match b.spec {
+        Lookup(lk) =>
+          for p in lk.owned_properties() {
+            add(record, p)
+          }
+        RecordStateMachine(rsm) =>
+          for p in rsm.all_owned_properties() {
+            add(record, p)
+          }
+        _ => ()
+      }
+    }
+    _ => ()
+  }
+  out
+}
+
+## 2. 定理 1 的所有者表另把外部过程的围栏列独占登记（compile.mbt）
+  // 3a. ExternalProcessSpec: reserve all strictly exclusive `attempt_fence_property`
+  //     columns across the host and all expanded MergedEntity members first so
+  //     declaration order never allows cross-process or cross-merge co-ownership.
+  for ep in schema.external_processes {
+    let ep_label = "external_process:" + ep.name
+    for owner_rec in schema.merged_record_owners(ep.host_entity) {
+      let fence_key = "property:" + owner_rec + "." + ep.attempt_fence_property
+      match exclusive_fence_owners.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      match owner_map.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      match expanded_binding_owners.get(fence_key) {
+        Some(first_owner) =>
+          raise SchemaError::DuplicateDerivedOwner(
+            target=fence_key,
+            first_owner~,
+            second_owner=ep_label,
+          )
+        None => ()
+      }
+      owner_map[fence_key] = ep_label
+
+## 3. 已编译的派生列集（Schema::is_derived_field 所读）含外部过程的围栏、状态、on_* 补丁、co_owned 列与定时触发的 on_due 补丁列（schema.mbt）
+          RecordStateMachine(rsm) =>
+            for p in rsm.all_owned_properties() {
+              add(record, p)
+            }
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  for ep in schema.external_processes {
+    add(ep.host_entity, ep.attempt_fence_property)
+    match ep.state_property {
+      Some(sp) => add(ep.host_entity, sp)
+      None => ()
+    }
+    let ep_patch_lists = [
+      ep.on_started,
+      ep.on_completed,
+      ep.on_failed,
+      ep.on_cancelled,
+      ep.on_expired,
+    ]
+    for patch_list in ep_patch_lists {
+      for pf in patch_list {
+        add(ep.host_entity, pf.property)
+      }
+    }
+    for prop in ep.co_owned_properties {
+      add(ep.host_entity, prop)
+    }
+  }
+  for st in schema.scheduled_triggers {
+    for pf in st.on_due_patches {
+      add(st.host_entity, pf.property)
+    }
+  }
+  (out, seen)
+pub fn Schema::is_derived_field(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.derived_field_set.contains(
+    derived_field_cache_key(record_name, property_name),
+  )
+}
+
+## 4. N4 普查的动态核对用的就是 is_derived_field（evidence/n4-census/report.md 第 2 节），全量 843 个测试命中 0 行，正对照命中
+78:- **动态核对 [运行]。** 在 `create_owned_entity`、`update_owned_entity`、`upsert_owned_entity_by_key`、`create_owned_relation`、`update_owned_relation_by_id` 上插桩，对写请求的每个键调 `schema.is_derived_field`（`schema.mbt:720-733`）。
+79:  - 正对照（`positive-control.txt`）：第 40 圈的 N4 探针打印 `N4OWNED|create_owned_entity|rec=Der|col=score…`。
+80:  - 全量运行：843 个测试全过，`N4OWNED` 为 0 行（`owned-lines.txt`）。
+       4 docs/write-surface-closure/evidence/n4-census/owned-lines.txt
+# instrumented clone (instrumentation.diff) + positive controls
+$ moon test --target native src/zz_c40b_probes_test.mbt | grep N4OWNED|N4 
+N4 Schema::compile accepted
+N4 setup: ok
+N4OWNED|create_owned_entity|rec=Der|col=score|null=false|owner=Entity(Der)
+
+## 5. 外部过程的宿主校验里没有「宿主不得是整体绑定的目标」一条（compile.mbt validate_external_processes 起首）
+fn validate_external_processes(
+  schema : Schema,
+  idx : SchemaIndex,
+) -> Unit raise SchemaError {
+  let seen : Map[String, Bool] = Map([])
+  for ep in schema.external_processes {
+    assert_valid_identifier("ExternalProcessSpec", ep.name)
+    if seen.contains(ep.name) {
+      raise SchemaError::DuplicateName(kind="ExternalProcessSpec", name=ep.name)
+    }
+    seen[ep.name] = true
+    if !idx.entity_map.contains(ep.host_entity) {
+      raise SchemaError::UnknownReference(
+        owner_kind="ExternalProcessSpec",
+        owner_name=ep.name,
+        ref_kind="Entity",
+        ref_name=ep.host_entity,
+      )
+    }
+    if ep.outbox_topic.length() == 0 {
+      raise SchemaError::InvalidExternalProcess(
+        process=ep.name,
+        detail="outbox_topic must be non-empty",
+      )
+    }
+
+## 6. N4 普查：当前树上没有整体绑定与外部过程宿主并存（只有合并视图）
+10
+       0
