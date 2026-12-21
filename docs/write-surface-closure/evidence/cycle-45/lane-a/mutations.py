@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Cycle 45 lane A: discrimination of the card 1 rework (one admission rule).
+"""Cycle 45 lane A: discrimination of the card 1 rework (one admission rule,
+per-controller hooks, the migration's previous task tables).
 
 Each variant undoes or weakens one part of the fix in a copy of src/ taken
-from <rev> with `git archive`, runs the new late-registration tests (root package)
-and the cycle 43 collision tests (async_computations package), native, and reports how many failed. A variant is caught when at
+from <rev> with `git archive`, runs the new late-registration tests (root
+package), the cycle 43 collision tests (async_computations package) or the
+migration's task table tests (migration package, cycle 43 collision and the
+retired-name tests), native, and reports how many failed. A variant is caught when at
 least one test fails. The working tree is not touched.
 
 usage (repository root): python3 -I <this file> <rev> <scratch-dir>
@@ -26,70 +29,81 @@ ENV["PATH"] = ":".join([
 
 LATE = ("fluxionlab/axiom", "async task table late registration*")
 ASYNC = ("fluxionlab/axiom/async_computations", "async task table collision*")
+MIG = ("fluxionlab/axiom/migration", "async task table*")
 E = "src/async_computations/engine.mbt"
+D = "src/migration/ddl_executor.mbt"
+P = "src/migration/diff.mbt"
 
 # (name, file, old, new, [(package, filter)])
 VARIANTS = [
     ("B-a admission ignores collisions", E,
-     "    Some(other) => Some(subject + \" is also the physical name of \" + other)",
-     "    Some(_) => {\n      entry.admitted_generation = generation\n      None\n    }",
+     "      collision_with_tables(names, entry.task_table_name).map(fn(other) {",
+     "      collision_with_tables(Map([]), entry.task_table_name).map(fn(other) {",
      [LATE, ASYNC]),
-    ("B-b an engine serving no schema admits", E,
-     "  if generation == 0 {\n    return Some(",
-     "  if false {\n    return Some(",
+    ("B-b an engine never attached admits the driver-only methods", E,
+     "  if self.bound.bound {",
+     "  if true {",
      [LATE]),
-    ("B-c an admitted entry is never checked again", E,
-     "  if generation > 0 && entry.admitted_generation == generation {",
-     "  if generation > 0 && entry.admitted_generation > 0 {",
+    ("B-c hooks check against every attached controller's tables", E,
+     "  controller.register_async_hook(ControllerBoundHook::{ engine: self, tables, })",
+     "  controller.register_async_hook(ControllerBoundHook::{\n    engine: self,\n    tables: self.bound.names,\n  })",
      [LATE]),
     ("B-d on_mutations_propagated does not admit", E,
-     "        for idx in entry_indices {\n          self.admit_for_hook(self.entries[idx])\n        }\n",
+     "        for idx in entry_indices {\n          admit_for_hook(self.entries[idx], hook.tables)\n        }\n",
      "",
      [LATE]),
     ("B-e on_sync_output_produced does not admit", E,
-     "      self.admit_for_hook(entry)\n      let scope = match entry.def.target {",
+     "      admit_for_hook(entry, hook.tables)\n      let scope = match entry.def.target {",
      "      let scope = match entry.def.target {",
      [LATE]),
     ("B-f on_async_scheduled does not admit", E,
-     "      self.admit_for_hook(entry)\n      let (args, freshness_key) = decode_async_schedule_envelope(",
+     "      admit_for_hook(entry, hook.tables)\n      let (args, freshness_key) = decode_async_schedule_envelope(",
      "      let (args, freshness_key) = decode_async_schedule_envelope(",
      [LATE]),
     ("B-g list_tasks does not admit", E,
-     ") -> Array[AsyncTaskRecord] raise AsyncError {\n  let entry = self.admitted_entry(computation_id)",
+     ") -> Array[AsyncTaskRecord] raise AsyncError {\n  let entry = self.admitted_entry(computation_id, self.bound_tables())",
      ") -> Array[AsyncTaskRecord] raise AsyncError {\n  let entry = self.require_entry(computation_id)",
      [LATE]),
     ("B-h find_task does not admit", E,
-     ") -> AsyncTaskRecord? raise AsyncError {\n  let entry = self.admitted_entry(computation_id)",
+     ") -> AsyncTaskRecord? raise AsyncError {\n  let entry = self.admitted_entry(computation_id, self.bound_tables())",
      ") -> AsyncTaskRecord? raise AsyncError {\n  let entry = self.require_entry(computation_id)",
      [LATE]),
     ("B-i complete_task_as_worker does not admit", E,
-     "  result : Json,\n) -> Int64 raise AsyncError {\n  let entry = self.admitted_entry(computation_id)",
+     "  result : Json,\n) -> Int64 raise AsyncError {\n  let entry = self.admitted_entry(computation_id, self.bound_tables())",
      "  result : Json,\n) -> Int64 raise AsyncError {\n  let entry = self.require_entry(computation_id)",
      [LATE]),
-    ("B-j on_setup does not serve the schema", E,
-     "  self.serve(storage.table_map)\n",
+    ("B-j attach does not record the controller's tables for the driver-only methods", E,
+     "  for key, description in tables {\n    if !self.bound.names.contains(key) {\n      self.bound.names.set(key, description)\n    }\n  }\n",
      "",
      [LATE]),
-    ("B-k attach does not serve or admit", E,
-     "  self.serve(controller_table_map(controller))\n  self.admit_all()\n  controller.register_async_hook(self)",
-     "  controller.register_async_hook(self)",
+    ("B-k attach does not admit", E,
+     "  self.admit_all(Some(tables))\n",
+     "",
      [ASYNC]),
     ("B-l on_setup does not admit", E,
-     "  for entry in self.entries {\n    self.admit_for_hook(entry)\n  }\n",
+     "  for entry in self.entries {\n    admit_for_hook(entry, hook.tables)\n  }\n",
      "",
      [ASYNC]),
-    ("B-m invalidate_unapplied_tasks does not serve", E,
-     "  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),\n) -> Int64 raise AsyncError {\n  self.serve(controller_table_map(controller))\n",
-     "  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),\n) -> Int64 raise AsyncError {\n",
+    ("B-m invalidate_unapplied_tasks checks against the attached controllers' tables", E,
+     "  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),\n) -> Int64 raise AsyncError {\n  let entry = self.admitted_entry(\n    computation_id,\n    Some(controller_tables(controller)),\n  )",
+     "  options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),\n) -> Int64 raise AsyncError {\n  let entry = self.admitted_entry(computation_id, self.bound_tables())",
      [LATE]),
-    ("B-n handle_async_return does not serve", E,
-     ") -> AsyncReturnOutcome raise AsyncError {\n  self.serve(controller_table_map(controller))\n",
-     ") -> AsyncReturnOutcome raise AsyncError {\n",
+    ("B-n handle_async_return checks against the attached controllers' tables", E,
+     ") -> AsyncReturnOutcome raise AsyncError {\n  let entry = self.admitted_entry(\n    computation_id,\n    Some(controller_tables(controller)),\n  )",
+     ") -> AsyncReturnOutcome raise AsyncError {\n  let entry = self.admitted_entry(computation_id, self.bound_tables())",
      [LATE]),
-    ("B-o cleanup_async_tasks does not serve", E,
-     "  self.serve(controller_table_map(controller))\n  self.admit_all()\n  let use_for_update",
-     "  self.admit_all()\n  let use_for_update",
+    ("B-o cleanup_async_tasks checks against the attached controllers' tables", E,
+     "  self.admit_all(Some(controller_tables(controller)))\n  let use_for_update",
+     "  self.admit_all(self.bound_tables())\n  let use_for_update",
      [LATE]),
+    ("M-a the previous manifest's task tables are not checked", D,
+     "  if previous is Some(manifest) {",
+     "  if (None : MigrationManifest?) is Some(manifest) {",
+     [MIG]),
+    ("M-b plan_migration_schema does not check", P,
+     "  require_distinct_async_task_tables(\n    next_storage.schema,\n    previous=previous_manifest,\n  )\n",
+     "",
+     [MIG]),
 ]
 
 
@@ -118,7 +132,7 @@ def run_tests(tree, pkg, flt):
 print(f"# rev {subprocess.run(['git', 'rev-parse', '--short', REV], capture_output=True, text=True).stdout.strip()}")
 tree = os.path.join(SCRATCH, "tree")
 fresh_tree(tree)
-for pkg, flt in [LATE, ASYNC]:
+for pkg, flt in [LATE, ASYNC, MIG]:
     summary, _ = run_tests(tree, pkg, flt)
     print(f"unmutated {pkg} -f '{flt}': {summary}")
 caught_all = True

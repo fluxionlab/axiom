@@ -1,0 +1,77 @@
+// Probe (not a committed test): the driver-only methods with a driver of a
+// database the engine was never attached to. The engine is attached to and set
+// up with controller A (schema: `Hst` only), then gets the late definition with
+// task table `Tk`. Database B has the entity `Tk` (schema `ltr_schema(false)`)
+// and was set up by its own controller without this engine. The three
+// driver-only methods are called with B's driver. Prints each outcome (with the
+// value returned) and B's `Tk` rows before and after. Copied into src/ as
+// zz_probe_driver_only_unbound_test.mbt to run, then removed.
+
+///|
+async fn pdo_case(b : &@driver.DatabaseDriver, label : String) -> Unit raise Error {
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("pdo_a", entities=[
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.attach(ctrl_a)
+  ctrl_a.setup()
+  let schema_b = ltr_schema(false)
+  let ctrl_b = @runtime.Controller::new(
+    schema_b,
+    b,
+    registry=@computations.builtin_computation_registry(schema_b),
+  )
+  ctrl_b.setup()
+  let writer_b = ctrl_b.test_writer(@test_support.TestCap::mint())
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let _ = writer_b.create_fact(
+      "Tk",
+      Map([
+        ("label", @driver.SqlValue::Text(p.0)),
+        ("status", @driver.SqlValue::Text(p.1)),
+      ]),
+    )
+  }
+  engine.register(ltr_late_def("registered after setup", "Tk"))
+  let id = "late"
+  println("=== " + label)
+  println("  Tk before: " + @debug.to_string(ltr_tk_rows(ctrl_b)))
+  let raw = b.query("SELECT \"id\" FROM \"Tk\" ORDER BY \"id\"", [])
+  println("  Tk ids (raw): " + @debug.to_string(raw.map(fn(r) { r.get("id") })))
+  let r1 = try {
+    "ok " + engine.list_tasks(b, id).length().to_string() + " rows"
+  } catch {
+    e => "ERR " + @debug.to_string(e)
+  }
+  println("  list_tasks(B): " + r1)
+  let r2 = try {
+    "ok " + @debug.to_string(engine.find_task(b, id, 1L).is_empty() |> not)
+  } catch {
+    e => "ERR " + @debug.to_string(e)
+  }
+  println("  find_task(B, 1) found: " + r2)
+  let r3 = try {
+    "ok rows_affected=" +
+    engine.complete_task_as_worker(b, id, 1L, Json::string("x")).to_string()
+  } catch {
+    e => "ERR " + @debug.to_string(e)
+  }
+  println("  complete_task_as_worker(B, 1): " + r3)
+  println("  Tk after: " + @debug.to_string(ltr_tk_rows(ctrl_b)))
+  a.close()
+}
+
+///|
+async test "PROBE driver-only methods with a database the engine was never attached to" {
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  pdo_case(sqlite, "sqlite")
+  sqlite.close()
+  @driver.with_isolated_pg_db("probe_driver_only_unbound", async fn(pg) {
+    let driver : &@driver.DatabaseDriver = pg
+    pdo_case(driver, "postgres")
+  })
+}

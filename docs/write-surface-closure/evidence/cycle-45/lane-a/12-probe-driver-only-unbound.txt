@@ -1,0 +1,34 @@
+# 12: probe 12-probe-driver-only-unbound_test.mbt.txt copied to src/zz_probe_driver_only_unbound_test.mbt (root package), run with moon test -p fluxionlab/axiom -f 'PROBE driver-only*', then removed
+# tree: working tree on top of 558037e with the fix applied (uncommitted at the time of the run); compiler deprecation warnings omitted
+## --target native
+=== sqlite
+  Tk before: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+  Tk ids (raw): [Some(Text("rec_1")), Some(Text("rec_2")), Some(Text("rec_3"))]
+  list_tasks(B): ERR Storage(InvalidRecord("async task row missing integer id"))
+  find_task(B, 1) found: ok false
+  complete_task_as_worker(B, 1): ok rows_affected=0
+  Tk after: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+=== postgres
+  Tk before: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+  Tk ids (raw): [Some(Text("rec_1")), Some(Text("rec_2")), Some(Text("rec_3"))]
+  list_tasks(B): ERR Storage(InvalidRecord("async task row missing integer id"))
+  find_task(B, 1) found: ok false
+  complete_task_as_worker(B, 1): ok rows_affected=0
+  Tk after: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+Total tests: 1, passed: 1, failed: 0.
+## --target js
+=== sqlite
+  Tk before: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+  Tk ids (raw): [Some(Text("rec_1")), Some(Text("rec_2")), Some(Text("rec_3"))]
+  list_tasks(B): ERR Storage(InvalidRecord("async task row missing integer id"))
+  find_task(B, 1) found: ok false
+  complete_task_as_worker(B, 1): ok rows_affected=0
+  Tk after: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+=== postgres
+  Tk before: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+  Tk ids (raw): [Some(Text("rec_1")), Some(Text("rec_2")), Some(Text("rec_3"))]
+  list_tasks(B): ERR Storage(InvalidRecord("async task row missing integer id"))
+  find_task(B, 1) found: ok false
+  complete_task_as_worker(B, 1): ok rows_affected=0
+  Tk after: [("t1", "pending"), ("t2", "done"), ("t3", "success")]
+Total tests: 1, passed: 1, failed: 0.
