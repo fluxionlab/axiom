@@ -175,46 +175,28 @@
 
 ## 工作者提案
 
-M-02 第 8 步（第 22 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。步提交 `49b6ce3`（处置清单、命令与 P1）、`cb91104`（重跑脚本本步一段）、`7d52c47`（重跑日志）；本段与 retro 在其后单独的最后一个提交，只改这两个文件。
+M-02 第 8 步返工（第 23 圈工作者一侧），工作者 Claude Opus 5.5 high（第一次续用）。只闭合第 22 圈卡片 1。步提交 `12766f6`（取值与释义）、`3421dc1`（重跑日志）；本段与 retro 在其后单独的最后一个提交，只改这两个文件。第 22 圈的提案见提交 `c43d3dc` 上的本文件。
 
-1. **范围与计量**（只列编号、计数、命令与位置；处置、裁定步与暂定类别只在 `population.md` 附录 H）：
-   - 附录 H（新）：416 行，每行一条处置、一个裁定步，两者为空的 0 行。提取与计数命令在 `population.md` 第 1 节 (xv)-1，不经脚本。
-   - 按处置的行数：删除 24、改为私有 1、加闸 68、保留 4、不改 36、暂定 283。按裁定步的行数：不再裁定 98、M-03 末 36、M-04 末 273、M-06 末 9。
-   - 未锁定的 299 行：关闭类处置 16 行，暂定 283 行。裁定步 M-03 末 32 行、M-04 末 261 行、M-06 末 6 行，标 M-07 的 0 行。
-   - 已锁定的 117 行中，裁定步不是「不再裁定」的 19 行，与复评 c20 核验记录（`evidence/cycle-21/review-c20/verification.md` 第 15 行）所列 19 行的集合逐个相同。
-   - 决定点名的集合由 `disposition.py named` 给出（第 1 节 (xv)-3），共 9 个条款：D-03、D-04 两句、D-06、D-11 (i)、D-11 (iv)、D-15、D-16 (ii)、D-17 (i)。未锁定的关闭类行全部落在所引条款的集合里，`disposition.py check` 输出 `violations 0`。
-   - P1（第 1 节 (xvi)，`evidence/cycle-22/p1.py`）分 5 个入口组：base 43、async 1、migration 2、fence 1、app 33。
-     - 并集的停止点 12 个，报出的声明 32 个，合计 44 个声明，即第 9 步的写声明清单（`evidence/cycle-22/p1-output.txt` 最后一段）。
-     - 补进的入口：`src/async_computations/engine.mbt:624`，`src/migration/keyset_batch.mbt:491`，`src/migration/recompute_executor.mbt:3541`，`src/async_computations/external_process.mbt:1057`；app 组的 33 个方法从 `src/runtime/pkg.generated.mbti` 取得。
-     - 回测：`p1.py ... base` 与 `evidence/cycle-21/review-c20/p1-backtest-output.txt` 逐行相同（12 个停止点、9 个报出）。并集的报出包含这 9 个。
-   - 附录 F 的表头改为 K1–K13。
-   - 第 3 节 416 行与 `299e127` 逐字节相同，所以已锁定 117 行的六栏不变。无归类视图（`--view`）与 `299e127` 上的输出相同。
+1. **补救的做法**：取第一种做法，换成不带「不改动」含义的取值与释义。
+   - 取值「不改」改名为「不关闭」，36 行。
+   - 释义写在第 1 节 (xv)-4：这些行的归类栏是「本项关闭」之外的类别，本清单不给它们关闭类处置。这一取值只表示本行不由本项关闭，不陈述该符号的签名或行为在本任务里是否改动。
+   - 释义写明已定决定仍会改动其中一些行，并举出 D-13 (iv)、D-14、D-19 三例；这些改动照各决定执行，在该行的裁定步核对。
+   - 释义只依赖归类栏不是「本项关闭」。36 行的归类栏取值是 3 个类别（交互之内的写、由声明驱动的框架写、范围外并已登记），都不是「本项关闭」。
 2. **修改的文件：**
-   - `docs/write-surface-closure/evidence/cycle-6/derive/disposition.py`（新）：读法参数、显式清单、条款截取、点名集合、处置与裁定步的规则、附录 H 的表，以及 `named` 与 `check` 两种用法。
-   - `docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py`：附录 F 引言的 K1–K13；末尾追加附录 H 的生成。
-   - `docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl`：第 1 节新增 (xv)、(xvi)。
+   - `docs/write-surface-closure/evidence/cycle-6/derive/disposition.py`：`DISPS` 里的取值名，`locked_disp` 返回的取值，以及一行注释。
+   - `docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl`：(xv)-1 的计数、(xv)-2 的取值集合、(xv)-4 的释义。
    - `docs/write-surface-closure/population.md`：由生成脚本重新生成。
-   - `docs/write-surface-closure/evidence/cycle-22/p1.py`、`p1-base-output.txt`、`p1-output.txt`（新）。
-   - `docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：末尾追加本步 13 段，原有各段不变。
-   - `docs/write-surface-closure/evidence/cycle-22/01-rerun-log.txt`：在 `cb91104` 上的重跑日志。
+   - `docs/write-surface-closure/evidence/cycle-23/01-rerun-log.txt`：在 `12766f6` 上的重跑日志。
    - `docs/write-surface-closure/retro.md`：本轮记录。本文件只改本段。
-   - `src/` 无改动（`git diff --stat 299e127 HEAD -- src | wc -l` → 0）。
-3. **执行的验证与退出码：**
-   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh` 共 162 段：146 段退出码 0，16 段退出码 1。
-     - 前 149 段的退出码与 `evidence/cycle-20/01-rerun-log.txt` 逐段相同，输出只差首行 HEAD 与临时目录名。退出码 1 的 16 段都在前 149 段里。
-     - 本步新增的 13 段全部退出码 0。
-     - 输出的标记：`population-identical`、`view-rows-identical`、`row-ids-identical`、`writeset-edges-identical`、各 `first-five-columns-identical-*`、`p1-backtest-identical`、`p1-backtest-original-script-identical`、`p1-output-identical`、`p1-union-includes-backtest-reports`、`section3-rows-identical-299e127`、`view-identical-299e127`。
-     - `Self` 覆盖命令的 `MISSING` 为 0。
-     - 日志隐去了两处输出：第 0 节处置提取命令的输出，做法与前几步相同；`check` 的 `unlocked closing rows:` 一行，在命令里用 `grep -v` 滤掉。
-   - hunk 核对（`evidence/cycle-15/review-c14/verification.txt` 第 2 节的 `chk`）：`D` = `299e127`，`B_acc` = `b4ded18`。在写入本段的工作树上为 0 个越界，由验收者在步提交上复跑。
-4. **偏离某项做法**（只列计数）：
-   - 已锁定的行中，36 行的处置值「不改」不是从行里照抄的：归类栏没有写「处置：…」，命令给它们这个值，表示本任务不改动该符号。
-   - 已锁定的行中，2 行的「加闸」取自依据栏的「处置：…加能力参数」，而不是归类栏。
-   - D-06 有两处按计数写成员（「同名九个」「两个」），由专门的规则解析，并断言匹配到的行数等于所写的数（(xv)-3）。
-   - 裁定步的显式清单共 12 行：Q2 的 5 行；另有 6 个未锁定行，命令按位置无法判定，理由写在附录 H 的规则栏；还有 1 个已锁定行，它的前提写在依据栏，不在归类栏。
-   - P1 的脚本放在 `evidence/cycle-22/`，没有放进 `derive/`，因为它是本步一次性的运行。
-5. **向主 agent 的提问：** 3 项（Q1 点名的读法，Q2 五行的裁定步，Q3 P1 的入口），经主 agent 转评审，答复在 `0377260`。
-   - Q1、Q2 取默认读法，读法参数与另一种读法写在第 1 节 (xv)-3、(xv)-5。
-   - Q3：三组补进的入口照取。第五组（应用的 handle）按答复并入要求的输出，作为 app 组。
-6. **进度量：** `m02-open-steps` 本步提交前为 3。本步是否完成由验收者判定。
-7. **实际投入：** 约 150 分钟（自估，含等候评审答复的时间）。
+   - `src/` 无改动。
+3. **执行的验证与退出码**（与 `7d52c47` 比）：
+   - `population.md` 共 40 行有变化：36 行附录 H 的行只改处置栏，另有 4 行是 (xv)-1、(xv)-2、(xv)-4 与附录 H 引言的计数行。
+   - 附录 H 其余 380 行逐字相同。那 36 行的「锁定」「裁定步」两栏逐字相同；把处置栏换回原值后，整行与原行相同。
+   - 第 1 节 (xvi)、附录 F、第 3 节不在变化的 40 行里。
+   - `disposition.py check`：`violations 0`；取值集合为 {删除、改为私有、加闸、保留、不关闭、暂定}，按处置的计数只有名称变化。
+   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh` 共 162 段，退出码与 `evidence/cycle-22/acceptance/01-rerun-on-clean-clone.txt` 逐段相同。输出与该文件只差首行 HEAD、临时目录名，以及含新取值名的 2 行。
+   - 日志隐去了第 0 节处置提取命令的输出，做法与前几步相同。
+   - hunk 核对：`D` = `c51a5bb`，`B_acc` = `1020679`。在写入本段的工作树上为 0 个越界，由验收者在步提交上复跑。
+4. **偏离某项做法：** 无。
+5. **向主 agent 的提问：** 无。
+6. **实际投入：** 约 15 分钟（自估）。
