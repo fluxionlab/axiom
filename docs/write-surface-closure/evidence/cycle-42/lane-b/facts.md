@@ -2,7 +2,7 @@
 
 本文件是 M-04 第 (2b) 步（事件通道与异步引擎，14 行）的事实表，供验收者在步提交上读。
 
-- **读的代码。** `src/` 与 `2ffeee0` 相同。探针在步提交 `@STEP@` 上重跑过，`probes/probes-output-native.txt` 首行 `git diff --quiet 2ffeee0 @STEP@ -- src` 退出码 0。下文 `文件:行` 都指这份 `src/`。
+- **读的代码。** `src/` 与 `2ffeee0` 相同。探针在步提交 `7e574dd` 上重跑过，`probes/probes-output-native.txt` 首行 `git diff --quiet 2ffeee0 7e574dd -- src` 退出码 0。下文 `文件:行` 都指这份 `src/`。
 - **路径简写。** 不带路径的文件名指本目录 `docs/write-surface-closure/evidence/cycle-42/lane-b/` 下的文件；`evidence/…` 指 `docs/write-surface-closure/evidence/…`。`engine.mbt`、`handle.mbt`、`ddl.mbt`、`outbox.mbt`、`scheduled_trigger.mbt`、`external_process.mbt` 在 `src/async_computations/`；`scheduler.mbt`、`controller.mbt`、`protocol.mbt`、`test_writer.mbt` 在 `src/runtime/`；`scoped_sequence.mbt`、`custom.mbt`、`count.mbt`、`summation.mbt`、`agg_common.mbt`、`keyed_projection.mbt`、`record_state_machine.mbt`、`transform.mbt`、`state_machine.mbt` 在 `src/computations/`；`filtered_views.mbt`、`er_storage.mbt` 在 `src/storage/`。
 - **栏的含义同 `evidence/cycle-40/lane-b/facts.md` 第 2 节。** 「对照」按「钉住之后」的口径：落在绑定声明的目标之外、又不是生命周期后果的，标**越出**；设计未定的，标**待定**并写出事实；没有绑定可对照的（调用方直接调用的入口、引擎自己的建表），写「无绑定」并写出由谁选定。
 - **「由谁选定」的写法。** 「handle」指该计算的代码（内建的或应用的回调）；「应用」指应用写的回调（Custom 的处理函数、异步定义的 `compute` 与 `async_return`）；「调用方」指不在计算上下文里的调用者；「引擎定义」指经 `AsyncComputationEngine::register`（`engine.mbt:33`，总体行 AD-002）登记的 `AsyncComputationDef`。

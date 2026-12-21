@@ -1,4 +1,4 @@
-# src/ of 86ee029 (git diff --quiet 2ffeee0 86ee029 -- src: exit=0)
+# src/ of 7e574dd (git diff --quiet 2ffeee0 7e574dd -- src: exit=0)
 $ moon test --target native src/wsc_c42b_probes_test.mbt
 F sqlite [0 baseline] _Outbox_ rows: 2
 F sqlite [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
@@ -167,11 +167,11 @@ F postgres [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Tex
 F postgres [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
 F postgres [0 baseline] _ScheduledTrigger_ rows: 1
 F postgres [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
-N8-control postgres invoice tenant=B no=Some(Int(1))
 F postgres [0 baseline] Ord rows in storage: 1
 F postgres [0 baseline] Job attempt_fence=Some(Int(1))
 F postgres [0 baseline] AH k=Some(Text("async")) score=Some(Null)
 F postgres [0 baseline]   task status=Pending host_linked=true
+N8-control postgres invoice tenant=B no=Some(Int(1))
 F postgres [1 control OV-003 (Skip)] accepted
 F postgres [1 control OV-003 (Skip)] _Outbox_ rows: 2
 F postgres [1 control OV-003 (Skip)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
