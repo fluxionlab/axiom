@@ -450,13 +450,13 @@ R sqlite [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
 R sqlite [R forge] Ord rows in storage: 0
 Q sqlite [Q value] handle_async_return -> Applied
 Q sqlite [Q value] accepted
-Q sqlite [Q value] QH k=value score=Some(Text("v"))
+Q sqlite [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
 Q sqlite [Q value] task status=Applied
 Q sqlite [Q value] QH rows: 3
 W43|ov017h|async_return|n=1|rej=0|unused=0|nt=0|ord=inc
 Q sqlite [Q real] handle_async_return -> Applied
 Q sqlite [Q real] accepted
-Q sqlite [Q real] QH k=real score=Some(Text("written"))
+Q sqlite [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
 Q sqlite [Q real] task status=Applied
 Q sqlite [Q real] QH rows: 3
 W43|ov017h|async_return|n=1|rej=1|unused=0|nt=0|first=Create QH/forged-q|keymatch=no|ord=inc
@@ -466,9 +466,23 @@ Q sqlite [Q forge] raised: Runtime(
     message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create QH/forged-q",
   ),
 )
-Q sqlite [Q forge] QH k=forge score=Some(Null)
+Q sqlite [Q forge] QH k=Some(Text("forge")) score=Some(Null)
 Q sqlite [Q forge] task status=Success
 Q sqlite [Q forge] QH rows: 3
+Q sqlite [Q again] complete_task_as_worker rows=1
+Q sqlite [Q again] handle_async_return -> Applied
+Q sqlite [Q again (F4b shape, on the applied value task)] accepted
+Q sqlite [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
+Q sqlite [Q again] task status=Applied
+Q sqlite [Q again] QH rows: 3
+W43|sched|q_score|n=1|rej=0|unused=0|nt=0|ord=inc
+Q sqlite [Q syncreal] accepted
+Q sqlite [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
+Q sqlite [Q syncreal] QH rows: 4
+W43|sched|q_score|n=1|rej=0|unused=0|nt=0|ord=inc
+Q sqlite [Q resolvedreal] accepted
+Q sqlite [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
+Q sqlite [Q resolvedreal] QH rows: 5
 B sqlite [B control (one row)] accepted
 B sqlite [B control (one row)] _Outbox_ rows: 0 
 B sqlite [B control (one row)] Ord rows in storage: 0
@@ -487,6 +501,17 @@ W43|migration|m_comp|n=1|rej=0|unused=0|nt=0|ord=inc
 M sqlite [M real] accepted
 M sqlite [M real] _Outbox_ rows: 0 
 M sqlite [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+B postgres [B control (one row)] accepted
+B postgres [B control (one row)] _Outbox_ rows: 0 
+B postgres [B control (one row)] Ord rows in storage: 0
+B batch method given 2 event(s)
+W43|batch|b_forge|n=1|rej=1|unused=0|nt=1|own=BLog|ntnames=Ord|first=Create Ord/forged-b|keymatch=no|ord=inc
+B postgres [B batch (two rows)] raised: ComputationFailed(
+  computation="b_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-b",
+)
+B postgres [B batch (two rows)] _Outbox_ rows: 0 
+B postgres [B batch (two rows)] Ord rows in storage: 0
 R postgres [R control] accepted
 R postgres [R control] interaction event rows: 1
 R postgres [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
@@ -499,52 +524,41 @@ R postgres [R forge] raised: ComputationFailed(
 R postgres [R forge] interaction event rows: 1
 R postgres [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
 R postgres [R forge] Ord rows in storage: 0
-B postgres [B control (one row)] accepted
-B postgres [B control (one row)] _Outbox_ rows: 0 
-B postgres [B control (one row)] Ord rows in storage: 0
 P postgres p_out reports 2 event(s): Create POut, Create POutHot
 W43|sched|p_out|n=2|rej=0|unused=0|nt=1|own=POut|ntnames=POutHot|ord=inc
-B batch method given 2 event(s)
-W43|batch|b_forge|n=1|rej=1|unused=0|nt=1|own=BLog|ntnames=Ord|first=Create Ord/forged-b|keymatch=no|ord=inc
 P postgres [P1 mk] accepted
-B postgres [B batch (two rows)] raised: ComputationFailed(
-  computation="b_forge",
-  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-b",
-)
 P postgres [P1 mk] POut: 1 ["mk"]
-B postgres [B batch (two rows)] _Outbox_ rows: 0 
+Q postgres [Q value] handle_async_return -> Applied
+Q postgres [Q value] accepted
 P postgres [P1 mk] POutHot: 1 ["mk"]
-B postgres [B batch (two rows)] Ord rows in storage: 0
+Q postgres [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
 P postgres [P1 mk] POutWithChild: 0 []
+Q postgres [Q value] task status=Applied
 P postgres [P1 mk] PTag: 0 []
+Q postgres [Q value] QH rows: 3
 P postgres [P1 mk] PChild: 0 []
 P postgres [P1 mk] PDep: 0 []
 P postgres [P1 mk] POutTag links: 0
-Q postgres [Q value] handle_async_return -> Applied
-Q postgres [Q value] accepted
 P postgres [P1 mk] _Outbox_ pout.created rows: 1
 P postgres [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
-Q postgres [Q value] QH k=value score=Some(Text("v"))
-Q postgres [Q value] task status=Applied
-Q postgres [Q value] QH rows: 3
+W43|ov017h|async_return|n=1|rej=0|unused=0|nt=0|ord=inc
 P postgres p_child reports 2 event(s): Create PChild, Create POutWithChild
 W43|sched|p_child|n=2|rej=0|unused=0|nt=1|own=PChild|ntnames=POutWithChild|ord=inc
 P postgres [P2 child] accepted
+Q postgres [Q real] handle_async_return -> Applied
+Q postgres [Q real] accepted
 P postgres [P2 child] POut: 1 ["mk"]
+Q postgres [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
 P postgres [P2 child] POutHot: 1 ["mk"]
+Q postgres [Q real] task status=Applied
+Q postgres [Q real] QH rows: 3
 P postgres [P2 child] POutWithChild: 1 ["mk"]
 P postgres [P2 child] PTag: 0 []
 P postgres [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
-W43|ov017h|async_return|n=1|rej=0|unused=0|nt=0|ord=inc
 P postgres [P2 child] PDep: 0 []
 P postgres [P2 child] POutTag links: 0
 P postgres [P2 child] _Outbox_ pout.created rows: 1
 P postgres [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
-Q postgres [Q real] handle_async_return -> Applied
-Q postgres [Q real] accepted
-Q postgres [Q real] QH k=real score=Some(Text("written"))
-Q postgres [Q real] task status=Applied
-Q postgres [Q real] QH rows: 3
 W43|ov017h|async_return|n=1|rej=1|unused=0|nt=0|first=Create QH/forged-q|keymatch=no|ord=inc
 Q postgres [Q forge] raised: Runtime(
   ComputationFailed(
@@ -552,23 +566,37 @@ Q postgres [Q forge] raised: Runtime(
     message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create QH/forged-q",
   ),
 )
-Q postgres [Q forge] QH k=forge score=Some(Null)
+Q postgres [Q forge] QH k=Some(Text("forge")) score=Some(Null)
 Q postgres [Q forge] task status=Success
 Q postgres [Q forge] QH rows: 3
+Q postgres [Q again] complete_task_as_worker rows=1
 P postgres [P3 before] POut: 1 ["mk"]
 P postgres [P3 before] POutHot: 1 ["mk"]
+Q postgres [Q again] handle_async_return -> Applied
+Q postgres [Q again (F4b shape, on the applied value task)] accepted
 P postgres [P3 before] POutWithChild: 1 ["mk"]
+Q postgres [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
 P postgres [P3 before] PTag: 1 ["tag1"]
+Q postgres [Q again] task status=Applied
 P postgres [P3 before] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+Q postgres [Q again] QH rows: 3
 P postgres [P3 before] PDep: 1 ["dep1"]
 P postgres [P3 before] POutTag links: 1
 P postgres [P3 before] _Outbox_ pout.created rows: 1
 P postgres [P3 before]   outbox record_id=Some(Text("rec_2")) hot=true
+W43|sched|q_score|n=1|rej=0|unused=0|nt=0|ord=inc
+Q postgres [Q syncreal] accepted
+Q postgres [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
+Q postgres [Q syncreal] QH rows: 4
+W43|sched|q_score|n=1|rej=0|unused=0|nt=0|ord=inc
+Q postgres [Q resolvedreal] accepted
 P postgres p_out reports 6 event(s): Delete POutTag, Update PChild, Delete POutWithChild, Delete PDep, Delete POutHot, Delete POut
 W43|sched|p_out|n=6|rej=0|unused=0|nt=5|own=POut|ntnames=POutTag,PChild,POutWithChild,PDep,POutHot|ord=inc
+Q postgres [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
 P postgres [P3 rm] accepted
 P postgres [P3 rm] POut: 0 []
 P postgres [P3 rm] POutHot: 0 []
+Q postgres [Q resolvedreal] QH rows: 5
 P postgres [P3 rm] POutWithChild: 0 []
 P postgres [P3 rm] PTag: 1 ["tag1"]
 P postgres [P3 rm] PChild: 1 ["c1(parent=Null)"]

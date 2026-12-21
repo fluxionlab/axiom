@@ -156,11 +156,6 @@ N8 sqlite reserve_sequence_range_in_tx inside n8_app: [8051]
 N8 sqlite invoice tenant=A no=Some(Int(8052))
 N8 sqlite invoice tenant=B no=Some(Int(901))
 N9 sqlite setup: raised: DuplicateComputation("ah_score")
-N9 postgres setup: raised: DuplicateComputation("ah_score")
-N8-control postgres invoice tenant=A no=Some(Int(1))
-N8-control postgres invoice tenant=A no=Some(Int(2))
-N8-control postgres reserve with the declared spec: [3]
-N8-control postgres invoice tenant=A no=Some(Int(4))
 F postgres [0 baseline] _Outbox_ rows: 2
 F postgres [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
 F postgres [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
@@ -168,7 +163,6 @@ F postgres [0 baseline] _ScheduledTrigger_ rows: 1
 F postgres [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
 F postgres [0 baseline] Ord rows in storage: 1
 F postgres [0 baseline] Job attempt_fence=Some(Int(1))
-N8-control postgres invoice tenant=B no=Some(Int(1))
 F postgres [0 baseline] AH k=Some(Text("async")) score=Some(Null)
 F postgres [0 baseline]   task status=Pending host_linked=true
 F postgres [1 control OV-003 (Skip)] accepted
@@ -180,6 +174,7 @@ F postgres [1 control OV-003 (Skip)]   trigger key=Some(Text("spec:ord_due:rec_1
 F postgres [1 control OV-003 (Skip)] Ord rows in storage: 1
 F postgres [1 control OV-003 (Skip)] Job attempt_fence=Some(Int(1))
 F postgres [1 control OV-003 (Skip)] AH k=Some(Text("async")) score=Some(Null)
+N9 postgres setup: raised: DuplicateComputation("ah_score")
 F postgres [1 control OV-003 (Skip)]   task status=Pending host_linked=true
 F postgres [2 control OV-010 (SyncValue)] accepted
 F postgres [2 control OV-010 (SyncValue)] _Outbox_ rows: 2
@@ -283,6 +278,7 @@ F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("plain")) score=Some(Tex
 F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("sync")) score=Some(Null)
 F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("resolved")) score=Some(Null)
 F postgres [6 OV-017 via Resolved (Job)]   task status=Applied host_linked=false
+N8-control postgres invoice tenant=A no=Some(Int(1))
 F postgres [7 OV-010 SyncMutations (Job)] accepted
 F postgres [7 OV-010 SyncMutations (Job)] _Outbox_ rows: 8
 F postgres [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
@@ -305,7 +301,11 @@ F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("plain")) score=Some(Te
 F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("sync")) score=Some(Null)
 F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("resolved")) score=Some(Null)
 F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("syncjob")) score=Some(Null)
+N8-control postgres invoice tenant=A no=Some(Int(2))
 F postgres [7 OV-010 SyncMutations (Job)]   task status=Applied host_linked=false
+N8-control postgres reserve with the declared spec: [3]
+N8-control postgres invoice tenant=A no=Some(Int(4))
+N8-control postgres invoice tenant=B no=Some(Int(1))
 N8 postgres invoice tenant=A no=Some(Int(1))
 N8 postgres reserve with forged step: [1001]
 N8 postgres reserve on a fresh scope with forged initial_value: [900]
@@ -344,16 +344,16 @@ A1-control postgres [register] accepted
 A1-control postgres [setup] accepted
 A2 postgres [control] accepted
 A2 postgres [control] _Outbox_ rows: 0
-A1-control postgres [create Tk rows] accepted
 A2 postgres [control] Ord rows in storage: 0
-A1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
-A1-control postgres removed=0
-A1-control postgres [invalidate_unapplied_tasks(All)] accepted
-A1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control postgres [create Tk rows] accepted
 A2 postgres [forge] accepted
 A2 postgres [forge] _Outbox_ rows: 1
 A2 postgres [forge]   outbox topic=Some(Text("ord.pay")) record_id=Some(Text("forged-forge")) interaction=Some(Text("Pay"))
+A1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
 A2 postgres [forge] Ord rows in storage: 0
+A1-control postgres removed=0
+A1-control postgres [invalidate_unapplied_tasks(All)] accepted
+A1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
 A1 postgres task table: Tk
 A1 postgres [register] accepted
 A1 postgres [setup] raised: Driver(
@@ -469,19 +469,31 @@ R sqlite [R forge]   result_ids_json=Some(Text("[\"rec_4\",\"forged-r\"]"))
 R sqlite [R forge] Ord rows in storage: 0
 Q sqlite [Q value] handle_async_return -> Applied
 Q sqlite [Q value] accepted
-Q sqlite [Q value] QH k=value score=Some(Text("v"))
+Q sqlite [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
 Q sqlite [Q value] task status=Applied
 Q sqlite [Q value] QH rows: 3
 Q sqlite [Q real] handle_async_return -> Applied
 Q sqlite [Q real] accepted
-Q sqlite [Q real] QH k=real score=Some(Text("written"))
+Q sqlite [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
 Q sqlite [Q real] task status=Applied
 Q sqlite [Q real] QH rows: 3
 Q sqlite [Q forge] handle_async_return -> Applied
 Q sqlite [Q forge] accepted
-Q sqlite [Q forge] QH k=forge score=Some(Null)
+Q sqlite [Q forge] QH k=Some(Text("forge")) score=Some(Null)
 Q sqlite [Q forge] task status=Applied
 Q sqlite [Q forge] QH rows: 3
+Q sqlite [Q again] complete_task_as_worker rows=1
+Q sqlite [Q again] handle_async_return -> Applied
+Q sqlite [Q again (F4b shape, on the applied value task)] accepted
+Q sqlite [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
+Q sqlite [Q again] task status=Applied
+Q sqlite [Q again] QH rows: 3
+Q sqlite [Q syncreal] accepted
+Q sqlite [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
+Q sqlite [Q syncreal] QH rows: 4
+Q sqlite [Q resolvedreal] accepted
+Q sqlite [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
+Q sqlite [Q resolvedreal] QH rows: 5
 B sqlite [B control (one row)] accepted
 B sqlite [B control (one row)] _Outbox_ rows: 0 
 B sqlite [B control (one row)] Ord rows in storage: 0
@@ -494,47 +506,64 @@ M sqlite m_comp compute_full reports 1 event(s)
 M sqlite [M real] accepted
 M sqlite [M real] _Outbox_ rows: 0 
 M sqlite [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+Q postgres [Q value] handle_async_return -> Applied
+Q postgres [Q value] accepted
+Q postgres [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
+Q postgres [Q value] task status=Applied
+Q postgres [Q value] QH rows: 3
+Q postgres [Q real] handle_async_return -> Applied
+Q postgres [Q real] accepted
+Q postgres [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
+Q postgres [Q real] task status=Applied
+Q postgres [Q real] QH rows: 3
 R postgres [R control] accepted
 R postgres [R control] interaction event rows: 1
 R postgres [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
 R postgres [R control] Ord rows in storage: 0
+Q postgres [Q forge] handle_async_return -> Applied
+Q postgres [Q forge] accepted
+Q postgres [Q forge] QH k=Some(Text("forge")) score=Some(Null)
+Q postgres [Q forge] task status=Applied
+Q postgres [Q forge] QH rows: 3
 R postgres [R forge] accepted
+Q postgres [Q again] complete_task_as_worker rows=1
 R postgres [R forge] interaction event rows: 2
 R postgres [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
 R postgres [R forge]   result_ids_json=Some(Text("[\"rec_4\",\"forged-r\"]"))
 R postgres [R forge] Ord rows in storage: 0
-B postgres [B control (one row)] accepted
-B postgres [B control (one row)] _Outbox_ rows: 0 
-B postgres [B control (one row)] Ord rows in storage: 0
-B batch method given 2 event(s)
-Q postgres [Q value] handle_async_return -> Applied
-Q postgres [Q value] accepted
+Q postgres [Q again] handle_async_return -> Applied
+Q postgres [Q again (F4b shape, on the applied value task)] accepted
+Q postgres [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
+Q postgres [Q again] task status=Applied
+Q postgres [Q again] QH rows: 3
 P postgres p_out reports 2 event(s): Create POut, Create POutHot
-Q postgres [Q value] QH k=value score=Some(Text("v"))
-B postgres [B batch (two rows)] accepted
-Q postgres [Q value] task status=Applied
-B postgres [B batch (two rows)] _Outbox_ rows: 1 Some(Text("forged-b"))
 P postgres [P1 mk] accepted
-Q postgres [Q value] QH rows: 3
-B postgres [B batch (two rows)] Ord rows in storage: 0
 P postgres [P1 mk] POut: 1 ["mk"]
 P postgres [P1 mk] POutHot: 1 ["mk"]
 P postgres [P1 mk] POutWithChild: 0 []
 P postgres [P1 mk] PTag: 0 []
+Q postgres [Q syncreal] accepted
 P postgres [P1 mk] PChild: 0 []
+Q postgres [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
 P postgres [P1 mk] PDep: 0 []
 P postgres [P1 mk] POutTag links: 0
+Q postgres [Q syncreal] QH rows: 4
 P postgres [P1 mk] _Outbox_ pout.created rows: 1
 P postgres [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
-Q postgres [Q real] handle_async_return -> Applied
-Q postgres [Q real] accepted
-Q postgres [Q real] QH k=real score=Some(Text("written"))
-Q postgres [Q real] task status=Applied
-Q postgres [Q real] QH rows: 3
+B postgres [B control (one row)] accepted
+B postgres [B control (one row)] _Outbox_ rows: 0 
+B postgres [B control (one row)] Ord rows in storage: 0
+B batch method given 2 event(s)
 P postgres p_child reports 2 event(s): Create PChild, Create POutWithChild
+B postgres [B batch (two rows)] accepted
 P postgres [P2 child] accepted
+Q postgres [Q resolvedreal] accepted
+B postgres [B batch (two rows)] _Outbox_ rows: 1 Some(Text("forged-b"))
 P postgres [P2 child] POut: 1 ["mk"]
+Q postgres [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
+B postgres [B batch (two rows)] Ord rows in storage: 0
 P postgres [P2 child] POutHot: 1 ["mk"]
+Q postgres [Q resolvedreal] QH rows: 5
 P postgres [P2 child] POutWithChild: 1 ["mk"]
 P postgres [P2 child] PTag: 0 []
 P postgres [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
@@ -542,11 +571,6 @@ P postgres [P2 child] PDep: 0 []
 P postgres [P2 child] POutTag links: 0
 P postgres [P2 child] _Outbox_ pout.created rows: 1
 P postgres [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
-Q postgres [Q forge] handle_async_return -> Applied
-Q postgres [Q forge] accepted
-Q postgres [Q forge] QH k=forge score=Some(Null)
-Q postgres [Q forge] task status=Applied
-Q postgres [Q forge] QH rows: 3
 P postgres [P3 before] POut: 1 ["mk"]
 P postgres [P3 before] POutHot: 1 ["mk"]
 P postgres [P3 before] POutWithChild: 1 ["mk"]
@@ -576,12 +600,14 @@ P postgres [T1 tamper] POutHot: 2 ["mk", "tamper"]
 P postgres [T1 tamper] POutWithChild: 0 []
 P postgres [T1 tamper] PTag: 1 ["tag1"]
 P postgres [T1 tamper] PChild: 1 ["c1(parent=Null)"]
+M postgres m_comp compute_full reports 1 event(s)
 P postgres [T1 tamper] PDep: 0 []
 P postgres [T1 tamper] POutTag links: 0
 P postgres [T1 tamper] _Outbox_ pout.created rows: 3
 P postgres [T1 tamper]   outbox record_id=Some(Text("rec_2")) hot=true
 P postgres [T1 tamper]   outbox record_id=Some(Text("rec_10")) hot=true
 P postgres [T1 tamper]   outbox record_id=Some(Text("rec_12")) hot=false
+M postgres m_comp compute_full reports 1 event(s)
 P postgres p_out reports 3 event(s): Create POut, Create POutHot, Create POut
 P postgres [T2 dup] accepted
 P postgres [T2 dup] POut: 3 ["mk", "tamper", "dup"]
@@ -613,8 +639,6 @@ P postgres [T3 replay]   outbox record_id=Some(Text("rec_12")) hot=false
 P postgres [T3 replay]   outbox record_id=Some(Text("rec_14")) hot=true
 P postgres [T3 replay]   outbox record_id=Some(Text("rec_14")) hot=true
 P postgres [T3 replay]   outbox record_id=Some(Text("rec_10")) hot=true
-M postgres m_comp compute_full reports 1 event(s)
-M postgres m_comp compute_full reports 1 event(s)
 M postgres [M real] accepted
 M postgres [M real] _Outbox_ rows: 0 
 M postgres [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0

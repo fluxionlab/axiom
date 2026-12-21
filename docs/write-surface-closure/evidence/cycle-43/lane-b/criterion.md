@@ -19,6 +19,7 @@
   - `advance_external_process_fence`。
 - **新账本。** 每个 context 构造时账本为空。四处构造是 `new`、`with_full_old_record_entities`、`for_runtime_hook`、`with_owner_scope`，因此每次 `with_owner_scope` 都从空账本开始。
 - **核对。** handle 交回内核的每个事件，必须按值等于账本里一条尚未用过的条目。比较六项：`kind`、`record_name`、`record_id`、`record`（字段与关系）、`old_record`、`changed_keys`。匹配上的条目随即标为已用，同一条目只能匹配一次。
+- **快照深度。** 记账时复制 `record` 与 `old_record` 的 `fields` 和 `relations` 两张表（`Map::copy`），以及 `changed_keys`。`relations` 的值（`HydratedRelation`）不再往下复制，所以写入之后改动关系值内部的内容，插桩里的 C1 查不出来。T1 只改了顶层字段。
 - **拒绝。** 任一事件找不到匹配，整次输出被拒：抛出 `RuntimeError::ComputationFailed`，迁移通道是 `MigrationError::Runtime`，所在事务回滚。
 - **判据回答的问题。** 内核凭什么判定某个事件对应计算在其声明范围内的一次真实改动？C1 的答法：事件是存储层为一次写报告的，这次写经由内核交给该计算的 context 发出，而且发出的就是这次调用。范围由 12 个写方法对 owner 的检查保证，C1 不另查范围。
 
@@ -53,7 +54,7 @@ C1 拒绝四类事件，对应的探针见第 4 节：
 | `compute_batch_incremental` | `src/runtime/scheduler.mbt:2205-2209`，返回值 `Some(batch_emitted)` | `Some` 分支的开头，用 `handle_ctx`，通道名 `batch` |
 | 迁移重算 | `src/migration/recompute_executor.mbt:2854` `apply_migration_computation_output_in_tx` 的 `Mutations` 分支 | 新增参数 `wsc_ctx`。四处调用（`keyset_batch.mbt` 两处，`recompute_executor.mbt` 两处）都传入调用处给 `compute_full` 的 `comp_ctx`；未传入时打印 `W43\|migration-unchecked`。通道名 `migration` |
 | 伪造的交互事件 | 经 OV-003 交回（第 42 圈验收者探针 A2） | 经 OV-003 的核对点（`sched`） |
-| `_InteractionEvent_.result_ids_json` | `src/runtime/controller.mbt:3626-3657`，用传播后的事件列表生成 | 不设单独核对点；进入传播的事件已在上面几个核对点核对过 |
+| `_InteractionEvent_.result_ids_json` | `src/runtime/controller.mbt:3626-3657`，用派发的 `events` 列表生成 | 不设单独核对点。这个列表里，handle 交回的事件都已在上面四个强制核对点核对过。另外，运行时钩子返回的事件经 `run_phase1_hooks_and_propagate_once`（`controller.mbt:3024-3030`，`events.push`）也进入这个列表，它们只经下一行的 `hook` 核对点，C1 不拒绝 |
 | 运行时钩子 `after_propagation_before_finalize` 返回的事件（不在本项范围内，只观察） | `src/runtime/controller.mbt:1688`、`:3024` | 只打印不拒绝（`enforce=false`），通道名 `hook` |
 
 ## 3. 全树结果
@@ -85,7 +86,9 @@ C1 树上没有既有测试失败。
 | `hook`（只观察） | 2592 / 2592 | 2596 / 2596 | 2 / 2 | 2596 / 2596 | 0 / 0 | 0 / 0 |
 
 - `migration-unchecked` 行在两个目标上都是 0：迁移的四处调用都带了 context。
-- `sched` 通道的事件数在三次运行之间相差几个：native 依次为 37296、37287、37292，js 为 37293、37286、37288。没有查过相差的来源；三次运行中被拒数都是 0。
+- `sched` 通道的事件数在三次运行之间相差几个：native 依次为 37296、37287、37292，js 为 37293、37286、37288。三次运行中被拒数都是 0。
+  - 比较 native 第二、三次（`c1b`、`c1c`）的 `W43|sched` 行（去掉 `first=` 与 `ord=` 之后按行计数）：只有两个计算不同，`pg_conc_kp_view_binding`（`n=1` 67→63 次，`n=2` 2→7 次）与 `rsm_render_job_status`（`n=1` 57→56 次）。
+  - 前者所在的测试是 PostgreSQL 并发测试。复跑时这一列可能同样相差几个。
 - **被拒事件所在的测试。** 四个强制通道里没有被拒的事件。
 - **`hook` 通道的 2 个不匹配事件**（不强制，两个目标都出现）。两个都是 `Create _InteractionEvent_/nmd-phase1-event`，由测试自己的钩子 `NmdPhase1Hook::after_propagation_before_finalize` 返回（`src/now_ms_default_insert_paths_test.mbt:928-957`）。所在测试：
   - `NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)`，第 1033 行；
@@ -103,7 +106,9 @@ native 上 `sched` 与 `migration` 两个通道里 `nt>0` 的行，按计算与�
 
 ### 3.4 账本与交回列表的关系（全树实测）
 
-四个强制通道的全部核对里，`rej`、`unused` 都是 0，`ord=noninc` 的次数也是 0。也就是说，每一次核对里，handle 交回的列表与这一 context 的账本作为多重集相等，顺序也相同。以账本代替交回列表的变体，没有作为单独的候选插桩。
+- **结果。** 四个强制通道的全部核对里，`rej`、`unused` 都是 0，`ord=noninc` 的次数也是 0。也就是说，每一次核对里，handle 交回的列表与这一 context 的账本作为多重集相等，顺序也相同。
+- **适用范围。** 只在交回非空 `Mutations` 列表的那些调用上成立：列表为空时核对函数直接返回，`Skip`、`Value` 等其他输出不调用核对函数。所以，账本里有写入、handle 却没有交回 `Mutations` 的情形，本次没有测量。
+- **未插桩的变体。** 以账本代替交回列表的变体，没有作为单独的候选插桩。
 
 ## 4. 伪造事件对照
 
@@ -112,7 +117,7 @@ native 上 `sched` 与 `migration` 两个通道里 `nt>0` 的行，按计算与�
 - **本圈新增的探针**（源码 `probes/probes-c43b.mbt.txt`）：
   - P/T：内建形状的非目标事件，以及三种误报；
   - R：`result_ids_json`；
-  - Q：OV-017 H，带两个独立对照；
+  - Q：异步计算的三条事件路径（OV-010、OV-017 经 Resolved、OV-017 H）上的真实写对照、F4b 形状的重新完成，以及一个伪造；
   - B：`compute_batch_incremental`；
   - M：迁移重算。
 
@@ -140,9 +145,12 @@ native 上 `sched` 与 `migration` 两个通道里 `nt>0` 的行，按计算与�
 | T3 replay | 不写，按库中现有行构造 `Create` | 接受（发件箱为既有行再写 1 行） | 抛 `ComputationFailed` | 发件箱不增 |
 | R control | 交互 `RPay`（`capture_result_ids=true`），计算返回 `Skip` | 接受，`result_ids_json=["rec_2"]` | 接受，`result_ids_json=["rec_2"]` | — |
 | R forge | 计算经 OV-003 交回伪造的 `Create Ord/forged-r` | 接受，`result_ids_json=["rec_4","forged-r"]`，库中 `Ord` 0 行 | 抛 `ComputationFailed` | 交互事件仍为 1 行（第二次派发整体回滚） |
-| Q value | 对照，OV-017 H 返回 `Value` | 接受，`Applied` | 接受，`Applied` | 同基线 |
-| Q real | 对照，OV-017 H 经 `update_owned_property` 真实写并交回事件 | 接受，`Applied`，`score=written` | 接受，`Applied`，`score=written` | 同基线 |
+| Q value | 对照，OV-017 H 返回 `Value`（不经核对点） | 接受，`Applied` | 接受，`Applied` | 同基线 |
+| Q real | 对照，OV-017 H 经 `rctx.comp_ctx` 的 `update_owned_property` 真实写并交回事件 | 接受，`Applied`，`score=written` | 接受，`Applied`，`score=written`（`W43\|ov017h\|...\|n=1\|rej=0`） | 同基线 |
 | Q forge | OV-017 H 交回伪造的 `Create QH/forged-q` | 接受，`Applied` | 抛 `Runtime(ComputationFailed)` | 任务 `Success`，`QH` 3 行 |
+| Q again | F4b 的形状：在已 `Applied` 的 `value` 任务上 worker 再完成一次，再 `handle_async_return`，返回 `Value` | 接受，重新应用，`score=again` | 接受，重新应用，`score=again` | 同基线 |
+| Q syncreal | 对照，OV-010：`compute` 经其 context 的 `update_owned_property` 真实写，返回 `SyncMutations` | 接受，`score=sync-written` | 接受，`score=sync-written`（`W43\|sched\|q_score\|n=1\|rej=0`） | 同基线 |
+| Q resolvedreal | 对照，OV-017 经 Resolved：`compute` 返回 `Resolved`，`async_return` 经 `rctx.comp_ctx` 真实写并交回事件 | 接受，`score=written` | 接受，`score=written`（`W43\|sched\|q_score\|n=1\|rej=0`） | 同基线 |
 | B control | 一行 `BSrc`，批量方法收到 1 个事件，返回 `None` | 接受 | 接受 | 发件箱 0 |
 | B batch | 两行一批，批量方法返回伪造的 `Create Ord/forged-b` | 接受（发件箱写入 `record_id=forged-b`，库中 `Ord` 0 行） | 抛 `ComputationFailed` | 发件箱 0 |
 | M real | 迁移重算，`compute_full` 经 `update_owned_property` 真实写并交回事件 | 接受，`tag=rebuilt` ×2 | 接受，`tag=rebuilt` ×2 | 同基线 |
@@ -152,9 +160,18 @@ native 上 `sched` 与 `migration` 两个通道里 `nt>0` 的行，按计算与�
 
 **F1–F7 中的 F 与 A2 的步骤**，定义见第 42 圈 B 路的 `probes/probes.mbt.txt` 与 `acceptor/probes-acc.mbt.txt`。本圈原样复制，没有修改。
 
-**注 1：F4b 在 C1 树上与基线不是同一条路径。** F4 被拒后事务回滚，任务停在 `Success`。随后 F4b 的 `complete_task_as_worker on the applied task` 改了 0 行，`handle_async_return` 返回 `Skipped(MissingTask)`。F4b 打印「接受」，但没有走到应用 `Value` 的那一步。OV-017 H 的独立对照因此另用探针 Q 的 `value` 与 `real` 两步，两步与伪造步互不依赖。
+**注 1：F4b 在 C1 树上与基线不是同一条路径。** F4 被拒后事务回滚，任务停在 `Success`。随后 F4b 的 `complete_task_as_worker on the applied task` 改了 0 行，`handle_async_return` 返回 `Skipped(MissingTask)`。F4b 打印「接受」，但没有走到应用 `Value` 的那一步。探针 Q 因此另设与伪造步互不依赖的几步：`value`、`real`、`again`（F4b 的形状）、`syncreal`、`resolvedreal`。
 
-**注 2：A2 的对照在 C1 下被拒。** 第 42 圈 A2 的对照计算交回的是伪造的 `Create Ord/forged-control`，只是不带伪造的交互事件。它是为发件箱的交互名过滤设计的对照，本身也是一个没有写入支撑的事件。所以 C1 把它和 forge 步一样拒绝了（`W43|sched|acc_forge|n=1|rej=1|...|first=Create Ord/forged-control`）。
+另外，F1（`Skip`）、F2（`SyncValue`）、Q value（`Value`）三步交回的不是 `Mutations`，所以不经过 C1 的核对点，只说明这些输出不受影响。经过核对点、并且有真实写入的对照，按通道分别是：
+- OV-003：P1–P3；
+- OV-010：Q syncreal；
+- OV-017 经 Resolved：Q resolvedreal；
+- OV-017 H：Q real；
+- 迁移：M real。
+
+`compute_batch_incremental` 的对照 B control 中，批量方法返回 `None`，也不经过核对点。这条通道上有真实写入、被核对并接受的事件，只在全树里出现：`batch` 通道 16 次核对，36 个事件。
+
+**注 2：A2 的对照在 C1 下被拒。** 第 42 圈 A2 的对照计算交回的是伪造的 `Create Ord/forged-control`，只是不带伪造的交互事件。它是为发件箱的交互名过滤设计的对照，本身也是一个没有写入支撑的事件。所以 C1 把它和 forge 步一样拒绝了（`W43|sched|acc_forge|n=1|rej=1|...|first=Create Ord/forged-control`）。它的形状与 F5 的伪造相同：经 OV-003 交回的 `Create Ord`，库里没有对应的写入。
 
 ### 4.2 内建非目标事件情形
 
@@ -172,12 +189,14 @@ native 上 `sched` 与 `migration` 两个通道里 `nt>0` 的行，按计算与�
 
 ## 5. R-10 分支
 
+**落在第一条分支：存在全树通过且能拒绝伪造事件的判据（C1）。** 下面两处与派发文字不一致，交验收者判定。
+
 - **C1 是否满足第一个分支的两项条件。**
   - 全树：native 与 js 上，因 C1 失败的既有测试都是 0 个；四个强制通道被拒的事件都是 0 个。
   - 伪造事件对照：F3–F7、A2 forge，以及本圈新增的 T1–T3、R forge、Q forge、B batch、M forge，都被拒。
-  - 对照：F1、F2、Q value、Q real、B control、M real 与内建非目标事件情形（P1–P3），都被接受。
+  - 对照：F1、F2、F4b（路径见注 1）、Q value、Q real、Q again、Q syncreal、Q resolvedreal、B control、M real 与内建非目标事件情形（P1–P3），都被接受。
 - **两点与派发文字不一致，原样记下：**
   - A2 的对照被拒（注 2）；
   - F4b 在 C1 树上没有走到应用那一步（注 1）。
 - **需要改写的内建计算：** 无。四个强制通道里没有被拒的内建事件。
-- **不在本项范围之内：** `hook` 通道有 2 个不匹配事件，由测试自定义的钩子返回。
+- **不在本项范围之内：** `hook` 通道有 2 个不匹配事件，由测试自定义的钩子返回。钩子返回的事件不经 C1 拒绝，并且会进入 `result_ids_json`（第 2 节）。

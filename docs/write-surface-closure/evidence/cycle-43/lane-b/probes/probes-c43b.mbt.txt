@@ -411,13 +411,16 @@ async test "c43b probe R: a forged event id in result_ids_json" {
 }
 
 ///|
-/// Q (OV-017 on the `handle_async_return` path, controls that do not depend on an earlier step): the async computation
-/// `q_score` (target `QH.score`, engine-registered as in probe F of cycle 42) schedules one task per `QH` row. Each
-/// task is completed by a worker with a result naming what `async_return` does with it:
-/// - `value`: returns `AsyncReturnApplyResult::Value` (control: no events handed back);
-/// - `real`: writes `score` through the context it is given (`update_owned_property`) and hands the reported event
-///   back as `AsyncReturnApplyResult::Mutations` (control: a real write reported);
-/// - `forge`: hands back a forged `Create QH` event for a row that does not exist (negative).
+/// Q (the async computation's three event routes with real writes, independent of each other): the async computation
+/// `q_score` (target `QH.score`, engine-registered as in probe F of cycle 42) reads the host row's `k`:
+/// - `k=syncreal` (OV-010, control): `compute` writes `score` of its host row through the context it is given
+///   (`update_owned_property`) and returns `AsyncComputeOutcome::SyncMutations` with the reported event;
+/// - `k=resolvedreal` (OV-017 via Resolved, control): `compute` returns `Resolved(result="real")`; `async_return`
+///   writes `score` through `rctx.comp_ctx` and returns `AsyncReturnApplyResult::Mutations` with the reported event;
+/// - any other `k`: `compute` returns `Async`, one task per row; the worker result names what `async_return` does on
+///   the `handle_async_return` path (OV-017 H): `value` returns `Value` (control); `real` writes as above and returns
+///   `Mutations` (control); `forge` returns a forged `Create QH` for a row that does not exist (negative); `again` (the
+///   cycle-42 F4b re-completion, run on the applied `value` task) returns `Value`.
 async fn c43b_q_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
   let qh = @axiom.Entity::new("QH", properties=[
     @axiom.Property::string("k"),
@@ -426,32 +429,47 @@ async fn c43b_q_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit rai
   let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("c43b_q", entities=[qh])])
   let ctrl = @axiom.Controller::new(schema, driver)
   let eng = @axiom.AsyncComputationEngine::new()
+  let write_score = async fn(
+    ctx : @axiom.ComputationContext,
+    host : String,
+    v : String,
+  ) -> Array[@axiom.RecordMutationEvent] raise @axiom.RuntimeError {
+    let emitted : Array[@axiom.RecordMutationEvent] = []
+    ctx.update_owned_property("QH", host, "score", @axiom.SqlValue::Text(v), emitted)
+    emitted
+  }
   eng.register(
     @axiom.AsyncComputationDef::new(
       "q_score",
       @axiom.ComputationTarget::Property(entity="QH", property="score"),
       data_dep_sources=["QH"],
-      compute=async fn(_ctx, _host) { @axiom.AsyncComputeOutcome::Async(args=Json::null(), freshness_key=None) },
+      compute=async fn(ctx, host) {
+        let hid = host.unwrap_or("")
+        let row = ctx.find_one("QH", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(hid))) catch { _ => None }
+        let k = match row {
+          Some(r) => r.get("k").bind(@axiom.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        if k == "syncreal" {
+          @axiom.AsyncComputeOutcome::SyncMutations(write_score(ctx, hid, "sync-written"))
+        } else if k == "resolvedreal" {
+          @axiom.AsyncComputeOutcome::Resolved(result=Json::string("real"), args=Json::string(k))
+        } else {
+          @axiom.AsyncComputeOutcome::Async(args=Json::string(k), freshness_key=None)
+        }
+      },
       async_return=async fn(rctx, result, _args) {
         match result {
           Some(String("value")) => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("v"))
-          Some(String("real")) => {
-            let emitted : Array[@axiom.RecordMutationEvent] = []
-            rctx.comp_ctx.update_owned_property(
-              "QH",
-              rctx.host_id.unwrap_or(""),
-              "score",
-              @axiom.SqlValue::Text("written"),
-              emitted,
-            )
-            @axiom.AsyncReturnApplyResult::Mutations(emitted)
-          }
-          _ =>
+          Some(String("real")) =>
+            @axiom.AsyncReturnApplyResult::Mutations(write_score(rctx.comp_ctx, rctx.host_id.unwrap_or(""), "written"))
+          Some(String("forge")) =>
             @axiom.AsyncReturnApplyResult::Mutations([
               c43b_forged(@axiom.MutationEventKind::Create, "QH", "forged-q", [
                 ("k", @axiom.SqlValue::Text("forged")),
               ]),
             ])
+          _ => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("again"))
         }
       },
     ),
@@ -459,10 +477,24 @@ async fn c43b_q_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit rai
   eng.attach(ctrl)
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(tag : String, host : String, tid : Int64) raise Error {
+    for r in ctrl.find_records("QH") {
+      if r.id() == Some(host) {
+        println(label + " [" + tag + "] QH k=" + @debug.to_string(r.get("k")) + " score=" + @debug.to_string(r.get("score")))
+      }
+    }
+    for t in eng.list_tasks(driver, "q_score") {
+      if t.id == tid {
+        println(label + " [" + tag + "] task status=" + @debug.to_string(t.status))
+      }
+    }
+    println(label + " [" + tag + "] QH rows: " + ctrl.find_records("QH").length().to_string())
+  }
   let ids : Map[String, String] = Map([])
   for k in ["value", "real", "forge"] {
     ids.set(k, tw.create_fact("QH", Map([("k", @axiom.SqlValue::Text(k))])).id().unwrap_or(""))
   }
+  let tids : Map[String, Int64] = Map([])
   for k in ["value", "real", "forge"] {
     let host = ids.get(k).unwrap_or("")
     let mut tid = -1L
@@ -471,27 +503,33 @@ async fn c43b_q_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit rai
         tid = t.id
       }
     }
+    tids.set(k, tid)
     c43b_step(label, "Q " + k, async fn() raise Error {
       let _ = eng.complete_task_as_worker(driver, "q_score", tid, Json::string(k))
       let out = eng.handle_async_return(ctrl, "q_score", tid)
       println(label + " [Q " + k + "] handle_async_return -> " + @debug.to_string(out))
     })
-    for r in ctrl.find_records("QH") {
-      if r.id() == Some(host) {
-        println(label + " [Q " + k + "] QH k=" + k + " score=" + @debug.to_string(r.get("score")))
-      }
-    }
-    for t in eng.list_tasks(driver, "q_score") {
-      if t.id == tid {
-        println(label + " [Q " + k + "] task status=" + @debug.to_string(t.status))
-      }
-    }
-    println(label + " [Q " + k + "] QH rows: " + ctrl.find_records("QH").length().to_string())
+    show("Q " + k, host, tid)
+  }
+  let vtid = tids.get("value").unwrap_or(-1L)
+  c43b_step(label, "Q again (F4b shape, on the applied value task)", async fn() raise Error {
+    let n = eng.complete_task_as_worker(driver, "q_score", vtid, Json::string("again"))
+    println(label + " [Q again] complete_task_as_worker rows=" + n.to_string())
+    let out = eng.handle_async_return(ctrl, "q_score", vtid)
+    println(label + " [Q again] handle_async_return -> " + @debug.to_string(out))
+  })
+  show("Q again", ids.get("value").unwrap_or(""), vtid)
+  for k in ["syncreal", "resolvedreal"] {
+    let holder : Ref[String] = Ref::new("")
+    c43b_step(label, "Q " + k, async fn() raise Error {
+      holder.val = tw.create_fact("QH", Map([("k", @axiom.SqlValue::Text(k))])).id().unwrap_or("")
+    })
+    show("Q " + k, holder.val, -1L)
   }
 }
 
 ///|
-async test "c43b probe Q: async_return on the handle_async_return path, two controls and one forged event" {
+async test "c43b probe Q: the async computation's three event routes, controls with real writes and one forged event" {
   let sd = @axiom.SqliteDriver::open_memory()
   let d : &@axiom.DatabaseDriver = sd
   c43b_q_run("Q sqlite", d)
