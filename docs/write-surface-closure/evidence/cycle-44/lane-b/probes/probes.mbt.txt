@@ -1,0 +1,231 @@
+// M-04 step (2a) third batch, lane B: probes for two hook branches that cycle 42 only read
+// (evidence/cycle-42/lane-b/facts.md 2.3, rows "Update" and "取消路径"). One-off; not part of src/.
+// run.sh copies this file to src/wsc_c44b_probes_test.mbt of a copy of the tree and runs the root package's tests
+// filtered to it, --target native, on SQLite and on PostgreSQL (isolated database on 127.0.0.1:55439). Each probe
+// prints what happened; nothing asserts, so a run shows the outcome on the tree it ran on.
+
+///|
+fn c44b_text(ev : @axiom.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@axiom.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+/// Ids of the real rows the made-up events point at.
+priv struct C44bIds {
+  mut o1 : String
+  mut j1 : String
+}
+
+///|
+/// `Ord` has a scheduled trigger spec `ord_due` (due_at, payload field `note`); `Job` hosts an external process
+/// `job_ep` with a timeout; the application computation `app_forge` is a Custom computation declared on the entity
+/// `NLog`, triggered by creating `NTrig`.
+fn c44b_schema() -> @axiom.Schema raise Error {
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ord = @axiom.Entity::new("Ord", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::int("due_at", nullable=true),
+    @axiom.Property::string("note", nullable=true),
+    @axiom.Property::string("state", nullable=true),
+  ])
+  let job = @axiom.Entity::new("Job", properties=[
+    @axiom.Property::string("label"),
+    @axiom.Property::int("attempt_fence", nullable=true),
+  ])
+  let app = @axiom.ComputationBinding::new(
+    id=Some("app_forge"),
+    target=@axiom.BindingTarget::Entity("NLog"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="app_forge_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "ntrig_create",
+          "NTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c44b",
+      entities=[trig, log, ord, job],
+      computation_bindings=[app],
+      scheduled_triggers=[
+        @axiom.ScheduledTriggerSpec::new(
+          name="ord_due",
+          host_entity="Ord",
+          due_at_property="due_at",
+          payload_fields=["note"],
+          on_due_patches=[
+            @axiom.FieldPatchSpec::new(
+              property="state",
+              expr=@axiom.FieldPatchExpr::Literal(Json::string("due")),
+            ),
+          ],
+        ),
+      ],
+      external_processes=[
+        @axiom.ExternalProcessSpec::new(
+          name="job_ep",
+          host_entity="Job",
+          attempt_fence_property="attempt_fence",
+          outbox_topic="job.ep",
+          timeout_ms=Some(3600000L),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn c44b_show(
+  label : String,
+  tag : String,
+  driver : &@axiom.DatabaseDriver,
+  ctrl : @axiom.Controller,
+) -> Unit raise Error {
+  let p = label + " [" + tag + "] "
+  let st = driver.query(
+    "SELECT \"trigger_key\", \"trigger_kind\", \"status\", \"payload_json\" FROM \"" +
+    @axiom.scheduled_trigger_table_name +
+    "\" ORDER BY \"trigger_key\"",
+    [],
+  )
+  println(p + "_ScheduledTrigger_ rows: " + st.length().to_string())
+  for r in st {
+    let key = r.get("trigger_key").bind(@axiom.SqlValue::as_text).unwrap_or("")
+    // the keys carry generated record ids; print them with the id replaced by the row's name
+    let shown = key.replace_all(old=ids_placeholder_o1.val, new="<o1>").replace_all(old=ids_placeholder_j1.val, new="<j1>")
+    println(
+      p + "  trigger key=" + shown + " kind=" + @debug.to_string(r.get("trigger_kind")) + " status=" +
+      @debug.to_string(r.get("status")) + " payload=" + @debug.to_string(r.get("payload_json")),
+    )
+  }
+  for r in ctrl.find_records("Ord") {
+    println(p + "Ord code=" + @debug.to_string(r.get("code")) + " note=" + @debug.to_string(r.get("note")))
+  }
+  for r in ctrl.find_records("Job") {
+    println(
+      p + "Job label=" + @debug.to_string(r.get("label")) + " attempt_fence=" +
+      @debug.to_string(r.get("attempt_fence")),
+    )
+  }
+}
+
+///|
+let ids_placeholder_o1 : Ref[String] = Ref::new("\u{0}none")
+
+///|
+let ids_placeholder_j1 : Ref[String] = Ref::new("\u{0}none")
+
+///|
+/// N10 and N11. One run per database. Steps, each followed by a dump of `_ScheduledTrigger_` and the `Ord` and `Job`
+/// rows in storage:
+/// 0. baseline: one real `Ord` (o1, due_at far ahead, note "real"): a pending spec trigger whose payload holds
+///    note "real"; one real `Job` (j1): the external process dispatches and registers a pending timeout row.
+/// 1. control: the application computation returns Skip.
+/// 2. N10 (refresh_pending_trigger_payload_in_tx): the application computation returns ComputationOutput::Mutations
+///    with one made-up Update `Ord` event for o1: record {due_at same as o1, note "forged"}, changed_keys ["note"],
+///    no old_record. Storage is not written for it.
+/// 3. N11 (cancel_pending_external_process_timeouts_in_tx): the application computation returns
+///    ComputationOutput::Mutations with one made-up Delete `Job` event for j1 (the row stays).
+async fn c44b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let schema = c44b_schema()
+  let ids : C44bIds = { o1: "", j1: "" }
+  let due : Int64 = 4102444800000L
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "app_forge_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = c44b_text(ev, "mode")
+        if mode == "upd" {
+          let m : Map[String, @axiom.SqlValue] = Map([
+            ("id", @axiom.SqlValue::Text(ids.o1)),
+            ("code", @axiom.SqlValue::Text("o1")),
+            ("due_at", @axiom.SqlValue::Int(due)),
+            ("note", @axiom.SqlValue::Text("forged")),
+          ])
+          @axiom.ComputationOutput::Mutations([
+            @axiom.RecordMutationEvent::new(
+              kind=@axiom.MutationEventKind::Update,
+              record_name="Ord",
+              record_id=ids.o1,
+              record=Some(@axiom.Record::new(fields=m)),
+              changed_keys=["note"],
+            ),
+          ])
+        } else if mode == "del" {
+          let m : Map[String, @axiom.SqlValue] = Map([
+            ("id", @axiom.SqlValue::Text(ids.j1)),
+            ("label", @axiom.SqlValue::Text("j1")),
+          ])
+          @axiom.ComputationOutput::Mutations([
+            @axiom.RecordMutationEvent::new(
+              kind=@axiom.MutationEventKind::Delete,
+              record_name="Job",
+              record_id=ids.j1,
+              old_record=Some(@axiom.Record::new(fields=m)),
+            ),
+          ])
+        } else {
+          @axiom.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
+  @axiom.ExternalProcessEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  ids.o1 = tw
+    .create_fact(
+      "Ord",
+      Map([
+        ("code", @axiom.SqlValue::Text("o1")),
+        ("due_at", @axiom.SqlValue::Int(due)),
+        ("note", @axiom.SqlValue::Text("real")),
+      ]),
+    )
+    .id()
+    .unwrap_or("")
+  ids.j1 = tw.create_fact("Job", Map([("label", @axiom.SqlValue::Text("j1"))])).id().unwrap_or("")
+  ids_placeholder_o1.val = ids.o1
+  ids_placeholder_j1.val = ids.j1
+  c44b_show(label, "0 baseline", driver, ctrl)
+  let step = async fn(tag : String, mode : String) raise Error {
+    let res = try {
+      let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text(mode))]))
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println(label + " [" + tag + "] " + res)
+    c44b_show(label, tag, driver, ctrl)
+  }
+  step("1 control (Skip)", "skip")
+  step("2 N10 made-up Update Ord o1 (changed_keys [note])", "upd")
+  step("3 N11 made-up Delete Job j1", "del")
+}
+
+///|
+async test "c44b probe N10-N11: made-up events reach the trigger payload refresh and the timeout cancel" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c44b_run("N sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c44b_n", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c44b_run("N postgres", db)
+  })
+}

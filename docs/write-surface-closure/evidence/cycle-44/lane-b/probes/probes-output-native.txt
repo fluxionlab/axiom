@@ -1,0 +1,49 @@
+# src/ of d7035e6 (git diff --quiet d7035e6 d7035e6 -- src: exit=0)
+$ moon test --target native src/wsc_c44b_probes_test.mbt
+N sqlite [0 baseline] _ScheduledTrigger_ rows: 2
+N sqlite [0 baseline]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N sqlite [0 baseline]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+N sqlite [0 baseline] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N sqlite [0 baseline] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N sqlite [1 control (Skip)] accepted
+N sqlite [1 control (Skip)] _ScheduledTrigger_ rows: 2
+N sqlite [1 control (Skip)]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N sqlite [1 control (Skip)]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+N sqlite [1 control (Skip)] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N sqlite [1 control (Skip)] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])] accepted
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])] _ScheduledTrigger_ rows: 2
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N sqlite [2 N10 made-up Update Ord o1 (changed_keys [note])] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N sqlite [3 N11 made-up Delete Job j1] accepted
+N sqlite [3 N11 made-up Delete Job j1] _ScheduledTrigger_ rows: 2
+N sqlite [3 N11 made-up Delete Job j1]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("cancelled")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N sqlite [3 N11 made-up Delete Job j1]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+N sqlite [3 N11 made-up Delete Job j1] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N sqlite [3 N11 made-up Delete Job j1] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N postgres [0 baseline] _ScheduledTrigger_ rows: 2
+N postgres [0 baseline]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N postgres [0 baseline]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+N postgres [0 baseline] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N postgres [0 baseline] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N postgres [1 control (Skip)] accepted
+N postgres [1 control (Skip)] _ScheduledTrigger_ rows: 2
+N postgres [1 control (Skip)]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N postgres [1 control (Skip)]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+N postgres [1 control (Skip)] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N postgres [1 control (Skip)] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])] accepted
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])] _ScheduledTrigger_ rows: 2
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N postgres [2 N10 made-up Update Ord o1 (changed_keys [note])] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+N postgres [3 N11 made-up Delete Job j1] accepted
+N postgres [3 N11 made-up Delete Job j1] _ScheduledTrigger_ rows: 2
+N postgres [3 N11 made-up Delete Job j1]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("cancelled")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
+N postgres [3 N11 made-up Delete Job j1]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+N postgres [3 N11 made-up Delete Job j1] Ord code=Some(Text("o1")) note=Some(Text("real"))
+N postgres [3 N11 made-up Delete Job j1] Job label=Some(Text("j1")) attempt_fence=Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
