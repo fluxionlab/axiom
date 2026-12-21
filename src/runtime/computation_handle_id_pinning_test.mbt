@@ -188,3 +188,49 @@ test "a declared handle on a target without an asynchronous binding is rejected 
   }
   assert_true(rejected)
 }
+
+///|
+test "a declared handle keeps the target read when handles were resolved even if its own array grows" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "target_pinning",
+      entities=[
+        @core.Entity::new("Shadow", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("note"),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("declared_on_shadow_name"),
+          target=@core.BindingTarget::Properties(record="Shadow", properties=[
+            "name",
+          ]),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="probe",
+              async_config=Some(
+                @core.AsyncConfig::new(task_record_name="_AsyncTask_probe"),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let columns = ["name"]
+  ctrl.register_declared_computation({
+    ..id_drift_handle(),
+    reported: @runtime.ComputationTarget::Properties(
+      record="Shadow",
+      properties=columns,
+    ),
+  })
+  let resolved = ctrl.resolved_handles()
+  columns.push("note")
+  assert_eq(resolved.map(h => h.target().source_key()), [
+    "properties:Shadow.[name]",
+  ])
+}
