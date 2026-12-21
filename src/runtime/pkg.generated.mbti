@@ -42,6 +42,8 @@ pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
 
+pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror RuntimeError {
@@ -282,6 +284,7 @@ pub fn ComputationRegistry::new() -> Self
 pub fn ComputationRegistry::register_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_custom_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_custom_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
 pub fn ComputationRegistry::register_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
 pub fn ComputationRegistry::registered_handles(Self) -> Array[&ComputationHandle]
@@ -326,6 +329,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : Array[String])
   Relation(String)
 }
+pub fn ComputationTarget::owned_copy(Self) -> Self
 pub fn ComputationTarget::source_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -413,6 +417,7 @@ pub fn Controller::register_computation_factory(Self, String, (String, Computati
 pub fn Controller::register_condition(Self, String, async (ConditionCheckContext) -> Bool) -> Unit
 pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
+pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
 pub fn Controller::register_policy_condition(Self, String, async (ConditionCheckContext) -> PolicyDecision) -> Unit

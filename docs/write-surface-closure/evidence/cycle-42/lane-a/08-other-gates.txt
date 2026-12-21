@@ -1,0 +1,28 @@
+$ python3 -I evidence/cycle-40/lane-a/acceptor/body_cmp.py $PWD aefaae5 1b09462 | tail -3
+-
+
+methods differing or unknown: 1
+
+$ bash evidence/cycle-34/acceptor/m04-initial.sh (working tree = 1b09462 src)
+Scheduler::initialize_all_with_async_hooks (TR-165): gated
+Scheduler::new (SC-037): gated
+Scheduler::new_with_schema (SC-038): gated
+Scheduler::propagate (TR-168): gated
+Scheduler::propagate_with_async_hooks (TR-167): gated
+distinct symbols 17; ungated 1
+
+$ python3 -B evidence/cycle-41/lane-a/acceptor/outsider41.py 1b09462 native <scratch>
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 4/4 as expected
+$ python3 -B evidence/cycle-41/lane-a/acceptor/outsider41.py 1b09462 js <scratch>
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=1; errors in attacker file 2, elsewhere 0 -> OK
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 4/4 as expected
+
+$ git status --short (after moon info && moon fmt at 1b09462 during commit; tree clean apart from docs)
+(empty above = clean)

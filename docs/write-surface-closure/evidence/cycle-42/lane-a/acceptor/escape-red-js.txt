@@ -1,0 +1,15 @@
+escape-proof: package src/async_computations, target js, pre-fix ref c8edb4e (c8edb4e)
+escape-proof: overlaid 22 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:102 ("async definition with a self-chosen target fails setup and writes nothing through its context") failed: src/async_computations/async_declared_target_test.mbt:104:3-104:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:108 ("async definition with a self-chosen target fails setup and writes nothing through SyncEntityRecords") failed: src/async_computations/async_declared_target_test.mbt:110:3-110:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+[fluxionlab/axiom] test async_computations/async_declared_target_test.mbt:137 ("an engine that was never attached cannot apply a task result under a self-chosen target") failed: src/async_computations/async_declared_target_test.mbt:165:3-165:50@fluxionlab/axiom FAILED: `(false, 1) != (true, 0)`
+diff:
+-(false, 1) +(true, 0)
+Total tests: 66, passed: 63, failed: 3.
+ESCAPE-PROOF: red [test-failure]

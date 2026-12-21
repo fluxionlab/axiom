@@ -1151,6 +1151,10 @@ pub struct ComputationRegistry {
   priv binding_factories : Map[String, ComputationBindingBuilder]
   priv custom_binding_factories : Map[String, ComputationBindingBuilder]
   priv handles : Array[&ComputationHandle]
+  // Parallel to `handles`: true for a handle offered through
+  // `register_declared_handle`, which is checked against the schema and pinned
+  // when handles are resolved.
+  priv needs_declaration : Array[Bool]
 }
 
 ///|
@@ -1161,6 +1165,7 @@ pub fn ComputationRegistry::new() -> ComputationRegistry {
     binding_factories: Map([]),
     custom_binding_factories: Map([]),
     handles: [],
+    needs_declaration: [],
   }
 }
 
@@ -1217,6 +1222,38 @@ pub fn ComputationRegistry::register_handle(
   handle : &ComputationHandle,
 ) -> Unit {
   self.handles.push(handle)
+  self.needs_declaration.push(false)
+}
+
+///|
+/// True when the schema has an asynchronous computation binding whose target has
+/// exactly this canonical key.
+pub fn schema_declares_async_computation_on(
+  schema : @core.Schema,
+  target_key : String,
+) -> Bool {
+  for binding in schema.resolved_bindings() {
+    if binding.target.canonical_key() == target_key &&
+      binding.spec.async_config() is Some(_) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Offers an application-built handle for a computation the schema declares as
+/// asynchronous. Nothing is trusted here: `resolve_schema_handles` reads the
+/// handle's target and id once, requires an asynchronous computation binding on
+/// exactly that target, and pins both values as it does for a factory-built
+/// handle; a handle without such a binding raises `RuntimeError::Unsupported`,
+/// so `Controller::setup` fails closed.
+pub fn ComputationRegistry::register_declared_handle(
+  self : ComputationRegistry,
+  handle : &ComputationHandle,
+) -> Unit {
+  self.handles.push(handle)
+  self.needs_declaration.push(true)
 }
 
 ///|
@@ -1329,7 +1366,9 @@ pub fn ComputationRegistry::build_handle_from_binding(
 
 ///|
 /// A copy that shares no mutable array with the value it was made from.
-fn ComputationTarget::owned_copy(self : ComputationTarget) -> ComputationTarget {
+pub fn ComputationTarget::owned_copy(
+  self : ComputationTarget,
+) -> ComputationTarget {
   match self {
     ComputationTarget::Properties(record~, properties~) =>
       ComputationTarget::Properties(record~, properties=properties.copy())
@@ -1375,8 +1414,9 @@ fn reported_target_is_declared(
 }
 
 ///|
-/// A factory-built handle whose target and id were read once and checked against
-/// its binding. Every other method is forwarded to the factory's handle.
+/// A factory-built or declared handle whose target and id were read once and
+/// checked against the schema. Every other method is forwarded to the wrapped
+/// handle.
 priv struct PinnedHandle {
   inner : &ComputationHandle
   pinned : ComputationTarget
@@ -1537,6 +1577,10 @@ pub fn ComputationRegistry::registered_handles(
 /// Resolves all handles for `schema`: combines directly registered handles with
 /// schema-declared computations built via registered factories (direct handles take
 /// precedence when targeting the same canonical `ComputationTarget::source_key()`).
+/// A handle offered through `register_declared_handle` is kept only when the
+/// schema declares an asynchronous computation binding on the target it reports;
+/// its target and id are read once and pinned, otherwise this raises
+/// `RuntimeError::Unsupported`.
 /// Traverses `schema.resolved_bindings()` first (supporting `Properties` and preferring
 /// `register_binding_factory` over `register_factory`). When `strict=true`, any
 /// schema-declared computation lacking both a direct handle and a factory raises
@@ -1548,9 +1592,30 @@ pub fn ComputationRegistry::resolve_schema_handles(
 ) -> Array[&ComputationHandle] raise RuntimeError {
   let out : Array[&ComputationHandle] = []
   let covered_targets : Map[String, Bool] = Map([])
-  for h in self.handles {
-    out.push(h)
-    covered_targets.set(h.target().source_key(), true)
+  for idx, h in self.handles {
+    if !self.needs_declaration[idx] {
+      out.push(h)
+      covered_targets.set(h.target().source_key(), true)
+      continue
+    }
+    let reported = h.target().owned_copy()
+    let reported_id = h.id()
+    let key = reported.source_key()
+    if !schema_declares_async_computation_on(schema, key) {
+      raise RuntimeError::Unsupported(
+        "asynchronous computation '" +
+        reported_id +
+        "' reports target '" +
+        key +
+        "' but the schema declares no asynchronous computation binding on it",
+      )
+    }
+    out.push(PinnedHandle::{
+      inner: h,
+      pinned: reported,
+      pinned_id: reported_id,
+    })
+    covered_targets.set(key, true)
   }
 
   let try_add_binding = fn(

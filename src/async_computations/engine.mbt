@@ -34,6 +34,10 @@ pub fn AsyncComputationEngine::register(
   self : AsyncComputationEngine,
   def : AsyncComputationDef,
 ) -> Unit raise AsyncError {
+  // The engine keeps its own copy of the target: the definition's value stays
+  // with the application and must not change what the engine later scopes
+  // writes to.
+  let def = { ..def, target: def.target.owned_copy(), }
   if def.id.length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "async computation id must not be empty",
@@ -70,19 +74,18 @@ pub fn AsyncComputationEngine::register(
 
 ///|
 /// Attaches this engine to `controller`: registers the engine as an
-/// `@runtime.AsyncTaskLifecycleHook` and registers immutable `AsyncComputationHandle`
-/// adapters for every registered async computation definition.
+/// `@runtime.AsyncTaskLifecycleHook` and offers an immutable `AsyncComputationHandle`
+/// adapter for every registered async computation definition through
+/// `@runtime.Controller::register_declared_computation`, so `setup` fails unless
+/// the schema declares an asynchronous computation binding on each definition's
+/// target.
 pub fn AsyncComputationEngine::attach(
   self : AsyncComputationEngine,
   controller : @runtime.Controller,
 ) -> Unit {
   controller.register_async_hook(self)
   for entry in self.entries {
-    // Temporary: the definition's target is still the caller's choice here; the
-    // registration is checked against the schema's asynchronous computation
-    // bindings in a following change, which removes this capability.
-    controller.register_computation(
-      @kernel.Cap::mint(),
+    controller.register_declared_computation(
       AsyncComputationHandle::new(entry.def),
     )
   }
@@ -628,6 +631,9 @@ async fn mark_task_status_in_tx(
 /// 6. If status != `Success` (still `Pending`) -> no-op, return `Skipped(TaskNotSuccess)`.
 /// 7. Invoke `async_return`, write result to target scope, propagate downstream via `Scheduler`,
 ///    mark task `applied` prior to `before_commit`, invoke `before_commit`, commit, and notify `after_commit`.
+///
+/// Before any of this, raises `AsyncError::InvalidConfiguration` when the schema
+/// declares no asynchronous computation binding on the definition's target.
 pub async fn AsyncComputationEngine::handle_async_return(
   self : AsyncComputationEngine,
   controller : @runtime.Controller,
@@ -636,6 +642,22 @@ pub async fn AsyncComputationEngine::handle_async_return(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> AsyncReturnOutcome raise AsyncError {
   let entry = self.require_entry(computation_id)
+  // The result is applied under this definition's target. An engine can be
+  // asked to apply a result without ever having been attached, so the target is
+  // checked against the schema here as well.
+  let target_key = entry.def.target.source_key()
+  if !@runtime.schema_declares_async_computation_on(
+      controller.schema,
+      target_key,
+    ) {
+    raise AsyncError::InvalidConfiguration(
+      "async computation '" +
+      computation_id +
+      "' targets '" +
+      target_key +
+      "' but the schema declares no asynchronous computation binding on it",
+    )
+  }
   let use_for_update = controller.capabilities().supports_for_update
   let op_name = "asyncReturn:" + entry.task_table_name
   let ((outcome, emitted), _attempts, _iso) : (
