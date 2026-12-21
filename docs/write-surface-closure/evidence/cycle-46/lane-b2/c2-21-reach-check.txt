@@ -1,4 +1,4 @@
-# tree: 56b22c8
+# tree: df50015
 ## variant control (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
 Total tests: 1, passed: 1, failed: 0.
 
@@ -11,5 +11,12 @@ Error: failed to run test for target Native
 
 ## variant reach-466 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
 C2-21 variant: ctrl_wrong write reached
+Error: failed to run test for target Native
+
+## variant race-setup (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant race-write (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+C2-21 variant: race faults injected by the write
 Error: failed to run test for target Native
 
