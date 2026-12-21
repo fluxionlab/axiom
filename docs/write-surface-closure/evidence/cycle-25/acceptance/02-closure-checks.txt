@@ -1,0 +1,16 @@
+# clean clone at 14e37d2 (closure commit)
+$ python3 -B $D/disposition.py check <design> <population>
+rows 416 appendix-H 416 locked 117 unlocked 299
+missing disposition 0 missing step 0
+by disposition: {'暂定': 283, '删除': 24, '不关闭': 36, '加闸': 68, '保留': 4, '改为私有': 1}
+by step: {'M-03 末': 36, '不再裁定': 98, 'M-04 末': 273, 'M-06 末': 9}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+
+$ bash: p1.py $D base <5 checks> | diff - evidence/cycle-22/p1-base-output.txt
+p1-base-identical (23 lines)
+$ bash: p1.py $D all <5 checks> | diff - evidence/cycle-22/p1-output.txt
+p1-all-identical (166 lines)
+
+# 01 vs evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt: 162 exit= lines, sequence identical; full text after normalising temp dirs differs only in line 1 (HEAD 14e37d2 vs 12766f6) and the detached-HEAD notice hash (line 62)
+# wall clock of 01-rerun.sh: exit=0 wall=188s
