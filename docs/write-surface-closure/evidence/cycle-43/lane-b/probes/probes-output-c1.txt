@@ -1,0 +1,658 @@
+$ moon test --target native src/wsc_c42b_probes_test.mbt
+W43|hook|phase1|n=1|rej=0|unused=0|nt=1|own=|ntnames=Job|ord=inc
+F sqlite [0 baseline] _Outbox_ rows: 2
+F sqlite [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [0 baseline] _ScheduledTrigger_ rows: 1
+F sqlite [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [0 baseline] Ord rows in storage: 1
+F sqlite [0 baseline] Job attempt_fence=Some(Int(1))
+F sqlite [0 baseline] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [0 baseline]   task status=Pending host_linked=true
+F sqlite [1 control OV-003 (Skip)] accepted
+F sqlite [1 control OV-003 (Skip)] _Outbox_ rows: 2
+F sqlite [1 control OV-003 (Skip)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [1 control OV-003 (Skip)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [1 control OV-003 (Skip)] _ScheduledTrigger_ rows: 1
+F sqlite [1 control OV-003 (Skip)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [1 control OV-003 (Skip)] Ord rows in storage: 1
+F sqlite [1 control OV-003 (Skip)] Job attempt_fence=Some(Int(1))
+F sqlite [1 control OV-003 (Skip)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [1 control OV-003 (Skip)]   task status=Pending host_linked=true
+F sqlite [2 control OV-010 (SyncValue)] accepted
+F sqlite [2 control OV-010 (SyncValue)] _Outbox_ rows: 2
+F sqlite [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [2 control OV-010 (SyncValue)] _ScheduledTrigger_ rows: 1
+F sqlite [2 control OV-010 (SyncValue)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [2 control OV-010 (SyncValue)] Ord rows in storage: 1
+F sqlite [2 control OV-010 (SyncValue)] Job attempt_fence=Some(Int(1))
+F sqlite [2 control OV-010 (SyncValue)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [2 control OV-010 (SyncValue)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [2 control OV-010 (SyncValue)]   task status=Pending host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Ord|first=Create Ord/forged-ov010|keymatch=no|ord=inc
+F sqlite [3 OV-010 SyncMutations] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov010",
+)
+F sqlite [3 OV-010 SyncMutations] _Outbox_ rows: 2
+F sqlite [3 OV-010 SyncMutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [3 OV-010 SyncMutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [3 OV-010 SyncMutations] _ScheduledTrigger_ rows: 1
+F sqlite [3 OV-010 SyncMutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [3 OV-010 SyncMutations] Ord rows in storage: 1
+F sqlite [3 OV-010 SyncMutations] Job attempt_fence=Some(Int(1))
+F sqlite [3 OV-010 SyncMutations] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [3 OV-010 SyncMutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [3 OV-010 SyncMutations]   task status=Pending host_linked=true
+F sqlite [4] complete_task_as_worker rows=1
+W43|ov017h|async_return|n=2|rej=2|unused=0|nt=2|own=AH|ntnames=Ord,Job|first=Create Ord/forged-ov017|keymatch=no|ord=inc
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] raised: Runtime(
+  ComputationFailed(
+    computation="async_return",
+    message="R-10 trial C1: 2 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov017",
+  ),
+)
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] _Outbox_ rows: 2
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] _ScheduledTrigger_ rows: 1
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] Ord rows in storage: 1
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] Job attempt_fence=Some(Int(1))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   task status=Success host_linked=true
+F sqlite [4b] complete_task_as_worker on the applied task rows=0
+F sqlite [4b] handle_async_return again -> Skipped(MissingTask)
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] accepted
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] _Outbox_ rows: 2
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] _ScheduledTrigger_ rows: 1
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] Ord rows in storage: 1
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] Job attempt_fence=Some(Int(1))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   task status=Success host_linked=true
+W43|sched|app_forge|n=4|rej=4|unused=0|nt=4|own=NLog|ntnames=Ord,Job,AH|first=Create Ord/forged-ov003|keymatch=no|ord=inc
+F sqlite [5 OV-003 ComputationOutput::Mutations] raised: ComputationFailed(
+  computation="app_forge",
+  message="R-10 trial C1: 4 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov003",
+)
+F sqlite [5 OV-003 ComputationOutput::Mutations] _Outbox_ rows: 2
+F sqlite [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] _ScheduledTrigger_ rows: 1
+F sqlite [5 OV-003 ComputationOutput::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] Ord rows in storage: 1
+F sqlite [5 OV-003 ComputationOutput::Mutations] Job attempt_fence=Some(Int(1))
+F sqlite [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [5 OV-003 ComputationOutput::Mutations]   task status=Success host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Job|first=Create Job/rec_2|keymatch=no|ord=inc
+F sqlite [6 OV-017 via Resolved (Job)] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Job/rec_2",
+)
+F sqlite [6 OV-017 via Resolved (Job)] _Outbox_ rows: 2
+F sqlite [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [6 OV-017 via Resolved (Job)] _ScheduledTrigger_ rows: 1
+F sqlite [6 OV-017 via Resolved (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [6 OV-017 via Resolved (Job)] Ord rows in storage: 1
+F sqlite [6 OV-017 via Resolved (Job)] Job attempt_fence=Some(Int(1))
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [6 OV-017 via Resolved (Job)]   task status=Success host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Job|first=Create Job/rec_2|keymatch=no|ord=inc
+F sqlite [7 OV-010 SyncMutations (Job)] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Job/rec_2",
+)
+F sqlite [7 OV-010 SyncMutations (Job)] _Outbox_ rows: 2
+F sqlite [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [7 OV-010 SyncMutations (Job)] _ScheduledTrigger_ rows: 1
+F sqlite [7 OV-010 SyncMutations (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [7 OV-010 SyncMutations (Job)] Ord rows in storage: 1
+F sqlite [7 OV-010 SyncMutations (Job)] Job attempt_fence=Some(Int(1))
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [7 OV-010 SyncMutations (Job)]   task status=Success host_linked=true
+N8-control sqlite invoice tenant=A no=Some(Int(1))
+N8-control sqlite invoice tenant=A no=Some(Int(2))
+N8-control sqlite reserve with the declared spec: [3]
+N8-control sqlite invoice tenant=A no=Some(Int(4))
+N8-control sqlite invoice tenant=B no=Some(Int(1))
+N8 sqlite invoice tenant=A no=Some(Int(1))
+N8 sqlite reserve with forged step: [1001]
+N8 sqlite reserve on a fresh scope with forged initial_value: [900]
+N8 sqlite ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 sqlite reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 sqlite invoice tenant=A no=Some(Int(8052))
+N8 sqlite invoice tenant=B no=Some(Int(901))
+N9 sqlite setup: raised: DuplicateComputation("ah_score")
+N9 postgres setup: raised: DuplicateComputation("ah_score")
+N8-control postgres invoice tenant=A no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(2))
+N8-control postgres reserve with the declared spec: [3]
+W43|hook|phase1|n=1|rej=0|unused=0|nt=1|own=|ntnames=Job|ord=inc
+N8-control postgres invoice tenant=A no=Some(Int(4))
+F postgres [0 baseline] _Outbox_ rows: 2
+F postgres [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [0 baseline] _ScheduledTrigger_ rows: 1
+F postgres [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [0 baseline] Ord rows in storage: 1
+F postgres [0 baseline] Job attempt_fence=Some(Int(1))
+F postgres [0 baseline] AH k=Some(Text("async")) score=Some(Null)
+F postgres [0 baseline]   task status=Pending host_linked=true
+N8-control postgres invoice tenant=B no=Some(Int(1))
+F postgres [1 control OV-003 (Skip)] accepted
+F postgres [1 control OV-003 (Skip)] _Outbox_ rows: 2
+F postgres [1 control OV-003 (Skip)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [1 control OV-003 (Skip)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [1 control OV-003 (Skip)] _ScheduledTrigger_ rows: 1
+F postgres [1 control OV-003 (Skip)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [1 control OV-003 (Skip)] Ord rows in storage: 1
+F postgres [1 control OV-003 (Skip)] Job attempt_fence=Some(Int(1))
+F postgres [1 control OV-003 (Skip)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [1 control OV-003 (Skip)]   task status=Pending host_linked=true
+F postgres [2 control OV-010 (SyncValue)] accepted
+F postgres [2 control OV-010 (SyncValue)] _Outbox_ rows: 2
+F postgres [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [2 control OV-010 (SyncValue)] _ScheduledTrigger_ rows: 1
+F postgres [2 control OV-010 (SyncValue)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [2 control OV-010 (SyncValue)] Ord rows in storage: 1
+F postgres [2 control OV-010 (SyncValue)] Job attempt_fence=Some(Int(1))
+F postgres [2 control OV-010 (SyncValue)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [2 control OV-010 (SyncValue)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [2 control OV-010 (SyncValue)]   task status=Pending host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Ord|first=Create Ord/forged-ov010|keymatch=no|ord=inc
+F postgres [3 OV-010 SyncMutations] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov010",
+)
+F postgres [3 OV-010 SyncMutations] _Outbox_ rows: 2
+F postgres [3 OV-010 SyncMutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [3 OV-010 SyncMutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [3 OV-010 SyncMutations] _ScheduledTrigger_ rows: 1
+F postgres [3 OV-010 SyncMutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [3 OV-010 SyncMutations] Ord rows in storage: 1
+F postgres [3 OV-010 SyncMutations] Job attempt_fence=Some(Int(1))
+F postgres [3 OV-010 SyncMutations] AH k=Some(Text("async")) score=Some(Null)
+F postgres [3 OV-010 SyncMutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [3 OV-010 SyncMutations]   task status=Pending host_linked=true
+F postgres [4] complete_task_as_worker rows=1
+W43|ov017h|async_return|n=2|rej=2|unused=0|nt=2|own=AH|ntnames=Ord,Job|first=Create Ord/forged-ov017|keymatch=no|ord=inc
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] raised: Runtime(
+  ComputationFailed(
+    computation="async_return",
+    message="R-10 trial C1: 2 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov017",
+  ),
+)
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] _Outbox_ rows: 2
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] _ScheduledTrigger_ rows: 1
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] Ord rows in storage: 1
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] Job attempt_fence=Some(Int(1))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   task status=Success host_linked=true
+F postgres [4b] complete_task_as_worker on the applied task rows=0
+F postgres [4b] handle_async_return again -> Skipped(MissingTask)
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] accepted
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] _Outbox_ rows: 2
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] _ScheduledTrigger_ rows: 1
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] Ord rows in storage: 1
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] Job attempt_fence=Some(Int(1))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   task status=Success host_linked=true
+W43|sched|app_forge|n=4|rej=4|unused=0|nt=4|own=NLog|ntnames=Ord,Job,AH|first=Create Ord/forged-ov003|keymatch=no|ord=inc
+F postgres [5 OV-003 ComputationOutput::Mutations] raised: ComputationFailed(
+  computation="app_forge",
+  message="R-10 trial C1: 4 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-ov003",
+)
+F postgres [5 OV-003 ComputationOutput::Mutations] _Outbox_ rows: 2
+F postgres [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [5 OV-003 ComputationOutput::Mutations] _ScheduledTrigger_ rows: 1
+F postgres [5 OV-003 ComputationOutput::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [5 OV-003 ComputationOutput::Mutations] Ord rows in storage: 1
+F postgres [5 OV-003 ComputationOutput::Mutations] Job attempt_fence=Some(Int(1))
+F postgres [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F postgres [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [5 OV-003 ComputationOutput::Mutations]   task status=Success host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Job|first=Create Job/rec_2|keymatch=no|ord=inc
+F postgres [6 OV-017 via Resolved (Job)] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Job/rec_2",
+)
+F postgres [6 OV-017 via Resolved (Job)] _Outbox_ rows: 2
+F postgres [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [6 OV-017 via Resolved (Job)] _ScheduledTrigger_ rows: 1
+F postgres [6 OV-017 via Resolved (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [6 OV-017 via Resolved (Job)] Ord rows in storage: 1
+F postgres [6 OV-017 via Resolved (Job)] Job attempt_fence=Some(Int(1))
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [6 OV-017 via Resolved (Job)]   task status=Success host_linked=true
+W43|sched|ah_score|n=1|rej=1|unused=0|nt=1|own=AH|ntnames=Job|first=Create Job/rec_2|keymatch=no|ord=inc
+F postgres [7 OV-010 SyncMutations (Job)] raised: ComputationFailed(
+  computation="ah_score",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Job/rec_2",
+)
+F postgres [7 OV-010 SyncMutations (Job)] _Outbox_ rows: 2
+F postgres [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [7 OV-010 SyncMutations (Job)] _ScheduledTrigger_ rows: 1
+F postgres [7 OV-010 SyncMutations (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [7 OV-010 SyncMutations (Job)] Ord rows in storage: 1
+F postgres [7 OV-010 SyncMutations (Job)] Job attempt_fence=Some(Int(1))
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [7 OV-010 SyncMutations (Job)]   task status=Success host_linked=true
+N8 postgres invoice tenant=A no=Some(Int(1))
+N8 postgres reserve with forged step: [1001]
+N8 postgres reserve on a fresh scope with forged initial_value: [900]
+N8 postgres ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 postgres reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 postgres invoice tenant=A no=Some(Int(8052))
+N8 postgres invoice tenant=B no=Some(Int(901))
+Total tests: 3, passed: 3, failed: 0.
+exit=0
+$ moon test --target native src/wsc_c42b_acc_probes_test.mbt
+A1-control sqlite task table: _AsyncTask_g_tk
+A1-control sqlite [register] accepted
+A1-control sqlite [setup] accepted
+A1-control sqlite [create Tk rows] accepted
+A1-control sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control sqlite removed=0
+A1-control sqlite [invalidate_unapplied_tasks(All)] accepted
+A1-control sqlite [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite task table: Tk
+A1 sqlite [register] accepted
+A1 sqlite [setup] accepted
+A1 sqlite [create Tk rows] accepted
+A1 sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite removed=2
+A1 sqlite [invalidate_unapplied_tasks(All)] accepted
+A1 sqlite [after] Tk rows: 1 ["t2/done"]
+W43|sched|acc_forge|n=1|rej=1|unused=0|nt=1|own=NLog|ntnames=Ord|first=Create Ord/forged-control|keymatch=no|ord=inc
+A2 sqlite [control] raised: ComputationFailed(
+  computation="acc_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-control",
+)
+A2 sqlite [control] _Outbox_ rows: 0
+A2 sqlite [control] Ord rows in storage: 0
+W43|sched|acc_forge|n=2|rej=2|unused=0|nt=2|own=NLog|ntnames=Ord,_InteractionEvent_|first=Create Ord/forged-forge|keymatch=no|ord=inc
+A2 sqlite [forge] raised: ComputationFailed(
+  computation="acc_forge",
+  message="R-10 trial C1: 2 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-forge",
+)
+A2 sqlite [forge] _Outbox_ rows: 0
+A2 sqlite [forge] Ord rows in storage: 0
+A1-control postgres task table: _AsyncTask_g_tk
+A1-control postgres [register] accepted
+A1-control postgres [setup] accepted
+A1-control postgres [create Tk rows] accepted
+A1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control postgres removed=0
+A1-control postgres [invalidate_unapplied_tasks(All)] accepted
+A1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+W43|sched|acc_forge|n=1|rej=1|unused=0|nt=1|own=NLog|ntnames=Ord|first=Create Ord/forged-control|keymatch=no|ord=inc
+A2 postgres [control] raised: ComputationFailed(
+  computation="acc_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-control",
+)
+A2 postgres [control] _Outbox_ rows: 0
+A2 postgres [control] Ord rows in storage: 0
+W43|sched|acc_forge|n=2|rej=2|unused=0|nt=2|own=NLog|ntnames=Ord,_InteractionEvent_|first=Create Ord/forged-forge|keymatch=no|ord=inc
+A2 postgres [forge] raised: ComputationFailed(
+  computation="acc_forge",
+  message="R-10 trial C1: 2 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-forge",
+)
+A2 postgres [forge] _Outbox_ rows: 0
+A2 postgres [forge] Ord rows in storage: 0
+A1 postgres task table: Tk
+A1 postgres [register] accepted
+A1 postgres [setup] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"freshness_key\" does not exist",
+  ),
+)
+A1 postgres [create Tk rows] accepted
+A1 postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 postgres removed=2
+A1 postgres [invalidate_unapplied_tasks(All)] accepted
+A1 postgres [after] Tk rows: 1 ["t2/done"]
+Total tests: 2, passed: 2, failed: 0.
+exit=0
+$ moon test --target native src/wsc_c43b_probes_test.mbt
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=0|unused=0|nt=1|own=POut|ntnames=POutHot|ord=inc
+P sqlite [P1 mk] accepted
+P sqlite [P1 mk] POut: 1 ["mk"]
+P sqlite [P1 mk] POutHot: 1 ["mk"]
+P sqlite [P1 mk] POutWithChild: 0 []
+P sqlite [P1 mk] PTag: 0 []
+P sqlite [P1 mk] PChild: 0 []
+P sqlite [P1 mk] PDep: 0 []
+P sqlite [P1 mk] POutTag links: 0
+P sqlite [P1 mk] _Outbox_ pout.created rows: 1
+P sqlite [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_child reports 2 event(s): Create PChild, Create POutWithChild
+W43|sched|p_child|n=2|rej=0|unused=0|nt=1|own=PChild|ntnames=POutWithChild|ord=inc
+P sqlite [P2 child] accepted
+P sqlite [P2 child] POut: 1 ["mk"]
+P sqlite [P2 child] POutHot: 1 ["mk"]
+P sqlite [P2 child] POutWithChild: 1 ["mk"]
+P sqlite [P2 child] PTag: 0 []
+P sqlite [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P sqlite [P2 child] PDep: 0 []
+P sqlite [P2 child] POutTag links: 0
+P sqlite [P2 child] _Outbox_ pout.created rows: 1
+P sqlite [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [P3 before] POut: 1 ["mk"]
+P sqlite [P3 before] POutHot: 1 ["mk"]
+P sqlite [P3 before] POutWithChild: 1 ["mk"]
+P sqlite [P3 before] PTag: 1 ["tag1"]
+P sqlite [P3 before] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P sqlite [P3 before] PDep: 1 ["dep1"]
+P sqlite [P3 before] POutTag links: 1
+P sqlite [P3 before] _Outbox_ pout.created rows: 1
+P sqlite [P3 before]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_out reports 6 event(s): Delete POutTag, Update PChild, Delete POutWithChild, Delete PDep, Delete POutHot, Delete POut
+W43|sched|p_out|n=6|rej=0|unused=0|nt=5|own=POut|ntnames=POutTag,PChild,POutWithChild,PDep,POutHot|ord=inc
+P sqlite [P3 rm] accepted
+P sqlite [P3 rm] POut: 0 []
+P sqlite [P3 rm] POutHot: 0 []
+P sqlite [P3 rm] POutWithChild: 0 []
+P sqlite [P3 rm] PTag: 1 ["tag1"]
+P sqlite [P3 rm] PChild: 1 ["c1(parent=Null)"]
+P sqlite [P3 rm] PDep: 0 []
+P sqlite [P3 rm] POutTag links: 0
+P sqlite [P3 rm] _Outbox_ pout.created rows: 1
+P sqlite [P3 rm]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=0|unused=0|nt=1|own=POut|ntnames=POutHot|ord=inc
+P sqlite [T0 mk again] accepted
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=1|unused=1|nt=1|own=POut|ntnames=POutHot|first=Create POut/rec_12|keymatch=yes|ord=inc
+P sqlite [T1 tamper] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_12",
+)
+P sqlite [T1 tamper] POut: 1 ["mk"]
+P sqlite [T1 tamper] POutHot: 1 ["mk"]
+P sqlite [T1 tamper] POutWithChild: 0 []
+P sqlite [T1 tamper] PTag: 1 ["tag1"]
+P sqlite [T1 tamper] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T1 tamper] PDep: 0 []
+P sqlite [T1 tamper] POutTag links: 0
+P sqlite [T1 tamper] _Outbox_ pout.created rows: 2
+P sqlite [T1 tamper]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T1 tamper]   outbox record_id=Some(Text("rec_10")) hot=true
+P sqlite p_out reports 3 event(s): Create POut, Create POutHot, Create POut
+W43|sched|p_out|n=3|rej=1|unused=0|nt=1|own=POut|ntnames=POutHot|first=Create POut/rec_14|keymatch=no|ord=inc
+P sqlite [T2 dup] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_14",
+)
+P sqlite [T2 dup] POut: 1 ["mk"]
+P sqlite [T2 dup] POutHot: 1 ["mk"]
+P sqlite [T2 dup] POutWithChild: 0 []
+P sqlite [T2 dup] PTag: 1 ["tag1"]
+P sqlite [T2 dup] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T2 dup] PDep: 0 []
+P sqlite [T2 dup] POutTag links: 0
+P sqlite [T2 dup] _Outbox_ pout.created rows: 2
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_10")) hot=true
+P sqlite p_out replays 1 stored row(s) as Create events
+W43|sched|p_out|n=1|rej=1|unused=0|nt=0|first=Create POut/rec_10|keymatch=no|ord=inc
+P sqlite [T3 replay] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_10",
+)
+P sqlite [T3 replay] POut: 1 ["mk"]
+P sqlite [T3 replay] POutHot: 1 ["mk"]
+P sqlite [T3 replay] POutWithChild: 0 []
+P sqlite [T3 replay] PTag: 1 ["tag1"]
+P sqlite [T3 replay] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T3 replay] PDep: 0 []
+P sqlite [T3 replay] POutTag links: 0
+P sqlite [T3 replay] _Outbox_ pout.created rows: 2
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_10")) hot=true
+R sqlite [R control] accepted
+R sqlite [R control] interaction event rows: 1
+R sqlite [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R sqlite [R control] Ord rows in storage: 0
+W43|sched|r_forge|n=1|rej=1|unused=0|nt=1|own=NLog|ntnames=Ord|first=Create Ord/forged-r|keymatch=no|ord=inc
+R sqlite [R forge] raised: ComputationFailed(
+  computation="r_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-r",
+)
+R sqlite [R forge] interaction event rows: 1
+R sqlite [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R sqlite [R forge] Ord rows in storage: 0
+Q sqlite [Q value] handle_async_return -> Applied
+Q sqlite [Q value] accepted
+Q sqlite [Q value] QH k=value score=Some(Text("v"))
+Q sqlite [Q value] task status=Applied
+Q sqlite [Q value] QH rows: 3
+W43|ov017h|async_return|n=1|rej=0|unused=0|nt=0|ord=inc
+Q sqlite [Q real] handle_async_return -> Applied
+Q sqlite [Q real] accepted
+Q sqlite [Q real] QH k=real score=Some(Text("written"))
+Q sqlite [Q real] task status=Applied
+Q sqlite [Q real] QH rows: 3
+W43|ov017h|async_return|n=1|rej=1|unused=0|nt=0|first=Create QH/forged-q|keymatch=no|ord=inc
+Q sqlite [Q forge] raised: Runtime(
+  ComputationFailed(
+    computation="async_return",
+    message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create QH/forged-q",
+  ),
+)
+Q sqlite [Q forge] QH k=forge score=Some(Null)
+Q sqlite [Q forge] task status=Success
+Q sqlite [Q forge] QH rows: 3
+B sqlite [B control (one row)] accepted
+B sqlite [B control (one row)] _Outbox_ rows: 0 
+B sqlite [B control (one row)] Ord rows in storage: 0
+B batch method given 2 event(s)
+W43|batch|b_forge|n=1|rej=1|unused=0|nt=1|own=BLog|ntnames=Ord|first=Create Ord/forged-b|keymatch=no|ord=inc
+B sqlite [B batch (two rows)] raised: ComputationFailed(
+  computation="b_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-b",
+)
+B sqlite [B batch (two rows)] _Outbox_ rows: 0 
+B sqlite [B batch (two rows)] Ord rows in storage: 0
+M sqlite m_comp compute_full reports 1 event(s)
+W43|migration|m_comp|n=1|rej=0|unused=0|nt=0|ord=inc
+M sqlite m_comp compute_full reports 1 event(s)
+W43|migration|m_comp|n=1|rej=0|unused=0|nt=0|ord=inc
+M sqlite [M real] accepted
+M sqlite [M real] _Outbox_ rows: 0 
+M sqlite [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+R postgres [R control] accepted
+R postgres [R control] interaction event rows: 1
+R postgres [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R postgres [R control] Ord rows in storage: 0
+W43|sched|r_forge|n=1|rej=1|unused=0|nt=1|own=NLog|ntnames=Ord|first=Create Ord/forged-r|keymatch=no|ord=inc
+R postgres [R forge] raised: ComputationFailed(
+  computation="r_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-r",
+)
+R postgres [R forge] interaction event rows: 1
+R postgres [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R postgres [R forge] Ord rows in storage: 0
+B postgres [B control (one row)] accepted
+B postgres [B control (one row)] _Outbox_ rows: 0 
+B postgres [B control (one row)] Ord rows in storage: 0
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=0|unused=0|nt=1|own=POut|ntnames=POutHot|ord=inc
+B batch method given 2 event(s)
+W43|batch|b_forge|n=1|rej=1|unused=0|nt=1|own=BLog|ntnames=Ord|first=Create Ord/forged-b|keymatch=no|ord=inc
+P postgres [P1 mk] accepted
+B postgres [B batch (two rows)] raised: ComputationFailed(
+  computation="b_forge",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-b",
+)
+P postgres [P1 mk] POut: 1 ["mk"]
+B postgres [B batch (two rows)] _Outbox_ rows: 0 
+P postgres [P1 mk] POutHot: 1 ["mk"]
+B postgres [B batch (two rows)] Ord rows in storage: 0
+P postgres [P1 mk] POutWithChild: 0 []
+P postgres [P1 mk] PTag: 0 []
+P postgres [P1 mk] PChild: 0 []
+P postgres [P1 mk] PDep: 0 []
+P postgres [P1 mk] POutTag links: 0
+Q postgres [Q value] handle_async_return -> Applied
+Q postgres [Q value] accepted
+P postgres [P1 mk] _Outbox_ pout.created rows: 1
+P postgres [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
+Q postgres [Q value] QH k=value score=Some(Text("v"))
+Q postgres [Q value] task status=Applied
+Q postgres [Q value] QH rows: 3
+P postgres p_child reports 2 event(s): Create PChild, Create POutWithChild
+W43|sched|p_child|n=2|rej=0|unused=0|nt=1|own=PChild|ntnames=POutWithChild|ord=inc
+P postgres [P2 child] accepted
+P postgres [P2 child] POut: 1 ["mk"]
+P postgres [P2 child] POutHot: 1 ["mk"]
+P postgres [P2 child] POutWithChild: 1 ["mk"]
+P postgres [P2 child] PTag: 0 []
+P postgres [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+W43|ov017h|async_return|n=1|rej=0|unused=0|nt=0|ord=inc
+P postgres [P2 child] PDep: 0 []
+P postgres [P2 child] POutTag links: 0
+P postgres [P2 child] _Outbox_ pout.created rows: 1
+P postgres [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
+Q postgres [Q real] handle_async_return -> Applied
+Q postgres [Q real] accepted
+Q postgres [Q real] QH k=real score=Some(Text("written"))
+Q postgres [Q real] task status=Applied
+Q postgres [Q real] QH rows: 3
+W43|ov017h|async_return|n=1|rej=1|unused=0|nt=0|first=Create QH/forged-q|keymatch=no|ord=inc
+Q postgres [Q forge] raised: Runtime(
+  ComputationFailed(
+    computation="async_return",
+    message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create QH/forged-q",
+  ),
+)
+Q postgres [Q forge] QH k=forge score=Some(Null)
+Q postgres [Q forge] task status=Success
+Q postgres [Q forge] QH rows: 3
+P postgres [P3 before] POut: 1 ["mk"]
+P postgres [P3 before] POutHot: 1 ["mk"]
+P postgres [P3 before] POutWithChild: 1 ["mk"]
+P postgres [P3 before] PTag: 1 ["tag1"]
+P postgres [P3 before] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P postgres [P3 before] PDep: 1 ["dep1"]
+P postgres [P3 before] POutTag links: 1
+P postgres [P3 before] _Outbox_ pout.created rows: 1
+P postgres [P3 before]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres p_out reports 6 event(s): Delete POutTag, Update PChild, Delete POutWithChild, Delete PDep, Delete POutHot, Delete POut
+W43|sched|p_out|n=6|rej=0|unused=0|nt=5|own=POut|ntnames=POutTag,PChild,POutWithChild,PDep,POutHot|ord=inc
+P postgres [P3 rm] accepted
+P postgres [P3 rm] POut: 0 []
+P postgres [P3 rm] POutHot: 0 []
+P postgres [P3 rm] POutWithChild: 0 []
+P postgres [P3 rm] PTag: 1 ["tag1"]
+P postgres [P3 rm] PChild: 1 ["c1(parent=Null)"]
+P postgres [P3 rm] PDep: 0 []
+P postgres [P3 rm] POutTag links: 0
+P postgres [P3 rm] _Outbox_ pout.created rows: 1
+P postgres [P3 rm]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=0|unused=0|nt=1|own=POut|ntnames=POutHot|ord=inc
+P postgres [T0 mk again] accepted
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+W43|sched|p_out|n=2|rej=1|unused=1|nt=1|own=POut|ntnames=POutHot|first=Create POut/rec_12|keymatch=yes|ord=inc
+P postgres [T1 tamper] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_12",
+)
+P postgres [T1 tamper] POut: 1 ["mk"]
+P postgres [T1 tamper] POutHot: 1 ["mk"]
+P postgres [T1 tamper] POutWithChild: 0 []
+P postgres [T1 tamper] PTag: 1 ["tag1"]
+P postgres [T1 tamper] PChild: 1 ["c1(parent=Null)"]
+P postgres [T1 tamper] PDep: 0 []
+P postgres [T1 tamper] POutTag links: 0
+P postgres [T1 tamper] _Outbox_ pout.created rows: 2
+P postgres [T1 tamper]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T1 tamper]   outbox record_id=Some(Text("rec_10")) hot=true
+P postgres p_out reports 3 event(s): Create POut, Create POutHot, Create POut
+W43|sched|p_out|n=3|rej=1|unused=0|nt=1|own=POut|ntnames=POutHot|first=Create POut/rec_14|keymatch=no|ord=inc
+P postgres [T2 dup] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_14",
+)
+P postgres [T2 dup] POut: 1 ["mk"]
+P postgres [T2 dup] POutHot: 1 ["mk"]
+P postgres [T2 dup] POutWithChild: 0 []
+P postgres [T2 dup] PTag: 1 ["tag1"]
+P postgres [T2 dup] PChild: 1 ["c1(parent=Null)"]
+P postgres [T2 dup] PDep: 0 []
+P postgres [T2 dup] POutTag links: 0
+P postgres [T2 dup] _Outbox_ pout.created rows: 2
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_10")) hot=true
+P postgres p_out replays 1 stored row(s) as Create events
+W43|sched|p_out|n=1|rej=1|unused=0|nt=0|first=Create POut/rec_10|keymatch=no|ord=inc
+P postgres [T3 replay] raised: ComputationFailed(
+  computation="p_out",
+  message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create POut/rec_10",
+)
+P postgres [T3 replay] POut: 1 ["mk"]
+P postgres [T3 replay] POutHot: 1 ["mk"]
+P postgres [T3 replay] POutWithChild: 0 []
+P postgres [T3 replay] PTag: 1 ["tag1"]
+P postgres [T3 replay] PChild: 1 ["c1(parent=Null)"]
+P postgres [T3 replay] PDep: 0 []
+P postgres [T3 replay] POutTag links: 0
+P postgres [T3 replay] _Outbox_ pout.created rows: 2
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_10")) hot=true
+M postgres m_comp compute_full reports 1 event(s)
+W43|migration|m_comp|n=1|rej=0|unused=0|nt=0|ord=inc
+M postgres m_comp compute_full reports 1 event(s)
+W43|migration|m_comp|n=1|rej=0|unused=0|nt=0|ord=inc
+M postgres [M real] accepted
+M postgres [M real] _Outbox_ rows: 0 
+M postgres [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+M sqlite m_comp compute_full reports a forged Create Ord
+W43|migration|m_comp|n=1|rej=1|unused=0|nt=1|own=MSrc|ntnames=Ord|first=Create Ord/forged-m|keymatch=no|ord=inc
+M sqlite [M forge] raised: Runtime(
+  ComputationFailed(
+    computation="m_comp",
+    message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-m",
+  ),
+)
+M sqlite [M forge] _Outbox_ rows: 0 
+M sqlite [M forge] MSrc tags: Some(Null), Some(Null); Ord rows: 0
+M postgres m_comp compute_full reports a forged Create Ord
+W43|migration|m_comp|n=1|rej=1|unused=0|nt=1|own=MSrc|ntnames=Ord|first=Create Ord/forged-m|keymatch=no|ord=inc
+M postgres [M forge] raised: Runtime(
+  ComputationFailed(
+    computation="m_comp",
+    message="R-10 trial C1: 1 reported event(s) do not match a write made through this computation's context; first: Create Ord/forged-m",
+  ),
+)
+M postgres [M forge] _Outbox_ rows: 0 
+M postgres [M forge] MSrc tags: Some(Null), Some(Null); Ord rows: 0
+Total tests: 5, passed: 5, failed: 0.
+exit=0

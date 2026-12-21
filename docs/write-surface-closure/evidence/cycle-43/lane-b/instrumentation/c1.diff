@@ -1,0 +1,610 @@
+diff --git a/src/async_computations/handle.mbt b/src/async_computations/handle.mbt
+index 8953538..21e634a 100644
+--- a/src/async_computations/handle.mbt
++++ b/src/async_computations/handle.mbt
+@@ -180,10 +180,12 @@ async fn apply_return_result_in_tx(
+ ) -> Unit raise @runtime.RuntimeError {
+   match result {
+     AsyncReturnApplyResult::NoOp => ()
+-    AsyncReturnApplyResult::Mutations(muts) =>
++    AsyncReturnApplyResult::Mutations(muts) => {
++      ctx.wsc_verify_reported_events("ov017h", "async_return", muts)
+       for m in muts {
+         emitted.push(m)
+       }
++    }
+     AsyncReturnApplyResult::EntityRecords(records) =>
+       match target {
+         @runtime.ComputationTarget::Entity(entity_name) =>
+diff --git a/src/migration/keyset_batch.mbt b/src/migration/keyset_batch.mbt
+index a7e5c14..579cd2a 100644
+--- a/src/migration/keyset_batch.mbt
++++ b/src/migration/keyset_batch.mbt
+@@ -1607,6 +1607,7 @@ async fn run_batched_short_tx_phase2(
+                 out,
+                 false,
+                 batch_events,
++                wsc_ctx=Some(comp_ctx),
+               )
+               let next_cp : MigrationBatchCheckpoint = {
+                 stage: "recompute",
+@@ -1710,6 +1711,7 @@ async fn run_batched_short_tx_phase2(
+                     is_prop_takeover &&
+                     comp_manifest.computation_type != "Lookup",
+                     batch_events,
++                    wsc_ctx=Some(comp_ctx),
+                   )
+                 }
+                 let n_read = rows.length()
+diff --git a/src/migration/recompute_executor.mbt b/src/migration/recompute_executor.mbt
+index e907194..837b0d2 100644
+--- a/src/migration/recompute_executor.mbt
++++ b/src/migration/recompute_executor.mbt
+@@ -2791,6 +2791,7 @@ async fn apply_migration_computation_output_in_tx(
+   output : @runtime.ComputationOutput,
+   skip_as_null : Bool,
+   emitted_out : Array[@storage.RecordMutationEvent],
++  wsc_ctx? : @runtime.ComputationContext? = None,
+ ) -> Unit raise MigrationError {
+   match output {
+     @runtime.ComputationOutput::Skip =>
+@@ -2851,10 +2852,21 @@ async fn apply_migration_computation_output_in_tx(
+           data_context +
+           ") returned AsyncScheduled during migration without an approved async-completion-handler",
+       )
+-    @runtime.ComputationOutput::Mutations(muts) =>
++    @runtime.ComputationOutput::Mutations(muts) => {
++      match wsc_ctx {
++        Some(c) =>
++          c.wsc_verify_reported_events("migration", comp_id, muts) catch {
++            err => raise MigrationError::Runtime(err)
++          }
++        None =>
++          if muts.length() > 0 {
++            println("W43|migration-unchecked|\{comp_id}|n=\{muts.length()}")
++          }
++      }
+       for m in muts {
+         emitted_out.push(m)
+       }
++    }
+     @runtime.ComputationOutput::RecordPatch(patch) =>
+       match (target, host_id) {
+         (
+@@ -4298,6 +4310,7 @@ async fn run_migration_recomputations_in_tx(
+           out,
+           false,
+           item_events,
++          wsc_ctx=Some(comp_ctx),
+         )
+       }
+       @runtime.ComputationTarget::Property(entity~, ..)
+@@ -4349,6 +4362,7 @@ async fn run_migration_recomputations_in_tx(
+                 out,
+                 is_prop_takeover && comp_manifest.computation_type != "Lookup",
+                 item_events,
++                wsc_ctx=Some(comp_ctx),
+               )
+             }
+             if rows.length() < batch_size {
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index edc5870..831cbd5 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -1686,6 +1686,9 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
+         let extra = hook.after_propagation_before_finalize(
+           phase1_ctx, wave_input,
+         )
++        phase1_ctx.wsc_verify_reported_events(
++          "hook", "phase1", extra, enforce=false,
++        )
+         for ev in extra {
+           phase1_wave.push(ev)
+         }
+@@ -3022,6 +3025,9 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
+     let extra = hook.after_propagation_before_finalize(
+       phase1_ctx, snapshot_events,
+     )
++    phase1_ctx.wsc_verify_reported_events(
++      "hook", "phase1", extra, enforce=false,
++    )
+     for ev in extra {
+       phase1_wave.push(ev)
+     }
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 6efe67e..73b574f 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -245,6 +245,7 @@ pub async fn ComputationContext::update_owned_entity(Self, String, @storage.Matc
+ pub async fn ComputationContext::update_owned_property(Self, String, String, String, @driver.SqlValue, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+ pub async fn ComputationContext::update_owned_relation_by_id(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.Record raise RuntimeError
+ pub async fn ComputationContext::upsert_owned_entity_by_key(Self, String, Array[String], Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.UpsertOutcome raise RuntimeError
++pub fn ComputationContext::wsc_verify_reported_events(Self, String, String, Array[@storage.RecordMutationEvent], enforce? : Bool) -> Unit raise RuntimeError
+ 
+ #derive(Eq, @debug.Debug)
+ pub(all) enum ComputationKind {
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index d250c00..e557c40 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -131,6 +131,7 @@ pub struct ComputationContext {
+   priv active_owner : ComputationTarget?
+   priv allow_external_process_fence : Bool
+   priv auto_created_host_events : Array[@storage.RecordMutationEvent]?
++  priv event_ledger : WscEventLedger
+ }
+ 
+ ///|
+@@ -153,6 +154,7 @@ pub fn ComputationContext::new(
+     active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+     allow_external_process_fence: false,
+     auto_created_host_events: None,
++    event_ledger: WscEventLedger::fresh(),
+   }
+ }
+ 
+@@ -176,6 +178,7 @@ fn ComputationContext::with_full_old_record_entities(
+     active_owner: None,
+     allow_external_process_fence: false,
+     auto_created_host_events,
++    event_ledger: WscEventLedger::fresh(),
+   }
+ }
+ 
+@@ -198,6 +201,7 @@ fn ComputationContext::for_runtime_hook(
+     active_owner: None,
+     allow_external_process_fence: true,
+     auto_created_host_events: None,
++    event_ledger: WscEventLedger::fresh(),
+   }
+ }
+ 
+@@ -218,6 +222,7 @@ fn ComputationContext::with_owner_scope(
+     active_owner: owner.map(fn(t) { t.owned_copy() }),
+     allow_external_process_fence: false,
+     auto_created_host_events: self.auto_created_host_events,
++    event_ledger: WscEventLedger::fresh(),
+   }
+ }
+ 
+@@ -629,7 +634,8 @@ pub async fn ComputationContext::create_owned_entity(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  insert_entity_row_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = insert_entity_row_in_tx(
+     self.storage,
+     self.tx,
+     entity_name,
+@@ -637,6 +643,8 @@ pub async fn ComputationContext::create_owned_entity(
+     emitted,
+     self.insert_clock_ms,
+   )
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -651,7 +659,8 @@ pub async fn ComputationContext::update_owned_entity(
+   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  self.storage.update_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.update_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     entity_name,
+@@ -662,6 +671,8 @@ pub async fn ComputationContext::update_owned_entity(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -675,7 +686,8 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  upsert_entity_row_by_key_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = upsert_entity_row_by_key_in_tx(
+     self.storage,
+     self.tx,
+     entity_name,
+@@ -684,6 +696,8 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+     emitted,
+     self.insert_clock_ms,
+   )
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -696,7 +710,8 @@ pub async fn ComputationContext::delete_owned_entity(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_entity_owner(entity_name)
+-  self.storage.delete_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.delete_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     entity_name,
+@@ -705,6 +720,8 @@ pub async fn ComputationContext::delete_owned_entity(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -719,7 +736,8 @@ pub async fn ComputationContext::create_owned_relation(
+   properties~ : Map[String, @driver.SqlValue] = Map([]),
+ ) -> @storage.Record raise RuntimeError {
+   self.require_relation_owner(relation_name)
+-  insert_relation_link_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = insert_relation_link_in_tx(
+     self.storage,
+     self.tx,
+     relation_name,
+@@ -729,6 +747,8 @@ pub async fn ComputationContext::create_owned_relation(
+     emitted,
+     self.insert_clock_ms,
+   )
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -742,7 +762,8 @@ pub async fn ComputationContext::update_owned_relation_by_id(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.Record raise RuntimeError {
+   self.require_relation_owner(relation_name)
+-  self.storage.update_relation_by_id_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.update_relation_by_id_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     relation_name,
+@@ -752,6 +773,8 @@ pub async fn ComputationContext::update_owned_relation_by_id(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -765,7 +788,8 @@ pub async fn ComputationContext::delete_owned_relation(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_relation_owner(relation_name)
+-  self.storage.delete_relation_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.delete_relation_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     relation_name,
+@@ -775,6 +799,8 @@ pub async fn ComputationContext::delete_owned_relation(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -836,7 +862,8 @@ pub async fn ComputationContext::update_owned_property(
+   self.require_property_owner(record_name, property)
+   let patch : Map[String, @driver.SqlValue] = Map([])
+   patch.set(property, value)
+-  if self.storage.table_map.is_relation_or_relation_view(record_name) {
++  let wsc_from = emitted.length()
++  let wsc_r = if self.storage.table_map.is_relation_or_relation_view(record_name) {
+     let _ = self.storage.update_relation_by_id_in_tx(
+       @kernel.Cap::mint(),
+       self.tx,
+@@ -860,6 +887,8 @@ pub async fn ComputationContext::update_owned_property(
+       err => raise RuntimeError::Storage(err)
+     }
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -873,7 +902,8 @@ pub async fn ComputationContext::atomic_delta_owned(
+   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+ ) -> Array[@storage.Record] raise RuntimeError {
+   self.require_patch_properties_owned(entity_name, deltas)
+-  self.storage.atomic_delta_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.atomic_delta_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     entity_name,
+@@ -884,6 +914,8 @@ pub async fn ComputationContext::atomic_delta_owned(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -901,7 +933,8 @@ pub async fn ComputationContext::compare_and_set_owned(
+   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
+ ) -> @storage.CasUpdateOutcome raise RuntimeError {
+   self.require_patch_properties_owned(entity_name, patch)
+-  self.storage.compare_and_set_record_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.compare_and_set_record_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     entity_name,
+@@ -915,6 +948,8 @@ pub async fn ComputationContext::compare_and_set_owned(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -931,7 +966,8 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
+   expected_fence~ : (String, @driver.SqlValue)? = None,
+ ) -> @storage.CasUpdateOutcome raise RuntimeError {
+   self.require_patch_properties_owned(relation_name, patch)
+-  self.storage.compare_and_set_relation_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.compare_and_set_relation_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     relation_name,
+@@ -944,6 +980,8 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+@@ -978,7 +1016,8 @@ pub async fn ComputationContext::advance_external_process_fence(
+         field="attempt_fence",
+       )
+   }
+-  self.storage.update_in_tx(
++  let wsc_from = emitted.length()
++  let wsc_r = self.storage.update_in_tx(
+     @kernel.Cap::mint(),
+     self.tx,
+     proc.host_entity,
+@@ -991,6 +1030,8 @@ pub async fn ComputationContext::advance_external_process_fence(
+   ) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  self.wsc_record_from(emitted, wsc_from)
++  wsc_r
+ }
+ 
+ ///|
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index 17a6828..da72839 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -1532,6 +1532,7 @@ async fn apply_computation_output(
+       }
+     }
+     ComputationOutput::Mutations(muts) => {
++      ctx.wsc_verify_reported_events("sched", handle.id(), muts)
+       for ahook in async_hooks {
+         ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
+       }
+@@ -2207,6 +2208,11 @@ async fn Scheduler::propagate_with_insert_clock(
+               handle_ctx, batch_events, skip_hosts,
+             ) {
+             Some(batch_emitted) => {
++              handle_ctx.wsc_verify_reported_events(
++                "batch",
++                handle.id(),
++                batch_emitted,
++              )
+               for em in batch_emitted {
+                 for ahook in async_hooks {
+                   ahook.on_sync_output_produced(
+diff --git a/src/runtime/wsc_r10_trial.mbt b/src/runtime/wsc_r10_trial.mbt
+new file mode 100644
+index 0000000..cb8e791
+--- /dev/null
++++ b/src/runtime/wsc_r10_trial.mbt
+@@ -0,0 +1,183 @@
++// R-10 criterion trial (cycle 43, lane B). Instrumentation in a scratch clone, not product code.
++//
++// Candidate C1: an event a computation hands to the kernel (ComputationOutput::Mutations,
++// compute_batch_incremental, AsyncReturnApplyResult::Mutations, the migration recompute) is accepted
++// only if it equals, by value, an event that the storage layer reported for a write made through the
++// context the kernel gave that computation, and each such reported event is accepted at most once.
++// The context keeps a value snapshot of every event its write methods appended to the caller's
++// `emitted` array, so changing an event after the write does not make it match.
++
++///|
++priv struct WscEventLedger {
++  entries : Array[@storage.RecordMutationEvent]
++  used : Array[Bool]
++}
++
++///|
++fn WscEventLedger::fresh() -> WscEventLedger {
++  { entries: [], used: [] }
++}
++
++///|
++fn wsc_snapshot_record(r : @storage.Record) -> @storage.Record {
++  @storage.Record::new(fields=r.fields.copy(), relations=r.relations.copy())
++}
++
++///|
++fn wsc_snapshot_event(
++  e : @storage.RecordMutationEvent,
++) -> @storage.RecordMutationEvent {
++  @storage.RecordMutationEvent::new(
++    kind=e.kind,
++    record_name=e.record_name,
++    record_id=e.record_id,
++    record=e.record.map(wsc_snapshot_record),
++    old_record=e.old_record.map(wsc_snapshot_record),
++    changed_keys=e.changed_keys.copy(),
++  )
++}
++
++///|
++fn wsc_event_value_eq(
++  a : @storage.RecordMutationEvent,
++  b : @storage.RecordMutationEvent,
++) -> Bool {
++  a.kind == b.kind &&
++  a.record_name == b.record_name &&
++  a.record_id == b.record_id &&
++  a.record == b.record &&
++  a.old_record == b.old_record &&
++  a.changed_keys == b.changed_keys
++}
++
++///|
++fn wsc_kind_text(k : @core.MutationEventKind) -> String {
++  match k {
++    @core.MutationEventKind::Create => "Create"
++    @core.MutationEventKind::Update => "Update"
++    @core.MutationEventKind::Delete => "Delete"
++    @core.MutationEventKind::Any => "Any"
++  }
++}
++
++///|
++fn ComputationContext::wsc_record_from(
++  self : ComputationContext,
++  emitted : Array[@storage.RecordMutationEvent],
++  from : Int,
++) -> Unit {
++  for i = from; i < emitted.length(); i = i + 1 {
++    self.event_ledger.entries.push(wsc_snapshot_event(emitted[i]))
++    self.event_ledger.used.push(false)
++  }
++}
++
++///|
++/// Checks `events` against this context's ledger (candidate C1). Prints one line per call with a
++/// non-empty list: `W43|<channel>|<computation>|n=<events>|rej=<rejected>|unused=<ledger entries not
++/// yet matched>`; for a rejected event also `|first=<kind> <record_name>/<record_id>|keymatch=<yes|no>`
++/// (`keymatch=yes`: some unused entry has the same kind, record and id but differs in content); then
++/// `|nt=<events on a record other than the computation's own>` (with `own=` and `ntnames=` when non-zero)
++/// and `|ord=inc|noninc` (whether matched ledger positions increase along the list).
++/// `enforce=false` only prints.
++pub fn ComputationContext::wsc_verify_reported_events(
++  self : ComputationContext,
++  channel : String,
++  computation : String,
++  events : Array[@storage.RecordMutationEvent],
++  enforce~ : Bool = true,
++) -> Unit raise RuntimeError {
++  if events.length() == 0 {
++    return
++  }
++  let led = self.event_ledger
++  let mut rejected = 0
++  let mut first_bad = ""
++  let mut keymatch = false
++  // Whether the matched ledger positions increase along `events` (the handle reported the events in
++  // the order the storage layer reported them).
++  let mut last_hit = -1
++  let mut in_order = true
++  for ev in events {
++    let mut hit = false
++    for i = 0; i < led.entries.length(); i = i + 1 {
++      if !led.used[i] && wsc_event_value_eq(led.entries[i], ev) {
++        led.used[i] = true
++        hit = true
++        if i < last_hit {
++          in_order = false
++        }
++        last_hit = i
++        break
++      }
++    }
++    if !hit {
++      rejected += 1
++      if first_bad == "" {
++        first_bad = wsc_kind_text(ev.kind) +
++          " " +
++          ev.record_name +
++          "/" +
++          ev.record_id
++        for i = 0; i < led.entries.length(); i = i + 1 {
++          let le = led.entries[i]
++          if !led.used[i] &&
++            le.kind == ev.kind &&
++            le.record_name == ev.record_name &&
++            le.record_id == ev.record_id {
++            keymatch = true
++          }
++        }
++      }
++    }
++  }
++  let mut unused = 0
++  for u in led.used {
++    if !u {
++      unused += 1
++    }
++  }
++  // Events on a record other than the computation's own target record (view rows, join-table links,
++  // cascaded or foreign-key-nulled rows, ...): counted so the run shows such events were checked.
++  let own = match self.active_owner {
++    Some(ComputationTarget::Entity(n)) | Some(ComputationTarget::Relation(n)) =>
++      n
++    Some(ComputationTarget::Property(entity~, ..)) => entity
++    Some(ComputationTarget::Properties(record~, ..)) => record
++    Some(ComputationTarget::Global(_)) => real_dictionary_table_name
++    None => ""
++  }
++  let nt_names : Array[String] = []
++  let mut nt = 0
++  for ev in events {
++    if ev.record_name != own {
++      nt += 1
++      if !nt_names.contains(ev.record_name) {
++        nt_names.push(ev.record_name)
++      }
++    }
++  }
++  let nt_text = if nt > 0 {
++    "|nt=\{nt}|own=\{own}|ntnames=" + nt_names.join(",")
++  } else {
++    "|nt=0"
++  }
++  let tail = nt_text +
++    (if rejected > 0 {
++    "|first=" + first_bad + "|keymatch=" + (if keymatch { "yes" } else { "no" })
++  } else {
++    ""
++  })
++  println(
++    "W43|\{channel}|\{computation}|n=\{events.length()}|rej=\{rejected}|unused=\{unused}" +
++    tail +
++    (if in_order { "|ord=inc" } else { "|ord=noninc" }),
++  )
++  if rejected > 0 && enforce {
++    raise RuntimeError::ComputationFailed(
++      computation~,
++      message="R-10 trial C1: \{rejected} reported event(s) do not match a write made through this computation's context; first: " +
++        first_bad,
++    )
++  }
++}
