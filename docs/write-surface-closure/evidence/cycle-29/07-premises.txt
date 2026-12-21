@@ -2,12 +2,14 @@
 premises: on; command premises 52, file premises 4 (full text and outputs in premises.txt)
   C22	differs	quoted in (viii)-4	awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; 
   C24	differs	quoted in (viii)-2	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+  C36	unknown	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+  C37	unknown	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
   C45	differs	quoted in (viii)-7	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
   F02	differs	quoted in (viii)-2	src/driver/moon.pkg
   F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
   F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
 command premises whose raw standard output differs between the trees but is the same after masking line numbers (positions moved): 14: C01 C02 C03 C04 C05 C06 C23 C28 C29 C32 C33 C34 C35 C43
-rows with a premise that is not same: 61
+rows with a premise that is not same: 62
   HX-001	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
   HX-002	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
   HX-042	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
@@ -25,6 +27,7 @@ rows with a premise that is not same: 61
   HX-055	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
   HX-080	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
   HX-081	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
+  HX-124	premise-unknown:C36[HX-124 cell] ; premise-unknown:C37[HX-124 cell]	other reasons: differs:src/runtime{type Controller}
   SW-001	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-002	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-003	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}

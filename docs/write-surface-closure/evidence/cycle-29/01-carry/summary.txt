@@ -7,8 +7,9 @@ target: d8989bb; default base: 0a81e35; --bases entries: 0; normalisation: full;
 rows 416: 沿用 36, 重裁 380
 rows by the set of reason kinds:
   36	-
-  4	differs
+  3	differs
   45	differs,premise-differs
+  1	differs,premise-unknown
   299	no-adjudication
   16	premise
   3	premise,premise-differs
@@ -30,7 +31,7 @@ rows by the set of reason kinds:
   HX-054	premise-differs:C22[(viii)-4]
   HX-055	premise-differs:C22[(viii)-4]
   HX-118	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
-  HX-124	differs:src/runtime{type Controller}
+  HX-124	premise-unknown:C36[HX-124 cell] ; premise-unknown:C37[HX-124 cell] ; differs:src/runtime{type Controller}
   HX-126	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-001	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7] ; differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-002	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7] ; differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
@@ -282,8 +283,8 @@ premises: on; command premises 52, file premises 4 (full text and outputs in pre
   C33	same	quoted in HX-119 cell	git grep -n -E 'ensure_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
   C34	same	quoted in HX-124 cell	git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
   C35	same	quoted in HX-124 cell	git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
-  C36	same	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
-  C37	same	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
+  C36	unknown	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+  C37	unknown	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
   C38	same	quoted in (viii)-6	grep -E '^\| [A-Z]{2}-[0-9]+ \| \(xii\) ' docs/write-surface-closure/population.md | cut -d'|' -f2,4,5
   C39	same	quoted in (viii)-6	awk -F'\t' '$2 ~ /^REBIND:/ {print $1"\t"$2}' $D/rebind-sites.tsv
   C40	same	quoted in (viii)-6	cat $D/rebind-edges.tsv
@@ -304,7 +305,7 @@ premises: on; command premises 52, file premises 4 (full text and outputs in pre
   F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
   F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
 command premises whose raw standard output differs between the trees but is the same after masking line numbers (positions moved): 14: C01 C02 C03 C04 C05 C06 C23 C28 C29 C32 C33 C34 C35 C43
-rows with a premise that is not same: 61
+rows with a premise that is not same: 62
   HX-001	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
   HX-002	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
   HX-042	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
@@ -322,6 +323,7 @@ rows with a premise that is not same: 61
   HX-055	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
   HX-080	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
   HX-081	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
+  HX-124	premise-unknown:C36[HX-124 cell] ; premise-unknown:C37[HX-124 cell]	other reasons: differs:src/runtime{type Controller}
   SW-001	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-002	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-003	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}

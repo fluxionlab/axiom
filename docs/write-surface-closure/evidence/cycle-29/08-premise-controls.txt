@@ -30,11 +30,11 @@ premises whose state differs from main run: 4
   HX-119	premise-differs:C32[(viii)-5]
 RESULT: fails, as it must without carrying (contrast; the control discriminates)
 
-# base-vs-base: target = a raw copy of 0a81e35; 沿用 98
+# base-vs-base: target = a raw copy of 0a81e35; 沿用 97
 
 ## pc-import-line
 compared with: base-vs-base
-沿用 90 (base-vs-base: 98)
+沿用 89 (base-vs-base: 97)
 沿用 -> 重裁: 8: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
 重裁 -> 沿用: 0: -
 expected 沿用 -> 重裁 (from the population text): 8: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
@@ -50,7 +50,7 @@ RESULT: as expected
 
 ## pc-grep-line
 compared with: base-vs-base
-沿用 91 (base-vs-base: 98)
+沿用 90 (base-vs-base: 97)
 沿用 -> 重裁: 7: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
 重裁 -> 沿用: 0: -
 expected 沿用 -> 重裁 (from the population text): 7: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007

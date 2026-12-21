@@ -20,7 +20,8 @@
 # row's own 依据 cell and for every cited `(viii)-N` paragraph (one level, as for locations):
 #   * Command premise: a backtick span (single or double) whose text starts with a shell command word followed
 #     by an argument (COMMAND_RE; `\|` inside a table cell is the Markdown escape of `|`). It is run with bash
-#     (120 s alarm, stdin /dev/null, LC_ALL=C so that the tools read bytes as the population's commands were
+#     (120 s alarm, standard input closed so that a fragment that names its files only in the prose fails
+#     instead of reading an empty input, LC_ALL=C so that the tools read bytes as the population's commands were
 #     run, D=$DERIVE) on two premise trees:
 #       - the base premise tree: the normalised base tree, plus population.md and $DERIVE taken from the
 #         population revision (the files the commands read), committed into a fresh git repository so that
@@ -507,7 +508,9 @@ class Premises:
     def run(self, tree, cmd):
         env = dict(os.environ, D=DERIVE, LC_ALL='C', LANG='C',
                    PATH=MOON_PATH + ':' + os.environ.get('PATH', ''))
-        r = subprocess.run(['perl', '-e', 'alarm 120; exec @ARGV', 'bash', '-c', cmd], cwd=tree, env=env,
+        # standard input is closed: a quoted fragment that names its files only in the prose (e.g. `grep -c PAT`)
+        # would otherwise read an empty input and agree with itself; closed, it fails on standard error -> unknown
+        r = subprocess.run(['perl', '-e', 'alarm 120; exec @ARGV', 'bash', '-c', 'exec 0<&-; ' + cmd], cwd=tree, env=env,
                            stdin=subprocess.DEVNULL, capture_output=True, text=True)
         return r.returncode, r.stdout, r.stderr
 

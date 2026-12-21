@@ -1,0 +1,24 @@
+# trial: target da991a5 (not part of the d8989bb figures); summary head, premise states not same, 沿用 list
+population d8989bb:docs/write-surface-closure/population.md: 416 rows; 附录 H entries 416
+normalise norm-full-da991a5: mode=full, files rewritten=134, moon fmt exit=0
+premise tree 0a81e35: docs from d8989bb
+premise tree da991a5-from-0a81e35: docs from d8989bb, src positions carried to the target in 15 files
+target: da991a5; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 35, 重裁 381
+rows by the set of reason kinds:
+  35	-
+  2	differs
+  45	differs,premise-differs
+  1	differs,premise-differs,premise-unknown,target-missing
+  1	differs,premise-differs,target-missing
+premises: on; command premises 52, file premises 4 (full text and outputs in premises.txt)
+  C22	differs	quoted in (viii)-4	awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; 
+  C24	differs	quoted in (viii)-2	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+  C36	unknown	quoted in HX-124 cell	grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+  C37	unknown	quoted in HX-124 cell	grep -c 'src/runtime/read_query.mbt'
+  C41	differs	quoted in (viii)-6, HX-125 cell, HX-126 cell	git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+  C45	differs	quoted in (viii)-7	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+  F02	differs	quoted in (viii)-2	src/driver/moon.pkg
+  F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
+  F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
+沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-052 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006

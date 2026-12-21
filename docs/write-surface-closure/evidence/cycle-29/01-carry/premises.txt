@@ -260,17 +260,31 @@ rows: HX-124
 text: git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
 base: exit 0, 6 stdout lines; same on target
 
-## C36 same
+## C36 unknown
 quoted in: HX-124 cell
 rows: HX-124
 text: grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
-base: exit 1, 1 stdout lines; same on target
+--- base: exit 1
+--- base stderr
+grep: (standard input): Bad file descriptor
+--- target: exit 1
+--- target stderr
+grep: (standard input): Bad file descriptor
+--- masked stdout difference
 
-## C37 same
+
+## C37 unknown
 quoted in: HX-124 cell
 rows: HX-124
 text: grep -c 'src/runtime/read_query.mbt'
-base: exit 1, 1 stdout lines; same on target
+--- base: exit 1
+--- base stderr
+grep: (standard input): Bad file descriptor
+--- target: exit 1
+--- target stderr
+grep: (standard input): Bad file descriptor
+--- masked stdout difference
+
 
 ## C38 same
 quoted in: (viii)-6

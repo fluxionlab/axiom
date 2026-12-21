@@ -83,3 +83,16 @@ git show "eb18a4e:$C28/rows.tsv" > "$W/c28-rows.tsv"   # eb18a4e: the merge of c
   if cmp -s <(cut -f1,4-11 "$E/01-carry/rows.tsv") <(cut -f1,4-11 "$W/c28-rows.tsv"); then echo "identical"; else echo "DIFFERS"; fi
 } > "$E/09-against-cycle-28.txt"
 cat "$E/09-against-cycle-28.txt"
+
+# 10. base fidelity (one-off table, not a gate): each command premise's base run against the result the population
+#     text states after it (`→ N`), with the MISSING / NO-MATCH counts
+python3 -I "$E/base_fidelity.py" "${POP%%:*}" $BASE "$W/fid" > "$E/10-base-fidelity.txt"
+awk -F'\t' 'NR>2 && $1!="-" {n++; if ($1==$2 || ($1==$3 && $3>0) || ($1==$4)) ok++} END {print "stated results: " n ", matching the base run: " ok}' "$E/10-base-fidelity.txt"
+
+# 11. trial on the only later target there is (da991a5: cycle 28 lane A merged), kept apart from the d8989bb figures
+python3 -I "$E/carry.py" --pop $POP --base $BASE --target da991a5 --work "$W/work" --out "$W/trial" > /dev/null
+{ echo "# trial: target da991a5 (not part of the d8989bb figures); summary head, premise states not same, 沿用 list"
+  head -12 "$W/trial/summary.txt"
+  awk '/^premises: /{p=1} p' "$W/trial/summary.txt" | grep -E '^premises: |^  [CF][0-9]+	' | grep -vE '^  [CF][0-9]+	same	' | cut -c1-160
+  grep -E '^沿用: ' "$W/trial/summary.txt"; } > "$E/11-trial-da991a5.txt"
+cat "$E/11-trial-da991a5.txt"
