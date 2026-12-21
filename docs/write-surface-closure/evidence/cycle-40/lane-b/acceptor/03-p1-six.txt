@@ -1,0 +1,47 @@
+# P1 on 6bf8fc6 (P^), tables derived by evidence/cycle-38/lane-b/chain/chain.sh 6bf8fc6 in a git worktree of a fresh clone (acceptor run)
+# command (from chain.sh): python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py <tables> all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+# full output: 03-p1-output-full.txt (this directory); below: group headers and the lines naming the six first-batch declarations
+# exclusion table for this trial (non-on-behalf-of-computation declarations among the six): EMPTY (acceptor's reading, 01-independent.md section 2)
+1:checks: require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+2:== group base
+3:entries 43 reached 118 guarded-stops 12 unguarded write declarations 9
+5:GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+17:REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+20:REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+22:REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+23:REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+25:== group async
+27:entries 1 reached 19 guarded-stops 6 unguarded write declarations 4
+29:GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+35:REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+36:REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+38:== group migration
+41:entries 2 reached 30 guarded-stops 0 unguarded write declarations 21
+50:REPORT	src/migration/recompute_executor.mbt:2784	apply_migration_computation_output_in_tx
+63:== group fence
+65:entries 1 reached 2 guarded-stops 0 unguarded write declarations 1
+67:== group app
+76:ENTRY	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	node
+81:ENTRY	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key	node
+93:ENTRY	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state	node
+101:entries 33 reached 34 guarded-stops 12 unguarded write declarations 7
+103:GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+115:REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+118:REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+121:== union of the groups base,async,migration,fence,app
+122:entries 80 reached 171 guarded-stops 12 unguarded write declarations 32
+124:GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+144:REPORT	src/migration/recompute_executor.mbt:2784	apply_migration_computation_output_in_tx
+158:REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+161:REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+164:REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+165:REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+# union group, six declarations:
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+REPORT	src/migration/recompute_executor.mbt:2784	apply_migration_computation_output_in_tx
+REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+# same as evidence/cycle-22/p1-output.txt after dropping line numbers:
+identical
