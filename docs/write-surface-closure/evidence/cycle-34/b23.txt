@@ -94,3 +94,22 @@ TR-166	重裁	加闸	Scheduler::initialize_all	not an M-03 row (decision: D-04 �
 TR-167	重裁	加闸	Scheduler::propagate_with_async_hooks	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
 TR-168	重裁	加闸	Scheduler::propagate	not an M-03 row (decision: D-04 已知成员; 裁定步 M-04 末): not checked here
 M-03 rows checked 54 of 54 ; failures 0
+
+## contract 1 B (3a): rows with disposition 保留
+HX-001	AsyncCleanupHookContext.storage	M-04 末	premise text: SW-001–SW-044 加闸，M-03
+    premise rows landed in M-03 (checked above, failures 0): 44 (SW-001–SW-044); premise rows landing later: none
+    member present and without @kernel.Cap: True (src/async_computations/pkg.generated.mbti:54 `storage : @storage.ERStorage`)
+    OK
+HX-058	Controller::register_transactional_audit_callback	M-06 末	premise text: TR-098、TR-099 删除，M-06
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: TR-098 TR-099
+    member present and without @kernel.Cap: True (src/runtime/pkg.generated.mbti:427 `pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditCo`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-080	ERStorage::new	M-04 末	premise text: HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04，M-04
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: HX-052 TR-165 TR-166 TR-167 TR-168 TR-071
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:299 `pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistr`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-081	ERStorage::with_blob_store	M-04 末	premise text: SW-001–SW-044 加闸，M-03
+    premise rows landed in M-03 (checked above, failures 0): 44 (SW-001–SW-044); premise rows landing later: none
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:314 `pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, prope`)
+    OK
+B (3a) rows 4 ; failures 0
