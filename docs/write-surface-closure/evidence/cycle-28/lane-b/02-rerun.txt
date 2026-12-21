@@ -1,0 +1,3 @@
+# second run on a fresh work directory, compared byte for byte with 01-carry/
+rows.tsv identical
+summary.txt identical

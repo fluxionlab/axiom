@@ -1,0 +1,8 @@
+# Trial of the next-step criterion (design section 6 'new definitions are tried first'): tree a3 of a-build-controls.py,
+# a stand-in for lane A step (3): the three accessors gated and minted at their callers, both set_blob_store deleted, one new
+# read method added, doc comments untouched. carry.py --target-dir a3, compared with 01-carry/rows.tsv.
+rows 416: 沿用 47, 重裁 369
+HX-125 沿用->重裁  target-missing:src/runtime{fn Controller::set_blob_store} ; target-missing:src/storage{fn ERStorage::set_blob_store}
+# 沿用 a3 is a subset of 沿用 d8989bb: 0 rows of a3 not carried on d8989bb
+# Lane A will also edit doc comments and add the D-20 entry; a changed doc comment of an accessor makes its own row 重裁,
+# which the criterion admits (the reason names a declaration lane A changed).

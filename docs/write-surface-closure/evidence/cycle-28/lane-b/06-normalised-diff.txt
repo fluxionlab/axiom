@@ -1,0 +1,66 @@
+# diff -r of the normalised trees 0a81e35 -> d8989bb (carry.py's own materialisation), non-test files under src/
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/README.mbt.md norm-full-d8989bb/src/README.mbt.md
+314c314
+<   let assets = ctrl.storage.find(db, "Asset")
+---
+>   let assets = ctrl.find_records("Asset")
+322c322
+<   let entries = ctrl.storage.find(db, "CatalogEntry")
+---
+>   let entries = ctrl.find_records("CatalogEntry")
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/async_computations/moon.pkg norm-full-d8989bb/src/async_computations/moon.pkg
+4a5
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/computations/moon.pkg norm-full-d8989bb/src/computations/moon.pkg
+5a6
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/driver/moon.pkg norm-full-d8989bb/src/driver/moon.pkg
+4a5
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/driver/pkg.generated.mbti norm-full-d8989bb/src/driver/pkg.generated.mbti
+5a6
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/facade.mbt norm-full-d8989bb/src/facade.mbt
+159d158
+<   with_transaction,
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/migration/moon.pkg norm-full-d8989bb/src/migration/moon.pkg
+4a5
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/moon.pkg norm-full-d8989bb/src/moon.pkg
+3a4
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/pkg.generated.mbti norm-full-d8989bb/src/pkg.generated.mbti
+218,219d217
+< pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+< 
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/controller.mbt norm-full-d8989bb/src/runtime/controller.mbt
+1050c1050
+<   storage : @storage.ERStorage
+---
+>   priv storage : @storage.ERStorage
+1450a1451,1459
+> }
+> 
+> ///|
+> /// Returns the relational storage handle this controller built from its schema.
+> /// The kernel capability parameter keeps the handle inside this module: code
+> /// outside the module cannot mint the capability and therefore cannot reach the
+> /// storage handle through a controller.
+> pub fn Controller::storage(self : Controller) -> @storage.ERStorage {
+>   self.storage
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/moon.pkg norm-full-d8989bb/src/runtime/moon.pkg
+4a5
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/runtime/pkg.generated.mbti norm-full-d8989bb/src/runtime/pkg.generated.mbti
+6a7
+>   "fluxionlab/axiom/internal/kernel",
+358d358
+<   storage : @storage.ERStorage
+438a439
+> pub fn Controller::storage(Self) -> @storage.ERStorage
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/storage/moon.pkg norm-full-d8989bb/src/storage/moon.pkg
+3a4
+>   "fluxionlab/axiom/internal/kernel",
+diff -r -x *_test.mbt -x *_wbtest.mbt -x internal norm-full-0a81e35/src/storage/pkg.generated.mbti norm-full-d8989bb/src/storage/pkg.generated.mbti
+6a7
+>   "fluxionlab/axiom/internal/kernel",

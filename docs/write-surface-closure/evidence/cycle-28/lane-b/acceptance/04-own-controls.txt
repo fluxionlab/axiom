@@ -1,0 +1,32 @@
+# acceptor's own controls, different from the worker's n1-n9/p1-p2. The trees are built by a-build-controls.py (rebuilt trees
+# compared file by file with the ones used: identical). Each tree is a copy of raw d8989bb (git archive) with
+# one edit, run through moon fmt, then `carry.py --target-dir`; the expectation comes from a-expect2.py (the population
+# text plus the edited base range, carry.py not used). A "MISMATCH" line would mean a disagreement; none appears.
+#   na: one statement added to the body of ERStorage::new (base er_storage.mbt block 19-56, storage .mbti 292); reached by
+#       bare-range cites (`src/storage/er_storage.mbt:35`-`:43`) in HX-116 and (viii)-5
+#   nb: one statement added to the body of ERStorage::blob_store (base block 92-97, .mbti 245); reached by row id HX-118
+#       and by bare cites
+#   nc: interface only: `close` dropped from trait DatabaseDriver in src/driver/pkg.generated.mbti (base item 142-152);
+#       source untouched
+#   pa: positive, the lane-A notation in advance: `_cap : @kernel.Cap` added to ERStorage::blob_store, the 2 non-test
+#       callers mint `@kernel.Cap::mint()`, the .mbti line gains `@kernel.Cap`; expected: no flip
+## na
+rows 416: 沿用 46, 重裁 370
+flipped vs main run:
+  HX-116 沿用->重裁   HX-119 沿用->重裁 
+rows 416 expected Counter({'重裁': 370, '沿用': 46}) tool Counter({'重裁': 370, '沿用': 46})
+## nb
+rows 416: 沿用 45, 重裁 371
+flipped vs main run:
+  HX-116 沿用->重裁   HX-119 沿用->重裁   HX-125 沿用->重裁 
+rows 416 expected Counter({'重裁': 371, '沿用': 45}) tool Counter({'重裁': 371, '沿用': 45})
+## nc
+rows 416: 沿用 45, 重裁 371
+flipped vs main run:
+  HX-047 沿用->重裁   HX-048 沿用->重裁   HX-049 沿用->重裁 
+rows 416 expected Counter({'重裁': 371, '沿用': 45}) tool Counter({'重裁': 371, '沿用': 45})
+## pa
+rows 416: 沿用 48, 重裁 368
+flipped vs main run:
+
+rows 416 expected Counter({'重裁': 368, '沿用': 48}) tool Counter({'重裁': 368, '沿用': 48})
