@@ -1,0 +1,340 @@
+class	adjudicated_in	path	kind	name	lines_rev	lines_base	sites	receivers	R1	R2	R4	readme	also_m06	fixture_catch
+2	M-05	README.mbt.md	test	readme: open schema modules, decimal check constraint, and relational IVM	56-327	56-327	4	Controller		R2b:try{@251		yes		
+2	M-05	README.mbt.md	test	readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure	336-489	336-489	1	Controller				yes		
+2	M-05	README.mbt.md	test	readme: record state machine, fenced external process, outbox, and scheduled triggers	500-700	500-700	2	Controller				yes		
+2	M-05	README.mbt.md	test	readme: modular V1 to V2 online migration with Keyset takeover	709-865	709-865	4	Controller				yes		
+2	M-05	README.mbt.md	test	readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration	874-1200	874-1200	2	ManagedRuntime				yes		
+2	M-05	README.mbt.md	test	readme: application-supplied record ids	1216-1236	1216-1236	2	Controller				yes		
+1	-	src/async_computations/async_cleanup_test.mbt	fn	run_c2_r1_retention_contract_on_driver	303-1138	303-1136	14	Controller						
+1	-	src/async_computations/async_cleanup_test.mbt	test	cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL	1141-1273	1139-1271	2	Controller						
+1	-	src/async_computations/async_cleanup_test.mbt	fn	run_c2_r2_isolation_contract_on_driver	1314-1761	1312-1758	2	Controller						
+2	M-05	src/async_computations/async_concurrency_and_retry_test.mbt	test	Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)	117-842	117-842	9	Controller		R2b:try{@697				
+1	-	src/async_computations/async_concurrency_and_retry_test.mbt	fn	run_c2_p2_retry_contract_on_driver	871-1322	871-1321	1	Controller						
+1	-	src/async_computations/async_concurrency_and_retry_test.mbt	test	handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG	1325-1728	1324-1720	3	Controller						
+1	-	src/async_computations/async_freshness_and_orphan_test.mbt	fn	run_c1_s4_freshness_and_invalidation_decoupling	22-1147	22-1147	33	Controller						
+2	M-06	src/async_computations/async_freshness_and_orphan_test.mbt	fn	run_c1_s5_orphan_parking_and_displacement	1183-2112	1183-2112	24	Controller					yes	
+1	-	src/async_computations/async_fuzz_test.mbt	fn	run_async_fuzz_seed	850-1790	850-1790	3	Controller						
+1	-	src/async_computations/async_hygiene_compat_test.mbt	fn	run_c3_z3_coexistence_contract	608-831	589-812	1	Controller						
+1	-	src/async_computations/async_hygiene_compat_test.mbt	fn	run_c3_z3_multi_instance_isolation_and_guards	905-1101	886-1082	2	Controller						
+1	-	src/async_computations/async_lifecycle_test.mbt	fn	run_c1_s1_property_lifecycle	460-931	460-931	16	Controller						
+1	-	src/async_computations/async_lifecycle_test.mbt	fn	run_c1_s2_global_lifecycle	945-1220	945-1220	9	Controller						
+1	-	src/async_computations/async_lifecycle_test.mbt	fn	run_c1_s3_entity_and_relation_lifecycle	1234-1778	1234-1778	16	Controller						
+1	-	src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	fn	run_atomic_baseline_dispatch_suite	124-381	NEW	2	Controller						
+1	-	src/async_computations/external_process_rollback_wbtest.mbt	test	drain_due_triggers honors optional max_chain_depth parameter symmetrically with settle_external_process	433-535	433-535	1	Controller						
+2	M-05	src/async_computations/external_process_test.mbt	fn	run_c03_full_lifecycle_suite	1084-1832	1084-1818	3	Controller		R2b:try{@1142,1163				
+1	-	src/async_computations/external_process_test.mbt	fn	run_c03_no_state_empty_patch_plan_and_pii_suite	1848-2276	1834-2258	8	Controller						
+1	-	src/async_computations/external_process_test.mbt	fn	run_c03_rollback_and_savepoint_suite	2292-2475	2274-2451	1	Controller						
+1	-	src/async_computations/external_process_test.mbt	fn	run_c03_multi_proc_and_edge_cases_suite	2491-2768	2467-2741	3	Controller						
+1	-	src/async_computations/external_process_test.mbt	fn	run_c03_bug_m03_01_dynamic_on_started_suite	2960-3619	2933-3587	4	Controller						
+1	-	src/async_computations/outbox_test.mbt	fn	run_outbox_capture_and_rollback_suite	430-674	430-674	5	Controller						
+1	-	src/async_computations/outbox_test.mbt	test	OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL	723-831	723-831	7	Controller						
+1	-	src/async_computations/outbox_test.mbt	fn	run_outbox_consumer_lifecycle_suite	869-1161	869-1161	4	Controller						
+1	-	src/async_computations/outbox_test.mbt	test	Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race	1177-1347	1177-1347	2	Controller						
+1	-	src/async_computations/outbox_test.mbt	fn	run_pii_erasure_and_pseudonymize_suite	1445-1661	1445-1661	8	Controller						
+1	-	src/async_computations/outbox_test.mbt	fn	run_multihop_pii_outbox_suite	1772-1901	1772-1901	6	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_01_ddl_status_and_plan_driven_suite	829-1018	819-1008	1	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_02_tx_lifecycle_redaction_and_rollback_suite	1021-1263	1011-1253	4	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite	1266-1498	1256-1488	4	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_04_target_interaction_and_event_source_suite	1501-1741	1491-1731	3	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_05_realtime_dual_clock_paths_suite	1744-1975	1734-1965	4	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_06_concurrent_drain_suite	1978-2219	1968-2209	3	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_adversarial_recurring_and_edge_suite	2289-2515	2279-2505	3	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_bug_m02_01_combined_dispatch_retry_suite	2531-2820	2521-2810	2	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_bug_m02_03_relation_match_exp_suite	2823-3001	2813-2991	8	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_bug_m02_04_related_entity_dispatch_suite	3364-3652	3342-3630	2	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_bug_m02_05_external_cancel_no_resurrection_suite	3727-4002	3705-3980	7	Controller						
+1	-	src/async_computations/scheduled_trigger_test.mbt	fn	run_c02_bug_m02_06_progress_isolation_suite	4095-4802	4073-4780	13	Controller						
+1	-	src/async_computations/v212_outbox_enter_match_test.mbt	fn	run_v212_direct_composite_enter_match_suite	28-166	28-166	8	Controller						
+1	-	src/async_computations/v212_outbox_enter_match_test.mbt	fn	run_v212_ep_settle_and_pii_pseudonymize_suite	169-384	169-384	3	Controller						
+2	M-06	src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	fn	run_bt_direct_hooks_suite	195-504	195-504	1	Controller					yes	
+1	-	src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	fn	run_atomic_baseline_suite	647-891	647-1077	2	Controller						
+2	M-06	src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	fn	run_bt_with_savepoint_suite	894-1208	1080-1420	2	Controller					yes	
+1	-	src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	fn	run_multi_topic_sql_interception_suite	416-608	416-606	2	Controller						
+1	-	src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	fn	run_managed_worker_closure_and_ep_suite	611-871	609-869	4	Controller						
+1	-	src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	test	ManagedWorker poll_triggers_once deterministic mutex and error lock release (SQLite)	932-1055	930-1053	1	Controller						
+1	-	src/async_computations/v21_managed_worker_and_multi_topic_test.mbt	test	ManagedWorker poll_triggers_once PG Advisory Lock dual-pool deterministic mutex and error release	1058-1169	1056-1167	1	Controller						
+1	-	src/async_computations/v21_outbox_concurrency_test.mbt	test	end-to-end PG READ COMMITTED with attached _Outbox_: concurrent claim and delete have zero Lost Update	2-263	2-260	2	Controller						
+1	-	src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt	fn	run_v21_scheduled_trigger_defer_and_internal_suite	2-559	2-559	4	Controller						
+1	-	src/async_computations/v21_secret_pii_channels_test.mbt	fn	run_secret_pii_outbox_and_trigger_channels_test	2-252	2-252	1	Controller						
+1	-	src/async_computations/v2_managed_effects_pg_concurrency_test.mbt	test	v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real PostgreSQL	14-646	14-638	5	Controller						
+1	-	src/chained_external_process_test.mbt	fn	run_chained_external_process_in_same_tx_suite	5-375	5-375	4	ManagedRuntime						
+1	-	src/chained_external_process_test.mbt	fn	run_chained_external_process_depth_guard_suite	391-639	391-639	1	ManagedRuntime						
+1	-	src/computations/agg_differential_oracle_test.mbt	fn	run_c10_d_c8_01_and_n04_1_scenario	386-902	367-883	3	Controller						
+2	M-06	src/computations/agg_differential_oracle_test.mbt	fn	run_m01_agg_diff_oracle_seed	1998-2898	1979-2879	6	Controller					yes	
+1	-	src/computations/agg_differential_oracle_test.mbt	fn	run_c10_n04_2_local_json_scenario	2938-3298	2919-3279	9	Controller						
+1	-	src/computations/agg_differential_oracle_test.mbt	fn	run_c10_d_c8_02_unbound_relations_scenario	3306-3881	3287-3862	18	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_core_scenario	355-1371	355-1346	30	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_advanced_scenario	1830-2609	1805-2549	27	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_d_c4_01_dual_update_scenario	2952-3981	2892-3911	14	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_d_c6_01_self_inline_host_scenario	4155-4670	4085-4598	18	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_d_c6_02_in_null_3vl_scenario	4678-5078	4606-5000	7	Controller						
+1	-	src/computations/bool_agg_contract_test.mbt	fn	run_c1_a4_d_c7_01_nested_match_ops_scenario	5117-6515	5039-6400	30	Controller						
+1	-	src/computations/computation_generative_fuzz_test.mbt	fn	run_data_fuzz_seed	2455-3054	2444-3039	18	Controller						
+1	-	src/computations/computations_test.mbt	test	Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift	195-499	188-492	10	Controller						
+1	-	src/computations/computations_test.mbt	test	Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback	502-897	495-890	11	Controller						
+1	-	src/computations/computations_test.mbt	test	Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup	900-1182	893-1175	12	Controller						
+1	-	src/computations/computations_test.mbt	test	Count nested relation filter and custom callback fall back to FullRecompute cleanly	1185-1307	1178-1300	5	Controller						
+1	-	src/computations/computations_test.mbt	test	StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback	1310-1846	1303-1839	1	Controller						
+1	-	src/computations/computations_test.mbt	test	StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine	1849-2057	1842-2050	3	Controller						
+1	-	src/computations/computations_test.mbt	test	Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event	2060-2262	2053-2255	1	Controller						
+1	-	src/computations/computations_test.mbt	test	StateMachine declared before sibling derived Count builds topological edge and transitions	2265-2400	2258-2393	3	Controller						
+1	-	src/computations/computations_test.mbt	test	Global Count with ManyToMany nested filter tracks join-table link mutations	2403-2497	2396-2490	6	Controller						
+1	-	src/computations/computations_test.mbt	test	Global Count with OneToMany inverse nested filter tracks child FK bind and rebind	2500-2618	2493-2611	8	Controller						
+1	-	src/computations/computations_test.mbt	test	Self-referencing InlineFkHost Property Count and nested Global Count	2621-2785	2614-2778	3	Controller						
+1	-	src/computations/event_computation_generative_fuzz_test.mbt	fn	run_event_fuzz_seed	1713-2142	1713-2142	8	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_q04_c1_a1_count_suite	315-831	315-816	17	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_q04_c1_a2_summation_suite	1068-1658	1053-1643	22	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_q04_c1_a3_average_suite	1799-2258	1784-2243	22	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_join_table_filter_regression	2613-3245	2598-3213	31	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_int_target_fractional_sum_regression	3248-3612	3216-3575	9	Controller						
+1	-	src/computations/numeric_agg_contract_test.mbt	fn	verify_d_c2_01_colliding_view_fields	3905-4320	3868-4277	17	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_q04_c1_r1_realtime_suite	65-591	65-590	8	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_q04_c1_d1_dict_and_custom_suite	619-1690	618-1689	10	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_d_c11_realtime_regressions	1707-2165	1706-2164	18	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_d_c11_deps_and_custom_regressions	2182-3142	2181-3141	35	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_d_c12_01_qualified_property_dep_lifecycle	3172-3835	3171-3834	26	Controller						
+1	-	src/computations/realtime_dict_custom_contract_test.mbt	fn	verify_d_c12_01_qualified_property_dep_acyclicity	3838-4100	3837-4099	8	Controller						
+2	M-05	src/computations/scoped_sequence_contract_test.mbt	fn	verify_q04_c2_q1_scoped_sequence_suite	29-1303	29-1243	37	Controller		R2b:try{@693,742,752,773				
+2	M-05	src/computations/scoped_sequence_contract_test.mbt	fn	verify_q04_c2_q2_custom_event_and_registry_suite	1327-1955	1267-1895	5	Controller		R2b:try{@1674,1732				
+1	-	src/computations/scoped_sequence_contract_test.mbt	test	ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL	1965-2396	1905-2336	6	Controller						
+1	-	src/computations/scoped_sequence_contract_test.mbt	fn	verify_scoped_sequence_and_custom_reference_sweep	2403-2625	2343-2539	2	Controller						
+1	-	src/computations/scoped_sequence_contract_test.mbt	fn	verify_d_c14_02_custom_use_last_value_clamp	2646-3288	2560-3201	6	Controller						
+2	M-05	src/computations/scoped_sequence_host_boundary_test.mbt	fn	verify_r1_allowed_host_topologies	277-1823	277-1777	20	Controller		R2a:assert_guard_blocks@1225,1237,1249,1260				
+1	-	src/computations/scoped_sequence_host_boundary_test.mbt	fn	verify_r1_allowed_host_reference_sweeper	2778-3330	2725-3258	4	Controller						
+1	-	src/computations/state_machine_4d_routing_test.mbt	test	200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing	2-247	2-247	1	Controller						
+1	-	src/computations/state_machine_4d_routing_test.mbt	test	200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys	250-435	250-435	4	Controller						
+1	-	src/computations/state_machine_contract_test.mbt	fn	verify_q04_c2_s1_state_machine_suite	24-1389	24-1371	17	Controller						
+1	-	src/computations/state_machine_contract_test.mbt	fn	verify_q04_c2_s2_entity_relation_state_machine_suite	1416-2056	1398-2038	2	Controller						
+1	-	src/computations/state_machine_contract_test.mbt	fn	verify_state_machine_reference_sweep	2077-2388	2059-2357	1	Controller						
+1	-	src/computations/state_machine_contract_test.mbt	fn	verify_d_c14_01_relation_endpoint_trigger_match	2411-3124	2380-3090	14	Controller						
+2	M-05	src/computations/transform_contract_test.mbt	fn	verify_q04_c1_t1_data_track_suite	82-1090	82-1081	14	Controller		R2b:try{@910				
+1	-	src/computations/transform_contract_test.mbt	fn	run_transform_data_track_reference_sweep	1121-1721	1112-1709	6	Controller						
+1	-	src/computations/transform_contract_test.mbt	fn	verify_q04_c2_t2_event_track_suite	1746-2386	1734-2372	10	Controller						
+1	-	src/computations/transform_contract_test.mbt	fn	verify_d_c11_transform_regressions	2403-3270	2389-3256	40	Controller						
+1	-	src/computations/v211_transfer_cas_guard_test.mbt	fn	run_transfer_cas_guard_matrix	7-482	7-482	3	Controller						
+1	-	src/computations/v211_transfer_cas_guard_test.mbt	fn	run_multi_edge_ambiguity_and_precedence_case	485-1016	485-1015	8	Controller						
+1	-	src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	fn	run_v21_def_init_case	20-341	20-341	5	Controller						
+2	M-06	src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	fn	run_v21_auto_create_host_matrix	356-881	356-881	7	Controller		R2b:try{@857			yes	
+1	-	src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt	fn	run_v21_rsm_cas_guard_case	1110-1438	1110-1438	3	Controller						
+2	M-05	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	fn	run_mealy_rsm_case	20-463	20-463	18	Controller		R2b:try{@338,407,445				
+1	-	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	test	Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)	478-657	478-657	5	Controller						
+2	M-06	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	fn	run_atomic_init_rules_case	660-1130	660-1128	10	Controller		R2b:try{@1054,1074			yes	
+1	-	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	fn	run_field_ref_e2e_case	1145-1314	1143-1312	4	Controller						
+2	M-05	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	fn	run_shared_event_host_match_truth_table_case	1329-1591	1327-1589	10	Controller		R2b:try{@1518,1553				
+1	-	src/computations/v21_mealy_rsm_and_atomic_init_test.mbt	fn	run_real_db_not_null_ddl_parity_case	1698-2109	1696-2103	9	Controller						
+1	-	src/computations/v2_bool_agg_dual_counter_test.mbt	fn	run_bool_agg_witness_loss_probe	263-714	263-714	26	Controller						
+1	-	src/computations/v2_bool_agg_dual_counter_test.mbt	test	bool_agg persisted dual counters survive concurrent PostgreSQL ReadCommitted updates via FOR UPDATE	733-874	733-874	4	Controller						
+1	-	src/computations/v2_extremum_contract_test.mbt	fn	run_v2_extremum_spy_suite	302-808	302-808	31	Controller						
+1	-	src/computations/v2_extremum_contract_test.mbt	fn	run_v2_extremum_bindings_and_types_suite	832-1308	832-1292	14	Controller						
+1	-	src/computations/v2_extremum_contract_test.mbt	fn	run_v2_extremum_oracle_seed	1517-1955	1501-1937	10	Controller						
+1	-	src/computations/v2_extremum_contract_test.mbt	test	v2 Extremum: bad-truth injection self-check (stale delete, spurious non-winner SELECT, Decimal Double truncation)	1984-2118	1966-2100	4	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	fn	run_v2_leaf_pushdown_and_r03_suite	376-605	376-601	9	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	fn	run_v2_r03_dynamic_downstream_suite	611-661	607-657	5	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	fn	run_v2_keyed_groupby_all_six_and_oracle_suite	664-1241	660-1235	14	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	test	v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility	1244-1401	1238-1395	5	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	test	v2: bad-truth injection self-check (oracle & SQL spy discrimination)	1438-1592	1432-1586	8	Controller						
+1	-	src/computations/v2_keyed_groupby_contract_test.mbt	test	v2: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)	1601-1812	1595-1806	11	Controller						
+2	M-05	src/computations/v2_keyed_projection_contract_test.mbt	test	v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation	328-618	328-607	4	Controller		R2b:try{@374,424,466				
+1	-	src/computations/v2_keyed_projection_contract_test.mbt	fn	run_v2_kp_entity_spy_contract	621-928	610-915	14	Controller						
+1	-	src/computations/v2_keyed_projection_contract_test.mbt	fn	run_v2_kp_relation_deps_and_cascade_contract	1202-1525	1189-1493	9	Controller						
+1	-	src/computations/v2_keyed_projection_contract_test.mbt	fn	run_v2_kp_oracle_seed	1959-2276	1927-2235	7	Controller						
+1	-	src/computations/v2_keyed_projection_contract_test.mbt	test	v2 KeyedProjection: bad-truth injection self-check (multiplicity drop, PK id change, Decimal Double truncation)	2301-2429	2260-2388	3	Controller						
+1	-	src/computations/v2_keyed_projection_contract_test.mbt	fn	run_v2_kp_adversarial_edge_cases	2437-2826	2396-2781	12	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	fn	run_v2_lookup_spy_suite	284-856	284-856	26	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	fn	run_v2_lookup_topology_matrix	1175-1647	1175-1647	36	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	fn	run_v2_lookup_cascade_suite	1790-1906	1790-1906	8	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	fn	run_v2_lookup_oracle_seed	2451-2728	2451-2725	12	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	test	v2 Lookup: bad-truth injection self-check (stale field bleed, historical target spurious UPDATE, Decimal Double truncation)	2757-2894	2754-2891	4	Controller						
+1	-	src/computations/v2_lookup_contract_test.mbt	test	v2 Lookup: Controller::dispatch consolidated single RecordPatch event, Pass 5 host(ptr_key) index & Pass 6 ReadCommitted (SQLite & Postgres)	2902-3068	2899-3065	3	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention	37-420	37-420	4	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum-delete vs new-extremum-insert cross-contention	425-688	425-688	3	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race	695-1098	695-1098	3	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateMachine CAS / version / fence contention	1104-1610	1104-1610	4	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequence_range multi-task zero-overlap & seamless union	1616-1762	1616-1762	1	Controller						
+1	-	src/computations/v2_pg_concurrency_stress_test.mbt	test	v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Relation-host Every/Any/Average dual-counter lock zero drift	2088-2548	2085-2542	17	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)	43-312	43-312	3	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)	318-688	318-688	3	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)	694-988	694-988	3	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)	995-1383	995-1374	2	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)	1388-1651	1379-1640	3	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)	1657-1969	1646-1958	3	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)	2064-2459	2053-2439	4	Controller						
+1	-	src/computations/v2_record_state_machine_contract_test.mbt	test	v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)	2465-2699	2445-2679	7	Controller						
+1	-	src/computations/v2_record_state_machine_fuzz_test.mbt	fn	run_v2_rsm_fuzz_seed	954-1486	954-1486	5	Controller						
+1	-	src/computations/v2_relational_ivm_generative_fuzz_test.mbt	fn	run_v2_ivm_fuzz_seed	1630-2078	1626-2074	18	Controller						
+1	-	src/computations/v2_routing_and_realtime_perf_test.mbt	test	realtime_broadcast_recompute_scans_due_hosts	265-402	265-402	3	Controller						
+1	-	src/computations/v2_sequence_range_and_realtime_timer_test.mbt	fn	verify_m032_scoped_sequence_range_suite	296-1041	292-1029	16	Controller						
+1	-	src/computations/v2_sequence_range_and_realtime_timer_test.mbt	test	ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap	1057-1161	1045-1149	1	Controller						
+1	-	src/computations/v2_sequence_range_and_realtime_timer_test.mbt	fn	verify_m032_realtime_schedule_timer_suite	1164-1678	1152-1665	9	Controller						
+1	-	src/computations/v2_sequence_range_and_realtime_timer_test.mbt	fn	verify_m032_realtime_no_hook_compat	1681-1759	1668-1746	1	Controller						
+2	M-05	src/declaration_taboo_fuzz_test.mbt	fn	registered_taboo_cells	492-3957	492-3957	2	Controller		R2b:try{@1639,1647				
+2	M-05	src/declaration_taboo_fuzz_test.mbt	fn	registered_legal_twin_cells	3960-5030	3960-5030	19	Controller		R2b:try{@3989,3997,4077,4086,4101,4241,4326,4336,4352,4352,4418,4425,4432,4444,4578,4792,4800,4823,4823,4989,4997				
+1	-	src/dedicated_event_entity_erase_test.mbt	fn	dee_run	76-107	76-107	1	Controller						
+1	-	src/dedicated_event_entity_erase_test.mbt	fn	dee_tail_run	165-196	165-196	1	Controller						
+1	-	src/dedicated_event_entity_erase_test.mbt	fn	dee_pii_seed	296-309	296-309	1	Controller						
+1	-	src/event_folded_erase_test.mbt	fn	efe_seed	477-490	477-490	2	Controller						
+1	-	src/event_folded_erase_test.mbt	fn	efe_view_run	939-1017	939-1017	1	Controller						
+1	-	src/explicit_record_id_facade_test.mbt	fn	run_explicit_record_id_e2e	181-372	181-372	5	Controller						
+1	-	src/external_process_coownership_facade_test.mbt	fn	run_external_process_coownership_facade_case	7-289	7-289	1	ManagedRuntime						
+1	-	src/facade_test.mbt	test	top-level @axiom facade exercises all 7 subpackages end-to-end	5-911	5-907	4	Controller						
+1	-	src/facade_test.mbt	test	@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts	931-1189	927-1184	1	Controller						
+1	-	src/facade_test.mbt	test	top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts	1192-1340	1187-1328	1	Controller						
+1	-	src/facade_test.mbt	test	top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics	1343-1561	1331-1549	3	ManagedRuntime						
+2	M-06	src/facade_test.mbt	test	facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation	1711-2073	1699-2057	3	ManagedRuntime					yes	
+1	-	src/facade_test.mbt	test	top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest	2080-2521	2064-2505	1	ManagedRuntime						
+2	M-06	src/filtered_views_cascade_test.mbt	fn	verify_f3_filtered_views_reactive_cascade	421-898	421-898	13	Controller		R2b:try{@854,868,884			yes	
+1	-	src/filtered_views_cascade_test.mbt	fn	verify_f3_defect_c3_04_count_all_bindings	1137-1330	1137-1330	10	Controller						
+1	-	src/full_stack_parity_e2e_test.mbt	fn	run_fulfillment_parity_scenario	954-2237	954-2237	11	Controller						
+1	-	src/handler_closure_facade_test.mbt	fn	run_handler_closure_facade_e2e	6-98	6-98	1	Controller						
+2	M-06	src/insert_time_rsm_initial_state_write_api_test.mbt	fn	itrsw_run	87-228	87-228	4	Controller					yes	
+1	-	src/interaction_event_row_erasure_effects_test.mbt	fn	iee_seed_events	368-380	368-380	1	Controller						
+1	-	src/interaction_event_row_erasure_effects_test.mbt	fn	iee_seed_fact_twins	384-400	384-400	1	Controller						
+1	-	src/interaction_event_row_erasure_effects_test.mbt	fn	iee_unmatched_run	703-822	703-822	1	Controller						
+2	M-05	src/merged_and_downstream_freeze_test.mbt	fn	verify_m1_controller_and_counts_suite	317-477	317-477	4	Controller		R2b:try{@395				
+2	M-06	src/merged_and_downstream_freeze_test.mbt	fn	verify_d1_downstream_freeze_suite	494-894	494-885	5	Controller		R2b:try{@818			yes	
+2	M-05	src/merged_and_downstream_freeze_test.mbt	fn	verify_m2_merged_relation_and_common_derived_suite	911-1175	902-1164	8	Controller		R2b:try{@1046,1064,1068,1075				
+2	M-05	src/merged_and_downstream_freeze_test.mbt	fn	verify_c5_runtime_and_count_regressions_suite	1313-1827	1302-1813	19	Controller		R2b:try{@1404,1446				
+1	-	src/merged_and_downstream_freeze_test.mbt	fn	verify_c6_view_reentry_regressions_suite	1853-2224	1839-2208	16	Controller						
+1	-	src/merged_default_precedence_test.mbt	fn	mdp_entity_case	44-75	44-75	2	Controller						
+1	-	src/merged_default_precedence_test.mbt	fn	mdp_relation_case	83-155	83-155	3	Controller						
+2	M-05	src/mesh_reference_archetype_test.mbt	fn	run_mesh_loops_1_and_2	1750-2944	1750-2942	7	Controller		R2b:try{@2724				
+1	-	src/mesh_reference_archetype_test.mbt	test	Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS	2955-3288	2953-3282	3	Controller						
+1	-	src/migration/diff_contract_wbtest.mbt	fn	run_c1_d1_suite	265-2216	265-2212	9	Controller						
+1	-	src/migration/diff_contract_wbtest.mbt	fn	run_c1_d2_suite	2219-3420	2215-3416	11	Controller						
+2	M-05	src/migration/execution_contract_wbtest.mbt	fn	run_e1_suite_on_driver	395-1046	395-1032	19	Controller		R2b:try{@501,711,752,790				
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e1_drop_empty_table_with_non_null_on_driver	1053-1110	1039-1093	1	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e1_entity_identity_on_conflict_recompute_on_driver	1116-1364	1099-1344	4	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	test	dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL	1367-1556	1347-1533	3	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_backfill_and_filtered_on_driver	2324-2614	2301-2585	10	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_transform_and_takeover_on_driver	2617-2875	2588-2846	8	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_scoped_sequence_on_driver	2878-3125	2849-3093	13	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_async_invalidation_on_driver	3128-3314	3096-3282	2	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_like_wildcard_cache_isolation_on_driver	3322-3442	3290-3410	4	Controller						
+1	-	src/migration/execution_contract_wbtest.mbt	fn	run_e2_async_lifecycle_transitions_on_driver	3451-3774	3419-3742	4	Controller						
+1	-	src/migration/kill_resume_contract_wbtest.mbt	fn	k1_seed_v1_database	698-806	698-806	8	Controller						
+1	-	src/migration/kill_resume_contract_wbtest.mbt	fn	k1_verify_post_resume_attach_and_live_writes	1110-1213	1109-1212	6	Controller						
+1	-	src/migration/kill_resume_contract_wbtest.mbt	fn	k1_build_fresh_install_v2_twin_snapshot	1218-1325	1217-1324	8	Controller						
+1	-	src/migration/kill_resume_contract_wbtest.mbt	fn	run_k1_suite_on_backend	1333-2092	1332-2091	1	Controller						
+2	M-05	src/migration/migration_destructive_fuzz_wbtest.mbt	fn	run_destructive_fuzz_seed	581-1734	581-1728	22	Controller		R2b:try{@709,721,788				
+1	-	src/migration/migration_destructive_fuzz_wbtest.mbt	fn	run_v2_destructive_variant	1739-3049	1733-3043	8	Controller						
+2	M-05	src/migration/migration_generative_fuzz_wbtest.mbt	fn	run_generative_fuzz_seed	531-1439	531-1436	18	Controller		R2b:try{@644,673,694,1349				
+1	-	src/migration/migration_generative_fuzz_wbtest.mbt	fn	run_v2_modular_generative_fuzz_seed	2312-3590	2309-3587	9	Controller						
+1	-	src/migration/migration_qualification_wbtest.mbt	fn	q1_run_qualification_on_backend	47-300	47-300	1	Controller						
+1	-	src/migration/public_api_test.mbt	test	migration public API black-box lifecycle (V1->V2)	4-126	4-126	1	Controller						
+1	-	src/migration/setup_acceptance_contract_wbtest.mbt	fn	run_setup_acceptance_suite	179-986	179-986	1	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e3_suite	422-1280	422-1280	23	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e3_def_c7_02_regressions	1283-2145	1283-2145	17	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e4_suite	2193-3518	2193-3518	27	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e4_def_c7_01_regressions	3521-4116	3521-4116	18	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e3_def_c8_01_regressions	4119-4790	4119-4790	15	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e4_def_c8_02_regressions	4793-5526	4793-5526	32	Controller						
+1	-	src/migration/state_machine_and_audit_contract_wbtest.mbt	fn	run_c2_e4_def_c10_01_regressions	5529-6207	5529-6207	22	Controller						
+1	-	src/migration/v2_bool_agg_backfill_wbtest.mbt	fn	run_bool_agg_migration_takeover_and_incremental	22-360	22-334	6	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	test	PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)	288-707	288-698	8	Controller						
+2	M-05	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_c02_02_sqlite_promotion_suite	857-1233	848-1219	9	Controller		R2b:try{@1154,1178				
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	test	SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume	1236-1483	1222-1469	4	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_c02_03_lossy_blocking_matrix	1486-1611	1472-1597	1	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	test	Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)	1614-1773	1600-1759	1	Controller						
+2	M-05	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	test	SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique	1776-2322	1762-2306	15	Controller		R2b:try{@2300				
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_c02_04_takeover_with_backfill_on_driver	2885-3524	2869-3508	35	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_c02_05_takeover_preserve_existing_on_driver	3527-3915	3511-3893	17	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_c02_06_takeover_negative_guards_on_driver	3918-4575	3896-4553	10	Controller						
+1	-	src/migration/v2_column_promotion_and_takeover_wbtest.mbt	fn	run_def02_single_property_rsm_on_driver	4578-5065	4556-5043	11	Controller						
+1	-	src/migration/v2_migration_lock_contract_wbtest.mbt	test	PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control	198-423	198-423	2	Controller						
+1	-	src/migration/v2_migration_lock_contract_wbtest.mbt	test	SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity	426-887	426-887	4	Controller						
+1	-	src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	fn	run_rsm_state_graph_mapping_suite	387-706	387-698	13	Controller						
+1	-	src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	fn	run_rsm_relation_state_graph_mapping_suite	798-866	790-852	6	Controller						
+1	-	src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	fn	run_hierarchy_match_migration_suite	951-1046	937-1032	6	Controller						
+1	-	src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt	test	pg_max_connections_1_migration_advisory_lock avoids pool starvation and leaks zero backend connections	1264-1399	1250-1383	1	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_fact_defaults_on_driver	482-682	482-682	11	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	c0207_seed_whitebox_matrix_data	1259-1510	1259-1510	17	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_whitebox_matrix_on_driver	1513-1729	1513-1729	5	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_fallback_safety_on_driver	1888-2082	1888-2082	20	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_m2m_and_takeover_on_driver	2259-2446	2259-2446	13	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_def03_large_dec_avg_on_driver	2505-2712	2505-2712	8	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	test	PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)	2715-3012	2715-3012	8	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	test	SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy	3019-3409	3019-3409	8	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_07_def05_lookup_jt_filtered_on_driver	3416-3590	3416-3590	7	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	c0208_seed_data	3854-3920	3854-3920	5	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	c0209_seed_jobs	4350-4393	4346-4389	3	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_09_batched_kill_resume	4396-4629	4392-4625	2	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_09_exact_multiple_takeover_resume	4731-4985	4727-4981	2	Controller						
+1	-	src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt	fn	run_c02_10_atomic_guards_on_driver	5024-5505	5020-5487	3	Controller						
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_controller_run	319-355	319-355	6	Controller	R1:file:"insert path"					
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_keyed_run	708-739	708-739	2	Controller	R1:file:"insert path"					
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_host_run	1183-1233	1183-1233	3	Controller	R1:file:"insert path"					
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_relation_transform_run	1251-1351	1251-1351	2	Controller	R1:file:"insert path"					
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_ordering_run	1523-1597	1523-1597	6	Controller	R1:file:"insert path"	R2b:try{@1575,1583				
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_merged_run	1617-1651	1617-1651	3	Controller	R1:file:"insert path"					
+2	M-05	src/now_ms_default_insert_paths_test.mbt	fn	nmd_merged_relation_run	1654-1727	1654-1727	4	Controller	R1:file:"insert path"					
+1	-	src/now_ms_migration_rebuild_test.mbt	fn	nmr_run	85-175	85-175	1	Controller						
+1	-	src/perceus_stress_test.mbt	fn	run_perceus_v2_lifecycle_iteration	292-587	292-584	2	Controller						
+2	M-06	src/pg_full_stack_transactions_e2e_test.mbt	fn	run_full_stack_tx_e2e	117-520	117-520	1	Controller					yes	
+1	-	src/pg_retention_and_atomic_test.mbt	fn	run_retention_suite_on_driver	242-698	242-698	17	Controller						
+1	-	src/pg_retention_and_atomic_test.mbt	fn	run_real_dict_interop_on_driver	717-849	717-806	1	Controller						
+2	M-06	src/runtime/async_hook_test.mbt	test	AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths	60-149	60-149	2	Controller					yes	
+2	M-06	src/runtime/external_process_coownership_guard_test.mbt	fn	run_ep_coownership_guard_matrix	28-790	28-790	4	Controller		R2b:try{@551,567,582			yes	
+2	M-05	src/runtime/external_process_coownership_guard_test.mbt	fn	run_merged_ep_member_rsm_version_guard_case	807-1099	807-1099	1	Controller		R2b:try{@1082				
+1	-	src/runtime/pg_business_tx_and_post_commit_test.mbt	fn	run_q02_c3_r6_suite	1336-1698	1336-1698	1	Controller						
+1	-	src/runtime/pg_transaction_protocol_test.mbt	test	Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)	520-679	520-679	2	Controller						
+1	-	src/runtime/pg_transaction_protocol_test.mbt	test	AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL	902-1099	902-1099	4	Controller						
+2	M-05	src/runtime/runtime_test.mbt	test	DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions	935-1168	934-1167	10	Controller		R2b:try{@1019,1038,1055,1070,1083,1101,1113				
+1	-	src/runtime/runtime_test.mbt	test	ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order	1171-1479	1170-1478	1	Controller						
+2	M-05	src/runtime/runtime_test.mbt	test	DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations	1773-2074	1772-2073	9	Controller		R2b:try{@1901,1919,1936,1954,1971,1989				
+1	-	src/runtime/runtime_test.mbt	test	Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically	2574-2800	2573-2799	1	Controller						
+1	-	src/runtime/setup_hook_and_hard_delete_test.mbt	test	SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly	251-337	251-334	1	Controller						
+1	-	src/runtime/setup_hook_and_hard_delete_test.mbt	test	_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order	340-568	337-565	9	Controller						
+1	-	src/runtime/v21_erase_subject_compliance_test.mbt	fn	verify_multi_subject_bucketing_isolation	94-437	94-433	8	Controller						
+1	-	src/runtime/v21_erase_subject_compliance_test.mbt	fn	verify_pseudonymize_rsm_and_external_process_columns	440-655	436-646	1	Controller						
+1	-	src/runtime/v21_erase_subject_compliance_test.mbt	fn	verify_external_blob_and_context_hook_contract	658-990	649-978	4	Controller						
+1	-	src/runtime/v21_erase_subject_compliance_test.mbt	fn	verify_external_blob_delete_error_propagates	993-1057	981-1045	2	Controller						
+1	-	src/runtime/v21_erase_subject_compliance_test.mbt	fn	verify_action_relation_write_secret_sanitization	1060-1143	1048-1131	2	Controller						
+1	-	src/runtime/v21_post_commit_auto_erase_internal_test.mbt	fn	run_post_commit_borrow_suite	115-304	115-304	1	Controller						
+1	-	src/runtime/v21_post_commit_auto_erase_internal_test.mbt	fn	run_same_tx_auto_erase_and_blob_lifecycle_suite	307-801	307-800	1	Controller						
+1	-	src/runtime/v21_post_commit_auto_erase_internal_test.mbt	fn	run_internal_visibility_suite	804-1096	803-1095	1	Controller						
+1	-	src/runtime/v21_schema_codec_test.mbt	fn	run_runtime_codec_e2e	253-394	253-394	1	Controller						
+1	-	src/runtime/v21_schema_codec_test.mbt	fn	run_runtime_merged_codec_dispatch_e2e	690-769	690-769	1	Controller						
+2	M-06	src/runtime/v21_transactional_audit_test.mbt	fn	run_tx_audit_single_dispatch_suite	176-573	176-573	4	Controller					yes	
+2	M-06	src/runtime/v21_transactional_audit_test.mbt	fn	run_tx_audit_business_tx_suite	576-861	576-861	1	Controller					yes	
+1	-	src/runtime/v21_vector_and_lookup_hydration_test.mbt	test	v2.1 runtime vector distance: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract	183-511	183-511	4	Controller						
+1	-	src/runtime/v21_vector_and_lookup_hydration_test.mbt	fn	run_rt_hydrate_suite	593-834	593-834	4	Controller						
+1	-	src/runtime/v2_compliance_secret_pii_test.mbt	fn	verify_secret_full_channel_redaction	479-1185	479-1182	1	Controller						
+1	-	src/runtime/v2_compliance_secret_pii_test.mbt	fn	verify_erase_subject_end_to_end	1659-2236	1656-2233	1	Controller						
+1	-	src/runtime/v2_hierarchy_retention_audit_test.mbt	test	AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)	395-658	395-654	9	Controller						
+2	M-05	src/runtime/v2_hierarchy_retention_audit_test.mbt	test	Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4	661-856	657-852	3	Controller	R1:name:"direct delete"					
+1	-	src/runtime/v2_hierarchy_retention_audit_test.mbt	test	Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4	859-1178	855-1174	3	Controller						
+1	-	src/runtime/v2_hierarchy_retention_audit_test.mbt	test	regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4	1181-1396	1177-1392	4	Controller						
+1	-	src/runtime/v2_hierarchy_retention_audit_test.mbt	test	dynamic_hierarchy_lock_pg_concurrency	1517-1814	1513-1810	1	Controller						
+2	M-05	src/runtime/v2_properties_and_routing_test.mbt	test	Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event	247-814	247-814	5	Controller		R2b:try{@683				
+2	M-04 (5)	src/runtime/v2_properties_and_routing_test.mbt	test	RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties	866-1125	866-1125	6	Controller		R2b:try{@1073,1092	D-13 (i) (M-04 step (5))			
+1	-	src/runtime/v2_properties_and_routing_test.mbt	test	4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback	1363-1468	1363-1468	3	Controller						
+2	M-05	src/runtime/v2_properties_and_routing_test.mbt	test	External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members	1613-1857	1613-1857	10	Controller		R2b:try{@1743,1766,1788,1808,1829				
+2	M-05	src/runtime/v2_properties_and_routing_test.mbt	fn	run_d_c7_01_invariant_c_on_driver	1918-2253	1918-2253	8	Controller		R2b:try{@2168,2203,2236				
+1	-	src/runtime/v2_runtime_contracts_test.mbt	test	ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion	709-1075	709-1075	6	Controller						
+1	-	src/runtime/v2_runtime_contracts_test.mbt	test	ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity	1886-2162	1885-2161	9	Controller						
+2	M-06	src/runtime/v2_update_policy_pushdown_test.mbt	fn	run_runtime_update_policy_pushdown_suite	365-808	365-808	13	Controller					yes	
+1	-	src/runtime/v2_update_policy_pushdown_test.mbt	fn	run_rt_policy_oracle_with_fault	1106-1164	1106-1164	3	Controller						
+1	-	src/v211_transfer_cas_guard_e2e_test.mbt	fn	run_heterogeneous_transfer_cas_guard_e2e	9-565	9-565	4	Controller						
+1	-	src/v212_outbox_edge_rsm_e2e_test.mbt	fn	run_v212_rsm_and_ep_outbox_edge_e2e	22-354	22-354	5	Controller						
+2	M-06	src/v21_batch_create_and_facade_test.mbt	fn	run_batch_create_full_stack	9-313	9-313	4	Controller	R1:name:"batch create";R1:file:"batch create"	R2b:try{@281			yes	
+2	M-05	src/v21_batch_create_and_facade_test.mbt	fn	run_batch_260_benchmark	328-459	328-459	4	Controller	R1:file:"batch create"					
+2	M-05	src/v21_batch_create_and_facade_test.mbt	test	top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config	474-538	474-538	1	Controller	R1:file:"batch create"					
+1	-	src/v21_codec_and_rich_read_facade_test.mbt	test	v2.1 facade: schema codec, idempotent replay, exists semi-join, and ManagedRuntime forwarding on SQLite	92-277	92-277	2	ManagedRuntime						
+1	-	src/v21_codec_and_rich_read_facade_test.mbt	test	v2.1 facade: ManagedRuntime vector distance projection and HnswIterativeScan on PostgreSQL	280-375	280-375	2	ManagedRuntime						
+1	-	src/v21_codec_and_rich_read_facade_test.mbt	fn	run_facade_merged_codec_e2e	540-786	540-786	1	ManagedRuntime						
+1	-	src/v21_erase_subject_rsm_ep_test.mbt	fn	verify_e2e_rsm_ep_outbox_blob_pseudonymize	33-386	33-383	2	ManagedRuntime						
+1	-	src/v21_mealy_rsm_facade_test.mbt	fn	run_v21_mealy_facade_case	8-168	8-168	3	Controller						
+1	-	src/v21_post_commit_internal_defer_facade_test.mbt	fn	run_v21_post_commit_internal_defer_facade_e2e	2-166	2-166	2	Controller						
+2	M-06	src/v21_record_reader_and_policy_test.mbt	fn	run_record_reader_all_8_types_suite	204-564	204-564	4	Controller,ManagedRuntime					yes	
+2	M-06	src/v21_record_reader_and_policy_test.mbt	fn	run_policy_decision_and_action_rejected_suite	567-1641	567-1641	1	ManagedRuntime					yes	
+1	-	src/v21_related_record_lock_test.mbt	fn	run_related_lock_functional_parity	433-766	433-762	5	Controller						
+2	M-06	src/v21_related_record_lock_test.mbt	test	PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence	784-1290	780-1284	7	Controller					yes	1141:fixture(raise);1203:fixture(raise);1261:fixture(raise)
+2	M-05	src/v2_patch_and_rsm_contracts_test.mbt	fn	run_patch_eval_div_mod_zero_parity_suite	20-662	20-662	4	Controller		R2b:try{@446,469				
+1	-	src/v2_patch_and_rsm_contracts_test.mbt	fn	run_target_lookup_key_rsm_suite	678-907	678-907	2	Controller						
+1	-	src/v2_patch_and_rsm_contracts_test.mbt	fn	run_relation_rsm_sql_where_cas_suite	923-1243	923-1229	5	Controller						
+2	M-04 (3)	src/v2_patch_and_rsm_contracts_test.mbt	fn	run_computation_context_encapsulation_negative_suite	1264-1579	1250-1564	3	Controller		R2b:try{@1548	R-07 unit (review c36; M-04 step (3))			
+1	-	src/v2_routing_realtime_hierarchy_e2e_test.mbt	test	realtime_targeted_wakeup_no_full_scan	113-349	113-344	3	Controller						
+1	-	src/vertical_spine_e2e_test.mbt	test	e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence	1188-1725	1185-1722	5	Controller						
+1	-	src/vertical_spine_e2e_test.mbt	test	e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift	1728-2080	1725-2077	3	Controller						
+2	M-05	src/vertical_spine_e2e_test.mbt	test	e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs	2083-2454	2080-2451	12	Controller	R1:name:"direct write"	R2b:try{@2294,2311,2325,2357,2370,2381,2397,2428,2438				
+1	-	src/vertical_spine_e2e_test.mbt	test	e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency	2457-2695	2454-2692	2	Controller						

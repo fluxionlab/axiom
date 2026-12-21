@@ -1,0 +1,8 @@
+RESULT lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read] | A=SER B=RC | freeze||withdraw_partial | both decide; B commits first | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A | outcome-changing-reruns=0
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+Total tests: 843, passed: 843, failed: 0.
+native-exit=
+[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
+[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
+Total tests: 810, passed: 810, failed: 0.
+js-exit=
