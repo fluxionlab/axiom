@@ -1,0 +1,14 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/test_support"
+
+// Values
+
+// Errors
+
+// Types and methods
+type TestCap
+pub fn TestCap::mint() -> Self
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,54 @@
+# rev 296daad; baseline e225a67
+## rule 5 file list: files with a ManagedRuntime receiver among the compiler-reported M-05 call sites
+   2 README.mbt.md
+   5 src/chained_external_process_test.mbt
+   1 src/external_process_coownership_facade_test.mbt
+   7 src/facade_test.mbt
+   5 src/v21_codec_and_rich_read_facade_test.mbt
+   2 src/v21_erase_subject_rsm_ep_test.mbt
+   4 src/v21_record_reader_and_policy_test.mbt
+MR_FILES in reverse.py equals the list: yes
+## precondition 1: baseline test files containing .controller.<direct write>( (must not meet MR_FILES)
+src/handler_closure_facade_test.mbt
+src/v212_outbox_edge_rsm_e2e_test.mbt
+src/v21_batch_create_and_facade_test.mbt
+src/v21_mealy_rsm_facade_test.mbt
+intersection with MR_FILES: 0
+## precondition 2: occurrences of the rewritten forms in the baseline tests and executable documents (0 expected)
+.controller.test_writer( : 0
+.test_writer( : 0
+test_support : 0
+## trial: every M-05 call site outside README.mbt.md rewritten to the step (1b) forms (scratch export of 296daad)
+rewritten call sites: 2461; files: 106; test import blocks touched: [('src', 'test'), ('src/async_computations', 'test'), ('src/async_computations', 'wbtest'), ('src/computations', 'test'), ('src/migration', 'test'), ('src/migration', 'wbtest'), ('src/runtime', 'test')]
+moon fmt exit=0
+Finished. moon: ran 40 tasks, now up to date
+moon check native exit=0
+Finished. moon: ran 26 tasks, now up to date
+moon check js exit=0
+occurrences of the rewritten forms in the trial tree (tests): all 2462, of which the ManagedRuntime form 34
+test files changed by the trial rewrite and moon fmt: 106
+## reference: the same files at 296daad reversed by rules 1-3, and how they compare with the baseline
+  NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+  DIFFERS-FROM-BASELINE src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+  DIFFERS-FROM-BASELINE src/pg_retention_and_atomic_test.mbt
+  reference vs e225a67: identical 103, differ 2, new 1
+## positive control: trial tree reversed by rules 1-5 (rule 5 only in MR_FILES)
+  [positive] identical to the reference: 106; differ: 0
+## negative control 1: rule 5 left out (rule 4 alone is not injective on ManagedRuntime receivers)
+  DIFFERS src/chained_external_process_test.mbt
+  DIFFERS src/external_process_coownership_facade_test.mbt
+  DIFFERS src/facade_test.mbt
+  DIFFERS src/v21_codec_and_rich_read_facade_test.mbt
+  DIFFERS src/v21_erase_subject_rsm_ep_test.mbt
+  DIFFERS src/v21_record_reader_and_policy_test.mbt
+  [no-rule5] identical to the reference: 100; differ: 6
+## negative control 2: rule 5 applied in every file (the four baseline .controller.<M>( files break)
+  DIFFERS src/handler_closure_facade_test.mbt
+  DIFFERS src/v212_outbox_edge_rsm_e2e_test.mbt
+  DIFFERS src/v21_batch_create_and_facade_test.mbt
+  DIFFERS src/v21_mealy_rsm_facade_test.mbt
+  [rule5-everywhere] identical to the reference: 102; differ: 4
+## negative control 3: one changed argument in a ManagedRuntime call of the trial tree is detected
+  mutated: entity name of the first ManagedRuntime-form create_fact in src/v21_erase_subject_rsm_ep_test.mbt prefixed with "Mutated"
+  DIFFERS src/v21_erase_subject_rsm_ep_test.mbt
+  [mutated] identical to the reference: 105; differ: 1

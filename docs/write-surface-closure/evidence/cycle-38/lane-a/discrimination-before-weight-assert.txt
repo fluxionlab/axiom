@@ -1,0 +1,16 @@
+## mutation: update_fact forwards an empty patch
+[native] [fluxionlab/axiom] test runtime/test_writer_test.mbt:30 ("test-support writer forwards all seven writes and keeps the derived-field guard") failed: src/runtime/test_writer_test.mbt:57:3-57:33@fluxionlab/axiom FAILED: `0 != 1`
+[native] Total tests: 1, passed: 0, failed: 1.
+[js] [fluxionlab/axiom] test runtime/test_writer_test.mbt:30 ("test-support writer forwards all seven writes and keeps the derived-field guard") failed: src/runtime/test_writer_test.mbt:57:3-57:33@fluxionlab/axiom FAILED: `0 != 1`
+[js] Total tests: 1, passed: 0, failed: 1.
+## mutation: delete_relation swaps source and target
+[native] [fluxionlab/axiom] test runtime/test_writer_test.mbt:30 ("test-support writer forwards all seven writes and keeps the derived-field guard") failed: src/runtime/test_writer_test.mbt:86:3-86:34@fluxionlab/axiom FAILED: `0 != 1`
+[native] Total tests: 1, passed: 0, failed: 1.
+[js] [fluxionlab/axiom] test runtime/test_writer_test.mbt:30 ("test-support writer forwards all seven writes and keeps the derived-field guard") failed: src/runtime/test_writer_test.mbt:86:3-86:34@fluxionlab/axiom FAILED: `0 != 1`
+[js] Total tests: 1, passed: 0, failed: 1.
+## mutation: create_relation drops the properties
+[native] Total tests: 1, passed: 1, failed: 0.
+[js] Total tests: 1, passed: 1, failed: 0.
+## restored
+[native] Total tests: 1, passed: 1, failed: 0.
+[js] Total tests: 1, passed: 1, failed: 0.

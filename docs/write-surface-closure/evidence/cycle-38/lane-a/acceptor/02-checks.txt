@@ -1,0 +1,90 @@
+# Cycle 38 lane A acceptor -- commands and results (M-05 step (1a))
+# Clean clone of claude/charming-noyce-71b73c-lane-a at aacb31b in the acceptor's scratch sub-directory;
+# src/ and README.mbt.md of aacb31b equal those of the step commit 296daad (gates-own.txt, "commit").
+# Scripts named below are in this directory; outputs too unless stated.
+
+## A. Full gate
+$ bash scripts/ci.sh            (clean clone, aacb31b)
+Total tests: 82, passed: 82, failed: 0.      (wasm-gc)
+Total tests: 843, passed: 843, failed: 0.    (native)
+Total tests: 810, passed: 810, failed: 0.    (js)
+==> All axiom CI gates passed.
+bash scripts/ci.sh  335.95s user 79.67s system 251% cpu 2:45.18 total
+exit=0
+Against 82 / 842 / 809 of cycle 36: native +1 and js +1, both the one test block of the new file
+src/runtime/test_writer_test.mbt (listed in test-changes.md "新增测试文件").
+
+## B. Own compiler census (independent of the worker's census.py)
+census_iter.py is the M-05 run; census_iter2.py is the same script with the name set taken from $NAMES (M-06 run,
+NAMES=create_fact,create_facts_batch,update_fact,delete_fact,create_relation,update_relation,delete_relation,
+run_in_storage_transaction).
+Copy of 76abaa2 (src/ tests equal 296daad except the new test_writer files). The 7 Controller direct writes renamed
+zzw_<m>, the 2 ManagedRuntime forwards renamed zzm_<m> (their bodies call the renamed Controller methods). Then
+census_iter.py: moon check, take every [4015] "Type X has no method M" for the 7 names, rewrite exactly that column to
+the renamed method, repeat until none.
+  native: round 1 2459 sites (+6 cascade [4014] errors), round 2 17, round 3 0 -> 2476 sites, other errors left 0
+  js:     identical rounds -> 2476 sites; native and js site sets equal
+  -> own-native-sites.tsv, own-js-sites.tsv
+units.py (unit = top-level test block or function, by the nearest column-0 item header) -> own-units.tsv: 339 units
+  (fn 235, test 104).
+M-06 census for the overlap (same method; BusinessTransactionScope 7, StorageTransactionScope 2,
+TransactionalAuditContext 2, Controller::run_in_storage_transaction renamed): 98 sites, 31 units
+  -> own-m06-sites.tsv, own-m06-units.tsv. Units in both: 20.
+classify_own.py (own reading of R1, literal R2, M-06 overlap; README rule and R4 not encoded) -> own-class.tsv:
+  R1 12, R2 38, overlap 20; class 2 by these 61, class 1 278; of the 20 overlap units 14 hit neither R1 nor R2.
+
+## C. Own vs worker (compare.py -> compare-out.txt)
+  call sites: own native = worker native = worker js = own js, 2476 each, symmetric difference 0
+  units: 339 = 339, all mapped one-to-one; R1 / R2 / M-06-overlap hits differ on 0 units
+  class differences: 5, all README units (C2-02..C2-06) that the worker puts in class 2 by contract 3 "四处读法"
+    item 4; own classifier does not encode that item. No other difference.
+  test-changes.md tables: C1 273 rows + C2 66 rows = 339; class and site count of every row agree with the own
+    division; sites per table C1 1981 + C2 495 = 2476
+  line ranges: 677 ranges (339 at 296daad, 338 at e225a67, one unit is new) each start at a separator or item
+    header, contain the named unit, and end before a blank line / separator / fence; bad 0
+
+## D. Contract 3 class B rule 5 (ManagedRuntime receivers), rerun from the OWN census
+$ bash docs/.../cycle-38/lane-a/rule5-controls.sh 296daad <own sites in the worker's column order> <scratch>
+  -> rule5-own-run.txt; identical to the worker's rule5-controls.txt except line 1 (the revision line).
+  file list 7 (6 test files + README.mbt.md) = MR_FILES; precondition 1 intersection 0; precondition 2 all 0;
+  trial rewrite of 2461 sites compiles on native and js (--deny-warn, exit 0);
+  positive 106/106 identical; negatives: without rule 5 6 files differ, rule 5 everywhere 4 files differ,
+  one mutated argument 1 file differs.
+
+## E. Worker's gates.sh rerun
+$ bash docs/.../cycle-38/lane-a/gates.sh 296daad <scratch>   -> gates-own.txt
+  differs from the worker's gates.txt on 5 lines only: the two HEAD lines (aacb31b vs the worker's pre-rewrite
+  9db9e95) and three command lines that name the scratch sub-directory (c38a-acceptor vs c38a-worker); every
+  result line is identical.
+  moon info && moon fmt leave src/ and README.mbt.md unchanged; test-support boundary (i)-(vi) as stated in the
+  worker's proposal; @kernel.Cap lines 65, leak forms 0; 06-new-pub-lines.sh missing 0, the 8 new names map to
+  HX-132..HX-139; reverse compare rules 1-3: identical 93, differ 3, new 4; rules 1-5 vs rules 1-3: 0 files differ;
+  population.md unchanged.
+
+## F. Own outsider check of the test-support boundary (outsider_ts.py -> outsider-ts.txt), native and js
+  A1 outsider imports fluxionlab/axiom/internal/test_support: rejected by the build planner ("Cannot import internal
+     package ... due to internal visibility rules"), no error in axiom sources
+  A2 outsider names @test_support.TestCap without importing it: [4037] in attacker code
+  C1 dispatch-only control compiles; C2 `ctrl.test_writer(panic())` type-checks (the capability value cannot be
+     produced at run time; the failures of A1/A2 come from the capability alone)
+  summary 4/4 as expected on each target
+
+## G. Own mutation of TestWriter (not one of the worker's three variants)
+  create_facts_batch forwards [rows[0]] instead of rows:
+    moon test --target native src/runtime/test_writer_test.mbt -> "-1 +2", Total tests: 1, passed: 0, failed: 1
+  restored -> Total tests: 1, passed: 1, failed: 0
+
+## H. Sampled no-regression checks (lane A only adds files)
+  evidence/cycle-25/gate/07-ungated-storage-symbols.sh 296daad -> ungated-storage-symbols: 0
+  evidence/cycle-34/outsider.py 296daad native|js (scratch path changed only) -> cases 13 failures 0 on each target
+
+## I. Class-1 spot check for units whose subject is the closed write surface (P-6 backstop)
+  Class-1 unit names filtered by guard|derived|reject|forbid|tamper|create|update|delete|write|insert|batch|relation|fact
+  (56 names) read; three read in full at their call sites:
+    src/runtime/setup_hook_and_hard_delete_test.mbt "_isDeleted_ hard-deletes entity, relation, reliance cascade, ..."
+    src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt run_c02_10_atomic_guards_on_driver
+    src/runtime/v21_erase_subject_compliance_test.mbt verify_external_blob_delete_error_propagates
+    (read at 520-569; at 5117-5133, 5273-5289, 5436-5452; at 1018-1058)
+  In each the direct writes seed or trigger data (let _ = ...; seeding loops before a migration; seeding before
+  erase_subject, whose error is the asserted one); the asserted behaviour (reactive hard delete, migration guards,
+  blob delete error) is not the direct-write entry's own interface. None found to return.

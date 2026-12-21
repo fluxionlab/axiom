@@ -1,0 +1,23 @@
+## 1. call sites: own compiler census vs worker census (path, line, col, receiver, method)
+own native 2476, own js 2476, own native^js 0
+worker native 2476, worker js 2476; own-native vs worker-native: only own 0, only worker 0
+receivers {'Controller': 2450, 'ManagedRuntime': 26}
+
+## 2. units: own unit mapping and own R1/R2/M-06 overlap vs worker division/units.tsv
+own units 339, worker units 339
+mapped 339; own units not mapped 0
+differences in R1/R2/M-06-overlap hits: 0
+   ('CLASS', ('README.mbt.md', 336), '2', 'M-05', 'readme', '', 'own', '1')
+   ('CLASS', ('README.mbt.md', 500), '2', 'M-05', 'readme', '', 'own', '1')
+   ('CLASS', ('README.mbt.md', 709), '2', 'M-05', 'readme', '', 'own', '1')
+   ('CLASS', ('README.mbt.md', 874), '2', 'M-05', 'readme', '', 'own', '1')
+   ('CLASS', ('README.mbt.md', 1216), '2', 'M-05', 'readme', '', 'own', '1')
+class counts worker {'2': 66, '1': 273} own (R1/R2/M-06 only) {'2': 61, '1': 278}
+
+## 3. test-changes.md tables vs own division (unit by line range, class, site count)
+rows {'C1': 273, 'C2': 66}
+mismatches 0; sites per table {'C1': 1981, 'C2': 495}, total 2476
+
+## 4. line ranges in the tables: at e225a67 (base) and 296daad (rev) each range starts at a separator or header,
+##    contains the named unit, and is followed by a blank line, a separator, a fence or EOF
+ranges checked 677, bad 0

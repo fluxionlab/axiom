@@ -1,0 +1,15 @@
+# per-file M-05 call-site counts and receiver types: compiler census on e225a67 vs on 296daad
+21a22
+>    2 src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt	Controller	create_fact
+37c38
+<    7 src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	Controller	create_fact
+---
+>    5 src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt	Controller	create_fact
+baseline files with a ManagedRuntime receiver:
+src/README.mbt.md
+src/chained_external_process_test.mbt
+src/external_process_coownership_facade_test.mbt
+src/facade_test.mbt
+src/v21_codec_and_rich_read_facade_test.mbt
+src/v21_erase_subject_rsm_ep_test.mbt
+src/v21_record_reader_and_policy_test.mbt
