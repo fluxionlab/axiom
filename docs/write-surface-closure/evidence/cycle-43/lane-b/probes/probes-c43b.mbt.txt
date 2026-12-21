@@ -1,0 +1,812 @@
+// Cycle 43, lane B: probes for the R-10 criterion trial. One-off; not part of src/.
+// run.sh copies this file to src/wsc_c43b_probes_test.mbt of a copy of the tree and runs it, --target native, on SQLite
+// and on PostgreSQL (isolated database on 127.0.0.1:55439). Nothing asserts: each step prints whether it was accepted
+// or raised, then the rows it changed, so one run shows the outcome on the tree it ran on (baseline or instrumented).
+
+///|
+fn c43b_text(ev : @axiom.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@axiom.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+fn c43b_forged(
+  kind : @axiom.MutationEventKind,
+  name : String,
+  id : String,
+  fields : Array[(String, @axiom.SqlValue)],
+) -> @axiom.RecordMutationEvent {
+  let m : Map[String, @axiom.SqlValue] = Map::from_array(fields)
+  m.set("id", @axiom.SqlValue::Text(id))
+  @axiom.RecordMutationEvent::new(
+    kind~,
+    record_name=name,
+    record_id=id,
+    record=Some(@axiom.Record::new(fields=m)),
+    changed_keys=m.keys().collect(),
+  )
+}
+
+///|
+async fn c43b_step(label : String, tag : String, f : async () -> Unit raise Error) -> Unit {
+  let res = try {
+    f()
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " [" + tag + "] " + res)
+}
+
+///|
+/// P: the event shapes the storage layer reports for one write that are on records other than the written one. Two
+/// Custom computations write through their context's owned methods and hand the storage-reported events back as
+/// `ComputationOutput::Mutations` (the same methods and the same reported events the built-in computations use):
+/// - `p_out` (target Entity `POut`): mode `mk` creates one `POut` (hot=true); mode `rm` deletes all `POut` rows;
+///   modes `tamper`, `dup`, `replay` are the negative cases T1-T3 below.
+/// - `p_child` (target Entity `PChild`): mode `child` creates one `PChild` whose inline foreign key points at the
+///   existing `POut` row.
+/// Schema around `POut`: `POutHot` (filtered view, hot=true); `POutWithChild` (filtered view over the relation path
+/// `children.id`, so a `PChild` insert that points at a `POut` row changes the membership of that `POut` row); `PTag`
+/// linked n:n through the join-table relation `POutTag`; `PChild` with the inline foreign key `parent` (n:1 to `POut`);
+/// `PDep` relying on `POut` (1:n, target reliance).
+/// Steps (the tags in the output): P1 `mk` (own record + filtered view); P2 `child` (own record + cross-entity view on
+/// the `POut` row); P3 `rm` after linking a `PTag` and a `PDep` to the `POut` row by the test writer (own delete + view
+/// deletes + join-table link delete + inline foreign key set to null on `PChild` + reliance cascade delete of `PDep`).
+/// Negative cases on the same schema (each after a fresh `mk`):
+/// - T1 `tamper`: creates one `POut` (hot=true), then changes `hot` to false in the reported event's record before
+///   handing it back (the row in storage keeps hot=true);
+/// - T2 `dup`: creates one `POut` and hands the same reported event back twice;
+/// - T3 `replay`: writes nothing and hands back a `Create POut` event that equals, field by field, the stored row of an
+///   existing `POut` (an event that matches the database state but has no write behind it).
+fn c43b_p_schema() -> @axiom.Schema raise Error {
+  let trig = @axiom.Entity::new("PTrig", properties=[@axiom.Property::string("mode")])
+  let out = @axiom.Entity::new("POut", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::boolean("hot"),
+  ])
+  let tag = @axiom.Entity::new("PTag", properties=[@axiom.Property::string("name")])
+  let child = @axiom.Entity::new("PChild", properties=[@axiom.Property::string("code")])
+  let dep = @axiom.Entity::new("PDep", properties=[@axiom.Property::string("code")])
+  let hot = @axiom.Entity::filtered(
+    "POutHot",
+    base_entity="POut",
+    match_exp=@axiom.BoolExp::atom("hot", @axiom.MatchOp::Eq(Json::boolean(true))),
+  )
+  let with_child = @axiom.Entity::filtered(
+    "POutWithChild",
+    base_entity="POut",
+    match_exp=@axiom.BoolExp::atom("children.id", @axiom.MatchOp::IsNotNull),
+  )
+  let rel_tag = @axiom.Relation::new(
+    name=Some("POutTag"),
+    source="POut",
+    source_property="tags",
+    target="PTag",
+    target_property="outs",
+    cardinality=@axiom.Cardinality::ManyToMany,
+  )
+  let rel_child = @axiom.Relation::new(
+    name=Some("PChildParent"),
+    source="PChild",
+    source_property="parent",
+    target="POut",
+    target_property="children",
+    cardinality=@axiom.Cardinality::ManyToOne,
+  )
+  let rel_dep = @axiom.Relation::new(
+    name=Some("POutDep"),
+    source="POut",
+    source_property="deps",
+    target="PDep",
+    target_property="owner",
+    cardinality=@axiom.Cardinality::OneToMany,
+    is_target_reliance=true,
+  )
+  let on_trig = [
+    @axiom.EventDepSpec::new(
+      "ptrig_create",
+      "PTrig",
+      mutation_type=@axiom.MutationEventKind::Create,
+    ),
+  ]
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c43b_p",
+      entities=[trig, out, tag, child, dep, hot, with_child],
+      relations=[rel_tag, rel_child, rel_dep],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="pout_created",
+          topic="pout.created",
+          source_record="POut",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("p_out"),
+          target=@axiom.BindingTarget::Entity("POut"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="p_out_cb", event_deps=on_trig),
+          ),
+        ),
+        @axiom.ComputationBinding::new(
+          id=Some("p_child"),
+          target=@axiom.BindingTarget::Entity("PChild"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="p_child_cb", event_deps=on_trig),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn c43b_p_show(
+  label : String,
+  tag : String,
+  ctrl : @axiom.Controller,
+  driver : &@axiom.DatabaseDriver,
+) -> Unit raise Error {
+  let p = label + " [" + tag + "] "
+  for name in ["POut", "POutHot", "POutWithChild", "PTag", "PChild", "PDep"] {
+    let rows = ctrl.find_records(name)
+    let parts : Array[String] = []
+    for r in rows {
+      let code = r.get("code").bind(@axiom.SqlValue::as_text).unwrap_or(
+        r.get("name").bind(@axiom.SqlValue::as_text).unwrap_or("?"),
+      )
+      let extra = match r.get("parent") {
+        Some(v) => "(parent=" + @debug.to_string(v) + ")"
+        None => ""
+      }
+      parts.push(code + extra)
+    }
+    println(p + name + ": " + parts.length().to_string() + " " + @debug.to_string(parts))
+  }
+  println(p + "POutTag links: " + ctrl.find_relations("POutTag").length().to_string())
+  let ob = driver.query(
+    "SELECT \"record_id\", \"payload_json\" FROM \"" + @axiom.outbox_table_name + "\" ORDER BY \"id\"",
+    [],
+  )
+  println(p + "_Outbox_ pout.created rows: " + ob.length().to_string())
+  for r in ob {
+    let payload = r.get("payload_json").bind(@axiom.SqlValue::as_text).unwrap_or("")
+    let hot = if payload.contains("\"hot\":false") { "hot=false" } else if payload.contains("\"hot\":true") { "hot=true" } else { "hot=?" }
+    println(p + "  outbox record_id=" + @debug.to_string(r.get("record_id")) + " " + hot)
+  }
+}
+
+///|
+async fn c43b_p_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let schema = c43b_p_schema()
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "p_out_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = c43b_text(ev, "mode")
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        if mode == "mk" || mode == "tamper" || mode == "dup" {
+          let _ = ctx.create_owned_entity(
+            "POut",
+            Map([("code", @axiom.SqlValue::Text(mode)), ("hot", @axiom.SqlValue::Bool(true))]),
+            emitted,
+          )
+          if mode == "tamper" {
+            for e in emitted {
+              if e.record_name == "POut" {
+                match e.record {
+                  Some(r) => r.fields.set("hot", @axiom.SqlValue::Bool(false))
+                  None => ()
+                }
+              }
+            }
+          }
+          if mode == "dup" {
+            let first = emitted[0]
+            emitted.push(first)
+          }
+          println(label + " p_out reports " + emitted.length().to_string() + " event(s): " +
+            emitted.map(fn(e) { @debug.to_string(e.kind) + " " + e.record_name }).join(", "))
+          @axiom.ComputationOutput::Mutations(emitted)
+        } else if mode == "rm" {
+          let _ = ctx.delete_owned_entity("POut", @axiom.MatchExp::All, emitted)
+          println(label + " p_out reports " + emitted.length().to_string() + " event(s): " +
+            emitted.map(fn(e) { @debug.to_string(e.kind) + " " + e.record_name }).join(", "))
+          @axiom.ComputationOutput::Mutations(emitted)
+        } else if mode == "replay" {
+          let rows = ctx.find_records("POut")
+          let out : Array[@axiom.RecordMutationEvent] = []
+          for r in rows {
+            if r.get("code").bind(@axiom.SqlValue::as_text) == Some("mk") {
+              out.push(
+                @axiom.RecordMutationEvent::new(
+                  kind=@axiom.MutationEventKind::Create,
+                  record_name="POut",
+                  record_id=r.id().unwrap_or(""),
+                  record=Some(r),
+                  changed_keys=r.fields.keys().collect(),
+                ),
+              )
+            }
+          }
+          println(label + " p_out replays " + out.length().to_string() + " stored row(s) as Create events")
+          @axiom.ComputationOutput::Mutations(out)
+        } else {
+          @axiom.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "p_child_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if c43b_text(ev, "mode") != "child" {
+          return @axiom.ComputationOutput::Skip
+        }
+        let outs = ctx.find_records("POut")
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        let _ = ctx.create_owned_entity(
+          "PChild",
+          Map([
+            ("code", @axiom.SqlValue::Text("c1")),
+            ("parent", @axiom.SqlValue::Text(outs[0].id().unwrap_or(""))),
+          ]),
+          emitted,
+        )
+        println(label + " p_child reports " + emitted.length().to_string() + " event(s): " +
+          emitted.map(fn(e) { @debug.to_string(e.kind) + " " + e.record_name }).join(", "))
+        @axiom.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let trig = async fn(mode : String) raise Error {
+    let _ = tw.create_fact("PTrig", Map([("mode", @axiom.SqlValue::Text(mode))]))
+  }
+  c43b_step(label, "P1 mk", async fn() raise Error { trig("mk") })
+  c43b_p_show(label, "P1 mk", ctrl, driver)
+  c43b_step(label, "P2 child", async fn() raise Error { trig("child") })
+  c43b_p_show(label, "P2 child", ctrl, driver)
+  let out_id = ctrl.find_records("POut")[0].id().unwrap_or("")
+  let t1 = tw.create_fact("PTag", Map([("name", @axiom.SqlValue::Text("tag1"))]))
+  let _ = tw.create_relation("POutTag", out_id, t1.id().unwrap_or(""))
+  let d1 = tw.create_fact("PDep", Map([("code", @axiom.SqlValue::Text("dep1"))]))
+  let _ = tw.create_relation("POutDep", out_id, d1.id().unwrap_or(""))
+  c43b_p_show(label, "P3 before", ctrl, driver)
+  c43b_step(label, "P3 rm", async fn() raise Error { trig("rm") })
+  c43b_p_show(label, "P3 rm", ctrl, driver)
+  c43b_step(label, "T0 mk again", async fn() raise Error { trig("mk") })
+  c43b_step(label, "T1 tamper", async fn() raise Error { trig("tamper") })
+  c43b_p_show(label, "T1 tamper", ctrl, driver)
+  c43b_step(label, "T2 dup", async fn() raise Error { trig("dup") })
+  c43b_p_show(label, "T2 dup", ctrl, driver)
+  c43b_step(label, "T3 replay", async fn() raise Error { trig("replay") })
+  c43b_p_show(label, "T3 replay", ctrl, driver)
+}
+
+///|
+async test "c43b probe P and T: storage-reported events on other records, and three ways to misreport them" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c43b_p_run("P sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c43b_p", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c43b_p_run("P postgres", db)
+  })
+}
+
+///|
+/// R (`_InteractionEvent_.result_ids_json`): the interaction `RPay` persists its event with
+/// `TransactionalAudit(capture_result_ids=true)`; its action creates one `NTrig`. The application computation
+/// `r_forge` (Custom on `NLog`, triggered by creating `NTrig`) returns `ComputationOutput::Mutations` with a forged
+/// `Create Ord` (no such row) when the trigger's mode is `forge`, and `Skip` otherwise (control).
+async fn c43b_r_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ord = @axiom.Entity::new("Ord", properties=[@axiom.Property::string("code")])
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c43b_r",
+      entities=[trig, log, ord],
+      interactions=[
+        @axiom.Interaction::public(
+          name="RPay",
+          action=@axiom.Action::new("RPay", kind=@axiom.ActionKind::Custom("RPay")),
+          persistence=@axiom.EventPersistence::TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("r_forge"),
+          target=@axiom.BindingTarget::Entity("NLog"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="r_forge_cb", event_deps=[
+              @axiom.EventDepSpec::new(
+                "ntrig_create",
+                "NTrig",
+                mutation_type=@axiom.MutationEventKind::Create,
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "r_forge_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if c43b_text(ev, "mode") != "forge" {
+          return @axiom.ComputationOutput::Skip
+        }
+        @axiom.ComputationOutput::Mutations([
+          c43b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-r", [
+            ("code", @axiom.SqlValue::Text("forged-r")),
+          ]),
+        ])
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.register_action("RPay", async fn(wctx, ictx) {
+    let mode = ictx.payload.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or("")
+    let _ = wctx.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text(mode))]))
+  })
+  ctrl.setup()
+  for mode in ["control", "forge"] {
+    c43b_step(label, "R " + mode, async fn() raise Error {
+      let _ = ctrl.dispatch(
+        "RPay",
+        @axiom.InteractionContext::new(
+          user_id=Some("u1"),
+          payload=Map([("mode", @axiom.SqlValue::Text(mode))]),
+        ),
+      )
+    })
+    let rows = ctrl.find_records(@axiom.interaction_event_entity_name)
+    println(label + " [R " + mode + "] interaction event rows: " + rows.length().to_string())
+    for r in rows {
+      println(label + " [R " + mode + "]   result_ids_json=" + @debug.to_string(r.get("result_ids_json")))
+    }
+    println(label + " [R " + mode + "] Ord rows in storage: " + ctrl.find_records("Ord").length().to_string())
+  }
+}
+
+///|
+async test "c43b probe R: a forged event id in result_ids_json" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c43b_r_run("R sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c43b_r", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c43b_r_run("R postgres", db)
+  })
+}
+
+///|
+/// Q (the async computation's three event routes with real writes, independent of each other): the async computation
+/// `q_score` (target `QH.score`, engine-registered as in probe F of cycle 42) reads the host row's `k`:
+/// - `k=syncreal` (OV-010, control): `compute` writes `score` of its host row through the context it is given
+///   (`update_owned_property`) and returns `AsyncComputeOutcome::SyncMutations` with the reported event;
+/// - `k=resolvedreal` (OV-017 via Resolved, control): `compute` returns `Resolved(result="real")`; `async_return`
+///   writes `score` through `rctx.comp_ctx` and returns `AsyncReturnApplyResult::Mutations` with the reported event;
+/// - any other `k`: `compute` returns `Async`, one task per row; the worker result names what `async_return` does on
+///   the `handle_async_return` path (OV-017 H): `value` returns `Value` (control); `real` writes as above and returns
+///   `Mutations` (control); `forge` returns a forged `Create QH` for a row that does not exist (negative); `again` (the
+///   cycle-42 F4b re-completion, run on the applied `value` task) returns `Value`.
+async fn c43b_q_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let qh = @axiom.Entity::new("QH", properties=[
+    @axiom.Property::string("k"),
+    @axiom.Property::string("score", nullable=true),
+  ])
+  let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("c43b_q", entities=[qh])])
+  let ctrl = @axiom.Controller::new(schema, driver)
+  let eng = @axiom.AsyncComputationEngine::new()
+  let write_score = async fn(
+    ctx : @axiom.ComputationContext,
+    host : String,
+    v : String,
+  ) -> Array[@axiom.RecordMutationEvent] raise @axiom.RuntimeError {
+    let emitted : Array[@axiom.RecordMutationEvent] = []
+    ctx.update_owned_property("QH", host, "score", @axiom.SqlValue::Text(v), emitted)
+    emitted
+  }
+  eng.register(
+    @axiom.AsyncComputationDef::new(
+      "q_score",
+      @axiom.ComputationTarget::Property(entity="QH", property="score"),
+      data_dep_sources=["QH"],
+      compute=async fn(ctx, host) {
+        let hid = host.unwrap_or("")
+        let row = ctx.find_one("QH", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(hid))) catch { _ => None }
+        let k = match row {
+          Some(r) => r.get("k").bind(@axiom.SqlValue::as_text).unwrap_or("")
+          None => ""
+        }
+        if k == "syncreal" {
+          @axiom.AsyncComputeOutcome::SyncMutations(write_score(ctx, hid, "sync-written"))
+        } else if k == "resolvedreal" {
+          @axiom.AsyncComputeOutcome::Resolved(result=Json::string("real"), args=Json::string(k))
+        } else {
+          @axiom.AsyncComputeOutcome::Async(args=Json::string(k), freshness_key=None)
+        }
+      },
+      async_return=async fn(rctx, result, _args) {
+        match result {
+          Some(String("value")) => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("v"))
+          Some(String("real")) =>
+            @axiom.AsyncReturnApplyResult::Mutations(write_score(rctx.comp_ctx, rctx.host_id.unwrap_or(""), "written"))
+          Some(String("forge")) =>
+            @axiom.AsyncReturnApplyResult::Mutations([
+              c43b_forged(@axiom.MutationEventKind::Create, "QH", "forged-q", [
+                ("k", @axiom.SqlValue::Text("forged")),
+              ]),
+            ])
+          _ => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("again"))
+        }
+      },
+    ),
+  )
+  eng.attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(tag : String, host : String, tid : Int64) raise Error {
+    for r in ctrl.find_records("QH") {
+      if r.id() == Some(host) {
+        println(label + " [" + tag + "] QH k=" + @debug.to_string(r.get("k")) + " score=" + @debug.to_string(r.get("score")))
+      }
+    }
+    for t in eng.list_tasks(driver, "q_score") {
+      if t.id == tid {
+        println(label + " [" + tag + "] task status=" + @debug.to_string(t.status))
+      }
+    }
+    println(label + " [" + tag + "] QH rows: " + ctrl.find_records("QH").length().to_string())
+  }
+  let ids : Map[String, String] = Map([])
+  for k in ["value", "real", "forge"] {
+    ids.set(k, tw.create_fact("QH", Map([("k", @axiom.SqlValue::Text(k))])).id().unwrap_or(""))
+  }
+  let tids : Map[String, Int64] = Map([])
+  for k in ["value", "real", "forge"] {
+    let host = ids.get(k).unwrap_or("")
+    let mut tid = -1L
+    for t in eng.list_tasks(driver, "q_score") {
+      if t.host_record_id == Some(host) {
+        tid = t.id
+      }
+    }
+    tids.set(k, tid)
+    c43b_step(label, "Q " + k, async fn() raise Error {
+      let _ = eng.complete_task_as_worker(driver, "q_score", tid, Json::string(k))
+      let out = eng.handle_async_return(ctrl, "q_score", tid)
+      println(label + " [Q " + k + "] handle_async_return -> " + @debug.to_string(out))
+    })
+    show("Q " + k, host, tid)
+  }
+  let vtid = tids.get("value").unwrap_or(-1L)
+  c43b_step(label, "Q again (F4b shape, on the applied value task)", async fn() raise Error {
+    let n = eng.complete_task_as_worker(driver, "q_score", vtid, Json::string("again"))
+    println(label + " [Q again] complete_task_as_worker rows=" + n.to_string())
+    let out = eng.handle_async_return(ctrl, "q_score", vtid)
+    println(label + " [Q again] handle_async_return -> " + @debug.to_string(out))
+  })
+  show("Q again", ids.get("value").unwrap_or(""), vtid)
+  for k in ["syncreal", "resolvedreal"] {
+    let holder : Ref[String] = Ref::new("")
+    c43b_step(label, "Q " + k, async fn() raise Error {
+      holder.val = tw.create_fact("QH", Map([("k", @axiom.SqlValue::Text(k))])).id().unwrap_or("")
+    })
+    show("Q " + k, holder.val, -1L)
+  }
+}
+
+///|
+async test "c43b probe Q: the async computation's three event routes, controls with real writes and one forged event" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c43b_q_run("Q sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c43b_q", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c43b_q_run("Q postgres", db)
+  })
+}
+
+///|
+/// B (the fourth channel, `compute_batch_incremental`): an application handle supplied through the public
+/// `Controller::register_custom_computation_factory` for the declared Custom binding `b_forge` (target Entity `BLog`,
+/// data source `BSrc`). Its `compute_batch_incremental` returns a forged `Create Ord` (no such row) when it is given two
+/// or more events, and `None` otherwise. `Ord` has an outbox spec (Create). Control: one `BSrc` row per transaction
+/// (the batch method is given fewer than two events, so the scheduler takes the per-event path). Attack: two `BSrc` rows
+/// in one batch.
+priv struct C43bBatchForge {
+  id : String
+  target : @axiom.ComputationTarget
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn id(self) {
+  self.id
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn target(self) {
+  self.target
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn kind(_self) {
+  @axiom.ComputationKind::DataBased
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn data_dep_sources(_self) {
+  ["BSrc"]
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn plan_incremental(_self, _ev) {
+  @axiom.IncrementalPlan::Incremental([], false)
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn resolve_target_ids(_self, _ctx, _ev) {
+  []
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn compute_full(_self, _ctx, _hid) {
+  @axiom.ComputationOutput::Skip
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn compute_incremental(_self, _ctx, _ev, _hid, _cur) {
+  @axiom.ComputationOutput::Skip
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn apply_event(_self, _ctx, _ev, _hid, _cur) {
+  @axiom.ComputationOutput::Skip
+}
+
+///|
+impl @axiom.ComputationHandle for C43bBatchForge with fn compute_batch_incremental(_self, _ctx, events, _skip) {
+  println("B batch method given " + events.length().to_string() + " event(s)")
+  if events.length() < 2 {
+    return None
+  }
+  Some([
+    c43b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-b", [
+      ("code", @axiom.SqlValue::Text("forged-b")),
+    ]),
+  ])
+}
+
+///|
+async fn c43b_b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let src = @axiom.Entity::new("BSrc", properties=[@axiom.Property::string("code")])
+  let log = @axiom.Entity::new("BLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let ord = @axiom.Entity::new("Ord", properties=[@axiom.Property::string("code")])
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c43b_b",
+      entities=[src, log, ord],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("b_forge"),
+          target=@axiom.BindingTarget::Entity("BLog"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="b_forge_cb"),
+          ),
+        ),
+      ],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="ord_created",
+          topic="ord.created",
+          source_record="Ord",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @axiom.Controller::new(schema, driver)
+  ctrl.register_custom_computation_factory("b_forge_cb", fn(id, target, _spec) {
+    let h : C43bBatchForge = { id, target }
+    h
+  })
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(tag : String) raise Error {
+    let ob = driver.query(
+      "SELECT \"record_id\" FROM \"" + @axiom.outbox_table_name + "\" ORDER BY \"id\"",
+      [],
+    )
+    println(label + " [" + tag + "] _Outbox_ rows: " + ob.length().to_string() + " " +
+      ob.map(fn(r) { @debug.to_string(r.get("record_id")) }).join(", "))
+    println(label + " [" + tag + "] Ord rows in storage: " + ctrl.find_records("Ord").length().to_string())
+  }
+  c43b_step(label, "B control (one row)", async fn() raise Error {
+    let _ = tw.create_fact("BSrc", Map([("code", @axiom.SqlValue::Text("one"))]))
+  })
+  show("B control (one row)")
+  c43b_step(label, "B batch (two rows)", async fn() raise Error {
+    let _ = tw.create_facts_batch("BSrc", [
+      Map([("code", @axiom.SqlValue::Text("two-a"))]),
+      Map([("code", @axiom.SqlValue::Text("two-b"))]),
+    ])
+  })
+  show("B batch (two rows)")
+}
+
+///|
+async test "c43b probe B: a forged event from an application compute_batch_incremental" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  c43b_b_run("B sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c43b_b", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c43b_b_run("B postgres", db)
+  })
+}
+
+///|
+/// M (the migration recompute channel): schema v1 has `MSrc` with two rows; schema v2 adds the Custom
+/// computation `m_comp` (target Property `MSrc.tag`, a property v2 adds). The migration to v2 rebuilds `m_comp` through
+/// its `compute_full` once per `MSrc` row, whose output goes through `apply_migration_computation_output_in_tx`. `Ord`
+/// has an outbox spec (Create). Two separate databases:
+/// - `real` (control): `compute_full` writes `tag` of its host row through its context (`update_owned_property`) and
+///   hands the reported event back;
+/// - `forge`: `compute_full` hands back a forged `Create Ord` (no such row).
+async fn c43b_m_run(label : String, mode : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let src = @axiom.Entity::new("MSrc", properties=[@axiom.Property::string("code")])
+  let src2 = @axiom.Entity::new("MSrc", properties=[
+    @axiom.Property::string("code"),
+    @axiom.Property::string("tag", nullable=true),
+  ])
+  let ord = @axiom.Entity::new("Ord", properties=[@axiom.Property::string("code")])
+  let outbox = @axiom.OutboxSpec::new(
+    name="ord_created",
+    topic="ord.created",
+    source_record="Ord",
+    mutation_types=[@axiom.MutationEventKind::Create],
+  )
+  let schema_v1 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("c43b_m", entities=[src, ord], outboxes=[outbox]),
+  ])
+  let ctrl_v1 = @axiom.Controller::new(schema_v1, driver)
+  @axiom.OutboxEngine::new(schema_v1).attach(ctrl_v1)
+  let engine = @migration.MigrationEngine::new()
+  let _ = engine.setup(ctrl_v1, options=@migration.SetupMigrationOptions::install())
+  for code in ["a", "b"] {
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("MSrc", Map([("code", @axiom.SqlValue::Text(code))]))
+  }
+  let schema_v2 = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "c43b_m",
+      entities=[src2, ord],
+      outboxes=[outbox],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("m_comp"),
+          target=@axiom.BindingTarget::Property(record="MSrc", property="tag"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="m_comp_cb", data_deps=[
+              @axiom.DataDepSpec::new(
+                "msrc",
+                @axiom.DataDepKind::RecordDep(record_name="MSrc", attribute_query=["code"], match_exp=None),
+              ),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "m_comp_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(async fn(ctx, hid, _deps) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if mode == "real" {
+          let emitted : Array[@axiom.RecordMutationEvent] = []
+          ctx.update_owned_property("MSrc", hid.unwrap_or(""), "tag", @axiom.SqlValue::Text("rebuilt"), emitted)
+          println(label + " m_comp compute_full reports " + emitted.length().to_string() + " event(s)")
+          @axiom.ComputationOutput::Mutations(emitted)
+        } else {
+          println(label + " m_comp compute_full reports a forged Create Ord")
+          @axiom.ComputationOutput::Mutations([
+            c43b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-m", [
+              ("code", @axiom.SqlValue::Text("forged-m")),
+            ]),
+          ])
+        }
+      }),
+    ),
+  )
+  let ctrl_v2 = @axiom.Controller::new(
+    schema_v2,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema_v2, callbacks=Some(cbs)),
+  )
+  @axiom.OutboxEngine::new(schema_v2).attach(ctrl_v2)
+  c43b_step(label, "M " + mode, async fn() raise Error {
+    let diff = engine.generate_migration_diff(ctrl_v2)
+    let decisions : Array[@migration.MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        @migration.MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+          decisions.push(
+            @migration.MigrationDecision::Computation(
+              id~,
+              data_context~,
+              decision=@migration.ComputationDecisionKind::Changed,
+              reason="c43b probe M",
+            ),
+          )
+        other => println(label + " [M " + mode + "] other requirement: " + @debug.to_string(other))
+      }
+    }
+    let approved = @migration.approve_migration_diff(diff, decisions)
+    let _ = engine.migrate(ctrl_v2, options=@migration.MigrationOptions::new(approved_diff=Some(approved)))
+  })
+  let ob = driver.query(
+    "SELECT \"record_id\" FROM \"" + @axiom.outbox_table_name + "\" ORDER BY \"id\"",
+    [],
+  )
+  println(label + " [M " + mode + "] _Outbox_ rows: " + ob.length().to_string() + " " +
+    ob.map(fn(r) { @debug.to_string(r.get("record_id")) }).join(", "))
+  println(label + " [M " + mode + "] MSrc tags: " +
+    ctrl_v2.find_records("MSrc").map(fn(r) { @debug.to_string(r.get("tag")) }).join(", ") +
+    "; Ord rows: " + ctrl_v2.find_records("Ord").length().to_string())
+}
+
+///|
+async test "c43b probe M: the migration recompute channel, a real rebuild and a forged event" {
+  for mode in ["real", "forge"] {
+    let sd = @axiom.SqliteDriver::open_memory()
+    let d : &@axiom.DatabaseDriver = sd
+    c43b_m_run("M sqlite", mode, d)
+    d.close()
+    let _ : Unit = @axiom.with_isolated_pg_db("c43b_m_" + mode, max_connections=6, async fn(pg) {
+      let db : &@axiom.DatabaseDriver = pg
+      c43b_m_run("M postgres", mode, db)
+    })
+  }
+}
