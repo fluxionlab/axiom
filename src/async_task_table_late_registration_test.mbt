@@ -736,3 +736,50 @@ async test "async task table late registration: an engine attached to two contro
     ("accepted", "refused", [], ltr_tk_untouched),
   )
 }
+
+///|
+/// The driver-only methods take no schema: they check against the tables of
+/// every controller the engine was attached to. An engine never attached knows
+/// no other table of the driver's database and refuses them whatever the task
+/// table's name; here `TkTasks`, which is no other table, holds one task.
+async fn ltr_never_attached(
+  driver : &@driver.DatabaseDriver,
+) -> (String, String, String, Array[String]) raise Error {
+  ltr_create_own_task_table(driver)
+  let _ = driver.execute(
+    "INSERT INTO \"TkTasks\" (\"status\", \"args\", \"freshness_key\") VALUES ('pending', '{}', 'f')",
+    [],
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(ltr_late_def("registered after setup", "TkTasks"))
+  let listed = ltr_outcome("TkTasks", async fn() raise Error {
+    let _ = engine.list_tasks(driver, "late")
+  })
+  let found = ltr_outcome("TkTasks", async fn() raise Error {
+    let _ = engine.find_task(driver, "late", 1L)
+  })
+  let completed = ltr_outcome("TkTasks", async fn() raise Error {
+    let _ = engine.complete_task_as_worker(
+      driver,
+      "late",
+      1L,
+      Json::string("r"),
+    )
+  })
+  (listed, found, completed, ltr_own_rows(driver))
+}
+
+///|
+async test "async task table late registration: an engine never attached to a controller refuses the driver-only methods on SQLite and PostgreSQL" {
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let on_sqlite = ltr_never_attached(sqlite)
+  sqlite.close()
+  let on_postgres = @driver.with_isolated_pg_db("ltr_never_attached", async fn(
+    pg,
+  ) {
+    let driver : &@driver.DatabaseDriver = pg
+    ltr_never_attached(driver)
+  })
+  let expected = ("refused", "refused", "refused", ["pending"])
+  assert_eq((on_sqlite, on_postgres), (expected, expected))
+}
