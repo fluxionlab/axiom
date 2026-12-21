@@ -828,10 +828,18 @@ async fn verify_q04_c2_s1_state_machine_suite(
           evs,
         )
       let sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(controller.storage(@kernel.Cap::mint()), tx, 1000L, evs, [])
+      sched.propagate(
+        @kernel.Cap::mint(),
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        1000L,
+        evs,
+        [],
+      )
       // Verify inside tx persisted state advanced to in_review!
       assert_eq(
         controller
@@ -2296,10 +2304,18 @@ async fn verify_state_machine_reference_sweep(
               evs,
             )
           let sched = @runtime.Scheduler::new_with_schema(
+            @kernel.Cap::mint(),
             reg.resolve_schema_handles(schema, strict=true),
             schema,
           )
-          sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
+          sched.propagate(
+            @kernel.Cap::mint(),
+            ctrl.storage(@kernel.Cap::mint()),
+            tx,
+            100L,
+            evs,
+            [],
+          )
           raise SmContractRollback::InjectedAbort
         })
       } catch {

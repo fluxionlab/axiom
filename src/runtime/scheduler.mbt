@@ -1174,6 +1174,7 @@ pub struct Scheduler {
 ///|
 /// Constructs a `Scheduler` from `handles`, validating topological acyclicity immediately.
 pub fn Scheduler::new(
+  _cap : @kernel.Cap,
   handles : Array[&ComputationHandle],
 ) -> Scheduler raise RuntimeError {
   let source_map = ComputationSourceMap::build(handles)
@@ -1188,6 +1189,7 @@ pub fn Scheduler::new(
 ///|
 /// Constructs a schema-aware `Scheduler` that expands view dependencies into topological edges.
 pub fn Scheduler::new_with_schema(
+  _cap : @kernel.Cap,
   handles : Array[&ComputationHandle],
   schema : @core.Schema,
 ) -> Scheduler raise RuntimeError {
@@ -1714,6 +1716,7 @@ fn any_async_hook_skips_setup(
 /// during `Controller::setup`, honoring `AsyncTaskLifecycleHook::should_skip_setup_init`.
 pub async fn Scheduler::initialize_all_with_async_hooks(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
@@ -1846,12 +1849,20 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
 /// during `Controller::setup`. Idempotent across repeated `setup` calls.
 pub async fn Scheduler::initialize_all(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
-  self.initialize_all_with_async_hooks(storage, tx, now_ms, hooks, [])
+  self.initialize_all_with_async_hooks(
+    @kernel.Cap::mint(),
+    storage,
+    tx,
+    now_ms,
+    hooks,
+    [],
+  )
 }
 
 ///|
@@ -1861,6 +1872,7 @@ pub async fn Scheduler::initialize_all(
 /// computation handles are registered).
 pub async fn Scheduler::propagate_with_async_hooks(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
@@ -2361,11 +2373,20 @@ async fn Scheduler::propagate_with_insert_clock(
 /// topological DAG inside `tx`. Appends newly emitted derived mutation events to `events`.
 pub async fn Scheduler::propagate(
   self : Scheduler,
+  _cap : @kernel.Cap,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   hooks : Array[&RuntimeHook],
 ) -> Unit raise RuntimeError {
-  self.propagate_with_async_hooks(storage, tx, now_ms, events, hooks, [])
+  self.propagate_with_async_hooks(
+    @kernel.Cap::mint(),
+    storage,
+    tx,
+    now_ms,
+    events,
+    hooks,
+    [],
+  )
 }

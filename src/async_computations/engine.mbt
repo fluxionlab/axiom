@@ -570,6 +570,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
 ) -> Int64 raise AsyncError {
   let entry = self.require_entry(computation_id)
   let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "invalidateAsyncTasks:" + entry.task_table_name,
     async fn(tx, _iso, _attempt) {
       invalidate_unapplied_in_tx(tx, entry, scope)
@@ -636,6 +637,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
     Int32,
     @driver.IsolationLevel,
   ) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     op_name,
     async fn(tx, isolation, attempt) {
       let d = tx.dialect()
@@ -845,6 +847,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         emitted,
       )
       controller.propagate_mutations_in_tx(
+        @kernel.Cap::mint(),
         tx,
         emitted,
         from_computation_id=Some(entry.def.id),
@@ -857,7 +860,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         task_id,
         AsyncTaskStatus::Applied,
       )
-      controller.notify_before_commit_in_tx(tx, emitted)
+      controller.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, emitted)
       (AsyncReturnOutcome::Applied, emitted)
     },
     options~,
@@ -1135,6 +1138,7 @@ async fn cleanup_single_task_table_in_tx(
       None => ()
     }
     controller.propagate_mutations_in_tx(
+      @kernel.Cap::mint(),
       tx,
       deleted_events,
       run_before_commit=true,
@@ -1267,6 +1271,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
         Int32,
         @driver.IsolationLevel,
       ) = controller.run_in_retryable_framework_transaction(
+        @kernel.Cap::mint(),
         op_name,
         async fn(tx, isolation, attempt) {
           cleanup_single_task_table_in_tx(

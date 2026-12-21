@@ -1394,6 +1394,7 @@ async fn verify_r1_allowed_host_topologies(
   //     across Ordinary Entity, concrete mixed input, nested pure MergedEntity (`R1PureMid`),
   //     top-level pure MergedEntity (`R1TopPureAll`), and nested pure MergedRelation (`R1PureMidRel`)!
   let sched = @runtime.Scheduler::new_with_schema(
+    @kernel.Cap::mint(),
     reg1.resolve_schema_handles(schema, strict=true),
     schema,
   )
@@ -1427,7 +1428,7 @@ async fn verify_r1_allowed_host_topologies(
         Map([("seq_strict", @driver.SqlValue::Null)]),
         evs,
       )
-      sched.propagate(storage, tx, 200L, evs, no_hooks)
+      sched.propagate(@kernel.Cap::mint(), storage, tx, 200L, evs, no_hooks)
     })
     false
   } catch {
@@ -1452,7 +1453,7 @@ async fn verify_r1_allowed_host_topologies(
         ]),
         evs,
       )
-      sched.propagate(storage, tx, 200L, evs, no_hooks)
+      sched.propagate(@kernel.Cap::mint(), storage, tx, 200L, evs, no_hooks)
     })
     false
   } catch {
@@ -1476,7 +1477,7 @@ async fn verify_r1_allowed_host_topologies(
         ]),
         evs,
       )
-      sched.propagate(storage, tx, 200L, evs, no_hooks)
+      sched.propagate(@kernel.Cap::mint(), storage, tx, 200L, evs, no_hooks)
     })
     false
   } catch {
@@ -1499,7 +1500,7 @@ async fn verify_r1_allowed_host_topologies(
         evs,
         properties=Map([("mid_rel_seq", @driver.SqlValue::Int(888L))]),
       )
-      sched.propagate(storage, tx, 200L, evs, no_hooks)
+      sched.propagate(@kernel.Cap::mint(), storage, tx, 200L, evs, no_hooks)
     })
     false
   } catch {
@@ -1545,7 +1546,7 @@ async fn verify_r1_allowed_host_topologies(
       evs,
       properties=Map([("mid_rel_manual", @driver.SqlValue::Int(700L))]),
     )
-    sched.propagate(storage, tx, 200L, evs, no_hooks)
+    sched.propagate(@kernel.Cap::mint(), storage, tx, 200L, evs, no_hooks)
   })
   assert_eq(
     ctrl1
@@ -1636,7 +1637,7 @@ async fn verify_r1_allowed_host_topologies(
       ]),
       evs_abort,
     )
-    sched.propagate(storage, tx, 210L, evs_abort, no_hooks)
+    sched.propagate(@kernel.Cap::mint(), storage, tx, 210L, evs_abort, no_hooks)
     // Rollback the savepoint: counters must revert!
     tx.rollback_to_savepoint("sp_abort")
     tx.release_savepoint("sp_abort")
@@ -1674,7 +1675,7 @@ async fn verify_r1_allowed_host_topologies(
       ]),
       evs_ok,
     )
-    sched.propagate(storage, tx, 210L, evs_ok, no_hooks)
+    sched.propagate(@kernel.Cap::mint(), storage, tx, 210L, evs_ok, no_hooks)
     tx.release_savepoint("sp_commit")
   })
   assert_eq(
@@ -2924,6 +2925,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
     register_x1(ctrl)
     ctrl.setup()
     let mut sched = @runtime.Scheduler::new_with_schema(
+      @kernel.Cap::mint(),
       reg.resolve_schema_handles(schema, strict=true),
       schema,
     )
@@ -3107,7 +3109,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
             ]),
             evs,
           )
-          sched.propagate(storage, tx, 300L, evs, no_hooks)
+          sched.propagate(@kernel.Cap::mint(), storage, tx, 300L, evs, no_hooks)
         })
         let s_val = Some(next_counter(ord_strict_cnt, t))
         ord_rows.set(rid, {
@@ -3150,7 +3152,14 @@ async fn verify_r1_allowed_host_reference_sweeper(
                 evs,
               )
             }
-            sched.propagate(storage, tx, 300L, evs, no_hooks)
+            sched.propagate(
+              @kernel.Cap::mint(),
+              storage,
+              tx,
+              300L,
+              evs,
+              no_hooks,
+            )
           })
           false
         } catch {
@@ -3184,7 +3193,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
             ]),
             evs,
           )
-          sched.propagate(storage, tx, 300L, evs, no_hooks)
+          sched.propagate(@kernel.Cap::mint(), storage, tx, 300L, evs, no_hooks)
           tx.rollback_to_savepoint("sp_sw")
           tx.release_savepoint("sp_sw")
         })
@@ -3210,6 +3219,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
         register_x1(ctrl)
         ctrl.setup()
         sched = @runtime.Scheduler::new_with_schema(
+          @kernel.Cap::mint(),
           reg_r.resolve_schema_handles(schema, strict=true),
           schema,
         )

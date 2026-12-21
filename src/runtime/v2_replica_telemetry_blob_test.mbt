@@ -303,7 +303,10 @@ async fn verify_controller_long_idempotency(
   let inflight_9kb = make_rt_random_key(0xC302U, 9100)
   @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     ctrl.claim_idempotency_in_tx(
-      tx, "interaction:create_long_idem_item", inflight_9kb,
+      @kernel.Cap::mint(),
+      tx,
+      "interaction:create_long_idem_item",
+      inflight_9kb,
     )
   })
   let mut got_inflight = false

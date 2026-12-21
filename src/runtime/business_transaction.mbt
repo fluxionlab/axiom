@@ -1727,7 +1727,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       for i = before_phase1_len; i < bt.direct_events.length(); i = i + 1 {
         bt.audit_events.push(bt.direct_events[i])
       }
-      self.notify_before_commit_in_tx(tx, bt.direct_events)
+      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, bt.direct_events)
     }
     if !bt.audit_entries.is_empty() &&
       !self.transactional_audit_callbacks.is_empty() {

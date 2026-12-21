@@ -1533,6 +1533,7 @@ pub fn Controller::capabilities(self : Controller) -> @driver.DriverCapability {
 /// authoritative isolation upgrade (`RequireSerializableRetry`) and conflict retry engine.
 pub async fn[T] Controller::run_in_retryable_framework_transaction(
   self : Controller,
+  _cap : @kernel.Cap,
   operation : String,
   f : async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T,
   options~ : DispatchOptions = DispatchOptions::default(),
@@ -1583,6 +1584,7 @@ async fn[T] Controller::with_hooked_transaction(
 /// `DefaultValueSpec::NowMs` column.
 pub async fn Controller::propagate_mutations_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   events : Array[@storage.RecordMutationEvent],
   from_computation_id~ : String? = None,
@@ -1600,6 +1602,7 @@ pub async fn Controller::propagate_mutations_in_tx(
     None => 0
   }
   sched.propagate_with_async_hooks(
+    @kernel.Cap::mint(),
     self.storage,
     tx,
     now_ms,
@@ -1625,6 +1628,7 @@ pub async fn Controller::propagate_mutations_in_tx(
 /// beyond `max_chain_depth` (default `8`), rolling back cyclic workflow configurations.
 pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   events : Array[@storage.RecordMutationEvent],
   now_ms~ : Int64? = None,
@@ -1651,6 +1655,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
   }
   let dyn_full = self.compute_dynamic_full_old_record_entities()
   sched.propagate_with_async_hooks(
+    @kernel.Cap::mint(),
     self.storage,
     tx,
     effective_now,
@@ -1695,6 +1700,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
         events.push(phase1_wave[i])
       }
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         effective_now,
@@ -1723,6 +1729,7 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
 /// Invokes all registered `RuntimeHook::before_commit` callbacks inside an active transaction `tx`.
 pub async fn Controller::notify_before_commit_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   events : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
@@ -1773,6 +1780,7 @@ pub async fn Controller::recompute_time_dependent(
       )
       let tx_events : Array[@storage.RecordMutationEvent] = [tick_event]
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -1817,7 +1825,11 @@ fn Controller::ensure_scheduler(
     Some(sched) if !self.scheduler_dirty && !strict => sched
     _ => {
       let handles = self.registry.resolve_schema_handles(self.schema, strict~)
-      let sched = Scheduler::new_with_schema(handles, self.schema)
+      let sched = Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
+        handles,
+        self.schema,
+      )
       self.scheduler = Some(sched)
       self.scheduler_dirty = false
       sched
@@ -2111,6 +2123,7 @@ pub async fn Controller::setup_with_mode(
     let now_ms = self.clock.now_ms()
     self.with_hooked_transaction(async fn(tx) {
       sched.initialize_all_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -2148,6 +2161,7 @@ pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
   let now_ms = self.clock.now_ms()
   self.with_hooked_transaction(async fn(tx) {
     sched.initialize_all_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3461,6 +3475,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
     self.registry.registered_handles().length() == 0
   if !should_skip_propagation {
     sched.propagate_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -4425,6 +4440,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
           self.registry.registered_handles().length() == 0
         if !should_skip_propagation {
           sched.propagate_with_async_hooks(
+            @kernel.Cap::mint(),
             self.storage,
             tx,
             now_ms,
@@ -4659,6 +4675,7 @@ pub async fn Controller::create_fact(
         now_ms,
       )
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -4745,6 +4762,7 @@ pub async fn Controller::create_facts_batch(
     )
     if events.length() > 0 {
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -4832,6 +4850,7 @@ pub async fn Controller::update_fact(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -4893,6 +4912,7 @@ pub async fn Controller::delete_fact(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -4943,6 +4963,7 @@ pub async fn Controller::create_relation(
         now_ms,
       )
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -5008,6 +5029,7 @@ pub async fn Controller::update_relation(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -5073,6 +5095,7 @@ pub async fn Controller::delete_relation(
       err => raise RuntimeError::Storage(err)
     }
     sched.propagate_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,

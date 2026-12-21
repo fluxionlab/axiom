@@ -633,10 +633,18 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
           evs,
         )
       let sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 200L, evs, [])
+      sched.propagate(
+        @kernel.Cap::mint(),
+        ctrl.storage(@kernel.Cap::mint()),
+        tx,
+        200L,
+        evs,
+        [],
+      )
       let inside = ctrl
         .storage(@kernel.Cap::mint())
         .find_one_in_tx(
@@ -809,10 +817,18 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
           evs,
         )
       let sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
+      sched.propagate(
+        @kernel.Cap::mint(),
+        ctrl.storage(@kernel.Cap::mint()),
+        tx,
+        300L,
+        evs,
+        [],
+      )
     })
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
@@ -846,10 +862,18 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
           evs,
         )
       let sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
+      sched.propagate(
+        @kernel.Cap::mint(),
+        ctrl.storage(@kernel.Cap::mint()),
+        tx,
+        300L,
+        evs,
+        [],
+      )
       created.id().unwrap()
     },
   )
@@ -888,10 +912,18 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
         evs,
       )
     let sched = @runtime.Scheduler::new_with_schema(
+      @kernel.Cap::mint(),
       registry.resolve_schema_handles(schema, strict=true),
       schema,
     )
-    sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
+    sched.propagate(
+      @kernel.Cap::mint(),
+      ctrl.storage(@kernel.Cap::mint()),
+      tx,
+      300L,
+      evs,
+      [],
+    )
     created.id().unwrap()
   })
   assert_eq(
@@ -2502,10 +2534,18 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
               evs,
             )
           let sched = @runtime.Scheduler::new_with_schema(
+            @kernel.Cap::mint(),
             reg.resolve_schema_handles(schema, strict=true),
             schema,
           )
-          sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
+          sched.propagate(
+            @kernel.Cap::mint(),
+            ctrl.storage(@kernel.Cap::mint()),
+            tx,
+            100L,
+            evs,
+            [],
+          )
           raise SeqContractRollback::IntentionalAbort
         })
       } catch {
@@ -2534,10 +2574,18 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
             evs,
           )
         let sched = @runtime.Scheduler::new_with_schema(
+          @kernel.Cap::mint(),
           reg.resolve_schema_handles(schema, strict=true),
           schema,
         )
-        sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
+        sched.propagate(
+          @kernel.Cap::mint(),
+          ctrl.storage(@kernel.Cap::mint()),
+          tx,
+          100L,
+          evs,
+          [],
+        )
         created.id().unwrap()
       })
       ref_doc_seq.set(rid, Some(manual_val))

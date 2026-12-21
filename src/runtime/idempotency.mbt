@@ -982,6 +982,7 @@ pub async fn Controller::load_idempotency_in_tx(
 /// aborting a PostgreSQL transaction.
 pub async fn Controller::claim_idempotency_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,
@@ -1037,6 +1038,7 @@ pub async fn Controller::claim_idempotency_in_tx(
 /// and `context_json` prior to persistence.
 pub async fn Controller::finish_idempotency_in_tx(
   self : Controller,
+  _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   scope_namespace : String,
   idempotency_key : String,

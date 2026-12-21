@@ -1780,6 +1780,7 @@ async fn save_trigger_dispatch_progress(
     isolation=@driver.IsolationLevel::ReadCommitted,
   )
   let (saved, _att, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:progress:" + entry.trigger_key,
     options=prog_opts,
     async fn(tx, _iso, _attempt) {
@@ -2158,6 +2159,7 @@ async fn propagate_trigger_events_in_tx(
   max_chain_depth~ : Int32 = 8,
 ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
   controller.propagate_mutations_with_phase1_in_tx(
+    @kernel.Cap::mint(),
     tx,
     tx_events,
     now_ms=Some(effective_now),
@@ -2175,7 +2177,11 @@ async fn propagate_trigger_events_in_tx(
   }
   if derived_events.length() > 0 {
     engine.tx_timestamps.set(tx.tx_id(), effective_now)
-    controller.notify_before_commit_in_tx(tx, derived_events)
+    controller.notify_before_commit_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      derived_events,
+    )
   }
   derived_events
 }
@@ -2249,6 +2255,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
     isolation=@driver.IsolationLevel::ReadCommitted,
   )
   let (outcome_opt, _att, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:fail:" + entry.trigger_key,
     options=fail_opts,
     async fn(tx, _iso, _attempt) {
@@ -2710,6 +2717,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -3132,6 +3140,7 @@ async fn reschedule_trigger_via_defer_signal(
 ) -> Bool raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let (ok, _att, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:reschedule:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -3448,6 +3457,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   match skip_reason_opt {
     Some((actual_fence, reason)) => {
       let (marked, _att, _iso) = controller.run_in_retryable_framework_transaction(
+        @kernel.Cap::mint(),
         "drain_due_triggers:skip:" + entry.trigger_key,
         options~,
         async fn(tx, _iso, _attempt) {
@@ -3605,6 +3615,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   // ownership, mark `Fired` (clearing `dispatch_progress_json = NULL`), and propagate!
   let supports_for_update = controller.capabilities().supports_for_update
   let ((final_outcome_opt, committed_events), _att, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:finalize:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -4021,6 +4032,7 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:realtime:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -4240,6 +4252,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
 ) -> DrainTriggerOutcome? raise AsyncError {
   let supports_for_update = controller.capabilities().supports_for_update
   let ((outcome_opt, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:extproc:" + entry.trigger_key,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -4654,6 +4667,7 @@ pub async fn ScheduledTriggerEngine::drain_due_triggers(
     retry_backoff_ms=options.retry_backoff_ms,
   )
   let (claimed, _claim_attempts, _claim_iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "drain_due_triggers:claim",
     options=claim_options,
     async fn(tx, _iso, _attempt) {

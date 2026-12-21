@@ -1471,7 +1471,12 @@ async fn run_idempotency_contract_on_driver(
 
   // 7. InFlight & Conflict typed errors without leaking raw 23505 or aborting PG transaction
   @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held")
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-inflight-held",
+    )
   })
   let mut got_inflight_dispatch = false
   try {
@@ -1502,7 +1507,12 @@ async fn run_idempotency_contract_on_driver(
   // the PostgreSQL transaction un-aborted so subsequent load_idempotency_in_tx still succeeds!
   @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let mut got_claim_inflight = false
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held") catch {
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-inflight-held",
+    ) catch {
       @runtime.RuntimeError::Idempotency(
         code=@runtime.IdempotencyErrorCode::InFlight,
         ..
@@ -1520,7 +1530,12 @@ async fn run_idempotency_contract_on_driver(
     assert_eq(row1.unwrap().state, @storage.DispatchIdempotencyState::InFlight)
 
     let mut got_claim_conflict = false
-    ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-1") catch {
+    ctrl.claim_idempotency_in_tx(
+      @kernel.Cap::mint(),
+      tx,
+      "event_source:pay_a",
+      "k-1",
+    ) catch {
       @runtime.RuntimeError::Idempotency(
         code=@runtime.IdempotencyErrorCode::Conflict,
         ..

@@ -2141,7 +2141,11 @@ async fn assert_data_fresh_db_oracle(
           callbacks=Some(callbacks),
         )
         let handles = ora_reg.resolve_schema_handles(schema, strict=true)
-        @runtime.Scheduler::new_with_schema(handles, schema)
+        @runtime.Scheduler::new_with_schema(
+          @kernel.Cap::mint(),
+          handles,
+          schema,
+        )
       }
     }
     let ora_dicts : Map[String, @driver.SqlValue] = Map([])
@@ -2203,7 +2207,7 @@ async fn assert_data_fresh_db_oracle(
         }
       }
       if !run_ctrl_setup {
-        ora_sched.initialize_all(ora_storage, tx, 0L, [])
+        ora_sched.initialize_all(@kernel.Cap::mint(), ora_storage, tx, 0L, [])
         let drows = tx.query(
           "SELECT \"key\", \"value_type\", \"value_int\", \"value_float\", \"value_text\", \"value_bytes\" FROM \"_RealDictionary_\"",
           [],
@@ -2541,7 +2545,11 @@ async fn run_data_fuzz_seed(
         callbacks=Some(callbacks),
       )
       let ora_handles = ora_reg.resolve_schema_handles(schema, strict=true)
-      let ora_sched = @runtime.Scheduler::new_with_schema(ora_handles, schema)
+      let ora_sched = @runtime.Scheduler::new_with_schema(
+        @kernel.Cap::mint(),
+        ora_handles,
+        schema,
+      )
       DataOracleBackend::PgOracle(
         drv=ora_pg,
         storage=ora_storage,

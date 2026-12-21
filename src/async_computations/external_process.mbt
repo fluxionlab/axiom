@@ -1596,6 +1596,7 @@ async fn settle_external_process_impl(
   let is_terminal = outcome.is_terminal()
 
   let ((settle_outcome, committed_events), _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+    @kernel.Cap::mint(),
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
     async fn(tx, _iso, _attempt) {
@@ -1907,6 +1908,7 @@ async fn settle_external_process_impl(
       if tx_events.length() > 0 {
         let prop_res : Result[Unit, @runtime.RuntimeError] = try {
           controller.propagate_mutations_with_phase1_in_tx(
+            @kernel.Cap::mint(),
             tx,
             tx_events,
             now_ms=Some(effective_now),

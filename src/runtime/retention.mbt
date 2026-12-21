@@ -197,6 +197,7 @@ async fn Controller::delete_expired_by_ttl(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -289,6 +290,7 @@ async fn Controller::delete_beyond_cap(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
@@ -375,6 +377,7 @@ async fn Controller::delete_expired_audit_for_interaction(
         err => raise RuntimeError::Storage(err)
       }
       sched.propagate_with_async_hooks(
+        @kernel.Cap::mint(),
         self.storage,
         tx,
         now_ms,
