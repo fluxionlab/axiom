@@ -1,0 +1,53 @@
+# Cycle 32 acceptor: commands and results (clean clone of 1abedf2 in the acceptor's scratch directory;
+# src/ and README.mbt.md identical to de04ad1 and 49bba66: `git diff --stat de04ad1 HEAD -- src README.mbt.md` empty).
+
+## 1. Structural condition
+# step commits (per-commit name-only; the design's recipe with Q = second line of `git log -n2 -- population.md` gives Q = 8fc9285
+# and lists only 84f2d27, because two step commits changed population.md)
+de04ad1: retro.md                                   (main agent's dispatch commit = parent of the first step commit)
+8fc9285: evidence/cycle-32/{consumers.py,.txt,derive-changes.txt,hx057-facts.sh,.txt,positions.py,.txt,premises.sh,.txt},
+         evidence/cycle-6/derive/{classified.py,disposition.py,population-head.tmpl,storage-consumers.tsv}, population.md
+27e8281: evidence/cycle-32/{carry.txt,ci.txt,regen.txt}
+84f2d27: evidence/cycle-32/{consumers.py,.txt,derive-changes.txt,positions.txt,premises.sh,.txt}, evidence/cycle-6/derive/classified.py, population.md
+0443bcd: evidence/cycle-32/{carry.txt,ci.txt,regen.txt}
+2e6a340 (proposal): retro.md, write-surface-closure-acceptance.md
+$ diff <(git show 0443bcd:<acceptance> | sed '/^# 工作者提案/,$d') <(git show 2e6a340:<acceptance> | sed '/^# 工作者提案/,$d')  -> SAME
+$ git diff -U0 0443bcd 2e6a340 -- <acceptance> | grep '^@@'  -> hunks start at 209, 218, 221, 224, 229, 290 (proposal heading at 209)
+# worker side: holds. acceptor side: does not hold (01-independent.md section 0).
+
+## 2. Generator
+$ bash evidence/cycle-30/regen.sh 0443bcd <dir>   -> population.md: identical to 0443bcd; violations 0
+$ bash evidence/cycle-30/regen.sh de04ad1 <dir>   -> population.md: identical to de04ad1; violations 0
+# row-table diff de04ad1 -> 0443bcd: exactly the 23 adjudicated rows plus TR-001 (TR-001: base text kept as a prefix, one
+# paragraph appended; 2318 -> 2621 chars). Section 1: one bullet added to (xv) item 5; the count line 121/295 -> 144/272.
+# appendix H diff: the 23 rows -> 不关闭 / 不再裁定 / L1; TR-127 -> M-04 末 (U1, STEP_OVERRIDE, forwarding row, design
+# contract 1 C 「转发行」, same form as TR-006); HX-001, HX-081, HX-078 -> M-04 末 rule L4; HX-062, HX-073, HX-079 -> M-04 末
+# rule U8; HX-078's STEP_OVERRIDE removed. Rows at M-03 末 after the step: HX-057 only.
+
+## 3. Consumer list
+$ python3 -I evidence/cycle-32/consumers.py de04ad1  -> byte-identical to consumers.txt; storage-consumers.tsv unchanged
+# independent grep of the nine .mbti files (parameter has ERStorage / AsyncCleanupHookContext / AsyncReturnContext, no
+# @kernel.Cap, not ERStorage::): 8 functions; minus AsyncComputationDef::new and AsyncComputationEngine::cleanup_async_tasks
+# (the types appear only inside callback types) = 6: HX-052, TR-165, TR-166, TR-167, TR-168, TR-071.
+
+## 4. Positions
+$ python3 -B evidence/cycle-32/positions.py  -> byte-identical to positions.txt; rows 24 errors 0
+# spot-checked against the claims: compliance.mbt :1285 store.delete, :1837 delete_relation_in_tx (SW-029), :1888
+# update_relation_by_id_in_tx (SW-039), :2044 delete_in_tx (SW-027), :2098 update_in_tx (SW-036), :2237
+# delete_dispatch_idempotency_entries_in_tx (SW-026); controller.mbt :2902 store.put, :3394 insert_entity_row_in_tx,
+# :3633 update_in_tx, :3755 before_commit, :3422 ActionWriteContext construction, :1237 action_handlers.set;
+# table_map.mbt :2483-:2485 inline FK registered in column_by_property; scheduler.mbt :1534 on_sync_output_produced.
+
+## 5. Carry gate
+$ python3 -I evidence/cycle-29/carry.py --pop d8989bb:docs/write-surface-closure/population.md --base 0a81e35 --target 0443bcd --work $W/work --out $W/out
+  -> exit 0; rows 416: 沿用 35, 重裁 381; 沿用 list identical to 11-trial-da991a5.txt
+
+## 6. Judgment count (population.md section 6, three new groups)
+handler-write-method group 4 (common condition 1; TR-114/TR-116-TR-119 twins 1, facts per row from premises.txt (2); TR-120 1; TR-121 1)
+entry group 10 (TR-131, TR-130, TR-132, TR-143, TR-144, TR-112, TR-128, TR-129 1 each; TR-004/TR-005 twins 1; TR-001 re-check 1)
+hook group 2 (common condition 1; HX-063-HX-065, HX-071, HX-072, HX-075 twins 1, signature and call site per row from premises.txt (7))
+total 16 <= 20; rows 23 (+ TR-001 re-check) <= 30.
+
+## 7. Not run
+# ci.sh and moon info/fmt: the step changes no executable code (src/, README.mbt.md unchanged since 49bba66); task file
+# 「验收的范围」. evidence/cycle-29/run.sh d8989bb: inputs unchanged.
