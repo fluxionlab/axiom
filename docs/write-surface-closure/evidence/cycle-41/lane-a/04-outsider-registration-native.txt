@@ -1,0 +1,16 @@
+# rev 7186421, target native
+=== R1-Controller::register_computation-without-capability (expect: rejected in attacker code) moon check exit=1; errors in attacker file 2, elsewhere 0 -> OK
+    error codes ['4014', '4080']; attacker lines [56]
+    | │                    ╰─────────────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 argum
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+    | This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+=== R2-ComputationRegistry::register_handle-without-capability (expect: rejected in attacker code) moon check exit=1; errors in attacker file 2, elsewhere 0 -> OK
+    error codes ['4014', '4080']; attacker lines [56]
+    | │                  ╰──────────────── This function has type (@fluxionlab/axiom/runtime.ComputationRegistry, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 a
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+    | This function has type (@fluxionlab/axiom/runtime.ComputationRegistry, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 3 arguments, but is given 2 arguments.
+=== R3-both-with-a-capability-minted-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== C1-control-same-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2-control-same-handle-through-a-factory-for-a-declared-binding (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+# results: 5 OK of 5; FAIL 0

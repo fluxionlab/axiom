@@ -1,0 +1,13 @@
+718642133fcb:src/async_computations/engine.mbt:837:        active_owner=Some(entry.def.target),
+718642133fcb:src/migration/keyset_batch.mbt:1594:                active_owner=Some(target),
+718642133fcb:src/migration/keyset_batch.mbt:1691:                  active_owner=Some(target),
+718642133fcb:src/migration/recompute_executor.mbt:4281:      active_owner=Some(target),
+718642133fcb:src/runtime/protocol.mbt:144:  active_owner~ : ComputationTarget? = None,
+718642133fcb:src/runtime/protocol.mbt:153:    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
+718642133fcb:src/runtime/protocol.mbt:176:    active_owner: None,
+718642133fcb:src/runtime/protocol.mbt:198:    active_owner: None,
+718642133fcb:src/runtime/protocol.mbt:207:fn ComputationContext::with_owner_scope(
+718642133fcb:src/runtime/protocol.mbt:218:    active_owner: owner.map(fn(t) { t.owned_copy() }),
+718642133fcb:src/runtime/scheduler.mbt:1736:    let handle_ctx = ctx.with_owner_scope(Some(target))
+718642133fcb:src/runtime/scheduler.mbt:1985:      let t_ctx = ctx.with_owner_scope(Some(t_target))
+718642133fcb:src/runtime/scheduler.mbt:2106:      let handle_ctx = ctx.with_owner_scope(Some(target))
