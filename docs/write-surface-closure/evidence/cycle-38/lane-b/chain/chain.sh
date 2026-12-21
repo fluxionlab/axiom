@@ -43,7 +43,10 @@ else
 fi
 git -C "$LANE" archive 0a81e35 src | tar -x -C "$W/old"
 cd "$W/tree"
-git init -q . && git add -A && git -c user.name=chain -c user.email=chain@localhost commit -qm "chain $SRC_REV"
+git init -q .
+# the repository's objects are visible (alternates), so that the segments of 01-rerun.sh that read earlier commits run
+echo "$(cd "$(git -C "$LANE" rev-parse --git-common-dir)" && pwd)/objects" > .git/objects/info/alternates
+git add -A && git -c user.name=chain -c user.email=chain@localhost commit -qm "chain $SRC_REV"
 A=docs/write-surface-closure/evidence/cycle-6/derive
 C=docs/write-surface-closure/evidence/cycle-38/lane-b/chain
 O=$OUT/tables
@@ -122,5 +125,26 @@ if [ "$SRC_REV" = "$(git -C "$LANE" rev-parse --short 0a81e35)" ]; then
   done
   run "cmp $OUT/p1-output.txt docs/write-surface-closure/evidence/cycle-22/p1-output.txt && echo p1-output-identical-to-cycle-22"
   run "cat $OUT/control.txt; ! grep -q DIFFERS $OUT/control.txt"
+fi
+# every segment of evidence/cycle-6/01-rerun.sh, fed by this run's tables: a copy of the script in which the archived
+# derivation directory is replaced by one holding this run's tables, the archived scripts and this chain's three
+# changed copies (rerun.log; the directory is written as $D). On the population tree the archived script is run on the
+# same tree too (rerun-archive.log) and the two logs are compared. A segment that fails is logged with its exit status
+# and the script goes on (01-rerun.sh's own convention); the comparison, not the exit statuses, is the control.
+DD=$W/D; mkdir -p "$DD"
+find "$A" -maxdepth 1 -type f -exec cp {} "$DD/" \;
+cp "$O"/*.tsv "$DD/"; cp "$C/gen_population.py" "$C/handle_types.py" "$C/handout.py" "$C/poslib.py" "$DD/"
+# the one segment that reads the derivation directory of an earlier commit (git archive 299e127) keeps the archived path
+LIT=docs/write-surface-closure/evidence/cycle-6/derive
+sed "s#$LIT#$DD#g; s#git archive 299e127 \\\$D#git archive 299e127 $LIT#; s#\\\$T/v/\\\$D#\\\$T/v/$LIT#g" docs/write-surface-closure/evidence/cycle-6/01-rerun.sh > "$W/rerun.sh"
+diff docs/write-surface-closure/evidence/cycle-6/01-rerun.sh "$W/rerun.sh" | sed "s#$DD#\$D(this run)#g" > "$OUT/rerun-script.diff" || true
+NORM="s#$DD#\$D#g; s#$A#\$D#g; s#${TMPDIR:-/tmp}/tmp\.[A-Za-z0-9]*#\$T#g; s#/var/folders/[^ ]*/tmp\.[A-Za-z0-9]*#\$T#g"
+if [ "$SRC_REV" = "$(git -C "$LANE" rev-parse --short 0a81e35)" ]; then
+  bash "$W/rerun.sh" 2>&1 | sed "$NORM" > "$OUT/rerun.log" || true
+  bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh 2>&1 | sed "$NORM" > "$OUT/rerun-archive.log" || true
+  run "grep -c '^exit=' $OUT/rerun.log; cmp $OUT/rerun.log $OUT/rerun-archive.log && echo rerun-log-identical-to-archive-tables-log"
+else
+  NEWTREE=1 bash "$W/rerun.sh" 2>&1 | sed "$NORM" > "$OUT/rerun.log" || true
+  run "grep -c '^exit=' $OUT/rerun.log; grep '^exit=' $OUT/rerun.log | sort | uniq -c"
 fi
 echo "chain completed" >> "$LOG"
