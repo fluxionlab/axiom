@@ -1,0 +1,25 @@
+# Review c46 probe 04 on da4a842 (clean), native: moon test --target native src/migration/zz_c46r_manifest_order_wbtest.mbt
+# pp_async declared on Properties(Acct, [note, name]); the engine's definition is identical. E1: v1 has pp_async and x_async (Acct_name.note), v2 drops pp_async. E2: v1 has pp_async, v2 adds x_async.
+sqlite manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+sqlite manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+sqlite E1: engine attach+setup accepted
+sqlite E1 [before] note_name: ["pending", "success"]; name_note: ["pending", "success"]
+sqlite E1: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of computation 'properties:Acct:name,note' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Acct_name.note'"))
+sqlite E1 [after] note_name: ["pending", "success"]; name_note: ["pending", "success"]
+postgres manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+postgres manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+postgres E1: engine attach+setup accepted
+postgres E1 [before] note_name: ["pending", "success"]; name_note: ["pending", "success"]
+postgres E1: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of computation 'properties:Acct:name,note' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Acct_name.note'"))
+postgres E1 [after] note_name: ["pending", "success"]; name_note: ["pending", "success"]
+sqlite manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+sqlite E2: engine attach+setup accepted
+sqlite E2 [before] note_name: ["pending", "success"]; name_note: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_name_note\",\n)"]
+sqlite E2: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of computation 'properties:Acct:name,note' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Acct_name.note'"))
+sqlite E2 [after] note_name: ["pending", "success"]; name_note: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_name_note\",\n)"]
+postgres manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+postgres E2: engine attach+setup accepted
+postgres E2 [before] note_name: ["pending", "success"]; name_note: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_name_note\\\" does not exist\",\n)"]
+postgres E2: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of computation 'properties:Acct:name,note' recorded in the previous _MigrationManifest_ is also the task table of the asynchronous computation the schema declares on 'property:Acct_name.note'"))
+postgres E2 [after] note_name: ["pending", "success"]; name_note: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_name_note\\\" does not exist\",\n)"]
+Total tests: 1, passed: 1, failed: 0.

@@ -16,6 +16,30 @@
   - 列序颠倒、一列写两次、两种列序里颠倒的那个：两项都为假。
 - js 没有运行。
 - 结论：按值相等能分出卡片 3 的写法；在现有测试上不多拒一次。
+- 后来由第 1a、1b 节否掉：这次试跑只比较了引擎与绑定两侧，没有看清单一侧。
+
+## 1a. 清单一侧（探针 04，顾问意见之后补跑）
+
+- 探针源码：`04-manifest-order-probe_wbtest.mbt.txt`，放在 `src/migration/` 下运行。输出：`04-manifest-order-probe-da4a842.txt`，运行在干净的 `da4a842` 上，native，两库。
+- 读码：清单把 `Properties` 目标的 `target_properties` 排序后记下（`src/migration/manifest.mbt:3153`）。`task_table_name` 由排好序的目标推出（`:1576`–`:1590`，经 `runtime_target_for_manifest_binding`）。
+- 迁移与 `controller_tables` 按绑定原列序推出（`ddl_executor.mbt:848`–`:852`、`recompute_executor.mbt:1678`）。
+- 声明 `Properties(Acct, [note, name])`，定义与声明逐字相同：
+  - 清单记的是 `_AsyncTask_Acct_name_note`，引擎用的是 `_AsyncTask_Acct_note_name`。
+  - E1：v1 另有 `Acct_name.note` 上的异步计算，它的默认表是 `_AsyncTask_Acct_name_note`。`setup` 接受，同一份清单里两个计算记了同一个任务表名。v2 删掉 `pp_async` 的迁移，被「任务表之间」拒绝。
+  - E2：v2 加上 `Acct_name.note` 的计算，迁移同样被拒。
+  - 两库一样。
+- 结论：(a)(b)(c) 在 `da4a842` 上本来就不一致，与定义怎么写无关。只靠钉住的比较关不住。
+
+## 1b. 规范化推导的试跑
+
+- 改动：`05-normalized-derivation-trial.diff`。`resolve_task_table_name` 与 `ByComputationGlobal` 的新鲜度键，对 `Properties` 取排序并去重的列表；另在名字函数里加了一行打印。
+- 输出：`05-normalized-derivation-trial.txt`，native。
+  - 全量：903 个全过。打印 0 次：现有测试里没有异步 `Properties` 目标用默认任务表名（单列的 `Acct.[name]` 带显式的表名）。
+  - 探针 A：列序颠倒、一列写两次的定义，都用声明的表 `_AsyncTask_Acct_name_note`。两种列序各写一个定义时，第二个在注册时被「已被占用」拒绝。
+  - 探针 M：引擎用声明的表；两库的迁移都接受，不丢任务。
+    - 这个探针按原列序拼表名再插入行，所以颠倒的那一例插入失败，引擎列出 0 个任务。这是探针自身的写法造成的，不是缺陷。
+  - 探针 04：规范化之后，`Acct.[note, name]` 与 `Acct_name.note` 两个声明的默认表同名。`MigrationEngine::setup` 失败关闭，测试因未捕获的错误报失败。这是两个声明真撞名，属于应有的拒绝。
+- js 没有运行。
 
 ## 2. 读码（`da4a842`）
 
