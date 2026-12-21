@@ -45,7 +45,7 @@ DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',
           'D-04': 'M-04', 'D-11': 'M-04', 'D-12': 'M-04', 'D-13': 'M-04', 'D-19': 'M-04'}
 CLASSES = ['本项关闭', '交互之内的写', '由声明驱动的框架写', '内核跨包管道', '范围外并已登记']
 STEPS = ['不再裁定', 'M-03 末', 'M-04 末', 'M-06 末']
-DISPS = ['删除', '改为私有', '加闸', '保留', '不改', '暂定']
+DISPS = ['删除', '改为私有', '加闸', '保留', '不关闭', '暂定']
 
 # ------------------------------------------------------------------ decision clauses and named sets
 def para(text, did):
@@ -160,7 +160,9 @@ def locked_disp(r):
         return m.group(1), '照抄归类栏'
     if r['cls'] == '内核跨包管道' and re.search(r'处置：[^。]*加能力参数', r['basis']):
         return '加闸', '照抄依据栏的处置（加能力参数）'
-    return '不改', '照抄归类栏（不关闭）'
+    # 「不关闭」: the row is not closed by this item (its class is not 本项关闭). It does not say the symbol
+    # stays unchanged: decided changes (e.g. D-13 (iv), D-14, D-19) still apply to some of these rows.
+    return '不关闭', '照抄归类栏（不关闭）'
 def locked_step(r):
     if r['id'] in STEP_OVERRIDE:
         return STEP_OVERRIDE[r['id']][0], 'L3 显式清单：' + STEP_OVERRIDE[r['id']][1]
