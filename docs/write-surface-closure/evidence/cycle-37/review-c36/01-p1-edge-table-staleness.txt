@@ -1,0 +1,14 @@
+$ python3 stale_check.py evidence/cycle-6/derive/sink-encl.tsv 0a81e35
+0a81e35	rows=140	resolve=140	stale=0
+exit 0
+
+$ python3 stale_check.py evidence/cycle-6/derive/sink-encl.tsv 36c619f
+36c619f	rows=140	resolve=65	stale=75
+  stale	src/async_computations/engine.mbt:585 mark_task_status_in_tx
+  stale	src/async_computations/engine.mbt:925 cleanup_single_task_table_in_tx
+  stale	src/async_computations/outbox.mbt:3099 OutboxEngine::ack_outbox
+  stale	src/async_computations/outbox.mbt:3311 OutboxEngine::fail_outbox
+  stale	src/async_computations/outbox.mbt:3560 OutboxEngine::reclaim_expired_leases
+  stale	src/async_computations/outbox.mbt:3621 OutboxEngine::replay_dead_letter
+  stale	src/async_computations/outbox.mbt:3708 OutboxEngine::cleanup_terminal_entries
+exit 1
