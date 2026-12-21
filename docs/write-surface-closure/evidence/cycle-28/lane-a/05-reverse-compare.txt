@@ -1,0 +1,52 @@
+# rev a23bfa2 exported to scratch
+## injectivity of rule 1: occurrences of '.storage(' in e225a67's tests and executable documents
+occurrences: 0
+## rule 3 scope: baseline files using @axiom.with_transaction( and whether they also use @driver.with_transaction(
+src/facade_test.mbt
+src/mesh_reference_archetype_test.mbt
+src/v2_routing_realtime_hierarchy_e2e_test.mbt
+  of which containing @driver.with_transaction(: 0
+files changed or added since e225a67: 98
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 92; differ: 3; new: 3
+## remaining hunks of the differing files (old side is the baseline)
+== README.mbt.md
+@@ -314 +314 @@
+@@ -322 +322 @@
+== src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+@@ -891,186 +890,0 @@
+@@ -1233 +1047 @@
+@@ -1241,8 +1054,0 @@
+@@ -1251 +1057 @@
+@@ -1275,9 +1081 @@
+@@ -1289,8 +1086,0 @@
+@@ -1323,2 +1113,2 @@
+@@ -1386,2 +1176,2 @@
+@@ -1394 +1183,0 @@
+@@ -1402 +1190,0 @@
+== src/pg_retention_and_atomic_test.mbt
+@@ -731 +731,22 @@
+@@ -733,0 +755,24 @@
+@@ -772,8 +817,4 @@
+@@ -780,0 +822,2 @@
+@@ -785,8 +828,4 @@
+@@ -794 +832,0 @@
+@@ -795,0 +834,2 @@
+## README.mbt.md: full remaining diff against e225a67
+314c314
+<   let assets = ctrl.storage.find(db, "Asset")
+---
+>   let assets = ctrl.find_records("Asset")
+322c322
+<   let entries = ctrl.storage.find(db, "CatalogEntry")
+---
+>   let entries = ctrl.find_records("CatalogEntry")
+## M-01 class-2 files: reversed at a23bfa2 vs step-1 rule applied to 254b1e4
+same src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+same src/pg_retention_and_atomic_test.mbt
