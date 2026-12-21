@@ -1,0 +1,51 @@
+// Post-advisor probe: engine served schema A (attach), then only registered as a hook on controller B (schema with entity Tk),
+// after B's setup. Late definition with task table Tk. Triggers on B: delete host (on_mutations_propagated), Count output
+// (on_sync_output_produced), and list_tasks with B's driver.
+
+///|
+async fn zz_probe(trigger : String) -> (String, Array[(String, String)]) raise Error {
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("zz_a", entities=[
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.attach(ctrl_a)
+  ctrl_a.setup()
+  let schema_b = ltr_schema(false)
+  let ctrl_b = @runtime.Controller::new(schema_b, b, registry=@computations.builtin_computation_registry(schema_b))
+  ctrl_b.setup()
+  ctrl_b.register_async_hook(engine)
+  let writer = ctrl_b.test_writer(@test_support.TestCap::mint())
+  let host = writer.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  let hid = host.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let _ = writer.create_fact("Tk", Map([
+      ("label", @driver.SqlValue::Text(p.0)), ("status", @driver.SqlValue::Text(p.1)),
+      ("host_record_id", @driver.SqlValue::Text(hid)), ("args", @driver.SqlValue::Text("{}")), ("freshness_key", @driver.SqlValue::Text("f")),
+    ]))
+  }
+  let path = if trigger == "sync" { "sync output, id of a synchronous computation" } else { "registered after setup" }
+  engine.register(ltr_late_def(path, "Tk"))
+  let outcome = ltr_outcome("Tk", async fn() raise Error {
+    match trigger {
+      "delete" => { let _ = writer.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid))) }
+      "sync" => { let _ = writer.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h2"))])) }
+      _ => { let _ = engine.list_tasks(b, "late") }
+    }
+  })
+  let rows = ltr_tk_rows(ctrl_b)
+  a.close()
+  b.close()
+  (outcome, rows)
+}
+
+///|
+async test "zz probe cross schema" {
+  for t in ["delete", "sync", "list"] {
+    println("PROBE " + t + " " + @debug.to_string(zz_probe(t)))
+  }
+}
