@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 34/104
+cycle: 35/104
 current-milestone: M-04
 milestones: 3/7
 risks: 5/11
-progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17
+progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5
 reentries: 0
-next-step: M-04 第 (1) 步（单路）：D-04 的六个管道函数（HX-059、TR-124、TR-125、TR-126、TR-140、TR-141）与 Scheduler 的 Scheduler::new、new_with_schema 及四个运行方法（SC-037、SC-038、TR-165–TR-168）加 @kernel.Cap 参数，内核各包与测试相应改写；进度量 ungated-plumbing 由 17 降到 5（evidence/cycle-34/acceptor/m04-initial.sh）。提案写在 evidence/cycle-35/proposal.md。要成立的结果与预期见验收记录「下一步要达成的结果」
+next-step: M-04 第 (2) 步（单路）：ComputationContext::new（SC-010，同符号 HX-052）与 ComputationContext::set_internal_state（TR-147）加 @kernel.Cap 参数，内核各包与测试相应改写；进度量 ungated-plumbing 由 5 降到 3（evidence/cycle-34/acceptor/m04-initial.sh）。提案写在 evidence/cycle-36/proposal.md。要成立的结果与预期见验收记录「下一步要达成的结果」
 ```
 
 # 关闭交互之外的不透明写面：设计
