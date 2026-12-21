@@ -1,14 +1,14 @@
-$ git diff --quiet 5031a92 -- src
+$ git diff --quiet f7cf945 -- src
 exit=0
 ## gate: stale_check on the tables P1 reads, at the working tree's src
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/sink-encl.tsv 5031a92
-5031a92	rows=140	resolve=140	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/sink-encl.tsv f7cf945
+f7cf945	rows=140	resolve=140	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv 5031a92
-5031a92	rows=203	resolve=203	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv f7cf945
+f7cf945	rows=203	resolve=203	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv 5031a92
-5031a92	rows=230	resolve=230	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv f7cf945
+f7cf945	rows=230	resolve=230	stale=0
 exit=0
 ## p1x.py without options is byte-identical to p1.py
 $ cmp <(python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned) <(python3 -I docs/write-surface-closure/evidence/cycle-40/lane-b/p1/p1x.py docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned) && echo identical

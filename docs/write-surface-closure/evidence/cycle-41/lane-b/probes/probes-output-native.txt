@@ -1,4 +1,4 @@
-# src/ of 5031a92 (git diff --quiet 5031a92 5031a92 -- src: exit=0)
+# src/ of f7cf945 (git diff --quiet 5031a92 f7cf945 -- src: exit=0)
 $ moon test --target native src/wsc_c41b_probes_test.mbt
 N5-control sqlite before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
 N5-control sqlite after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
@@ -34,6 +34,12 @@ E3uk mode=update-none: accepted; OwnW links=0 Own rows=1
 E3uk mode=update-fk: accepted; OwnW links=1 Own rows=1
 E3uk mode=upsert-none: accepted; OwnW links=1 Own rows=2
 E3uk mode=upsert-fk: accepted; OwnW links=2 Own rows=3
+N4r Schema::compile accepted
+N4r setup: ok
+N4r create RTrig mode=none: accepted
+N4r create RTrig mode=weight: accepted
+N4r RLink weight=Some(Null)
+N4r RLink weight=Some(Text("set-by-relation-owner"))
 N5-control postgres before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
 N5-control postgres after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
 N5-control postgres second ASrc (v=4): accepted
@@ -51,4 +57,4 @@ N5 postgres after: Some(Text("__axiom_app_lock_probe")) (value_type Some(Text("n
 N5 postgres after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
 N5 postgres second ASrc (v=4): accepted
 N5 postgres AHost avg_decl=Some(Float(502))
-Total tests: 4, passed: 4, failed: 0.
+Total tests: 5, passed: 5, failed: 0.

@@ -2,18 +2,20 @@
 
 本文件是 M-04 第 (2a) 步第二批（19 行）的事实表与 P1 的比对，供验收者在步提交上读。
 
-- **读的代码。** `src/` 与 `5031a92` 相同（`p1/p1-run.txt` 首行 `git diff --quiet 5031a92 -- src` 退出码 0；`probes/probes-output-native.txt` 首行在探针运行的提交上再核一次）。下文 `文件:行` 都指这份 `src/`。
+- **读的代码。** `src/` 与 `5031a92` 相同。P1 与探针都在第一个步提交 `f7cf945` 上重跑过：`p1/p1-run.txt` 首行 `git diff --quiet f7cf945 -- src` 退出码 0；`probes/probes-output-native.txt` 首行 `git diff --quiet 5031a92 f7cf945 -- src` 退出码 0。下文 `文件:行` 都指这份 `src/`。
 - **路径简写。** 不带路径的文件名指本目录 `docs/write-surface-closure/evidence/cycle-41/lane-b/` 下的文件；`evidence/…` 指 `docs/write-surface-closure/evidence/…`。
 - **与首批的关系。** 首批的事实表是 `evidence/cycle-40/lane-b/facts.md`（下称「首批」），栏的含义与那里第 2 节相同；本批不重复首批已写的行。
 - **探针。** 都是读码之后执行的：
   - 源文件 `probes/probes.mbt.txt`，入口 `probes/run.sh`，输出 `probes/probes-output-native.txt`；
+  - 探针：N5、N6、N7、E3u/E3k、N4r；
   - `--target native`；N5 在 SQLite 与隔离的 PostgreSQL（`127.0.0.1:55439`，`with_isolated_pg_db`）上各跑一次，其余只跑 SQLite；
   - 放在仓库外的副本里跑，不改 `src/`。
 
 ## 1. 门禁
 
 - **P1 的两张输入表在本提交上重新派生。** 命令 `TMPDIR=<暂存> bash evidence/cycle-40/lane-b/chain/chain.sh 5031a92 evidence/cycle-41/lane-b/out/chain-step HEAD`，退出码 0，墙钟 3 分 10 秒。表在 `out/chain-step/tables/`，日志 `out/chain-step/log.txt` 末行 `chain completed`。
-  - 162 段：138 段 `exit=0`、24 段 `exit=1`，与第 40 圈两棵树的逐段结果的计数相同（`out/chain-step/log.txt` 末段）。
+  - 162 段：138 段 `exit=0`、24 段 `exit=1`，与第 40 圈两棵树的逐段结果的计数相同（`out/chain-step/log.txt` 末段）。只比了计数，没有逐段比较。
+  - 读历史提交的段：`exit=128` 0 段，`invalid object name|bad revision|bad object|fatal:` 0 行（`out/chain-step/historic-reads.txt`；`rerun.log` 被 `.gitignore` 忽略，不在提交里）。
 - **`stale_check.py` 三次退出码都是 0**（`out/chain-step/stale-check.txt`；在本仓库根目录重跑的结果在 `p1/p1-run.txt` 开头）：
   - `--at 0 sink-encl.tsv`：140/140；
   - `--at 0 all-edges2.tsv`：203/203；
@@ -104,7 +106,7 @@
   | 关系 | handle，须等于属主关系 | `protocol.mbt:713`、`:719` | 在目标之内 | — |
   | 端点（建哪一条连接） | handle（`source_id`、`target_id`） | `:714`–`:715`；`row_insert.mbt:100`–`:109` | 在目标之内；关系是内联外键时，写的是源或目标实体行上的外键列，即关系本身 | — |
   | 列 | handle（`properties`），关系上的属性 | `protocol.mbt:717`；`row_insert.mbt:94`–`:111` | 关系自身的属性在 `Relation` 目标之内，但见下一行 | — |
-  | 列：另一条绑定的目标属性 | handle | 同上 | **待定**：N4 类问题在关系上的对应（`Relation` 目标的允许集是否包含另一条 `Property` 绑定声明的关系属性），未执行 | — |
+  | 列：另一条绑定的目标属性 | handle | 同上 | **待定**：N4 类问题在关系上的对应（`Relation` 目标的允许集是否包含另一条 `Property` 绑定声明的关系属性） | **新：探针 N4r** |
   | 宿主建行的键列、全局键 | 无 | — | — | — |
 
 - **`update_owned_relation_by_id`（`:735`）。** 经 `ERStorage::update_relation_by_id_in_tx`（`src/storage/relation_writes.mbt:729`），补丁经 `validate_relation_property_map`（`relation_writes.mbt:764`），拒绝 `id`、`source_id`、`target_id`（`:33`–`:39`）与鉴别列（`:41`）。
@@ -113,7 +115,7 @@
   |---|---|---|---|---|
   | 关系 | handle，须等于属主关系 | `protocol.mbt:737`、`:742` | 在目标之内 | — |
   | 行 | handle（`link_id`） | `:738`、`:747` | 在目标之内 | — |
-  | 列 | handle（补丁的键），端点列被拒 | `:739`、`:748`；`relation_writes.mbt:33` | 关系自身的属性在目标之内；另一条绑定的目标属性**待定**（同上） | — |
+  | 列 | handle（补丁的键），端点列被拒 | `:739`、`:748`；`relation_writes.mbt:33` | 关系自身的属性在目标之内；另一条绑定的目标属性**待定**（同上），本批未对更新单独执行 | N4r（创建） |
   | 宿主建行的键列、全局键 | 无 | — | — | — |
 
 - **`delete_owned_relation`（`:758`）。** 经 `ERStorage::delete_relation_in_tx`（`er_storage.mbt:4488`），按端点对删除。
@@ -145,6 +147,10 @@
   | 列 | handle（`deltas` 或补丁的键），每一列须是属主的属性 | `:869`、`:873`；`:894`、`:901`；`:925`、`:931` | 在目标之内 | — |
   | 宿主建行的键列、全局键 | 无 | — | — | — |
 
+- **探针 N4r 的结果**（`N4r` 行）。
+  - 设置：`Relation(RLink)` 与 `Property(RLink.weight)` 两条绑定同时存在（`RLink` 是 `RA`–`RB` 的多对多关系，有属性 `weight`），`Schema::compile` 接受，`setup` 成功。
+  - 对照：关系属主建连接时不给 `weight`，该连接 `weight=Null`。
+  - 结果：关系属主建的连接带着它给的 `weight` 值写入（`weight=Some(Text("set-by-relation-owner"))`）。是否算越出由设计定（第 7 节 Q2）。
 - **探针 E3u、E3k 的结果**（`probes/probes-output-native.txt` 的 `E3uk` 行）。
   - 设置：同第 17 圈的 E3，`Entity(Own)` 上的自定义计算；`OwnW` 是 `Own` 上的内联外键关系（`ManyToOne`），没有任何绑定。
   - 对照：`update-none` 与 `upsert-none` 不给外键，`OwnW` 连接数不变（0、1）。
@@ -157,8 +163,8 @@
 - **守卫。** 三者都只调 `require_internal_state_key`（`:545`、`:575`、`:595`），只查前缀 `__axiom_`（`:444`–`:451`）；都不带能力参数（首批 2.5 的 `set_internal_state` 带，`:556`）。
 - **写的对象。** `_RealDictionary_` 表里键为 `key` 的一行（`src/storage/global_state.mbt:4`）。
   - `lock_internal_state` 只在 PostgreSQL 上写：键不存在时插入值为 `null` 的占位行（`ON CONFLICT DO NOTHING`），再 `SELECT … FOR UPDATE`（`global_state.mbt:285`–`:298`）；SQLite 上只读（`:299`–`:300`）。
-  - `atomic_compare_and_set_internal_state`：比较后写 `next`，键不存在时按 `default_value` 比较并插入。
-  - `atomic_increment_internal_state`：在现值上加 `delta`。
+  - `atomic_compare_and_set_internal_state`：经 `ERStorage::atomic_compare_and_set_global_in_tx`（`src/storage/atomic.mbt:743`），比较后写 `next`，键不存在时按 `default_value` 比较并插入。
+  - `atomic_increment_internal_state`：经 `ERStorage::atomic_increment_global_in_tx`（`atomic.mbt:709`），在现值上加 `delta`。
 - **内核调用方。**
   - `lock_internal_state`：`lock_internal_state_for_update_if_pg`（`src/computations/agg_common.mbt:784`、`:791`），被 `average.mbt:313`、`:389` 与 `bool_agg.mbt:101`、`:448`、`:716` 调用；键是内建 handle 拼的 `state_key`，如 `__axiom_bool__:<handle_id>:<host_key>`（`bool_agg.mbt:4`、`:27`）。
   - 另两个：`scoped_sequence.mbt:2150`（CAS，种子）、`:2163`（递增）；键 `__axiom_seq__:<序列名>:<作用域>`（`scoped_sequence.mbt:1817`–`:1818`）。
@@ -225,6 +231,9 @@
   - `RecordPatch`：交 `apply_record_patch_in_tx`（`:1548`、`:1552`），首批 2.3。
   - `Value` 且目标为 `Properties` 单列：交 `apply_record_patch_in_tx`（`:1685`），首批 2.3。
   - `Value` 且目标为 `Entity` 或 `Relation`：不写（`:1694`）。
+  - `Mutations`、`RecordPatch`、`Value` 三个分支在写之前，先把 `handle.id()`、目标与 `host_id` 交给各 `AsyncTaskLifecycleHook` 的 `on_sync_output_produced`（`:1535`–`:1537`、`:1543`–`:1545`、`:1572`–`:1574`）。
+    - `AsyncComputationEngine` 的实现（`src/async_computations/engine.mbt:371`）按 `computation_id` 找异步定义（`:378`）；找到就调 `invalidate_unapplied_in_tx`（`:393`，函数在 `:114`），删去该定义任务表里状态为 `pending`、`success` 的行：`Property`/`Properties` 目标只删 `host_record_id = host_id` 的行（`:130`–`:139`），其余目标删全部。
+    - 写的对象是异步引擎的任务表：哪张表由 `handle.id()` 选定（钉住之前是自报的，F-10；D-11 (ii) 钉住之后等于绑定的 id），行由调度器的 `host_id` 选定。它与 `AsyncScheduled` 同属异步引擎的写入对象，交第 (2b) 步。
 - 本批只写下表的两个分支。
 
 | 请求部分 | 由谁选定 | 位置 | 对照 | 回测 / 探针 |
@@ -237,7 +246,7 @@
 | 列：`_isDeleted_` | 声明（目标属性本身是 `_isDeleted_`），真值转 `hard_delete_host_in_tx` | `:1620`–`:1622` | 在目标之内（首批 2.4 的 `:1622` 一路） | — |
 | 宿主建行的键列 | 无 | — | — | — |
 
-- 这两个分支里没有由 handle 选定的对象；越出只在交给首批 2.3 的分支与第 (2b) 步的两个分支里。
+- 这两个分支里，除上面交第 (2b) 步的 `on_sync_output_produced` 之外，没有由 handle 选定的对象；越出只在交给首批 2.3 的分支与第 (2b) 步的分支里。
 
 #### `mark_task_status_in_tx`（`src/async_computations/engine.mbt:586`）
 
@@ -321,7 +330,7 @@
 | `update_owned_entity` | 停止点 | 越出：E3u；另有 N4 类待定 |
 | `upsert_owned_entity_by_key` | 停止点 | 越出：E3k；另有 N4 类待定 |
 | `delete_owned_entity` | 停止点 | 无越出 |
-| `create_owned_relation` | 停止点 | 无越出；N4 类（关系属性）待定 |
+| `create_owned_relation` | 停止点 | 无越出；N4 类（关系属性）待定（N4r） |
 | `update_owned_relation_by_id` | 停止点 | 无越出；N4 类（关系属性）待定 |
 | `delete_owned_relation` | 停止点 | 无越出 |
 | `update_owned_property` | 停止点 | 无越出 |
@@ -340,15 +349,16 @@
 **两个集合不相等。** 差异如下，都是第 (3)–(6) 步的设计输入：
 
 - **(a) `update_owned_entity`、`upsert_owned_entity_by_key`：有越出，P1 不报。** 原因同首批第 4 节 (a)：`require_entity_owner` 只比实体名，不看列。判定须落到「列」这一种请求上，P1 才会在这里停得对。
-- **(b) N4 类在本批扩到四个声明。** 两个实体方法的列、两个关系方法的关系属性。设计只问了 `Entity` 目标（N-53 (1)），没有问 `Relation` 目标上由另一条 `Property` 绑定声明的关系属性（问题 Q2）。
+- **(b) N4 类在本批扩到四个声明。** 两个实体方法的列、两个关系方法的关系属性。设计只问了 `Entity` 目标（N-53 (1)），没有问 `Relation` 目标上由另一条 `Property` 绑定声明的关系属性（问题 Q2）。N4r 表明 `Schema::compile` 接受这样一对绑定，关系属主能写那一列。
 - **(c) `schedule_timer`：有越出，P1 不报。**
   - P1 在它这里到达但不报，因为它自身不含写汇点，写在 `on_schedule_timer` 的实现里。P1 的边表没有从 trait 调用到实现的派发边：`all-edges2.tsv` 里没有以 `protocol.mbt:306` 为调用方的行（`p1-run.txt` 末段）。
   - 被写的实现 `ScheduledTriggerEngine::on_schedule_timer`（TR-036）在图里是节点，但 P1 的五组入口都到不了它。
   - 这是 P1 在派发上的盲区。规则若放在 `schedule_timer` 一处，P1 要另有办法看到这一处。
+  - 同一盲区也在 `apply_computation_output` 里：经 `AsyncTaskLifecycleHook` 的 `on_sync_output_produced` 与 `on_async_scheduled` 写任务表（2.2），P1 的边表看不到。这两处交第 (2b) 步。
 - **(d) `ensure_entity_row_by_key_in_tx` 与首批的 `ensure_group_host_by_key`：同一处请求，两个声明。**
   - P1 报出两者：前者不含五个检查之一；后者的检查是手写的 `match`（`protocol.mbt:790`–`:800`），也不是五个检查之一。
   - 规则只要放在其中一处：放在私有的 `ensure_entity_row_by_key_in_tx`，就要把属主传进去。
-- **(e) `apply_computation_output`：报出，但本批的分支无越出。** 报出是因为方法体里没有五个检查之一。它的越出都在交出去的分支里：`RecordPatch` 交首批 2.3；`Mutations` 与 `AsyncScheduled` 属第 (2b) 步。
+- **(e) `apply_computation_output`：报出，但本批的分支无越出。** 报出是因为方法体里没有五个检查之一。它的越出都在交出去的分支里：`RecordPatch` 交首批 2.3；`Mutations`、`AsyncScheduled` 与经钩子的任务表作废属第 (2b) 步。
 - **(f) 四个由 2.4 加闸的报出（TR-146、TR-148、TR-149、TR-163）。** P1 报出它们，只因为方法体里没有五个检查之一；它们写的对象不在四种请求里。两边在这些行是否相等，取决于第 (6) 步把它们的请求种类并入之后，它们调用的是不是同一处规则。
 
 其余停止点两边一致：都不报，事实表也没有越出。
@@ -361,21 +371,22 @@
 |---|---|---|---|
 | T1 | `update_owned_property`、`atomic_delta_owned`、`compare_and_set_owned`、`compare_and_set_relation_owned` | 记录、行、列三种，都由 handle 选定；记录与每一列都对照属主的 `Property`/`Properties` 目标；CAS 的 `expected_*` 只进 WHERE，不是写的请求部分 | 1 |
 | T2 | `atomic_compare_and_set_internal_state`、`atomic_increment_internal_state` | 写的对象是 `_RealDictionary_` 的一行与值，键与值都由 handle 选定，只查前缀 | 1 |
-| 其余 | 13 个声明，各自的请求种类或「由谁选定」两两不同 | 例如：`lock_internal_state` 的值固定、只在 PostgreSQL 上写；`update_owned_entity` 与 `delete_owned_entity` 差「列」一种；`create_owned_relation` 与 `delete_owned_relation` 差「列」一种 | 13 |
+| T3 | `ensure_entity_row_by_key_in_tx` 与首批的 `ensure_group_host_by_key` | 实体、宿主建行的键列、列三种，值都是 `ensure_group_host_by_key` 从 handle 收到后原样传入（`protocol.mbt:805`–`:807`）；首批已为后者计 1 个判断 | 0 |
+| 其余 | 12 个声明，各自的请求种类或「由谁选定」两两不同 | 例如：`lock_internal_state` 的值固定、只在 PostgreSQL 上写；`update_owned_entity` 与 `delete_owned_entity` 差「列」一种；`create_owned_relation` 与 `delete_owned_relation` 差「列」一种 | 12 |
 
-合计 19 行，15 个判断。
+合计 19 行，14 个判断。
 
 ## 6. B1 重算
 
-- **比例。** 首批 6 行 6 个判断，本批 19 行 15 个判断，合计 25 行 21 个判断。
+- **比例。** 首批 6 行 6 个判断，本批 19 行 14 个判断，合计 25 行 20 个判断。
 - **第 (2a) 步的剩余行数：20。**
   - 首批 B1 的 39 行减去本批 19 行。
   - 剩下的 20 行都是 P1 迁移组的报出：迁移组报出 21 个，减去首批的 `apply_migration_computation_output_in_tx`（`p1-run.txt` 的 `== group migration`）。
-  - 结果：⌈20 × 21 ÷ 25 ÷ 20⌉ = ⌈0.84⌉ = **1 步**。
+  - 结果：⌈20 × 20 ÷ 25 ÷ 20⌉ = ⌈0.8⌉ = **1 步**。
 - **第 (2b) 步的剩余行数：14**（同首批第 6 节）。结果：**1 步**。
 - **与首批 B1 的比较。** 首批之后估 (2a) 2 步、(2b) 1 步，本批之后剩 (2a) 1 步、(2b) 1 步，与估计相符。
 
 ## 7. 给主 agent 的问题
 
 - **Q1。** `advance_external_process_fence`（TR-163）进排除表，还是按 D-19「内部状态键、定时器与围栏」加闸并入请求种类？事实与两处设计文字见第 3 节。本批的排除表没有写它。
-- **Q2。** N4 类（N-53 (1)）是否也包括 `Relation` 目标：由另一条 `Property` 绑定声明的关系属性，是否在 `Relation` 目标的允许集里？涉及 `create_owned_relation` 与 `update_owned_relation_by_id`（第 4 节 (b)）。
+- **Q2。** N4 类（N-53 (1)）是否也包括 `Relation` 目标：由另一条 `Property` 绑定声明的关系属性，是否在 `Relation` 目标的允许集里？涉及 `create_owned_relation` 与 `update_owned_relation_by_id`（第 4 节 (b)）；`Schema::compile` 接受这样一对绑定（N4r）。

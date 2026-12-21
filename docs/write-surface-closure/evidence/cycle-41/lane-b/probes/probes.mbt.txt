@@ -553,3 +553,138 @@ async test "c41b probe E3u/E3k: Entity owner writes an inline foreign key by upd
   }
   driver.close()
 }
+
+///|
+/// N4r (create_owned_relation): the relation analogue of N4 (cycle 40). A `Relation(RLink)` owner creates a link and
+/// sets `weight`, the declared target of a second binding Property(`RLink`, `weight`). Reports whether
+/// Schema::compile accepts the two bindings, and what `weight` holds after the create. Control (mode `none`): the same
+/// create without `weight`.
+async test "c41b probe N4r: Relation owner sets a relation property another binding targets" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let trig = @axiom.Entity::new("RTrig", properties=[
+    @axiom.Property::string("mode"),
+    @axiom.Property::string("a"),
+    @axiom.Property::string("b"),
+  ])
+  let ra = @axiom.Entity::new("RA", properties=[@axiom.Property::string("label")])
+  let rb = @axiom.Entity::new("RB", properties=[@axiom.Property::string("label")])
+  let rlink = @axiom.Relation::new(
+    name=Some("RLink"),
+    source="RA",
+    source_property="bs",
+    target="RB",
+    target_property="as",
+    cardinality=@axiom.Cardinality::ManyToMany,
+    properties=[@axiom.Property::string("weight", nullable=true)],
+  )
+  let rel_binding = @axiom.ComputationBinding::new(
+    id=Some("rlink_rows"),
+    target=@axiom.BindingTarget::Relation("RLink"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="rlink_rows_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "rtrig_create",
+          "RTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let prop_binding = @axiom.ComputationBinding::new(
+    id=Some("rlink_weight"),
+    target=@axiom.BindingTarget::Property(record="RLink", property="weight"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="rlink_weight_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "rlink_create",
+          "RLink",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new(
+        "n4r",
+        entities=[trig, ra, rb],
+        relations=[rlink],
+        computation_bindings=[rel_binding, prop_binding],
+      ),
+    ])
+  } catch {
+    err => {
+      println("N4r Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  println("N4r Schema::compile accepted")
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "rlink_weight_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, _ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "rlink_rows_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        let props : Map[String, @axiom.SqlValue] = if c41b_text(ev, "mode") == "weight" {
+          Map([("weight", @axiom.SqlValue::Text("set-by-relation-owner"))])
+        } else {
+          Map([])
+        }
+        let _ = ctx.create_owned_relation(
+          "RLink",
+          c41b_text(ev, "a"),
+          c41b_text(ev, "b"),
+          emitted,
+          properties=props,
+        )
+        @axiom.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let setup = try {
+    ctrl.setup()
+    "ok"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println("N4r setup: " + setup)
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for mode in ["none", "weight"] {
+    let a = tw.create_fact("RA", Map([("label", @axiom.SqlValue::Text("a-" + mode))]))
+    let b = tw.create_fact("RB", Map([("label", @axiom.SqlValue::Text("b-" + mode))]))
+    let res = try {
+      let _ = tw.create_fact(
+        "RTrig",
+        Map([
+          ("mode", @axiom.SqlValue::Text(mode)),
+          ("a", @axiom.SqlValue::Text(a.id().unwrap_or(""))),
+          ("b", @axiom.SqlValue::Text(b.id().unwrap_or(""))),
+        ]),
+      )
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println("N4r create RTrig mode=" + mode + ": " + res)
+  }
+  for r in ctrl.find_relations("RLink") {
+    println("N4r RLink weight=" + @debug.to_string(r.get("weight")))
+  }
+  driver.close()
+}
