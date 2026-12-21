@@ -54,3 +54,13 @@ M. 读提案后的核对
    建行返回第一次的 id 与载荷。设计第 723 行（M-04 (3) 的 attach 临时铸造）、第 480 行（C2-65 待裁）、M-05 末条
    （新写测试经 TestWriter 播种）核对过，用于 acceptance.md「下一步要达成的结果」。
    AGENTS.md、docs/agent-project-profile.md、docs/architecture/ 中检索 Controller::create_fact|create_facts_batch：0 个文件。
+   test-changes.md A1 一行的三处引用：controller.mbt:519 在 ActionWriteContext::create_fact（定义 :500）内调用
+   insert_entity_row_in_tx，test_writer.mbt:40 调用同一函数；v21_cross_dialect_decode_and_batch_test.mbt:526 在
+   run_create_batch_storage_contracts（定义 :342）内，:535 断言批内重复键同一 id。
+   src/pg_identity_concurrency_test.mbt：dispatch 6 处、test_writer( 0 处；断言两事务合计 1 个 Create 事件。
+N. 顾问调用之后补跑的探针
+   probes2.sh <克隆> -> readme-probes2.txt：P5 第二次同键 CreateWorkspace 派发的 latest_record("Workspace") 为 none；
+   P6 CreateStudioOwner 之后 _InteractionEvent_ 共 1 行，文本列含 sk-owner-private 的 0 处；还原后 7/7。
+脚本用法（都不含写死的暂存路径，参数是干净克隆的路径）：
+   python3 -I body_cmp.py <仓库> <起点提交> <步提交>；bash probes.sh <克隆>；bash probes2.sh <克隆>；
+   bash tw_mutations.sh <步提交上的克隆>。
