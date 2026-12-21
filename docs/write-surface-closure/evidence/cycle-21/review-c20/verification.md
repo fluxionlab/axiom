@@ -19,10 +19,13 @@
 
 - `reach.py`：在 `evidence/cycle-6/derive/all-edges2.tsv` 上，从 42 个 `impl @runtime.ComputationHandle for …` 声明向下求可达，与 `sink-encl.tsv` 求交。输出 `reach-output.txt`：可达声明 118 个，其中含写汇点的 21 个：`ComputationContext` 的 17 个公开写方法与 `row_insert.mbt` 的 4 个助手。
 - `guard_calls.py`：对 `protocol.mbt` 第 540–960 行的 18 个写方法与 `scheduler.mbt` 的 3 个输出应用函数，列出方法体里出现的检查。输出 `guard-calls.txt`。
-- 回测（把 D-19 的「授权规则」换成现有的 5 个属主检查 `require_entity_owner`、`require_relation_owner`、`require_global_owner`、`require_property_owner`、`require_patch_properties_owned`）：
-  - 报出 9 个：4 个内部状态方法、`ensure_group_host_by_key`、`advance_external_process_fence`、`apply_record_patch_in_tx`、`hard_delete_host_in_tx`、`apply_computation_output`。
+- 上面两项是第一个提交上的写法：`reach.py` 不设停止规则，`guard_calls.py` 的方法范围是手写的行号，两者合起来的「21 个、报出 9 个」不是 D-19 P1 所定义的检查。同一复评的第二个提交改为 `p1_backtest.py`，按 P1 的停止规则在派生的调用边上运行。
+- `p1_backtest.py`（输出 `p1-backtest-output.txt`）：入口 43 个（42 个 handle 实现加调度器的 `apply_computation_output`，后者应用 handle 返回的输出，不经调用边）；沿调用边向下，遇到方法体调用了现有 5 个属主检查（`require_entity_owner`、`require_relation_owner`、`require_global_owner`、`require_property_owner`、`require_patch_properties_owned`）之一的声明即停；到达而含写汇点、却不是停止点的报出。
+  - 可达 118 个；停止点 12 个，都是带属主检查的 `ComputationContext` 写方法。
+  - 报出 9 个：4 个内部状态方法、`ensure_group_host_by_key` 与它调用的 `ensure_entity_row_by_key_in_tx`、调度器的 `apply_computation_output`、`apply_record_patch_in_tx`、`hard_delete_host_in_tx`。
   - E1、E4 在 `ensure_group_host_by_key`，被报出；F-16 经 `apply_record_patch_in_tx` 到 `hard_delete_host_in_tx`，被报出。
-  - 调用属主检查的 12 个不报，其中含 E3 所在的 `create_owned_entity`。E3 的检查存在、只是不看内联外键列，P1 看不见，由 P2 的「列」一条覆盖。
+  - `advance_external_process_fence` 不在这组入口的可达集里，它属外部过程引擎的入口，由第 8 步补进。
+  - 12 个停止点不报，其中含 E3 所在的 `create_owned_entity`。E3 的检查存在、只是不看内联外键列，P1 看不见，由 P2 的「列」一条覆盖。
   - 第 16 圈卡片 1（级联）与第 18 圈卡片 2（宿主行外键列上的连接）是生命周期后果，不在写请求里，由附录 F 及其穷尽判据覆盖，第 20 圈已锁定。
 - 本次没有执行 E1–E4、F-16 的探针；它们修复前的运行已在 `evidence/cycle-17/review-c16/`、`evidence/d2/review-d2/`、`evidence/cycle-19/review-c18/`。本节只验证 P1 这一结构检查能把已知的旁路与带检查的方法分开。
 
@@ -36,9 +39,14 @@
 ## 5. 验收者的读序（结构性问题）
 
 - 第 18、20 圈都是在提交独立裁定之前读到工作者材料。第 20 圈泄露的内容在 `retro.md` 工作者条目的「偏离」段（SW-025 的两个附加分支）。
-- 读序不能由命令核对；能核对的是工作者材料的内容。设计契约 1 C 类加「独立性的可核对条件」：工作者在本圈的 `retro.md` 条目与提案段里，含人口编号的行不写归类、处置、依据、写集或对象种类。核对用一次性脚本 `independence-check.sh`。
+- 读序本身不能由命令核对。设计契约 1 C 类加「独立性的可核对条件」：结构条件（工作者把提案与 `retro.md` 条目放在最后一个单独的提交里，验收者的独立裁定只读其父提交）由命令核对；内容条件（含人口编号的行不写归类、处置、依据、写集或对象种类）由人读判。`independence-check.sh` 只作辅助。
 - 起初试的是按 `git diff B_acc <步提交>` 取新增行的写法，它会把同一窗口里主 agent 的派发记录、工作者的问答也算进去（第 13 圈 2 行误报），改为按节取工作者条目与提案段，并跳过问答一项。
 
 ## 6. 核对命令的判别力
 
-`independence-check-cycle20.txt`：第 20 圈 4 行（含 SW-025 两个附加分支，即泄露的内容）；第 18 圈 1 行（列交付物时写了「写集表」，按条件应改写）；第 13、14、16 圈 0 行。第 13、14 圈是复评 c14 认定按提交顺序独立的两圈。
+`independence-check-cycle20.txt`：第 20 圈 4 行（含 SW-025 两个附加分支，即泄露的内容）；第 18 圈 1 行（列交付物时写了「写集表」）；第 13、14、16 圈 0 行。第 13、14 圈是复评 c14 认定按提交顺序独立的两圈。
+
+它不能作门禁：
+- 第 18 圈泄露的是提案第 4 条「前六栏（含「归类」）全部不变」一句（`6e0eff9` 验收记录提案段第 28 行），那一行没有人口编号，脚本漏报。
+- 第 20 圈的 4 行里有 3 行是复评 c18 要求工作者写的范围行（改写的编号与计数），算不上泄露。
+- 任务文件概念 2 不许以关键词代替语义判断。所以内容条件由人读判，脚本的输出只供先看。
