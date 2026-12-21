@@ -1,0 +1,54 @@
+# src/ of 61d7a87 (git diff --quiet 8fa5caf 61d7a87 -- src: exit=1)
+$ moon test --target native src/wsc_c40b_probes_test.mbt
+N1 control (no foreign key): accepted
+N1 PHostW links after control=0
+N1 attack (inline foreign key w): accepted
+N1 PHostW links after attack=1
+N1 link source k=Some(Text("rogue-fk")) target_is_w1=true
+N1 PHost rows=4
+N2 before: Some(Text("a")) note=Some(Text("orig-a")) tag=None; Some(Text("b")) note=Some(Text("orig-b")) tag=None
+N2 computation decisions=1
+N2 migrate: ok
+N2 after migration: Some(Text("a")) note=Some(Text("rogue-note")) tag=Some(Text("t")); Some(Text("b")) note=Some(Text("rogue-note")) tag=Some(Text("t"))
+N2 control runtime setup and create (compute runs on create through the property dependency): raised: ComputationFailed(
+  computation="mhost_tag",
+  message="RecordPatch attempted to write unowned property 'note' on 'MHost'",
+)
+N2 control rows: 
+N3 setup: ok
+N3 create ASrc: ok
+N3 dictionary key { columns: ["key"], values: [Text("__axiom_avg__:decl_avg:rec_1")] }
+N3 dictionary key {
+  columns: ["key"],
+  values: [Text("__axiom_avg__:self_chosen:rec_1")],
+}
+N3 AHost avg_decl=Some(Float(2)) avg_app=Some(Float(2))
+N3b setup: raised: DuplicateComputation("decl_avg")
+N4 Schema::compile accepted
+N4 setup: ok
+N4 create NTrig: ok
+N4 Der code=Some(Text("d1")) score=Some(Text("set-by-entity-owner"))
+B-F16 control (unarmed) update: accepted rows=1
+B-F16 armed update: accepted rows=0
+Total tests: 5, passed: 5, failed: 0.
+
+# backtest: docs/write-surface-closure/evidence/cycle-17/review-c16/probes.mbt with E2 removed and the two seeding calls replaced (sed in this script)
+$ moon test --target native src/wsc_c40b_backtest_test.mbt
+E1 control create_owned_entity: DerivedFieldWriteForbidden
+E1 attack ensure_group_host_by_key: accepted
+E1 PHost rows before=0 after=2
+E1 row k=Some(Text("a1")) note=Some(Null)
+E1 row k=Some(Text("rogue-key")) note=Some(Text("rogue-note"))
+E3 Schema::compile accepted
+E3 mode=none: ok
+E3 mode=plain: ok
+E3 mode=foreign: ok
+E3 after: Own=3 OwnW=1 OwnW2=1
+E4 setup: ok
+E4 create Src4: ok
+E4 PHost4 rows=1
+E4 row k=Some(Text("zzz")) tag=Some(Int(1))
+E4-control setup: ok
+E4-control create Src4: ok
+E4-control PHost4 rows=0
+Total tests: 4, passed: 4, failed: 0.

@@ -1,0 +1,4 @@
+src/runtime/controller.mbt:2135	Controller::setup_with_mode	pub	fn	2109
+src/runtime/controller.mbt:2138	Controller::setup_with_mode	pub	fn	2109
+src/runtime/controller.mbt:2173	Controller::setup	pub	fn	2164
+src/runtime/controller.mbt:2176	Controller::setup	pub	fn	2164

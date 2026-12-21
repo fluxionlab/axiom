@@ -1,0 +1,430 @@
+after_commit	RuntimeHook	src/async_computations/external_process.mbt:1550	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_commit(
+after_commit	RuntimeHook	src/async_computations/outbox.mbt:2359	pub impl @runtime.RuntimeHook for OutboxEngine with fn after_commit(
+after_commit	RuntimeHook	src/async_computations/scheduled_trigger.mbt:1403	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_commit(
+after_propagation_before_finalize	RuntimeHook	src/async_computations/external_process.mbt:1057	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(
+after_propagation_before_finalize	RuntimeHook	src/async_computations/outbox.mbt:1960	pub impl @runtime.RuntimeHook for OutboxEngine with fn after_propagation_before_finalize(
+after_propagation_before_finalize	RuntimeHook	src/async_computations/scheduled_trigger.mbt:994	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagation_before_finalize(
+after_propagation_before_finalize	RuntimeHook	src/runtime/protocol.mbt:1807	impl RuntimeHook with fn after_propagation_before_finalize(_self, _ctx, _events) {
+after_setup	SetupAcceptanceHook	src/migration/setup_acceptance.mbt:1478	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(
+aggregate	RecordReader	src/facade.mbt:933	pub impl RecordReader for ManagedRuntime with fn aggregate(
+aggregate	RecordReader	src/runtime/audit.mbt:312	pub impl RecordReader for TransactionalAuditContext with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:171	pub impl RecordReader for Controller with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:255	pub impl RecordReader for ConditionCheckContext with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:342	pub impl RecordReader for ActionWriteContext with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:426	pub impl RecordReader for AfterDispatchContext with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:513	pub impl RecordReader for BusinessTransactionScope with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:595	pub impl RecordReader for SideEffectContext with fn aggregate(
+aggregate	RecordReader	src/runtime/record_reader.mbt:674	pub impl RecordReader for PostCommitContext with fn aggregate(
+apply_event	ComputationHandle	src/async_computations/handle.mbt:547	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/average.mbt:566	pub impl @runtime.ComputationHandle for AverageHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/bool_agg.mbt:496	pub impl @runtime.ComputationHandle for EveryHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/bool_agg.mbt:764	pub impl @runtime.ComputationHandle for AnyHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/count.mbt:377	pub impl @runtime.ComputationHandle for CountHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/custom.mbt:403	pub impl @runtime.ComputationHandle for CustomHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/extremum.mbt:2401	pub impl @runtime.ComputationHandle for MinHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/extremum.mbt:2548	pub impl @runtime.ComputationHandle for MaxHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/extremum.mbt:2698	pub impl @runtime.ComputationHandle for LatestByHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/keyed_projection.mbt:3197	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/lookup.mbt:1232	pub impl @runtime.ComputationHandle for LookupHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/real_dictionary.mbt:290	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/real_time.mbt:494	pub impl @runtime.ComputationHandle for RealTimeHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/record_state_machine.mbt:944	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/scoped_sequence.mbt:2607	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/state_machine.mbt:574	pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/summation.mbt:992	pub impl @runtime.ComputationHandle for SummationHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/summation.mbt:1376	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn apply_event(
+apply_event	ComputationHandle	src/computations/transform.mbt:1247	pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
+apply_event	ComputationHandle	src/runtime/protocol.mbt:1505	impl ComputationHandle for PinnedHandle with fn apply_event(
+before_commit	RuntimeHook	src/async_computations/external_process.mbt:1278	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(
+before_commit	RuntimeHook	src/async_computations/outbox.mbt:1983	pub impl @runtime.RuntimeHook for OutboxEngine with fn before_commit(
+before_commit	RuntimeHook	src/async_computations/scheduled_trigger.mbt:1042	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(
+before_setup	SetupAcceptanceHook	src/migration/setup_acceptance.mbt:1330	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
+begin_transaction	DatabaseDriver	src/driver/pg_js.mbt:936	pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
+begin_transaction	DatabaseDriver	src/driver/pg_native.mbt:790	pub impl DatabaseDriver for PostgresDriver with fn begin_transaction(
+begin_transaction	DatabaseDriver	src/driver/sqlite_js.mbt:499	pub impl DatabaseDriver for SqliteDriver with fn begin_transaction(
+begin_transaction	DatabaseDriver	src/driver/sqlite_native.mbt:403	pub impl DatabaseDriver for SqliteDriver with fn begin_transaction(
+begin_transaction	DatabaseDriver	src/migration/fault_injector.mbt:581	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn begin_transaction(
+capabilities	DatabaseDriver	src/driver/pg_js.mbt:908	pub impl DatabaseDriver for PostgresDriver with fn capabilities(_self) {
+capabilities	DatabaseDriver	src/driver/pg_native.mbt:764	pub impl DatabaseDriver for PostgresDriver with fn capabilities(_self) {
+capabilities	DatabaseDriver	src/driver/sqlite_js.mbt:484	pub impl DatabaseDriver for SqliteDriver with fn capabilities(_self) {
+capabilities	DatabaseDriver	src/driver/sqlite_native.mbt:388	pub impl DatabaseDriver for SqliteDriver with fn capabilities(_self) {
+capabilities	DatabaseDriver	src/migration/fault_injector.mbt:543	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn capabilities(
+close	DatabaseDriver	src/driver/pg_js.mbt:1072	pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+close	DatabaseDriver	src/driver/pg_native.mbt:923	pub impl DatabaseDriver for PostgresDriver with fn close(self) {
+close	DatabaseDriver	src/driver/sqlite_js.mbt:582	pub impl DatabaseDriver for SqliteDriver with fn close(self) {
+close	DatabaseDriver	src/driver/sqlite_native.mbt:486	pub impl DatabaseDriver for SqliteDriver with fn close(self) {
+close	DatabaseDriver	src/migration/fault_injector.mbt:627	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn close(self) {
+commit	DatabaseDriver	src/driver/pg_js.mbt:951	pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
+commit	DatabaseDriver	src/driver/pg_native.mbt:806	pub impl DatabaseDriver for PostgresDriver with fn commit(self, tx) {
+commit	DatabaseDriver	src/driver/sqlite_js.mbt:518	pub impl DatabaseDriver for SqliteDriver with fn commit(self, tx) {
+commit	DatabaseDriver	src/driver/sqlite_native.mbt:422	pub impl DatabaseDriver for SqliteDriver with fn commit(self, tx) {
+commit	DatabaseDriver	src/migration/fault_injector.mbt:590	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn commit(
+compute_batch_incremental	ComputationHandle	src/computations/count.mbt:354	pub impl @runtime.ComputationHandle for CountHandle with fn compute_batch_incremental(
+compute_batch_incremental	ComputationHandle	src/computations/summation.mbt:960	pub impl @runtime.ComputationHandle for SummationHandle with fn compute_batch_incremental(
+compute_batch_incremental	ComputationHandle	src/runtime/protocol.mbt:1095	impl ComputationHandle with fn compute_batch_incremental(
+compute_batch_incremental	ComputationHandle	src/runtime/protocol.mbt:1495	impl ComputationHandle for PinnedHandle with fn compute_batch_incremental(
+compute_full	ComputationHandle	src/async_computations/handle.mbt:521	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/average.mbt:300	pub impl @runtime.ComputationHandle for AverageHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/bool_agg.mbt:436	pub impl @runtime.ComputationHandle for EveryHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/bool_agg.mbt:704	pub impl @runtime.ComputationHandle for AnyHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/count.mbt:208	pub impl @runtime.ComputationHandle for CountHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/custom.mbt:286	pub impl @runtime.ComputationHandle for CustomHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/extremum.mbt:2381	pub impl @runtime.ComputationHandle for MinHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/extremum.mbt:2528	pub impl @runtime.ComputationHandle for MaxHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/extremum.mbt:2678	pub impl @runtime.ComputationHandle for LatestByHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/keyed_projection.mbt:3102	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/lookup.mbt:1204	pub impl @runtime.ComputationHandle for LookupHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/real_dictionary.mbt:225	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/real_time.mbt:456	pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/record_state_machine.mbt:765	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/scoped_sequence.mbt:2496	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/state_machine.mbt:506	pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/summation.mbt:905	pub impl @runtime.ComputationHandle for SummationHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/summation.mbt:1321	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_full(
+compute_full	ComputationHandle	src/computations/transform.mbt:988	pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
+compute_full	ComputationHandle	src/runtime/protocol.mbt:1479	impl ComputationHandle for PinnedHandle with fn compute_full(self, ctx, id) {
+compute_incremental	ComputationHandle	src/async_computations/handle.mbt:533	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/average.mbt:373	pub impl @runtime.ComputationHandle for AverageHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/bool_agg.mbt:471	pub impl @runtime.ComputationHandle for EveryHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/bool_agg.mbt:739	pub impl @runtime.ComputationHandle for AnyHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/count.mbt:240	pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/custom.mbt:353	pub impl @runtime.ComputationHandle for CustomHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/extremum.mbt:2390	pub impl @runtime.ComputationHandle for MinHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/extremum.mbt:2537	pub impl @runtime.ComputationHandle for MaxHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/extremum.mbt:2687	pub impl @runtime.ComputationHandle for LatestByHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/keyed_projection.mbt:3120	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/lookup.mbt:1217	pub impl @runtime.ComputationHandle for LookupHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/real_dictionary.mbt:245	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/real_time.mbt:467	pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/record_state_machine.mbt:814	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/scoped_sequence.mbt:2554	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/state_machine.mbt:562	pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/summation.mbt:931	pub impl @runtime.ComputationHandle for SummationHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/summation.mbt:1347	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/computations/transform.mbt:1130	pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremental(
+compute_incremental	ComputationHandle	src/runtime/protocol.mbt:1484	impl ComputationHandle for PinnedHandle with fn compute_incremental(
+count	RecordReader	src/facade.mbt:924	pub impl RecordReader for ManagedRuntime with fn count(
+count	RecordReader	src/runtime/audit.mbt:303	pub impl RecordReader for TransactionalAuditContext with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:162	pub impl RecordReader for Controller with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:246	pub impl RecordReader for ConditionCheckContext with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:333	pub impl RecordReader for ActionWriteContext with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:417	pub impl RecordReader for AfterDispatchContext with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:504	pub impl RecordReader for BusinessTransactionScope with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:586	pub impl RecordReader for SideEffectContext with fn count(
+count	RecordReader	src/runtime/record_reader.mbt:665	pub impl RecordReader for PostCommitContext with fn count(
+data_dep_sources	ComputationHandle	src/async_computations/handle.mbt:408	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/average.mbt:227	pub impl @runtime.ComputationHandle for AverageHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/bool_agg.mbt:363	pub impl @runtime.ComputationHandle for EveryHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/bool_agg.mbt:633	pub impl @runtime.ComputationHandle for AnyHandle with fn data_dep_sources(self) {
+data_dep_sources	ComputationHandle	src/computations/count.mbt:134	pub impl @runtime.ComputationHandle for CountHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/custom.mbt:131	pub impl @runtime.ComputationHandle for CustomHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/extremum.mbt:2344	pub impl @runtime.ComputationHandle for MinHandle with fn data_dep_sources(self) {
+data_dep_sources	ComputationHandle	src/computations/extremum.mbt:2491	pub impl @runtime.ComputationHandle for MaxHandle with fn data_dep_sources(self) {
+data_dep_sources	ComputationHandle	src/computations/extremum.mbt:2639	pub impl @runtime.ComputationHandle for LatestByHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/keyed_projection.mbt:2900	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/lookup.mbt:989	pub impl @runtime.ComputationHandle for LookupHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/real_dictionary.mbt:160	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/real_time.mbt:279	pub impl @runtime.ComputationHandle for RealTimeHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/record_state_machine.mbt:497	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/scoped_sequence.mbt:2434	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/state_machine.mbt:286	pub impl @runtime.ComputationHandle for StateMachineHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/summation.mbt:831	pub impl @runtime.ComputationHandle for SummationHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/summation.mbt:1247	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/computations/transform.mbt:756	pub impl @runtime.ComputationHandle for TransformHandle with fn data_dep_sources(
+data_dep_sources	ComputationHandle	src/runtime/protocol.mbt:1442	impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
+delete	ExternalBlobStore	src/storage/blob_store.mbt:416	pub impl ExternalBlobStore for InMemoryBlobStore with fn delete(self, uri) {
+dialect	TransactionConn	src/driver/pg_js.mbt:829	impl TransactionConn for PostgresTxConn with fn dialect(_self) {
+dialect	DatabaseDriver	src/driver/pg_js.mbt:903	pub impl DatabaseDriver for PostgresDriver with fn dialect(_self) {
+dialect	TransactionConn	src/driver/pg_native.mbt:684	impl TransactionConn for PostgresTxConn with fn dialect(_self) {
+dialect	DatabaseDriver	src/driver/pg_native.mbt:759	pub impl DatabaseDriver for PostgresDriver with fn dialect(_self) {
+dialect	TransactionConn	src/driver/sqlite_js.mbt:417	impl TransactionConn for SqliteTxConn with fn dialect(_self) {
+dialect	DatabaseDriver	src/driver/sqlite_js.mbt:479	pub impl DatabaseDriver for SqliteDriver with fn dialect(_self) {
+dialect	TransactionConn	src/driver/sqlite_native.mbt:321	impl TransactionConn for SqliteTxConn with fn dialect(_self) {
+dialect	DatabaseDriver	src/driver/sqlite_native.mbt:383	pub impl DatabaseDriver for SqliteDriver with fn dialect(_self) {
+dialect	TransactionConn	src/migration/fault_injector.mbt:485	impl @driver.TransactionConn for FaultInjectingTxConn with fn dialect(self) {
+dialect	DatabaseDriver	src/migration/fault_injector.mbt:538	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn dialect(self) {
+emit	TelemetrySink	src/runtime/telemetry.mbt:51	pub impl TelemetrySink for InMemoryTelemetrySink with fn emit(self, event) {
+event_dep_sources	ComputationHandle	src/async_computations/handle.mbt:415	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/average.mbt:243	pub impl @runtime.ComputationHandle for AverageHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/bool_agg.mbt:379	pub impl @runtime.ComputationHandle for EveryHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/bool_agg.mbt:647	pub impl @runtime.ComputationHandle for AnyHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/count.mbt:150	pub impl @runtime.ComputationHandle for CountHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/custom.mbt:147	pub impl @runtime.ComputationHandle for CustomHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/extremum.mbt:2349	pub impl @runtime.ComputationHandle for MinHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/extremum.mbt:2496	pub impl @runtime.ComputationHandle for MaxHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/extremum.mbt:2646	pub impl @runtime.ComputationHandle for LatestByHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/keyed_projection.mbt:2930	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/lookup.mbt:1012	pub impl @runtime.ComputationHandle for LookupHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/real_dictionary.mbt:172	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/real_time.mbt:296	pub impl @runtime.ComputationHandle for RealTimeHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/record_state_machine.mbt:535	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/scoped_sequence.mbt:2456	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/state_machine.mbt:335	pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/summation.mbt:847	pub impl @runtime.ComputationHandle for SummationHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/summation.mbt:1263	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/computations/transform.mbt:777	pub impl @runtime.ComputationHandle for TransformHandle with fn event_dep_sources(
+event_dep_sources	ComputationHandle	src/runtime/protocol.mbt:1447	impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
+event_interaction_names	ComputationHandle	src/computations/custom.mbt:158	pub impl @runtime.ComputationHandle for CustomHandle with fn event_interaction_names(
+event_interaction_names	ComputationHandle	src/computations/record_state_machine.mbt:594	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn event_interaction_names(
+event_interaction_names	ComputationHandle	src/computations/state_machine.mbt:394	pub impl @runtime.ComputationHandle for StateMachineHandle with fn event_interaction_names(
+event_interaction_names	ComputationHandle	src/computations/transform.mbt:788	pub impl @runtime.ComputationHandle for TransformHandle with fn event_interaction_names(
+event_interaction_names	ComputationHandle	src/runtime/protocol.mbt:1085	impl ComputationHandle with fn event_interaction_names(_self) {
+event_interaction_names	ComputationHandle	src/runtime/protocol.mbt:1452	impl ComputationHandle for PinnedHandle with fn event_interaction_names(self) {
+execute	TransactionConn	src/driver/pg_js.mbt:841	impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
+execute	DatabaseDriver	src/driver/pg_js.mbt:923	pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {
+execute	TransactionConn	src/driver/pg_native.mbt:696	impl TransactionConn for PostgresTxConn with fn execute(self, sql, params) {
+execute	DatabaseDriver	src/driver/pg_native.mbt:779	pub impl DatabaseDriver for PostgresDriver with fn execute(self, sql, params) {
+execute	TransactionConn	src/driver/sqlite_js.mbt:428	impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {
+execute	DatabaseDriver	src/driver/sqlite_js.mbt:494	pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {
+execute	TransactionConn	src/driver/sqlite_native.mbt:332	impl TransactionConn for SqliteTxConn with fn execute(self, sql, params) {
+execute	DatabaseDriver	src/driver/sqlite_native.mbt:398	pub impl DatabaseDriver for SqliteDriver with fn execute(self, sql, params) {
+execute	TransactionConn	src/migration/fault_injector.mbt:502	impl @driver.TransactionConn for FaultInjectingTxConn with fn execute(
+execute	DatabaseDriver	src/migration/fault_injector.mbt:565	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn execute(
+find_one	RecordReader	src/facade.mbt:873	pub impl RecordReader for ManagedRuntime with fn find_one(
+find_one	RecordReader	src/runtime/audit.mbt:247	pub impl RecordReader for TransactionalAuditContext with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:111	pub impl RecordReader for Controller with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:190	pub impl RecordReader for ConditionCheckContext with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:277	pub impl RecordReader for ActionWriteContext with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:361	pub impl RecordReader for AfterDispatchContext with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:448	pub impl RecordReader for BusinessTransactionScope with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:535	pub impl RecordReader for SideEffectContext with fn find_one(
+find_one	RecordReader	src/runtime/record_reader.mbt:614	pub impl RecordReader for PostCommitContext with fn find_one(
+find_page	RecordReader	src/facade.mbt:893	pub impl RecordReader for ManagedRuntime with fn find_page(
+find_page	RecordReader	src/runtime/audit.mbt:267	pub impl RecordReader for TransactionalAuditContext with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:131	pub impl RecordReader for Controller with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:210	pub impl RecordReader for ConditionCheckContext with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:297	pub impl RecordReader for ActionWriteContext with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:381	pub impl RecordReader for AfterDispatchContext with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:468	pub impl RecordReader for BusinessTransactionScope with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:555	pub impl RecordReader for SideEffectContext with fn find_page(
+find_page	RecordReader	src/runtime/record_reader.mbt:634	pub impl RecordReader for PostCommitContext with fn find_page(
+find_records	RecordReader	src/facade.mbt:883	pub impl RecordReader for ManagedRuntime with fn find_records(
+find_records	RecordReader	src/runtime/audit.mbt:257	pub impl RecordReader for TransactionalAuditContext with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:121	pub impl RecordReader for Controller with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:200	pub impl RecordReader for ConditionCheckContext with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:287	pub impl RecordReader for ActionWriteContext with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:371	pub impl RecordReader for AfterDispatchContext with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:458	pub impl RecordReader for BusinessTransactionScope with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:545	pub impl RecordReader for SideEffectContext with fn find_records(
+find_records	RecordReader	src/runtime/record_reader.mbt:624	pub impl RecordReader for PostCommitContext with fn find_records(
+find_relations	RecordReader	src/facade.mbt:914	pub impl RecordReader for ManagedRuntime with fn find_relations(
+find_relations	RecordReader	src/runtime/audit.mbt:288	pub impl RecordReader for TransactionalAuditContext with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:152	pub impl RecordReader for Controller with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:231	pub impl RecordReader for ConditionCheckContext with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:318	pub impl RecordReader for ActionWriteContext with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:402	pub impl RecordReader for AfterDispatchContext with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:489	pub impl RecordReader for BusinessTransactionScope with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:576	pub impl RecordReader for SideEffectContext with fn find_relations(
+find_relations	RecordReader	src/runtime/record_reader.mbt:655	pub impl RecordReader for PostCommitContext with fn find_relations(
+get	ExternalBlobStore	src/storage/blob_store.mbt:411	pub impl ExternalBlobStore for InMemoryBlobStore with fn get(self, uri) {
+get_global_value	RecordReader	src/facade.mbt:942	pub impl RecordReader for ManagedRuntime with fn get_global_value(self, key) {
+get_global_value	RecordReader	src/runtime/audit.mbt:321	pub impl RecordReader for TransactionalAuditContext with fn get_global_value(
+get_global_value	RecordReader	src/runtime/record_reader.mbt:180	pub impl RecordReader for Controller with fn get_global_value(self, key) {
+get_global_value	RecordReader	src/runtime/record_reader.mbt:264	pub impl RecordReader for ConditionCheckContext with fn get_global_value(
+get_global_value	RecordReader	src/runtime/record_reader.mbt:351	pub impl RecordReader for ActionWriteContext with fn get_global_value(self, key) {
+get_global_value	RecordReader	src/runtime/record_reader.mbt:435	pub impl RecordReader for AfterDispatchContext with fn get_global_value(
+get_global_value	RecordReader	src/runtime/record_reader.mbt:522	pub impl RecordReader for BusinessTransactionScope with fn get_global_value(
+get_global_value	RecordReader	src/runtime/record_reader.mbt:604	pub impl RecordReader for SideEffectContext with fn get_global_value(self, key) {
+get_global_value	RecordReader	src/runtime/record_reader.mbt:683	pub impl RecordReader for PostCommitContext with fn get_global_value(self, key) {
+id	ComputationHandle	src/async_computations/handle.mbt:389	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn id(self) {
+id	ComputationHandle	src/computations/average.mbt:212	pub impl @runtime.ComputationHandle for AverageHandle with fn id(self) {
+id	ComputationHandle	src/computations/bool_agg.mbt:348	pub impl @runtime.ComputationHandle for EveryHandle with fn id(self) {
+id	ComputationHandle	src/computations/bool_agg.mbt:618	pub impl @runtime.ComputationHandle for AnyHandle with fn id(self) {
+id	ComputationHandle	src/computations/count.mbt:119	pub impl @runtime.ComputationHandle for CountHandle with fn id(self) {
+id	ComputationHandle	src/computations/custom.mbt:112	pub impl @runtime.ComputationHandle for CustomHandle with fn id(self) {
+id	ComputationHandle	src/computations/extremum.mbt:2329	pub impl @runtime.ComputationHandle for MinHandle with fn id(self) {
+id	ComputationHandle	src/computations/extremum.mbt:2476	pub impl @runtime.ComputationHandle for MaxHandle with fn id(self) {
+id	ComputationHandle	src/computations/extremum.mbt:2624	pub impl @runtime.ComputationHandle for LatestByHandle with fn id(self) {
+id	ComputationHandle	src/computations/keyed_projection.mbt:2881	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn id(self) {
+id	ComputationHandle	src/computations/lookup.mbt:974	pub impl @runtime.ComputationHandle for LookupHandle with fn id(self) {
+id	ComputationHandle	src/computations/real_dictionary.mbt:143	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn id(self) {
+id	ComputationHandle	src/computations/real_time.mbt:264	pub impl @runtime.ComputationHandle for RealTimeHandle with fn id(self) {
+id	ComputationHandle	src/computations/record_state_machine.mbt:473	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn id(
+id	ComputationHandle	src/computations/scoped_sequence.mbt:2417	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn id(self) {
+id	ComputationHandle	src/computations/state_machine.mbt:271	pub impl @runtime.ComputationHandle for StateMachineHandle with fn id(self) {
+id	ComputationHandle	src/computations/summation.mbt:816	pub impl @runtime.ComputationHandle for SummationHandle with fn id(self) {
+id	ComputationHandle	src/computations/summation.mbt:1228	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn id(self) {
+id	ComputationHandle	src/computations/transform.mbt:738	pub impl @runtime.ComputationHandle for TransformHandle with fn id(self) {
+id	ComputationHandle	src/runtime/protocol.mbt:1427	impl ComputationHandle for PinnedHandle with fn id(self) {
+is_held	AdvisoryLockHandle	src/driver/pg_js.mbt:994	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn is_held(self) {
+is_held	AdvisoryLockHandle	src/driver/pg_native.mbt:851	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn is_held(self) {
+is_held	AdvisoryLockHandle	src/driver/sqlite_js.mbt:550	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn is_held(self) {
+is_held	AdvisoryLockHandle	src/driver/sqlite_native.mbt:454	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn is_held(self) {
+kind	ComputationHandle	src/async_computations/handle.mbt:401	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn kind(
+kind	ComputationHandle	src/computations/average.mbt:222	pub impl @runtime.ComputationHandle for AverageHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/bool_agg.mbt:358	pub impl @runtime.ComputationHandle for EveryHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/bool_agg.mbt:628	pub impl @runtime.ComputationHandle for AnyHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/count.mbt:129	pub impl @runtime.ComputationHandle for CountHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/custom.mbt:122	pub impl @runtime.ComputationHandle for CustomHandle with fn kind(self) {
+kind	ComputationHandle	src/computations/extremum.mbt:2339	pub impl @runtime.ComputationHandle for MinHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/extremum.mbt:2486	pub impl @runtime.ComputationHandle for MaxHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/extremum.mbt:2634	pub impl @runtime.ComputationHandle for LatestByHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/keyed_projection.mbt:2893	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn kind(
+kind	ComputationHandle	src/computations/lookup.mbt:984	pub impl @runtime.ComputationHandle for LookupHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/real_dictionary.mbt:155	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/real_time.mbt:274	pub impl @runtime.ComputationHandle for RealTimeHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/record_state_machine.mbt:487	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn kind(
+kind	ComputationHandle	src/computations/scoped_sequence.mbt:2429	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/state_machine.mbt:281	pub impl @runtime.ComputationHandle for StateMachineHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/summation.mbt:826	pub impl @runtime.ComputationHandle for SummationHandle with fn kind(_self) {
+kind	ComputationHandle	src/computations/summation.mbt:1240	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn kind(
+kind	ComputationHandle	src/computations/transform.mbt:748	pub impl @runtime.ComputationHandle for TransformHandle with fn kind(self) {
+kind	ComputationHandle	src/runtime/protocol.mbt:1437	impl ComputationHandle for PinnedHandle with fn kind(self) {
+lock_key	AdvisoryLockHandle	src/driver/pg_js.mbt:989	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn lock_key(self) {
+lock_key	AdvisoryLockHandle	src/driver/pg_native.mbt:846	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn lock_key(self) {
+lock_key	AdvisoryLockHandle	src/driver/sqlite_js.mbt:545	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn lock_key(self) {
+lock_key	AdvisoryLockHandle	src/driver/sqlite_native.mbt:449	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn lock_key(self) {
+now_ms	RecordReader	src/facade.mbt:947	pub impl RecordReader for ManagedRuntime with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/audit.mbt:329	pub impl RecordReader for TransactionalAuditContext with fn now_ms(self) {
+now_ms	Clock	src/runtime/clock.mbt:29	pub impl Clock for ManualClock with fn now_ms(self) {
+now_ms	Clock	src/runtime/clock.mbt:45	pub impl Clock for SystemClock with fn now_ms(_self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:185	pub impl RecordReader for Controller with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:272	pub impl RecordReader for ConditionCheckContext with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:356	pub impl RecordReader for ActionWriteContext with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:443	pub impl RecordReader for AfterDispatchContext with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:530	pub impl RecordReader for BusinessTransactionScope with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:609	pub impl RecordReader for SideEffectContext with fn now_ms(self) {
+now_ms	RecordReader	src/runtime/record_reader.mbt:688	pub impl RecordReader for PostCommitContext with fn now_ms(self) {
+on_async_scheduled	AsyncTaskLifecycleHook	src/async_computations/engine.mbt:408	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
+on_async_scheduled	RuntimeHook	src/async_computations/external_process.mbt:1559	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_async_scheduled(
+on_async_scheduled	RuntimeHook	src/async_computations/outbox.mbt:2368	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_async_scheduled(
+on_async_scheduled	RuntimeHook	src/async_computations/scheduled_trigger.mbt:1412	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_async_scheduled(
+on_erase_subject	PiiErasureHook	src/async_computations/outbox.mbt:2387	pub impl @runtime.PiiErasureHook for OutboxEngine with fn on_erase_subject(
+on_erase_subject_with_context	PiiErasureHook	src/runtime/protocol.mbt:1911	impl PiiErasureHook with fn on_erase_subject_with_context(self, tx, ctx) {
+on_mutations_propagated	AsyncTaskLifecycleHook	src/async_computations/engine.mbt:432	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
+on_rollback	RuntimeHook	src/async_computations/external_process.mbt:1043	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_rollback(
+on_rollback	RuntimeHook	src/async_computations/scheduled_trigger.mbt:986	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_rollback(
+on_rollback	RuntimeHook	src/runtime/protocol.mbt:1819	impl RuntimeHook with fn on_rollback(_self, _tx_id) {
+on_schedule_timer	RuntimeHook	src/async_computations/scheduled_trigger.mbt:1006	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(
+on_schedule_timer	RuntimeHook	src/runtime/protocol.mbt:1812	impl RuntimeHook with fn on_schedule_timer(_self, _tx, _ctx, _request) {
+on_setup	AsyncTaskLifecycleHook	src/async_computations/engine.mbt:352	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+on_setup	RuntimeHook	src/async_computations/external_process.mbt:1019	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
+on_setup	RuntimeHook	src/async_computations/outbox.mbt:1951	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
+on_setup	RuntimeHook	src/async_computations/scheduled_trigger.mbt:964	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
+on_sync_output_produced	AsyncTaskLifecycleHook	src/async_computations/engine.mbt:380	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
+plan_incremental	ComputationHandle	src/async_computations/handle.mbt:422	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/average.mbt:265	pub impl @runtime.ComputationHandle for AverageHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/bool_agg.mbt:401	pub impl @runtime.ComputationHandle for EveryHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/bool_agg.mbt:669	pub impl @runtime.ComputationHandle for AnyHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/count.mbt:172	pub impl @runtime.ComputationHandle for CountHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/custom.mbt:169	pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/extremum.mbt:2364	pub impl @runtime.ComputationHandle for MinHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/extremum.mbt:2511	pub impl @runtime.ComputationHandle for MaxHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/extremum.mbt:2661	pub impl @runtime.ComputationHandle for LatestByHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/keyed_projection.mbt:3004	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/lookup.mbt:1048	pub impl @runtime.ComputationHandle for LookupHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/real_dictionary.mbt:179	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/real_time.mbt:303	pub impl @runtime.ComputationHandle for RealTimeHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/record_state_machine.mbt:668	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/scoped_sequence.mbt:2463	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/state_machine.mbt:468	pub impl @runtime.ComputationHandle for StateMachineHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/summation.mbt:869	pub impl @runtime.ComputationHandle for SummationHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/summation.mbt:1285	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/computations/transform.mbt:799	pub impl @runtime.ComputationHandle for TransformHandle with fn plan_incremental(
+plan_incremental	ComputationHandle	src/runtime/protocol.mbt:1465	impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
+put	ExternalBlobStore	src/storage/blob_store.mbt:402	pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, data) {
+query	TransactionConn	src/driver/pg_js.mbt:834	impl TransactionConn for PostgresTxConn with fn query(self, sql, params) {
+query	DatabaseDriver	src/driver/pg_js.mbt:913	pub impl DatabaseDriver for PostgresDriver with fn query(self, sql, params) {
+query	TransactionConn	src/driver/pg_native.mbt:689	impl TransactionConn for PostgresTxConn with fn query(self, sql, params) {
+query	DatabaseDriver	src/driver/pg_native.mbt:769	pub impl DatabaseDriver for PostgresDriver with fn query(self, sql, params) {
+query	TransactionConn	src/driver/sqlite_js.mbt:422	impl TransactionConn for SqliteTxConn with fn query(self, sql, params) {
+query	DatabaseDriver	src/driver/sqlite_js.mbt:489	pub impl DatabaseDriver for SqliteDriver with fn query(self, sql, params) {
+query	TransactionConn	src/driver/sqlite_native.mbt:326	impl TransactionConn for SqliteTxConn with fn query(self, sql, params) {
+query	DatabaseDriver	src/driver/sqlite_native.mbt:393	pub impl DatabaseDriver for SqliteDriver with fn query(self, sql, params) {
+query	TransactionConn	src/migration/fault_injector.mbt:490	impl @driver.TransactionConn for FaultInjectingTxConn with fn query(
+query	DatabaseDriver	src/migration/fault_injector.mbt:550	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn query(
+release	AdvisoryLockHandle	src/driver/pg_js.mbt:1001	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
+release	AdvisoryLockHandle	src/driver/pg_native.mbt:858	impl AdvisoryLockHandle for PostgresAdvisoryLock with fn release(self) {
+release	AdvisoryLockHandle	src/driver/sqlite_js.mbt:558	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn release(self) {
+release	AdvisoryLockHandle	src/driver/sqlite_native.mbt:462	impl AdvisoryLockHandle for SqliteAdvisoryLock with fn release(self) {
+release_savepoint	TransactionConn	src/driver/pg_js.mbt:868	impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
+release_savepoint	TransactionConn	src/driver/pg_native.mbt:722	impl TransactionConn for PostgresTxConn with fn release_savepoint(self, name) {
+release_savepoint	TransactionConn	src/driver/sqlite_js.mbt:449	impl TransactionConn for SqliteTxConn with fn release_savepoint(self, name) {
+release_savepoint	TransactionConn	src/driver/sqlite_native.mbt:353	impl TransactionConn for SqliteTxConn with fn release_savepoint(self, name) {
+release_savepoint	TransactionConn	src/migration/fault_injector.mbt:522	impl @driver.TransactionConn for FaultInjectingTxConn with fn release_savepoint(
+requires_full_old_record	RuntimeHook	src/async_computations/external_process.mbt:1032	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn requires_full_old_record(
+requires_full_old_record	RuntimeHook	src/async_computations/outbox.mbt:1975	pub impl @runtime.RuntimeHook for OutboxEngine with fn requires_full_old_record(
+requires_full_old_record	RuntimeHook	src/async_computations/scheduled_trigger.mbt:977	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn requires_full_old_record(
+requires_full_old_record	RuntimeHook	src/runtime/protocol.mbt:1827	impl RuntimeHook with fn requires_full_old_record(_self, _record_name) {
+resolve_target_ids	ComputationHandle	src/async_computations/handle.mbt:481	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/average.mbt:285	pub impl @runtime.ComputationHandle for AverageHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/bool_agg.mbt:421	pub impl @runtime.ComputationHandle for EveryHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/bool_agg.mbt:689	pub impl @runtime.ComputationHandle for AnyHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/count.mbt:193	pub impl @runtime.ComputationHandle for CountHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/custom.mbt:235	pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/extremum.mbt:2372	pub impl @runtime.ComputationHandle for MinHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/extremum.mbt:2519	pub impl @runtime.ComputationHandle for MaxHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/extremum.mbt:2669	pub impl @runtime.ComputationHandle for LatestByHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/keyed_projection.mbt:3093	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/lookup.mbt:1099	pub impl @runtime.ComputationHandle for LookupHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/real_dictionary.mbt:216	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/real_time.mbt:406	pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/record_state_machine.mbt:676	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/scoped_sequence.mbt:2473	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/state_machine.mbt:476	pub impl @runtime.ComputationHandle for StateMachineHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/summation.mbt:890	pub impl @runtime.ComputationHandle for SummationHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/summation.mbt:1306	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/computations/transform.mbt:945	pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_ids(
+resolve_target_ids	ComputationHandle	src/runtime/protocol.mbt:1470	impl ComputationHandle for PinnedHandle with fn resolve_target_ids(
+rollback	DatabaseDriver	src/driver/pg_js.mbt:968	pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
+rollback	DatabaseDriver	src/driver/pg_native.mbt:824	pub impl DatabaseDriver for PostgresDriver with fn rollback(self, tx) {
+rollback	DatabaseDriver	src/driver/sqlite_js.mbt:530	pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
+rollback	DatabaseDriver	src/driver/sqlite_native.mbt:434	pub impl DatabaseDriver for SqliteDriver with fn rollback(self, tx) {
+rollback	DatabaseDriver	src/migration/fault_injector.mbt:600	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn rollback(
+rollback_to_savepoint	TransactionConn	src/driver/pg_js.mbt:884	impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
+rollback_to_savepoint	TransactionConn	src/driver/pg_native.mbt:739	impl TransactionConn for PostgresTxConn with fn rollback_to_savepoint(
+rollback_to_savepoint	TransactionConn	src/driver/sqlite_js.mbt:464	impl TransactionConn for SqliteTxConn with fn rollback_to_savepoint(self, name) {
+rollback_to_savepoint	TransactionConn	src/driver/sqlite_native.mbt:368	impl TransactionConn for SqliteTxConn with fn rollback_to_savepoint(self, name) {
+rollback_to_savepoint	TransactionConn	src/migration/fault_injector.mbt:530	impl @driver.TransactionConn for FaultInjectingTxConn with fn rollback_to_savepoint(
+savepoint	TransactionConn	src/driver/pg_js.mbt:852	impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
+savepoint	TransactionConn	src/driver/pg_native.mbt:705	impl TransactionConn for PostgresTxConn with fn savepoint(self, name) {
+savepoint	TransactionConn	src/driver/sqlite_js.mbt:434	impl TransactionConn for SqliteTxConn with fn savepoint(self, name) {
+savepoint	TransactionConn	src/driver/sqlite_native.mbt:338	impl TransactionConn for SqliteTxConn with fn savepoint(self, name) {
+savepoint	TransactionConn	src/migration/fault_injector.mbt:514	impl @driver.TransactionConn for FaultInjectingTxConn with fn savepoint(
+should_skip_setup_init	AsyncTaskLifecycleHook	src/async_computations/engine.mbt:368	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(
+target	ComputationHandle	src/async_computations/handle.mbt:394	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn target(
+target	ComputationHandle	src/computations/average.mbt:217	pub impl @runtime.ComputationHandle for AverageHandle with fn target(self) {
+target	ComputationHandle	src/computations/bool_agg.mbt:353	pub impl @runtime.ComputationHandle for EveryHandle with fn target(self) {
+target	ComputationHandle	src/computations/bool_agg.mbt:623	pub impl @runtime.ComputationHandle for AnyHandle with fn target(self) {
+target	ComputationHandle	src/computations/count.mbt:124	pub impl @runtime.ComputationHandle for CountHandle with fn target(self) {
+target	ComputationHandle	src/computations/custom.mbt:117	pub impl @runtime.ComputationHandle for CustomHandle with fn target(self) {
+target	ComputationHandle	src/computations/extremum.mbt:2334	pub impl @runtime.ComputationHandle for MinHandle with fn target(self) {
+target	ComputationHandle	src/computations/extremum.mbt:2481	pub impl @runtime.ComputationHandle for MaxHandle with fn target(self) {
+target	ComputationHandle	src/computations/extremum.mbt:2629	pub impl @runtime.ComputationHandle for LatestByHandle with fn target(self) {
+target	ComputationHandle	src/computations/keyed_projection.mbt:2886	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn target(
+target	ComputationHandle	src/computations/lookup.mbt:979	pub impl @runtime.ComputationHandle for LookupHandle with fn target(self) {
+target	ComputationHandle	src/computations/real_dictionary.mbt:148	pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn target(
+target	ComputationHandle	src/computations/real_time.mbt:269	pub impl @runtime.ComputationHandle for RealTimeHandle with fn target(self) {
+target	ComputationHandle	src/computations/record_state_machine.mbt:480	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn target(
+target	ComputationHandle	src/computations/scoped_sequence.mbt:2422	pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn target(
+target	ComputationHandle	src/computations/state_machine.mbt:276	pub impl @runtime.ComputationHandle for StateMachineHandle with fn target(self) {
+target	ComputationHandle	src/computations/summation.mbt:821	pub impl @runtime.ComputationHandle for SummationHandle with fn target(self) {
+target	ComputationHandle	src/computations/summation.mbt:1233	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn target(
+target	ComputationHandle	src/computations/transform.mbt:743	pub impl @runtime.ComputationHandle for TransformHandle with fn target(self) {
+target	ComputationHandle	src/runtime/protocol.mbt:1432	impl ComputationHandle for PinnedHandle with fn target(self) {
+try_acquire_advisory_lock	DatabaseDriver	src/driver/pg_js.mbt:1026	pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
+try_acquire_advisory_lock	DatabaseDriver	src/driver/pg_native.mbt:882	pub impl DatabaseDriver for PostgresDriver with fn try_acquire_advisory_lock(
+try_acquire_advisory_lock	DatabaseDriver	src/driver/sqlite_js.mbt:567	pub impl DatabaseDriver for SqliteDriver with fn try_acquire_advisory_lock(
+try_acquire_advisory_lock	DatabaseDriver	src/driver/sqlite_native.mbt:471	pub impl DatabaseDriver for SqliteDriver with fn try_acquire_advisory_lock(
+try_acquire_advisory_lock	DatabaseDriver	src/driver/traits.mbt:38	impl DatabaseDriver with fn try_acquire_advisory_lock(_self, _lock_key) {
+try_acquire_advisory_lock	DatabaseDriver	src/migration/fault_injector.mbt:608	pub impl @driver.DatabaseDriver for FaultInjectingDriver with fn try_acquire_advisory_lock(
+tx_id	TransactionConn	src/driver/pg_js.mbt:824	impl TransactionConn for PostgresTxConn with fn tx_id(self) {
+tx_id	TransactionConn	src/driver/pg_native.mbt:679	impl TransactionConn for PostgresTxConn with fn tx_id(self) {
+tx_id	TransactionConn	src/driver/sqlite_js.mbt:412	impl TransactionConn for SqliteTxConn with fn tx_id(self) {
+tx_id	TransactionConn	src/driver/sqlite_native.mbt:316	impl TransactionConn for SqliteTxConn with fn tx_id(self) {
+tx_id	TransactionConn	src/migration/fault_injector.mbt:480	impl @driver.TransactionConn for FaultInjectingTxConn with fn tx_id(self) {
+watched_fields_for_source	ComputationHandle	src/computations/average.mbt:250	pub impl @runtime.ComputationHandle for AverageHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/bool_agg.mbt:386	pub impl @runtime.ComputationHandle for EveryHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/bool_agg.mbt:654	pub impl @runtime.ComputationHandle for AnyHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/count.mbt:157	pub impl @runtime.ComputationHandle for CountHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/extremum.mbt:2356	pub impl @runtime.ComputationHandle for MinHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/extremum.mbt:2503	pub impl @runtime.ComputationHandle for MaxHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/extremum.mbt:2653	pub impl @runtime.ComputationHandle for LatestByHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/keyed_projection.mbt:2937	pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/lookup.mbt:1019	pub impl @runtime.ComputationHandle for LookupHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/record_state_machine.mbt:619	pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/state_machine.mbt:419	pub impl @runtime.ComputationHandle for StateMachineHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/summation.mbt:854	pub impl @runtime.ComputationHandle for SummationHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/computations/summation.mbt:1270	pub impl @runtime.ComputationHandle for WeightedSummationHandle with fn watched_fields_for_source(
+watched_fields_for_source	ComputationHandle	src/runtime/protocol.mbt:1090	impl ComputationHandle with fn watched_fields_for_source(_self, _source_record) {
+watched_fields_for_source	ComputationHandle	src/runtime/protocol.mbt:1457	impl ComputationHandle for PinnedHandle with fn watched_fields_for_source(

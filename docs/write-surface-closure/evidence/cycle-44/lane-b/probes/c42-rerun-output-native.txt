@@ -1,0 +1,32 @@
+# src/ of d7035e6 (git diff --quiet d7035e6 d7035e6 -- src: exit=0)
+# probe source: docs/write-surface-closure/evidence/cycle-42/lane-b/probes/probes.mbt.txt, unchanged (cmp: same); F is the event-channel probe
+$ moon test --target native src/wsc_c42b_probes_test.mbt
+N8-control sqlite invoice tenant=A no=Some(Int(1))
+N8-control sqlite invoice tenant=A no=Some(Int(2))
+N8-control sqlite reserve with the declared spec: [3]
+N8-control sqlite invoice tenant=A no=Some(Int(4))
+N8-control sqlite invoice tenant=B no=Some(Int(1))
+N8 sqlite invoice tenant=A no=Some(Int(1))
+N8 sqlite reserve with forged step: [1001]
+N8 sqlite reserve on a fresh scope with forged initial_value: [900]
+N8 sqlite ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 sqlite reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 sqlite invoice tenant=A no=Some(Int(8052))
+N8 sqlite invoice tenant=B no=Some(Int(901))
+N9 sqlite setup: raised: Unsupported("asynchronous computation 'ah_score' reports target 'property:AH.score' but the schema declares no asynchronous computation binding on it")
+N9 postgres setup: raised: Unsupported("asynchronous computation 'ah_score' reports target 'property:AH.score' but the schema declares no asynchronous computation binding on it")
+N8-control postgres invoice tenant=A no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(2))
+N8-control postgres reserve with the declared spec: [3]
+N8-control postgres invoice tenant=A no=Some(Int(4))
+N8-control postgres invoice tenant=B no=Some(Int(1))
+N8 postgres invoice tenant=A no=Some(Int(1))
+N8 postgres reserve with forged step: [1001]
+N8 postgres reserve on a fresh scope with forged initial_value: [900]
+N8 postgres ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 postgres reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 postgres invoice tenant=A no=Some(Int(8052))
+N8 postgres invoice tenant=B no=Some(Int(901))
+[fluxionlab/axiom] test wsc_c42b_probes_test.mbt:365 ("c42b probe F1-F3: forged events in the three event variants reach the framework-table hooks") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+Total tests: 3, passed: 2, failed: 1.
+exit=2

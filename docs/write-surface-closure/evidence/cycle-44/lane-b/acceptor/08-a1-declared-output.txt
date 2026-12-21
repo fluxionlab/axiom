@@ -1,0 +1,40 @@
+# src/ of 61d7a87 (git diff --quiet d7035e6 61d7a87 -- src: exit=0)
+$ moon test --target native src/wsc_c44b_acc_a1_test.mbt
+A1-control sqlite task table: _AsyncTask_g_tk
+A1-control sqlite [register] accepted
+A1-control sqlite [setup] accepted
+A1-control sqlite [create Tk rows] accepted
+A1-control sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control sqlite removed=0
+A1-control sqlite [invalidate_unapplied_tasks(All)] accepted
+A1-control sqlite [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite task table: Tk
+A1 sqlite [register] accepted
+A1 sqlite [setup] accepted
+A1 sqlite [create Tk rows] accepted
+A1 sqlite [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 sqlite removed=2
+A1 sqlite [invalidate_unapplied_tasks(All)] accepted
+A1 sqlite [after] Tk rows: 1 ["t2/done"]
+A1-control postgres task table: _AsyncTask_g_tk
+A1-control postgres [register] accepted
+A1-control postgres [setup] accepted
+A1-control postgres [create Tk rows] accepted
+A1-control postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1-control postgres removed=0
+A1-control postgres [invalidate_unapplied_tasks(All)] accepted
+A1-control postgres [after] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 postgres task table: Tk
+A1 postgres [register] accepted
+A1 postgres [setup] raised: Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"freshness_key\" does not exist",
+  ),
+)
+A1 postgres [create Tk rows] accepted
+A1 postgres [before] Tk rows: 3 ["t2/done", "t1/pending", "t3/success"]
+A1 postgres removed=2
+A1 postgres [invalidate_unapplied_tasks(All)] accepted
+A1 postgres [after] Tk rows: 1 ["t2/done"]
+Total tests: 1, passed: 1, failed: 0.

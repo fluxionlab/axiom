@@ -1,0 +1,6 @@
+src/async_computations/external_process.mbt:1024	REBIND:storage_cache	换上的 `ERStorage` 是公开方法 `on_setup` 的参数 `storage`
+src/async_computations/scheduled_trigger.mbt:969	REBIND:storage_cache	换上的 `ERStorage` 是公开方法 `on_setup` 的参数 `storage`
+src/runtime/controller.mbt:1150	REBIND:read_replica_driver	换上的 driver 是公开方法的参数 `driver`
+src/runtime/controller.mbt:1523	NOT-REBIND:scheduler	只置空并标脏；调度器由内核按注册表重建（`:1776`–`:1790`），调度器不持有基础事实值，改路由不改写集（OOS-11）
+src/runtime/controller.mbt:1851	NOT-REBIND:scheduler	私有函数；换上的调度器由内核按注册表新建，理由同上一行
+src/storage/blob_store.mbt:482	NOT-REBIND:blob_store	只在未绑定（`None`）时赋值，不换掉已绑定的存储（`:474`–`:484`）

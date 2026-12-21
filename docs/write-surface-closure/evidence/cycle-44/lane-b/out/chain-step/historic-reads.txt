@@ -1,0 +1,8 @@
+# reads of historic commits in the chain run on d7035e6 (rerun.log is ignored by .gitignore and not committed)
+$ grep -c '^exit=128' rerun.log
+0
+$ grep -cE 'invalid object name|bad revision|bad object|fatal:' rerun.log
+0
+$ grep '^exit=' rerun.log | sort | uniq -c
+ 138 exit=0
+  24 exit=1

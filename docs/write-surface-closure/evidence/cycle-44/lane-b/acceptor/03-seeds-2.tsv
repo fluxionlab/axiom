@@ -1,0 +1,6 @@
+src/runtime/record_reader.mbt	102	read_count
+src/runtime/record_reader.mbt	48	read_one
+src/runtime/record_reader.mbt	59	read_records
+src/runtime/record_reader.mbt	70	read_page
+src/runtime/record_reader.mbt	91	read_relations
+src/storage/types.mbt	803	AggregateMetric::count
