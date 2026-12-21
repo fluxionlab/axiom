@@ -46,23 +46,52 @@ pub fn task_table_collision(
   table_map : @storage.EntityToTableMap,
   task_table : String,
 ) -> String? {
-  let key = task_table.to_lower()
-  for name, mapping in table_map.entities {
-    if mapping.table_name.to_lower() == key {
-      return Some("the table of entity '" + name + "'")
+  collision_with_tables(other_table_names(table_map), task_table)
+}
+
+///|
+/// The tables of `table_map`'s database that are not asynchronous task tables:
+/// entity tables, relation join tables and the framework tables, keyed by the
+/// physical name in ASCII lower case and described for an error message. When
+/// two of them share a key the first one (in that order) describes it.
+fn other_table_names(
+  table_map : @storage.EntityToTableMap,
+) -> Map[String, String] {
+  let names : Map[String, String] = Map([])
+  fn add(physical : String, description : String) {
+    let key = physical.to_lower()
+    if !names.contains(key) {
+      names.set(key, description)
     }
+  }
+
+  for name, mapping in table_map.entities {
+    add(mapping.table_name, "the table of entity '" + name + "'")
   }
   for name, mapping in table_map.relations {
     match mapping.layout {
-      @storage.RelationLayout::JoinTable(table_name~, ..) if table_name.to_lower() ==
-        key => return Some("the join table of relation '" + name + "'")
+      @storage.RelationLayout::JoinTable(table_name~, ..) =>
+        add(table_name, "the join table of relation '" + name + "'")
       _ => ()
     }
   }
   for name in framework_table_names {
-    if name.to_lower() == key {
-      return Some("the framework table '" + name + "'")
-    }
+    add(name, "the framework table '" + name + "'")
+  }
+  names
+}
+
+///|
+/// `task_table_collision` over the tables `names` (as `other_table_names` keys
+/// and describes them).
+fn collision_with_tables(
+  names : Map[String, String],
+  task_table : String,
+) -> String? {
+  let key = task_table.to_lower()
+  match names.get(key) {
+    Some(description) => return Some(description)
+    None => ()
   }
   if key.has_prefix(migration_shadow_table_prefix.to_lower()) {
     return Some(
