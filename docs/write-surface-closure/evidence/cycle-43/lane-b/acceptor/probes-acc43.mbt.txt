@@ -1,0 +1,194 @@
+// Cycle 43, lane B, acceptor probes for the R-10 criterion trial. One-off; not part of src/.
+// run-acc43.sh copies this file to src/wsc_c43b_acc_probes_test.mbt of a copy of a tree and runs it with
+// --target native, on SQLite and on the isolated PostgreSQL (127.0.0.1:55439). Nothing asserts; each step prints
+// accepted/raised and the outbox rows.
+//
+// A3 replay-input: the Custom computation `a3_out` (target Entity `A3Out`, triggered by Create of `A3Trig`) hands
+//   back, as ComputationOutput::Mutations, the very event it was given (the real Create of the `A3Trig` row the
+//   test writer made in the same transaction). Content equals a real event exactly; no write is behind it in the
+//   computation's context. Outbox spec on `A3Trig` Create. Control `a3 skip`: returns Skip.
+// A4 hook-forge: an application RuntimeHook registered with Controller::register_hook returns, from
+//   after_propagation_before_finalize, a forged `Create A3Ord/forged-hook` (no such row). Outbox spec on `A3Ord`
+//   Create. Shows whether the hook channel (population row HX-074, not in the dispatch list) is checked.
+
+///|
+fn acc43_text(ev : @storage.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@driver.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+struct Acc43Hook {
+  fired : Ref[Bool]
+}
+
+///|
+impl @runtime.RuntimeHook for Acc43Hook with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Acc43Hook with fn before_commit(_self, _tx, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Acc43Hook with fn after_commit(_self, _id, _events) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Acc43Hook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _cid,
+  _target,
+  _record_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Acc43Hook with fn after_propagation_before_finalize(
+  self,
+  _ctx,
+  events,
+) {
+  if self.fired.val {
+    return []
+  }
+  for ev in events {
+    if ev.record_name == "A3Trig" && acc43_text(ev, "mode") == "hook" {
+      self.fired.val = true
+      let fields : Map[String, @driver.SqlValue] = Map([
+        ("id", @driver.SqlValue::Text("forged-hook")),
+        ("code", @driver.SqlValue::Text("forged")),
+      ])
+      return [
+        @storage.RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name="A3Ord",
+          record_id="forged-hook",
+          record=Some(@storage.Record::new(fields~)),
+          changed_keys=["id", "code"],
+        ),
+      ]
+    }
+  }
+  []
+}
+
+///|
+fn acc43_schema() -> @axiom.Schema raise Error {
+  let trig = @axiom.Entity::new("A3Trig", properties=[@axiom.Property::string("mode")])
+  let out = @axiom.Entity::new("A3Out", properties=[@axiom.Property::string("code")])
+  let ord = @axiom.Entity::new("A3Ord", properties=[@axiom.Property::string("code")])
+  @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "acc43",
+      entities=[trig, out, ord],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="a3trig_created",
+          topic="a3trig.created",
+          source_record="A3Trig",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+        @axiom.OutboxSpec::new(
+          name="a3ord_created",
+          topic="a3ord.created",
+          source_record="A3Ord",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+      ],
+      computation_bindings=[
+        @axiom.ComputationBinding::new(
+          id=Some("a3_out"),
+          target=@axiom.BindingTarget::Entity("A3Out"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(
+              name="a3_out_cb",
+              event_deps=[
+                @axiom.EventDepSpec::new(
+                  "a3trig_create",
+                  "A3Trig",
+                  mutation_type=@axiom.MutationEventKind::Create,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn acc43_show(label : String, tag : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let rows = driver.query(
+    "SELECT \"topic\", \"record_id\" FROM \"" + @axiom.outbox_table_name + "\" ORDER BY \"id\"",
+    [],
+  )
+  let parts : Array[String] = []
+  for r in rows {
+    parts.push(
+      r.get("topic").bind(@driver.SqlValue::as_text).unwrap_or("?") + ":" +
+      r.get("record_id").bind(@driver.SqlValue::as_text).unwrap_or("?"),
+    )
+  }
+  println(label + " [" + tag + "] _Outbox_ " + parts.length().to_string() + " " + parts.join(" "))
+}
+
+///|
+async fn acc43_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let schema = acc43_schema()
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "a3_out_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(_ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if acc43_text(ev, "mode") == "replay" {
+          @axiom.ComputationOutput::Mutations([ev])
+        } else {
+          @axiom.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
+  ctrl.register_hook(Acc43Hook::{ fired: Ref(false) })
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for mode in ["skip", "replay", "hook"] {
+    let res = try {
+      let _ = tw.create_fact("A3Trig", Map([("mode", @driver.SqlValue::Text(mode))]))
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println(label + " [A3/A4 " + mode + "] " + res)
+    acc43_show(label, "A3/A4 " + mode, driver)
+  }
+  println(label + " A3Ord rows: " + ctrl.find_records("A3Ord").length().to_string())
+}
+
+///|
+async test "c43b acceptor probe A3/A4: replayed input event, and a forged event from an application hook" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = sd
+  acc43_run("A sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c43b_acc", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc43_run("A postgres", db)
+  })
+}

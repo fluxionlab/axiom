@@ -1,0 +1,28 @@
+# W43S window statistics (acceptor add-on), per channel / output variant / category.
+# One W43S line per output point where the ledger window W or the returned list R is non-empty;
+# output points with W=0 and R=0 are not printed (both sides empty).
+# cat: 1 same multiset, same order; 2 same multiset, other order; 3f returned is a proper sub-multiset of the window (incl. returned empty); 3m some returned event is not in the window.
+## native
+16 batch out=Some cat=1
+2590 hook out=hook cat=1
+2 hook out=hook cat=3m
+408 migration out=Mutations cat=1
+18 ov017h out=Mutations cat=1
+27584 sched out=Mutations cat=1
+1 sched out=Skip cat=3f
+## native: every line with cat != 1
+W43S|hook|phase1|out=hook|W=0|R=1|m=0|cat=3m|ord=inc|unret=|extra=Create _InteractionEvent_
+W43S|sched|declared_on_shadow|out=Skip|W=1|R=0|m=0|cat=3f|ord=inc|unret=Create Shadow|extra=
+W43S|hook|phase1|out=hook|W=0|R=1|m=0|cat=3m|ord=inc|unret=|extra=Create _InteractionEvent_
+## js
+16 batch out=Some cat=1
+2590 hook out=hook cat=1
+2 hook out=hook cat=3m
+408 migration out=Mutations cat=1
+18 ov017h out=Mutations cat=1
+27583 sched out=Mutations cat=1
+1 sched out=Skip cat=3f
+## js: every line with cat != 1
+W43S|sched|declared_on_shadow|out=Skip|W=1|R=0|m=0|cat=3f|ord=inc|unret=Create Shadow|extra=
+W43S|hook|phase1|out=hook|W=0|R=1|m=0|cat=3m|ord=inc|unret=|extra=Create _InteractionEvent_
+W43S|hook|phase1|out=hook|W=0|R=1|m=0|cat=3m|ord=inc|unret=|extra=Create _InteractionEvent_
