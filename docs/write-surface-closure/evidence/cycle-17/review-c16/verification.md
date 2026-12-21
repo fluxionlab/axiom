@@ -16,7 +16,7 @@
 - **E1（应用自己的处理函数直接调用）。** 一条 `Custom` 绑定声明在普通事实实体 `PHost` 的单个属性 `tag` 上，没有 `auto_create_host`。它的处理函数调用 `ctx.ensure_group_host_by_key("PHost", ["k"], {k: "rogue-key", note: "rogue-note"})` 被接受，`PHost` 多出一行，`note` 列由调用方任选。对照：同一处理函数调用 `create_owned_entity("PHost", …)` 被 `DerivedFieldWriteForbidden` 拒绝。
 - **E4（内建 handle 带着应用编造的绑定参数）。** 声明的绑定同样是 `PHost4.tag` 上的 `Custom`，没有 `auto_create_host`。应用为它注册的工厂调用公开的 `build_computation_handle_from_binding`，传入一条自己编造的绑定：`Count`、`KeyEquiJoin(k ← hk)`、`auto_create_host=true`，目标与声明相同。`Src4` 新建一行之后，`PHost4` 被建出 1 行（`k = "zzz"`）。对照：同一工厂、编造的绑定去掉 `auto_create_host`，0 行。
 - **对落地之后的推断（读码，未执行）。** D-11 校验的是 handle 自报的 `target()` 落在声明之内；E4 里 handle 的目标等于声明的目标，所以 D-11 落地后这条路仍通。只给 TR-158 加闸也关不住 E4：内建的 `Count` 在 `computations` 包内调用它，能力在模块内铸造。这是 R-07 预登记的分支——`target()` 之外的自报值参与写入授权——的第一个实例。
-- **结论。** TR-158 现在是一处不透明写：应用可以经它在普通事实实体里新建任意的行与列。按 P-4 补充结论二、五、七，它在本项关闭。要成立的不变量写进设计 D-11 (iv)。
+- **结论。** TR-158 现在是一处不透明写：应用可以经它在普通事实实体里新建任意的行与列。按 P-4 补充结论二、五、七，它在本项关闭。要成立的不变量写进设计 D-11 (iv)。TR-158 归「内核跨包管道」并加闸：`auto_create_host` 只能声明在内建的分组聚合上，模块之外没有正当调用方，它因包边界而公开。加闸管模块之外，不变量管内核自己的调用。
 
 ## 3. 卡片 1：存储删除的级联可达（E2）
 
@@ -31,6 +31,7 @@
 - **它为什么不同于第 3 节。** 级联里被波及的对象由 schema 选。这里写哪条关系、连到哪一行，由计算在补丁里任选，而所写关系不在属主的声明目标里。连接表布局下，同一个实体属主无法经实体补丁写这条关系的连接；只因为布局是内联外键，它就可以写。写入权限不应随物理布局而变。
 - **已有结论足以定案，不需要新的范围判定。** `BindingTarget` 把关系作为独立的目标种类（`Entity`、`Relation`、`Property`、`Properties`、`Global`），关系的连接是 `Relation` 目标的对象。P-4 补充结论七定下：计算的输出只能改动它声明的目标，本项关闭。因此两种情形都越出声明目标，(b) 还破坏了 `OwnW2` 的唯一写者。按缺陷处理，先红后绿。
 - **全树对照。** 在克隆上让 `create_owned_entity`、`update_owned_entity`、`upsert_owned_entity_by_key` 遇到补丁含宿主为该实体的内联外键属性时报错（`inline-fk-rejection-instrumentation.diff`），运行 `moon test --target native` 全量（含 PostgreSQL）：844 个测试全部通过，其中 840 个是既有测试，4 个是本次探针。被拒的只有 E3 的两次写（`inline-fk-rejection-full-native.txt`）。所以没有既有测试或内建计算依赖经实体补丁写内联外键。js 目标没有运行。
+- **执行范围。** 只执行了 `create_owned_entity`。`update_owned_entity`、`upsert_owned_entity_by_key` 与 `SyncEntityRecords` 也会这样写，是读码推断，未执行：三者都把补丁或记录原样交给存储层，存储层按 `fk_property` 识别内联外键。D-13 (iv) 要求它们各交一条红测试。
 - **受影响的已锁定行。** TR-151 `create_owned_entity`、TR-152 `update_owned_entity`、TR-153 `upsert_owned_entity_by_key` 的依据都写「列……都在该实体之内」，与事实不符。三行重开，标签不变，依据加一条前提（设计 D-13 (iv)）。
 
 ## 5. 同一机制的累计
