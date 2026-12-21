@@ -1,0 +1,1220 @@
+d3 managed constraint physical names of Foo: uniq_b78794fd3960e559
+=== c/runtime entity 'rel_OI' generic(label) [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  tables: table:Item,table:Owner,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_,table:rel_OI
+  cols(rel_OI): id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine}
+  create_relation(OI): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table rel_OI has no column named source_id",
+    ),
+  ),
+)
+  find(rel_OI): ok {id=rec_3 label=mine}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such column: j0.source_id",
+    ),
+  ),
+)
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine}
+  raw(rel_OI): {id=rec_3 label=mine}
+=== c/runtime entity 'rel_OI' generic(label) [postgres]
+  compile: ok
+  Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column \"source_id\" does not exist",
+    ),
+  ),
+)
+  tables: r:Item,r:Owner,r:_InteractionEvent_,r:rel_OI
+  cols(rel_OI): id,label
+=== b/runtime generic(status,label) [sqlite]
+  compile: ok
+  seed Controller.setup (no engine): ok 
+  seed create_fact t1: ok {id=rec_1 label=t1 status=pending}
+  seed create_fact t2: ok {id=rec_2 label=t2 status=done}
+  seed create_fact t3: ok {id=rec_3 label=t3 status=success}
+  engine.register(default task name): ok _AsyncTask_Shadow_tag
+  engine.attach + Controller.setup: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.invalidate_unapplied_tasks(All): ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.cleanup_async_tasks: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  find(_AsyncTask_Shadow_tag) after: ok {id=rec_1 label=t1 status=pending} {id=rec_2 label=t2 status=done} {id=rec_3 label=t3 status=success}
+  cols(_AsyncTask_Shadow_tag): id,status,label
+  indexes: 
+=== b/runtime generic(status,label) [postgres]
+  compile: ok
+  seed Controller.setup (no engine): ok 
+  seed create_fact t1: ok {id=rec_1 label=t1 status=pending}
+  seed create_fact t2: ok {id=rec_2 label=t2 status=done}
+  seed create_fact t3: ok {id=rec_3 label=t3 status=success}
+  engine.register(default task name): ok _AsyncTask_Shadow_tag
+  engine.attach + Controller.setup: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.invalidate_unapplied_tasks(All): ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.cleanup_async_tasks: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  find(_AsyncTask_Shadow_tag) after: ok {id=rec_1 label=t1 status=pending} {id=rec_2 label=t2 status=done} {id=rec_3 label=t3 status=success}
+  cols(_AsyncTask_Shadow_tag): id,status,label
+  indexes: Shadow_pkey@Shadow,_AsyncTask_Shadow_tag_pkey@_AsyncTask_Shadow_tag,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_RealDictionary__pkey@_RealDictionary_
+=== d3 entity 'uniq_b78794fd3960e559' runtime [sqlite]
+  compile: ok
+  Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="there is already a table named uniq_b78794fd3960e559",
+    ),
+  ),
+)
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ok {id=rec_2 code=x}
+  create_fact(uniq_b78794fd3960e559): ok {id=rec_3 label=mine}
+  tables: table:Foo,table:_InteractionEvent_,table:uniq_b78794fd3960e559
+  indexes: 
+  raw(Foo): {id=rec_1 code=x} {id=rec_2 code=x}
+=== d3 entity 'uniq_b78794fd3960e559' runtime [postgres]
+  compile: ok
+  Controller.setup: ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ok {id=rec_2 code=x}
+  create_fact(uniq_b78794fd3960e559): ok {id=rec_3 label=mine}
+  tables: r:Foo,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq,r:uniq_b78794fd3960e559
+  indexes: Foo_pkey@Foo,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_RealDictionary__pkey@_RealDictionary_,uniq_b78794fd3960e559_pkey@uniq_b78794fd3960e559
+  raw(Foo): {id=rec_1 code=x} {id=rec_2 code=x}
+=== d3-control Foo alone runtime [sqlite]
+  Controller.setup: ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ERR Storage(
+  UniqueConstraintViolation(
+    entity="Foo",
+    constraint="uniq_code",
+    violation_code=None,
+    message="UNIQUE constraint failed: Foo.code",
+  ),
+)
+  indexes: uniq_b78794fd3960e559@Foo
+=== d3-control Foo alone runtime [postgres]
+  Controller.setup: ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ERR Storage(
+  UniqueConstraintViolation(
+    entity="Foo",
+    constraint="uniq_code",
+    violation_code=None,
+    message="duplicate key value violates unique constraint \"uniq_b78794fd3960e559\"",
+  ),
+)
+  indexes: Foo_pkey@Foo,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_RealDictionary__pkey@_RealDictionary_,uniq_b78794fd3960e559@Foo
+=== a2 crafted _RealDictionary_ runtime [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  cols(_RealDictionary_): id,key,value_type,value_int,value_float,value_text,value_bytes
+  create_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  find(_RealDictionary_) [entity view]: ok {id=NULL key=plain_count value_int=0 value_text=NULL value_type=int value_bytes=NULL value_float=NULL} {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  create Plain x2: ok 
+  find(_RealDictionary_) after Plain writes: ok {id=NULL key=plain_count value_int=2 value_text=NULL value_type=int value_bytes=NULL value_float=NULL} {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  delete_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  raw(_RealDictionary_): {id=NULL key=plain_count value_type=int value_int=2 value_float=NULL value_text=NULL value_bytes=NULL}
+=== a2 crafted _RealDictionary_ runtime [postgres]
+  compile: ok
+  Controller.setup: ERR Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("id"),
+      message="null value in column \"id\" of relation \"_RealDictionary_\" violates not-null constraint",
+    ),
+  ),
+)
+  cols(_RealDictionary_): id,key,value_type,value_int,value_float,value_text,value_bytes
+  create_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  find(_RealDictionary_) [entity view]: ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  create Plain x2: ERR Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("id"),
+      message="null value in column \"id\" of relation \"_RealDictionary_\" violates not-null constraint",
+    ),
+  ),
+)
+  find(_RealDictionary_) after Plain writes: ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  delete_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  raw(_RealDictionary_): 
+=== a/P1 entity '_Outbox_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_Outbox_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_Outbox_,table:_RealDictionary_
+  P1 cols(_Outbox_): id,label
+  P1 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P1 entity '_Outbox_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_Outbox_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_Outbox_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_Outbox_): id,label
+  P1 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P2 entity '_Outbox_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_Outbox_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_Outbox_,table:_RealDictionary_
+  P2 cols(_Outbox_): id,label
+  P2 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P2 entity '_Outbox_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_Outbox_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_Outbox_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_Outbox_): id,label
+  P2 raw(_Outbox_): {id=rec_1 label=mine}
+=== d1 entities Tk/tk [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  create Tk(a): ok {id=rec_1 label=a}
+  create tk(b): ok {id=rec_2 label=b}
+  find(Tk): ok {id=rec_1 label=a} {id=rec_2 label=b}
+  find(tk): ok {id=rec_1 label=a} {id=rec_2 label=b}
+  delete_fact(tk, all): ok {id=rec_2 label=b}
+  find(Tk) after: ok {id=rec_1 label=a}
+  tables: table:Tk,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  MigrationEngine.setup(install) fresh-controller: ok None
+=== d1 entities Tk/tk [postgres]
+  compile: ok
+  Controller.setup: ok 
+  create Tk(a): ok {id=rec_1 label=a}
+  create tk(b): ok {id=rec_2 label=b}
+  find(Tk): ok {id=rec_1 label=a}
+  find(tk): ok {id=rec_2 label=b}
+  delete_fact(tk, all): ok {id=rec_2 label=b}
+  find(Tk) after: ok {id=rec_1 label=a}
+  tables: r:Tk,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq,r:tk
+  MigrationEngine.setup(install) fresh-controller: ok None
+=== b/runtime crafted(task columns) [sqlite]
+  compile: ok
+  seed Controller.setup (no engine): ok 
+  seed create_fact t1: ok {id=rec_1 args=NULL label=t1 result=NULL status=pending freshness_key=NULL host_record_id=NULL}
+  seed create_fact t2: ok {id=rec_2 args=NULL label=t2 result=NULL status=done freshness_key=NULL host_record_id=NULL}
+  seed create_fact t3: ok {id=rec_3 args=NULL label=t3 result=NULL status=success freshness_key=NULL host_record_id=NULL}
+  engine.register(default task name): ok _AsyncTask_Shadow_tag
+  engine.attach + Controller.setup: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.invalidate_unapplied_tasks(All): ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.cleanup_async_tasks: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  find(_AsyncTask_Shadow_tag) after: ok {id=rec_1 args=NULL label=t1 result=NULL status=pending freshness_key=NULL host_record_id=NULL} {id=rec_2 args=NULL label=t2 result=NULL status=done freshness_key=NULL host_record_id=NULL} {id=rec_3 args=NULL label=t3 result=NULL status=success freshness_key=NULL host_record_id=NULL}
+  cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id,label
+  indexes: 
+=== b/runtime crafted(task columns) [postgres]
+  compile: ok
+  seed Controller.setup (no engine): ok 
+  seed create_fact t1: ok {id=rec_1 args=NULL label=t1 result=NULL status=pending freshness_key=NULL host_record_id=NULL}
+  seed create_fact t2: ok {id=rec_2 args=NULL label=t2 result=NULL status=done freshness_key=NULL host_record_id=NULL}
+  seed create_fact t3: ok {id=rec_3 args=NULL label=t3 result=NULL status=success freshness_key=NULL host_record_id=NULL}
+  engine.register(default task name): ok _AsyncTask_Shadow_tag
+  engine.attach + Controller.setup: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.invalidate_unapplied_tasks(All): ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  engine.cleanup_async_tasks: ERR InvalidConfiguration("async task table '_AsyncTask_Shadow_tag' of computation 'shadow_tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'")
+  find(_AsyncTask_Shadow_tag) after: ok {id=rec_1 args=NULL label=t1 result=NULL status=pending freshness_key=NULL host_record_id=NULL} {id=rec_2 args=NULL label=t2 result=NULL status=done freshness_key=NULL host_record_id=NULL} {id=rec_3 args=NULL label=t3 result=NULL status=success freshness_key=NULL host_record_id=NULL}
+  cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id,label
+  indexes: Shadow_pkey@Shadow,_AsyncTask_Shadow_tag_pkey@_AsyncTask_Shadow_tag,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_RealDictionary__pkey@_RealDictionary_
+=== d3 entity 'uniq_b78794fd3960e559' install [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ERR InstallFailed(
+  phase="controller_setup",
+  message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"there is already a table named uniq_b78794fd3960e559...
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ok {id=rec_2 code=x}
+  create_fact(uniq_b78794fd3960e559): ok {id=rec_3 label=mine}
+  tables: table:Foo,table:_InteractionEvent_,table:uniq_b78794fd3960e559
+  indexes: 
+  raw(Foo): {id=rec_1 code=x} {id=rec_2 code=x}
+=== d3 entity 'uniq_b78794fd3960e559' install [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ok {id=rec_2 code=x}
+  create_fact(uniq_b78794fd3960e559): ok {id=rec_3 label=mine}
+  tables: r:Foo,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq,r:uniq_b78794fd3960e559
+  indexes: Foo_pkey@Foo,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_MigrationManifest__pkey@_MigrationManifest_,_RealDictionary__pkey@_RealDictionary_,uniq_b78794fd3960e559_pkey@uniq_b78794fd3960e559
+  raw(Foo): {id=rec_1 code=x} {id=rec_2 code=x}
+=== e1b generic: v2 entity T(status,label) [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such column: t0.label",
+    ),
+  ),
+)
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table _AsyncTask_Shadow_tag has no column named label",
+    ),
+  ),
+)
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== e1b generic: v2 entity T(status,label) [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column t0.label does not exist",
+    ),
+  ),
+)
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column \"label\" of relation \"_AsyncTask_Shadow_tag\" does not exist",
+    ),
+  ),
+)
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== c/runtime entity 'rel_OI' crafted(source_id,target_id) [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  tables: table:Item,table:Owner,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_,table:rel_OI
+  cols(rel_OI): id,source_id,target_id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt} {id=rec_4 label=NULL source_id=rec_1 target_id=rec_2}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): {id=rec_3 source_id=ent-src target_id=ent-tgt label=mine}
+=== c/runtime entity 'rel_OI' crafted(source_id,target_id) [postgres]
+  compile: ok
+  Controller.setup: ok 
+  tables: r:Item,r:Owner,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq,r:rel_OI
+  cols(rel_OI): id,source_id,target_id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt} {id=rec_4 label=NULL source_id=rec_1 target_id=rec_2}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): {id=rec_3 source_id=ent-src target_id=ent-tgt label=mine}
+=== d2 shadow-prefix entity [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed: ok 
+  before raw(__axiom_shadow_Foo): {id=rec_2 label=keep-me-1} {id=rec_3 label=keep-me-2}
+  compile: ok
+  v2 migrate (adds CheckConstraint on Foo): ok invalidated_async_task_count=0 dropped= decisions=0
+  after tables: table:Foo,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_MigrationManifest_,table:_MigrationOpLog_,table:_MigrationRunState_,table:_RealDictionary_
+  after raw(__axiom_shadow_Foo): raw? QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: __axiom_shadow_Foo",
+)
+  after raw(Foo): {id=rec_1 amount=5}
+  find(__axiom_shadow_Foo) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: __axiom_shadow_Foo",
+    ),
+  ),
+)
+=== d2 shadow-prefix entity [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed: ok 
+  before raw(__axiom_shadow_Foo): {id=rec_2 label=keep-me-1} {id=rec_3 label=keep-me-2}
+  compile: ok
+  v2 migrate (adds CheckConstraint on Foo): ok invalidated_async_task_count=0 dropped= decisions=0
+  after tables: r:Foo,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_MigrationOpLog_,r:_MigrationRunState_,r:_RealDictionary_,r:__axiom_shadow_Foo,S:_axiom_id_seq
+  after raw(__axiom_shadow_Foo): {id=rec_2 label=keep-me-1} {id=rec_3 label=keep-me-2}
+  after raw(Foo): {id=rec_1 amount=5}
+  find(__axiom_shadow_Foo) via v2: ok {id=rec_2 label=keep-me-1} {id=rec_3 label=keep-me-2}
+=== d3-control Foo alone install [sqlite]
+  MigrationEngine.setup(install): ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ERR Storage(
+  UniqueConstraintViolation(
+    entity="Foo",
+    constraint="uniq_code",
+    violation_code=None,
+    message="UNIQUE constraint failed: Foo.code",
+  ),
+)
+  indexes: uniq_b78794fd3960e559@Foo
+=== d3-control Foo alone install [postgres]
+  MigrationEngine.setup(install): ok 
+  create Foo(code=x) #1: ok {id=rec_1 code=x}
+  create Foo(code=x) #2 (must be refused): ERR Storage(
+  UniqueConstraintViolation(
+    entity="Foo",
+    constraint="uniq_code",
+    violation_code=None,
+    message="duplicate key value violates unique constraint \"uniq_b78794fd3960e559\"",
+  ),
+)
+  indexes: Foo_pkey@Foo,_DispatchIdempotency__pkey@_DispatchIdempotency_,_InteractionEvent__pkey@_InteractionEvent_,_MigrationManifest__pkey@_MigrationManifest_,_RealDictionary__pkey@_RealDictionary_,uniq_b78794fd3960e559@Foo
+=== a/P1 entity '_ScheduledTrigger_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_,table:_ScheduledTrigger_
+  P1 cols(_ScheduledTrigger_): id,label
+  P1 raw(_ScheduledTrigger_): {id=rec_1 label=mine}
+=== a/P1 entity '_ScheduledTrigger_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,r:_ScheduledTrigger_,S:_axiom_id_seq
+  P1 cols(_ScheduledTrigger_): id,label
+  P1 raw(_ScheduledTrigger_): {id=rec_1 label=mine}
+=== a2 crafted _RealDictionary_ install [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ok 
+  cols(_RealDictionary_): id,key,value_type,value_int,value_float,value_text,value_bytes
+  create_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  find(_RealDictionary_) [entity view]: ok {id=NULL key=plain_count value_int=0 value_text=NULL value_type=int value_bytes=NULL value_float=NULL} {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  create Plain x2: ok 
+  find(_RealDictionary_) after Plain writes: ok {id=NULL key=plain_count value_int=2 value_text=NULL value_type=int value_bytes=NULL value_float=NULL} {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  delete_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  raw(_RealDictionary_): {id=NULL key=plain_count value_type=int value_int=2 value_float=NULL value_text=NULL value_bytes=NULL}
+=== a2 crafted _RealDictionary_ install [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ERR InstallFailed(
+  phase="controller_setup",
+  message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    NotNullViolation(\n      column=Some(\"id\"),\n      message=\"null value in column \\\"id\\\" of relation \\\"_RealDi...
+  cols(_RealDictionary_): id,key,value_type,value_int,value_float,value_text,value_bytes
+  create_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  find(_RealDictionary_) [entity view]: ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  create Plain x2: ERR Storage(
+  Driver(
+    NotNullViolation(
+      column=Some("id"),
+      message="null value in column \"id\" of relation \"_RealDictionary_\" violates not-null constraint",
+    ),
+  ),
+)
+  find(_RealDictionary_) after Plain writes: ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  delete_fact(_RealDictionary_, key=user-row): ok {id=rec_1 key=user-row value_int=NULL value_text=mine value_type=NULL value_bytes=NULL value_float=NULL}
+  raw(_RealDictionary_): 
+=== a/P2 entity '_ScheduledTrigger_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_,table:_ScheduledTrigger_
+  P2 cols(_ScheduledTrigger_): id,label
+  P2 raw(_ScheduledTrigger_): {id=rec_1 label=mine}
+=== a/P2 entity '_ScheduledTrigger_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_ScheduledTrigger_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,r:_ScheduledTrigger_,S:_axiom_id_seq
+  P2 cols(_ScheduledTrigger_): id,label
+  P2 raw(_ScheduledTrigger_): {id=rec_1 label=mine}
+=== d4 task-name concatenation clash [sqlite]
+  compile: ok
+  register def1/def2: ERR InvalidConfiguration("async task table '_AsyncTask_A_b_c' is already claimed by computation 'def1'")
+  attach + Controller.setup: ok 
+  insert one pending task row (as def2's): ok 
+  def1 list_tasks: ok 1
+  def1 invalidate_unapplied_tasks(All): ok 1
+  raw(_AsyncTask_A_b_c) after: 
+  MigrationEngine.setup(install) on a fresh controller: ok None
+=== d4 task-name concatenation clash [postgres]
+  compile: ok
+  register def1/def2: ERR InvalidConfiguration("async task table '_AsyncTask_A_b_c' is already claimed by computation 'def1'")
+  attach + Controller.setup: ok 
+  insert one pending task row (as def2's): ok 
+  def1 list_tasks: ok 1
+  def1 invalidate_unapplied_tasks(All): ok 1
+  raw(_AsyncTask_A_b_c) after: 
+  MigrationEngine.setup(install) on a fresh controller: ok None
+=== b/install generic(status,label) [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ERR Runtime(Unsupported("async task table '_AsyncTask_Shadow_tag' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'"))
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: _AsyncTask_Shadow_tag",
+    ),
+  ),
+)
+  tables: 
+  cols(_AsyncTask_Shadow_tag): 
+=== b/install generic(status,label) [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ERR Runtime(Unsupported("async task table '_AsyncTask_Shadow_tag' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'"))
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P01"),
+      message="relation \"_axiom_id_seq\" does not exist",
+    ),
+  ),
+)
+  tables: 
+  cols(_AsyncTask_Shadow_tag): 
+=== c/install entity 'rel_OI' generic(label) [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ok 
+  tables: table:Item,table:Owner,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_,table:rel_OI
+  cols(rel_OI): id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine}
+  create_relation(OI): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table rel_OI has no column named source_id",
+    ),
+  ),
+)
+  find(rel_OI): ok {id=rec_3 label=mine}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such column: j0.source_id",
+    ),
+  ),
+)
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine}
+  raw(rel_OI): {id=rec_3 label=mine}
+=== c/install entity 'rel_OI' generic(label) [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ERR InstallFailed(
+  phase="controller_setup",
+  message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"42703\"),\n      message=\"column \\\"source_id\\\" does not exist\",\n    ),\n  )...
+  tables: r:Item,r:Owner,r:_InteractionEvent_,r:rel_OI
+  cols(rel_OI): id,label
+=== a/P1 entity '_RealDictionary_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table _RealDictionary_ has no column named key",
+    ),
+  ),
+)
+  P1 create_fact(_RealDictionary_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table _RealDictionary_ has no column named key",
+    ),
+  ),
+)
+  P1 find(_RealDictionary_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  P1 cols(_RealDictionary_): id,label
+  P1 raw(_RealDictionary_): {id=rec_1 label=mine}
+=== a/P1 entity '_RealDictionary_' [postgres]
+  compile: ok
+  P1 Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column \"value_type\" does not exist",
+    ),
+  ),
+)
+  P1 create_fact(_RealDictionary_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column \"value_type\" does not exist",
+    ),
+  ),
+)
+  P1 find(_RealDictionary_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_RealDictionary_): id,label
+  P1 raw(_RealDictionary_): {id=rec_1 label=mine}
+=== b/install crafted(task columns) [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ERR Runtime(Unsupported("async task table '_AsyncTask_Shadow_tag' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'"))
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: _AsyncTask_Shadow_tag",
+    ),
+  ),
+)
+  tables: 
+  cols(_AsyncTask_Shadow_tag): 
+=== b/install crafted(task columns) [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ERR Runtime(Unsupported("async task table '_AsyncTask_Shadow_tag' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity '_AsyncTask_Shadow_tag'"))
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42P01"),
+      message="relation \"_axiom_id_seq\" does not exist",
+    ),
+  ),
+)
+  tables: 
+  cols(_AsyncTask_Shadow_tag): 
+=== a/P2 entity '_RealDictionary_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ERR InstallFailed(
+  phase="controller_setup",
+  message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"SQLITE_1\"),\n      message=\"table _RealDictionary_ has no column named key\",\n ...
+  P2 create_fact(_RealDictionary_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="table _RealDictionary_ has no column named key",
+    ),
+  ),
+)
+  P2 setup(attach) again: ERR MigrationBaseline(message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.")
+  P2 find(_RealDictionary_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  P2 cols(_RealDictionary_): id,label
+  P2 raw(_RealDictionary_): {id=rec_1 label=mine}
+=== a/P2 entity '_RealDictionary_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ERR InstallFailed(
+  phase="controller_setup",
+  message="Fresh install failed before _MigrationManifest_ was committed (Storage(\n  Driver(\n    QueryFailed(\n      sqlstate=Some(\"42703\"),\n      message=\"column \\\"value_type\\\" does not exist\",\n    ),\n  ...
+  P2 create_fact(_RealDictionary_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42703"),
+      message="column \"value_type\" does not exist",
+    ),
+  ),
+)
+  P2 setup(attach) again: ERR MigrationBaseline(message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.")
+  P2 find(_RealDictionary_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_RealDictionary_): id,label
+  P2 raw(_RealDictionary_): {id=rec_1 label=mine}
+=== a/P1 entity '_DispatchIdempotency_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  P1 cols(_DispatchIdempotency_): id,label
+  P1 raw(_DispatchIdempotency_): {id=rec_1 label=mine}
+=== a/P1 entity '_DispatchIdempotency_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_DispatchIdempotency_): id,label
+  P1 raw(_DispatchIdempotency_): {id=rec_1 label=mine}
+=== c/install entity 'rel_OI' crafted(source_id,target_id) [sqlite]
+  compile: ok
+  MigrationEngine.setup(install): ok 
+  tables: table:Item,table:Owner,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_,table:rel_OI
+  cols(rel_OI): id,source_id,target_id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt} {id=rec_4 label=NULL source_id=rec_1 target_id=rec_2}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): {id=rec_3 source_id=ent-src target_id=ent-tgt label=mine}
+=== c/install entity 'rel_OI' crafted(source_id,target_id) [postgres]
+  compile: ok
+  MigrationEngine.setup(install): ok 
+  tables: r:Item,r:Owner,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq,r:rel_OI
+  cols(rel_OI): id,source_id,target_id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt} {id=rec_4 label=NULL source_id=rec_1 target_id=rec_2}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(rel_OI) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): {id=rec_3 source_id=ent-src target_id=ent-tgt label=mine}
+=== a/P2 entity '_DispatchIdempotency_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_
+  P2 cols(_DispatchIdempotency_): id,label
+  P2 raw(_DispatchIdempotency_): {id=rec_1 label=mine}
+=== a/P2 entity '_DispatchIdempotency_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_DispatchIdempotency_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_DispatchIdempotency_): id,label
+  P2 raw(_DispatchIdempotency_): {id=rec_1 label=mine}
+=== e1b subset: v2 entity T(status,args) [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ok {id=3 args={"task":"failed"} status=failed}
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(Driver(QueryFailed(sqlstate=Some("SQLITE_20"), message="datatype mismatch")))
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== e1b subset: v2 entity T(status,args) [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  v1 runtime: async engine attach + Controller.setup (creates task table): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ok 
+  v1 cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  v1 raw(_AsyncTask_Shadow_tag): {id=1 status=pending args={"task":"pending"} result=NULL freshness_key=k host_record_id=h1} {id=2 status=success args={"task":"success"} result=NULL freshness_key=k host_record_id=h1} {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=2 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args,result,freshness_key,host_record_id
+  after raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+  find(_AsyncTask_Shadow_tag) via v2: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42804"),
+      message="collations are not supported by type bigint",
+    ),
+  ),
+)
+  create_fact(_AsyncTask_Shadow_tag): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("22P02"),
+      message="invalid input syntax for type bigint: \"rec_1\"",
+    ),
+  ),
+)
+  final raw(_AsyncTask_Shadow_tag): {id=3 status=failed args={"task":"failed"} result=NULL freshness_key=k host_record_id=h1}
+=== e1 generic: v2 entity T(status,label) [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ERR QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Shadow_tag",
+)
+  v1 cols(_AsyncTask_Shadow_tag): 
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=0 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,label
+  after raw(_AsyncTask_Shadow_tag): 
+  find(_AsyncTask_Shadow_tag) via v2: ok 
+  create_fact(_AsyncTask_Shadow_tag): ok {id=rec_1 label=NULL status=entity-row}
+  final raw(_AsyncTask_Shadow_tag): {id=rec_1 status=entity-row label=NULL}
+=== e1 generic: v2 entity T(status,label) [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ERR QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Shadow_tag\" does not exist",
+)
+  v1 cols(_AsyncTask_Shadow_tag): 
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=0 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,label
+  after raw(_AsyncTask_Shadow_tag): 
+  find(_AsyncTask_Shadow_tag) via v2: ok 
+  create_fact(_AsyncTask_Shadow_tag): ok {id=rec_1 label=NULL status=entity-row}
+  final raw(_AsyncTask_Shadow_tag): {id=rec_1 status=entity-row label=NULL}
+=== a/P1 entity '_MigrationManifest_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_
+  P1 cols(_MigrationManifest_): id,label
+  P1 raw(_MigrationManifest_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationManifest_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_MigrationManifest_): id,label
+  P1 raw(_MigrationManifest_): {id=rec_1 label=mine}
+=== d/c-case entity 'REL_oi' crafted (case differs from join table) [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  tables: table:Item,table:Owner,table:REL_oi,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  cols(rel_OI): id,source_id,target_id,label
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(REL_oi): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(REL_oi): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt} {id=rec_4 label=NULL source_id=rec_1 target_id=rec_2}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(REL_oi) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): {id=rec_3 source_id=ent-src target_id=ent-tgt label=mine}
+=== d/c-case entity 'REL_oi' crafted (case differs from join table) [postgres]
+  compile: ok
+  Controller.setup: ok 
+  tables: r:Item,r:Owner,r:REL_oi,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq,r:rel_OI
+  cols(rel_OI): id,source_id,target_id
+  create Owner/Item: ok rec_1 rec_2
+  create_fact(REL_oi): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  create_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(REL_oi): ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  find(OI): ERR Storage(UnknownEntity("OI"))
+  delete_relation(OI): ok {id=rec_4 source_id=rec_1 target_id=rec_2}
+  find(REL_oi) after unlink: ok {id=rec_3 label=mine source_id=ent-src target_id=ent-tgt}
+  raw(rel_OI): 
+=== a/P2 entity '_MigrationManifest_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("SQLITE_1"),
+    message="table _MigrationManifest_ has no column named key",
+  ),
+)
+  P2 create_fact(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ERR MigrationBaseline(message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.")
+  P2 find(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_
+  P2 cols(_MigrationManifest_): id,label
+  P2 raw(_MigrationManifest_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationManifest_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"key\" of relation \"_MigrationManifest_\" does not exist",
+  ),
+)
+  P2 create_fact(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ERR Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"model_hash\" does not exist",
+  ),
+)
+  P2 find(_MigrationManifest_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_MigrationManifest_): id,label
+  P2 raw(_MigrationManifest_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationLock_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationLock_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationLock_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_RealDictionary_
+  P1 cols(_MigrationLock_): id,label
+  P1 raw(_MigrationLock_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationLock_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationLock_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationLock_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationLock_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_MigrationLock_): id,label
+  P1 raw(_MigrationLock_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationLock_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationLock_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationLock_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationLock_,table:_MigrationManifest_,table:_RealDictionary_
+  P2 cols(_MigrationLock_): id,label
+  P2 raw(_MigrationLock_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationLock_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationLock_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationLock_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationLock_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_MigrationLock_): id,label
+  P2 raw(_MigrationLock_): {id=rec_1 label=mine}
+=== e1 subset: v2 entity T(status,args) [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ERR QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Shadow_tag",
+)
+  v1 cols(_AsyncTask_Shadow_tag): 
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=0 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args
+  after raw(_AsyncTask_Shadow_tag): 
+  find(_AsyncTask_Shadow_tag) via v2: ok 
+  create_fact(_AsyncTask_Shadow_tag): ok {id=rec_1 args=NULL status=entity-row}
+  final raw(_AsyncTask_Shadow_tag): {id=rec_1 status=entity-row args=NULL}
+=== e1 subset: v2 entity T(status,args) [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install): ok 
+  seed 3 task rows (pending/success/failed) by SQL: ERR QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Shadow_tag\" does not exist",
+)
+  v1 cols(_AsyncTask_Shadow_tag): 
+  compile: ok
+  v2 migrate (drop async, add entity _AsyncTask_Shadow_tag): ok invalidated_async_task_count=0 dropped= decisions=0
+  after cols(_AsyncTask_Shadow_tag): id,status,args
+  after raw(_AsyncTask_Shadow_tag): 
+  find(_AsyncTask_Shadow_tag) via v2: ok 
+  create_fact(_AsyncTask_Shadow_tag): ok {id=rec_1 args=NULL status=entity-row}
+  final raw(_AsyncTask_Shadow_tag): {id=rec_1 status=entity-row args=NULL}
+=== a/P1 entity '_MigrationRunState_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationRunState_,table:_RealDictionary_
+  P1 cols(_MigrationRunState_): id,label
+  P1 raw(_MigrationRunState_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationRunState_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationRunState_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_MigrationRunState_): id,label
+  P1 raw(_MigrationRunState_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationRunState_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_MigrationRunState_,table:_RealDictionary_
+  P2 cols(_MigrationRunState_): id,label
+  P2 raw(_MigrationRunState_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationRunState_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationRunState_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_MigrationRunState_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_MigrationRunState_): id,label
+  P2 raw(_MigrationRunState_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationOpLog_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationOpLog_,table:_RealDictionary_
+  P1 cols(_MigrationOpLog_): id,label
+  P1 raw(_MigrationOpLog_): {id=rec_1 label=mine}
+=== a/P1 entity '_MigrationOpLog_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationOpLog_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_MigrationOpLog_): id,label
+  P1 raw(_MigrationOpLog_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationOpLog_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_MigrationOpLog_,table:_RealDictionary_
+  P2 cols(_MigrationOpLog_): id,label
+  P2 raw(_MigrationOpLog_): {id=rec_1 label=mine}
+=== a/P2 entity '_MigrationOpLog_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_MigrationOpLog_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_MigrationOpLog_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_MigrationOpLog_): id,label
+  P2 raw(_MigrationOpLog_): {id=rec_1 label=mine}
+=== a/P1 entity '_axiom_id_seq' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_axiom_id_seq): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_axiom_id_seq): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_,table:_axiom_id_seq
+  P1 cols(_axiom_id_seq): id,label
+  P1 raw(_axiom_id_seq): {id=rec_1 label=mine}
+=== a/P1 entity '_axiom_id_seq' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_axiom_id_seq): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"_axiom_id_seq\"",
+    ),
+  ),
+)
+  P1 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"_axiom_id_seq\"",
+    ),
+  ),
+)
+  P1 find(_axiom_id_seq): ok 
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,r:_axiom_id_seq
+  P1 cols(_axiom_id_seq): id,label
+  P1 raw(_axiom_id_seq): 
+=== e2: v1 entity Tk + async task table 'Tk'; v2 drops the async [sqlite]
+  compile: ok
+  v1 Controller.setup (no engine) + save v1 manifest: ok 
+  seed Tk t1: ok {id=rec_1 label=t1 status=pending}
+  seed Tk t2: ok {id=rec_2 label=t2 status=done}
+  seed Tk t3: ok {id=rec_3 label=t3 status=success}
+  compile: ok
+  v2 migrate (async definition removed): ok invalidated_async_task_count=2 dropped= decisions=0
+  find(Tk) after: ok {id=rec_2 label=t2 status=done}
+=== e2: v1 entity Tk + async task table 'Tk'; v2 drops the async [postgres]
+  compile: ok
+  v1 Controller.setup (no engine) + save v1 manifest: ok 
+  seed Tk t1: ok {id=rec_1 label=t1 status=pending}
+  seed Tk t2: ok {id=rec_2 label=t2 status=done}
+  seed Tk t3: ok {id=rec_3 label=t3 status=success}
+  compile: ok
+  v2 migrate (async definition removed): ok invalidated_async_task_count=2 dropped= decisions=0
+  find(Tk) after: ok {id=rec_2 label=t2 status=done}
+=== a/P1 entity '_InteractionEvent_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  P1 cols(_InteractionEvent_): id,label,result_ids_json
+  P1 raw(_InteractionEvent_): {id=rec_1 label=mine result_ids_json=NULL}
+=== a/P1 entity '_InteractionEvent_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_InteractionEvent_): id,label,result_ids_json
+  P1 raw(_InteractionEvent_): {id=rec_1 label=mine result_ids_json=NULL}
+=== a/P2 entity '_axiom_id_seq' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_axiom_id_seq): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_axiom_id_seq): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_,table:_axiom_id_seq
+  P2 cols(_axiom_id_seq): id,label
+  P2 raw(_axiom_id_seq): {id=rec_1 label=mine}
+=== a/P2 entity '_axiom_id_seq' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_axiom_id_seq): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"_axiom_id_seq\"",
+    ),
+  ),
+)
+  P2 create_fact(Plain): ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"_axiom_id_seq\"",
+    ),
+  ),
+)
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_axiom_id_seq): ok 
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,r:_axiom_id_seq
+  P2 cols(_axiom_id_seq): id,label
+  P2 raw(_axiom_id_seq): 
+=== e2-install: v1 installed by MigrationEngine.setup [sqlite]
+  compile: ok
+  v1 MigrationEngine.setup(install) (task table 'Tk' = entity Tk): ERR Runtime(Unsupported("async task table 'Tk' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity 'Tk'"))
+  tables: 
+=== e2-install: v1 installed by MigrationEngine.setup [postgres]
+  compile: ok
+  v1 MigrationEngine.setup(install) (task table 'Tk' = entity Tk): ERR Runtime(Unsupported("async task table 'Tk' of the asynchronous computation on 'property:Shadow.tag' is also the physical name of the table of entity 'Tk'"))
+  tables: 
+=== a/P1 entity '_ClockTick_' [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_ClockTick_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_ClockTick_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_ClockTick_,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+  P1 cols(_ClockTick_): id,label
+  P1 raw(_ClockTick_): {id=rec_1 label=mine}
+=== a/P1 entity '_ClockTick_' [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_ClockTick_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_ClockTick_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_ClockTick_,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_ClockTick_): id,label
+  P1 raw(_ClockTick_): {id=rec_1 label=mine}
+=== a/P2 entity '_InteractionEvent_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_
+  P2 cols(_InteractionEvent_): id,label,result_ids_json
+  P2 raw(_InteractionEvent_): {id=rec_1 label=mine result_ids_json=NULL}
+=== a/P2 entity '_InteractionEvent_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_InteractionEvent_): ok {id=rec_1 label=mine result_ids_json=NULL}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_InteractionEvent_): id,label,result_ids_json
+  P2 raw(_InteractionEvent_): {id=rec_1 label=mine result_ids_json=NULL}
+=== a/P1 entity '_Outbox_' + OutboxSpec [sqlite]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_Outbox_): ok {id=rec_1 label=mine}
+  P1 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_Outbox_,table:_RealDictionary_
+  P1 cols(_Outbox_): id,label
+  P1 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P1 entity '_Outbox_' + OutboxSpec [postgres]
+  compile: ok
+  P1 Controller.setup: ok 
+  P1 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P1 create_fact(Plain): ok {id=rec_2 label=p1}
+  P1 find(_Outbox_): ok {id=rec_1 label=mine}
+  P1 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_Outbox_,r:_RealDictionary_,S:_axiom_id_seq
+  P1 cols(_Outbox_): id,label
+  P1 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P2 entity '_ClockTick_' [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_ClockTick_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_ClockTick_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_ClockTick_,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_RealDictionary_
+  P2 cols(_ClockTick_): id,label
+  P2 raw(_ClockTick_): {id=rec_1 label=mine}
+=== a/P2 entity '_ClockTick_' [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_ClockTick_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_ClockTick_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_ClockTick_,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_MigrationManifest_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_ClockTick_): id,label
+  P2 raw(_ClockTick_): {id=rec_1 label=mine}
+=== a/P2 entity '_Outbox_' + OutboxSpec [sqlite]
+  compile: ok
+  P2 MigrationEngine.setup(install): ok 
+  P2 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ok Some(Exact)
+  P2 find(_Outbox_): ok {id=rec_1 label=mine}
+  P2 tables: table:Plain,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_MigrationManifest_,table:_Outbox_,table:_RealDictionary_
+  P2 cols(_Outbox_): id,label
+  P2 raw(_Outbox_): {id=rec_1 label=mine}
+=== a/P2 entity '_Outbox_' + OutboxSpec [postgres]
+  compile: ok
+  P2 MigrationEngine.setup(install): ERR Driver(
+  QueryFailed(
+    sqlstate=Some("42703"),
+    message="column \"topic\" does not exist",
+  ),
+)
+  P2 create_fact(_Outbox_): ok {id=rec_1 label=mine}
+  P2 create_fact(Plain): ok {id=rec_2 label=p1}
+  P2 setup(attach) again: ERR MigrationBaseline(message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.")
+  P2 find(_Outbox_): ok {id=rec_1 label=mine}
+  P2 tables: r:Plain,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_Outbox_,r:_RealDictionary_,S:_axiom_id_seq
+  P2 cols(_Outbox_): id,label
+  P2 raw(_Outbox_): {id=rec_1 label=mine}
+Total tests: 12, passed: 12, failed: 0.
+exit=0

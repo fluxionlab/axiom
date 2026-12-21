@@ -1,0 +1,78 @@
+=== d5 entities Foo + 'Foo_pkey' [sqlite]
+  compile: ok
+  Controller.setup: ok 
+  create Foo: ok {id=rec_1 label=f}
+  create Foo_pkey: ok {id=rec_2 label=o}
+  find Foo_pkey: ok {id=rec_2 label=o}
+  tables: table:Foo,table:Foo_pkey,table:_DispatchIdempotency_,table:_InteractionEvent_,table:_RealDictionary_
+=== d5 entities Foo + 'Foo_pkey' [postgres]
+  compile: ok
+  Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"Foo_pkey\"",
+    ),
+  ),
+)
+  create Foo: ok {id=rec_1 label=f}
+  create Foo_pkey: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"Foo_pkey\"",
+    ),
+  ),
+)
+  find Foo_pkey: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("42809"),
+      message="cannot open relation \"Foo_pkey\"",
+    ),
+  ),
+)
+  tables: r:Foo,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq
+=== d5 entities Foo + 'sqlite_probe' [sqlite]
+  compile: ok
+  Controller.setup: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="object name reserved for internal use: sqlite_probe",
+    ),
+  ),
+)
+  create Foo: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: sqlite_probe",
+    ),
+  ),
+)
+  create sqlite_probe: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: sqlite_probe",
+    ),
+  ),
+)
+  find sqlite_probe: ERR Storage(
+  Driver(
+    QueryFailed(
+      sqlstate=Some("SQLITE_1"),
+      message="no such table: sqlite_probe",
+    ),
+  ),
+)
+  tables: table:Foo
+=== d5 entities Foo + 'sqlite_probe' [postgres]
+  compile: ok
+  Controller.setup: ok 
+  create Foo: ok {id=rec_1 label=f}
+  create sqlite_probe: ok {id=rec_2 label=o}
+  find sqlite_probe: ok {id=rec_2 label=o}
+  tables: r:Foo,r:_DispatchIdempotency_,r:_InteractionEvent_,r:_RealDictionary_,S:_axiom_id_seq,r:sqlite_probe
+Total tests: 1, passed: 1, failed: 0.
