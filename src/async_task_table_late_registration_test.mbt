@@ -9,6 +9,12 @@
 // entity must be refused on every one of these paths, on SQLite and
 // PostgreSQL, and the entity's rows must stay as they were.
 //
+// The engine reaches a controller's lifecycle hooks only through `attach`,
+// which binds the hooks to that controller's tables; registering the engine
+// itself with `Controller::register_async_hook` does not compile. An engine
+// attached to several controllers checks each hook statement against the
+// tables of the controller whose database it lands in.
+//
 // Fact entity `Tk` has the columns of a task table. `Hst` is a host entity;
 // `hst_count` is a synchronous `Count` over `Hst`.
 
@@ -246,13 +252,21 @@ async fn ltr_run(
   let engine = @async_computations.AsyncComputationEngine::new()
   let late = ltr_late_def(path, task_table)
   match path {
-    "registered after setup, engine only registered as a hook" => {
+    "registered after setup, engine first attached to a controller of another schema" => {
+      // The other controller's schema has `Hst` and no `Tk`, on its own
+      // database; this engine is attached there first, then here after setup.
+      let other : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let other_schema = @core.Schema::compile([
+        @core.SchemaModule::new("ltr_other_schema", entities=[
+          @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+        ]),
+      ])
+      let other_ctrl = @runtime.Controller::new(other_schema, other)
+      engine.attach(other_ctrl)
+      other_ctrl.setup()
       ctrl.setup()
-      ctrl.register_async_hook(engine)
-    }
-    "registered after setup, engine registered as a hook before setup" => {
-      ctrl.register_async_hook(engine)
-      ctrl.setup()
+      engine.attach(ctrl)
+      other.close()
     }
     "registered between attach and setup_with_mode(Attach)" => {
       engine.attach(ctrl)
@@ -346,10 +360,10 @@ async fn ltr_run(
 
 ///|
 let ltr_paths : Array[String] = [
-  "registered after setup", "registered after setup, engine only registered as a hook",
-  "registered after setup, engine registered as a hook before setup", "registered between attach and setup_with_mode(Attach)",
-  "registered between attach and a setup a hook answers SkipInit", "registered between attach and a setup a hook answers Handled",
-  "sync output, id of a synchronous computation", "async scheduled, id of an asynchronous computation",
+  "registered after setup", "registered after setup, engine first attached to a controller of another schema",
+  "registered between attach and setup_with_mode(Attach)", "registered between attach and a setup a hook answers SkipInit",
+  "registered between attach and a setup a hook answers Handled", "sync output, id of a synchronous computation",
+  "async scheduled, id of an asynchronous computation",
 ]
 
 ///|
@@ -409,16 +423,10 @@ async test "async task table late registration: a definition reaching its task t
 ///|
 /// Control: the same paths with the task table `TkTasks`, which is no other
 /// table. The engine's statement acts on `TkTasks` (the pending task on the
-/// deleted host goes, or a new task is added), never on `Tk`. An engine that
-/// was only registered as a hook after `setup` was never attached to a
-/// controller nor set up, so it cannot know the schema's tables and refuses
-/// whatever the name; registered as a hook before `setup`, it learns them in
-/// `on_setup`.
+/// deleted host goes, or a new task is added), never on `Tk`.
 async test "async task table late registration control: a task table that is no other table is used on SQLite and PostgreSQL and no entity row changes" {
   let expected = ltr_paths.map(fn(p) {
     let r = match p {
-      "registered after setup, engine only registered as a hook" =>
-        ("refused", ltr_tk_untouched, ["pending"])
       "async scheduled, id of an asynchronous computation" =>
         ("accepted", ltr_tk_untouched, ["pending", "pending"])
       _ => ("accepted", ltr_tk_untouched, [])
@@ -537,13 +545,14 @@ async test "async task table late registration control: the driver-only methods 
 }
 
 ///|
-/// An engine admits a definition for the schemas it serves when the definition
-/// is used, and again once it serves more tables. On database A (whose schema
-/// has no `Tk` entity) the engine is attached and set up, then gets the late
+/// The methods that take a controller check against that controller's tables,
+/// whatever the engine was attached to. On database A (whose schema has no
+/// `Tk` entity) the engine is attached and set up, then gets the late
 /// definition with task table `Tk`, which exists there as a task table. Then it
 /// is asked to act for a controller on database B, whose schema has the entity
-/// `Tk`: `operation` names the method. Returns the outcome of listing on A, of
-/// the operation for B, of listing on A again, and B's `Tk` rows.
+/// `Tk` and to which it was never attached: `operation` names the method.
+/// Returns the outcome of listing on A, of the operation for B, of listing on A
+/// again, and B's `Tk` rows.
 async fn ltr_second_schema(
   operation : String,
 ) -> (String, String, String, Array[(String, String)]) raise Error {
@@ -618,12 +627,112 @@ async test "async task table late registration: a definition admitted for one sc
   for op in operations {
     outcomes.push((op, ltr_second_schema(op)))
   }
-  // Once the engine serves B's schema, `Tk` is an entity's table among the
-  // tables it serves, and it refuses the name on A as well.
+  // Acting for B does not change what the engine was attached to: on A the
+  // name is still a task table and listing stays accepted.
   assert_eq(
     outcomes,
     operations.map(fn(op) {
-      (op, ("accepted", "refused", "refused", ltr_tk_untouched))
+      (op, ("accepted", "refused", "accepted", ltr_tk_untouched))
     }),
+  )
+}
+
+///|
+/// One engine attached to two controllers: on database A (schema without a
+/// `Tk` entity) `Tk` is the late definition's task table, on database B it is
+/// an entity's table. Both controllers are set up, then the engine gets the
+/// late definition, and a host is deleted in A and in B. Each lifecycle hook
+/// checks against the tables of its own controller: in A the pending task on
+/// the deleted host goes, in B the delete is refused. Returns both outcomes,
+/// the statuses left in A's task table `Tk`, and B's `Tk` rows.
+async fn ltr_two_controllers() -> (
+  String,
+  String,
+  Array[String],
+  Array[(String, String)],
+) raise Error {
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("ltr_two_controllers_a", entities=[
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let schema_b = ltr_schema(false)
+  let ctrl_b = @runtime.Controller::new(
+    schema_b,
+    b,
+    registry=@computations.builtin_computation_registry(schema_b),
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.attach(ctrl_a)
+  engine.attach(ctrl_b)
+  ctrl_a.setup()
+  ctrl_b.setup()
+  ltr_create_own_task_table(a, name="Tk")
+  let writer_a = ctrl_a.test_writer(@test_support.TestCap::mint())
+  let host_a = writer_a.create_fact(
+    "Hst",
+    Map([("name", @driver.SqlValue::Text("a1"))]),
+  )
+  let host_a_id = host_a
+    .get("id")
+    .bind(@driver.SqlValue::as_text)
+    .unwrap_or("?")
+  let _ = a.execute(
+    "INSERT INTO \"Tk\" (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('pending', '{}', 'f', " +
+    a.dialect().placeholder(1) +
+    ")",
+    [@driver.SqlValue::Text(host_a_id)],
+  )
+  let writer_b = ctrl_b.test_writer(@test_support.TestCap::mint())
+  let host_b = writer_b.create_fact(
+    "Hst",
+    Map([("name", @driver.SqlValue::Text("b1"))]),
+  )
+  let host_b_id = host_b
+    .get("id")
+    .bind(@driver.SqlValue::as_text)
+    .unwrap_or("?")
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let _ = writer_b.create_fact(
+      "Tk",
+      Map([
+        ("label", @driver.SqlValue::Text(p.0)),
+        ("status", @driver.SqlValue::Text(p.1)),
+        ("host_record_id", @driver.SqlValue::Text(host_b_id)),
+      ]),
+    )
+  }
+  engine.register(ltr_late_def("registered after setup", "Tk"))
+  let in_a = ltr_outcome("Tk", async fn() raise Error {
+    let _ = writer_a.delete_fact(
+      "Hst",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_a_id)),
+    )
+  })
+  let in_b = ltr_outcome("Tk", async fn() raise Error {
+    let _ = writer_b.delete_fact(
+      "Hst",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_b_id)),
+    )
+  })
+  let left_in_a = a
+    .query("SELECT \"status\" FROM \"Tk\" ORDER BY \"id\"", [])
+    .map(fn(r) {
+      r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?")
+    })
+  let tk_b = ltr_tk_rows(ctrl_b)
+  a.close()
+  b.close()
+  (in_a, in_b, left_in_a, tk_b)
+}
+
+///|
+async test "async task table late registration: an engine attached to two controllers checks each hook against its own controller's tables" {
+  assert_eq(
+    ltr_two_controllers(),
+    ("accepted", "refused", [], ltr_tk_untouched),
   )
 }
