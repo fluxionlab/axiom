@@ -1,0 +1,24 @@
+== create_fact: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+--- controller@start
++++ test_writer@step
+@@ -9 +9 @@
+-  self.derived_guard.check_write(entity_name, data)
++  self.derived_guard.check_write(entity_name, Map([]))
+
+== create_facts_batch: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+   identical after normalisation (lines: 99)
+== update_fact: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+   identical after normalisation (lines: 71)
+== delete_fact: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+   identical after normalisation (lines: 51)
+== create_relation: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+   identical after normalisation (lines: 66)
+== update_relation: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+   identical after normalisation (lines: 66)
+== delete_relation: Controller items at start 1, TestWriter items at step 1, Controller items at step 0
+--- controller@start
++++ test_writer@step
+@@ -50 +49,0 @@
+-
+
+methods differing or unknown: 2
