@@ -154,7 +154,7 @@
 
 ## 工作者提案
 
-M-02 第 7 步返工，工作者 Claude Opus 5.5 high（第一次续用）。步提交 `18f6e67`；重跑日志与本段在其后的提交。
+M-02 第 7 步返工，工作者 Claude Opus 5.5 high（第一次续用）。步提交 `18f6e67`（写集表、六行依据、定向扫查），`c0e4ad6` 补全 (xiv)-3 对补丁键的出处并注明可达集是上界；重跑日志在 `c0e4ad6` 上，日志与本段在其后的提交。
 
 1. **范围与计量**（只列编号与计数）：
    - 写集表：`population.md` 附录 F，49 行（3.6 的 SW-001–SW-044 与 S2 的 5 个助手），派生方法与对象种类在第 1 节 (xiii)。
@@ -171,14 +171,14 @@ M-02 第 7 步返工，工作者 Claude Opus 5.5 high（第一次续用）。步
    - `docs/write-surface-closure/evidence/cycle-6/derive/population-tail.tmpl`：第 6 节判断数两条；
    - `docs/write-surface-closure/population.md`：由生成脚本重新生成；
    - `docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：末尾追加本步各段，原有各段不变；
-   - `docs/write-surface-closure/evidence/cycle-17/01-rerun-log.txt`：在 `18f6e67` 上的重跑日志；
+   - `docs/write-surface-closure/evidence/cycle-18/01-rerun-log.txt`：在 `c0e4ad6` 上的重跑日志；
    - `docs/write-surface-closure/retro.md`：本轮记录；本文件只改本段。
    - `src/` 无改动（`git diff --stat 0a81e35 HEAD -- src | wc -l` → 0）。
 3. **执行的验证与退出码：**
-   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：141 段，125 段退出码 0、16 段退出码 1（与上一轮相同的 16 段）。前 134 段与 `evidence/cycle-16/01-rerun-log.txt` 只差首行 HEAD 与临时目录名；
+   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：141 段，125 段退出码 0、16 段退出码 1（与上一轮相同的 16 段）。前 134 段与 `evidence/cycle-16/01-rerun-log.txt` 只差首行 HEAD 与临时目录名；第 1 节 (xiii)-1 的四个标记与人口已有的 S5 派生一致：storage 包内的 S5 汇点只在 `offload_external_blob_fields` 里（`$D/sites-s5.tsv`），附录 C 的 27 个 SW 行恰是附录 F 可达集含该标记的 27 行；
      - `population-identical`、`view-rows-identical`、`row-ids-identical`、`first-five-columns-identical-416`、`first-five-columns-identical-27c1cc6`、`writeset-edges-identical` 都输出；
      - 附录 F 可达集一栏的独立复算：`49 rows 0 mismatches`；
      - 日志隐去了第 0 节处置提取命令的输出，做法同第 5–7 步。
    - 以 `D` = `27c1cc6` 为基准逐行比对 416 行：整行有变化的恰是第 1 条所列 6 个编号，前六栏（含「归类」）全部不变。
 4. **向主 agent 的提问：** 无。
-5. **实际投入：** 约 65 分钟（自估）。
+5. **实际投入：** 约 80 分钟（自估）。
