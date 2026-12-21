@@ -206,98 +206,71 @@
   - M-03 第 (4) 步：上文第 1–5 条；
   - M-03 至 M-07：照设计第 6 节。
 
-# 工作者提案（第 30 圈，M-03 第 (4) 步首批校准）
+# 工作者提案（第 32 圈，M-03 第 (4) 步 A 批）
 
-M-03 第 (4) 步首批校准，共 6 行，属逐项语义裁定档，单路。工作者 Claude Opus 5.5 high，新起，在任务分支 `claude/charming-noyce-71b73c` 上，起点 `7a7b9b8`。
-- 步提交有两个：`8ee52cf`（裁定），`49bba66`（顾问意见后的修订）。本段与 `retro.md` 的一条在其后单独的最后一个提交里。
-- 验收者的独立裁定读 `7a7b9b8`，即第一个步提交的父提交（`8ee52cf^`）。
-- 下文的 `01`–`05`、`premises`、`positions`、`regen.sh` 指 `evidence/cycle-30/` 下的文件。
+M-03 第 (4) 步 A 批，属逐项语义裁定档，单路。工作者 Claude Opus 5.5 high，新起，在任务分支 `claude/charming-noyce-71b73c` 上，起点 `de04ad1`。
+- 步提交有四个：
+  - `8fc9285`：裁定、生成器输入、`population.md` 与命令输出；
+  - `27e8281`：门禁记录 `regen.txt`、`carry.txt`、`ci.txt`；
+  - `84f2d27`：顾问意见后的修订（生成器输入、`population.md` 与命令输出重新生成）；
+  - `0443bcd`：在 `84f2d27` 上重跑的门禁记录。
+- 本段与 `retro.md` 的一条在其后单独的最后一个提交里。
+- 验收者的独立裁定读 `de04ad1`，即第一个步提交的父提交（`8fc9285^`）；它的 `src/` 与 `49bba66` 相同。
+- 下文不带路径的文件名都指 `evidence/cycle-32/` 下的文件。
 
 范围：
 - 不改 `src/`、`README.mbt.md`、`test-changes.md`、`population-additions.md`，也不改状态头与账本。
-- 两个步提交改了三处：
-  - `evidence/cycle-6/derive/` 下的 3 个文件；
+- 四个步提交改了四处：
+  - `evidence/cycle-6/derive/` 下的 3 个文件：`classified.py`、`disposition.py`、`population-head.tmpl`；
+  - 新增生成器输入 `evidence/cycle-6/derive/storage-consumers.tsv`；
   - `population.md`，由生成器重新生成；
-  - 新增 `evidence/cycle-30/`。
+  - 新增 `evidence/cycle-32/`。
 - 最后一个提交只改本段与 `retro.md`。
 
-1. **向主 agent 的提问与回答：裁定写在哪里。**
-   - 问：裁定要写进 `population.md`，而本记录「门禁」写着「`population.md` 与 `evidence/cycle-6/` 不改」。两种做法：
-     - (A) 改 `evidence/cycle-6/derive/` 的生成器输入，再重新生成；
-     - (B) 另建一个记录文件。
+1. **向主 agent 的提问与回答：HX-057。**
+   - 问：HX-057 一行按契约 1 C 类怎样归类（提问写了读码所见与判据上的疑点）。
    - 答（主 agent）：
-     - 取 (A)，经现有生成器写进 `population.md`，不新建记录文件。
-     - 不手改 `population.md` 与附录 H。
-     - 生成器输出与文件逐字节一致、`disposition.py check` 违反 0，这两条照常要成立。
-     - 字面冲突记为偏离，交验收者判定。
-2. **偏离，交第 30 圈验收者判定。**
-   - 被偏离的条款：本记录「门禁」第 199 行，「`population.md` 与 `evidence/cycle-6/` 不改，新符号登记在 `population-additions.md`」。
-   - 所依的两处设计原文：
-     - 契约 1 C 类「内容条件」：「记偏离时写编号、被偏离的条款与位置，内容只写在 `population.md`。」
-     - 第 6 节「派发的补充」(2)：「每路只写自己的产品文件（如有）、`evidence/cycle-<c>/lane-<a|b>/`，以及本路裁定行所在的 `population.md` 或 `test-changes.md` 行。」
-   - `evidence/cycle-6/` 下改动的文件：
-     - `derive/classified.py`：新增一组 4 行，另有 1 行就地复核。
-     - `derive/calibration.py`：1 行就地复核。
-     - `derive/disposition.py`：显式清单 `STEP_OVERRIDE` 改了 1 条，旧值留在注释里。
-       - 这是唯一一处改的是规则而不是输入。
-       - 不改这一条时，生成器给该行的裁定步是「M-03 末」，规则为 L3 原条目。
-     - 全文 diff 在 `03`。
-   - `population.md` 中改动的行与附录 H 计数行：`02`。
-3. **生成器怎样运行（事实）。**
-   - `population.md` 描述的是 `0a81e35` 的树，见文件头。`gen_population.py` 读 `git grep … HEAD` 与当前树的 `.mbti`。
-   - 在步提交的树上直接运行，生成器在 `gen_population.py:429` 的断言（`rb_dispatch_missing`）处退出，因为 M-03 改了 `src/`。在 `7a7b9b8` 的树上同样如此。
-   - 在 `7a7b9b8` 的树上直接运行 `disposition.py check`，报违反 4，都是附录 H 的行，因为规则读的是当前树的 `.mbti` 行。
-   - 所以本步用 `regen.sh <docs 来源> <输出目录>`：取 `0a81e35` 的 `src/`，加上给定来源的 `docs/write-surface-closure/`，在临时 git 仓库里运行生成器、`--view` 与 `check`。
-   - 结果见 `01`：
-     - 在 `7a7b9b8` 与第二个步提交的工作树上，生成结果都与该树的 `population.md` 逐字节相同，违反 0。
-     - 两边的 `--view` 输出逐字节相同，视图里没有「归类」「依据」两栏。
-     - 提交后以 `regen.sh 8ee52cf` 与 `regen.sh 49bba66` 各复跑一次，结果都逐字节相同，违反 0。
-4. **结果计数。** 都是生成器的输出，见 `02`。
-   - 已归类由 117 变为 121，未归类由 299 变为 295。本批 4 行原未归类，2 行已锁定、就地复核。
-   - 附录 H 的处置：不关闭由 36 变为 40，暂定由 283 变为 279，其余不变。
-   - 附录 H 的裁定步：
-     - 不再裁定由 98 变为 102；
-     - M-03 末由 36 变为 30；
-     - M-04 末由 273 变为 275；
-     - M-06 末 9 不变。
-   - 本批 6 行都离开「M-03 末」：4 行由规则 L1 变为「不再裁定」，2 行变为「M-04 末」（1 行由规则 L2，1 行由显式清单）。各行属于哪一种见 `02`，本段不写。
-5. **没有成立的预期，以及请验收者看的判断点。** 本条只写计数与位置，内容在 `population.md`。
-   - **第 29 圈「要成立的是」第 1 条第 2 款，对 2 行没有成立。** 该款是「带前提的行……说明前提在裁定提交上已成立」。
-     - 这 2 行的依据写了在裁定提交上不成立的前提，生成器按设计「每行取它的前提全部成立的最早一个裁定步」给出 M-04 末。
-     - 判断写在这 2 行依据格中「M-03 第 (4) 步首批校准，第 30 圈」之后的段落里，命令在 `premises.txt` 第 (2) 节末条。
-     - 这是本批最需要验收者独立判断的一点。
-   - **位置。** 本批 6 行在 `population.md` 第 3 节的第 462、574、603、712、714、754 行；第 6 节的新组在第 962 行。
-   - **与暂定规则不同之处。** 裁定与暂定类别不同的行：无。
-6. **其他事实。** 前两点是主 agent 要求如实写下的，不需要处理。
-   - **附录 H 不保留裁定提交。** 规则 L1 把已裁定行的裁定步由「M-03 末」改写为「不再裁定」之后，附录 H 里不再留有该行在哪个提交上裁定的信息。
-     - 附录 H 只有锁定、处置、处置出处、暂定类别、裁定步、规则六栏，这些行的「不再裁定」与 M-02 锁定的行写法相同。
-     - 能找回裁定提交的，只有第 3 节依据格里的文字（本批写了「M-03 第 (4) 步首批校准，第 30 圈」）与 `git log`。
-   - **依据中位置的出处。** 本批依据里新写的 `文件:行` 取自步提交的树，其 `src/` 与 `7a7b9b8` 相同；`population.md` 的位置栏与此前各依据则取自 `0a81e35`。
-     - 新写的每段开头都注明了这一点。
-     - `positions.py` 列出本批 6 行整个依据格里的每个 `文件:行`，以及它在步提交上所指的那一行。整格包括 2 行在 M-02 写下的文字；裸写的 `:行` 接最近的完整路径。
-     - 结果在 `positions.txt`，错误 0。
-   - **设计契约 1 C 类现在缺了三条规则：**
-     - 「保留行的写集按存储方法实际写入的对象写」与写集表（复评 c16）；
-     - 「引用的写法」（复评 c18）；
-     - 「只交出句柄、自身不到达写汇点的行」的归类口径（复评 c10）。
-
-     这三条在快照 `evidence/snapshots/review-c20/write-surface-closure.md` 第 180–202 行。
-     - 命令 `git log -S'只交出句柄、自身不到达写汇点的行' -- docs/write-surface-closure/write-surface-closure.md` 给出：`bb4deb1` 引入，`b4ded18` 删去（复评 c20 第二个提交）。
-     - 第 29 圈记录第 1 条要求的「写集按存储方法实际写入的对象写」，出自其中第一条。
-     - 本批依据仍按这三条写。
-     - 是否要经复评补回，交主 agent 决定。
+     - 不裁定这一问。现有判据没有覆盖这种情形，归类判据要先过独立评审。
+     - HX-057 从本批留出：不进 `classified.py`，附录 H 仍是「M-03 末」。
+     - 提案里记一条偏离，只写编号、被偏离的条款与位置。
+     - 事实可以存进 `evidence/cycle-32/` 的一个文件，那个文件里不写归类结论。
+     - 本批若还有同形的行，一并留出；其余行照常独立裁定。
+     - 之后由主 agent 提请独立评审，HX-057 与同形的行在下一批裁定。
+   - 本批其余 23 行没有按这一条留出的。
+2. **偏离，交第 32 圈验收者判定。**
+   - 编号：HX-057。
+   - 被偏离的条款（本记录「下一步要达成的结果」）：
+     - 第 168 行，「要成立的是」第 1 条「24 行每行有一个归类」；
+     - 第 172 行，第 3 条「附录 H 标『M-03 末』的行在本步之后只剩 0 行」：本步之后剩 1 行，就是 HX-057；
+     - 第 178 行，完成条件中进度量「由 36 降为 12」：实测见第 8 条。
+   - 位置：`population.md` 第 692 行（第 3 节，归类栏仍为「未归类」）、第 1946 行（附录 H）。
+   - 事实文件：`hx057-facts.sh` 与输出 `hx057-facts.txt`。
+3. **规则与显式清单的改动**，连同各条所依的设计条文：`derive-changes.txt`。
+4. **消费者名单。** 由 `consumers.py de04ad1` 写出 `evidence/cycle-6/derive/storage-consumers.tsv`，输出在 `consumers.txt`；在 `84f2d27` 上重跑，名单不变。
+   - 名单 6 项，与设计契约 1 C 类「消费者名单」一款所写的个数相同。
+   - 该款另要求核对开放 trait 方法的内核公开实现：结果在 `consumers.txt` 的「second check」与「third check」两节。
+5. **位置。**
+   - 本批 23 行在 `population.md` 第 3 节的第 466、467、574、576、578–583、590–594、605、606、698–700、706、707、710 行。
+   - TR-001 条件锁定的结果写在第 463 行依据格的末段。
+   - 第 6 节的新组在第 967、969、972 行，各组的判断数写在那里，合计 16。
+   - 第 1 节 (xv) 第 404 行补了一段规则说明。
+   - 每行依据以「裁定：第 32 圈，位置取自 de04ad1」开头；`positions.py` 列出 24 行（23 行加 TR-001）整个依据格里的每个 `文件:行` 在 `de04ad1` 上所指的那一行，输出 `positions.txt`，错误 0。
+6. **结果计数**（生成器输出，见 `regen.txt`）。
+   - 已归类由 121 变为 144，未归类由 295 变为 272。
+   - 附录 H 中改动的行见 `regen.txt`「appendix H rows whose line changed」一节。
 7. **验证命令与退出码。**
-   - `bash docs/write-surface-closure/evidence/cycle-30/regen.sh <来源> <目录>`，来源分别为 `7a7b9b8`、`WORKTREE`、`8ee52cf`、`49bba66`：退出码都是 0，每次都逐字节相同、违反 0（`01`）。
-   - `bash docs/write-surface-closure/evidence/cycle-30/premises.sh > …/premises.txt`：退出码 0，各节的退出码写在文件里。
-   - `python3 -B docs/write-surface-closure/evidence/cycle-30/positions.py > …/positions.txt`：退出码 0，错误 0。
-   - `bash scripts/ci.sh`：退出码 0，测试数 82 / 842 / 809（`04`）。`src/` 自 `7a7b9b8` 起没有变。
-   - `moon info && moon fmt` 之后，`src/` 与 `README.mbt.md` 没有差异（`04`）。
-   - `git diff --stat 7a7b9b8 49bba66 -- src README.mbt.md`：空。
-   - 门禁中 `evidence/cycle-29/run.sh d8989bb` 一条没有重跑：该脚本读固定修订 `d8989bb:population.md`，不读本步改动的文件；它还会写 `evidence/cycle-29/` 下已锁定的文件。
-   - 门禁中「沿用名单等于 `11-trial-da991a5.txt` 的 35 行」一条：在草稿目录里以 `carry.py --target 8ee52cf` 运行，退出码 0，沿用名单与 `11` 相同（`05`）。
-8. **实际投入。** 按提交时刻，从 `7a7b9b8`（16:10）到第一个步提交 `8ee52cf`（16:28），之后顾问意见的修订到第二个步提交 `49bba66`。本段与条目另计。`ci.sh` 在后台运行。
-9. **进度量 `unadjudicated-m03-rows`**：由 35 变为 29，来源是 `02` 的末条。
-   - 算式：附录 H 标「M-03 末」的有 30 行，减去 TR-127。
-   - TR-127 已按复评 c23 移到 M-04 末，但附录 H 仍标 M-03 末。这与初值 35 的算法相同。
-10. **下一步。** M-03 第 (4) 步余下的 29 行，由主 agent 排批。本步不请求换量。
-11. **顾问。** 产出与记录写完之后、最后一次提交之前调用一次，意见与处理见 `retro.md` 本圈工作者条目。
+   - `bash docs/write-surface-closure/evidence/cycle-30/regen.sh <来源> <目录>`，来源为 `84f2d27`、`8fc9285`、`de04ad1`：退出码都是 0，每次都与该来源的 `population.md` 逐字节相同、违反 0；三者的 `--view` 输出逐字节相同（`regen.txt`）。
+   - `bash docs/write-surface-closure/evidence/cycle-32/premises.sh > …/premises.txt`：退出码 0，各条命令的退出码写在文件里。
+   - `python3 -I docs/write-surface-closure/evidence/cycle-32/consumers.py de04ad1 > …/consumers.txt`：退出码 0。
+   - `python3 -B docs/write-surface-closure/evidence/cycle-32/positions.py > …/positions.txt`：退出码 0，错误 0。
+   - `bash docs/write-surface-closure/evidence/cycle-32/hx057-facts.sh > …/hx057-facts.txt`：退出码 0。
+   - 沿用门禁：在草稿目录里以 `carry.py --pop d8989bb:… --target 84f2d27` 运行，退出码 0，沿用名单与 `11-trial-da991a5.txt` 的 35 行相同；`--target 8fc9285` 时也相同（`carry.txt`）。同一文件另记一次不属门禁的运行：`--pop` 取步提交自己的 `population.md` 时沿用 58 行，多出的是第 30、32 圈锁定的行。
+   - `bash scripts/ci.sh`：退出码 0，测试数 82 / 842 / 809（`ci.txt`）。
+   - `moon info && moon fmt` 之后 `src/` 与 `README.mbt.md` 没有差异；`git diff --stat 49bba66 <提交> -- src README.mbt.md` 对 `8fc9285`、`84f2d27` 都为空（`ci.txt`）。
+   - 门禁中 `evidence/cycle-29/run.sh d8989bb` 一条没有重跑：它读固定修订 `d8989bb`，并会改写 `evidence/cycle-29/` 下已锁定的文件。
+8. **进度量 `m03-rows-open`**：由 36 变为 13。
+   - 来源：附录 H 标「M-03 末」的行 1 行（`regen.txt`「appendix H rows at M-03 末 after the step」一节），加 B 批的 12 行。
+   - 与完成条件的 12 相差的 1 行是第 2 条的偏离。
+9. **实际投入。** 按提交时刻，从 `de04ad1`（17:28）到第一个步提交 `8fc9285`（17:51），顾问意见后的修订到 `84f2d27`（18:07）、`0443bcd`（18:08）。其间在 HX-057 上等过主 agent 的回答。本段与条目另计；`ci.sh` 与沿用比对在后台运行。
+10. **下一步。** B 批（N-43 的 12 行重裁与 M-03 末的派生核对）；HX-057 由主 agent 提请独立评审后排批。本步不请求换量。
+11. **顾问。** 在 `27e8281` 之后、最后一次提交之前调用一次，意见与处理见 `retro.md` 本圈工作者条目；处理在 `84f2d27`、`0443bcd`。
