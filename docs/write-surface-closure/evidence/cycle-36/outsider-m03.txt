@@ -1,0 +1,106 @@
+# contract 1 A (1)(2)(3) on f1e0dd4: evidence/cycle-34/outsider.py and evidence/cycle-28/lane-a/04-outsider.sh, each from a copy whose scratch workspace path is replaced by this role's scratch subdirectory (only edit, diff below)
+20c20
+< W = f'<scratchpad>/c34-outsider/ws-{rev}-{target}'
+---
+> W = f'<scratchpad>/c36-worker/c34-outsider/ws-{rev}-{target}'
+6c6
+< S=<scratchpad>/c28a-outsider; W=$S/ws-$R-$T
+---
+> S=<scratchpad>/c36-worker/c28a-outsider; W=$S/ws-$R-$T
+## outsider.py f1e0dd4 native
+# rev f1e0dd4, target native
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+[exit 0]
+## outsider.py f1e0dd4 js
+# rev f1e0dd4, target js
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0
+[exit 0]
+## 04-outsider.sh f1e0dd4 native, then js (full output; after replacing workspace paths and commit ids it equals evidence/cycle-34/outsider-blob.txt line for line, except that this file writes the exit as '[exit 0]' and that file as 'exit 0')
+# rev f1e0dd4, target native
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-native/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+[exit 0]
+# rev f1e0dd4, target js
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    | Error: [4080]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:3:9 ]
+    |    │                ╰──────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:13:9 ]
+    |     │                   ╰─────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore?, which requires 2 arguments, but is given 1 arguments.
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4080]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:13:11 ]
+    |     │                        ╰─────────────── This function has type (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/storage.ExternalBlobStore, which requires 2 arguments, but is given 1 arguments.
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+    | Error: [4015]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:3:5 ]
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:3:3 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:7:49 ]
+    | Error: [4015]
+    |     ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:13:11 ]
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:2:13 ]
+    |    ╭─[ <S>/c28a-outsider/ws-f1e0dd4-js/outsider/src/attack/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+[exit 0]

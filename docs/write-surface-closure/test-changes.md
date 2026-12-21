@@ -38,7 +38,28 @@
 - **唯一的记号。** 12 个加闸符号（`Controller::run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx`、`notify_before_commit_in_tx`、`claim_idempotency_in_tx`、`finish_idempotency_in_tx`，`Scheduler::new`、`new_with_schema`、`initialize_all_with_async_hooks`、`initialize_all`、`propagate_with_async_hooks`、`propagate`）的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`（设计契约 3 B 类第 2 条）。
 - **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`；在 `6d24f13` 上的比对输出除提交号外与 `evidence/cycle-28/lane-a/05-reverse-compare.txt` 逐字节相同（`evidence/cycle-35/gates.txt`「contract 3 class B」一节）。7 个文件都在「与基线逐字节相同」的 92 个之中。
 
+### M-04 第 (2) 步：`ComputationContext::new` 与 `ComputationContext::set_internal_state` 加闸
+
+- **文件名单。** `git diff --name-only 902f660 f1e0dd4 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'`，共 11 个既有文件：`src/async_computations/async_concurrency_and_retry_test.mbt`（2 处）、`src/async_computations/scheduled_trigger_test.mbt`（3 处）、`src/computations/computations_test.mbt`（1 处）、`src/computations/scoped_sequence_contract_test.mbt`（2 处）、`src/computations/scoped_sequence_host_boundary_test.mbt`（1 处）、`src/computations/state_machine_contract_test.mbt`（2 处）、`src/computations/v2_keyed_projection_contract_test.mbt`（2 处）、`src/computations/v2_sequence_range_and_realtime_timer_test.mbt`（3 处）、`src/runtime/runtime_test.mbt`（1 处）、`src/v2_patch_and_rsm_contracts_test.mbt`（1 处）、`src/vertical_spine_e2e_test.mbt`（3 处）。处数是该文件中 `@kernel.Cap::mint()` 在两个提交间的增量，合计 21。可执行文档与 `src/write_model_prototype/` 没有调用这两个符号，未改。
+- **唯一的记号。** 两个加闸符号的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`（设计契约 3 B 类第 2 条）。
+- **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`；在 `f1e0dd4` 上自 `e225a67` 起改动或新增的文件 99 个：相同 93、与基线不同 3、新增 3（`evidence/cycle-36/gates.txt`「contract 3 class B」一节）。与 `evidence/cycle-28/lane-a/05-reverse-compare.txt` 相比只多一个相同的文件 `src/runtime/runtime_test.mbt`，它在本步第一次被改动。11 个文件都在相同的 93 个之中。
+- **R-07 第一个分支。** 21 处的逐处判定在 `evidence/cycle-36/r07-branch-1.md`；触发的 1 个单元同时列在下文「第二类」的「M-04 第 (2) 步」一节，它所在文件的改动同样只有一处能力实参，反向还原后与基线逐字节相同。
+
 ## 第二类：以被关闭写面为被测对象
+
+### M-04 第 (2) 步：R-07 第一个分支触发的单元
+
+加闸的符号：`ComputationContext::set_internal_state`（本步，符号未删除）。按设计 R-07 第一个分支转入本类；判定见 `evidence/cycle-36/r07-branch-1.md` 第 18 行。
+
+| 单元 | 文件 | 所在包 | 行（基线 `e225a67`） | 行（`f1e0dd4`） | 调用位置 |
+|---|---|---|---|---|---|
+| `run_computation_context_encapsulation_negative_suite` | `src/v2_patch_and_rsm_contracts_test.mbt` | 根包 | 1246–1564 | 1260–1579 | 第 1448 行（基线 1434），在经 `ComputationCallbacks::register_custom_handlers` 注册的 Custom 回调 `encap_prop_custom_cb` 之内，模式 `forbid_non_internal_dict` |
+
+- **涉及该调用的断言组。** 回调以非 `__axiom_` 键 `user_namespace_key` 调用 `set_internal_state`；单元断言该模式下的派发报 `DerivedFieldWriteForbidden`（`f1e0dd4` 第 1545–1570 行的循环，基线 1530–1555），以及全部被拒的尝试之后 `user_namespace_key` 没有值（`f1e0dd4` 第 1578 行，基线 1563）。
+- **本步的改动。** 只在第 1449 行加一个 `@kernel.Cap::mint()` 实参；断言未改。
+- **反向还原。** 该文件按契约 3 B 类还原后与基线逐字节相同。
+- **测试结果。** `ci.sh` 在 `f1e0dd4` 上通过（native、js；SQLite 与 PostgreSQL 两次运行都在该测试块内）。
+- **处置。** 待独立评审（主 agent 第 36 圈的回答，出处见 `retro.md` 本圈工作者条目）。
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
 

@@ -1,0 +1,52 @@
+# python3 -B docs/write-surface-closure/evidence/cycle-36/outsider-m04-2.py 902f660 native base
+# rev 902f660, target native (base expectations)
+=== C1-own-owner-via-ComputationContext::new (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2-set_internal_state-on-a-held-context (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C1-run-on-base (expect: the attack writes 1 row and 1 key) moon test exit=0 -> OK
+    | rows of E: 1; __axiom_outsider is Int(1): true
+    | Total tests: 1, passed: 1, failed: 0.
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 4 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-36/outsider-m04-2.py 902f660 js base
+# rev 902f660, target js (base expectations)
+=== C1-own-owner-via-ComputationContext::new (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2-set_internal_state-on-a-held-context (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C1-run-on-base (expect: the attack writes 1 row and 1 key) moon test exit=0 -> OK
+    | rows of E: 1; __axiom_outsider is Int(1): true
+    | Total tests: 1, passed: 1, failed: 0.
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 4 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-36/outsider-m04-2.py f1e0dd4 native
+# rev f1e0dd4, target native
+=== C1-own-owner-via-ComputationContext::new (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [6]
+    // CTX line [6]: error
+=== C2-set_internal_state-on-a-held-context (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+    error codes ['4014', '4080']; attacker lines [3]
+    | This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap, String, @fluxionlab/axiom/driver.SqlValue) -> Unit raise @fluxionlab/axiom/runtime.RuntimeError, which requires 4 a
+    // SIS line [3]: error
+=== C1-ctl-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2-ctl-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 5 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-36/outsider-m04-2.py f1e0dd4 js
+# rev f1e0dd4, target js
+=== C1-own-owner-via-ComputationContext::new (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [6]
+    // CTX line [6]: error
+=== C2-set_internal_state-on-a-held-context (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+    error codes ['4014', '4080']; attacker lines [3]
+    | This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap, String, @fluxionlab/axiom/driver.SqlValue) -> Unit raise @fluxionlab/axiom/runtime.RuntimeError, which requires 4 a
+    // SIS line [3]: error
+=== C1-ctl-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== C2-ctl-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 5 failures 0
+[exit 0]
+

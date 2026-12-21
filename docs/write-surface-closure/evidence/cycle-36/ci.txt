@@ -1,0 +1,9 @@
+# bash scripts/ci.sh on f1e0dd4 (summary lines; full log in the role's scratch directory)
+Total tests: 82, passed: 82, failed: 0.
+Total tests: 842, passed: 842, failed: 0.
+Total tests: 809, passed: 809, failed: 0.
+==> All axiom CI gates passed.
+exit=0
+==> All axiom CI gates passed.
+bash scripts/ci.sh  295.01s user 73.57s system 227% cpu 2:42.27 total
+exit=0
