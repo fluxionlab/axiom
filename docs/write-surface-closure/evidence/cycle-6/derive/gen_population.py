@@ -657,6 +657,8 @@ for k_, i_, l_ in ws_keys:
     ws_n_bad += len(missing_)
     ws_g_rows.append((k_, i_, cells, missing_))
 assert (len(ws_g_rows), ws_n_pairs, ws_n_bad) == (49, 194, 0), (len(ws_g_rows), ws_n_pairs, ws_n_bad)
+ws_unreached = sorted(set(writeset.SITE) - {s for k_, i_, l_ in ws_keys for s in writeset.SITE if ws_site_decl[s] in ws_reach_locs(sw_loc[writeset.S2_CALLS[k_]] if i_ == 'S2' else l_)})
+assert ws_unreached == ['src/storage/er_storage.mbt:621'], ws_unreached
 print(f'\n## 附录 G. 写集表的反向核对（第 1 节 (xiii)-7）\n')
 print(f'附录 F 每行可达的每个 DML 或序列调用点（附录 A.2 中判定为 DML 或序列的 {len(ws_sites)} 条；可达按附录 F 同一张边表求，S2 取所转调的行），'
       f'逐个归到点名的记录或对象种类。归属写在 `$D/writeset.py` 的 `SITE` 与按行的 `CTX`；「未归到」一栏由生成脚本核对：归属里的每个 K 编号都须出现在该行（含「同」「以及」所引的行）的点名记录或对象一栏里。'

@@ -289,6 +289,7 @@ run "diff <(git show 27c1cc6:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f
 run "git grep -n -E 'columns.push|column_by_property.set' HEAD -- src/storage/table_map.mbt | cut -d: -f3"
 run "git grep -n -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3; { git grep -n -w -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true; } | wc -l"
 run "git grep -n -E 'foreign_keys = ON' HEAD -- src/driver | cut -d: -f2,3"
+run "{ git grep -n -i deferrable HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true; } | wc -l"
 run "sed -n '3504p;4038p' src/storage/er_storage.mbt; sed -n '2484p' src/storage/table_map.mbt; sed -n '1784p' src/storage/rich_queries.mbt"
 run "$(cat <<'CMD'
 python3 -B - <<'PY'
