@@ -575,7 +575,7 @@
 
 | 筛选行（第二类编号） | 文件 | 单元 | 基线行 | 还原后行 | 与基线逐字节相同 | 与 `d2fef42` 还原后的同一单元相同 | 裁定在 |
 |---|---|---|---|---|---|---|---|
-| 筛 C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 是 | 是 | M-05 |
+| 筛 C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 是 | 是 | M-06 |
 | 筛 C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | 是 | 是 | M-05 |
 | 筛 C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | 是 | 是 | M-06 |
@@ -583,28 +583,28 @@
 | 筛 C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | 是 | 是 | M-06 |
 | 筛 C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | 是 | 是 | M-05 |
 | 筛 C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | 是 | 是 | M-05 |
-| 筛 C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | 是 | 是 | M-05 |
-| 筛 C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | 是 | 是 | M-05 |
+| 筛 C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 是 | 是 | M-06 |
-| 筛 C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | 是 | 是 | M-05 |
+| 筛 C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1128 | 是 | 是 | M-06 |
-| 筛 C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1326–1589 | 是 | 是 | M-05 |
-| 筛 C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–607 | 是 | 是 | M-05 |
+| 筛 C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1326–1589 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–607 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 491–3957 | 491–3957 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
-| 筛 C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | 是 | 是 | M-05 |
+| 筛 C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1698–2057 | 是 | 是 | M-06 |
 | 筛 C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | 是 | 是 | M-06 |
 | 筛 C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | 是 | 是 | M-06 |
-| 筛 C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | 是 | 是 | M-05 |
+| 筛 C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–885 | 是 | 是 | M-06 |
-| 筛 C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 901–1164 | 是 | 是 | M-05 |
-| 筛 C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1296–1813 | 是 | 是 | M-05 |
-| 筛 C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2942 | 是 | 是 | M-05 |
-| 筛 C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 394–1032 | 394–1032 | 是 | 是 | M-05 |
-| 筛 C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 580–1728 | 580–1728 | 是 | 是 | M-05 |
-| 筛 C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1436 | 是 | 是 | M-05 |
-| 筛 C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 847–1219 | 是 | 是 | M-05 |
-| 筛 C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1761–2306 | 是 | 是 | M-05 |
+| 筛 C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 901–1164 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1296–1813 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2942 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 394–1032 | 394–1032 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 580–1728 | 580–1728 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1436 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 847–1219 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
+| 筛 C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1761–2306 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | 是 | 是 | M-05 |
 | 筛 C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | 是 | 是 | M-05 |
 | 筛 C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | 是 | 是 | M-05 |
@@ -634,7 +634,7 @@
 | 筛 C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | 是 | 是 | M-06 |
 | 筛 C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 是 | 是 | M-05 |
 | 筛 C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | 是 | 是 | M-04 第 (3) 步 |
-| 筛 C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 |
+| 筛 C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 
 ### M-05 第 (5) 步：README 六个单元迁到交互派发
 
@@ -706,6 +706,70 @@
 - **判断数。** 按设计第 6 节「契约 3 C 类的判断数」：处置为留在测试支撑入口、且单元行范围经反向替换后与基线逐字节相同的 4 个单元，各整体计 1；C2-59 的两组处置相同、理由不同，计 2。合计 6 个判断，每单元 1.2。
 - **反向还原（契约 3 B 类）。** 第 40 圈的 `evidence/cycle-40/lane-a/rev_compare.py` 在 `a153770` 上：自 `e225a67` 起改动或新增的 150 个文件，与基线逐字节相同 136、不同 6、新增 8；与派发提交 `7b59fcc` 上的同一输出相比，只多出 `src/v21_batch_create_and_facade_test.mbt` 一个不同的文件，它的 11 个差异块都在 C2-59 的基线行范围 327–459 之内；「不在所列第二类范围内的差异块」仍是那 14 块（上文 M-04 第 (3) 步一节已逐块对应到两个夹具）。筛选表：60 个单元里与基线逐字节相同 58、不同 2（C2-11 与本步的 C2-59）、未知 0（`rev-compare-a153770.txt`、`rev-compare-7b59fcc.txt`）。
 - **测试数。** 本步没有增删测试块。`ci.sh` 在 `a153770` 上退出码 0，82 / 857 / 824，与派发提交之前最后一次改 `src/` 的 `4f36b1c` 上的 82 / 857 / 824 相同（`evidence/cycle-46/lane-b/ci-a153770.txt`）。
+
+### M-05 第 (6) 步第二批：十七个单元（第 46 圈 B 路）
+
+被删除的符号同第 (5) 步一节。本批单元在第 (1b) 步已改经测试支撑入口；本批没有处置为迁移或删除的组，所以没有改测试文件。
+
+- **取批。** 输入是账本 N-70 (3) 所列、不在 `evidence/cycle-46/lane-b-excluded-test-files.md` 所列文件里的 17 个单元，按所列顺序取整单元，到再取一个就超过 20 个判断为止。17 个全部取完，合计 17 个判断（见下文「判断数」），没有剩余：C2-07、C2-15、C2-16、C2-18、C2-20、C2-21、C2-23、C2-27、C2-29、C2-30、C2-31、C2-32、C2-33、C2-34、C2-35、C2-36、C2-66。
+- **组的数法。** 同首批一节。组多、处置相同、理由除位置外相同的，按设计第 6 节「契约 3 C 类的判断数」的孪生规则合成一行，「基线行」一栏列出每个刺激簇的被删调用行。
+- **读的版本。** 原文读基线 `e225a67`，表中行号都是基线行号；产品代码读派发提交 `f8e47e5`。本批单元在本步都未改。
+- **共用的依据。** 下表「理由」一栏以字母引用：
+  - **(a) 测试支撑入口与被删入口一致。** `TestWriter` 的七个写方法是被删方法体原样搬入（D-07；第 40 圈 `evidence/cycle-40/lane-a/body_cmp.py`）。每次调用自开一个事务（`src/runtime/test_writer.mbt` 36 行 `with_hooked_transaction`），写前过守卫，事务内传播计算，错误经 `lift_runtime_error`、`sanitize_runtime_error` 交给调用方（72–73 行）。
+  - **(b) 守卫。** `TestWriter` 写前调用 `check_write`、`check_delete`、`check_relation_write`、`check_relation_delete`（`test_writer.mbt` 32、101、199、270、323、390、456 行）。交互之内的 `ActionWriteContext` 用的是同一组函数：`delete_fact` 627 行，`create_relation` 664 行，`update_relation` 693 行，`delete_relation` 713 行（`src/runtime/controller.mbt`）；`create_fact`、`update_fact` 经 `check_action_create`、`check_action_update`，可见性不是 `Protected` 时转到 `check_write`（`src/runtime/protocol.mbt` 2169–2170、2211–2212 行）。断言保护的是测试支撑入口必须与被删入口一致的守卫（P-5 (b)）：测试不能经它往派生列、派生实体或派生关系里播种。首批 C2-47 是同一口径。
+  - **(c) 计算错误交给写入的调用方。** 计算在写入的传播里报的错，经写入口原样交给调用方，这是测试支撑入口必须保持的语义（(a)）。被测对象是计算的拒绝条件（状态机的 CAS 与歧义、Transform 与 KeyedProjection 的快速失败）。首批 C2-22 是同一口径。
+  - **(d) 声明的约束与自然键收敛。** `UniqueConstraint`、`CheckConstraint`、非空约束、外键与 `Entity.identity` 由存储层的 DDL 与建行助手执行。`TestWriter::create_fact` 与 `ActionWriteContext::create_fact` 都经 `insert_entity_row_in_tx`（`test_writer.mbt` 40 行，`controller.mbt` 519 行）。被测对象是声明，或迁移装上、重建后的约束；写入只是探针。
+  - **(e) 数据进入。** 被删调用是播种，或是驱动计算、迁移、异步交付的输入；断言观察的是计算结果、迁移结果或交付结果，被测对象不是写入口本身。
+- **自查**（`evidence/cycle-46/lane-b2/guard-self-check.sh` / `.txt`，在暂存副本里改产品代码，不动仓库）。在 `f8e47e5` 的副本里删去 `TestWriter` 的七行守卫调用（脚本核对恰删 7 行，否则不运行该变体），运行本批六个含 (b) 组单元的 SQLite 测试块：
+  - C2-15 失败于 `assert_guard_blocks` 的 `fail`（基线 1201 行），C2-27 失败于基线 405 行，C2-29 失败于基线 1052 行，C2-30 失败于基线 1407 行，C2-66 失败于基线 2303 行，都是各单元第一条守卫断言。
+  - C2-31 失败于 `RuntimeError.Storage`：守卫不再拦截时，写负值的更新撞上 `CheckConstraint`，由该组 `catch` 的 `err => raise err`（基线 2732 行）抛出。所以它说明这组断言依赖守卫，但失败点不在 2734 行的断言。
+  - 不改的副本六个块都通过。
+
+| 单元 | 组 | 基线行 | 原断言表达的行为 | 处置 | 理由 |
+|---|---|---|---|---|---|
+| C2-07 | G1–G9 建触发行产生异步任务（场景 1、2、3a、3b、4、5） | 273；350；432、446（每轮两簇，中间隔 `complete_task_as_worker`）；534、550（同上）；657、697（同上）；750。断言 281–345、359–424、499–525、567–642、705、727–740、798–840 | 多连接并发的 `handle_async_return` 交付：同任务竞争只应用一次、同分区双序竞争、TOCTOU 防旧值覆盖、五路逆序无死锁 | 留在测试支撑入口 | (e)：写入只用来产生异步任务，被测对象是交付的并发语义。697 行在 T2 分支的 `try` 内，`catch`（716–718）只把错误记下，722–725 行据此 `fail`，等同只转抛的夹具；这一场景还要求写入在 T1 持锁期间完成（T1 的回调在 165–169 行等 T2 开始交付），这一时序由写入自己的事务决定，`TestWriter` 与被删入口相同（(a)） |
+| C2-15 | G1 各种宿主上的建行与改行 | 987、1007、1034、1048、1072、1089、1096、1125、1144、1145、1151、1176、1276；重启后 1698、1719、1752 | `ScopedSequence` 在普通实体、关系、Transform 派生、合并实体与关系的各层宿主上按范围分配序号；`match_exp` 不命中时不消耗计数；Case X1 之后的更新保留序号；`tx_id` 重启后序号接续 | 留在测试支撑入口 | (e)：被测对象是序号计算在各宿主拓扑上的行为。经交互派发分配序号的覆盖在同一单元的 Case X1（1254–1365） |
+| C2-15 | G2 守卫拦截派生序号列 | 1206、1218、1230、1241（`assert_guard_blocks` 1189–1250） | 嵌套与顶层纯合并实体、合并关系上的序号列不能由写入给值 | 留在测试支撑入口 | (b)；自查失败于 1201 行 |
+| C2-16 | G1 源记录写入驱动 Transform | 613、626、698、717、753、768、828；第二个控制器 1019、1024、1035、1047、1055、1072 | DataTrack Transform：派生行就地更新、增量与全量重算的计数、内联外键切换、过滤实体离开与重入、删除源后清理；关系宿主上的 Transform | 留在测试支撑入口 | (e)：被测对象是 Transform 的增量与清理 |
+| C2-16 | G2 输出变体错误 | 903（`try` 902–910，断言 911） | 回调返回关系形态的输出时，写入报 `ComputationFailed` | 留在测试支撑入口 | (c) |
+| C2-18 | G1 事件行驱动 Mealy 状态机 | 209、221、240、242、249、268、273、281、299、317、365、370、378、399、426 | 多源 `from_states` 取消、`host_match` 分支、自环计数、不满足时跳过、版本列递增 | 留在测试支撑入口 | (e)：被测对象是记录状态机的转移 |
+| C2-18 | G2 CAS 与歧义错误 | 338（断言 353–362）、407（419–423）、445（458–462） | 不在源状态时报 `StateCasMismatch` 且列出全部源状态；重叠 `host_match` 去往不同状态时报 `ComputationFailed`；满足条件但状态已变时报 `StateCasMismatch` | 留在测试支撑入口 | (c) |
+| C2-20 | G1 事件行驱动共享事件的真值表 | 1447、1455、1480、1485、1506、1535、1540、1570 | 情形 1、3、5：唯一匹配时转移，全部不满足时跳过 | 留在测试支撑入口 | (e) |
+| C2-20 | G2 歧义与 CAS 错误 | 1516（断言 1528–1532）、1551（1563–1567） | 情形 2 报 `ComputationFailed`（`ambiguous`），情形 4 报 `StateCasMismatch` | 留在测试支撑入口 | (c) |
+| C2-21 | G1 快速失败 | 374（断言 391–392）、424（441–444）、466（483–484） | 未注册回调、自然键为空、实体目标收到关系输出，各报 `ComputationFailed` | 留在测试支撑入口 | (c) |
+| C2-21 | G2 并发删除竞争的重试 | 541（断言 553–554） | 注入 2 次冲突后在同一事务内恢复，投影行 1 行 | 留在测试支撑入口 | (e)：故障注入在驱动里，被测对象是 `upsert_by_key_in_tx` 的有界重试 |
+| C2-23 | G1 各合法孪生格的播种与驱动 | 3989、3997；4077、4086、4101；4241；4418、4425、4432、4444；4578；4792、4800；4989、4997。格的结果由 `evaluate_legal_twin_cell`（5084 起）判定，断言在测试块 5213 的 5226 行 | 与禁忌格对应的合法声明端到端可用：同名同类型合并、状态机按 `trigger_keys` 更新、记录状态机与外部过程、过滤级联、多层无环计算、开放 schema、KeyedProjection 与 Lookup | 留在测试支撑入口 | (e)：被测对象是这些声明组合的合法性与运行结果；4578 的子行由交互内的写入建立 |
+| C2-23 | G2 自然键收敛与独立唯一约束 | 4326、4336（4345–4347 比较）、4352（`catch` 4361–4371） | 同自然键第二次建行返回第一条记录的 `id` 与载荷；违反另一条 `UniqueConstraint` 报 `UniqueConstraintViolation` | 留在测试支撑入口 | (d)。第 (5) 步 C2-01 A1 已把本组引为「收敛的建行返回已有记录」的已有覆盖 |
+| C2-23 | G3 `CheckConstraint` 拒绝 | 4823（`catch` 4830–4838） | 负的 `Decimal` 余额报 `CheckConstraintViolation` | 留在测试支撑入口 | (d) |
+| C2-27 | G1 守卫拦截抽象合并实体 | 395（断言 405） | 直接建抽象实体 `Contact` 报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)；自查失败于 405 行 |
+| C2-27 | G2 具体输入的建、改、删 | 408、450、461（断言 413–424、455–458、465–476） | 合并实体上的三个 `Count` 随具体输入收敛 | 留在测试支撑入口 | (e)：经交互派发的覆盖在同一单元 427–447 |
+| C2-29 | G1 守卫拦截派生列与抽象合并关系 | 1037（断言 1052）；1055、1059、1066（断言 1079） | `common_properties` 派生列不能写；抽象合并关系不能建。`try` 里前两次建行各自提交，之后按名字读回 | 留在测试支撑入口 | (b)，以及 (a) 的「每次调用自开一个事务」；自查失败于 1052 行 |
+| C2-29 | G2 具体关系的建、改、删 | 1095、1116、1139、1155 | `effectiveScore` 派生、两个全局 `Count`、宿主上的 `socialCount` 随具体关系收敛 | 留在测试支撑入口 | (e) |
+| C2-30 | G1 守卫拦截关系派生列 | 1393（断言 1407）、1433（断言 1446） | `doubledWeight` 在建关系与改关系时都不能写 | 留在测试支撑入口 | (b)；自查失败于 1407 行 |
+| C2-30 | G2 驱动派生与计数 | 1383、1387、1409、1421、1448；1571、1576、1586、1611、1640、1654、1669、1674、1690；1780、1788、1801 | 关系派生列随写入更新；合并实体具体输入与过滤实体宿主上的内联外键 `Count`；过滤与合并级联的 `Count` | 留在测试支撑入口 | (e)：经交互派发的覆盖在同一单元 1763–1779，那里还断言派发结果里没有合成事件 |
+| C2-31 | G1 清理、迁移与删除驱动派生 | 2215、2374、2447、2465、2487 | 键控投影的多重度、工作区用量求和与 `LatestBy` 随节点更新、跨工作区迁移、删除后回退 | 留在测试支撑入口 | (e)：同一单元的其余写入都经交互派发 |
+| C2-31 | G2 守卫拦截派生列 | 2722（`catch` 2727–2733，断言 2734–2737） | 直接改派生列 `reserved` 报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)；自查见上文。其后 2739–2767 经交互派发写同一列的负值，断言的是 `CheckConstraint` 的第二个合取项，不是守卫，不算本组的应用一侧覆盖 |
+| C2-31 | G3 记录状态机的初始行 | 2770（断言 2785–2787） | 建行时物化初始状态与版本 0 | 留在测试支撑入口 | (e)：此后的转移都经交互派发 |
+| C2-32 | G1 迁移前后的播种 | 412、422、537、545、643、662；907、914、921 | 迁移计划、兼容判定、非空旧表阻断迁移（643 建的行使 649 的迁移报 `PhysicalLayoutChange`，662 删去它）、重放与孪生库一致 | 留在测试支撑入口 | (e)：被测对象是迁移引擎 |
+| C2-32 | G2 迁移装上、改写或去掉的约束与自然键 | 496（`catch` 504–516，断言 517）；520、528（断言 536）；695、703（`catch` 713–725，断言 726）；729；744（`catch` 754–763，断言 764）；767（断言 776）；782（`catch` 792 起，断言 805）；824 | 新增的非空约束；新表的自然键收敛；改为只对活跃行生效的唯一约束；去掉的唯一约束不再拦；新唯一约束；新的组合自然键收敛到原记录；PostgreSQL 上加上又去掉的非空约束 | 留在测试支撑入口 | (d) |
+| C2-33 | G1 随机与确定的播种 | 659、669、677、681、694、709、721；738、745、749、754、761、765、784、785、786、788 | 破坏性迁移前的数据面；随机步里的错误由 `catch { _ => () }` 忽略 | 留在测试支撑入口 | (e)：被测对象是破坏性迁移与它的预言 |
+| C2-33 | G2 坏真值注入 | 1251 | 模拟 `HardDeletionStateOnly` 误删一行时预言报错 | 留在测试支撑入口 | (e)：写入是对预言判别力的注入 |
+| C2-33 | G3 迁移后的增量冒烟 | 1568、1658、1683、1701 | 迁移后新写入使计数、谓词、镜像与硬删除按新声明生效 | 留在测试支撑入口 | (e) |
+| C2-34 | G1 随机播种 | 586、604、626、644、673、694 | 生成式迁移前的数据面；随机步里预期的外键与唯一冲突由 `catch` 忽略 | 留在测试支撑入口 | (e) |
+| C2-34 | G2 坏真值注入 | 897、911 | 数据保真破坏、缺失默认值回填时预言报错 | 留在测试支撑入口 | (e) |
+| C2-34 | G3 迁移后的增量冒烟 | 1121、1135、1187、1203、1210、1219、1243、1267、1271 | 迁移后建、改、删与关系连断使计算按新声明增量生效 | 留在测试支撑入口 | (e) |
+| C2-34 | G4 约束行为探针 | 1346（`probe_accepts` 1343–1351，比较在 1352 起的 `expect_probe`） | 迁移后的约束接受或拒绝与 v2 声明独立推出的期望一致 | 留在测试支撑入口 | (d) |
+| C2-35 | G1 迁移前播种 | 858、870、882、894、902、906 | 列提升与影子重建前的数据 | 留在测试支撑入口 | (e) |
+| C2-35 | G2 重建后的约束 | 1140（`catch` 1147–1158，断言 1159）、1164（`catch` 1175–1187，断言 1188）、1208 | 影子重建后外键与新 `CheckConstraint` 仍生效；去掉 `CheckConstraint` 之后可写 | 留在测试支撑入口 | (d) |
+| C2-36 | G1 各阶段播种 | 1782；1881、1889；1992、2000、2008、2012；2088、2096、2100；2198、2205、2212 | 唯一约束与受管索引的阶段一、二边界：中断恢复、回滚保留、连接表 | 留在测试支撑入口 | (e)：被测对象是迁移引擎 |
+| C2-36 | G2 缩放的部分唯一约束 | 2275、2284（`catch` 2291–2303，断言 2304） | 迁移后，金额超过阈值的重复编码被拒，未超过的可写 | 留在测试支撑入口 | (d) |
+| C2-66 | G1 播种 | 2262、2267、2275 | 用户、文章、标签三行，供其后的篡改尝试引用 | 留在测试支撑入口 | (e) |
+| C2-66 | G2 九次直接篡改被拦截 | 2291、2308、2322、2354、2367、2378、2394、2425、2435（断言 2303、2318、2332、2363、2373、2390、2404、2431、2441；整体不变的断言 2444–2449） | 直接写派生属性、派生实体、派生关系与派生内联外键都报 `DerivedFieldWriteForbidden`，库与事件表不变 | 留在测试支撑入口 | (b)；经交互派发的对应覆盖在同一单元的两次 `dispatch`（2337、2408：派生属性与派生内联外键）；派生实体与派生关系上，交互之内用的是同一组 `check_delete`、`check_relation_write`、`check_relation_delete`（(b)）。自查失败于 2303 行 |
+
+- **处置合计。** 17 个单元，表中 38 行（每行是处置与理由相同的若干组）：全部留在测试支撑入口；迁到交互派发 0，随写面删除 0。没有改动测试文件，断言行没有改动，也没有删除。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」第二条：17 个单元的处置都是留在测试支撑入口，行范围经反向替换后与基线逐字节相同（下一条），各整体计 1。合计 17 个判断，每单元 1.0。
+- **反向还原（契约 3 B 类）。** `evidence/cycle-40/lane-a/rev_compare.py` 在 `f8e47e5` 上：自 `e225a67` 起改动或新增 150 个文件；不在所列第二类范围内的差异块仍是那 14 块。筛选表：60 个单元里与基线逐字节相同 58、不同 2（C2-11、C2-59），未知 0；本批 17 个单元两栏都是 yes（`evidence/cycle-46/lane-b2/rev-compare-f8e47e5.txt`）。本步不改测试文件，所以步提交上的结果与之相同。
+- **测试数。** 本步没有增删测试块。`ci.sh` 在派发提交 `f8e47e5` 的树上退出码 0，82 / 857 / 824，与首批之后相同（`evidence/cycle-46/lane-b2/ci-f8e47e5.txt`）；本步只改 `docs/`。
 
 ## 可执行文档
 
