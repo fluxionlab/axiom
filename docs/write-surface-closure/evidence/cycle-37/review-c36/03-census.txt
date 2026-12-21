@@ -54,7 +54,22 @@ $ git grep -c 'Cap::mint()' 36c619f -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbt
 36c619f:src/vertical_spine_e2e_test.mbt:9
 total 67
 
-# 3. Step (3) symbols called from root-package tests on 36c619f, with the enclosing top-level item
+# 3. Step (3) symbols called from root-package tests on 36c619f: raw lines (indentation shows the nesting depth), then the enclosing top-level item
+$ git grep -nE 'register_computation\(|register_handle\(' 36c619f -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt'
+36c619f:src/merged_and_downstream_freeze_test.mbt:681:  ctrl.register_computation(rel_score_handle)
+36c619f:src/merged_and_downstream_freeze_test.mbt:682:  ctrl.register_computation(task_expiry_handle)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1023:  ctrl.register_computation(follow_score)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1581:  reg_b.register_handle(active_user_team_count)
+36c619f:src/merged_and_downstream_freeze_test.mbt:1989:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2000:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2011:  reg.register_handle(
+36c619f:src/merged_and_downstream_freeze_test.mbt:2020:  reg.register_handle(
+36c619f:src/vertical_spine_e2e_test.mbt:1742:  controller.register_computation(audit_handle)
+36c619f:src/vertical_spine_e2e_test.mbt:2236:  controller.register_computation(noop_reviewer)
+36c619f:src/vertical_spine_e2e_test.mbt:2237:  controller.register_computation(noop_featured)
+36c619f:src/vertical_spine_smoke_test.mbt:86:  controller.register_computation(sm_handle)
+36c619f:src/vertical_spine_smoke_test.mbt:87:  controller.register_computation(cnt_handle)
+
 src/merged_and_downstream_freeze_test.mbt:681	<- 494: async fn verify_d1_downstream_freeze_suite(
 src/merged_and_downstream_freeze_test.mbt:682	<- 494: async fn verify_d1_downstream_freeze_suite(
 src/merged_and_downstream_freeze_test.mbt:1023	<- 911: async fn verify_m2_merged_relation_and_common_derived_suite(

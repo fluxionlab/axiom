@@ -12,7 +12,8 @@ echo "# 2. Cap::mint() in tests (all packages) and in root-package tests on $R"
 run "git grep -c 'Cap::mint()' $R -- '*_test.mbt' '*_wbtest.mbt' | awk -F: '{s+=\$3; n++} END{print \"files\", n, \"sites\", s}'"
 run "git grep -c 'Cap::mint()' $R -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt' README.mbt.md | awk -F: '{s+=\$3; print} END{print \"total\", s}'"
 
-echo "# 3. Step (3) symbols called from root-package tests on $R, with the enclosing top-level item"
+echo "# 3. Step (3) symbols called from root-package tests on $R: raw lines (indentation shows the nesting depth), then the enclosing top-level item"
+run "git grep -nE 'register_computation\\(|register_handle\\(' $R -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt'"
 for loc in $(git grep -nE 'register_computation\(|register_handle\(' $R -- ':(glob)src/*_test.mbt' ':(glob)src/*_wbtest.mbt' | awk -F: '{print $2":"$3}'); do
   f=${loc%%:*}; l=${loc##*:}
   git show "$R:$f" | awk -v L="$l" -v F="$f" 'NR<=L && /^(pub |priv )?(async )?(test|fn|impl) /{h=NR": "substr($0,1,100)} NR==L{print F":"L"\t<- "h}'

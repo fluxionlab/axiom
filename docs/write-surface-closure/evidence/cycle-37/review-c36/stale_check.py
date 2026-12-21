@@ -1,13 +1,29 @@
 # Staleness check for line-addressed derivation tables (review c36).
-# Usage: python3 stale_check.py <table.tsv> <rev> [<rev> ...]
-# The table's first three columns are file, line, declaration name (as in
-# evidence/cycle-6/derive/sink-encl.tsv). A row resolves on <rev> when the
-# recorded line of that file on <rev> contains the last `::` segment of the
-# name. Prints per-rev counts and exits 1 when any row fails on any rev.
-import subprocess, sys
+# Usage: python3 stale_check.py [--at K] <table.tsv> <rev> [<rev> ...]
+# Starting at column K (default 0) the table gives a declaration either as
+# three columns `file, line, name` (evidence/cycle-6/derive/sink-encl.tsv,
+# K=0) or as two columns `file:line, name` (all-edges2.tsv: callee at K=0,
+# caller at K=2). A row resolves on <rev> when the recorded line of that file
+# on <rev> contains the last `::` segment of the name. Distinct declarations
+# are counted once. Prints per-rev counts; exits 1 when any fails on any rev.
+import re, subprocess, sys
 
-table, revs = sys.argv[1], sys.argv[2:]
-rows = [l.rstrip('\n').split('\t') for l in open(table, encoding='utf-8') if l.strip()]
+args = sys.argv[1:]
+at = 0
+if args[:1] == ['--at']:
+    at, args = int(args[1]), args[2:]
+table, revs = args[0], args[1:]
+
+def decl(cols):
+    m = re.fullmatch(r'(.+):(\d+)', cols[at])
+    if m:
+        f, ln, name = m.group(1), m.group(2), cols[at + 1]
+    else:
+        f, ln, name = cols[at], cols[at + 1], cols[at + 2]
+    return (f, ln, name.split('::')[-1].strip())
+
+rows = [list(t) for t in sorted({decl(l.rstrip('\n').split('\t'))
+                                  for l in open(table, encoding='utf-8') if l.strip()})]
 cache = {}
 
 def lines(rev, path):
