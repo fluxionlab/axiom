@@ -1,0 +1,8 @@
+# Consumers of the storage-handle types (design contract 1 C 「前提随结论」, handle rows), derived on de04ad1 by
+# docs/write-surface-closure/evidence/cycle-32/consumers.py; input of disposition.py rule L4/U8. Columns: row, symbol, .mbti file.
+TR-071	ScopedSequenceHandle::reserve_sequence_range	src/computations/pkg.generated.mbti
+HX-052	ComputationContext::new	src/runtime/pkg.generated.mbti
+TR-166	Scheduler::initialize_all	src/runtime/pkg.generated.mbti
+TR-165	Scheduler::initialize_all_with_async_hooks	src/runtime/pkg.generated.mbti
+TR-168	Scheduler::propagate	src/runtime/pkg.generated.mbti
+TR-167	Scheduler::propagate_with_async_hooks	src/runtime/pkg.generated.mbti

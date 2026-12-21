@@ -1,0 +1,11 @@
+# The accepted M-04 step (2a) batch lists, as P1 prints declaration names: <batch> TAB <file> TAB <how many name lines
+# of that file belong to the batch, counted from the top, '#' lines skipped; "all" for every name line>.
+# The third batch is the first 22 names of its file: the 23rd (try_backfill_fact_property_set_sql_in_tx) was moved to
+# the fourth batch by the cycle-44 lane-B acceptance (conclusion 7), and the rest were already marked "next batch".
+# Step (2b) is not listed: its rows are population rows (TR-007..TR-014, OV-003, OV-010, OV-017, TR-070..TR-072), not
+# write declarations; the write declarations below those rows that P1 reports were taken into the third batch by name
+# (P-22 supplementary conclusion 5 (e)).
+first	docs/write-surface-closure/evidence/cycle-40/lane-b/p1/six.txt	all
+second	docs/write-surface-closure/evidence/cycle-41/lane-b/p1/nineteen.txt	all
+third	docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/batch.txt	22
+fourth	docs/write-surface-closure/evidence/cycle-45/lane-b/p1t/batch.txt	all
