@@ -1,0 +1,18 @@
+# 3ab3a2a
+SQLITE setup: ok
+SQLITE create item v=2: ok dict_avg=Some(Float(501)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+SQLITE create item v=4: ok dict_avg=Some(Float(502)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+SQLITE create item v=6: ok dict_avg=Some(Float(503)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+SQLITE rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":0,\"count\":0}") -> true
+SQLITE rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1002,\"count\":2}") -> true
+SQLITE rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1004,\"count\":2}") -> true
+SQLITE rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1006,\"count\":2}") -> true
+PG setup: ok
+PG create item v=2: ok dict_avg=Some(Float(501)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+PG create item v=4: ok dict_avg=Some(Float(502)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+PG create item v=6: ok dict_avg=Some(Float(503)) (true average of items so far) state=Some(Text("{\"sum\":1000,\"count\":1}"))
+PG rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":0,\"count\":0}") -> true
+PG rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1002,\"count\":2}") -> true
+PG rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1004,\"count\":2}") -> true
+PG rogue log: cas on __axiom_avg__:decl_avg:__global__ from Text("{\"sum\":1006,\"count\":2}") -> true
+Total tests: 1, passed: 1, failed: 0.

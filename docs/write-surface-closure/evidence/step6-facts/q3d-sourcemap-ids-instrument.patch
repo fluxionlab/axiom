@@ -1,0 +1,16 @@
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index 17a6828..f57a3ab 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -649,6 +649,11 @@ fn build_source_map_impl(
+   table_map : @storage.EntityToTableMap?,
+ ) -> ComputationSourceMap raise RuntimeError {
+   let n = handles.length()
++  let s6_ids : Array[String] = []
++  for s6h in handles {
++    s6_ids.push(s6h.id())
++  }
++  println("S6IDS\t" + s6_ids.join("\u{1f}"))
+   let nodes : Array[ComputationNode] = []
+   let node_index : Map[String, Int32] = Map([])
+   let edges : Array[Array[Int32]] = []

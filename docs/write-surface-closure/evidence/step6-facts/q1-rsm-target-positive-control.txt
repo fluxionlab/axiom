@@ -1,0 +1,1 @@
+  14 S6RSM_TARGET_LACKS_STATE id=s6_rsm host=S6Host state=_isDeleted_ target=version

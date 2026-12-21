@@ -1,0 +1,286 @@
+///|
+/// Step-6 fact-finding probe (one-off, not part of src/): a RecordStateMachine whose
+/// state_property is the hard-deletion property `_isDeleted_`.
+/// Runtime (scheduler) path and migration (StateGraphMapping, StateOnly) path, SQLite and PostgreSQL.
+/// Prints outcomes; nothing asserts.
+
+///|
+fn s6_rsm_schema(
+  tag : String,
+  bool_col : Bool,
+  in_target : Bool,
+  states : Array[@core.StateNodeSpec],
+  transfers : Array[@core.RecordStateTransferSpec],
+  rules : Array[(@core.BoolExp, String)],
+) -> @core.Schema raise @core.SchemaError {
+  let is_deleted = if bool_col {
+    @core.Property::boolean(@core.hard_deletion_property_name, nullable=true)
+  } else {
+    @core.Property::string(@core.hard_deletion_property_name, nullable=true)
+  }
+  let host = @core.Entity::new("S6Host", properties=[
+    @core.Property::string("name"),
+    is_deleted,
+    @core.Property::int(
+      "version",
+      nullable=false,
+      default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+    ),
+  ])
+  let evt = @core.Entity::new("S6Evt", properties=[
+    @core.Property::string("host_id"),
+    @core.Property::string("kind"),
+  ])
+  let rsm = @core.RecordStateMachineSpec::new(
+    state_property=@core.hard_deletion_property_name,
+    version_property=Some("version"),
+    states~,
+    initial_state="alive",
+    initial_state_rules=rules,
+    transfers~,
+  )
+  let props = if in_target {
+    [@core.hard_deletion_property_name, "version"]
+  } else {
+    ["version"]
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "s6_" + tag,
+      entities=[host, evt],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("s6_rsm"),
+          target=@core.BindingTarget::Properties(record="S6Host", properties=props),
+          spec=@core.ComputationSpec::RecordStateMachine(rsm),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn s6_transfer(cur : String, next : String, kind : String) -> @core.RecordStateTransferSpec {
+  @core.RecordStateTransferSpec::new(
+    current=cur,
+    next~,
+    trigger_record="S6Evt",
+    target_id_path="host_id",
+    trigger_match=Some(@core.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string(kind)))),
+  )
+}
+
+///|
+async fn s6_rows(drv : &@driver.DatabaseDriver) -> String {
+  let rows = drv.query(
+    "SELECT \"name\", \"_isDeleted_\" FROM \"S6Host\" ORDER BY \"name\"",
+    [],
+  ) catch {
+    err => return "query raised: " + @debug.to_string(err)
+  }
+  "count=" + rows.length().to_string() + " " + @debug.to_string(rows.map(fn(r) { r.values }))
+}
+
+///|
+/// Runtime path, boolean `_isDeleted_`, every state value given by a callback
+/// (alive -> false, dead -> true).
+async fn s6_runtime(
+  label : String,
+  drv : &@driver.DatabaseDriver,
+  in_target : Bool,
+) -> Unit raise Error {
+  let schema = try {
+    s6_rsm_schema(
+      "rt",
+      true,
+      in_target,
+      [
+        @core.StateNodeSpec::new("alive", compute_value_name=Some("alive_v")),
+        @core.StateNodeSpec::new("dead", compute_value_name=Some("dead_v")),
+      ],
+      [s6_transfer("alive", "dead", "kill")],
+      [(@core.BoolExp::atom("name", @core.MatchOp::Eq(Json::string("born_dead"))), "dead")],
+    )
+  } catch {
+    e => {
+      println(label + " compile REJECTED " + @debug.to_string(e))
+      return
+    }
+  }
+  println(label + " compile ACCEPTED")
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_state_value("alive_v", fn(_p, _e) { @driver.SqlValue::Bool(false) })
+  cbs.register_state_value("dead_v", fn(_p, _e) { @driver.SqlValue::Bool(true) })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let r0 = try { ctrl.setup(); "ok" } catch { e => "raised " + @debug.to_string(e) }
+  println(label + " setup: " + r0)
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mut h1 = ""
+  let r1 = try {
+    let rec = tw.create_fact("S6Host", Map([("name", @driver.SqlValue::Text("h1"))]))
+    h1 = rec.id().unwrap_or("")
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " create h1: " + r1 + " -> " + s6_rows(drv))
+  let r2 = try {
+    let _ = tw.create_fact("S6Host", Map([("name", @driver.SqlValue::Text("born_dead"))]))
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " create born_dead (initial rule -> dead): " + r2 + " -> " + s6_rows(drv))
+  let r3 = try {
+    let _ = tw.create_fact(
+      "S6Evt",
+      Map([("host_id", @driver.SqlValue::Text(h1)), ("kind", @driver.SqlValue::Text("kill"))]),
+    )
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " transfer h1 alive->dead (kill event): " + r3 + " -> " + s6_rows(drv))
+}
+
+///|
+/// Migration path, string `_isDeleted_`: v1 states alive/zombie/dead (plain text values),
+/// v2 drops zombie and gives dead a compute_value callback `kill` returning Bool(true);
+/// StateGraphMapping zombie -> dead, decision StateOnly (align_output = true).
+async fn s6_migration(
+  label : String,
+  drv : &@driver.DatabaseDriver,
+  in_target : Bool,
+  batch_size : Int32?,
+) -> Unit raise Error {
+  let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
+  let engine = MigrationEngine::new()
+  let v1 = s6_rsm_schema(
+    "m1",
+    false,
+    in_target,
+    [
+      @core.StateNodeSpec::new("alive"),
+      @core.StateNodeSpec::new("zombie"),
+      @core.StateNodeSpec::new("dead"),
+    ],
+    [s6_transfer("alive", "zombie", "zombify")],
+    [],
+  )
+  let c1 = @runtime.Controller::new(
+    v1,
+    drv,
+    registry=@computations.builtin_computation_registry(v1),
+    clock~,
+  )
+  let _ = engine.setup(c1)
+  let ev : Array[@storage.RecordMutationEvent] = []
+  for pair in [("h1", "alive"), ("h2", "zombie"), ("h3", "zombie")] {
+    let _ = c1
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        drv,
+        "S6Host",
+        Map([
+          ("name", @driver.SqlValue::Text(pair.0)),
+          (@core.hard_deletion_property_name, @driver.SqlValue::Text(pair.1)),
+          ("version", @driver.SqlValue::Int(0L)),
+        ]),
+        ev,
+      )
+  }
+  println(label + " v1 seeded: " + s6_rows(drv))
+  let v2 = s6_rsm_schema(
+    "m2",
+    false,
+    in_target,
+    [
+      @core.StateNodeSpec::new("alive"),
+      @core.StateNodeSpec::new("dead", compute_value_name=Some("kill")),
+    ],
+    [s6_transfer("alive", "dead", "kill")],
+    [],
+  )
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_state_value("kill", fn(_p, _e) { @driver.SqlValue::Bool(true) })
+  let c2 = @runtime.Controller::new(
+    v2,
+    drv,
+    registry=@computations.builtin_computation_registry(v2, callbacks=Some(cbs)),
+    clock~,
+  )
+  let res = try {
+    let diff = engine.generate_migration_diff(c2)
+    let decisions : Array[MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+          decisions.push(
+            MigrationDecision::Computation(
+              id~,
+              data_context~,
+              decision=ComputationDecisionKind::StateOnly,
+              reason="probe",
+            ),
+          )
+        MigrationDecisionRequirement::StateGraphMapping(data_context~, ..) =>
+          decisions.push(
+            MigrationDecision::StateGraphMapping(
+              data_context~,
+              mapping=Map([("zombie", Some("dead"))]),
+              reason="probe",
+            ),
+          )
+        other => println(label + " other requirement: " + @debug.to_string(other))
+      }
+    }
+    println(label + " decisions=" + decisions.length().to_string())
+    let approved = { ..diff, status: MigrationDiffStatus::Approved, decisions, }
+    let sv : Map[String, StateValueMigrationFn] = Map([
+      ("kill", fn(_p, _e) { @driver.SqlValue::Bool(true) }),
+    ])
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        batch_size~,
+        handlers=MigrationHandlers::new(state_values=sv),
+      ),
+    )
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " migrate: " + res)
+  println(label + " after migration: " + s6_rows(drv))
+}
+
+///|
+async test "step6 probe Q2: RecordStateMachine with state_property = _isDeleted_" {
+  for in_target in [true, false] {
+    let t = if in_target { "inTarget" } else { "ownedOnly" }
+    let sd = @driver.SqliteDriver::open_memory()
+    s6_runtime("RT sqlite " + t, sd, in_target)
+    (sd : &@driver.DatabaseDriver).close()
+    let _ : Unit = @driver.with_isolated_pg_db("s6rt", max_connections=4, async fn(pg) {
+      s6_runtime("RT pg " + t, pg, in_target)
+    })
+    let sd2 = @driver.SqliteDriver::open_memory()
+    s6_migration("MIG sqlite single " + t, sd2, in_target, None)
+    (sd2 : &@driver.DatabaseDriver).close()
+    let sd3 = @driver.SqliteDriver::open_memory()
+    s6_migration("MIG sqlite keyset " + t, sd3, in_target, Some(1))
+    (sd3 : &@driver.DatabaseDriver).close()
+    let _ : Unit = @driver.with_isolated_pg_db("s6mig", max_connections=4, async fn(pg) {
+      s6_migration("MIG pg single " + t, pg, in_target, None)
+    })
+    let _ : Unit = @driver.with_isolated_pg_db("s6migk", max_connections=4, async fn(pg) {
+      s6_migration("MIG pg keyset " + t, pg, in_target, Some(1))
+    })
+  }
+}

@@ -1,0 +1,7 @@
+# 摘要（原文件 19 MB、266358 行，未入库；主 agent 于 2026-12-22 从调查的暂存目录取数）
+命令：在 3ab3a2a 的克隆上打 q1-rsm-target-instrument.patch 后跑 moon test --target native（全量）
+标记 S6RSM_TARGET_LACKS_STATE 出现的行数：0
+末三行原文：
+SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+Total tests: 857, passed: 857, failed: 0.
+moon test --target native  168.82s user 53.36s system 262% cpu 1:24.73 total
