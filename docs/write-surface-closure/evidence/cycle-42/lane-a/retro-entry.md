@@ -29,3 +29,34 @@
 - **进度量**：`ungated-plumbing` 1 → 1。本步关闭的是 D-12 的路，不在这个量的成员里。
 - **向主 agent 的提问**：无。
 - **本轮用量**：无（执行环境未向工作者报告）。
+
+## 第 42 圈 A 路 · 验收者 · 2026-12-22 · M-04 第 (4) 步
+
+- **模型与强度**：Claude Opus 5.5 high（新起）。
+- **结论**：接受。
+  - 结论写在 `acceptance.md`，阻塞卡片 0。M-04 保持 `开放`。
+  - `next-step` 的 A 路指向 M-04 第 (5) 步（D-13），开始条件是 B 路第 (2b) 步被接受。
+  - B6 对照量：本路本步首验接受 1/1，阻塞卡片 0。
+- **对上一轮预期的核对**（`c8edb4e` 上验收记录 A 路「下一圈的预期」），三条都命中：
+  1. 本角色复跑 `escape-proof.sh`：在 `c3b0d89` 的工作副本上对 `c8edb4e` 是 `red [test-failure]`（66 测 3 败），在 `4f36b1c` 上是 `green`，native 与 js 各一次；台账有条目。
+  2. B (7) 上溯在 `4f36b1c` 上不再报出 `AsyncComputationEngine::attach`，只剩 `ManagedRuntime::close`、`Controller::build_source_map`；铸造点 359 → 358。
+  3. `ci.sh` 退出码 0，82 / 857 / 824；`06-new-pub-lines.sh` 缺失 0。
+- **偏离某项做法**：
+  1. 本步不是裁定步，读入步骤照契约 1 C 类执行，但 `P^` 上已有提案。所以本角色在独立判断提交之前，不打开 `P^` 上工作者文件的内容，只看过文件名。读序写在 `acceptance.md`。
+  2. 独立判断之前已经读了本步的源码与测试差异。它们是核验对象，不是工作者的理由。
+  3. `evidence/cycle-34/outsider.py` 的工作目录写死在另一角色的暂存子目录，本角色运行只改这一路径的副本。
+  4. 工作者另跑的三条最近测试的逃逸证明、第 40 圈 `gates.sh` 与 `outsider_async.py` 没有复跑。本角色另写了 `outsider42.py`，覆盖同样四段攻击加两个对照。原因写在 `acceptance.md`。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-42/lane-a/acceptor/`，索引是 `01-independent-judgment.md`。它与当时的全部输出一起单独提交为 `67e734f`，早于读提案。
+- **实际投入**：墙钟 2026-12-22 约 01:57（干净克隆建于 01:58）到最后一次提交。主要的机器时间有：
+  - `ci.sh` 一次，约 3 分钟；
+  - `escape-proof.sh` 红、绿与「最终测试对派发提交」各两个目标；
+  - 变体一轮 9 次（含不改的一次）；
+  - B (7) 上溯两次；
+  - `outsider42.py` 两个提交 × 两个目标；
+  - 第 38 圈 `gates.sh` 一次；
+  - `outsider_ts.py`、`outsider41.py`、`outsider.py` 各两个目标。
+- **本轮用量**：无（执行环境未向验收者报告）。
+- **下一步**：M-04 第 (5) 步（D-13），完成条件与三条预期写在 `acceptance.md`「下一步要达成的结果」。
+- **缺陷分类**（`缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交`）：
+  - 异步计算的目标取自应用的定义，不与 schema 对照 | 设计 D-12、F-15；契约 1 A 类第 (6) 段 | admission-policy · async_computations | 目标的来源：定义的目标没有声明；未挂接的引擎应用别的引擎的任务；目标数组与应用共享 | 无卡；台账 `2026-12-22-async-definition-target-not-checked-against-schema.md`，closed，本步修复，验收者复核接受 | `1b09462`；`acceptor/escape-red-*.txt`、`escape-green-*.txt`、`mutations-native.txt`、`outsider42-*.txt`
+  - 关闭：`PinnedHandle::id()` 的钉住没有测试抓到（第 41 圈不阻塞的记录第 1 条） | 设计 D-11 (ii)、D-12「与工厂一路同样钉住」 | admission-policy · runtime | 红测试清单不含 `id()` | 无卡；本步的两个 `id()` 测试抓到变体 N4（工作者 M3），关闭 | `1b09462`；`acceptor/mutations-native.txt`
