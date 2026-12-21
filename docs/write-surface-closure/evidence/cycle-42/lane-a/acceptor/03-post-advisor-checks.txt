@@ -1,0 +1,49 @@
+# post-advisor checks on 4f36b1c (cycle 42 lane A acceptor)
+## 1. every use of the private fields handles / needs_declaration in non-test src
+$ git grep -nw handles 4f36b1c -- src/runtime/protocol.mbt   (field uses only)
+4f36b1c:src/runtime/protocol.mbt:1153:  priv handles : Array[&ComputationHandle]
+4f36b1c:src/runtime/protocol.mbt:1167:    handles: [],
+4f36b1c:src/runtime/protocol.mbt:1224:  self.handles.push(handle)
+4f36b1c:src/runtime/protocol.mbt:1255:  self.handles.push(handle)
+4f36b1c:src/runtime/protocol.mbt:1573:  self.handles.copy()
+4f36b1c:src/runtime/protocol.mbt:1595:  for idx, h in self.handles {
+$ git grep -n needs_declaration 4f36b1c -- src
+4f36b1c:src/runtime/protocol.mbt:1157:  priv needs_declaration : Array[Bool]
+4f36b1c:src/runtime/protocol.mbt:1168:    needs_declaration: [],
+4f36b1c:src/runtime/protocol.mbt:1225:  self.needs_declaration.push(false)
+4f36b1c:src/runtime/protocol.mbt:1256:  self.needs_declaration.push(true)
+4f36b1c:src/runtime/protocol.mbt:1596:    if !self.needs_declaration[idx] {
+$ git grep -nE "ComputationRegistry::\{|\.\.(self|registry|reg)" 4f36b1c -- src/runtime/*.mbt (non-test)   -> no struct copy of the registry
+       0
+registered_handles() returns self.handles.copy() (protocol.mbt:1573)
+
+## 2. the engine as an async hook only: what the hook methods write
+$ grep -n "pub fn Controller::register_async_hook" -A5 src/runtime/controller.mbt
+1432:pub fn Controller::register_async_hook(
+1433-  self : Controller,
+1434-  hook : &AsyncTaskLifecycleHook,
+1435-) -> Unit {
+1436-  self.async_hooks.push(hook)
+1437-}
+$ grep -nE "impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn" src/async_computations/engine.mbt
+352:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+368:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(
+380:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
+408:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
+432:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
+hook bodies (engine.mbt:351-460): on_setup -> setup_async_task_table(entry.task_table_name); on_sync_output_produced -> invalidate_unapplied_in_tx(entry); on_async_scheduled -> insert_pending_task_in_tx(entry); on_mutations_propagated -> detach_host_tasks_on_delete_in_tx (UPDATE on entry.task_table_name, engine.mbt:307-345). entry.def.target only selects the scope column.
+$ grep for the target-scoped context: active_owner / with_owner_scope in engine.mbt
+859:        active_owner=Some(entry.def.target),
+$ B (7) trace of the private cleanup_single_task_table_in_tx (engine.mbt:961) mint sites
+src/async_computations/engine.mbt:1155	public	src/async_computations/engine.mbt:1265	AsyncComputationEngine::cleanup_async_tasks
+src/async_computations/engine.mbt:1170	public	src/async_computations/engine.mbt:1265	AsyncComputationEngine::cleanup_async_tasks
+task table name: resolve_task_table_name(def.target, def.config) (engine.mbt:49), chosen by the definition; D-12 assigns it to population adjudication.
+
+## 3. re-resolution: callers of resolve_schema_handles (non-test)
+4f36b1c:src/runtime/controller.mbt:1517:  self.registry.resolve_schema_handles(self.schema, strict~)
+4f36b1c:src/runtime/controller.mbt:1831:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+4f36b1c:src/runtime/controller.mbt:1845:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+4f36b1c:src/runtime/protocol.mbt:1588:pub fn ComputationRegistry::resolve_schema_handles(
+
+## 4. read commands run before 67e734f besides --name-only
+git diff --stat c8edb4e 4f36b1c -- src ; git diff 1b09462 4f36b1c --stat (listed the worker's evidence file names and line counts) ; git diff --stat c8edb4e 4f36b1c -- population-additions.md population.md README.mbt.md (4 insertions)

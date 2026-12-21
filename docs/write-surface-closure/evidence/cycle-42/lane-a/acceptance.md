@@ -23,12 +23,17 @@
 **读序（如实记录）。**
 1. 按契约 1 C 类「验收者的读入步骤」取提交号，只用 `--format=%h`：`P` = `257bc86`，`Q` = `c8edb4e`，`P^` = `4f36b1c`。
 2. 读任务文件「验收者」段、设计（D-11、D-12、F-15、契约 1、第 6 节 M-04 与「派发的补充」）与上一版记录，建判据。
-3. 为取得各提交改了哪些文件，运行过 `git diff --name-only`。这一步看到了工作者证据的文件名，只有名字。
+3. 为取得各提交改了哪些文件，运行过 `git diff --name-only`，另有三次 `git diff --stat`：`c8edb4e 4f36b1c -- src`、`1b09462 4f36b1c`、`c8edb4e 4f36b1c -- population-additions.md population.md README.mbt.md`。第二次列出了工作者全部证据文件的名字与行数，第三次显示 `population-additions.md` 加了 4 行。看到的只有名字与行数，没有内容（`01-independent-judgment.md` 只记了 `--name-only`，这里补全）。
 4. 本步的 `src/` 差异与两个新测试文件是核验对象，直接读了。CI、红转绿、变体、模块之外的攻击、B (7) 上溯、F-15 清单与各门禁都由本角色自跑。
 5. 独立判断写在 `acceptor/01-independent-judgment.md`，连同 `acceptor/` 下的全部输出单独提交为 `67e734f`。在此之前没有打开 `proposal.md`、`retro-entry.md`、步提交说明、`population-additions.md` 新增四行的内容、`test-changes.md` 本步的差异、台账新条目与工作者的证据内容。
 6. 之后读了这些文件，比对结果写在下文「根因与范围」第 7 条。
+7. 顾问调用（本文件初稿提交 `a459362` 之后）后补查了四项，命令与输出在 `acceptor/03-post-advisor-checks.txt`，`01` 文件保持原样：
+   - `handles` 与 `needs_declaration` 两个平行数组是否在每个写入点成对，见「根因与范围」第 1 条；
+   - 引擎只作为异步钩子登记时写什么，见「不阻塞的记录」第 8 条；
+   - 每次解析都重读按声明交来的 handle，见第 9 条；
+   - 缺陷协议第 4、6 节与「Done 标准」，见第 10 条。
 
-**本圈输出**在 `acceptor/`。`01-independent-judgment.md` 逐条写了命令与对应的输出文件；脚本 `mutations.py`、`outsider42.py` 也在这里。
+**本圈输出**在 `acceptor/`。`01-independent-judgment.md` 逐条写了命令与对应的输出文件；`03-post-advisor-checks.txt` 是顾问之后补查的命令与输出；脚本 `mutations.py`、`outsider42.py` 也在这里。
 
 **结论：接受。M-04 仍为 `开放`；`next-step` 的 A 路指向 M-04 第 (5) 步（D-13），开始条件是 B 路第 (2b) 步被接受。**
 - **D-12。** 异步引擎改经新的公开入口 `Controller::register_declared_computation` 交出 handle，`attach` 不再铸造能力。解析时对照 schema 的异步绑定并钉住 `target()` 与 `id()`；引擎在 `register` 时复制定义的目标；`handle_async_return` 在应用结果之前再对照一次。
@@ -68,7 +73,7 @@
 ### 不阻塞的记录
 
 1. **提案在 `P^` 上已经存在。**
-   - 提案文件第一次提交在 `d2ccdf5`，之后还有改 `src/` 的 `4f36b1c`；提案提交 `257bc86` 除提案与工作者条目外，还改了证据、`population-additions.md`、`test-changes.md` 与台账条目。所以读入步骤第 3 步的「`P^` 上没有工作者的叙述」在本步不成立。
+   - 提案文件第一次提交在 `d2ccdf5`，之后还有改 `src/` 的 `4f36b1c`；提案提交 `257bc86` 除提案与工作者条目外，还改了证据、`population-additions.md`、`test-changes.md` 与台账条目。所以契约 1 C 类「结构条件」所说的「需要读的事实都在父提交上，工作者的叙述不在」在本步不成立。
    - 「独立性的可核对条件」的适用范围是裁定步。本步是改 `src/` 的步，不是裁定步，所以这不算偏离。
    - 本角色的做法：在独立判断提交之前，不打开这些文件的内容（见上文读序第 5 条）。
    - 第 (8) 步起是裁定步，那时这一条件适用。提醒工作者：提案与工作者条目放在最后一个单独的提交里，且只改这两个文件。
@@ -92,6 +97,22 @@
    - 工作者的三条最近测试的逃逸证明（`06-escape-proof-nearest-tests.txt`）；
    - 第 40 圈 `gates.sh`、`move_compare.py`；
    - 工作者的 `outsider_async.py`。本角色另写了 `outsider42.py`，覆盖同样四段攻击加两个对照。
+8. **引擎只作为异步钩子登记、不经 `attach` 时（顾问之后补查）。**
+   - `Controller::register_async_hook` 公开且不带能力参数，模块之外可以只登记钩子。
+   - 引擎的五个钩子方法（`engine.mbt:352`–`:460`）都只写任务表：建任务表、作废未应用的任务、插入待办任务、宿主删除时解除任务。`entry.def.target` 在这里只用来选作用域列。
+   - 以定义的目标为属主写入的位置只有 `handle_async_return`（`:859`），本步已在它之前对照 schema。
+   - B (7) 中私有的 `cleanup_single_task_table_in_tx`（`:961`）的两处铸造上溯到 `cleanup_async_tasks`，它是人口里已有的行。
+   - 任务表名由定义给出（`resolve_task_table_name(def.target, def.config)`，`:49`），不与绑定的 `async_config` 对照。D-12 写明「定义自带的任务表名、id 与绑定的对照，以及引擎写任务表的公开函数」进人口逐行归类，所以不在本步。这些事实交 B 路第 (2b) 步（TR-007–TR-014）与第 (8) 步的裁定参考。
+   - F-15「定属主的位置」一份的检索只匹配 `active_owner` 与 `with_owner_scope`，看不到只用目标选作用域列的写。上面四个钩子就属这类，它们写的都是任务表。
+9. **钉住是「每次解析一次」（顾问之后补查）。**
+   - `resolve_schema_handles` 每次调用都重读按声明交来的 handle 的 `target()` 与 `id()`。非测试调用方有三处：`Controller::resolved_handles`（`controller.mbt:1517`，迁移在用）、`computation_count`（`:1831`）、调度器重建（`:1845`）。
+   - 工厂一路的目标由绑定固定。按声明一路则不同：schema 有两个以上异步绑定时，同一个 handle 在不同的解析里可以落在不同的已声明目标上。
+   - 每次解析都对照 schema，同一个调度器里的包装 handle 不再变，所以 D-12 的性质成立。本步的 `id()` 测试与变体都只解析一次，没有碰到这一点。
+   - 记给 HX-140、HX-141 在第 (8) 步的裁定。
+10. **台账条目与缺陷协议第 4、6 节、「Done 标准」（顾问之后补查）。**
+    - **第 4 节。** 红测试只用旧接口，修复前编译通过、断言失败，是 `red [test-failure]`，失败信息就是该缺陷。新接口的测试另放在 runtime 包，不影响 async_computations 包的证明。符合。
+    - **第 6 节。** 新测试只在 SQLite 上运行，native 与 js 结果一致。两处对照都在任何 SQL 之前进行：解析 handle 是纯内存计算，`handle_async_return` 的对照在开事务之前。所以结果与方言无关，与契约 2 对 H-1 只跑 SQLite 的理由相同。本角色认为合规。
+    - **「Done 标准」。** full 要求「确定一个层」。条目的「层」写了 async_computations 与 runtime 两个包，`module` 只取 async_computations。修复确实跨两个包；元数据只有一个 `module`，所以不算缺项，留作记录。
 
 ## 根因与范围
 
@@ -116,6 +137,10 @@
      - 对照 C1（已声明的异步计算照常应用结果，Shadow 1 行）与 C2（新入口报已声明目标，解析通过）通过。
    - `id()` 钉住：两个 `id()` 测试分别经按声明注册与经工厂，断言 `resolved_handles()` 给出的 handle 两次 `id()` 都是解析时读到的值。调度器构造（`controller.mbt:1845`–`:1846`）用的是同一个 `resolve_schema_handles`。
    - 变体（`acceptor/mutations-native.txt`）：N1 解析时不对照、N2 应用结果前不对照、N3 引擎不复制目标、N4 `id()` 转发、N5 对照后不包装、N6 钉住时不复制、N7 不要求 `async_config`、N8 对照用常量键。8 个都至少有一个测试失败。
+   - 两个平行的私有数组（顾问之后补查，`acceptor/03-post-advisor-checks.txt` 第 1 节）。
+     - `handles` 的写入只有 `new` 的初值与两个注册函数各一处 `push`，`needs_declaration` 在同样三处成对写入。
+     - 没有别处构造或复制 `ComputationRegistry`；`registered_handles()` 返回的是副本。
+     - 所以解析时按下标读 `needs_declaration` 不会错位，按声明交来的 handle 不会被当作直接注册而跳过对照。
 
 2. **去掉 `attach` 的临时铸造。成立。**
    - `attach` 只调 `register_async_hook` 与 `register_declared_computation`。
