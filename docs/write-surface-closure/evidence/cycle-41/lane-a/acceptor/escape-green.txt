@@ -1,0 +1,14 @@
+### green: tests of ef32873 (src/runtime) on ef32873, target native
+escape-proof: package src/runtime, target native, pre-fix ref ef32873 (ef32873), filter 'computation owner pinning*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green
+### green: tests of ef32873 (src/runtime) on ef32873, target js
+escape-proof: package src/runtime, target js, pre-fix ref ef32873 (ef32873), filter 'computation owner pinning*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green

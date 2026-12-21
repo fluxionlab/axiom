@@ -1,0 +1,9 @@
+# rev 85b5b54, target native
+=== A1 Controller::register_computation(handle) (expect: rejected) exit=0; errors in attacker file 0, elsewhere 0 -> FAIL
+=== A2 ComputationRegistry::register_handle(handle) (expect: rejected) exit=0; errors in attacker file 0, elsewhere 0 -> FAIL
+=== C1 control: same calls with panic() in the capability position compile (expect: compiles) exit=1; errors in attacker file 2, elsewhere 0 -> FAIL
+    codes ['4080']; lines [38, 39]
+    | This function has type (@fluxionlab/axiom/runtime.Controller, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 2 arguments, but is given 3 arguments.
+    | This function has type (@fluxionlab/axiom/runtime.ComputationRegistry, &@fluxionlab/axiom/runtime.ComputationHandle) -> Unit, which requires 2 arguments, but is given 3 arguments.
+=== C2 control: registering a factory for a declared custom computation compiles (expect: compiles) exit=0; errors in attacker file 0, elsewhere 0 -> OK
+summary: 1/4 as expected
