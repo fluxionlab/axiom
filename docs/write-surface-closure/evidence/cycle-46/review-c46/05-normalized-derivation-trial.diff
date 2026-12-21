@@ -1,0 +1,43 @@
+diff --git a/src/async_computations/ddl.mbt b/src/async_computations/ddl.mbt
+index f9f7cb8..429c1fa 100644
+--- a/src/async_computations/ddl.mbt
++++ b/src/async_computations/ddl.mbt
+@@ -12,8 +12,17 @@ pub fn resolve_task_table_name(
+   match target {
+     @runtime.ComputationTarget::Property(entity~, property~) =>
+       "_AsyncTask_" + entity + "_" + property
+-    @runtime.ComputationTarget::Properties(record~, properties~) =>
+-      "_AsyncTask_" + record + "_" + properties.join("_")
++    @runtime.ComputationTarget::Properties(record~, properties~) => {
++      let uniq : Array[String] = []
++      for p in properties {
++        if !uniq.contains(p) {
++          uniq.push(p)
++        }
++      }
++      uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
++      println("NORMTRIAL name declared=" + properties.join("_") + " normalized=" + uniq.join("_") + " same=" + (properties.join("_") == uniq.join("_")).to_string())
++      "_AsyncTask_" + record + "_" + uniq.join("_")
++    }
+     @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
+     @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
+     @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
+@@ -424,8 +433,16 @@ fn resolve_freshness_key(
+   let target_global_key = match target {
+     @runtime.ComputationTarget::Property(entity~, property~) =>
+       entity + "." + property
+-    @runtime.ComputationTarget::Properties(record~, properties~) =>
+-      record + ".[" + properties.join(",") + "]"
++    @runtime.ComputationTarget::Properties(record~, properties~) => {
++      let uniq : Array[String] = []
++      for p in properties {
++        if !uniq.contains(p) {
++          uniq.push(p)
++        }
++      }
++      uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
++      record + ".[" + uniq.join(",") + "]"
++    }
+     @runtime.ComputationTarget::Global(name) => name
+     @runtime.ComputationTarget::Entity(name) => name
+     @runtime.ComputationTarget::Relation(name) => name

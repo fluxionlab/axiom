@@ -1,0 +1,115 @@
+# Review c46 trial 05: normalized Properties list (sorted, de-duplicated) inside resolve_task_table_name and the ByComputationGlobal freshness key (05-normalized-derivation-trial.diff, with a NORMTRIAL print in the name function), on da4a842, native.
+## probes: cycle-46 lane-A acceptor probe A, acceptor migration probe M, review probe 04
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A declared order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
+A declared order: list_tasks(pp_async) accepted, 0 tasks
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A declared order: the task table the schema's binding names: _AsyncTask_Acct_name_note
+NORMTRIAL name declared=note_name normalized=name_note same=false
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A reversed order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
+A reversed order: list_tasks(pp_async) accepted, 0 tasks
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A reversed order: the task table the schema's binding names: _AsyncTask_Acct_name_note
+NORMTRIAL name declared=name_note_name normalized=name_note same=false
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A a property listed twice: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
+A a property listed twice: list_tasks(pp_async) accepted, 0 tasks
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A a property listed twice: the task table the schema's binding names: _AsyncTask_Acct_name_note
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=note_name normalized=name_note same=false
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A both orders: register raised InvalidConfiguration("async task table '_AsyncTask_Acct_name_note' is already claimed by computation 'pp_async'"); attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
+A both orders: list_tasks(pp_async) accepted, 0 tasks
+A both orders: list_tasks(pp_async_2) raised UnknownComputation("pp_async_2")
+NORMTRIAL name declared=name_note normalized=name_note same=true
+A both orders: the task table the schema's binding names: _AsyncTask_Acct_name_note
+B self_chosen: attach accepted; setup raised Unsupported("asynchronous computation 'self_chosen_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct'"); Acct rows 0
+B never attached: handle_async_return raised InvalidConfiguration("async task table '_AsyncTask_shared' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow'"); Acct rows 0
+Total tests: 2, passed: 2, failed: 0.
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=note_name normalized=name_note same=false
+NORMTRIAL name declared=name_note normalized=name_note same=true
+sqlite insert failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite insert failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite: engine attach+setup accepted; engine lists 0 tasks
+sqlite [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; _AsyncTask_Acct_name_note: []
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+sqlite: migration accepted
+sqlite [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: []
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=note_name normalized=name_note same=false
+NORMTRIAL name declared=name_note normalized=name_note same=true
+postgres insert failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres insert failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres: engine attach+setup accepted; engine lists 0 tasks
+postgres [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; _AsyncTask_Acct_name_note: []
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+postgres: migration accepted
+postgres [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: []
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+control (definition in the declared order) sqlite: engine attach+setup accepted; engine lists 2 tasks
+control (definition in the declared order) sqlite [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; _AsyncTask_Acct_name_note: ["pending", "success"]
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+control (definition in the declared order) sqlite: migration accepted
+control (definition in the declared order) sqlite [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: ["pending", "success"]
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+control (definition in the declared order) postgres: engine attach+setup accepted; engine lists 2 tasks
+control (definition in the declared order) postgres [before migration] _AsyncTask_Acct_note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; _AsyncTask_Acct_name_note: ["pending", "success"]
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+NORMTRIAL name declared=name_note normalized=name_note same=true
+control (definition in the declared order) postgres: migration accepted
+control (definition in the declared order) postgres [after migration] _AsyncTask_Acct_note_name: []; _AsyncTask_Acct_name_note: ["pending", "success"]
+Total tests: 1, passed: 1, failed: 0.
+NORMTRIAL name declared=note_name normalized=name_note same=false
+[fluxionlab/axiom] test migration/zz_c46r_manifest_order_wbtest.mbt:154 ("c46 review probe: manifest records sorted Properties for the task table name") failed: fluxionlab/axiom/migration.MigrationError.Runtime
+Total tests: 1, passed: 0, failed: 1.
+
+## full suite (moon test --target native)
+NORMTRIAL lines (calls of the name function on a Properties target without an explicit task_record_name): 0
+Total tests: 903, passed: 903, failed: 0.
