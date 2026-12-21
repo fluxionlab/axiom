@@ -1,22 +1,23 @@
 # Gate line 「比对在 src/ 未变的提交上运行时，沿用名单等于 11-trial-da991a5.txt 的 35 行」, run in a scratch directory
-# (run.sh not rerun: it rewrites the locked files of evidence/cycle-29/). target 8fc9285: the first step commit, src/ that of 49bba66.
-$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop d8989bb:docs/write-surface-closure/population.md --base 0a81e35 --target 8fc9285 --work $W/work --out $W/out > /dev/null
+# (run.sh not rerun: it rewrites the locked files of evidence/cycle-29/). target 84f2d27: the last step commit that changes population.md, src/ that of 49bba66.
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop d8989bb:docs/write-surface-closure/population.md --base 0a81e35 --target 84f2d27 --work $W/work --out $W/out > /dev/null
 [exit 0]
 $ head -8 $W/out/summary.txt
 population d8989bb:docs/write-surface-closure/population.md: 416 rows; 附录 H entries 416
-normalise norm-full-8fc9285: mode=full, files rewritten=134, moon fmt exit=0
+normalise norm-full-84f2d27: mode=full, files rewritten=134, moon fmt exit=0
 normalise norm-full-0a81e35: mode=full, files rewritten=0, moon fmt exit=0
 premise tree 0a81e35: docs from d8989bb
-premise tree 8fc9285-from-0a81e35: docs from d8989bb, src positions carried to the target in 15 files
-target: 8fc9285; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+premise tree 84f2d27-from-0a81e35: docs from d8989bb, src positions carried to the target in 15 files
+target: 84f2d27; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
 rows 416: 沿用 35, 重裁 381
 rows by the set of reason kinds:
 $ diff <(grep -E "^沿用: " $W/out/summary.txt) <(grep -E "^沿用: " docs/write-surface-closure/evidence/cycle-29/11-trial-da991a5.txt) && echo carry-list-identical-to-11-trial
 carry-list-identical-to-11-trial
 [exit 0]
 
+# The same gate run earlier on the first step commit (--target 8fc9285): exit 0, 沿用 35, carry-list-identical-to-11-trial.
 
-# Not the gate (fact only): the same command with --pop taken from the step commit's own population.md.
+# Not the gate (fact only): the same command with --pop and --target taken from the first step commit 8fc9285.
 $ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 8fc9285:docs/write-surface-closure/population.md --base 0a81e35 --target 8fc9285 --work $W/work2 --out $W/out2 > /dev/null
 [exit 0]
 $ sed -n 7p $W/out2/summary.txt

@@ -1,4 +1,9 @@
-# Regeneration of population.md (regen.sh runs the generator on src/ of 0a81e35 with the docs of the given source)
+# Regeneration of population.md (regen.sh runs the generator on src/ of 0a81e35 with the docs of the given source).
+# Step commits: 8fc9285 (first), 27e8281 (gate records), 84f2d27 (basis revisions after the advisor review); population.md last changed in 84f2d27.
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 84f2d27 $S/g2   # the last step commit that changes population.md
+population.md: identical to 84f2d27
+violations 0
+[exit 0]
 $ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 8fc9285 $S/g1   # the first step commit
 population.md: identical to 8fc9285
 violations 0
@@ -7,11 +12,11 @@ $ bash docs/write-surface-closure/evidence/cycle-30/regen.sh de04ad1 $S/g0   # t
 population.md: identical to de04ad1
 violations 0
 [exit 0]
-$ cmp $S/g0/view.md $S/g1/view.md && echo view-identical   # --view (no 归类/依据 columns) unchanged
+$ cmp $S/g0/view.md $S/g2/view.md && cmp $S/g1/view.md $S/g2/view.md && echo view-identical   # --view (no 归类/依据 columns) unchanged
 view-identical
 [exit 0]
 
-## disposition.py check on the generated file (first step commit)
+## disposition.py check on the generated file (84f2d27)
 rows 416 appendix-H 416 locked 144 unlocked 272
 missing disposition 0 missing step 0
 by disposition: {'不关闭': 63, '删除': 24, '暂定': 256, '加闸': 68, '保留': 4, '改为私有': 1}
@@ -19,8 +24,37 @@ by step: {'不再裁定': 125, 'M-04 末': 281, 'M-06 末': 9, 'M-03 末': 1}
 unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
 violations 0
 
-## appendix H rows whose line changed between de04ad1 and 8fc9285
-$ diff <(git show de04ad1:docs/write-surface-closure/population.md | grep -E '^\| `') <(git show 8fc9285:docs/write-surface-closure/population.md | grep -E '^\| `')
+## population.md between 8fc9285 and 84f2d27: only basis cells of rows and the group table change; appendix H unchanged
+$ git diff --numstat 8fc9285 84f2d27 -- docs/write-surface-closure/population.md; git diff -U0 8fc9285 84f2d27 -- docs/write-surface-closure/population.md | grep -E '^[-+]\| ' | cut -c1-12 | sort | uniq -c
+12	12	docs/write-surface-closure/population.md
+   1 +| HX-063 | 
+   1 +| HX-064 | 
+   1 +| HX-065 | 
+   1 +| HX-071 | 
+   1 +| HX-072 | 
+   1 +| HX-075 | 
+   1 +| TR-001 | 
+   1 +| TR-112 | 
+   1 +| TR-131 | 
+   1 +| TR-132 | 
+   1 +| TR-143 | 
+   1 -| HX-063 | 
+   1 -| HX-064 | 
+   1 -| HX-065 | 
+   1 -| HX-071 | 
+   1 -| HX-072 | 
+   1 -| HX-075 | 
+   1 -| TR-001 | 
+   1 -| TR-112 | 
+   1 -| TR-131 | 
+   1 -| TR-132 | 
+   1 -| TR-143 | 
+$ diff <(git show 8fc9285:docs/write-surface-closure/population.md | grep -E '^\| `') <(git show 84f2d27:docs/write-surface-closure/population.md | grep -E '^\| `') && echo appendix-H-identical
+appendix-H-identical
+[exit 0]
+
+## appendix H rows whose line changed between de04ad1 and 84f2d27
+$ diff <(git show de04ad1:docs/write-surface-closure/population.md | grep -E '^\| `') <(git show 84f2d27:docs/write-surface-closure/population.md | grep -E '^\| `')
 671,672c671,672
 < | `TR-004` | 未锁定 | 暂定 | 规则 C2 | 交互之内的写 | M-03 末 | 规则 U7 |
 < | `TR-005` | 未锁定 | 暂定 | 规则 C2 | 交互之内的写 | M-03 末 | 规则 U7 |
@@ -105,14 +139,14 @@ $ diff <(git show de04ad1:docs/write-surface-closure/population.md | grep -E '^\
 < | `HX-081` | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 保留 | 照抄归类栏 | — | M-03 末 | 规则 L2 |
 ---
 > | `HX-081` | 本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03） | 保留 | 照抄归类栏 | — | M-04 末 | 规则 L4 |
-[exit 1]
+[exit 1]   (diff: 1 = the files differ; the lines above are the changes)
 
 ## appendix H rows at M-03 末 after the step
-$ git show 8fc9285:docs/write-surface-closure/population.md | grep -E '^\| `' | awk -F'|' '{gsub(/^ +| +$/,"",$7); if ($7=="M-03 末") print}'
+$ git show 84f2d27:docs/write-surface-closure/population.md | grep -E '^\| `' | awk -F'|' '{gsub(/^ +| +$/,"",$7); if ($7=="M-03 末") print}'
   `HX-057`   未锁定   暂定   规则 C3   范围外并已登记  M-03 末  规则 U7  
 [exit 0]
 
 ## counts
-$ git show 8fc9285:docs/write-surface-closure/population.md | grep -nE '^处置：|^本节合计'
+$ git show 84f2d27:docs/write-surface-closure/population.md | grep -nE '^处置：|^本节合计'
 980:本节合计 138 行；本文件当前未归类 272 行。
 1718:处置：删除 24，改为私有 1，加闸 68，保留 4，不关闭 63，暂定 256，合计 416。裁定步：不再裁定 125，M-03 末 1，M-04 末 281，M-06 末 9，合计 416。

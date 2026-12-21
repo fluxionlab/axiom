@@ -11,3 +11,6 @@ $ moon info && moon fmt && git status --short -- src README.mbt.md
 
 $ git diff --stat 49bba66 8fc9285 -- src README.mbt.md
 (no output above = src/ and README.mbt.md unchanged)
+
+$ git diff --stat 49bba66 84f2d27 -- src README.mbt.md   # the later step commit changes docs only, so the ci.sh run above stands
+(no output above = src/ and README.mbt.md unchanged)
