@@ -84,5 +84,7 @@ $ bash docs/.../cycle-38/lane-a/gates.sh 296daad <scratch>   -> gates-own.txt
     src/runtime/setup_hook_and_hard_delete_test.mbt "_isDeleted_ hard-deletes entity, relation, reliance cascade, ..."
     src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt run_c02_10_atomic_guards_on_driver
     src/runtime/v21_erase_subject_compliance_test.mbt verify_external_blob_delete_error_propagates
-  In each the direct writes seed or trigger data; the asserted behaviour (reactive hard delete, migration guards,
+    (read at 520-569; at 5117-5133, 5273-5289, 5436-5452; at 1018-1058)
+  In each the direct writes seed or trigger data (let _ = ...; seeding loops before a migration; seeding before
+  erase_subject, whose error is the asserted one); the asserted behaviour (reactive hard delete, migration guards,
   blob delete error) is not the direct-write entry's own interface. None found to return.
