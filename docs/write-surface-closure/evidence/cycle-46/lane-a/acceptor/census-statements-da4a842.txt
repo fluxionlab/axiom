@@ -1,0 +1,30 @@
+# da4a842: statement sites on a task table name (cycle-45 acceptor's search), engine and migration, non-test files
+src/async_computations/engine.mbt:467:  let qtable = d.quote_identifier(entry.task_table_name)
+src/async_computations/engine.mbt:514:  let qtable = d.quote_identifier(entry.task_table_name)
+src/async_computations/engine.mbt:645:  let qtable = d.quote_identifier(entry.task_table_name)
+src/async_computations/engine.mbt:839:    d.quote_identifier(entry.task_table_name) +
+src/async_computations/engine.mbt:869:    d.quote_identifier(entry.task_table_name) +
+src/async_computations/engine.mbt:899:    d.quote_identifier(entry.task_table_name) +
+src/async_computations/engine.mbt:955:    d.quote_identifier(task_table_name) +
+src/async_computations/engine.mbt:1024:      let qtable = d.quote_identifier(entry.task_table_name)
+src/async_computations/engine.mbt:1324:  let qtable = d.quote_identifier(entry.task_table_name)
+src/async_computations/ddl.mbt:282:  let qtable = d.quote_identifier(task_table_name)
+src/migration/ddl_executor.mbt:892:  let qtable = dialect.quote_identifier(task_table_name)
+src/migration/recompute_executor.mbt:1649:    d.quote_identifier(task_table) +
+src/async_computations/engine.mbt:700:    setup_async_task_table(
+src/async_computations/engine.mbt:747:      let _ = invalidate_unapplied_in_tx(tx, entry, scope)
+src/async_computations/engine.mbt:773:      let _ = insert_pending_task_in_tx(tx, entry, host_id, args, freshness_key)
+src/async_computations/engine.mbt:801:          detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)
+src/async_computations/engine.mbt:937:      invalidate_unapplied_in_tx(tx, entry, scope)
+src/async_computations/engine.mbt:1107:              mark_task_status_in_tx(
+src/async_computations/engine.mbt:1141:                mark_task_status_in_tx(
+src/async_computations/engine.mbt:1185:        mark_task_status_in_tx(
+src/async_computations/engine.mbt:1238:      mark_task_status_in_tx(
+src/async_computations/engine.mbt:1659:          cleanup_single_task_table_in_tx(
+src/migration/recompute_executor.mbt:1679:  invalidate_async_task_table_by_name_in_tx(
+src/migration/recompute_executor.mbt:1719:        invalidate_async_task_table_by_name_in_tx(
+src/migration/recompute_executor.mbt:3614:  let mut invalidated_async_tasks : Int64 = invalidate_retired_async_task_tables_in_tx(
+src/migration/recompute_executor.mbt:3845:      let deleted_tasks = invalidate_async_tasks_for_target_in_tx(
+src/migration/keyset_batch.mbt:555:        let inv_cnt = invalidate_retired_async_task_tables_in_tx(
+src/migration/keyset_batch.mbt:1035:                    local_inv = invalidate_async_tasks_for_target_in_tx(
+src/migration/keyset_batch.mbt:1140:                let local_inv = invalidate_async_tasks_for_target_in_tx(

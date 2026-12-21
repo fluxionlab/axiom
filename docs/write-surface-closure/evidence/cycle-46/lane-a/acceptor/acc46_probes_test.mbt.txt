@@ -108,6 +108,7 @@ async fn acc46_pp_run(label : String, defs : Array[@async_computations.AsyncComp
 async test "acc46 probe A: Properties target with the properties in another order" {
   acc46_pp_run("declared order", [acc46_pp_def("pp_async", ["name", "note"])])
   acc46_pp_run("reversed order", [acc46_pp_def("pp_async", ["note", "name"])])
+  acc46_pp_run("a property listed twice", [acc46_pp_def("pp_async", ["name", "note", "name"])])
   acc46_pp_run("both orders", [
     acc46_pp_def("pp_async", ["name", "note"]),
     acc46_pp_def("pp_async_2", ["note", "name"]),

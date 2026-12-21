@@ -1,9 +1,13 @@
+# acc46_probes_test.mbt on src/ of da4a842
 A declared order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note"]
 A declared order: list_tasks(pp_async) accepted, 0 tasks
 A declared order: the task table the schema's binding names: _AsyncTask_Acct_name_note
 A reversed order: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_note_name"]
 A reversed order: list_tasks(pp_async) accepted, 0 tasks
 A reversed order: the task table the schema's binding names: _AsyncTask_Acct_name_note
+A a property listed twice: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note_name"]
+A a property listed twice: list_tasks(pp_async) accepted, 0 tasks
+A a property listed twice: the task table the schema's binding names: _AsyncTask_Acct_name_note
 A both orders: registered; attach+setup accepted; task tables now: ["_AsyncTask_Acct_name_note", "_AsyncTask_Acct_note_name"]
 A both orders: list_tasks(pp_async) accepted, 0 tasks
 A both orders: list_tasks(pp_async_2) accepted, 0 tasks
