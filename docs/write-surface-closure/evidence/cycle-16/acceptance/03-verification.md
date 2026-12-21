@@ -74,10 +74,11 @@
 - **执行证据。** 既有测试在基线门禁中通过，它们断言删除会级联：
   - `src/runtime/setup_hook_and_hard_delete_test.mbt:337`（「… reliance cascade …」）；
   - `src/storage/relation_matrix_test.mbt:1758`、`:1765`（「multi-hop reliance cascade」，两个方言各一）。
-- **可达性。** 我没有找到编译期的限制：
-  - `src/core/schema.mbt:3789` 对 `is_target_reliance` 只要求源端基数为 1；
-  - `src/core/compile.mbt` 没有关于 reliance 与派生实体的规则。
-  - 因此计算拥有的实体可以是这类关系的源，也可以被别的实体的内联外键引用。
+- **可达性：没有执行验证。**
+  - 检索 `src/core/schema.mbt`、`src/core/compile.mbt` 中的 `reliance`，以及 `derived` 加 relation、endpoint、source_entity、target_entity，都没有找到禁止计算拥有的实体做关系端点的规则。`schema.mbt:3789` 对 `is_target_reliance` 只要求源端基数为 1。
+  - 树里没有找到现成的正例 schema。查过 `vertical_spine_e2e_test.mbt:2080`、`transform_contract_test.mbt:82` 起的套件、`event_folded_erase_test.mbt`。
+  - 因此「计算拥有的实体被级联波及」只是代码路径上的事实，不是已执行的事实。
+  - 对 TR-164，可达性由代码本身给出。留存针对的是普通事实实体，它的三条删除路径都直接调用 `self.storage.delete_in_tx` 删留存实体（`src/runtime/retention.mbt:190`、`:276`、`:361`）。`:76`–`:80` 的文档注释还写明，存在「relation endpoint, or incoming foreign key」时必须走 `delete_in_tx`。
 - **级联的声明来源。** `Relation.is_target_reliance`（`src/core/relation.mbt:73`），以及关系的基数与布局：`src/storage/table_map.mbt:2428`–`:2446` 决定内联外键放在哪个实体上。
 - **结论。** 级联由 schema 静态确定，按 P-1 口径 (a) 仍是声明驱动，归类标签不变。依据写的写集漏了其它实体的行与列，以及它们的声明来源。
 - **与 D-04 的关系。** D-04 的条件是「方法体校验了所写对象是当前属主的目标」，而本行的级联部分不满足这一字面条件。这一行要么靠 P-1 (a) 直接成立，要么需要 D-04 的措辞覆盖它。这与 N-21（TR-158：守卫的对象窄于实际写入的对象）同形。
@@ -90,7 +91,9 @@
   - TR-152、TR-153、TR-159–TR-162：更新与 upsert 路径对单表 `UPDATE`（`:2889`、`:3073`、`:3108`）。`settle_inline_fk_transitions_in_tx`（`src/storage/filtered_views.mbt:2088`）只读并产生事件，依据成立。
 - **一条线索，没有执行验证，不阻塞，交复评参考。** `collect_inline_fk_transition_checks_in_tx`（`filtered_views.mbt:1962`）处理补丁中含有挂在该实体上的内联外键属性的情形。所以 `Entity(X)` 属主经 `update_owned_entity` / `create_owned_entity` 可能改写挂在 X 上的另一条关系的链接。「属主为实体是否覆盖挂在它上面的关系」没有定论。
 - **已锁定行：** 检索已归类、依据含删除的保留类行，得到 TR-154、TR-157、TR-164 与三行交互之内的写。
-  - **TR-164** `Controller::maintain_entity_retention`（第 6 圈锁定）的依据写「写集：只删除声明了留存策略的实体的行」。它到达 `ERStorage::delete_in_tx`×4（人口第 5 栏），即同一级联。「只」字与事实不符。同一误区，随卡片 1 一并修正。
+  - **TR-164** `Controller::maintain_entity_retention`（第 6 圈锁定）的依据写「写集：只删除声明了留存策略的实体的行」。
+    - 它的三条删除路径直接对留存实体调用 `delete_in_tx`（`src/runtime/retention.mbt:190`、`:276`、`:361`），文档注释 `:76`–`:80` 也预期了关系端点与引用外键，即同一级联。
+    - 「只」字与事实不符。同一误区，随卡片 1 一并修正。
   - 三行交互之内的写的标签不依赖写集，不受影响。
   - TR-151 的 `create_in_tx` 是平铺插入（`er_storage.mbt:642` 起），不受影响。
 
