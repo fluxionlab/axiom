@@ -605,7 +605,7 @@ M-03 第 (3b) 步，第 28 圈 B 路。工作者 Claude Opus 5.5 high，新起�
      |---|---|---|---|
      | pc-positions（正） | 目标 | 120 个非测试源文件各在第一个声明前插一个填充声明；7 份 `.mbti` 各插两行注释；整文件前提的 4 个文件不动 | 判定与主运行相同，56 条前提的状态全部相同。其中 38 条命令的原始输出因位置移动而不同 |
      | pc-positions-uncarried（反衬） | 同上 | 加 `--carry-positions off` | 4 条前提由 same 变为 differs，6 行翻转。这说明正对照不是自然成立的：拿掉搬位置，它就失败 |
-     | pc-import-line（反） | 基准 | 在 `src/driver/pkg.generated.mbti` 与 `src/driver/moon.pkg` 的导入块各加一行 | 对照基准自比（沿用 98），翻转 HX-042–HX-049 共 8 行，与预期相同 |
+     | pc-import-line（反） | 基准 | 在 `src/driver/pkg.generated.mbti` 与 `src/driver/moon.pkg` 的导入块各加一行 | 对照基准自比（沿用 97；98 行中只有 HX-124 不沿用，因为 C36、C37 在相同的两棵树上也是 unknown），翻转 HX-042–HX-049 共 8 行，与预期相同 |
      | pc-grep-line（反） | 基准 | 在 `src/storage/er_storage.mbt` 的一个新填充声明里加一行注释，含 `hnsw_iterative_scan_sql` | 翻转 SN-001–SN-007 共 7 行，与预期相同 |
 
    - **`03`，第 28 圈的声明对照。** 用本圈的主运行（沿用 36）重跑，十段有预期的都是 `as expected`；n7 照旧没有独立预期。
