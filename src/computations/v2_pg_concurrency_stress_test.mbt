@@ -1969,23 +1969,25 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [6/7]: RecordStateM
 
     // Create host ledger with balance = 100.00, bonus = 0, attempt_fence = 1 (via direct storage seed + RSM init)
     let lid = "loop_ledger_1"
-    let _ = @driver.with_transaction(drv_a, async fn(tx) {
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv_a, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl_a.storage.create_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "PgLoopLedger",
-        Map([
-          ("id", @driver.SqlValue::Text(lid)),
-          ("status", @driver.SqlValue::Text("active")),
-          ("attempt_fence", @driver.SqlValue::Int(1L)),
-          ("balance", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
-          ("bonus", @driver.SqlValue::Int(0L)),
-        ]),
-        evs,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let _ = ctrl_a
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "PgLoopLedger",
+          Map([
+            ("id", @driver.SqlValue::Text(lid)),
+            ("status", @driver.SqlValue::Text("active")),
+            ("attempt_fence", @driver.SqlValue::Int(1L)),
+            ("balance", @driver.SqlValue::Decimal(pg_conc_dec("100.00"))),
+            ("bonus", @driver.SqlValue::Int(0L)),
+          ]),
+          evs,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
     })
 
     // 1. Concurrent SubDecimal deductions: 2 independent PG connections x 5 rounds of -10.00 each = -100.00 total
@@ -2355,7 +2357,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
           round.to_string() +
           ": Global Decimal Average must converge to 0.00",
       )
-      let rel_after = ctrl_a.storage
+      let rel_after = ctrl_a
+        .storage(@kernel.Cap::mint())
         .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
         .unwrap()
       assert_eq(
@@ -2432,7 +2435,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
         ctrl_a.get_global_value("g_avg_amount"),
         Some(@driver.SqlValue::Decimal(pg_conc_dec("40.00"))),
       )
-      let rel_mid = ctrl_a.storage
+      let rel_mid = ctrl_a
+        .storage(@kernel.Cap::mint())
         .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
         .unwrap()
       assert_eq(
@@ -2521,7 +2525,8 @@ async test "v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Rel
       ctrl_a.get_global_value("g_every_active_ne"),
       Some(@driver.SqlValue::Bool(true)),
     )
-    let rel_final = ctrl_a.storage
+    let rel_final = ctrl_a
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv_a, "PgAggTeamMember", rel_id)
       .unwrap()
     assert_eq(

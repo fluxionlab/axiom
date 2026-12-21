@@ -1336,7 +1336,11 @@ async fn run_c01_04_ddl_and_catalog_suite(
 
   // Zero drift on full catalog superset check
   let m_v2 = build_migration_manifest(s_v2)
-  let viols_v2 = find_catalog_superset_violations(c2.storage, driver, m_v2)
+  let viols_v2 = find_catalog_superset_violations(
+    c2.storage(@kernel.Cap::mint()),
+    driver,
+    m_v2,
+  )
   assert_eq(viols_v2, [])
 
   // 2. PG NUMERIC(p,s) precision exact introspection & mismatch negative control
@@ -1443,7 +1447,7 @@ async test "PG NUMERIC(p,s) precision, GIN/HNSW/Partial secondary index & Outbox
   )
   assert_eq(
     find_catalog_superset_violations(
-      c_fresh.storage,
+      c_fresh.storage(@kernel.Cap::mint()),
       sq_fresh,
       build_migration_manifest(s_ports),
     ),
@@ -1570,18 +1574,20 @@ async fn run_c01_07_08_rolling_compat_suite(
   let c_v1 = @runtime.Controller::new(s_v1, driver)
   let install_out = engine.setup(c_v1, options=SetupMigrationOptions::install())
   let v1_hash = install_out.model_hash
-  let _ = c_v1.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-1")),
-      ("status", @driver.SqlValue::Text("open")),
-      ("total", @driver.SqlValue::Decimal(v2_c01_decimal("12.500000"))),
-      ("attempt_fence", @driver.SqlValue::Int(0L)),
-    ]),
-    [],
-  )
+  let _ = c_v1
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-1")),
+        ("status", @driver.SqlValue::Text("open")),
+        ("total", @driver.SqlValue::Decimal(v2_c01_decimal("12.500000"))),
+        ("attempt_fence", @driver.SqlValue::Int(0L)),
+      ]),
+      [],
+    )
 
   // Additive N-1 compatible evolution (nullable col, non-unique explicit + Pass 5 inferred index,
   // OutboxSpec, ScheduledTriggerSpec, ExternalProcessSpec, PolicyBinding, brand-new table)
@@ -1679,18 +1685,20 @@ async fn run_c01_07_08_rolling_compat_suite(
     options=SetupMigrationOptions::attach(),
   )
   assert_eq(attach_out.mode, Some(SetupManifestMode::DeclaredCompatible))
-  let created_by_v1 = c_v1_replica.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-2")),
-      ("status", @driver.SqlValue::Text("open")),
-      ("total", @driver.SqlValue::Decimal(v2_c01_decimal("25.000000"))),
-      ("attempt_fence", @driver.SqlValue::Int(0L)),
-    ]),
-    [],
-  )
+  let created_by_v1 = c_v1_replica
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-2")),
+        ("status", @driver.SqlValue::Text("open")),
+        ("total", @driver.SqlValue::Decimal(v2_c01_decimal("25.000000"))),
+        ("attempt_fence", @driver.SqlValue::Int(0L)),
+      ]),
+      [],
+    )
   assert_true(created_by_v1.id() is Some(_))
 
   // Verify all incompatible evolution categories are classified compatible == false
@@ -1961,7 +1969,7 @@ async fn run_c01_09_cache_cleanup_suite(
     )
   }
 
-  let _ = @driver.with_transaction(driver, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     clear_computation_internal_cache_in_tx(tx, "Order.min_amt")
     clear_computation_internal_cache_in_tx(tx, "kp_summary")
   })

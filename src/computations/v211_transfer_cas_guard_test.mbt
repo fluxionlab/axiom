@@ -1007,7 +1007,8 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
       ]),
     ),
   )
-  let rel_after = ctrl.storage
+  let rel_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(drv, "GuardRelEdge", rel_id)
     .unwrap()
   assert_eq(rel_after.get("status"), Some(@driver.SqlValue::Text("done")))

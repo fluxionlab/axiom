@@ -184,7 +184,7 @@ async fn apply_fact_backfill_row_in_tx(
     Some(v) if !v.is_null() => return
     _ => ()
   }
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let tm = storage.table_map
   match rec.id() {
     Some(rid) if rid.length() > 0 => {
@@ -240,7 +240,7 @@ async fn backfill_new_fact_property_defaults_in_tx(
   stats~ : ExecutionStatsTracker? = None,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Unit raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let tm = storage.table_map
   let now_ms = controller.now_ms()
   for bf in backfills {
@@ -723,8 +723,8 @@ fn build_old_filtered_eval_storage(
   @storage.ERStorage::new(
     temp_schema,
     controller.dialect(),
-    property_types=Some(controller.storage.property_types),
-    ignore_unsupported_index_methods=controller.storage.ignore_unsupported_index_methods,
+    property_types=Some(controller.storage(@kernel.Cap::mint()).property_types),
+    ignore_unsupported_index_methods=controller.storage(@kernel.Cap::mint()).ignore_unsupported_index_methods,
   )
 }
 
@@ -784,7 +784,7 @@ async fn recompute_filtered_memberships_in_tx(
             let mut last_id : String? = None
             while true {
               let matched = fetch_entity_keyset_batch_in_tx(
-                controller.storage,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 e.name,
                 last_id,
@@ -823,7 +823,7 @@ async fn recompute_filtered_memberships_in_tx(
                 let mut last_id : String? = None
                 while true {
                   let matched = fetch_entity_keyset_batch_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     e.name,
                     last_id,
@@ -893,7 +893,7 @@ async fn recompute_filtered_memberships_in_tx(
                 let mut new_cursor : String? = None
                 while true {
                   let page = fetch_entity_keyset_batch_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     e.name,
                     new_cursor,
@@ -982,9 +982,11 @@ async fn recompute_filtered_memberships_in_tx(
       Some(nf) =>
         match prev_relations.get(r.name) {
           None => {
-            let matched = controller.storage.find_relations_in_tx(tx, r.name) catch {
-              err => raise MigrationError::Storage(err)
-            }
+            let matched = controller
+              .storage(@kernel.Cap::mint())
+              .find_relations_in_tx(tx, r.name) catch {
+                err => raise MigrationError::Storage(err)
+              }
             for rec in matched {
               let lid = canonical_relation_link_id(rec)
               if lid.length() > 0 {
@@ -1004,12 +1006,11 @@ async fn recompute_filtered_memberships_in_tx(
           Some(pr) =>
             match pr.filtered_json {
               None => {
-                let matched = controller.storage.find_relations_in_tx(
-                  tx,
-                  r.name,
-                ) catch {
-                  err => raise MigrationError::Storage(err)
-                }
+                let matched = controller
+                  .storage(@kernel.Cap::mint())
+                  .find_relations_in_tx(tx, r.name) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
                 for rec in matched {
                   let lid = canonical_relation_link_id(rec)
                   if lid.length() > 0 {
@@ -1027,12 +1028,11 @@ async fn recompute_filtered_memberships_in_tx(
                 }
               }
               Some(pf) if pf != nf => {
-                let new_matched = controller.storage.find_relations_in_tx(
-                  tx,
-                  r.name,
-                ) catch {
-                  err => raise MigrationError::Storage(err)
-                }
+                let new_matched = controller
+                  .storage(@kernel.Cap::mint())
+                  .find_relations_in_tx(tx, r.name) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
                 let old_matched = match old_eval_storage {
                   Some(os) =>
                     os.find_relations_in_tx(tx, r.name) catch {
@@ -2009,7 +2009,7 @@ async fn validate_takeover_preserve_checks_before_phase1(
       type_changing_tables.set(op.table_name, true)
     }
   }
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let d = driver.dialect()
   for dec in approved_diff.decisions {
     match dec {
@@ -2041,7 +2041,10 @@ async fn validate_takeover_preserve_checks_before_phase1(
             }
         }
         let (table_name, col_by_prop) = match
-          resolve_host_table_and_columns(controller.storage, host_record) {
+          resolve_host_table_and_columns(
+            controller.storage(@kernel.Cap::mint()),
+            host_record,
+          ) {
           Some(pair) => pair
           None => continue
         }
@@ -2052,7 +2055,8 @@ async fn validate_takeover_preserve_checks_before_phase1(
           Some(t) => t
           None => continue
         }
-        for mc in controller.storage.table_map.managed_constraints() {
+        for
+          mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
           if mc.table_name != table_name ||
             mc.kind != @storage.ManagedConstraintKind::Check {
             continue
@@ -2078,7 +2082,7 @@ async fn validate_takeover_preserve_checks_before_phase1(
             continue
           }
           let ddl = @storage.compile_check_constraint_ddl(
-            controller.storage.schema_dialect,
+            controller.storage(@kernel.Cap::mint()).schema_dialect,
             mc.physical_name,
             mc.record_name,
             expr,
@@ -2090,7 +2094,7 @@ async fn validate_takeover_preserve_checks_before_phase1(
             extract_check_expr_from_ddl(
               ddl,
               mc.physical_name,
-              controller.storage.schema_dialect,
+              controller.storage(@kernel.Cap::mint()).schema_dialect,
             ) {
             Some(s) => s
             None => continue
@@ -2170,7 +2174,10 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
   }
 
   let (table_name, col_by_prop) = match
-    resolve_host_table_and_columns(controller.storage, host_record) {
+    resolve_host_table_and_columns(
+      controller.storage(@kernel.Cap::mint()),
+      host_record,
+    ) {
     Some(pair) => pair
     None =>
       raise MigrationError::InvalidApprovedDiff(
@@ -2185,7 +2192,8 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
 
   // 1. Non-null column & NonNullConstraint validation
   let non_null_constrained : Map[String, Bool] = Map([])
-  for mc in controller.storage.table_map.managed_constraints() {
+  for
+    mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
     if mc.table_name == table_name &&
       mc.kind == @storage.ManagedConstraintKind::NonNull {
       for p in mc.properties {
@@ -2250,13 +2258,13 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
       allowed_states.sort()
       match target {
         @runtime.ComputationTarget::Property(entity~, property~) => {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
             entity,
           )
           let mut last_id : String? = None
           while true {
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               entity,
               last_id,
@@ -2273,7 +2281,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
               match rec.get(property) {
                 Some(@driver.SqlValue::Text(s)) if allowed_set.contains(s) =>
                   write_persisted_sm_state_in_tx(
-                    controller.storage,
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     handle_id,
                     Some(rid),
@@ -2321,13 +2329,13 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
         }
       }
       allowed_states.sort()
-      let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+      let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
         host_record,
       )
       let mut last_id : String? = None
       while true {
         let rows = fetch_record_keyset_batch_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           host_record,
           last_id,
@@ -2417,7 +2425,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
 
   // 3. Validate all table CheckConstraints via @storage.compile_check_constraint_ddl
   validate_takeover_preserve_check_constraints_in_tx(
-    controller.storage,
+    controller.storage(@kernel.Cap::mint()),
     tx,
     item.data_context,
     host_record,
@@ -3128,7 +3136,9 @@ fn prepare_recompute_plan_metadata(
       let prev_id = prev_entity_identity_by_name.get(ne.name).unwrap_or(None)
       if prev_id != ne.identity_json {
         identity_changed_entities.set(
-          controller.storage.table_map.resolve_base_entity_name(ne.name),
+          controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+            ne.name,
+          ),
           true,
         )
       }
@@ -3141,7 +3151,9 @@ fn prepare_recompute_plan_metadata(
       pair.1 == TakeoverStrategy::TakeoverWithBackfill {
       let ename = if dc.has_prefix("entity:") { dc[7:].to_owned() } else { dc }
       deferred_identity_entities.set(
-        controller.storage.table_map.resolve_base_entity_name(ename),
+        controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+          ename,
+        ),
         true,
       )
     }
@@ -3155,7 +3167,7 @@ fn prepare_recompute_plan_metadata(
         !cm.is_async &&
         !cm.is_event_based &&
         cm.computation_type != "ScopedSequence" => {
-        let base_e = controller.storage.table_map.resolve_base_entity_name(
+        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
           cm.target_record,
         )
         if identity_changed_entities.contains(base_e) {
@@ -3166,10 +3178,13 @@ fn prepare_recompute_plan_metadata(
       Some(cm) if cm.target_kind == "property" =>
         match cm.target_property {
           Some(prop_name) => {
-            let base_e = controller.storage.table_map.resolve_base_entity_name(
+            let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
               cm.target_record,
             )
-            match controller.storage.table_map.get_entity(base_e) {
+            match
+              controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+                base_e,
+              ) {
               Some(em) =>
                 match em.identity {
                   Some(ident) if ident.properties.contains(prop_name) =>
@@ -3182,10 +3197,11 @@ fn prepare_recompute_plan_metadata(
           None => ()
         }
       Some(cm) if cm.target_kind == "properties" => {
-        let base_e = controller.storage.table_map.resolve_base_entity_name(
+        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
           cm.target_record,
         )
-        match controller.storage.table_map.get_entity(base_e) {
+        match
+          controller.storage(@kernel.Cap::mint()).table_map.get_entity(base_e) {
           Some(em) =>
             match em.identity {
               Some(ident) =>
@@ -3249,7 +3265,7 @@ async fn apply_async_property_row_in_tx(
   match handler_fn(hctx) {
     Some(val) =>
       write_migration_scalar_value_in_tx(
-        controller.storage,
+        controller.storage(@kernel.Cap::mint()),
         tx,
         target,
         Some(rid),
@@ -3259,7 +3275,7 @@ async fn apply_async_property_row_in_tx(
     None =>
       if is_prop_takeover {
         write_migration_scalar_value_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           target,
           Some(rid),
@@ -3303,7 +3319,7 @@ async fn apply_event_rebuild_property_row_in_tx(
     None =>
       if is_state_machine {
         read_persisted_sm_state_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           handle_id,
           Some(rid),
@@ -3328,7 +3344,7 @@ async fn apply_event_rebuild_property_row_in_tx(
         _ => ()
       }
       write_migration_scalar_value_in_tx(
-        controller.storage,
+        controller.storage(@kernel.Cap::mint()),
         tx,
         target,
         Some(rid),
@@ -3350,7 +3366,7 @@ async fn apply_event_rebuild_property_row_in_tx(
             }
             if valid {
               write_persisted_sm_state_in_tx(
-                controller.storage,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 handle_id,
                 Some(rid),
@@ -3376,7 +3392,7 @@ async fn apply_event_rebuild_property_row_in_tx(
           _ => ()
         }
         write_migration_scalar_value_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           target,
           Some(rid),
@@ -3529,28 +3545,34 @@ async fn apply_event_rebuild_properties_row_in_tx(
     None => ()
   }
   if patch.length() > 0 {
-    if controller.storage.table_map.is_relation_or_relation_view(record) {
-      let _ = controller.storage.update_relation_by_id_in_tx(
-        @kernel.Cap::mint(),
-        tx,
+    if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
         record,
-        rid,
-        patch,
-        item_events,
-      ) catch {
-        err => raise MigrationError::Storage(err)
-      }
+      ) {
+      let _ = controller
+        .storage(@kernel.Cap::mint())
+        .update_relation_by_id_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          record,
+          rid,
+          patch,
+          item_events,
+        ) catch {
+          err => raise MigrationError::Storage(err)
+        }
     } else {
-      let _ = controller.storage.update_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        record,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-        patch,
-        item_events,
-      ) catch {
-        err => raise MigrationError::Storage(err)
-      }
+      let _ = controller
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          record,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+          patch,
+          item_events,
+        ) catch {
+          err => raise MigrationError::Storage(err)
+        }
     }
   }
 }
@@ -3617,7 +3639,7 @@ async fn run_migration_recomputations_in_tx(
   let reset_for_identity_change = meta.reset_for_identity_change
 
   ensure_entity_identity_indexes_in_tx(
-    controller.storage,
+    controller.storage(@kernel.Cap::mint()),
     tx,
     skip_entities=deferred_identity_entities,
   )
@@ -3632,7 +3654,7 @@ async fn run_migration_recomputations_in_tx(
       Some(a) =>
         collect_audited_deletions(
           a,
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           comp_manifest,
           item,
           item_events,
@@ -3852,13 +3874,13 @@ async fn run_migration_recomputations_in_tx(
       }
       match target {
         @runtime.ComputationTarget::Property(entity~, property~) => {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
             entity,
           )
           let mut last_id : String? = None
           while true {
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               entity,
               last_id,
@@ -3899,7 +3921,7 @@ async fn run_migration_recomputations_in_tx(
           match handler_fn(hctx) {
             Some(val) =>
               write_migration_scalar_value_in_tx(
-                controller.storage,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 target,
                 None,
@@ -3965,13 +3987,13 @@ async fn run_migration_recomputations_in_tx(
       }
       match target {
         @runtime.ComputationTarget::Property(entity~, property~) => {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
             entity,
           )
           let mut last_id : String? = None
           while true {
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               entity,
               last_id,
@@ -4036,18 +4058,21 @@ async fn run_migration_recomputations_in_tx(
           }
         }
         @runtime.ComputationTarget::Properties(record~, properties~) => {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
             record,
           )
           let col_by_prop : Map[String, @storage.ColumnMapping] = match
-            resolve_host_table_and_columns(controller.storage, record) {
+            resolve_host_table_and_columns(
+              controller.storage(@kernel.Cap::mint()),
+              record,
+            ) {
             Some((_, cmap)) => cmap
             None => Map([])
           }
           let mut last_id : String? = None
           while true {
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               record,
               last_id,
@@ -4101,7 +4126,7 @@ async fn run_migration_recomputations_in_tx(
         @runtime.ComputationTarget::Global(_) => {
           let pstate = if is_state_machine {
             read_persisted_sm_state_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               handle_id,
               None,
@@ -4118,7 +4143,7 @@ async fn run_migration_recomputations_in_tx(
           match handler_fn(hctx) {
             Some(val) =>
               write_migration_scalar_value_in_tx(
-                controller.storage,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 target,
                 None,
@@ -4132,7 +4157,7 @@ async fn run_migration_recomputations_in_tx(
         | @runtime.ComputationTarget::Relation(_) => {
           let pstate = if is_state_machine {
             read_persisted_sm_state_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               handle_id,
               None,
@@ -4191,19 +4216,21 @@ async fn run_migration_recomputations_in_tx(
       is_entity_identity_reset {
       match target {
         @runtime.ComputationTarget::Entity(ename) => {
-          let _ = controller.storage.delete_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            ename,
-            @storage.MatchExp::All,
-            item_events,
-          ) catch {
-            err => raise MigrationError::Storage(err)
-          }
+          let _ = controller
+            .storage(@kernel.Cap::mint())
+            .delete_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              ename,
+              @storage.MatchExp::All,
+              item_events,
+            ) catch {
+              err => raise MigrationError::Storage(err)
+            }
           // Now that stale/legacy rows have been discarded, ensure any newly added or
           // changed Entity.identity unique index exists before compute_full inserts rows.
           ensure_entity_identity_index_for_entity_in_tx(
-            controller.storage,
+            controller.storage(@kernel.Cap::mint()),
             tx,
             ename,
           )
@@ -4213,9 +4240,11 @@ async fn run_migration_recomputations_in_tx(
     } else if takeover_target_opt == Some(TakeoverTargetType::Relation) {
       match target {
         @runtime.ComputationTarget::Relation(rname) => {
-          let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
-            err => raise MigrationError::Storage(err)
-          }
+          let old_links = controller
+            .storage(@kernel.Cap::mint())
+            .find_relations_in_tx(tx, rname) catch {
+              err => raise MigrationError::Storage(err)
+            }
           for link in old_links {
             match
               (
@@ -4223,16 +4252,18 @@ async fn run_migration_recomputations_in_tx(
                 link.get("target_id").bind(@driver.SqlValue::as_text),
               ) {
               (Some(sid), Some(tid)) => {
-                let _ = controller.storage.delete_relation_in_tx(
-                  @kernel.Cap::mint(),
-                  tx,
-                  rname,
-                  sid,
-                  tid,
-                  item_events,
-                ) catch {
-                  err => raise MigrationError::Storage(err)
-                }
+                let _ = controller
+                  .storage(@kernel.Cap::mint())
+                  .delete_relation_in_tx(
+                    @kernel.Cap::mint(),
+                    tx,
+                    rname,
+                    sid,
+                    tid,
+                    item_events,
+                  ) catch {
+                    err => raise MigrationError::Storage(err)
+                  }
               }
               _ => ()
             }
@@ -4243,7 +4274,7 @@ async fn run_migration_recomputations_in_tx(
     }
 
     let comp_ctx = @runtime.ComputationContext::new(
-      storage=controller.storage,
+      storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=tx_now_ms,
       active_owner=Some(target),
@@ -4257,7 +4288,7 @@ async fn run_migration_recomputations_in_tx(
           err => raise MigrationError::Runtime(err)
         }
         apply_migration_computation_output_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           item.data_context,
           item.computation_id,
@@ -4283,13 +4314,13 @@ async fn run_migration_recomputations_in_tx(
             schema_spec_opt,
             stats,
           ) {
-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
+          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
             entity,
           )
           let mut last_id : String? = None
           while true {
             let rows = fetch_record_keyset_batch_in_tx(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               tx,
               entity,
               last_id,
@@ -4308,7 +4339,7 @@ async fn run_migration_recomputations_in_tx(
                 err => raise MigrationError::Runtime(err)
               }
               apply_migration_computation_output_in_tx(
-                controller.storage,
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 item.data_context,
                 item.computation_id,
@@ -4768,7 +4799,7 @@ async fn seed_scoped_sequences_in_tx(
   approved_diff : MigrationDiff,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Int32 raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let tm = storage.table_map
   let mut seeded_scopes : Int32 = 0
 

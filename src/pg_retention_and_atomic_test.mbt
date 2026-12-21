@@ -796,13 +796,15 @@ async fn run_real_dict_interop_on_driver(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(
-    ctrl.storage.get_global_value(driver, "item_count"),
+    ctrl.storage(@kernel.Cap::mint()).get_global_value(driver, "item_count"),
     Some(@driver.SqlValue::Int(1L)),
   )
 
   // Global value written via storage.atomic_increment_global is readable via ctrl.get_global_value
   assert_eq(
-    ctrl.storage.atomic_increment_global(
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .atomic_increment_global(
       @kernel.Cap::mint(),
       driver,
       "global_seq",
@@ -823,7 +825,7 @@ async fn run_real_dict_interop_on_driver(
   assert_true(cas_res.error is None)
   assert_eq(cas_results, [true])
   assert_eq(
-    ctrl.storage.get_global_value(driver, "global_seq"),
+    ctrl.storage(@kernel.Cap::mint()).get_global_value(driver, "global_seq"),
     Some(@driver.SqlValue::Int(10L)),
   )
   let bump_res = ctrl.dispatch(

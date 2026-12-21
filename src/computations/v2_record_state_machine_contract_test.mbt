@@ -1200,7 +1200,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(state_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip (no error, state unchanged)
     let _ = ctrl.dispatch(
@@ -1249,7 +1252,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(ver_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip
     let _ = ctrl.dispatch(
@@ -1298,7 +1304,10 @@ async test "v2 RecordStateMachine: conflict classification matrix, FailWithConfl
       _ => false
     }
     assert_true(fence_err)
-    assert_eq(ctrl.storage.find(drv, "TentativeLog").length(), 0)
+    assert_eq(
+      ctrl.storage(@kernel.Cap::mint()).find(drv, "TentativeLog").length(),
+      0,
+    )
 
     //    - StaleJob -> IgnoreStale => Skip
     let _ = ctrl.dispatch(
@@ -1504,7 +1513,8 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
     )
     let lid = link.id().unwrap()
 
-    let init_link = ctrl.storage
+    let init_link = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv, "TaskAssignment", lid)
       .unwrap()
     assert_eq(init_link.get("status"), Some(@driver.SqlValue::Text("assigned")))
@@ -1589,7 +1599,8 @@ async test "v2 RecordStateMachine: Relation host JoinTable multi-column CAS & co
         ]),
       ),
     )
-    let done_link = ctrl.storage
+    let done_link = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(drv, "TaskAssignment", lid)
       .unwrap()
     assert_eq(
@@ -2351,19 +2362,21 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
       RefOutcome::Conflict(@runtime.ConcurrencyConflictKind::VersionConflict),
     )
     // Inject the bad stale write directly into DB and confirm oracle DB check rejects it (RED)
-    let _ = @driver.with_transaction(drv, async fn(tx) {
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl.storage.update_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_cas_id)),
-        Map([
-          ("status", @driver.SqlValue::Text("running")),
-          ("version", @driver.SqlValue::Int(1L)),
-        ]),
-        evs,
-      )
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_cas_id)),
+          Map([
+            ("status", @driver.SqlValue::Text("running")),
+            ("version", @driver.SqlValue::Int(1L)),
+          ]),
+          evs,
+        )
     })
     let corrupted_row = ctrl
       .find_one(
@@ -2383,15 +2396,17 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
     spy.reset()
     let torn_events : Array[@storage.RecordMutationEvent] = []
     let mut saw_torn_row = false
-    let _ = @driver.with_transaction(drv, async fn(tx) {
-      let _ = ctrl.storage.update_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
-        Map([("status", @driver.SqlValue::Text("running"))]),
-        torn_events,
-      )
+    let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
+          Map([("status", @driver.SqlValue::Text("running"))]),
+          torn_events,
+        )
       match torn_events[0].record {
         Some(mid) =>
           if mid.get("status") == Some(@driver.SqlValue::Text("running")) &&
@@ -2400,14 +2415,16 @@ async test "v2 RecordStateMachine: independent reference state machine oracle + 
           }
         None => ()
       }
-      let _ = ctrl.storage.update_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "OracleJob",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
-        Map([("version", @driver.SqlValue::Int(1L))]),
-        torn_events,
-      )
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .update_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "OracleJob",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(torn_id)),
+          Map([("version", @driver.SqlValue::Int(1L))]),
+          torn_events,
+        )
     })
     // Bad-truth check: spy, single-event, and zero-Torn-Row invariants MUST reject (RED)!
     assert_true(saw_torn_row)

@@ -155,7 +155,9 @@ async test "postgres driver open, pool lifecycle, broken conn recovery, foreign 
       for idx = 1; idx <= 4; idx = idx + 1 {
         let row_id = idx.to_int64()
         group.spawn_bg(async fn() {
-          let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+          let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+            tx,
+          ) {
             let _ = tx.query("SELECT pg_sleep(0.02)", [])
             let _ = tx.execute("INSERT INTO pool_hits (id) VALUES ($1)", [
               @driver.SqlValue::Int(row_id),
@@ -172,7 +174,9 @@ async test "postgres driver open, pool lifecycle, broken conn recovery, foreign 
     // Callback rollback cleans up pool and re-raises original error
     let mut caught_abort = false
     try {
-      let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+      let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+        tx,
+      ) {
         let _ = tx.execute("INSERT INTO pool_hits (id) VALUES ($1)", [
           @driver.SqlValue::Int(999L),
         ])
@@ -359,7 +363,9 @@ async test "postgres SQLSTATE exact classification (40001, 40P01, 55P03, 23505+c
     let _ = tx_hold.query("SELECT id FROM locks WHERE id = 1 FOR UPDATE", [])
     let mut lock_code : String? = None
     try {
-      let _ : Unit = @driver.with_transaction(db, async fn(tx2) {
+      let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+        tx2,
+      ) {
         let _ = tx2.query(
           "SELECT id FROM locks WHERE id = 1 FOR UPDATE NOWAIT",
           [],
@@ -568,7 +574,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
     @async.with_timeout(5000, async fn() {
       @async.with_task_group(fn(group) {
         group.spawn_bg(async fn() {
-          let _ : Unit = @driver.with_transaction(db, async fn(tx1) {
+          let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+            tx1,
+          ) {
             let r = tx1.execute(
               "INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING",
               [@driver.SqlValue::Text("k1"), @driver.SqlValue::Text("winner")],
@@ -582,7 +590,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
           while !t1_inserted {
             @async.sleep(2)
           }
-          let _ : Unit = @driver.with_transaction(db, async fn(tx2) {
+          let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+            tx2,
+          ) {
             let r = tx2.execute(
               "INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING",
               [@driver.SqlValue::Text("k1"), @driver.SqlValue::Text("loser")],
@@ -609,7 +619,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
       @async.with_task_group(fn(group) {
         group.spawn_bg(async fn() {
           try {
-            let _ : Unit = @driver.with_transaction(db, async fn(tx1) {
+            let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+              tx1,
+            ) {
               let r = tx1.execute(
                 "INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING",
                 [
@@ -631,7 +643,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
           while !t1_inserted_k2 {
             @async.sleep(2)
           }
-          let _ : Unit = @driver.with_transaction(db, async fn(tx2) {
+          let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+            tx2,
+          ) {
             let r = tx2.execute(
               "INSERT INTO kv (k, v) VALUES ($1, $2) ON CONFLICT (k) DO NOTHING",
               [
@@ -652,7 +666,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
 
     // 3. SAVEPOINT / ROLLBACK TO SAVEPOINT / RELEASE SAVEPOINT on PostgreSQL
     // including recovery from a 23505 error (25P02 aborted subtransaction)
-    let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+      tx,
+    ) {
       let _ = tx.execute("INSERT INTO kv (k, v) VALUES ($1, $2)", [
         @driver.SqlValue::Text("sp_keep_1"),
         @driver.SqlValue::Text("v1"),
@@ -693,7 +709,9 @@ async test "single-process multi-task non-blocking PG lock wait (ON CONFLICT DO 
     // Invalid savepoint identifier rejected
     let mut bad_sp_rejected = false
     try {
-      let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+      let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+        tx,
+      ) {
         tx.savepoint("bad; DROP TABLE kv")
       })
     } catch {
@@ -762,6 +780,7 @@ async test "real PostgreSQL SERIALIZABLE write-skew 40001 detection and transact
           group.spawn_bg(async fn() {
             try {
               let _ : Unit = @driver.with_transaction(
+                @kernel.Cap::mint(),
                 db,
                 isolation=@driver.IsolationLevel::Serializable,
                 async fn(tx) {
@@ -790,6 +809,7 @@ async test "real PostgreSQL SERIALIZABLE write-skew 40001 detection and transact
           group.spawn_bg(async fn() {
             try {
               let _ : Unit = @driver.with_transaction(
+                @kernel.Cap::mint(),
                 db,
                 isolation=@driver.IsolationLevel::Serializable,
                 async fn(tx) {
@@ -954,6 +974,7 @@ async test "postgres high-concurrency pool contention (max_connections=2, 16 con
               }
             } else {
               let computed = @driver.with_transaction(
+                @kernel.Cap::mint(),
                 db,
                 isolation=@driver.IsolationLevel::ReadCommitted,
                 async fn(tx) {

@@ -820,11 +820,11 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     let key_all = "__axiom_bool__:conc_all_ok_ne:" + gid
     let key_any = "__axiom_bool__:conc_any_ok:" + gid
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_all),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_all),
       Some(@driver.SqlValue::Text("{\"t\":6,\"m\":4}")),
     )
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_any),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_any),
       Some(@driver.SqlValue::Text("{\"t\":6,\"m\":4}")),
     )
     let g_mid = ctrl
@@ -855,11 +855,11 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     })
 
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_all),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_all),
       Some(@driver.SqlValue::Text("{\"t\":4,\"m\":4}")),
     )
     assert_eq(
-      ctrl.storage.get_global_value(drv, key_any),
+      ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_any),
       Some(@driver.SqlValue::Text("{\"t\":4,\"m\":4}")),
     )
     let g_end = ctrl

@@ -156,7 +156,6 @@ pub using @driver {
   test_pg_wt_hash,
   validate_test_pg_url,
   with_isolated_pg_db,
-  with_transaction,
 }
 
 ///|
@@ -1084,5 +1083,5 @@ pub fn ManagedRuntime::new_worker(
 pub async fn ManagedRuntime::close(
   self : ManagedRuntime,
 ) -> Unit raise DriverError {
-  self.controller.driver().close()
+  self.controller.driver(@kernel.Cap::mint()).close()
 }

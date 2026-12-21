@@ -109,7 +109,7 @@ async fn uiof_run(drv : &@driver.DatabaseDriver) -> Unit {
     insert_only_fields : Map[String, @driver.SqlValue],
   ) -> (String, String) {
     let events : Array[@storage.RecordMutationEvent] = []
-    let out = @driver.with_transaction(drv, async fn(tx) {
+    let out = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       storage.upsert_by_key_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -148,7 +148,7 @@ async fn uiof_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
 
   // The existing row moves on, as a state machine would move it.
-  let _ = @driver.with_transaction(drv, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
     storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,

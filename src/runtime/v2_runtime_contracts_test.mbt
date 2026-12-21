@@ -1848,6 +1848,7 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
   ctrl.register_pii_erasure_hook(pii_triggers)
 
   let (erased_total, pseudo_total) : (Int32, Int32) = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     async fn(tx) {
       let c1 = ctrl.notify_pii_erasure_hooks_in_tx(

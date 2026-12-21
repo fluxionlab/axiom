@@ -107,7 +107,7 @@ async fn riw_run(drv : &@driver.DatabaseDriver) -> Unit {
   let storage = @storage.ERStorage::new(riw_schema(), drv.dialect())
   storage.setup(drv)
   let upsert = async fn(title : String) -> String {
-    @driver.with_transaction(drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let out = upsert_entity_row_by_key_in_tx(
         storage,
         tx,
@@ -123,7 +123,7 @@ async fn riw_run(drv : &@driver.DatabaseDriver) -> Unit {
   // A new key is inserted with the initial state and version.
   assert_eq(upsert("first"), "Inserted(a:first:open:0)")
   // The row moves on, as the state machine would move it.
-  let _ = @driver.with_transaction(drv, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
     storage.update_in_tx(
       @kernel.Cap::mint(),
       tx,

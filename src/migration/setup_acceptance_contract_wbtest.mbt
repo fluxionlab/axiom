@@ -702,7 +702,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
     let syn_ctrl = @runtime.Controller::new(syn_schema, driver)
     let syn_manifest = engine.build_manifest(syn_schema)
     let syn_viols = find_catalog_superset_violations(
-      syn_ctrl.storage,
+      syn_ctrl.storage(@kernel.Cap::mint()),
       driver,
       syn_manifest,
     )
@@ -898,7 +898,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   pred_ctrl.setup()
   let pred_manifest = engine.build_manifest(pred_schema)
   let pred_viols = find_catalog_superset_violations(
-    pred_ctrl.storage,
+    pred_ctrl.storage(@kernel.Cap::mint()),
     driver,
     pred_manifest,
   )
@@ -925,7 +925,7 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
       [],
     )
     let viols = find_catalog_superset_violations(
-      pred_ctrl.storage,
+      pred_ctrl.storage(@kernel.Cap::mint()),
       driver,
       pred_manifest,
     )

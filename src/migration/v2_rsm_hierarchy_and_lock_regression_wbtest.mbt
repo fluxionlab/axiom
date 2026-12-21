@@ -488,18 +488,20 @@ async fn run_rsm_state_graph_mapping_suite(
 
   // 2. Negative check: inject an unmapped corrupted state row and verify legality gate blocks migration
   let raw_events : Array[@storage.RecordMutationEvent] = []
-  let bad_rec = c1.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "RsmArticle",
-    Map([
-      ("title", @driver.SqlValue::Text("Bad-Corrupt")),
-      ("status", @driver.SqlValue::Text("corrupt_ghost")),
-      ("version", @driver.SqlValue::Int(0L)),
-      ("note", @driver.SqlValue::Text("")),
-    ]),
-    raw_events,
-  )
+  let bad_rec = c1
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RsmArticle",
+      Map([
+        ("title", @driver.SqlValue::Text("Bad-Corrupt")),
+        ("status", @driver.SqlValue::Text("corrupt_ghost")),
+        ("version", @driver.SqlValue::Int(0L)),
+        ("note", @driver.SqlValue::Text("")),
+      ]),
+      raw_events,
+    )
   let bad_id = bad_rec.id().unwrap()
 
   let v2 = build_rsm_sgm_v2_schema()
@@ -558,13 +560,15 @@ async fn run_rsm_state_graph_mapping_suite(
     )
   }
   let del_events : Array[@storage.RecordMutationEvent] = []
-  let _ = c1.storage.delete(
-    @kernel.Cap::mint(),
-    driver,
-    "RsmArticle",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_id)),
-    del_events,
-  )
+  let _ = c1
+    .storage(@kernel.Cap::mint())
+    .delete(
+      @kernel.Cap::mint(),
+      driver,
+      "RsmArticle",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bad_id)),
+      del_events,
+    )
 
   // 3. Positive StateOnly + StateGraphMapping migration (NO EventRebuildHandler)
   let plan_v2 = engine.migrate(
@@ -640,7 +644,9 @@ async fn run_rsm_state_graph_mapping_suite(
         async fn(
           hctx : MigrationHandlerContext,
         ) -> @driver.SqlValue? raise MigrationError {
-          let _ = hctx.controller.driver().query("SELECT 1", []) catch {
+          let _ = hctx.controller
+            .driver(@kernel.Cap::mint())
+            .query("SELECT 1", []) catch {
               err => raise MigrationError::Driver(err)
             }
           let ps = hctx.persisted_state.unwrap_or("draft")
@@ -820,7 +826,9 @@ async fn run_rsm_relation_state_graph_mapping_suite(
     "MemberPromoteSignal",
     Map([("membership_id", @driver.SqlValue::Text(m1))]),
   )
-  let m1_v1 = c1.storage.find_relation_by_id(driver, "TeamMembership", m1)
+  let m1_v1 = c1
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m1)
   assert_eq(
     m1_v1.unwrap().get("role_state"),
     Some(@driver.SqlValue::Text("probation")),
@@ -841,8 +849,12 @@ async fn run_rsm_relation_state_graph_mapping_suite(
   )
   assert_eq(plan.execution_stats.used_batched_short_tx, batch_size is Some(_))
 
-  let m1_v2 = c2.storage.find_relation_by_id(driver, "TeamMembership", m1)
-  let m2_v2 = c2.storage.find_relation_by_id(driver, "TeamMembership", m2)
+  let m1_v2 = c2
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m1)
+  let m2_v2 = c2
+    .storage(@kernel.Cap::mint())
+    .find_relation_by_id(driver, "TeamMembership", m2)
   assert_eq(
     m1_v2.unwrap().get("role_state"),
     Some(@driver.SqlValue::Text("active")),
@@ -1278,7 +1290,9 @@ async test "pg_max_connections_1_migration_advisory_lock avoids pool starvation 
         assert_eq(pg.active_advisory_lock_count(), 1)
 
         // Execute a real read-write transaction on the single-connection pool while lock is held
-        let tx_res = @driver.with_transaction(db, async fn(tx) {
+        let tx_res = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+          tx,
+        ) {
           let rows = tx.query("SELECT 42::bigint AS ans", [])
           rows[0].get("ans")
         })

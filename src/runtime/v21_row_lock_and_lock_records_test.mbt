@@ -61,7 +61,7 @@ async fn run_row_locking_parity_suite(drv : &@driver.DatabaseDriver) -> Unit {
   let ctrl = @runtime.Controller::new(schema, drv)
 
   // Verify topological order puts ZParent before AChild despite alphabetical & declaration order
-  let topo = ctrl.storage.entity_creation_order()
+  let topo = ctrl.storage(@kernel.Cap::mint()).entity_creation_order()
   let mut idx_parent = -1
   let mut idx_child = -1
   for i = 0; i < topo.length(); i = i + 1 {
@@ -563,7 +563,8 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
 
     // Total increments: 6*2 + 4*2 = 20 on every parent and child row (0 lost updates, 0 deadlocks!)
     for pid in ["p1", "p2"] {
-      let p = ctrl.storage
+      let p = ctrl
+        .storage(@kernel.Cap::mint())
         .find_one(
           pg_drv,
           "ZParent",
@@ -573,7 +574,8 @@ async test "pg concurrent FOR UPDATE SKIP LOCKED and reverse-order lock_records 
       assert_eq(p.get("counter"), Some(@driver.SqlValue::Int(20L)))
     }
     for cid in ["c1", "c2"] {
-      let c = ctrl.storage
+      let c = ctrl
+        .storage(@kernel.Cap::mint())
         .find_one(
           pg_drv,
           "AChild",

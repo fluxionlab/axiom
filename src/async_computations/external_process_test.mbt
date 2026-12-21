@@ -1222,7 +1222,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
     Some(Json::number(1.0)),
   )
 
-  let job1_after_start = controller.storage
+  let job1_after_start = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1243,7 +1244,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
   assert_true(mirror_handle.observed_fences.contains(1L))
 
-  let acc_after_start = controller.storage
+  let acc_after_start = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaAccount",
@@ -1304,7 +1306,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         "expected Applied on Started, got " + Debug::to_repr(other).to_string(),
       )
   }
-  let job1_running = controller.storage
+  let job1_running = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1346,7 +1349,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         Debug::to_repr(other).to_string(),
       )
   }
-  let job1_still_2000 = controller.storage
+  let job1_still_2000 = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1367,7 +1371,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
       payload=Map([("job_id", @driver.SqlValue::Text("job_1"))]),
     ),
   )
-  let job1_retry = controller.storage
+  let job1_retry = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1444,7 +1449,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
 
   // Verify job_1 untouched by zombie worker
-  let job1_clean = controller.storage
+  let job1_clean = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1475,7 +1481,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         Debug::to_repr(other).to_string(),
       )
   }
-  let job1_done = controller.storage
+  let job1_done = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1497,7 +1504,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
   assert_eq(job1_done.get("settled_at_ms"), Some(@driver.SqlValue::Int(6000L)))
 
-  let acc_after_done = controller.storage
+  let acc_after_done = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaAccount",
@@ -1550,7 +1558,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
       ),
     )
   }
-  let job1_still_done = controller.storage
+  let job1_still_done = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1591,7 +1600,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         "expected Applied on Failed, got " + Debug::to_repr(other).to_string(),
       )
   }
-  let job2_failed = controller.storage
+  let job2_failed = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1630,7 +1640,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         Debug::to_repr(other).to_string(),
       )
   }
-  let job2_cancelled = controller.storage
+  let job2_cancelled = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1666,7 +1677,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
     1L,
     @async_computations.ExternalProcessOutcome::Started,
   )
-  let acc_before_timeout = controller.storage
+  let acc_before_timeout = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaAccount",
@@ -1694,7 +1706,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
         Debug::to_repr(other).to_string(),
       )
   }
-  let job3_expired = controller.storage
+  let job3_expired = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -1710,7 +1723,8 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
     job3_expired.get("held_credits"),
     Some(@driver.SqlValue::Decimal(ep_dec("0.00"))),
   )
-  let acc_after_timeout = controller.storage
+  let acc_after_timeout = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaAccount",
@@ -2004,7 +2018,8 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       ("owner", @driver.SqlValue::Text("u_free")),
     ]),
   )
-  let wh_free_rec = controller.storage
+  let wh_free_rec = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "WebhookJob",
@@ -2027,7 +2042,8 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       ("owner", @driver.SqlValue::Text("u_pro")),
     ]),
   )
-  let wh_pro_1 = controller.storage
+  let wh_pro_1 = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "WebhookJob",
@@ -2048,7 +2064,8 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     Map([("memo", @driver.SqlValue::Text("just-a-note"))]),
   )
   assert_eq(spy_driver.select_sqls.length(), 0)
-  let wh_pro_after_memo = controller.storage
+  let wh_pro_after_memo = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "WebhookJob",
@@ -2136,7 +2153,8 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
       payload=Map([("job_id", @driver.SqlValue::Text("wh_pro"))]),
     ),
   )
-  let wh_pro_2 = controller.storage
+  let wh_pro_2 = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "WebhookJob",
@@ -2352,7 +2370,9 @@ async fn run_c03_rollback_and_savepoint_suite(
   }
   assert_true(boom_caught)
   assert_eq(
-    controller.storage.find_one(
+    controller
+    .storage(@kernel.Cap::mint())
+    .find_one(
       driver,
       "RenderJob",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_rb_1")),
@@ -2414,14 +2434,17 @@ async fn run_c03_rollback_and_savepoint_suite(
   )
   assert_eq(bt_res.value, "done")
   assert_eq(
-    controller.storage.find_one(
+    controller
+    .storage(@kernel.Cap::mint())
+    .find_one(
       driver,
       "RenderJob",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_sp_fail")),
     ),
     None,
   )
-  let ok_job_rec = controller.storage
+  let ok_job_rec = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "RenderJob",
@@ -2429,7 +2452,8 @@ async fn run_c03_rollback_and_savepoint_suite(
     )
     .unwrap()
   assert_eq(ok_job_rec.get("attempt_fence"), Some(@driver.SqlValue::Int(1L)))
-  let note_rec = controller.storage
+  let note_rec = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "AuditNote",
@@ -2587,7 +2611,8 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
       ("need_thumb", @driver.SqlValue::Bool(true)),
     ]),
   )
-  let d1 = controller.storage
+  let d1 = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaDoc",
@@ -2638,7 +2663,8 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
     Map([("need_ocr", @driver.SqlValue::Bool(true))]),
   )
-  let d1_re = controller.storage
+  let d1_re = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaDoc",
@@ -2700,7 +2726,8 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
       )
   }
 
-  let d1_final = controller.storage
+  let d1_final = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MediaDoc",
@@ -3237,7 +3264,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         Debug::to_repr(other).to_string(),
       )
   }
-  let dj1_run = controller.storage
+  let dj1_run = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "DynRenderJob",
@@ -3300,7 +3328,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         )
     }
   }
-  let dj1_after = controller.storage
+  let dj1_after = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "DynRenderJob",
@@ -3395,7 +3424,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     1L,
     @async_computations.ExternalProcessOutcome::Started,
   )
-  let dj3_run = controller.storage
+  let dj3_run = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "DynRenderJob",
@@ -3462,7 +3492,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         Debug::to_repr(other).to_string(),
       )
   }
-  let dj3_after = controller.storage
+  let dj3_after = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "DynRenderJob",
@@ -3529,7 +3560,8 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
         Debug::to_repr(other).to_string(),
       )
   }
-  let dj4_exp = controller.storage
+  let dj4_exp = controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "DynRenderJob",

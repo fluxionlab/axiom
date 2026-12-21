@@ -611,7 +611,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     schema=Some(schema),
   )
   let org_r2 = ref_handle.reserve_sequence_range(
-    ctrl.storage,
+    ctrl.storage(@kernel.Cap::mint()),
     driver,
     "{\"org\":{\"id\":\"" + org1_id + "\"}}",
     2,
@@ -622,9 +622,11 @@ async fn verify_m032_scoped_sequence_range_suite(
   let canonical_org1 = ref_handle.encode_scope_key(
     Map([("org", @driver.SqlValue::Text(org1_id))]),
   )
-  let org_r3 = @driver.with_transaction(driver, async fn(tx) {
+  let org_r3 = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let ctx = @runtime.ComputationContext::new(
-      storage=ctrl.storage,
+      storage=ctrl.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=ctrl.now_ms(),
     )
@@ -741,7 +743,8 @@ async fn verify_m032_scoped_sequence_range_suite(
     Map([("label", @driver.SqlValue::Text("T2"))]),
   )
   let link1_raw = ctrl.create_relation("SrOrgTag", org1_id, tag1.id().unwrap())
-  let link1 = ctrl.storage
+  let link1 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "SrOrgTag", link1_raw.id().unwrap())
     .unwrap()
   assert_eq(link1.get("link_seq"), Some(@driver.SqlValue::Int(-10L)))
@@ -750,7 +753,8 @@ async fn verify_m032_scoped_sequence_range_suite(
   )
   assert_eq(rel_r1.values(), [-7L, -4L, -1L])
   let link2_raw = ctrl.create_relation("SrOrgTag", org1_id, tag2.id().unwrap())
-  let link2 = ctrl.storage
+  let link2 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "SrOrgTag", link2_raw.id().unwrap())
     .unwrap()
   assert_eq(link2.get("link_seq"), Some(@driver.SqlValue::Int(2L)))
@@ -758,9 +762,11 @@ async fn verify_m032_scoped_sequence_range_suite(
   // --- E. Atomic rollback of reserve_sequence_range_in_tx leaks ZERO numbers ---
   let mut aborted = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let ctx = @runtime.ComputationContext::new(
-        storage=ctrl.storage,
+        storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=ctrl.now_ms(),
       )
@@ -776,7 +782,7 @@ async fn verify_m032_scoped_sequence_range_suite(
   assert_true(aborted)
   // After rollback, next reservation starts right at 155!
   let after_rb = ref_handle.reserve_sequence_range(
-    ctrl.storage,
+    ctrl.storage(@kernel.Cap::mint()),
     driver,
     org1_id,
     2,
@@ -797,7 +803,7 @@ async fn verify_m032_scoped_sequence_range_suite(
       "handle reject count=" + bad_count.to_string(),
       async fn() {
         let _ = ref_handle.reserve_sequence_range(
-          ctrl.storage,
+          ctrl.storage(@kernel.Cap::mint()),
           driver,
           org1_id,
           bad_count,
@@ -1020,7 +1026,7 @@ async fn verify_m032_scoped_sequence_range_suite(
   )
   assert_seq_computation_failed_async("reject dynamic view host on reserve", async fn() {
     let _ = bad_view_handle.reserve_sequence_range(
-      ctrl.storage,
+      ctrl.storage(@kernel.Cap::mint()),
       driver,
       org1_id,
       2,
@@ -1514,7 +1520,8 @@ async fn verify_m032_realtime_schedule_timer_suite(
     properties=Map([("lease_until_ms", @driver.SqlValue::Int(8000L))]),
   )
   let lease1_id = lease1_raw.id().unwrap()
-  let lease1 = ctrl.storage
+  let lease1 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Rt2UserTaskLease", lease1_id)
     .unwrap()
   assert_eq(lease1.get("lease_expired"), Some(@driver.SqlValue::Bool(false)))

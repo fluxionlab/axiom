@@ -408,15 +408,13 @@ async fn run_v2_leaf_pushdown_and_r03_suite(
 
   // SQL delta pushdown check 1: Simulate a pre-existing host row whose derived columns start as NULL
   // (inserted directly via ERStorage bypassing Phase A), then verify COALESCE(col, 0) + $delta.
-  let w_null = @driver.with_transaction(driver, async fn(tx) {
+  let w_null = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
-    controller.storage.create_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      "Wallet",
-      Map([]),
-      evs,
-    )
+    controller
+    .storage(@kernel.Cap::mint())
+    .create_in_tx(@kernel.Cap::mint(), tx, "Wallet", Map([]), evs)
   })
   let w_null_id = w_null.id().unwrap()
   let w_null_before = controller
@@ -1162,7 +1160,7 @@ async fn run_v2_keyed_groupby_all_six_and_oracle_suite(
     let fresh_storage = @storage.ERStorage::new(schema, fresh_drv.dialect())
     fresh_storage.setup(fresh_drv)
     let fresh_id_map : Map[String, String] = Map([])
-    @driver.with_transaction(fresh_drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), fresh_drv, async fn(tx) {
       let evs : Array[@storage.RecordMutationEvent] = []
       for acct in accounts {
         let r = fresh_storage.create_in_tx(

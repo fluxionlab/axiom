@@ -189,7 +189,8 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
       w2.wait()
     })
     assert_eq(claimed_by, ["worker_A"])
-    let final_claim = ctrl.storage
+    let final_claim = ctrl
+      .storage(@kernel.Cap::mint())
       .find_one(
         pg_drv,
         "OutboxConcJob",
@@ -244,11 +245,13 @@ async test "end-to-end PG READ COMMITTED with attached _Outbox_: concurrent clai
     })
     assert_eq(claimed_by, ["worker_C"])
     assert_eq(deleted_counts, [0])
-    let survived = ctrl.storage.find_one(
-      pg_drv,
-      "OutboxConcJob",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_del")),
-    )
+    let survived = ctrl
+      .storage(@kernel.Cap::mint())
+      .find_one(
+        pg_drv,
+        "OutboxConcJob",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("j_del")),
+      )
     assert_true(survived is Some(_))
     assert_eq(
       survived.unwrap().get("owner"),

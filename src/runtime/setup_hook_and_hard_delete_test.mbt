@@ -276,7 +276,10 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
   ctrl1.setup_with_mode(@runtime.SetupMode::Install)
   assert_eq(proceed_hook.before_modes, [@runtime.SetupMode::Install])
   assert_eq(proceed_hook.after_modes, [@runtime.SetupMode::Install])
-  assert_eq(ctrl1.driver().dialect(), @driver.Dialect::Sqlite)
+  assert_eq(
+    ctrl1.driver(@kernel.Cap::mint()).dialect(),
+    @driver.Dialect::Sqlite,
+  )
   assert_eq(ctrl1.resolved_handles().length(), 1)
   assert_eq(
     ctrl1.get_global_value("itemCount"),

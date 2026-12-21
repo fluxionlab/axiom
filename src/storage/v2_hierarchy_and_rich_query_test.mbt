@@ -766,7 +766,9 @@ async fn m22_run_large_pagination_suite(
       storage.dialect.quote_identifier(fk_column)
     _ => fail("expected inline FK for 1:n relation")
   }
-  let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let p1 = storage.dialect.placeholder(1)
     let p2 = storage.dialect.placeholder(2)
     let p3 = storage.dialect.placeholder(3)
@@ -1363,18 +1365,20 @@ async test "storage layer: SQL ROW_NUMBER() window delete_beyond_cap_window_in_t
 
     // 1. find_beyond_cap_ids_in_tx with limit=3 -> strictly 1 SELECT, <= 3 rows returned, ROW_NUMBER() OVER
     log.clear()
-    let first_batch : Array[String] = @driver.with_transaction(spy, async fn(
-      tx,
-    ) {
-      storage.find_beyond_cap_ids_in_tx(
-        tx,
-        "WindowLog",
-        ["tenant"],
-        2,
-        ["seq"],
-        limit=Some(3),
-      )
-    })
+    let first_batch : Array[String] = @driver.with_transaction(
+      @kernel.Cap::mint(),
+      spy,
+      async fn(tx) {
+        storage.find_beyond_cap_ids_in_tx(
+          tx,
+          "WindowLog",
+          ["tenant"],
+          2,
+          ["seq"],
+          limit=Some(3),
+        )
+      },
+    )
     assert_eq(log.count_kind("SELECT"), 1)
     assert_true(log.entries[0].sql.contains("ROW_NUMBER() OVER"))
     assert_eq(first_batch.length(), 3)
@@ -1382,16 +1386,20 @@ async test "storage layer: SQL ROW_NUMBER() window delete_beyond_cap_window_in_t
 
     // 2. delete_beyond_cap_window_in_tx -> strictly 0 SELECTs, 1 DELETE with ROW_NUMBER() OVER
     log.clear()
-    let deleted_cnt : Int32 = @driver.with_transaction(spy, async fn(tx) {
-      storage.delete_beyond_cap_window_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "WindowLog",
-        ["tenant"],
-        2,
-        ["seq"],
-      )
-    })
+    let deleted_cnt : Int32 = @driver.with_transaction(
+      @kernel.Cap::mint(),
+      spy,
+      async fn(tx) {
+        storage.delete_beyond_cap_window_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "WindowLog",
+          ["tenant"],
+          2,
+          ["seq"],
+        )
+      },
+    )
     assert_eq(deleted_cnt, 5)
     assert_eq(log.count_kind("SELECT"), 0)
     assert_eq(log.count_kind("DELETE"), 1)

@@ -1049,11 +1049,15 @@ async fn run_v2_extremum_bindings_and_types_suite(
 
   // Initial Global values: default `"0.000000"` and `Null`
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("0.000000")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Null),
   )
 
@@ -1163,11 +1167,15 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(ext_dec_sql("999999999999.000002")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("999999999999.000002")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Text("gamma-id-win")),
   )
 
@@ -1187,7 +1195,9 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(@driver.SqlValue::Text("beta-tb5")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Text("beta-tb5")),
   )
 
@@ -1212,7 +1222,9 @@ async fn run_v2_extremum_bindings_and_types_suite(
     Some(ext_dec_sql("999999999999.000001")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("999999999999.000001")),
   )
 
@@ -1222,11 +1234,15 @@ async fn run_v2_extremum_bindings_and_types_suite(
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text("task-z")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_max_big_dec"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_max_big_dec"),
     Some(ext_dec_sql("0.000000")),
   )
   assert_eq(
-    ctrl.storage.get_global_value(drv, "global_latest_task"),
+    ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(drv, "global_latest_task"),
     Some(@driver.SqlValue::Null),
   )
 
@@ -1827,9 +1843,9 @@ async fn run_v2_extremum_oracle_seed(
       Some(v) => @driver.SqlValue::Decimal(v)
       None => @driver.SqlValue::Null
     }
-    let act_global_sql = ctrl.storage.get_global_value(
-      drv, "global_peak_portfolio_price",
-    )
+    let act_global_sql = ctrl
+      .storage(@kernel.Cap::mint())
+      .get_global_value(drv, "global_peak_portfolio_price")
     if !comp_fuzz_sql_eq(act_global_sql, Some(exp_global_sql)) {
       fail(
         "extremum-global-cascade seed=" +

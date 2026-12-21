@@ -807,30 +807,36 @@ async fn verify_q04_c2_s1_state_machine_suite(
   // verify t2 remains in `draft` (so subsequent ApproveReview is STILL skipped!).
   let mut saw_abort = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = controller.storage.create_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        @core.interaction_event_entity_name,
-        Map([
-          ("interaction_name", @driver.SqlValue::Text("SubmitReview")),
-          (
-            "payload_json",
-            @driver.SqlValue::Text("{\"ticket_id\":\"" + t2_id + "\"}"),
-          ),
-          ("created_at", @driver.SqlValue::Int(1000L)),
-        ]),
-        evs,
-      )
+      let _ = controller
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          @core.interaction_event_entity_name,
+          Map([
+            ("interaction_name", @driver.SqlValue::Text("SubmitReview")),
+            (
+              "payload_json",
+              @driver.SqlValue::Text("{\"ticket_id\":\"" + t2_id + "\"}"),
+            ),
+            ("created_at", @driver.SqlValue::Int(1000L)),
+          ]),
+          evs,
+        )
       let sched = @runtime.Scheduler::new_with_schema(
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(controller.storage, tx, 1000L, evs, [])
+      sched.propagate(controller.storage(@kernel.Cap::mint()), tx, 1000L, evs, [])
       // Verify inside tx persisted state advanced to in_review!
       assert_eq(
-        controller.storage.get_global_value_in_tx(
+        controller
+        .storage(@kernel.Cap::mint())
+        .get_global_value_in_tx(
           tx,
           "__axiom_sm__:SmTicket.review_label:" + t2_id,
         ),
@@ -1302,9 +1308,11 @@ async fn verify_q04_c2_s1_state_machine_suite(
       ],
     ),
   )
-  let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let ctx = @runtime.ComputationContext::new(
-      storage=controller.storage,
+      storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=500L,
     )
@@ -2267,27 +2275,31 @@ async fn verify_state_machine_reference_sweep(
     if is_rollback_step {
       let mut aborted = false
       try {
-        let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+        let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) {
           let evs : Array[@storage.RecordMutationEvent] = []
-          let _ = ctrl.storage.create_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            @core.interaction_event_entity_name,
-            Map([
-              ("interaction_name", @driver.SqlValue::Text(ev_name)),
-              (
-                "payload_json",
-                @driver.SqlValue::Text("{\"id\":\"" + hid + "\"}"),
-              ),
-              ("created_at", @driver.SqlValue::Int(100L)),
-            ]),
-            evs,
-          )
+          let _ = ctrl
+            .storage(@kernel.Cap::mint())
+            .create_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              @core.interaction_event_entity_name,
+              Map([
+                ("interaction_name", @driver.SqlValue::Text(ev_name)),
+                (
+                  "payload_json",
+                  @driver.SqlValue::Text("{\"id\":\"" + hid + "\"}"),
+                ),
+                ("created_at", @driver.SqlValue::Int(100L)),
+              ]),
+              evs,
+            )
           let sched = @runtime.Scheduler::new_with_schema(
             reg.resolve_schema_handles(schema, strict=true),
             schema,
           )
-          sched.propagate(ctrl.storage, tx, 100L, evs, [])
+          sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
           raise SmContractRollback::InjectedAbort
         })
       } catch {
@@ -3071,22 +3083,24 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     ),
     changed_keys=["target_id"],
   )
-  let (resolved_match, resolved_miss) = @driver.with_transaction(driver, async fn(
-    tx,
-  ) {
-    let ctx = @runtime.ComputationContext::new(
-      storage=ctrl.storage,
-      tx~,
-      now_ms=0L,
-    )
-    let m = @runtime.ComputationHandle::resolve_target_ids(
-      direct_sm, ctx, synthetic_ev,
-    )
-    let nm = @runtime.ComputationHandle::resolve_target_ids(
-      direct_sm, ctx, non_matching_ev,
-    )
-    (m, nm)
-  })
+  let (resolved_match, resolved_miss) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let ctx = @runtime.ComputationContext::new(
+        storage=ctrl.storage(@kernel.Cap::mint()),
+        tx~,
+        now_ms=0L,
+      )
+      let m = @runtime.ComputationHandle::resolve_target_ids(
+        direct_sm, ctx, synthetic_ev,
+      )
+      let nm = @runtime.ComputationHandle::resolve_target_ids(
+        direct_sm, ctx, non_matching_ev,
+      )
+      (m, nm)
+    },
+  )
   assert_eq(resolved_match, [special_parent])
   assert_eq(resolved_miss, [])
 }

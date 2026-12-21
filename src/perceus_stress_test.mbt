@@ -436,11 +436,13 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
     loaded_node.get("display_duration_ms"),
     Some(@axiom.SqlValue::Int(4200L)),
   )
-  let summaries = ctrl.storage.find(
-    db,
-    "AssetSummary",
-    match_exp=@axiom.MatchExp::Eq("node_id", @axiom.SqlValue::Text(node_id)),
-  )
+  let summaries = ctrl
+    .storage(@kernel.Cap::mint())
+    .find(
+      db,
+      "AssetSummary",
+      match_exp=@axiom.MatchExp::Eq("node_id", @axiom.SqlValue::Text(node_id)),
+    )
   assert_eq(summaries.length(), 1)
 
   // Verify zero-write Auto Get ReadOnlyQuery dispatch
@@ -567,7 +569,8 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   )
   assert_true(erase_rep.fact_rows_erased >= 2)
   assert_eq(
-    ctrl.storage
+    ctrl
+    .storage(@kernel.Cap::mint())
     .find(
       db,
       "AssetSummary",

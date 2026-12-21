@@ -2147,7 +2147,7 @@ async fn assert_data_fresh_db_oracle(
     let ora_dicts : Map[String, @driver.SqlValue] = Map([])
     let ora_entity_rows : Map[String, Array[@storage.Record]] = Map([])
     let ora_led : Array[@storage.Record] = []
-    @driver.with_transaction(ora_drv, async fn(tx) {
+    @driver.with_transaction(@kernel.Cap::mint(), ora_drv, async fn(tx) {
       if wipe_pg_tables {
         let _ = tx.execute("SET LOCAL synchronous_commit = off", [])
         let _ = tx.execute(

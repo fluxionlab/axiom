@@ -2398,7 +2398,7 @@ pub async fn reserve_sequence_range(
     "reserve_sequence_range:" + spec.name,
     async fn(tx, _iso, _attempt) {
       let ctx = @runtime.ComputationContext::new(
-        storage=controller.storage,
+        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),
       )

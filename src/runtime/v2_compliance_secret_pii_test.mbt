@@ -942,17 +942,19 @@ async fn verify_secret_full_channel_redaction(
   let mut direct_storage_err = false
   try {
     let evs : Array[@storage.RecordMutationEvent] = []
-    let _ = ctrl.storage.create(
-      @kernel.Cap::mint(),
-      driver,
-      "VaultAccount",
-      Map([
-        ("username", @driver.SqlValue::Text("charlie")),
-        ("password_hash", @driver.SqlValue::Text(pw_v2)),
-        ("api_token", @driver.SqlValue::Text(tok_v2)),
-      ]),
-      evs,
-    )
+    let _ = ctrl
+      .storage(@kernel.Cap::mint())
+      .create(
+        @kernel.Cap::mint(),
+        driver,
+        "VaultAccount",
+        Map([
+          ("username", @driver.SqlValue::Text("charlie")),
+          ("password_hash", @driver.SqlValue::Text(pw_v2)),
+          ("api_token", @driver.SqlValue::Text(tok_v2)),
+        ]),
+        evs,
+      )
   } catch {
     err => {
       direct_storage_err = true

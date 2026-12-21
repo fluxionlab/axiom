@@ -1470,7 +1470,7 @@ async fn run_idempotency_contract_on_driver(
   assert_eq(r_cust_other.outcome, Some(@runtime.DispatchOutcome::Applied))
 
   // 7. InFlight & Conflict typed errors without leaking raw 23505 or aborting PG transaction
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held")
   })
   let mut got_inflight_dispatch = false
@@ -1500,7 +1500,7 @@ async fn run_idempotency_contract_on_driver(
 
   // Direct claim conflict inside a transaction must raise typed InFlight/Conflict AND leave
   // the PostgreSQL transaction un-aborted so subsequent load_idempotency_in_tx still succeeds!
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let mut got_claim_inflight = false
     ctrl.claim_idempotency_in_tx(tx, "event_source:pay_a", "k-inflight-held") catch {
       @runtime.RuntimeError::Idempotency(

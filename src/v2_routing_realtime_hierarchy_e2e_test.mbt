@@ -202,20 +202,24 @@ async test "realtime_targeted_wakeup_no_full_scan" {
     ctrl.setup()
 
     // Seed 500+ rows in LargeLease: 495 bulk-inserted rows + 5 future armed rows + 1 target due row (`lease_target_250`)
-    let _ : Unit = @axiom.with_transaction(spy_drv, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), spy_drv, async fn(
+      tx,
+    ) {
       let evs : Array[@axiom.RecordMutationEvent] = []
       for i = 0; i < 495; i = i + 1 {
-        let _ = ctrl.storage.create_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          "LargeLease",
-          Map([
-            ("id", @axiom.SqlValue::Text("lease_bulk_" + i.to_string())),
-            ("expires_at", @axiom.SqlValue::Int(9_000_000L)),
-            ("expired", @axiom.SqlValue::Bool(false)),
-          ]),
-          evs,
-        )
+        let _ = ctrl
+          .storage(@kernel.Cap::mint())
+          .create_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            "LargeLease",
+            Map([
+              ("id", @axiom.SqlValue::Text("lease_bulk_" + i.to_string())),
+              ("expires_at", @axiom.SqlValue::Int(9_000_000L)),
+              ("expired", @axiom.SqlValue::Bool(false)),
+            ]),
+            evs,
+          )
       }
     })
     for i = 0; i < 5; i = i + 1 {

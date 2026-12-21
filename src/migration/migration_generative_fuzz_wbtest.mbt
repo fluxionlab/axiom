@@ -872,7 +872,7 @@ async fn run_generative_fuzz_seed(
     options=SetupMigrationOptions::attach(),
   )
   let catalog_superset_viols = find_catalog_superset_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     drv_v2,
     engine.build_manifest(plan.v2_schema),
   )
@@ -923,7 +923,9 @@ async fn run_generative_fuzz_seed(
       for m in plan.mutations {
         match m {
           GenMutation::AddGlobalCount(dict_name~, ..) => {
-            ctrl_v2.storage.set_global_value(
+            ctrl_v2
+            .storage(@kernel.Cap::mint())
+            .set_global_value(
               @kernel.Cap::mint(),
               drv_v2,
               dict_name,
@@ -1281,7 +1283,7 @@ async fn run_generative_fuzz_seed(
   // Oracle 5: Managed constraint catalog reconciliation + fresh-install twin equivalence + live behavior probes
   let migrated_catalog = introspect_database_catalog(drv_v2)
   let c_violations = find_constraint_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     migrated_catalog,
   )
   if c_violations.length() > 0 {
@@ -1295,7 +1297,7 @@ async fn run_generative_fuzz_seed(
     )
   }
   let idx_violations = find_managed_index_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     migrated_catalog,
   )
   if idx_violations.length() > 0 {
@@ -1311,7 +1313,7 @@ async fn run_generative_fuzz_seed(
   if !is_pg {
     // Compare migrated SQLite catalog signature directly against a fresh-install v2 twin
     let table_names : Array[String] = []
-    for _, emap in ctrl_v2.storage.table_map.entities {
+    for _, emap in ctrl_v2.storage(@kernel.Cap::mint()).table_map.entities {
       table_names.push(emap.table_name)
     }
     let mig_sig = mig_fuzz_constraint_catalog_signature(
@@ -2757,7 +2759,7 @@ async fn run_v2_modular_generative_fuzz_seed(
     options=SetupMigrationOptions::attach(),
   )
   let superset_viols = find_catalog_superset_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     drv_v2,
     m_v2,
   )
@@ -2776,7 +2778,7 @@ async fn run_v2_modular_generative_fuzz_seed(
   // Optional v2 bad-truth injections right before oracle evaluation (for v2 bad-truth sensitivity qualification)
   match bad_truth {
     GenV2BadTruth::MissingManagedIndex => {
-      let managed_idxs = ctrl_v2.storage.table_map.managed_indexes()
+      let managed_idxs = ctrl_v2.storage(@kernel.Cap::mint()).table_map.managed_indexes()
       if managed_idxs.length() == 0 {
         drv_v2.close()
         fail(
@@ -2837,7 +2839,7 @@ async fn run_v2_modular_generative_fuzz_seed(
   // ---- Oracle 2: Catalog, constraint, managed index & system table reconciliation ----
   let mig_catalog = introspect_database_catalog(drv_v2)
   let c_viols = find_constraint_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     mig_catalog,
   )
   if c_viols.length() > 0 {
@@ -2850,7 +2852,7 @@ async fn run_v2_modular_generative_fuzz_seed(
     )
   }
   let idx_viols = find_managed_index_reconciliation_violations(
-    ctrl_v2.storage,
+    ctrl_v2.storage(@kernel.Cap::mint()),
     mig_catalog,
   )
   if idx_viols.length() > 0 {

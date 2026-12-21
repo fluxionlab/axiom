@@ -469,22 +469,26 @@ pub async fn ERStorage::compare_and_set_record(
   expected_fence~ : (String, @driver.SqlValue)? = None,
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::PlanDriven,
 ) -> CasUpdateOutcome raise StorageError {
-  let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let out = self.compare_and_set_record_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      entity_name,
-      record_id,
-      patch,
-      local_events,
-      expected_state~,
-      expected_version~,
-      expected_fence~,
-      old_record_policy~,
-    )
-    (out, local_events)
-  }) catch {
+  let (outcome, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let out = self.compare_and_set_record_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        record_id,
+        patch,
+        local_events,
+        expected_state~,
+        expected_version~,
+        expected_fence~,
+        old_record_policy~,
+      )
+      (out, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -765,21 +769,25 @@ pub async fn ERStorage::compare_and_set_relation(
   expected_version~ : (String, @driver.SqlValue)? = None,
   expected_fence~ : (String, @driver.SqlValue)? = None,
 ) -> CasUpdateOutcome raise StorageError {
-  let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let out = self.compare_and_set_relation_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      relation_name,
-      link_id,
-      patch,
-      local_events,
-      expected_state~,
-      expected_version~,
-      expected_fence~,
-    )
-    (out, local_events)
-  }) catch {
+  let (outcome, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let out = self.compare_and_set_relation_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        relation_name,
+        link_id,
+        patch,
+        local_events,
+        expected_state~,
+        expected_version~,
+        expected_fence~,
+      )
+      (out, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -1484,18 +1492,22 @@ pub async fn ERStorage::upsert_by_key(
   fields : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> UpsertOutcome raise StorageError {
-  let (outcome, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let out = self.upsert_by_key_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      entity_name,
-      key_properties,
-      fields,
-      local_events,
-    )
-    (out, local_events)
-  }) catch {
+  let (outcome, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let out = self.upsert_by_key_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        key_properties,
+        fields,
+        local_events,
+      )
+      (out, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -1943,19 +1955,23 @@ pub async fn ERStorage::atomic_delta(
   events : Array[RecordMutationEvent],
   old_record_policy~ : UpdateOldRecordPolicy = UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let updated = self.atomic_delta_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      entity_name,
-      match_exp,
-      deltas,
-      local_events,
-      old_record_policy~,
-    )
-    (updated, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let updated = self.atomic_delta_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        match_exp,
+        deltas,
+        local_events,
+        old_record_policy~,
+      )
+      (updated, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {

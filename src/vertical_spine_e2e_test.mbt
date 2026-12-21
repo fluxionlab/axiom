@@ -1076,9 +1076,9 @@ async fn assert_all_editorial_counts_match_full_recompute(
     @runtime.ComputationOutput,
     @runtime.ComputationOutput,
     @runtime.ComputationOutput,
-  ) = @driver.with_transaction(driver, async fn(tx) {
+  ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let ctx = @runtime.ComputationContext::new(
-      storage=controller.storage,
+      storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=0L,
     )
@@ -1123,9 +1123,9 @@ async fn assert_all_editorial_counts_match_full_recompute(
     let (full_u_posts, full_u_pub) : (
       @runtime.ComputationOutput,
       @runtime.ComputationOutput,
-    ) = @driver.with_transaction(driver, async fn(tx) {
+    ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
       let ctx = @runtime.ComputationContext::new(
-        storage=controller.storage,
+        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=0L,
       )
@@ -1154,9 +1154,9 @@ async fn assert_all_editorial_counts_match_full_recompute(
     let (full_p_likes, full_p_tags) : (
       @runtime.ComputationOutput,
       @runtime.ComputationOutput,
-    ) = @driver.with_transaction(driver, async fn(tx) {
+    ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
       let ctx = @runtime.ComputationContext::new(
-        storage=controller.storage,
+        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=0L,
       )

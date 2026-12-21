@@ -484,7 +484,8 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       assert_eq(attach2.mode, Some(SetupManifestMode::Exact))
 
       // Verify exact values through ERStorage / Controller
-      let r1 = c2.storage
+      let r1 = c2
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "PgLedger",
@@ -495,7 +496,8 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       assert_eq(c02_row_dec_str(r1, "amount"), "99999999.00")
       assert_eq(c02_row_dec_str(r1, "bonus"), "250.00")
 
-      let r2 = c2.storage
+      let r2 = c2
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "PgLedger",
@@ -506,7 +508,8 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       assert_eq(c02_row_dec_str(r2, "amount"), "-15.00")
       assert_eq(r2.get("bonus"), Some(@driver.SqlValue::Null))
 
-      let r3 = c2.storage
+      let r3 = c2
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "PgLedger",
@@ -517,7 +520,9 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       assert_eq(c02_row_dec_str(r3, "amount"), "0.00")
 
       // Join table weight promoted accurately
-      let jrows = c2.storage.find_relations(driver, "PgLedgerTag")
+      let jrows = c2
+        .storage(@kernel.Cap::mint())
+        .find_relations(driver, "PgLedgerTag")
       assert_eq(jrows.length(), 1)
       assert_eq(c02_row_dec_str(jrows[0], "weight"), "15.00")
 
@@ -675,7 +680,8 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
       let attach3 = engine.setup(c3, options=SetupMigrationOptions::attach())
       assert_eq(attach3.mode, Some(SetupManifestMode::Exact))
 
-      let r4_v3 = c3.storage
+      let r4_v3 = c3
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "PgLedger",
@@ -683,7 +689,8 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         )
         .unwrap()
       assert_eq(c02_row_dec_str(r4_v3, "amount"), "12.3400")
-      let r1_v3 = c3.storage
+      let r1_v3 = c3
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "PgLedger",
@@ -691,7 +698,9 @@ async test "PG native ALTER COLUMN TYPE lossless promotions, nullability & Check
         )
         .unwrap()
       assert_eq(c02_row_dec_str(r1_v3, "amount"), "99999999.0000")
-      let jrows3 = c3.storage.find_relations(driver, "PgLedgerTag")
+      let jrows3 = c3
+        .storage(@kernel.Cap::mint())
+        .find_relations(driver, "PgLedgerTag")
       assert_eq(c02_row_dec_str(jrows3[0], "weight"), "15.0000")
     },
   )
@@ -1090,7 +1099,8 @@ async fn run_c02_02_sqlite_promotion_suite(
   assert_eq(raw_rows[2].get_at(6), Some(@driver.SqlValue::Int(123400L)))
 
   // Verify decoded values via ERStorage
-  let d_root = c2.storage
+  let d_root = c2
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "SqAcct",
@@ -1101,7 +1111,8 @@ async fn run_c02_02_sqlite_promotion_suite(
   assert_eq(c02_row_dec_str(d_root, "rate"), "12.3400")
   assert_eq(d_root.get("score"), Some(@driver.SqlValue::Float(100.0)))
 
-  let d_max = c2.storage
+  let d_max = c2
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "SqAcct",
@@ -1110,7 +1121,8 @@ async fn run_c02_02_sqlite_promotion_suite(
     .unwrap()
   assert_eq(c02_row_dec_str(d_max, "balance"), "99999999999999.0000")
 
-  let d_neg = c2.storage
+  let d_neg = c2
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "SqAcct",
@@ -1121,7 +1133,9 @@ async fn run_c02_02_sqlite_promotion_suite(
   assert_eq(c02_row_dec_str(d_neg, "rate"), "-0.0500")
 
   // Verify SQLite JoinTable (`SqAcctTag`) shadow rebuild promoted `weight` 25 -> 25.00
-  let sq_jrows = c2.storage.find_relations(driver, "SqAcctTag")
+  let sq_jrows = c2
+    .storage(@kernel.Cap::mint())
+    .find_relations(driver, "SqAcctTag")
   assert_eq(sq_jrows.length(), 1)
   assert_eq(c02_row_dec_str(sq_jrows[0], "weight"), "25.00")
 
@@ -2160,7 +2174,9 @@ async test "SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle b
       options=SetupMigrationOptions::attach(),
     )
     assert_eq(attach_j.mode, Some(SetupManifestMode::Exact))
-    let jrows = c2j_res.storage.find_relations(sq3b, "OwnerItemJoin")
+    let jrows = c2j_res
+      .storage(@kernel.Cap::mint())
+      .find_relations(sq3b, "OwnerItemJoin")
     assert_eq(c02_row_dec_str(jrows[0], "weight"), "5.00")
     sq3b.close()
   }
@@ -3678,7 +3694,9 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
     // Seed stale internal cache keys that MUST be cleared by TakeoverPreserveExisting
     let stale_ext_key = "__axiom_ext__:TkAccount.max_pts:" + a1_id
     let stale_sum_key = "__axiom_sum__:TkAccount.total_amt:" + a1_id
-    c1.storage.set_global_value(
+    c1
+    .storage(@kernel.Cap::mint())
+    .set_global_value(
       @kernel.Cap::mint(),
       driver,
       stale_ext_key,
@@ -3686,7 +3704,9 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
         "{\"s\":\"winner\",\"id\":\"bogus\",\"o\":{\"t\":\"i\",\"v\":\"99999\"},\"t\":null,\"v\":{\"t\":\"i\",\"v\":\"99999\"}}",
       ),
     )
-    c1.storage.set_global_value(
+    c1
+    .storage(@kernel.Cap::mint())
+    .set_global_value(
       @kernel.Cap::mint(),
       driver,
       stale_sum_key,

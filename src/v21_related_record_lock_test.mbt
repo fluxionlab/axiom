@@ -508,8 +508,12 @@ async fn run_related_lock_functional_parity(
   assert_eq(p_snap.get("secret_token"), None)
 
   // Verify SQL lock ordering in trace: unlocked pre-read on AChild, then ZParent BEFORE AChild
-  let child_table = ctrl.storage.table_map.get_entity("AChild").unwrap().table_name
-  let parent_table = ctrl.storage.table_map.get_entity("ZParent").unwrap().table_name
+  let child_table = ctrl.storage(@kernel.Cap::mint()).table_map
+    .get_entity("AChild")
+    .unwrap().table_name
+  let parent_table = ctrl.storage(@kernel.Cap::mint()).table_map
+    .get_entity("ZParent")
+    .unwrap().table_name
   let mut preread_idx = -1
   let mut parent_lock_idx = -1
   let mut child_lock_idx = -1
@@ -784,8 +788,10 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
     let schema = build_related_lock_test_schema()
     let ctrl_plain = @axiom.Controller::new(schema, pg)
     ctrl_plain.setup()
-    let child_table = ctrl_plain.storage.table_map.get_entity("AChild").unwrap().table_name
-    let parent_table = ctrl_plain.storage.table_map
+    let child_table = ctrl_plain.storage(@kernel.Cap::mint()).table_map
+      .get_entity("AChild")
+      .unwrap().table_name
+    let parent_table = ctrl_plain.storage(@kernel.Cap::mint()).table_map
       .get_entity("ZParent")
       .unwrap().table_name
 

@@ -447,7 +447,8 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
   // Relation-hosted property initialized to current Actor count (2)
   assert_eq(
-    ctrl.storage
+    ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", follow1_id)
     .unwrap()
     .get("global_actor_snapshot"),
@@ -462,7 +463,8 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
   let p2_id = p2.id().unwrap()
   assert_eq(
-    ctrl.storage
+    ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", follow1_id)
     .unwrap()
     .get("global_actor_snapshot"),

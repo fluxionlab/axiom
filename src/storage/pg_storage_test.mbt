@@ -566,7 +566,9 @@ async fn run_managed_constraints_suite(
   let events_before = events.length()
   let mut saw_slug_dup = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let local_ev : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),
@@ -972,7 +974,9 @@ async fn run_identity_dichotomy_suite(driver : &@driver.DatabaseDriver) -> Unit 
   //    MUST NOT be swallowed by ON CONFLICT ("ns", "epoch", "token") DO NOTHING; must raise & roll back!
   let mut saw_uc_err = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let local_ev : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),

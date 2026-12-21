@@ -4,6 +4,7 @@ package "fluxionlab/axiom/runtime"
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -355,7 +356,6 @@ pub impl RecordReader for ConditionCheckContext
 
 pub struct Controller {
   schema : @core.Schema
-  storage : @storage.ERStorage
   derived_guard : DerivedFieldGuard
   config : ControllerConfig
   // private fields
@@ -378,7 +378,7 @@ pub fn Controller::dialect(Self) -> @driver.Dialect
 pub async fn Controller::dispatch(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::dispatch_event_source(Self, String, InteractionContext, options? : DispatchOptions) -> DispatchResult raise RuntimeError
 pub async fn Controller::dispatch_internal(Self, String, InteractionContext, credential? : InternalDispatchCredential, options? : DispatchOptions) -> DispatchResult raise RuntimeError
-pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
 pub fn Controller::effective_update_old_record_policy(Self, String) -> @storage.UpdateOldRecordPolicy
 pub fn Controller::encode_record_json(Self, String, @storage.Record, options? : @storage.RecordJsonEncodeOptions) -> @json.Json
 pub async fn Controller::erase_subject(Self, String, String, PiiErasureMode, options? : DispatchOptions) -> SubjectErasureReport raise RuntimeError
@@ -404,7 +404,7 @@ pub fn Controller::notify_rollback(Self, Int64) -> Unit
 pub fn Controller::now_ms(Self) -> Int64
 pub async fn Controller::propagate_mutations_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
 pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
-pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
 pub async fn Controller::recompute_time_dependent(Self) -> Array[@storage.RecordMutationEvent] raise RuntimeError
 pub fn Controller::redact_mutation_events(Self, Array[@storage.RecordMutationEvent]) -> Array[@storage.RecordMutationEvent]
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
@@ -436,6 +436,7 @@ pub fn Controller::set_read_replica_driver(Self, &@driver.DatabaseDriver?) -> Un
 pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
+pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn Controller::verify_handler_closure(Self, ignore? : Array[String]) -> Unit raise RuntimeError

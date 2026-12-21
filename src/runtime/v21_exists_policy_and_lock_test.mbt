@@ -257,114 +257,132 @@ async fn run_runtime_exists_policy_and_lock_suite(
 
   // Seed folders, docs, and ACLs via ERStorage directly on raw_driver
   let evs : Array[@storage.RecordMutationEvent] = []
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("rf-root")),
-      ("parent_id", @driver.SqlValue::Null),
-      ("title", @driver.SqlValue::Text("Root")),
-    ]),
-    evs,
-  )
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("rf-sub")),
-      ("parent_id", @driver.SqlValue::Text("rf-root")),
-      ("title", @driver.SqlValue::Text("Sub")),
-    ]),
-    evs,
-  )
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("rf-outside")),
-      ("parent_id", @driver.SqlValue::Null),
-      ("title", @driver.SqlValue::Text("Outside")),
-    ]),
-    evs,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("rf-root")),
+        ("parent_id", @driver.SqlValue::Null),
+        ("title", @driver.SqlValue::Text("Root")),
+      ]),
+      evs,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("rf-sub")),
+        ("parent_id", @driver.SqlValue::Text("rf-root")),
+        ("title", @driver.SqlValue::Text("Sub")),
+      ]),
+      evs,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("rf-outside")),
+        ("parent_id", @driver.SqlValue::Null),
+        ("title", @driver.SqlValue::Text("Outside")),
+      ]),
+      evs,
+    )
 
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("rd-1")),
-      ("folder_id", @driver.SqlValue::Text("rf-sub")),
-      ("title", @driver.SqlValue::Text("Allowed Spec")),
-      ("status", @driver.SqlValue::Text("active")),
-    ]),
-    evs,
-  )
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("rd-2")),
-      ("folder_id", @driver.SqlValue::Text("rf-outside")),
-      ("title", @driver.SqlValue::Text("Outside Grant Doc")),
-      ("status", @driver.SqlValue::Text("active")),
-    ]),
-    evs,
-  )
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("rd-3")),
-      ("folder_id", @driver.SqlValue::Text("rf-root")),
-      ("title", @driver.SqlValue::Text("Ungranted Doc")),
-      ("status", @driver.SqlValue::Text("active")),
-    ]),
-    evs,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("rd-1")),
+        ("folder_id", @driver.SqlValue::Text("rf-sub")),
+        ("title", @driver.SqlValue::Text("Allowed Spec")),
+        ("status", @driver.SqlValue::Text("active")),
+      ]),
+      evs,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("rd-2")),
+        ("folder_id", @driver.SqlValue::Text("rf-outside")),
+        ("title", @driver.SqlValue::Text("Outside Grant Doc")),
+        ("status", @driver.SqlValue::Text("active")),
+      ]),
+      evs,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("rd-3")),
+        ("folder_id", @driver.SqlValue::Text("rf-root")),
+        ("title", @driver.SqlValue::Text("Ungranted Doc")),
+        ("status", @driver.SqlValue::Text("active")),
+      ]),
+      evs,
+    )
 
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExAcl",
-    Map([
-      ("id", @driver.SqlValue::Text("ra-1")),
-      ("folder_id", @driver.SqlValue::Text("rf-sub")),
-      ("role", @driver.SqlValue::Text("reader")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-    evs,
-  )
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExAcl",
-    Map([
-      ("id", @driver.SqlValue::Text("ra-2")),
-      ("folder_id", @driver.SqlValue::Text("rf-outside")),
-      ("role", @driver.SqlValue::Text("reader")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-    evs,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExAcl",
+      Map([
+        ("id", @driver.SqlValue::Text("ra-1")),
+        ("folder_id", @driver.SqlValue::Text("rf-sub")),
+        ("role", @driver.SqlValue::Text("reader")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExAcl",
+      Map([
+        ("id", @driver.SqlValue::Text("ra-2")),
+        ("folder_id", @driver.SqlValue::Text("rf-outside")),
+        ("role", @driver.SqlValue::Text("reader")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+      evs,
+    )
   // Inactive ACL on rf-root -> rd-3 has NO active ACL
-  let _ = ctrl.storage.create(
-    @kernel.Cap::mint(),
-    raw_driver,
-    "RtExAcl",
-    Map([
-      ("id", @driver.SqlValue::Text("ra-3")),
-      ("folder_id", @driver.SqlValue::Text("rf-root")),
-      ("role", @driver.SqlValue::Text("reader")),
-      ("active", @driver.SqlValue::Bool(false)),
-    ]),
-    evs,
-  )
+  let _ = ctrl
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      raw_driver,
+      "RtExAcl",
+      Map([
+        ("id", @driver.SqlValue::Text("ra-3")),
+        ("folder_id", @driver.SqlValue::Text("rf-root")),
+        ("role", @driver.SqlValue::Text("reader")),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+      evs,
+    )
 
   // 1. Get interaction with DataPolicy(Exists + nested HierarchyMatch):
   //    Zero-write ReadOnlyQuery executes strictly 1 SQL query and returns ONLY rd-1

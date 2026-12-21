@@ -412,7 +412,8 @@ async fn verify_q04_c1_r1_realtime_suite(
   // 4. Advance clock to 3000ms: Relation-hosted lease1 expires + global crosses 3000ms (val=3, next=4000)
   clock.set(3000L)
   let _ = ctrl.recompute_time_dependent()
-  let lease1_3000 = ctrl.storage
+  let lease1_3000 = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RtUserTaskLease", lease1_id)
     .unwrap()
   assert_true(tf_sql_bool(lease1_3000.get("lease_expired")))

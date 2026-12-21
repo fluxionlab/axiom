@@ -373,7 +373,7 @@ async test "v2 CompSqlSpyDriver: intercepts and counts SELECT/LIMIT 1/INSERT/UPD
     [],
   )
   spy.reset()
-  let _ = @driver.with_transaction(drv, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
     let _ = tx.execute(
       "INSERT INTO \"SpyItem\" (\"id\", \"val\") VALUES (?, ?)",
       [@driver.SqlValue::Text("1"), @driver.SqlValue::Int(10L)],

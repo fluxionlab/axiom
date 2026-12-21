@@ -1,6 +1,7 @@
 // Root package of fluxionlab/axiom — unified facade over all 7 active subpackages.
 
 import {
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/storage",
@@ -19,7 +20,6 @@ import {
   "fluxionlab/axiom/storage",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/computations",
-  "fluxionlab/axiom/internal/kernel",
 } for "test"
 
 supported_targets = "native+js"

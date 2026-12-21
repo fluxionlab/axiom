@@ -142,7 +142,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     assert_eq(r1_active_applied.val, 1)
     assert_eq(r1_active_already.val, 3)
 
-    let job_r1 = controller.storage
+    let job_r1 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",
@@ -170,7 +171,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
           "Race 1 unexpected output_url: " + Debug::to_repr(other).to_string(),
         )
     }
-    let acc_r1 = controller.storage
+    let acc_r1 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -243,7 +245,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     assert_eq(r2_applied.val, 1)
     assert_eq(r2_already.val, 7)
 
-    let job_r2 = controller.storage
+    let job_r2 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",
@@ -263,7 +266,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       job_r2.get("held_credits"),
       Some(@driver.SqlValue::Decimal(ep_dec("0.00"))),
     )
-    let acc_r2 = controller.storage
+    let acc_r2 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -381,7 +385,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       // EXACTLY 1 terminal winner per job (either Completed or Expired, NEVER both!)
       assert_eq(r3_settle_applied[j] + r3_timer_fired[j], 1)
       let jid = "job_r3_" + j.to_string()
-      let rec = controller.storage
+      let rec = controller
+        .storage(@kernel.Cap::mint())
         .find_one(
           driver,
           "RenderJob",
@@ -411,7 +416,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
         assert_eq(rf, ep_dec("15.50"))
       }
     }
-    let acc_r3 = controller.storage
+    let acc_r3 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -522,7 +528,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       }
     }
     assert_eq(total_claimed, r4_job_count)
-    let acc_r4 = controller.storage
+    let acc_r4 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "MediaAccount",
@@ -588,7 +595,8 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
         })
       }
     })
-    let job_r5 = controller.storage
+    let job_r5 = controller
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "RenderJob",

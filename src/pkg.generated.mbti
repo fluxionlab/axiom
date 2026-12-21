@@ -215,8 +215,6 @@ pub fn version() -> String
 
 pub async fn[T] with_isolated_pg_db(String, max_connections? : Int32, async (@driver.PostgresDriver) -> T) -> T
 
-pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
-
 // Errors
 
 // Types and methods

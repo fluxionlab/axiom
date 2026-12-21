@@ -278,7 +278,8 @@ async fn verify_multi_subject_bucketing_isolation(
     ab.get("receiver_email"),
     Some(@driver.SqlValue::Text("bob@example.com")),
   )
-  let ab_raw = ctrl.storage
+  let ab_raw = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MsTransfer",
@@ -295,7 +296,8 @@ async fn verify_multi_subject_bucketing_isolation(
   )
 
   // t_b_to_a: ONLY receiver_* pseudonymized; Bob's sender_* MUST remain intact!
-  let ba_raw = ctrl.storage
+  let ba_raw = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MsTransfer",
@@ -320,7 +322,8 @@ async fn verify_multi_subject_bucketing_isolation(
   )
 
   // t_a_to_a: BOTH sender_* and receiver_* match u_alice -> all 4 pseudonymized!
-  let aa_raw = ctrl.storage
+  let aa_raw = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MsTransfer",
@@ -345,7 +348,8 @@ async fn verify_multi_subject_bucketing_isolation(
   )
 
   // Bystander t_c_to_d completely untouched
-  let cd_raw = ctrl.storage
+  let cd_raw = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "MsTransfer",
@@ -590,10 +594,13 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
   )
   let seed_events : Array[@storage.RecordMutationEvent] = []
   let _ = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
-      ctrl.storage.create_in_tx(
+      ctrl
+      .storage(@kernel.Cap::mint())
+      .create_in_tx(
         @kernel.Cap::mint(),
         tx,
         "GovJob",
@@ -619,7 +626,8 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
   )
   assert_eq(rep.fact_rows_pseudonymized, 1)
 
-  let raw_after = ctrl.storage
+  let raw_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "GovJob",
@@ -810,7 +818,8 @@ async fn verify_external_blob_and_context_hook_contract(
   let u1_passport_desc = @storage.ExternalBlobDescriptor::parse(
     d1.get("passport_scan").unwrap().as_text().unwrap(),
   ).unwrap()
-  let d1_raw = ctrl.storage
+  let d1_raw = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "BlobDoc",
@@ -863,7 +872,8 @@ async fn verify_external_blob_and_context_hook_contract(
   assert_true(blob_store.contains(u1_secret_key_desc.uri))
   assert_true(blob_store.contains(u1_rel_desc.uri))
   // DB row also rolled back untouched
-  let d1_after_rb = ctrl.storage
+  let d1_after_rb = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "BlobDoc",
@@ -942,7 +952,8 @@ async fn verify_external_blob_and_context_hook_contract(
   assert_true(blob_store.contains(u2_counterparty_desc.uri))
 
   // Verify DB state: u_b1 columns pseudonymized, counterparty_scan untouched!
-  let d1_after = ctrl.storage
+  let d1_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "BlobDoc",

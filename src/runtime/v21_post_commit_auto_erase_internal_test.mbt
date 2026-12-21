@@ -454,7 +454,8 @@ async fn run_same_tx_auto_erase_and_blob_lifecycle_suite(
         ("avatar_blob", @driver.SqlValue::Text(payload)),
       ]),
     )
-    let raw_row = ctrl.storage
+    let raw_row = ctrl
+      .storage(@kernel.Cap::mint())
       .find_one(
         driver,
         "AeUser",

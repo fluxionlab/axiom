@@ -1110,7 +1110,7 @@ async fn populate_match_fuzz_world(
   storage : @storage.ERStorage,
   driver : &@driver.DatabaseDriver,
 ) -> MsWorld {
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     populate_match_fuzz_world_in_tx(rng, storage, tx)
   })
 }

@@ -858,12 +858,16 @@ async fn run_c1_d1_suite(driver : &@driver.DatabaseDriver) -> Unit {
   )
   let _ = driver.execute(
     "DROP INDEX " +
-    c2_rich.storage.schema_dialect.quote_identifier(active_uq_name),
+    c2_rich.storage(@kernel.Cap::mint()).schema_dialect.quote_identifier(
+      active_uq_name,
+    ),
     [],
   )
   let _ = driver.execute(
     "CREATE UNIQUE INDEX " +
-    c2_rich.storage.schema_dialect.quote_identifier(active_uq_name) +
+    c2_rich.storage(@kernel.Cap::mint()).schema_dialect.quote_identifier(
+      active_uq_name,
+    ) +
     " ON \"User\" (\"email\") WHERE \"status\" = 'pending'",
     [],
   )

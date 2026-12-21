@@ -1647,7 +1647,7 @@ pub async fn ERStorage::find_page(
 ) -> PageResult raise StorageError {
   match (self.dialect, iterative_scan) {
     (@driver.Dialect::Postgres, Some(_)) =>
-      @driver.with_transaction(driver, async fn(tx) {
+      @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
         self.find_page_in_tx(
           tx,
           entity_name,

@@ -654,14 +654,16 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   let filter_match = @axiom.bool_exp_to_match_exp(
     @axiom.BoolExp::atom("amount", @axiom.MatchOp::Gte(Json::number(200.0))),
   )
-  let sorted_orders = ctrl_v1.storage.find(
-    sqlite,
-    "Order",
-    match_exp=filter_match,
-    modifier=Some(
-      @axiom.Modifier::new(order_by=[@axiom.OrderBy::desc("amount")]),
-    ),
-  )
+  let sorted_orders = ctrl_v1
+    .storage(@kernel.Cap::mint())
+    .find(
+      sqlite,
+      "Order",
+      match_exp=filter_match,
+      modifier=Some(
+        @axiom.Modifier::new(order_by=[@axiom.OrderBy::desc("amount")]),
+      ),
+    )
   assert_eq(sorted_orders.length(), 2)
   assert_eq(
     sorted_orders[0].get("order_no"),
@@ -892,7 +894,9 @@ async test "top-level @axiom facade exercises all 7 subpackages end-to-end" {
   // Verify StorageError catchable via @axiom
   let mut saw_storage_err = false
   try {
-    let _ = ctrl_v2.storage.find(sqlite, "NonExistentEntity")
+    let _ = ctrl_v2
+      .storage(@kernel.Cap::mint())
+      .find(sqlite, "NonExistentEntity")
   } catch {
     @axiom.StorageError::UnknownEntity("NonExistentEntity") =>
       saw_storage_err = true
@@ -1171,7 +1175,8 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
     before_snapshots=[_snap],
     external_blobs=[],
   )
-  let erased = @axiom.with_transaction(
+  let erased = @driver.with_transaction(
+    @kernel.Cap::mint(),
     drv,
     isolation=@axiom.IsolationLevel::ReadCommitted,
     async fn(tx) {
@@ -1283,25 +1288,31 @@ async test "top-level @axiom facade re-exports v2 physical-layer, pushdown, and 
   )
   let wid = rec.id().unwrap()
   let cas_events : Array[@axiom.RecordMutationEvent] = []
-  let cas_out : @axiom.CasUpdateOutcome = ctrl.storage.compare_and_set_record(
-    @kernel.Cap::mint(),
-    primary,
-    "FacadeWallet",
-    wid,
-    Map([
-      (
-        "balance",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("12.500000")),
+  let cas_out : @axiom.CasUpdateOutcome = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_record(
+      @kernel.Cap::mint(),
+      primary,
+      "FacadeWallet",
+      wid,
+      Map([
+        (
+          "balance",
+          @axiom.SqlValue::Decimal(
+            @axiom.DecimalValue::from_string("12.500000"),
+          ),
+        ),
+      ]),
+      cas_events,
+      expected_state=Some(
+        (
+          "balance",
+          @axiom.SqlValue::Decimal(
+            @axiom.DecimalValue::from_string("10.000000"),
+          ),
+        ),
       ),
-    ]),
-    cas_events,
-    expected_state=Some(
-      (
-        "balance",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.000000")),
-      ),
-    ),
-  )
+    )
   assert_true(cas_out is @axiom.CasUpdateOutcome::Applied(_))
 
   let page : @axiom.PageResult = ctrl.find_page(
@@ -1861,7 +1872,8 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     evs_direct,
   )
   assert_eq(direct_created.length(), 1)
-  let ensured_pair = @axiom.with_transaction(
+  let ensured_pair = @driver.with_transaction(
+    @kernel.Cap::mint(),
     st_drv,
     isolation=@axiom.IsolationLevel::ReadCommitted,
     async fn(tx) {

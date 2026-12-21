@@ -110,7 +110,7 @@ async fn apply_state_graph_mapping_in_tx(
   align_output~ : Bool = true,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Int32 raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
   for st in sm_spec.states {
     node_by_name.set(st.name, st)
@@ -292,7 +292,7 @@ async fn assert_persisted_states_legal_in_tx(
   sm_spec : @core.StateMachineSpec,
   batch_size~ : Int32 = default_migration_keyset_batch_size,
 ) -> Unit raise MigrationError {
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let allowed_set : Map[String, Bool] = Map([])
   let allowed_states : Array[String] = []
   let mut all_nodes_plain_text = true
@@ -432,7 +432,7 @@ async fn apply_rsm_state_graph_mapping_in_tx(
     Some(h) => h
     None => return 0
   }
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let node_by_name : Map[String, @core.StateNodeSpec] = Map([])
   for st in rsm_spec.states {
     node_by_name.set(st.name, st)
@@ -543,7 +543,7 @@ async fn assert_rsm_persisted_states_legal_in_tx(
     Some(h) => h
     None => return
   }
-  let storage = controller.storage
+  let storage = controller.storage(@kernel.Cap::mint())
   let allowed_set : Map[String, Bool] = Map([])
   let allowed_states : Array[String] = []
   let mut all_nodes_plain_text = true

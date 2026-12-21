@@ -1057,7 +1057,7 @@ pub fn ActionWriteContext::dispatch(
 /// event persistence, topological reactive scheduling, and lifecycle hooks.
 pub struct Controller {
   schema : @core.Schema
-  storage : @storage.ERStorage
+  priv storage : @storage.ERStorage
   derived_guard : DerivedFieldGuard
   config : ControllerConfig
   priv driver : &@driver.DatabaseDriver
@@ -1154,6 +1154,7 @@ pub fn Controller::set_read_replica_driver(
 /// Returns the currently configured read-replica driver, if any.
 pub fn Controller::read_replica_driver(
   self : Controller,
+  _cap : @kernel.Cap,
 ) -> &@driver.DatabaseDriver? {
   self.read_replica_driver
 }
@@ -1461,8 +1462,23 @@ pub async fn Controller::notify_pii_erasure_hooks_in_tx(
 }
 
 ///|
+/// Returns the relational storage handle this controller built from its schema.
+/// The kernel capability parameter keeps the handle inside this module: code
+/// outside the module cannot mint the capability and therefore cannot reach the
+/// storage handle through a controller.
+pub fn Controller::storage(
+  self : Controller,
+  _cap : @kernel.Cap,
+) -> @storage.ERStorage {
+  self.storage
+}
+
+///|
 /// Returns the underlying database driver bound to this controller for migration orchestration.
-pub fn Controller::driver(self : Controller) -> &@driver.DatabaseDriver {
+pub fn Controller::driver(
+  self : Controller,
+  _cap : @kernel.Cap,
+) -> &@driver.DatabaseDriver {
   self.driver
 }
 
@@ -1540,7 +1556,9 @@ async fn[T] Controller::with_hooked_transaction(
     Some(tid) => self.notify_rollback(tid)
     None => ()
   })
-  @driver.with_transaction(self.driver, isolation~, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), self.driver, isolation~, async fn(
+    tx,
+  ) {
     tx_id_opt = Some(tx.tx_id())
     f(tx)
   })

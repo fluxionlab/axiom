@@ -699,18 +699,22 @@ pub async fn ERStorage::update_relation(
   patch : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let updated = self.update_relation_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      relation_name,
-      match_exp,
-      patch,
-      local_events,
-    )
-    (updated, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let updated = self.update_relation_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        relation_name,
+        match_exp,
+        patch,
+        local_events,
+      )
+      (updated, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {
@@ -797,7 +801,9 @@ pub async fn ERStorage::update_relation_by_id(
   patch : Map[String, @driver.SqlValue],
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let local_events : Array[RecordMutationEvent] = []
     let updated = self.update_relation_by_id_in_tx(
       @kernel.Cap::mint(),
@@ -1581,7 +1587,9 @@ pub async fn ERStorage::create_with_relations(
   input : WriteWithRelations,
   events : Array[RecordMutationEvent],
 ) -> Record raise StorageError {
-  let (rec, tx_events) = @driver.with_transaction(driver, async fn(tx) {
+  let (rec, tx_events) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let local_events : Array[RecordMutationEvent] = []
     let created = self.create_with_relations_in_tx(
       @kernel.Cap::mint(),
@@ -1875,18 +1883,22 @@ pub async fn ERStorage::update_with_relations(
   input : WriteWithRelations,
   events : Array[RecordMutationEvent],
 ) -> Array[Record] raise StorageError {
-  let (recs, tx_events) = @driver.with_transaction(driver, async fn(tx) {
-    let local_events : Array[RecordMutationEvent] = []
-    let updated = self.update_with_relations_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      entity_name,
-      match_exp,
-      input,
-      local_events,
-    )
-    (updated, local_events)
-  }) catch {
+  let (recs, tx_events) = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let local_events : Array[RecordMutationEvent] = []
+      let updated = self.update_with_relations_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        entity_name,
+        match_exp,
+        input,
+        local_events,
+      )
+      (updated, local_events)
+    },
+  ) catch {
     err => raise lift_driver_or_storage_error(err)
   }
   for ev in tx_events {

@@ -444,7 +444,9 @@ async test "SQLite Decimal rejection, CheckViolation rollback, and advisory lock
   // CheckViolation inside transaction rolls back prior valid insert
   let mut saw_check = false
   try {
-    let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+      tx,
+    ) {
       let _ = tx.execute(
         "INSERT INTO ledger (id, a, b, cap) VALUES (?, ?, ?, ?)",
         [
@@ -626,7 +628,9 @@ async test "PostgreSQL OID 1700 Decimal precision, CheckViolation rollback, and 
     // CheckViolation inside PostgreSQL transaction rolls back prior valid write
     let mut saw_pg_check = false
     try {
-      let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+      let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+        tx,
+      ) {
         let _ = tx.execute(
           "INSERT INTO pg_ledger (id, amount, bonus, ceiling) VALUES ($1, $2, $3, $4)",
           [

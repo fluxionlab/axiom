@@ -3083,44 +3083,52 @@ async fn run_c02_external_process_timeout_suite(
   controller.setup()
 
   // Seed 3 hosts directly via storage (bypassing DerivedFieldGuard on attempt_fence for direct timeout tests)
-  let _ = controller.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_hit")),
-      ("status", @driver.SqlValue::Text("queued")),
-      ("attempt_fence", @driver.SqlValue::Int(2L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("15.50"))),
-    ]),
-    [],
-  )
-  let _ = controller.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_stale")),
-      ("status", @driver.SqlValue::Text("queued")),
-      ("attempt_fence", @driver.SqlValue::Int(3L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("20.00"))),
-    ]),
-    [],
-  )
-  let _ = controller.storage.create(
-    @kernel.Cap::mint(),
-    driver,
-    "RenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("rj_settled")),
-      ("status", @driver.SqlValue::Text("completed")),
-      ("attempt_fence", @driver.SqlValue::Int(2L)),
-      ("held_credits", @driver.SqlValue::Decimal(st_dec("0.00"))),
-    ]),
-    [],
-  )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_hit")),
+        ("status", @driver.SqlValue::Text("queued")),
+        ("attempt_fence", @driver.SqlValue::Int(2L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("15.50"))),
+      ]),
+      [],
+    )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_stale")),
+        ("status", @driver.SqlValue::Text("queued")),
+        ("attempt_fence", @driver.SqlValue::Int(3L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("20.00"))),
+      ]),
+      [],
+    )
+  let _ = controller
+    .storage(@kernel.Cap::mint())
+    .create(
+      @kernel.Cap::mint(),
+      driver,
+      "RenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("rj_settled")),
+        ("status", @driver.SqlValue::Text("completed")),
+        ("attempt_fence", @driver.SqlValue::Int(2L)),
+        ("held_credits", @driver.SqlValue::Decimal(st_dec("0.00"))),
+      ]),
+      [],
+    )
   // Mark rj_settled as terminally settled at fence 2 in _RealDictionary_
-  controller.storage.set_global_value(
+  controller
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
     @kernel.Cap::mint(),
     driver,
     "__axiom_ep_settled__:render_video:rj_settled",

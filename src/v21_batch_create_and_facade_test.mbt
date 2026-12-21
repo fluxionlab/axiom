@@ -528,7 +528,7 @@ async test "top-level @axiom facade re-exports unsupported index method degradat
     Map([("title", @axiom.SqlValue::Text("hello"))]),
   ])
   assert_eq(recs.length(), 1)
-  let mi = managed.controller.storage.table_map.managed_indexes()[0]
+  let mi = managed.controller.storage(@kernel.Cap::mint()).table_map.managed_indexes()[0]
   assert_true(
     @axiom.should_skip_managed_index(@axiom.Dialect::Sqlite, mi, true),
   )

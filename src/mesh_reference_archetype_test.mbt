@@ -2683,7 +2683,9 @@ async fn run_mesh_loops_1_and_2(
 
   // Physical SQL `CHECK (...)` DDL defense-in-depth verification:
   // Bypass storage pre-check via raw SQL UPDATE and assert DriverError::CheckViolation directly from DB!
-  let bal_mapping = ctrl.storage.table_map.get_entity("CreditBalance").unwrap()
+  let bal_mapping = ctrl.storage(@kernel.Cap::mint()).table_map
+    .get_entity("CreditBalance")
+    .unwrap()
   let avail_col = bal_mapping.column_by_property.get("available").unwrap()
   let dialect = drv.dialect()
   let raw_sql = "UPDATE " +
@@ -3032,18 +3034,22 @@ async test "Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock 
           while !tx1_lock_acquired {
             @async.sleep(5)
           }
-          let leaf_touches : Int64 = @axiom.with_transaction(drv_b, async fn(
-            tx,
-          ) {
-            let row = ctrl_b.storage.find_one_in_tx(
-              tx,
-              "DriveNode",
-              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_l5")),
-              lock_mode=Some(@axiom.RowLockMode::ForUpdate),
-            )
-            timeline.push("tx2_acquired_leaf")
-            mesh_sql_int(row.unwrap().get("lock_touches"))
-          })
+          let leaf_touches : Int64 = @driver.with_transaction(
+            @kernel.Cap::mint(),
+            drv_b,
+            async fn(tx) {
+              let row = ctrl_b
+                .storage(@kernel.Cap::mint())
+                .find_one_in_tx(
+                  tx,
+                  "DriveNode",
+                  @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("node_a_l5")),
+                  lock_mode=Some(@axiom.RowLockMode::ForUpdate),
+                )
+              timeline.push("tx2_acquired_leaf")
+              mesh_sql_int(row.unwrap().get("lock_touches"))
+            },
+          )
           assert_eq(leaf_touches, 42L)
         })
         t1.wait()
@@ -4026,7 +4032,9 @@ async fn run_mesh_loops_3_and_4(
     msg=label + ": oversized payload must offload 1 blob into ExternalBlobStore",
   )
   // Verify raw SQL column stores compact ExternalBlobDescriptor marker, not the 1024-byte body
-  let snap_tbl = ctrl.storage.table_map.get_entity("CanvasSnapshot").unwrap()
+  let snap_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
+    .get_entity("CanvasSnapshot")
+    .unwrap()
   let blob_col = snap_tbl.column_by_property.get("payload_blob").unwrap()
   let d = base_drv.dialect()
   let raw_blob_rows = base_drv.query(
@@ -4889,7 +4897,9 @@ async fn run_mesh_v1_to_v2_migration(
 
   // Verify Pass 5 synthesized TimelineClip(project_id) index physically exists in DB catalog!
   let catalog = @axiom.introspect_database_catalog(drv)
-  let clip_tbl = ctrl_v2.storage.table_map.get_entity("TimelineClip").unwrap()
+  let clip_tbl = ctrl_v2.storage(@kernel.Cap::mint()).table_map
+    .get_entity("TimelineClip")
+    .unwrap()
   let cat_clip_tbl = catalog.tables.get(clip_tbl.table_name).unwrap()
   let mut found_inferred_idx = false
   cat_clip_tbl.indexes.each(fn(_iname, cidx) {

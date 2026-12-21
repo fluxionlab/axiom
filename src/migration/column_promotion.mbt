@@ -1398,6 +1398,7 @@ async fn execute_sqlite_table_evolution_with_op_log(
 
   // 4. Atomic shadow table rebuild + PRAGMA foreign_key_check + _MigrationOpLog_ in ONE transaction
   let _ : Unit = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {
@@ -1650,6 +1651,7 @@ async fn execute_postgres_table_evolution_with_op_log(
     return
   }
   let _ : Unit = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) -> Unit {

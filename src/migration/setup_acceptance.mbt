@@ -1062,8 +1062,8 @@ pub async fn MigrationEngine::create_migration_baseline(
 ) -> MigrationManifest raise MigrationError {
   let declared = self.build_manifest(controller.schema)
   let catalog_violations = find_catalog_superset_violations(
-    controller.storage,
-    controller.driver(),
+    controller.storage(@kernel.Cap::mint()),
+    controller.driver(@kernel.Cap::mint()),
     declared,
     ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
   )
@@ -1081,7 +1081,11 @@ pub async fn MigrationEngine::create_migration_baseline(
       ),
     )
   }
-  save_migration_manifest(controller.driver(), declared, controller.now_ms())
+  save_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+    declared,
+    controller.now_ms(),
+  )
   declared
 }
 
@@ -1127,10 +1131,14 @@ async fn MigrationEngine::run_install(
   }
   ensure_v2_port_system_tables(
     controller.schema,
-    controller.storage.schema_dialect,
-    controller.driver(),
+    controller.storage(@kernel.Cap::mint()).schema_dialect,
+    controller.driver(@kernel.Cap::mint()),
   )
-  save_migration_manifest(controller.driver(), declared, controller.now_ms())
+  save_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+    declared,
+    controller.now_ms(),
+  )
   {
     mode: None,
     installed: true,
@@ -1149,7 +1157,9 @@ pub async fn MigrationEngine::setup(
 ) -> SetupOutcome raise MigrationError {
   let acceptance = resolve_setup_acceptance(options)
   let declared = self.build_manifest(controller.schema)
-  let existing_manifest = load_migration_manifest(controller.driver())
+  let existing_manifest = load_migration_manifest(
+    controller.driver(@kernel.Cap::mint()),
+  )
 
   if options.install {
     match existing_manifest {
@@ -1178,7 +1188,9 @@ pub async fn MigrationEngine::setup(
   // Attach path
   match existing_manifest {
     None => {
-      let catalog = introspect_database_catalog(controller.driver())
+      let catalog = introspect_database_catalog(
+        controller.driver(@kernel.Cap::mint()),
+      )
       if has_existing_database_state(catalog) {
         raise MigrationError::MigrationBaseline(
           message="Database already contains tables/data without a _MigrationManifest_ baseline. Call create_migration_baseline() to record the baseline, or re-run setup(install=true) if recovering from an interrupted fresh install.",
@@ -1213,8 +1225,8 @@ pub async fn MigrationEngine::setup(
           if acceptance.require_schema_superset {
             let violations = find_model_superset_violations(declared, stored)
             let cat_violations = find_catalog_superset_violations(
-              controller.storage,
-              controller.driver(),
+              controller.storage(@kernel.Cap::mint()),
+              controller.driver(@kernel.Cap::mint()),
               declared,
               ignore_unsupported_index_methods=self.ignore_unsupported_index_methods,
             )
@@ -1238,9 +1250,11 @@ pub async fn MigrationEngine::setup(
           } else {
             // Even when require_schema_superset is false, attach-time constraint
             // reconciliation still runs to prevent silent write rejection by extra/drifted constraints.
-            let catalog = introspect_database_catalog(controller.driver())
+            let catalog = introspect_database_catalog(
+              controller.driver(@kernel.Cap::mint()),
+            )
             let constraint_violations = find_constraint_reconciliation_violations(
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               catalog,
             )
             if constraint_violations.length() > 0 {

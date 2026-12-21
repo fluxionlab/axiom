@@ -577,14 +577,12 @@ async fn capture_v2_ivm_snapshot(
   let entries = ctrl.find_records("FuzzEntry")
   let boosts = ctrl.find_records("FuzzBoost")
   let summaries = ctrl.find_records("FuzzSummaryView")
-  let g_summary_count = ctrl.storage.get_global_value(
-    ctrl.driver(),
-    "g_summary_count",
-  )
-  let g_summary_weight = ctrl.storage.get_global_value(
-    ctrl.driver(),
-    "g_summary_weight",
-  )
+  let g_summary_count = ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(ctrl.driver(@kernel.Cap::mint()), "g_summary_count")
+  let g_summary_weight = ctrl
+    .storage(@kernel.Cap::mint())
+    .get_global_value(ctrl.driver(@kernel.Cap::mint()), "g_summary_weight")
   {
     orgs,
     rate_versions,
@@ -1281,7 +1279,7 @@ async fn assert_v2_ivm_fresh_db_oracle(
   let storage = @storage.ERStorage::new(schema, drv.dialect())
   storage.setup(drv)
   // Replay ONLY raw base fact rows with their exact original IDs
-  let _ = @driver.with_transaction(drv, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
     let evs : Array[@storage.RecordMutationEvent] = []
     for o in snap.orgs {
       let m : Map[String, @driver.SqlValue] = Map([

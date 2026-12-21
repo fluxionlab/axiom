@@ -1462,7 +1462,7 @@ pub async fn MigrationEngine::validate_approved_diff(
   approved_diff : MigrationDiff?,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> DryRunPlan raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
     None =>
@@ -1475,7 +1475,7 @@ pub async fn MigrationEngine::validate_approved_diff(
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,
-    controller.storage,
+    controller.storage(@kernel.Cap::mint()),
     catalog,
   )
   let base_diff = build_migration_diff_pure(
@@ -1555,7 +1555,7 @@ pub async fn MigrationEngine::validate_approved_diff(
           (
             collect_already_promoted_tables(
               driver,
-              controller.storage,
+              controller.storage(@kernel.Cap::mint()),
               previous_manifest,
               schema_plan,
               catalog,

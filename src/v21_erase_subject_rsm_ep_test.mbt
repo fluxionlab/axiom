@@ -262,7 +262,8 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   )
   assert_true(disp.error is None)
 
-  let queued_job = rt.controller.storage
+  let queued_job = rt.controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "E2eJob",
@@ -297,7 +298,8 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   )
   assert_true(settle_res is @axiom.SettleOutcome::Applied(..))
 
-  let done_raw = rt.controller.storage
+  let done_raw = rt.controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "E2eJob",
@@ -328,7 +330,8 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   )
   assert_eq(rep.fact_rows_pseudonymized, 1)
 
-  let after_raw = rt.controller.storage
+  let after_raw = rt.controller
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "E2eJob",

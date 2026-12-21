@@ -170,7 +170,9 @@ async test "sqlite driver transactions, with_transaction rollback, and nested SA
   )
 
   // 1. Committed transaction via with_transaction
-  let inserted : Int32 = @driver.with_transaction(db, async fn(tx) {
+  let inserted : Int32 = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+    tx,
+  ) {
     let _ = tx.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", [
       @driver.SqlValue::Text("a1"),
       @driver.SqlValue::Int(100L),
@@ -182,7 +184,9 @@ async test "sqlite driver transactions, with_transaction rollback, and nested SA
   // 2. Rolled back transaction on callback error; original error re-raised
   let mut caught_boom = false
   try {
-    let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+      tx,
+    ) {
       let _ = tx.execute("INSERT INTO accounts (id, balance) VALUES (?, ?)", [
         @driver.SqlValue::Text("a2"),
         @driver.SqlValue::Int(200L),
@@ -204,6 +208,7 @@ async test "sqlite driver transactions, with_transaction rollback, and nested SA
 
   // 3. SAVEPOINT / ROLLBACK TO SAVEPOINT / RELEASE SAVEPOINT partial rollback
   let _ : Unit = @driver.with_transaction(
+    @kernel.Cap::mint(),
     db,
     isolation=@driver.IsolationLevel::Serializable,
     async fn(tx) {
@@ -317,7 +322,9 @@ async test "sqlite driver handles primary key conflict, invalid open path, inval
   // Invalid savepoint name rejected before reaching SQLite
   let mut saw_bad_sp = false
   try {
-    let _ : Unit = @driver.with_transaction(db, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), db, async fn(
+      tx,
+    ) {
       tx.savepoint("bad; DROP TABLE pk_test")
     })
   } catch {

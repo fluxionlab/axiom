@@ -726,52 +726,54 @@ async fn run_equi_join_storage_suite(
   }
 
   // 4. Cross-scale Decimal (10,2 -> 12,4), MergedEntity target, and hydrate_equi_joins_in_tx
-  let tx_hydrated : Array[@storage.Record] = @driver.with_transaction(driver, async fn(
-    tx,
-  ) {
-    storage.hydrate_equi_joins_in_tx(
-      tx,
-      [parent_records[0], parent_records[1]],
-      [
-        @storage.EquiJoinLookupSpec::new(
-          alias_name="price_tier",
-          target_entity="EjPriceTier",
-          join_pairs=[
-            @core.KeyEquiJoinPair::new(
-              host_property="tenant_id",
-              source_property="tenant_id",
-            ),
-            @core.KeyEquiJoinPair::new(
-              host_property="tier_seq",
-              source_property="tier_seq",
-            ),
-            @core.KeyEquiJoinPair::new(
-              host_property="amount",
-              source_property="exact_amount",
-            ),
-            @core.KeyEquiJoinPair::new(
-              host_property="is_active",
-              source_property="active",
-            ),
-          ],
-          fields=["label"],
-          many=false,
-        ),
-        @storage.EquiJoinLookupSpec::new(
-          alias_name="asset",
-          target_entity="EjUnionAsset",
-          join_pairs=[
-            @core.KeyEquiJoinPair::new(
-              host_property="asset_key",
-              source_property="asset_key",
-            ),
-          ],
-          fields=["label"],
-          many=false,
-        ),
-      ],
-    )
-  })
+  let tx_hydrated : Array[@storage.Record] = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      storage.hydrate_equi_joins_in_tx(
+        tx,
+        [parent_records[0], parent_records[1]],
+        [
+          @storage.EquiJoinLookupSpec::new(
+            alias_name="price_tier",
+            target_entity="EjPriceTier",
+            join_pairs=[
+              @core.KeyEquiJoinPair::new(
+                host_property="tenant_id",
+                source_property="tenant_id",
+              ),
+              @core.KeyEquiJoinPair::new(
+                host_property="tier_seq",
+                source_property="tier_seq",
+              ),
+              @core.KeyEquiJoinPair::new(
+                host_property="amount",
+                source_property="exact_amount",
+              ),
+              @core.KeyEquiJoinPair::new(
+                host_property="is_active",
+                source_property="active",
+              ),
+            ],
+            fields=["label"],
+            many=false,
+          ),
+          @storage.EquiJoinLookupSpec::new(
+            alias_name="asset",
+            target_entity="EjUnionAsset",
+            join_pairs=[
+              @core.KeyEquiJoinPair::new(
+                host_property="asset_key",
+                source_property="asset_key",
+              ),
+            ],
+            fields=["label"],
+            many=false,
+          ),
+        ],
+      )
+    },
+  )
   match tx_hydrated[0].relations.get("price_tier") {
     Some(@storage.HydratedRelation::One(Some(rr))) =>
       assert_eq(

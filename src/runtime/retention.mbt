@@ -45,7 +45,7 @@ async fn[T] Controller::run_retention_batch_tx(
   for ;; {
     attempt = attempt + 1
     try {
-      return @driver.with_transaction(self.driver, f)
+      return @driver.with_transaction(@kernel.Cap::mint(), self.driver, f)
     } catch {
       err => {
         let lifted = lift_runtime_error(op_name, err)

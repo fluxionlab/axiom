@@ -535,19 +535,33 @@ async fn run_c3_z3_pure_legacy_sync_contract(
   // Verify legacy Scheduler::initialize_all and Scheduler::propagate direct APIs remain unbroken.
   let direct_sched = @runtime.Scheduler::new([count_handle, mirror_handle])
   let created_direct_id = @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
-      direct_sched.initialize_all(controller.storage, tx, 100L, [])
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      let created_direct = controller.storage.create_in_tx(
-        @kernel.Cap::mint(),
+      direct_sched.initialize_all(
+        controller.storage(@kernel.Cap::mint()),
         tx,
-        "LegacyNote",
-        Map([("body", @driver.SqlValue::Text("direct"))]),
-        emitted,
+        100L,
+        [],
       )
-      direct_sched.propagate(controller.storage, tx, 100L, emitted, [])
+      let emitted : Array[@storage.RecordMutationEvent] = []
+      let created_direct = controller
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "LegacyNote",
+          Map([("body", @driver.SqlValue::Text("direct"))]),
+          emitted,
+        )
+      direct_sched.propagate(
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        100L,
+        emitted,
+        [],
+      )
       created_direct.id().unwrap()
     },
   )

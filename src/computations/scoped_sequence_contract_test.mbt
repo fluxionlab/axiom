@@ -612,28 +612,33 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   //    then commit a new invoice and assert it STILL receives 110!
   let mut saw_abort = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let rec = ctrl.storage.create_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "SqInvoice",
-        Map([
-          ("tenant", @driver.SqlValue::Text("acme")),
-          ("fiscal_year", @driver.SqlValue::Int(2026L)),
-          ("rush", @driver.SqlValue::Bool(false)),
-          ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-          ("kind", @driver.SqlValue::Text("issued")),
-          ("order", @driver.SqlValue::Text(ord1_id)),
-        ]),
-        evs,
-      )
+      let rec = ctrl
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "SqInvoice",
+          Map([
+            ("tenant", @driver.SqlValue::Text("acme")),
+            ("fiscal_year", @driver.SqlValue::Int(2026L)),
+            ("rush", @driver.SqlValue::Bool(false)),
+            ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+            ("kind", @driver.SqlValue::Text("issued")),
+            ("order", @driver.SqlValue::Text(ord1_id)),
+          ]),
+          evs,
+        )
       let sched = @runtime.Scheduler::new_with_schema(
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(ctrl.storage, tx, 200L, evs, [])
-      let inside = ctrl.storage
+      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 200L, evs, [])
+      let inside = ctrl
+        .storage(@kernel.Cap::mint())
         .find_one_in_tx(
           tx,
           "SqInvoice",
@@ -782,28 +787,32 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   //        - `seq_no` has `allow_manual_value = false` -> matching row with manual `seq_no=777` REJECTED & rolled back!
   let mut saw_manual_rejected = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
-      let _ = ctrl.storage.create_in_tx(
-        @kernel.Cap::mint(),
-        tx,
-        "SqInvoice",
-        Map([
-          ("tenant", @driver.SqlValue::Text("acme")),
-          ("fiscal_year", @driver.SqlValue::Int(2026L)),
-          ("rush", @driver.SqlValue::Bool(false)),
-          ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-          ("kind", @driver.SqlValue::Text("issued")),
-          ("order", @driver.SqlValue::Text(ord1_id)),
-          ("seq_no", @driver.SqlValue::Int(777L)),
-        ]),
-        evs,
-      )
+      let _ = ctrl
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "SqInvoice",
+          Map([
+            ("tenant", @driver.SqlValue::Text("acme")),
+            ("fiscal_year", @driver.SqlValue::Int(2026L)),
+            ("rush", @driver.SqlValue::Bool(false)),
+            ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+            ("kind", @driver.SqlValue::Text("issued")),
+            ("order", @driver.SqlValue::Text(ord1_id)),
+            ("seq_no", @driver.SqlValue::Int(777L)),
+          ]),
+          evs,
+        )
       let sched = @runtime.Scheduler::new_with_schema(
         registry.resolve_schema_handles(schema, strict=true),
         schema,
       )
-      sched.propagate(ctrl.storage, tx, 300L, evs, [])
+      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
     })
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
@@ -814,30 +823,36 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   assert_true(saw_manual_rejected)
 
   //        - Non-matching `match_exp` row with manual `seq_no=888` skips cleanly even when allow_manual_value=false!
-  let non_match_manual_id = @driver.with_transaction(driver, async fn(tx) {
-    let evs : Array[@storage.RecordMutationEvent] = []
-    let created = ctrl.storage.create_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      "SqInvoice",
-      Map([
-        ("tenant", @driver.SqlValue::Text("manual_skip_t")),
-        ("fiscal_year", @driver.SqlValue::Int(2026L)),
-        ("rush", @driver.SqlValue::Bool(false)),
-        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-        ("kind", @driver.SqlValue::Text("draft")),
-        ("order", @driver.SqlValue::Text(ord1_id)),
-        ("seq_no", @driver.SqlValue::Int(888L)),
-      ]),
-      evs,
-    )
-    let sched = @runtime.Scheduler::new_with_schema(
-      registry.resolve_schema_handles(schema, strict=true),
-      schema,
-    )
-    sched.propagate(ctrl.storage, tx, 300L, evs, [])
-    created.id().unwrap()
-  })
+  let non_match_manual_id = @driver.with_transaction(
+    @kernel.Cap::mint(),
+    driver,
+    async fn(tx) {
+      let evs : Array[@storage.RecordMutationEvent] = []
+      let created = ctrl
+        .storage(@kernel.Cap::mint())
+        .create_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          "SqInvoice",
+          Map([
+            ("tenant", @driver.SqlValue::Text("manual_skip_t")),
+            ("fiscal_year", @driver.SqlValue::Int(2026L)),
+            ("rush", @driver.SqlValue::Bool(false)),
+            ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+            ("kind", @driver.SqlValue::Text("draft")),
+            ("order", @driver.SqlValue::Text(ord1_id)),
+            ("seq_no", @driver.SqlValue::Int(888L)),
+          ]),
+          evs,
+        )
+      let sched = @runtime.Scheduler::new_with_schema(
+        registry.resolve_schema_handles(schema, strict=true),
+        schema,
+      )
+      sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
+      created.id().unwrap()
+    },
+  )
   assert_eq(
     ctrl
     .find_one(
@@ -851,28 +866,32 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
 
   //        - `seeded_seq` has `allow_manual_value = true`: finite numeric manual value preserved
   //          WITHOUT burning counter (next auto-allocated row for fresh tenant gets exact initial_value=10!)
-  let manual_ok_id = @driver.with_transaction(driver, async fn(tx) {
+  let manual_ok_id = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
-    let created = ctrl.storage.create_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      "SqInvoice",
-      Map([
-        ("tenant", @driver.SqlValue::Text("manual_ok_tenant")),
-        ("fiscal_year", @driver.SqlValue::Int(2026L)),
-        ("rush", @driver.SqlValue::Bool(false)),
-        ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
-        ("kind", @driver.SqlValue::Text("draft")),
-        ("order", @driver.SqlValue::Text(ord1_id)),
-        ("seeded_seq", @driver.SqlValue::Int(555L)),
-      ]),
-      evs,
-    )
+    let created = ctrl
+      .storage(@kernel.Cap::mint())
+      .create_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        "SqInvoice",
+        Map([
+          ("tenant", @driver.SqlValue::Text("manual_ok_tenant")),
+          ("fiscal_year", @driver.SqlValue::Int(2026L)),
+          ("rush", @driver.SqlValue::Bool(false)),
+          ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
+          ("kind", @driver.SqlValue::Text("draft")),
+          ("order", @driver.SqlValue::Text(ord1_id)),
+          ("seeded_seq", @driver.SqlValue::Int(555L)),
+        ]),
+        evs,
+      )
     let sched = @runtime.Scheduler::new_with_schema(
       registry.resolve_schema_handles(schema, strict=true),
       schema,
     )
-    sched.propagate(ctrl.storage, tx, 300L, evs, [])
+    sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 300L, evs, [])
     created.id().unwrap()
   })
   assert_eq(
@@ -938,9 +957,11 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   ]
   for bad_val in bad_manual_vals {
     let mut rejected = false
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let ctx = @runtime.ComputationContext::new(
-        storage=ctrl.storage,
+        storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=400L,
       )
@@ -2464,23 +2485,27 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       // Aborted billable create -> zero change to reference model!
       let mut aborted = false
       try {
-        let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+        let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) {
           let evs : Array[@storage.RecordMutationEvent] = []
-          let _ = ctrl.storage.create_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            "SwDoc",
-            Map([
-              ("tenant", @driver.SqlValue::Text(t)),
-              ("billable", @driver.SqlValue::Bool(true)),
-            ]),
-            evs,
-          )
+          let _ = ctrl
+            .storage(@kernel.Cap::mint())
+            .create_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              "SwDoc",
+              Map([
+                ("tenant", @driver.SqlValue::Text(t)),
+                ("billable", @driver.SqlValue::Bool(true)),
+              ]),
+              evs,
+            )
           let sched = @runtime.Scheduler::new_with_schema(
             reg.resolve_schema_handles(schema, strict=true),
             schema,
           )
-          sched.propagate(ctrl.storage, tx, 100L, evs, [])
+          sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
           raise SeqContractRollback::IntentionalAbort
         })
       } catch {
@@ -2491,24 +2516,28 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
     } else if op == 2 {
       // Manual billable create via ERStorage+Scheduler (allow_manual_value=true) -> preserves 9000+step, counter untouched!
       let manual_val = 9000L + step.to_int64()
-      let rid = @driver.with_transaction(driver, async fn(tx) {
+      let rid = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+        tx,
+      ) {
         let evs : Array[@storage.RecordMutationEvent] = []
-        let created = ctrl.storage.create_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          "SwDoc",
-          Map([
-            ("tenant", @driver.SqlValue::Text(t)),
-            ("billable", @driver.SqlValue::Bool(true)),
-            ("seq", @driver.SqlValue::Int(manual_val)),
-          ]),
-          evs,
-        )
+        let created = ctrl
+          .storage(@kernel.Cap::mint())
+          .create_in_tx(
+            @kernel.Cap::mint(),
+            tx,
+            "SwDoc",
+            Map([
+              ("tenant", @driver.SqlValue::Text(t)),
+              ("billable", @driver.SqlValue::Bool(true)),
+              ("seq", @driver.SqlValue::Int(manual_val)),
+            ]),
+            evs,
+          )
         let sched = @runtime.Scheduler::new_with_schema(
           reg.resolve_schema_handles(schema, strict=true),
           schema,
         )
-        sched.propagate(ctrl.storage, tx, 100L, evs, [])
+        sched.propagate(ctrl.storage(@kernel.Cap::mint()), tx, 100L, evs, [])
         created.id().unwrap()
       })
       ref_doc_seq.set(rid, Some(manual_val))
@@ -3183,9 +3212,9 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
     },
     callbacks=Some(callbacks),
   )
-  let _ = @driver.with_transaction(driver, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let ctx = @runtime.ComputationContext::new(
-      storage=ctrl.storage,
+      storage=ctrl.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=0L,
     )

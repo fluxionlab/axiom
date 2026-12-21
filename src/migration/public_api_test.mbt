@@ -115,7 +115,7 @@ async test "migration public API black-box lifecycle (V1->V2)" {
   }
   assert_true(rejected_succeeded_discard)
 
-  let rows = ctrl_v2.storage.find(driver, "PubItem")
+  let rows = ctrl_v2.storage(@kernel.Cap::mint()).find(driver, "PubItem")
   assert_eq(rows.length(), 1)
   assert_eq(rows[0].get("currency"), Some(@driver.SqlValue::Text("USD")))
   assert_eq(

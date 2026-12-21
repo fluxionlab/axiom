@@ -1397,12 +1397,14 @@ async fn verify_r1_allowed_host_topologies(
     reg1.resolve_schema_handles(schema, strict=true),
     schema,
   )
-  let storage = ctrl1.storage
+  let storage = ctrl1.storage(@kernel.Cap::mint())
   let no_hooks : Array[&@runtime.RuntimeHook] = []
 
   // h1: allow_manual_value=false rejects manual value & rolls back (even if same-batch update sets Null!)
   let rejected_strict_ord = try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),
@@ -1436,7 +1438,9 @@ async fn verify_r1_allowed_host_topologies(
 
   // h2: allow_manual_value=false rejects manual value on nested `R1PureMid` and `R1TopPureAll` and `R1PureMidRel`
   let rejected_mid_strict = try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),
@@ -1458,7 +1462,9 @@ async fn verify_r1_allowed_host_topologies(
   assert_true(rejected_mid_strict)
 
   let rejected_top_strict = try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),
@@ -1480,7 +1486,9 @@ async fn verify_r1_allowed_host_topologies(
   assert_true(rejected_top_strict)
 
   let rejected_mid_rel_strict = try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let evs : Array[@storage.RecordMutationEvent] = []
       let _ = storage.create_relation_in_tx(
         @kernel.Cap::mint(),
@@ -1502,7 +1510,9 @@ async fn verify_r1_allowed_host_topologies(
 
   // h3: allow_manual_value=true preserves valid finite numeric manual value WITHOUT burning counter
   //     on `R1PureMid.mid_manual_seq`, `R1TopPureAll.top_manual_seq`, and `R1PureMidRel.mid_rel_manual`!
-  let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
       @kernel.Cap::mint(),
@@ -1590,7 +1600,9 @@ async fn verify_r1_allowed_host_topologies(
 
   // (i) `SAVEPOINT` commit & rollback inside single transaction across Ordinary, `R1PureMid`,
   //     `R1TopPureAll`, and `R1PureMidRel`: rolled-back savepoint MUST NOT burn sequence counters!
-  let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+    tx,
+  ) {
     tx.savepoint("sp_abort")
     let evs_abort : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
@@ -2350,7 +2362,9 @@ async fn verify_r1_rejected_dynamic_view_hosts(
       record_name=host,
       record_id="r1",
     )
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let ctx = @runtime.ComputationContext::new(storage~, tx~, now_ms=100L)
 
       // compute_full(Some("r1"))
@@ -2913,7 +2927,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
       reg.resolve_schema_handles(schema, strict=true),
       schema,
     )
-    let mut storage = ctrl.storage
+    let mut storage = ctrl.storage(@kernel.Cap::mint())
     let no_hooks : Array[&@runtime.RuntimeHook] = []
 
     let rng = Ref(seed.reinterpret_as_uint() * 2654435761U + 17U)
@@ -3077,7 +3091,9 @@ async fn verify_r1_allowed_host_reference_sweeper(
         let rid = "om_" + next_id_num.to_string()
         next_id_num = next_id_num + 1
         let man_val = (1000 + step).to_int64()
-        let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+        let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) {
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = storage.create_in_tx(
             @kernel.Cap::mint(),
@@ -3104,7 +3120,9 @@ async fn verify_r1_allowed_host_reference_sweeper(
         // ERStorage + Scheduler: illegal manual value on allow_manual_value=false -> rejected & rolled back!
         let bad_ent = if r1_rand_int(rng, 2) == 0 { "SwOrd" } else { "SwConA" }
         let failed_ok = try {
-          let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+          let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+            tx,
+          ) {
             let evs : Array[@storage.RecordMutationEvent] = []
             if bad_ent == "SwOrd" {
               let _ = storage.create_in_tx(
@@ -3151,7 +3169,9 @@ async fn verify_r1_allowed_host_reference_sweeper(
         }
       } else if op == 6 {
         // SAVEPOINT rollback inside transaction: must NOT mutate rows or burn counters!
-        let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+        let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) {
           tx.savepoint("sp_sw")
           let evs : Array[@storage.RecordMutationEvent] = []
           let _ = storage.create_in_tx(
@@ -3193,7 +3213,7 @@ async fn verify_r1_allowed_host_reference_sweeper(
           reg_r.resolve_schema_handles(schema, strict=true),
           schema,
         )
-        storage = ctrl.storage
+        storage = ctrl.storage(@kernel.Cap::mint())
       }
 
       // Full state reconciliation every step against independent reference model

@@ -425,7 +425,7 @@ pub async fn ERStorage::atomic_increment(
   target : AtomicTarget,
   delta : @driver.SqlValue,
 ) -> @driver.SqlValue raise StorageError {
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     self.atomic_increment_in_tx(@kernel.Cap::mint(), tx, target, delta)
   }) catch {
     err => raise lift_driver_or_storage_error(err)
@@ -689,7 +689,7 @@ pub async fn ERStorage::atomic_compare_and_set(
   default_value~ : @driver.SqlValue? = None,
 ) -> Bool raise StorageError {
   let supports_for_update = Some(driver.capabilities().supports_for_update)
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     self.atomic_compare_and_set_in_tx(
       @kernel.Cap::mint(),
       tx,

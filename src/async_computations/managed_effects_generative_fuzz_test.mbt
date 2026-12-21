@@ -2552,7 +2552,9 @@ async fn run_managed_effects_fuzz_seed(
     sync_new_ids(step, op_label)
 
     // 1. Reconcile FuzzAccount rows (including downstream Summation `total_held`)
-    let db_accounts = controller.storage.find(driver, "FuzzAccount")
+    let db_accounts = controller
+      .storage(@kernel.Cap::mint())
+      .find(driver, "FuzzAccount")
     if db_accounts.length() != oracle.accounts.length() {
       mf_fail(
         db_label,
@@ -2620,7 +2622,9 @@ async fn run_managed_effects_fuzz_seed(
     }
 
     // 2. Reconcile FuzzJob rows field-by-field
-    let db_jobs = controller.storage.find(driver, "FuzzJob")
+    let db_jobs = controller
+      .storage(@kernel.Cap::mint())
+      .find(driver, "FuzzJob")
     if db_jobs.length() != oracle.jobs.length() {
       mf_fail(
         db_label,
@@ -4002,11 +4006,13 @@ async fn run_managed_effects_fuzz_seed(
   }
 
   // Verify `acc-10` account & `total_held` remained 100% intact after `acc-1` erasure/pseudonymization
-  let acc10_opt = controller.storage.find_one(
-    driver,
-    "FuzzAccount",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc-10")),
-  )
+  let acc10_opt = controller
+    .storage(@kernel.Cap::mint())
+    .find_one(
+      driver,
+      "FuzzAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc-10")),
+    )
   match acc10_opt {
     Some(rec) =>
       if mf_field_str(rec, "email") != "acc-10@fuzz.test" ||

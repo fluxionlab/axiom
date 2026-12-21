@@ -43,6 +43,7 @@ impl DatabaseDriver with fn try_acquire_advisory_lock(_self, _lock_key) {
 /// Runs `f` inside a database transaction, committing on normal return and
 /// unconditionally rolling back before re-raising the original error on failure.
 pub async fn[T] with_transaction(
+  _cap : @kernel.Cap,
   driver : &DatabaseDriver,
   isolation~ : IsolationLevel = IsolationLevel::ReadCommitted,
   f : async (&TransactionConn) -> T,

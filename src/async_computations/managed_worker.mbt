@@ -354,7 +354,7 @@ pub async fn ManagedWorker::poll_outbox_once(
     Some(eng) => eng
     None => OutboxEngine::new(self.controller.schema)
   }
-  let driver = self.controller.driver()
+  let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let reclaimed = outbox_eng.reclaim_expired_leases(
     driver,
@@ -527,7 +527,7 @@ pub async fn ManagedWorker::poll_triggers_once(
       "ManagedWorker requires a non-empty worker_id",
     )
   }
-  let driver = self.controller.driver()
+  let driver = self.controller.driver(@kernel.Cap::mint())
   let effective_now = now_ms.unwrap_or(self.controller.now_ms())
   let lock_key = self.config.resolved_trigger_lock_key()
 

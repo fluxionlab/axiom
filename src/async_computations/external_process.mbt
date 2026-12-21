@@ -1599,14 +1599,16 @@ async fn settle_external_process_impl(
     "settle_external_process:" + proc.name + ":" + record_id,
     options~,
     async fn(tx, _iso, _attempt) {
-      let host_opt = controller.storage.find_one_in_tx(
-        tx,
-        proc.host_entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
-        for_update=supports_for_update,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let host_opt = controller
+        .storage(@kernel.Cap::mint())
+        .find_one_in_tx(
+          tx,
+          proc.host_entity,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
+          for_update=supports_for_update,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       let host_rec = match host_opt {
         Some(r) => r
         None =>
@@ -1638,9 +1640,11 @@ async fn settle_external_process_impl(
       }
 
       let dict_key = external_process_settled_dict_key(proc.name, record_id)
-      let settled_val = controller.storage.get_global_value_in_tx(tx, dict_key) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let settled_val = controller
+        .storage(@kernel.Cap::mint())
+        .get_global_value_in_tx(tx, dict_key) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
 
       // Check `_RealDictionary_` per-attempt settlement marker (tracking the active attempt fence and state column)
       match parse_external_process_settled_marker(settled_val, attempt_fence) {
@@ -1723,7 +1727,7 @@ async fn settle_external_process_impl(
       // when unsatisfied, skip with zero writes so admin/user state updates are never overwritten.
       if proc.settle_host_match is Some(_) {
         let settle_ok = check_external_process_settle_host_match_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           proc,
           record_id,
@@ -1774,7 +1778,7 @@ async fn settle_external_process_impl(
         event_json=Some(event_json),
       )
       let patch = eval_field_patches(
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map,
         proc.host_entity,
         patch_specs,
         eval_ctx,
@@ -1789,22 +1793,27 @@ async fn settle_external_process_impl(
       // Empty-patch guard: skip `compare_and_set_record_in_tx` when `patch` is empty
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
-        let cas_out = controller.storage.compare_and_set_record_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          proc.host_entity,
-          record_id,
-          patch,
-          tx_events,
-          expected_fence=Some(
-            (proc.attempt_fence_property, @driver.SqlValue::Int(attempt_fence)),
-          ),
-          old_record_policy=controller.effective_update_old_record_policy(
+        let cas_out = controller
+          .storage(@kernel.Cap::mint())
+          .compare_and_set_record_in_tx(
+            @kernel.Cap::mint(),
+            tx,
             proc.host_entity,
-          ),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+            record_id,
+            patch,
+            tx_events,
+            expected_fence=Some(
+              (
+                proc.attempt_fence_property,
+                @driver.SqlValue::Int(attempt_fence),
+              ),
+            ),
+            old_record_policy=controller.effective_update_old_record_policy(
+              proc.host_entity,
+            ),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
         match cas_out {
           @storage.CasUpdateOutcome::Applied(_) => ()
           @storage.CasUpdateOutcome::NotFound =>
@@ -1868,7 +1877,9 @@ async fn settle_external_process_impl(
       } else {
         attempt_fence.to_string() + ":" + outcome_kind
       }
-      controller.storage.set_global_value_in_tx(
+      controller
+      .storage(@kernel.Cap::mint())
+      .set_global_value_in_tx(
         @kernel.Cap::mint(),
         tx,
         dict_key,

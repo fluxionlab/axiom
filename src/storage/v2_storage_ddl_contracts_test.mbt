@@ -602,7 +602,9 @@ async fn run_c01_decimal_1000_ops_and_check_suite(
   // 3. CheckConstraint Layer 1 (ERStorage pre-write + transaction rollback)
   let mut got_typed_check = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       // First insert a valid record inside the same tx
       let _ = storage.create_in_tx(
         @kernel.Cap::mint(),

@@ -1069,7 +1069,8 @@ async fn verify_q04_c1_t1_data_track_suite(
     ]),
   )
   let mem1_id = mem1.id().unwrap()
-  let mem1_read = fr_ctrl.storage
+  let mem1_read = fr_ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "FrMembership", mem1_id)
     .unwrap()
   assert_eq(
@@ -1081,7 +1082,8 @@ async fn verify_q04_c1_t1_data_track_suite(
     mem1_id,
     Map([("level", @driver.SqlValue::Int(5L))]),
   )
-  let mem1_upd = fr_ctrl.storage
+  let mem1_upd = fr_ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "FrMembership", mem1_id)
     .unwrap()
   assert_eq(mem1_upd.get("badge_text"), Some(@driver.SqlValue::Text("lead-L5")))

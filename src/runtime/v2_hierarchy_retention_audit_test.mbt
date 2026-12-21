@@ -603,21 +603,25 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
         while !tx1_lock_acquired {
           @async.sleep(5)
         }
-        let leaf_touches_seen : Int64 = @driver.with_transaction(pg_drv, async fn(
-          tx,
-        ) {
-          let row = ctrl1.storage.find_one_in_tx(
-            tx,
-            "TreeFolder",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
-            lock_mode=Some(@storage.RowLockMode::ForUpdate),
-          )
-          timeline.push("tx2_acquired_leaf")
-          match row.unwrap().get("touches") {
-            Some(@driver.SqlValue::Int(v)) => v
-            _ => -1L
-          }
-        })
+        let leaf_touches_seen : Int64 = @driver.with_transaction(
+          @kernel.Cap::mint(),
+          pg_drv,
+          async fn(tx) {
+            let row = ctrl1
+              .storage(@kernel.Cap::mint())
+              .find_one_in_tx(
+                tx,
+                "TreeFolder",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text("a_leaf")),
+                lock_mode=Some(@storage.RowLockMode::ForUpdate),
+              )
+            timeline.push("tx2_acquired_leaf")
+            match row.unwrap().get("touches") {
+              Some(@driver.SqlValue::Int(v)) => v
+              _ => -1L
+            }
+          },
+        )
         assert_eq(leaf_touches_seen, 10L)
       })
       t1.wait()

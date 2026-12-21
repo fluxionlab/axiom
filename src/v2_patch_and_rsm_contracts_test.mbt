@@ -1067,50 +1067,58 @@ async fn run_relation_rsm_sql_where_cas_suite(
 
   // 1. Direct ERStorage::compare_and_set_relation mismatch classification (StateMismatch, VersionMismatch, FenceMismatch, NotFound)
   let cas_evs : Array[@axiom.RecordMutationEvent] = []
-  let st_mis = ctrl.storage.compare_and_set_relation(
-    @kernel.Cap::mint(),
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("approved"))),
-  )
+  let st_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("approved"))),
+    )
   assert_true(st_mis is @axiom.CasUpdateOutcome::StateMismatch(..))
 
-  let ver_mis = ctrl.storage.compare_and_set_relation(
-    @kernel.Cap::mint(),
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
-    expected_version=Some(("version", @axiom.SqlValue::Int(99L))),
-  )
+  let ver_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
+      expected_version=Some(("version", @axiom.SqlValue::Int(99L))),
+    )
   assert_true(ver_mis is @axiom.CasUpdateOutcome::VersionMismatch(..))
 
-  let fnc_mis = ctrl.storage.compare_and_set_relation(
-    @kernel.Cap::mint(),
-    driver,
-    "TeamMembership",
-    lid,
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-    expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
-    expected_version=Some(("version", @axiom.SqlValue::Int(0L))),
-    expected_fence=Some(("fence", @axiom.SqlValue::Int(77L))),
-  )
+  let fnc_mis = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      lid,
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+      expected_state=Some(("status", @axiom.SqlValue::Text("pending"))),
+      expected_version=Some(("version", @axiom.SqlValue::Int(0L))),
+      expected_fence=Some(("fence", @axiom.SqlValue::Int(77L))),
+    )
   assert_true(fnc_mis is @axiom.CasUpdateOutcome::FenceMismatch(..))
 
-  let not_found = ctrl.storage.compare_and_set_relation(
-    @kernel.Cap::mint(),
-    driver,
-    "TeamMembership",
-    "missing-link-id",
-    Map([("role", @axiom.SqlValue::Text("member"))]),
-    cas_evs,
-  )
+  let not_found = ctrl
+    .storage(@kernel.Cap::mint())
+    .compare_and_set_relation(
+      @kernel.Cap::mint(),
+      driver,
+      "TeamMembership",
+      "missing-link-id",
+      Map([("role", @axiom.SqlValue::Text("member"))]),
+      cas_evs,
+    )
   assert_eq(not_found, @axiom.CasUpdateOutcome::NotFound)
 
   // 2. FenceLost and VersionConflict via Controller::dispatch on Relation RSM
@@ -1148,7 +1156,8 @@ async fn run_relation_rsm_sql_where_cas_suite(
       ]),
     ),
   )
-  let after_app = ctrl.storage
+  let after_app = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "TeamMembership", lid)
     .unwrap()
   assert_eq(after_app.get("status"), Some(@axiom.SqlValue::Text("approved")))
@@ -1224,7 +1233,8 @@ async fn run_relation_rsm_sql_where_cas_suite(
     })
     assert_eq(winners.val, 1)
     assert_eq(conflicts.val, 7)
-    let final_race = ctrl.storage
+    let final_race = ctrl
+      .storage(@kernel.Cap::mint())
       .find_relation_by_id(driver, "TeamMembership", rlid)
       .unwrap()
     assert_eq(final_race.get("status"), Some(@axiom.SqlValue::Text("approved")))

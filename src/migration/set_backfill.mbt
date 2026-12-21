@@ -851,7 +851,7 @@ async fn try_backfill_fact_property_set_sql_in_tx(
   now_ms : Int64,
   stats : ExecutionStatsTracker?,
 ) -> Bool raise MigrationError {
-  let tm = controller.storage.table_map
+  let tm = controller.storage(@kernel.Cap::mint()).table_map
   let prop = match
     find_schema_property_def(
       controller.schema,
@@ -1768,7 +1768,7 @@ async fn try_recompute_lookup_set_sql_in_tx(
   if spec.projections.length() == 0 {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller.storage(@kernel.Cap::mint()).table_map
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s
@@ -2019,7 +2019,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     host_property == @core.hard_deletion_property_name {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller.storage(@kernel.Cap::mint()).table_map
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s
@@ -2733,7 +2733,7 @@ async fn try_recompute_extremum_set_sql_in_tx(
   if host_property == @core.hard_deletion_property_name {
     return false
   }
-  let tm = controller.storage.table_map
+  let tm = controller.storage(@kernel.Cap::mint()).table_map
   let d = tx.dialect()
   let host_spec = match resolve_set_backfill_table_spec(tm, host_record) {
     Some(s) => s

@@ -709,7 +709,8 @@ async fn verify_d1_downstream_freeze_suite(
 
   // 3. Controller::setup() runs Scheduler::initialize_all on Relation Property target (Path 1)!
   ctrl.setup()
-  let initialized_seed = ctrl.storage
+  let initialized_seed = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", seed_link_id)
     .unwrap()
   assert_eq(
@@ -733,7 +734,8 @@ async fn verify_d1_downstream_freeze_suite(
     properties=Map([("rawScore", @driver.SqlValue::Int(5L))]),
   )
   let link2_id = link2.id().unwrap()
-  let link2_after = ctrl.storage
+  let link2_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(link2_after.get("effectiveScore"), Some(@driver.SqlValue::Int(50L)))
@@ -754,7 +756,8 @@ async fn verify_d1_downstream_freeze_suite(
     ),
   )
   assert_eq(disp.interaction_name, "ApprovalFlow:approve")
-  let link2_boosted = ctrl.storage
+  let link2_boosted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(
@@ -796,7 +799,8 @@ async fn verify_d1_downstream_freeze_suite(
     },
   )
   assert_eq(bt_res.value, "ok")
-  let link2_demoted = ctrl.storage
+  let link2_demoted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Membership", link2_id)
     .unwrap()
   assert_eq(
@@ -857,14 +861,16 @@ async fn verify_d1_downstream_freeze_suite(
   assert_eq(hook.before_commits, before_hook_cnt + 1)
   assert_eq(hook.after_commits, after_hook_cnt + 1)
   assert_true(hook.last_event_count > 0)
-  let t1_after = ctrl.storage
+  let t1_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "Task",
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1.id().unwrap())),
     )
     .unwrap()
-  let t2_after = ctrl.storage
+  let t2_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_one(
       driver,
       "Task",
@@ -1102,7 +1108,8 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     properties=Map([("rawScore", @driver.SqlValue::Int(2L))]),
   )
   let f_id = f_link.id().unwrap()
-  let f_after = ctrl.storage
+  let f_after = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", f_id)
     .unwrap()
   assert_eq(f_after.get("effectiveScore"), Some(@driver.SqlValue::Int(20L)))
@@ -1144,7 +1151,8 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     f_id,
     Map([("rawScore", @driver.SqlValue::Int(8L))]),
   )
-  let f_boosted = ctrl.storage
+  let f_boosted = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "Follow", f_id)
     .unwrap()
   assert_eq(f_boosted.get("effectiveScore"), Some(@driver.SqlValue::Int(80L)))
@@ -1416,7 +1424,8 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     properties=Map([("weight", @driver.SqlValue::Int(7L))]),
   )
   let la_id = la.id().unwrap()
-  let la_after = ctrl_a.storage
+  let la_after = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelA", la_id)
     .unwrap()
   assert_eq(la_after.get("doubledWeight"), Some(@driver.SqlValue::Int(14L)))
@@ -1427,7 +1436,8 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     n2.id().unwrap(),
     properties=Map([("weight", @driver.SqlValue::Int(3L))]),
   )
-  let lb_after = ctrl_a.storage
+  let lb_after = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelB", lb.id().unwrap())
     .unwrap()
   assert_eq(lb_after.get("doubledWeight"), Some(@driver.SqlValue::Int(6L)))
@@ -1453,7 +1463,8 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     la_id,
     Map([("weight", @driver.SqlValue::Int(20L))]),
   )
-  let la_upd = ctrl_a.storage
+  let la_upd = ctrl_a
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RelA", la_id)
     .unwrap()
   assert_eq(la_upd.get("doubledWeight"), Some(@driver.SqlValue::Int(40L)))
@@ -2175,7 +2186,8 @@ async fn verify_c6_view_reentry_regressions_suite(
     ]),
   )
   let lid = link.id().unwrap()
-  let link_enter = ctrl.storage
+  let link_enter = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "C6FRActive", lid)
     .unwrap()
   assert_eq(link_enter.get("doubledWeight"), Some(@driver.SqlValue::Int(10L)))
@@ -2200,7 +2212,8 @@ async fn verify_c6_view_reentry_regressions_suite(
     lid,
     Map([("enabled", @driver.SqlValue::Bool(true))]),
   )
-  let link_reenter = ctrl.storage
+  let link_reenter = ctrl
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "C6FRActive", lid)
     .unwrap()
   assert_eq(link_reenter.get("doubledWeight"), Some(@driver.SqlValue::Int(18L)))

@@ -1105,7 +1105,9 @@ async fn run_batch_hydration_chunking_suite(
   storage.setup(drv)
 
   // Insert 560 nodes (>500 parent IDs) + 2 tags + n:n & self-symmetric links spanning chunk boundary
-  let _ : Unit = @driver.with_transaction(drv, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(
+    tx,
+  ) {
     let evs : Array[@storage.RecordMutationEvent] = []
     let _ = storage.create_in_tx(
       @kernel.Cap::mint(),
@@ -1382,7 +1384,9 @@ async fn run_c02_02_to_05_primitives_suite(
   )
 
   // --- RowLockMode locking reads ---
-  let _ : Unit = @driver.with_transaction(drv, async fn(tx) {
+  let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(
+    tx,
+  ) {
     log.clear()
     let r_upd = storage.find_in_tx(
       tx,

@@ -1102,10 +1102,12 @@ async fn run_c2_r1_retention_contract_on_driver(
   assert_eq(engine.list_tasks(driver, "relation:RetDerivedLink").length(), 0)
 
   // Verify derived data across all 4 scopes survived cleanup completely intact!
-  let e1_after = controller.storage
+  let e1_after = controller
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RetEdge", e1_id)
     .unwrap()
-  let e2_after = controller.storage
+  let e2_after = controller
+    .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "RetEdge", e2_id)
     .unwrap()
   assert_eq(e1_after.get("edge_tag"), Some(@driver.SqlValue::Null))

@@ -4042,8 +4042,12 @@ async fn run_c02_08_keyset_bound_on_driver(
     c0207_snapshot_entity(c_fresh, "K8Account", acct_fields),
   )
   // Verify JoinTable relation rows parity
-  let mig_edges = c_v2.storage.find_relations(mig_raw, "K8ItemTag")
-  let fresh_edges = c_fresh.storage.find_relations(fresh_raw, "K8ItemTag")
+  let mig_edges = c_v2
+    .storage(@kernel.Cap::mint())
+    .find_relations(mig_raw, "K8ItemTag")
+  let fresh_edges = c_fresh
+    .storage(@kernel.Cap::mint())
+    .find_relations(fresh_raw, "K8ItemTag")
   assert_eq(mig_edges.length(), 40)
   assert_eq(fresh_edges.length(), 40)
   let edge_snap = fn(rows : Array[@storage.Record]) -> Array[String] {
@@ -4289,7 +4293,7 @@ fn c0209_handlers() -> MigrationHandlers {
       None =>
         raise MigrationError::InvalidApprovedDiff(message="missing K9Job row")
     }
-    let _ = hctx.controller.driver().query("SELECT 1", []) catch {
+    let _ = hctx.controller.driver(@kernel.Cap::mint()).query("SELECT 1", []) catch {
         err => raise MigrationError::Driver(err)
       }
     let pr = match rec.get("priority") {
@@ -5132,14 +5136,16 @@ async fn run_c02_10_atomic_guards_on_driver(
   let del_diff = engine.generate_migration_diff(c_del_v2)
   // Approve exact diff first, then mutate 1 extra row to score=-1 right before migrate -> TOCTOU!
   let del_appr_stale = c0209_approve_all_with_takeover_and_destructive(del_diff)
-  let _ = c_del_v1.storage.update(
-    @kernel.Cap::mint(),
-    drv_del,
-    "K10Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
-    Map([("score", @driver.SqlValue::Int(-1L))]),
-    [],
-  )
+  let _ = c_del_v1
+    .storage(@kernel.Cap::mint())
+    .update(
+      @kernel.Cap::mint(),
+      drv_del,
+      "K10Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_035")),
+      Map([("score", @driver.SqlValue::Int(-1L))]),
+      [],
+    )
   let mut caught_toctou = false
   try {
     let _ = engine.migrate(
@@ -5156,7 +5162,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   }
   assert_true(caught_toctou)
   // ALL 40 rows MUST remain intact (atomic rollback — zero rows destroyed!)
-  assert_eq(c_del_v1.storage.count(drv_del, "K10Doc"), 40L)
+  assert_eq(c_del_v1.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 40L)
 
   // Now regenerate diff with all 6 deletions approved and execute with batch_size=Some(17)
   let del_diff_fresh = engine.generate_migration_diff(c_del_v2)
@@ -5173,7 +5179,7 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(del_plan.execution_stats.used_batched_short_tx, false)
   assert_true(del_plan.execution_stats.max_batch_rows_read <= 17)
   assert_true(del_plan.execution_stats.keyset_batches_executed >= 3)
-  assert_eq(c_del_v2.storage.count(drv_del, "K10Doc"), 34L)
+  assert_eq(c_del_v2.storage(@kernel.Cap::mint()).count(drv_del, "K10Doc"), 34L)
 
   // 2. Retained table UniqueConstraint tightening auto-guard: even with `batch_size = Some(17)`,
   //    MUST run atomically so UniqueViolation rolls back Phase 2 Custom updates completely!
@@ -5305,11 +5311,13 @@ async fn run_c02_10_atomic_guards_on_driver(
   }
   assert_true(caught_uq)
   // Prove Phase 2 `norm_email` updates were 100% rolled back (ZERO rows leaked!)
-  let leaked = c_uq_v2.storage.count(
-    drv_uq,
-    "K10User",
-    match_exp=@storage.MatchExp::IsNotNull("norm_email"),
-  )
+  let leaked = c_uq_v2
+    .storage(@kernel.Cap::mint())
+    .count(
+      drv_uq,
+      "K10User",
+      match_exp=@storage.MatchExp::IsNotNull("norm_email"),
+    )
   assert_eq(leaked, 0L)
   assert_eq(
     load_latest_migration_run(drv_uq).unwrap().phase,
@@ -5318,14 +5326,16 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(load_latest_migration_run(drv_uq).unwrap().checkpoint_json, None)
 
   // Fix duplicate and re-run with batch_size=Some(17) -> succeeds atomically with Keyset pagination!
-  let _ = c_uq_v1.storage.update(
-    @kernel.Cap::mint(),
-    drv_uq,
-    "K10User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),
-    Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
-    [],
-  )
+  let _ = c_uq_v1
+    .storage(@kernel.Cap::mint())
+    .update(
+      @kernel.Cap::mint(),
+      drv_uq,
+      "K10User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("u_039")),
+      Map([("email", @driver.SqlValue::Text("user_039@example.com"))]),
+      [],
+    )
   let uq_plan = engine.migrate(
     c_uq_v2,
     options=MigrationOptions::new(
@@ -5336,7 +5346,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(uq_plan.execution_stats.used_batched_short_tx, false)
   assert_true(uq_plan.execution_stats.max_batch_rows_read <= 17)
   assert_eq(
-    c_uq_v2.storage.count(
+    c_uq_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_uq,
       "K10User",
       match_exp=@storage.MatchExp::IsNotNull("norm_email"),
@@ -5465,7 +5477,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   assert_eq(run_bm.checkpoint_json, None)
   // Atomic rollback means ZERO rows have `upper_body` populated yet!
   assert_eq(
-    c_def_v2.storage.count(
+    c_def_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_def,
       "K10Note",
       match_exp=@storage.MatchExp::IsNotNull("upper_body"),
@@ -5479,7 +5493,9 @@ async fn run_c02_10_atomic_guards_on_driver(
   )
   assert_eq(def_plan.execution_stats.used_batched_short_tx, false)
   assert_eq(
-    c_def_v2.storage.count(
+    c_def_v2
+    .storage(@kernel.Cap::mint())
+    .count(
       drv_def,
       "K10Note",
       match_exp=@storage.MatchExp::IsNotNull("upper_body"),

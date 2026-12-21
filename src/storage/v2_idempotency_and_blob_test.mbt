@@ -144,7 +144,7 @@ async fn verify_idempotency_key_hash_contract(
   assert_eq(expected_hash, @core.sha256_hex(long_key))
 
   // Claim -> InFlight -> Load -> Finish -> Replay
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let claim1 = storage.claim_dispatch_idempotency_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -221,7 +221,7 @@ async fn verify_idempotency_key_hash_contract(
   //    must NEVER falsely match load/finish or silently replay on claim!
   let target_key = "key-collision-target"
   let target_hash = @storage.dispatch_idempotency_key_hash(target_key)
-  @driver.with_transaction(driver, async fn(tx) {
+  @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let qtbl = d.quote_identifier(@storage.dispatch_idempotency_table_name)
     let ins_sql = "INSERT INTO " +
       qtbl +

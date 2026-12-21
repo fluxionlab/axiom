@@ -311,7 +311,7 @@ async test "readme: open schema modules, decimal check constraint, and relationa
     .unwrap()
   assert_eq(ws_after.get("used_bytes"), Some(@axiom.SqlValue::Int(2048L)))
 
-  let assets = ctrl.storage.find(db, "Asset")
+  let assets = ctrl.find_records("Asset")
   assert_eq(assets.length(), 1)
   assert_eq(assets[0].get("display_tag"), Some(@axiom.SqlValue::Text("v2-4k")))
   assert_eq(
@@ -319,7 +319,7 @@ async test "readme: open schema modules, decimal check constraint, and relationa
     Some(@axiom.SqlValue::Int(12500L)),
   )
 
-  let entries = ctrl.storage.find(db, "CatalogEntry")
+  let entries = ctrl.find_records("CatalogEntry")
   assert_eq(entries.length(), 1)
   assert_eq(entries[0].get("label"), Some(@axiom.SqlValue::Text("v2-4k")))
 

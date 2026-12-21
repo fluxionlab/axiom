@@ -963,10 +963,11 @@ async fn k1_capture_snapshot(
 
   let catalog = introspect_database_catalog(driver)
   let violations = find_constraint_reconciliation_violations(
-    ctrl.storage,
+    ctrl.storage(@kernel.Cap::mint()),
     catalog,
   )
-  let join_tbl = match ctrl.storage.table_map.get_relation("KItemTags") {
+  let join_tbl = match
+    ctrl.storage(@kernel.Cap::mint()).table_map.get_relation("KItemTags") {
     Some(rm) =>
       match rm.layout {
         @storage.RelationLayout::JoinTable(table_name~, ..) => table_name

@@ -656,7 +656,7 @@ async test "v2.1 pgvector real PostgreSQL: include_distance_as exactness, NULL v
       Int32,
       Int32,
       Int64?,
-    ) = @driver.with_transaction(drv, async fn(tx) {
+    ) = @driver.with_transaction(@kernel.Cap::mint(), drv, async fn(tx) {
       let _ = tx.execute("SET LOCAL enable_seqscan = off", [])
       let _ = tx.execute("SET LOCAL hnsw.ef_search = 10", [])
 

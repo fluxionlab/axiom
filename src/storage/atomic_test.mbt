@@ -398,7 +398,9 @@ async fn run_atomic_parity_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 6. Transaction reuse: *_in_tx rolls back cleanly when enclosing transaction fails
   let mut rolled_back = false
   try {
-    let _ : Unit = @driver.with_transaction(driver, async fn(tx) {
+    let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) {
       let _ = storage.atomic_increment_global_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -638,7 +640,9 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
         for w = 0; w < 4; w = w + 1 {
           tasks.push(
             group.spawn(async fn() {
-              @driver.with_transaction(pg_drv, async fn(tx) {
+              @driver.with_transaction(@kernel.Cap::mint(), pg_drv, async fn(
+                tx,
+              ) {
                 let ok = storage.atomic_compare_and_set_in_tx(
                   @kernel.Cap::mint(),
                   tx,
@@ -732,7 +736,9 @@ async test "storage.atomic (compare_and_set & increment for record & global stat
         for w = 0; w < 4; w = w + 1 {
           tasks.push(
             group.spawn(async fn() {
-              @driver.with_transaction(pg_drv, async fn(tx) {
+              @driver.with_transaction(@kernel.Cap::mint(), pg_drv, async fn(
+                tx,
+              ) {
                 let ok = storage.atomic_compare_and_set_global_in_tx(
                   @kernel.Cap::mint(),
                   tx,

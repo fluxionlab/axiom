@@ -736,14 +736,18 @@ pub async fn AsyncComputationEngine::handle_async_return(
               )
             }
             Some(rid) => {
-              let host_row = if controller.storage.table_map.is_relation_or_relation_view(
+              let host_row = if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
                   entity,
                 ) {
-                controller.storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                controller
+                .storage(@kernel.Cap::mint())
+                .find_relation_by_id_in_tx(tx, entity, rid) catch {
                   err => raise @runtime.RuntimeError::Storage(err)
                 }
               } else {
-                controller.storage.find_one_in_tx(
+                controller
+                .storage(@kernel.Cap::mint())
+                .find_one_in_tx(
                   tx,
                   entity,
                   @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
@@ -818,7 +822,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
       let comp_ctx = @runtime.ComputationContext::new(
-        storage=controller.storage,
+        storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),
         active_owner=Some(entry.def.target),
@@ -1116,7 +1120,7 @@ async fn cleanup_single_task_table_in_tx(
     match on_tasks_deleted {
       Some(cb) => {
         let hook_ctx : AsyncCleanupHookContext = {
-          storage: controller.storage,
+          storage: controller.storage(@kernel.Cap::mint()),
           tx,
           isolation,
           attempt,

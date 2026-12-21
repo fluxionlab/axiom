@@ -466,7 +466,9 @@ async fn run_e1_suite_on_driver(
   // Verify new entity tables (Project before Task), join table, new column, and inline NonNull CHECK
   let cat_1b = introspect_database_catalog(driver)
   let join_table_name = match
-    ctrl_v1b.storage.table_map.get_relation("AccountProject").unwrap().layout {
+    ctrl_v1b.storage(@kernel.Cap::mint()).table_map
+    .get_relation("AccountProject")
+    .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name
     _ => fail("expected JoinTable for AccountProject")
   }
@@ -477,7 +479,10 @@ async fn run_e1_suite_on_driver(
     cat_1b.tables.get("Account").unwrap().columns.contains("nickname"),
   )
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl_v1b.storage, cat_1b).length(),
+    find_constraint_reconciliation_violations(
+      ctrl_v1b.storage(@kernel.Cap::mint()),
+      cat_1b,
+    ).length(),
     0,
   )
 
@@ -687,7 +692,10 @@ async fn run_e1_suite_on_driver(
   let cat_v2 = introspect_database_catalog(driver)
   assert_false(cat_v2.tables.contains("UnusedLegacy"))
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl_v2.storage, cat_v2).length(),
+    find_constraint_reconciliation_violations(
+      ctrl_v2.storage(@kernel.Cap::mint()),
+      cat_v2,
+    ).length(),
     0,
   )
 
@@ -817,7 +825,10 @@ async fn run_e1_suite_on_driver(
     )
     let cat_v3 = introspect_database_catalog(driver)
     assert_eq(
-      find_constraint_reconciliation_violations(ctrl_v3.storage, cat_v3).length(),
+      find_constraint_reconciliation_violations(
+        ctrl_v3.storage(@kernel.Cap::mint()),
+        cat_v3,
+      ).length(),
       0,
     )
     // Now plan = NULL succeeds!
@@ -1003,7 +1014,10 @@ async fn run_e1_suite_on_driver(
     )
     let cat_after_rb = introspect_database_catalog(rdrv)
     assert_eq(
-      find_constraint_reconciliation_violations(rctrl2.storage, cat_after_rb).length(),
+      find_constraint_reconciliation_violations(
+        rctrl2.storage(@kernel.Cap::mint()),
+        cat_after_rb,
+      ).length(),
       0,
     )
     @driver.DatabaseDriver::close(rdrv)
@@ -1087,7 +1101,10 @@ async fn run_e1_drop_empty_table_with_non_null_on_driver(
   assert_false(cat.tables.contains("LegacyCode"))
   assert_true(cat.tables.contains("ActiveItem"))
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl2.storage, cat).length(),
+    find_constraint_reconciliation_violations(
+      ctrl2.storage(@kernel.Cap::mint()),
+      cat,
+    ).length(),
     0,
   )
 }
@@ -1338,7 +1355,10 @@ async fn run_e1_entity_identity_on_conflict_recompute_on_driver(
   assert_eq(ctrl3.find_records("TakeoverTag").length(), 2)
   let cat3 = introspect_database_catalog(driver)
   assert_eq(
-    find_constraint_reconciliation_violations(ctrl3.storage, cat3).length(),
+    find_constraint_reconciliation_violations(
+      ctrl3.storage(@kernel.Cap::mint()),
+      cat3,
+    ).length(),
     0,
   )
 }
@@ -1526,7 +1546,10 @@ async test "dual-dialect structural DDL, managed constraint reconciliation, SQLi
     )
     let cat_rb = introspect_database_catalog(pg_drv)
     assert_eq(
-      find_constraint_reconciliation_violations(c2.storage, cat_rb).length(),
+      find_constraint_reconciliation_violations(
+        c2.storage(@kernel.Cap::mint()),
+        cat_rb,
+      ).length(),
       0,
     )
   })
@@ -2400,13 +2423,17 @@ async fn run_e2_backfill_and_filtered_on_driver(
 
   // Write sentinel values to metric_unchanged & metric_state_only so we can prove
   // neither Unchanged nor StateOnly overwrites persisted outputs during migration!
-  ctrl_v1.storage.set_global_value(
+  ctrl_v1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
     @kernel.Cap::mint(),
     driver,
     "metric_unchanged",
     @driver.SqlValue::Int(777L),
   )
-  ctrl_v1.storage.set_global_value(
+  ctrl_v1
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
     @kernel.Cap::mint(),
     driver,
     "metric_state_only",
@@ -2998,7 +3025,9 @@ async fn run_e2_scoped_sequence_on_driver(
 
   // 3. Test Max mode preserves already-higher counter vs Replace mode lowers counter back to max row
   let org_a_key = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]"
-  ctrl_v2.storage.set_global_value(
+  ctrl_v2
+  .storage(@kernel.Cap::mint())
+  .set_global_value(
     @kernel.Cap::mint(),
     driver,
     org_a_key,

@@ -1402,7 +1402,7 @@ async fn verify_relation_props_nested_cascade_and_failfast(
 
   // --- E. Deep self-reliance chain (300 nodes) cascades iteratively without stack overflow ---
   let depth = 300
-  let _ = @driver.with_transaction(driver, async fn(tx) {
+  let _ = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let local_ev : Array[@storage.RecordMutationEvent] = []
     let mut prev_id = ""
     for i = 0; i < depth; i = i + 1 {

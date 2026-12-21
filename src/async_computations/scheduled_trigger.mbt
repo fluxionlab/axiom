@@ -1970,16 +1970,19 @@ async fn check_spec_match_exp_outside_tx(
   match spec.match_exp {
     None => true
     Some(expr) => {
-      let base_entity = controller.storage.table_map.resolve_base_entity_name(
+      let base_entity = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
         spec.host_entity,
       )
-      match controller.storage.table_map.get_entity(base_entity) {
+      match
+        controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+          base_entity,
+        ) {
         Some(mapping) => {
           let mexp = @storage.bool_exp_to_match_exp(expr)
           if @storage.is_local_only_match_exp(mapping, mexp) {
-            controller.storage.eval_local_match_exp_bool(
-              mapping, mexp, host_fields,
-            ) catch {
+            controller
+            .storage(@kernel.Cap::mint())
+            .eval_local_match_exp_bool(mapping, mexp, host_fields) catch {
               err => raise @runtime.RuntimeError::Storage(err)
             }
           } else {
@@ -2274,16 +2277,18 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             match
               find_scheduled_trigger_spec(controller.schema, entry.spec_name) {
               Some(spec) => {
-                let host_opt = controller.storage.find_one_in_tx(
-                  tx,
-                  spec.host_entity,
-                  @storage.MatchExp::Eq(
-                    "id",
-                    @driver.SqlValue::Text(entry.record_id),
-                  ),
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                let host_opt = controller
+                  .storage(@kernel.Cap::mint())
+                  .find_one_in_tx(
+                    tx,
+                    spec.host_entity,
+                    @storage.MatchExp::Eq(
+                      "id",
+                      @driver.SqlValue::Text(entry.record_id),
+                    ),
+                  ) catch {
+                    err => raise @runtime.RuntimeError::Storage(err)
+                  }
                 match host_opt {
                   None => {
                     let _ = mark_trigger_status_in_tx(
@@ -2339,7 +2344,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                     }
                     let still_matches = if still_due {
                       check_spec_match_exp_in_tx(
-                        controller.storage,
+                        controller.storage(@kernel.Cap::mint()),
                         tx,
                         spec,
                         entry.record_id,
@@ -2369,20 +2374,25 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
               entry.host_entity != "__global__" &&
               entry.record_id.length() > 0 &&
               entry.record_id != "__global__" {
-              let base_ent = controller.storage.table_map.resolve_base_entity_name(
+              let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
                 entry.host_entity,
               )
-              if controller.storage.table_map.get_entity(base_ent) is Some(_) {
-                let host_opt = controller.storage.find_one_in_tx(
-                  tx,
-                  entry.host_entity,
-                  @storage.MatchExp::Eq(
-                    "id",
-                    @driver.SqlValue::Text(entry.record_id),
-                  ),
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+              if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+                  base_ent,
+                )
+                is Some(_) {
+                let host_opt = controller
+                  .storage(@kernel.Cap::mint())
+                  .find_one_in_tx(
+                    tx,
+                    entry.host_entity,
+                    @storage.MatchExp::Eq(
+                      "id",
+                      @driver.SqlValue::Text(entry.record_id),
+                    ),
+                  ) catch {
+                    err => raise @runtime.RuntimeError::Storage(err)
+                  }
                 if host_opt is None {
                   let _ = mark_trigger_status_in_tx(
                     tx,
@@ -2400,16 +2410,18 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
             match
               find_external_process_spec(controller.schema, entry.spec_name) {
               Some(proc) => {
-                let host_opt = controller.storage.find_one_in_tx(
-                  tx,
-                  proc.host_entity,
-                  @storage.MatchExp::Eq(
-                    "id",
-                    @driver.SqlValue::Text(entry.record_id),
-                  ),
-                ) catch {
-                  err => raise @runtime.RuntimeError::Storage(err)
-                }
+                let host_opt = controller
+                  .storage(@kernel.Cap::mint())
+                  .find_one_in_tx(
+                    tx,
+                    proc.host_entity,
+                    @storage.MatchExp::Eq(
+                      "id",
+                      @driver.SqlValue::Text(entry.record_id),
+                    ),
+                  ) catch {
+                    err => raise @runtime.RuntimeError::Storage(err)
+                  }
                 match host_opt {
                   None => {
                     let _ = mark_trigger_status_in_tx(
@@ -2454,11 +2466,11 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
                       proc.name,
                       entry.record_id,
                     )
-                    let settled_val = controller.storage.get_global_value_in_tx(
-                      tx, dict_key,
-                    ) catch {
-                      err => raise @runtime.RuntimeError::Storage(err)
-                    }
+                    let settled_val = controller
+                      .storage(@kernel.Cap::mint())
+                      .get_global_value_in_tx(tx, dict_key) catch {
+                        err => raise @runtime.RuntimeError::Storage(err)
+                      }
                     if is_external_process_fence_terminally_settled(
                         settled_val,
                         entry.generation_fence,
@@ -2503,7 +2515,7 @@ async fn ScheduledTriggerEngine::record_trigger_failure(
       let all_secrets = secret_values.copy()
       collect_target_record_secrets_in_tx(
         controller.schema,
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map,
         tx,
         entry.host_entity,
         entry.record_id,
@@ -2711,14 +2723,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
       if !lease_ok {
         return (None, [])
       }
-      let host_opt = controller.storage.find_one_in_tx(
-        tx,
-        spec.host_entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
-        for_update=supports_for_update,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let host_opt = controller
+        .storage(@kernel.Cap::mint())
+        .find_one_in_tx(
+          tx,
+          spec.host_entity,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
+          for_update=supports_for_update,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       let host_rec = match host_opt {
         Some(r) => r
         None => {
@@ -2844,7 +2858,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
         Some(_) => ()
       }
       let still_matches = check_spec_match_exp_in_tx(
-        controller.storage,
+        controller.storage(@kernel.Cap::mint()),
         tx,
         spec,
         entry.record_id,
@@ -2887,7 +2901,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
         event_json=Some(entry.payload),
       )
       let patch = eval_field_patches(
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map,
         spec.host_entity,
         spec.on_due_patches,
         eval_ctx,
@@ -2905,20 +2919,22 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_atomic(
           Some(fp) => Some((fp, @driver.SqlValue::Int(entry.generation_fence)))
           None => None
         }
-        let cas_out = controller.storage.compare_and_set_record_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          spec.host_entity,
-          entry.record_id,
-          patch,
-          tx_events,
-          expected_fence~,
-          old_record_policy=controller.effective_update_old_record_policy(
+        let cas_out = controller
+          .storage(@kernel.Cap::mint())
+          .compare_and_set_record_in_tx(
+            @kernel.Cap::mint(),
+            tx,
             spec.host_entity,
-          ),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+            entry.record_id,
+            patch,
+            tx_events,
+            expected_fence~,
+            old_record_policy=controller.effective_update_old_record_policy(
+              spec.host_entity,
+            ),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
         match cas_out {
           @storage.CasUpdateOutcome::Applied(_) => ()
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
@@ -3355,7 +3371,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
   // Step 1: Verify lease & load authoritative `dispatch_progress_json` from `_ScheduledTrigger_`
   let progress = match
     load_leased_trigger_progress(
-      controller.driver(),
+      controller.driver(@kernel.Cap::mint()),
       entry.id,
       lease_owner,
       entry.lease_expires_at_ms,
@@ -3523,7 +3539,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       match mutated_due_opt {
         Some(new_due) if new_due > effective_now => {
           let confirmed = confirm_trigger_rescheduled_pending(
-            controller.driver(),
+            controller.driver(@kernel.Cap::mint()),
             entry.id,
             new_due,
           )
@@ -3560,7 +3576,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
     Some(es_name) if !progress.es_done => {
       let es_ctx = build_trigger_event_source_context(
         controller.schema,
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map,
         es_name,
         spec,
         entry,
@@ -3659,14 +3675,16 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
       }
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if spec.on_due_patches.length() > 0 {
-        let host_in_tx = controller.storage.find_one_in_tx(
-          tx,
-          spec.host_entity,
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
-          for_update=supports_for_update,
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+        let host_in_tx = controller
+          .storage(@kernel.Cap::mint())
+          .find_one_in_tx(
+            tx,
+            spec.host_entity,
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
+            for_update=supports_for_update,
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
         let host_rec = match host_in_tx {
           Some(r) => r
           None => {
@@ -3793,7 +3811,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
             Some(_) => ()
           }
           let still_matches = check_spec_match_exp_in_tx(
-            controller.storage,
+            controller.storage(@kernel.Cap::mint()),
             tx,
             spec,
             entry.record_id,
@@ -3836,7 +3854,7 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
           event_json=Some(entry.payload),
         )
         let patch = eval_field_patches(
-          controller.storage.table_map,
+          controller.storage(@kernel.Cap::mint()).table_map,
           spec.host_entity,
           spec.on_due_patches,
           eval_ctx,
@@ -3854,20 +3872,22 @@ async fn ScheduledTriggerEngine::execute_spec_trigger_with_dispatch(
               Some((fp, @driver.SqlValue::Int(entry.generation_fence)))
             None => None
           }
-          let cas_out = controller.storage.compare_and_set_record_in_tx(
-            @kernel.Cap::mint(),
-            tx,
-            spec.host_entity,
-            entry.record_id,
-            patch,
-            tx_events,
-            expected_fence~,
-            old_record_policy=controller.effective_update_old_record_policy(
+          let cas_out = controller
+            .storage(@kernel.Cap::mint())
+            .compare_and_set_record_in_tx(
+              @kernel.Cap::mint(),
+              tx,
               spec.host_entity,
-            ),
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+              entry.record_id,
+              patch,
+              tx_events,
+              expected_fence~,
+              old_record_policy=controller.effective_update_old_record_policy(
+                spec.host_entity,
+              ),
+            ) catch {
+              err => raise @runtime.RuntimeError::Storage(err)
+            }
           match cas_out {
             @storage.CasUpdateOutcome::Applied(_) => ()
             @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
@@ -4019,18 +4039,26 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
         entry.host_entity != "__global__" &&
         entry.record_id.length() > 0 &&
         entry.record_id != "__global__" {
-        let base_ent = controller.storage.table_map.resolve_base_entity_name(
+        let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
           entry.host_entity,
         )
-        if controller.storage.table_map.get_entity(base_ent) is Some(_) {
-          let host_opt = controller.storage.find_one_in_tx(
-            tx,
-            entry.host_entity,
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
-            for_update=supports_for_update,
-          ) catch {
-            err => raise @runtime.RuntimeError::Storage(err)
-          }
+        if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
+            base_ent,
+          )
+          is Some(_) {
+          let host_opt = controller
+            .storage(@kernel.Cap::mint())
+            .find_one_in_tx(
+              tx,
+              entry.host_entity,
+              @storage.MatchExp::Eq(
+                "id",
+                @driver.SqlValue::Text(entry.record_id),
+              ),
+              for_update=supports_for_update,
+            ) catch {
+              err => raise @runtime.RuntimeError::Storage(err)
+            }
           match host_opt {
             None => {
               let _ = mark_trigger_status_in_tx(
@@ -4225,14 +4253,16 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       if !lease_ok {
         return (None, [])
       }
-      let host_opt = controller.storage.find_one_in_tx(
-        tx,
-        proc.host_entity,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
-        for_update=supports_for_update,
-      ) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let host_opt = controller
+        .storage(@kernel.Cap::mint())
+        .find_one_in_tx(
+          tx,
+          proc.host_entity,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(entry.record_id)),
+          for_update=supports_for_update,
+        ) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       let host_rec = match host_opt {
         Some(r) => r
         None => {
@@ -4298,9 +4328,11 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         proc.name,
         entry.record_id,
       )
-      let settled_val = controller.storage.get_global_value_in_tx(tx, dict_key) catch {
-        err => raise @runtime.RuntimeError::Storage(err)
-      }
+      let settled_val = controller
+        .storage(@kernel.Cap::mint())
+        .get_global_value_in_tx(tx, dict_key) catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
       if is_external_process_fence_terminally_settled(
           settled_val,
           entry.generation_fence,
@@ -4369,7 +4401,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       }
       if proc.settle_host_match is Some(_) {
         let settle_ok = check_external_process_settle_host_match_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           proc,
           entry.record_id,
@@ -4411,7 +4443,7 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         event_json=Some(entry.payload),
       )
       let patch = eval_field_patches(
-        controller.storage.table_map,
+        controller.storage(@kernel.Cap::mint()).table_map,
         proc.host_entity,
         proc.on_expired,
         eval_ctx,
@@ -4424,25 +4456,27 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
       }
       let tx_events : Array[@storage.RecordMutationEvent] = []
       if !patch.is_empty() {
-        let cas_out = controller.storage.compare_and_set_record_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          proc.host_entity,
-          entry.record_id,
-          patch,
-          tx_events,
-          expected_fence=Some(
-            (
-              proc.attempt_fence_property,
-              @driver.SqlValue::Int(entry.generation_fence),
-            ),
-          ),
-          old_record_policy=controller.effective_update_old_record_policy(
+        let cas_out = controller
+          .storage(@kernel.Cap::mint())
+          .compare_and_set_record_in_tx(
+            @kernel.Cap::mint(),
+            tx,
             proc.host_entity,
-          ),
-        ) catch {
-          err => raise @runtime.RuntimeError::Storage(err)
-        }
+            entry.record_id,
+            patch,
+            tx_events,
+            expected_fence=Some(
+              (
+                proc.attempt_fence_property,
+                @driver.SqlValue::Int(entry.generation_fence),
+              ),
+            ),
+            old_record_policy=controller.effective_update_old_record_policy(
+              proc.host_entity,
+            ),
+          ) catch {
+            err => raise @runtime.RuntimeError::Storage(err)
+          }
         match cas_out {
           @storage.CasUpdateOutcome::Applied(_) => ()
           @storage.CasUpdateOutcome::FenceMismatch(actual~) => {
@@ -4504,7 +4538,9 @@ async fn ScheduledTriggerEngine::execute_external_process_timeout_trigger(
         }
       }
 
-      controller.storage.set_global_value_in_tx(
+      controller
+      .storage(@kernel.Cap::mint())
+      .set_global_value_in_tx(
         @kernel.Cap::mint(),
         tx,
         dict_key,

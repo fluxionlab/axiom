@@ -3074,6 +3074,7 @@ pub async fn OutboxEngine::claim_outbox_batch(
     return []
   }
   @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {
@@ -3326,6 +3327,7 @@ pub async fn OutboxEngine::fail_outbox(
   let effective_now = now_ms.unwrap_or(self.clock.now_ms())
   let supports_for_update = driver.capabilities().supports_for_update
   @driver.with_transaction(
+    @kernel.Cap::mint(),
     driver,
     isolation=@driver.IsolationLevel::ReadCommitted,
     async fn(tx) {

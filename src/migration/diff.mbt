@@ -3966,7 +3966,7 @@ pub async fn MigrationEngine::generate_migration_diff(
   options~ : GenerateMigrationDiffOptions = GenerateMigrationDiffOptions::default(),
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> MigrationDiff raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m
     None =>
@@ -3979,7 +3979,7 @@ pub async fn MigrationEngine::generate_migration_diff(
   let schema_plan = plan_migration_schema(
     previous_manifest,
     next_manifest,
-    controller.storage,
+    controller.storage(@kernel.Cap::mint()),
     catalog,
   )
   let base_diff = build_migration_diff_pure(
@@ -4009,7 +4009,7 @@ async fn enrich_diff_with_live_db(
   options : GenerateMigrationDiffOptions,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> MigrationDiff raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let changes = base_diff.changes.copy()
   let required_decisions = base_diff.required_decisions.copy()
   let mut blocking_changes = base_diff.safety.blocking_changes.copy()

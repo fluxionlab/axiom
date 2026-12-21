@@ -450,7 +450,7 @@ async fn simulate_cascade_deletion_scope_inner(
   dropped_tables~ : Map[String, Bool] = Map([]),
   propagate_faults~ : Bool = false,
 ) -> Array[DestructiveScopeEntry]? raise MigrationError {
-  let driver = controller.driver()
+  let driver = controller.driver(@kernel.Cap::mint())
   let sim_diff = match approved_diff {
     Some(d) => d
     None =>
@@ -494,6 +494,7 @@ async fn simulate_cascade_deletion_scope_inner(
   })
   try {
     let _ : Unit = @driver.with_transaction(
+      @kernel.Cap::mint(),
       driver,
       isolation=@driver.IsolationLevel::Serializable,
       async fn(tx) -> Unit {
@@ -501,13 +502,13 @@ async fn simulate_cascade_deletion_scope_inner(
         let tx_now_ms = controller.now_ms()
         let pre_catalog = introspect_database_catalog_in_tx(tx)
         apply_pre_recompute_ddl_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           schema_plan,
           pre_catalog,
         )
         apply_table_evolutions_in_tx(
-          controller.storage,
+          controller.storage(@kernel.Cap::mint()),
           tx,
           previous_manifest,
           schema_plan,
@@ -769,7 +770,7 @@ async fn get_cascade_aware_deletion_scope(
     Some(entries) => { entries, exact: true, }
     None => {
       let fallback = get_destructive_deletion_scope(
-        controller.driver(),
+        controller.driver(@kernel.Cap::mint()),
         previous_manifest,
         next_manifest,
         rebuild_plan,
