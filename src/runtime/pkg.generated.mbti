@@ -5,6 +5,7 @@ import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
   "fluxionlab/axiom/internal/kernel",
+  "fluxionlab/axiom/internal/test_support",
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -437,6 +438,7 @@ pub fn Controller::set_telemetry_sink(Self, &TelemetrySink?) -> Unit
 pub async fn Controller::setup(Self) -> Unit raise RuntimeError
 pub async fn Controller::setup_with_mode(Self, SetupMode, ignore_unsupported_index_methods? : Bool) -> Unit raise RuntimeError
 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
 pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
 pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn Controller::verify_handler_closure(Self, ignore? : Array[String]) -> Unit raise RuntimeError
@@ -811,6 +813,15 @@ pub(all) struct TelemetryEvent {
   mutation_count : Int32
   occurred_at_ms : Int64
 }
+
+type TestWriter
+pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TimerScheduleRequest {
