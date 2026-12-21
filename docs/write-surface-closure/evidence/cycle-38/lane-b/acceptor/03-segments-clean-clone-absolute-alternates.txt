@@ -161,3 +161,6 @@
 160	0a81e35 exit=1	step exit=1	diff <(git show 299e127:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ') <(grep -E '
 161	0a81e35 exit=0	step exit=1 TRACEBACK	mkdir -p $T/v && git archive 299e127 $D | tar -x -C $T/v && diff <(python3 -B $T/v/$D/gen_population.py $T/v/$
 162	0a81e35 exit=0	step exit=0	git diff --stat 299e127 HEAD -- src | wc -l
+# segments of 01-rerun.sh whose whole text differs between chain.sh as committed and with the alternates path made absolute (clean clone)
+0a81e35: 11 [1, 95, 96, 97, 108, 134, 141, 149, 160, 161, 162]
+step (7e20c0a): 11 [1, 95, 96, 97, 108, 134, 141, 149, 160, 161, 162]
