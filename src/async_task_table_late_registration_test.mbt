@@ -160,13 +160,16 @@ impl @runtime.SetupAcceptanceHook for LtrSetupAction with fn after_setup(
 /// statements use, as the engine would.
 async fn ltr_create_own_task_table(
   driver : &@driver.DatabaseDriver,
+  name~ : String = "TkTasks",
 ) -> Unit raise Error {
   let id_col = match driver.dialect() {
     @driver.Dialect::Sqlite => "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT"
     @driver.Dialect::Postgres => "\"id\" BIGSERIAL PRIMARY KEY"
   }
   let _ = driver.execute(
-    "CREATE TABLE IF NOT EXISTS \"TkTasks\" (" +
+    "CREATE TABLE IF NOT EXISTS " +
+    driver.dialect().quote_identifier(name) +
+    " (" +
     id_col +
     ", \"status\" TEXT NOT NULL, \"args\" TEXT NOT NULL, \"result\" TEXT, \"freshness_key\" TEXT NOT NULL, \"host_record_id\" TEXT, \"global_key\" TEXT)",
     [],
@@ -246,6 +249,10 @@ async fn ltr_run(
     "registered after setup, engine only registered as a hook" => {
       ctrl.setup()
       ctrl.register_async_hook(engine)
+    }
+    "registered after setup, engine registered as a hook before setup" => {
+      ctrl.register_async_hook(engine)
+      ctrl.setup()
     }
     "registered between attach and setup_with_mode(Attach)" => {
       engine.attach(ctrl)
@@ -340,9 +347,9 @@ async fn ltr_run(
 ///|
 let ltr_paths : Array[String] = [
   "registered after setup", "registered after setup, engine only registered as a hook",
-  "registered between attach and setup_with_mode(Attach)", "registered between attach and a setup a hook answers SkipInit",
-  "registered between attach and a setup a hook answers Handled", "sync output, id of a synchronous computation",
-  "async scheduled, id of an asynchronous computation",
+  "registered after setup, engine registered as a hook before setup", "registered between attach and setup_with_mode(Attach)",
+  "registered between attach and a setup a hook answers SkipInit", "registered between attach and a setup a hook answers Handled",
+  "sync output, id of a synchronous computation", "async scheduled, id of an asynchronous computation",
 ]
 
 ///|
@@ -405,7 +412,8 @@ async test "async task table late registration: a definition reaching its task t
 /// deleted host goes, or a new task is added), never on `Tk`. An engine that
 /// was only registered as a hook after `setup` was never attached to a
 /// controller nor set up, so it cannot know the schema's tables and refuses
-/// whatever the name.
+/// whatever the name; registered as a hook before `setup`, it learns them in
+/// `on_setup`.
 async test "async task table late registration control: a task table that is no other table is used on SQLite and PostgreSQL and no entity row changes" {
   let expected = ltr_paths.map(fn(p) {
     let r = match p {
@@ -526,4 +534,96 @@ async test "async task table late registration control: the driver-only methods 
     ["success"],
   )
   assert_eq((on_sqlite, on_postgres), (expected, expected))
+}
+
+///|
+/// An engine admits a definition for the schemas it serves when the definition
+/// is used, and again once it serves more tables. On database A (whose schema
+/// has no `Tk` entity) the engine is attached and set up, then gets the late
+/// definition with task table `Tk`, which exists there as a task table. Then it
+/// is asked to act for a controller on database B, whose schema has the entity
+/// `Tk`: `operation` names the method. Returns the outcome of listing on A, of
+/// the operation for B, of listing on A again, and B's `Tk` rows.
+async fn ltr_second_schema(
+  operation : String,
+) -> (String, String, String, Array[(String, String)]) raise Error {
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("ltr_second_schema_a", entities=[
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let ctrl_a = @runtime.Controller::new(schema_a, a)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.attach(ctrl_a)
+  ctrl_a.setup()
+  ltr_create_own_task_table(a, name="Tk")
+  engine.register(ltr_late_def("registered after setup", "Tk"))
+  let schema_b = ltr_schema(false)
+  let ctrl_b = @runtime.Controller::new(
+    schema_b,
+    b,
+    registry=@computations.builtin_computation_registry(schema_b),
+  )
+  ctrl_b.setup()
+  let writer = ctrl_b.test_writer(@test_support.TestCap::mint())
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let _ = writer.create_fact(
+      "Tk",
+      Map([
+        ("label", @driver.SqlValue::Text(p.0)),
+        ("status", @driver.SqlValue::Text(p.1)),
+      ]),
+    )
+  }
+  let listed_on_a = ltr_outcome("Tk", async fn() raise Error {
+    let _ = engine.list_tasks(a, "late")
+  })
+  let acted_for_b = ltr_outcome("Tk", async fn() raise Error {
+    match operation {
+      "invalidate_unapplied_tasks" => {
+        let _ = engine.invalidate_unapplied_tasks(
+          ctrl_b,
+          "late",
+          @async_computations.AsyncInvalidationScope::All,
+        )
+      }
+      "handle_async_return" => {
+        let _ = engine.handle_async_return(ctrl_b, "late", 1L)
+      }
+      _ => {
+        let _ = engine.cleanup_async_tasks(ctrl_b, statuses=[
+          @async_computations.AsyncTaskStatus::Applied,
+          @async_computations.AsyncTaskStatus::Skipped,
+        ])
+      }
+    }
+  })
+  let listed_on_a_again = ltr_outcome("Tk", async fn() raise Error {
+    let _ = engine.list_tasks(a, "late")
+  })
+  let tk = ltr_tk_rows(ctrl_b)
+  a.close()
+  b.close()
+  (listed_on_a, acted_for_b, listed_on_a_again, tk)
+}
+
+///|
+async test "async task table late registration: a definition admitted for one schema is checked again when the engine acts for another" {
+  let operations = [
+    "invalidate_unapplied_tasks", "handle_async_return", "cleanup_async_tasks",
+  ]
+  let outcomes = []
+  for op in operations {
+    outcomes.push((op, ltr_second_schema(op)))
+  }
+  // Once the engine serves B's schema, `Tk` is an entity's table among the
+  // tables it serves, and it refuses the name on A as well.
+  assert_eq(
+    outcomes,
+    operations.map(fn(op) {
+      (op, ("accepted", "refused", "refused", ltr_tk_untouched))
+    }),
+  )
 }
