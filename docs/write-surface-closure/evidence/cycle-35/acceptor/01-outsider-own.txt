@@ -1,4 +1,4 @@
-# acc_outsider.py (own attacks on the 12 symbols); paths: workspace dirs under the acceptor's scratch subdirectory
+# outsider-own.py (own attacks on the 12 symbols; first run from a scratch copy named acc_outsider.py, which differed only by an unused constant and the usage line). Rerun of the committed copy on 6d24f13 native after the edit: output identical. Workspace dirs under the acceptor scratch subdirectory.
 
 ######## out-step-native-attack
 # rev 6d24f13, target native

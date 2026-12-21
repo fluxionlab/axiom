@@ -6,7 +6,12 @@
 - **核验对象。** 任务分支 `873c57d`，在本角色暂存子目录的干净克隆上核验；`src/` 与 `README.mbt.md` 与步提交 `6d24f13` 相同。
   - 步提交 `6d24f13`（产品代码与测试），父提交 `777da16`；证据提交 `6cae520`、`2cf7a91`；提案提交 `f75911a`，只改 `retro.md` 与 `evidence/cycle-35/proposal.md`；其后的 `873c57d` 是主 agent 的派发记录，只改 `retro.md`。
   - 提交号按读入步骤第 1 步取得：`P` = `f75911a`，`Q` = `ade9da0`，`$Q..$P^` 中改 `src/` 或 `README.mbt.md` 的只有 `6d24f13`。
-- **读序。** 本步是编译器驱动的代码步，不是裁定步。判据先从上一版记录「下一步要达成的结果」、设计契约 1 B (3)(4)(5)、A 类第 (5) 段、契约 3 B 类与 D-04 取得；门禁、`.mbti` 差异与模块之外的攻击都由本角色自己运行之后，才打开 `proposal.md`、工作树的 `retro.md` 与工作者在 `evidence/cycle-35/` 的输出。
+- **读序（如实记录）。** 本步是编译器驱动的代码步，不是裁定步，读入步骤的独立裁定提交不适用。实际顺序：
+  - 判据从上一版记录「下一步要达成的结果」、设计契约 1 B (3)(4)(5)、A 类第 (5) 段、契约 3 B 类与 D-04 取得；
+  - 然后读了步提交的源码差异与 `.mbti` 差异，运行 `ci.sh`、自写的模块之外的攻击、`m04-initial.sh`、反向还原、B (5) 与 `.mbti` 各项检查；
+  - 在打开提案之前读了 `test-changes.md` 的差异（工作者写的第一类一节）；
+  - 打开 `proposal.md` 时，`cycle-29/run.sh` 与两份沿用的模块之外的对照还在后台运行；`carry.py` 与 `b23.py` 在读提案之后运行，调用方式取自工作者的 `gates.sh`（与第 34 圈 `gates.sh` 的写法相同）。
+  - 这些后读后跑的项都是确定性命令，结果不依赖读者；`.mbti`、攻击与反向还原这几项判据性结论在读工作者材料之前已经得出。
 - **本圈输出**在 `evidence/cycle-35/acceptor/`：
   - `outsider-own.py` 是本角色自写的模块之外的对照，输出在 `01-outsider-own.txt`；
   - `02-checks.txt` 是其余命令与输出。
@@ -21,7 +26,7 @@
 2. 「`ci.sh` 退出码 0；测试数若有变化，逐个说明」：**命中**，退出码 0，82 / 842 / 809，没有变化。
 3. 「首验接受」：**命中**。
 
-**预计投入**：工作者 50–80 分钟，实际约 26 分钟（主 agent 派发记录里执行环境报告的墙钟）。验收者 35–55 分钟，实际约 30 分钟（派发提交 20:21 到本圈最后一次提交，含 `ci.sh` 约 3 分钟、`cycle-29/run.sh` 约 4.5 分钟，后者与模块之外的对照在后台运行）。两侧都低于预计，主要预期全部命中；本步的调用点由脚本按编译器报错补齐，比按 M-03 第 (1) 步估的快。
+**预计投入**：工作者 50–80 分钟，实际约 26 分钟（主 agent 派发记录里执行环境报告的墙钟）。验收者 35–55 分钟，实际约 20 分钟（派发提交 20:21 到本圈最后一次提交，见该提交时刻；`ci.sh`、`cycle-29/run.sh` 与沿用的模块之外的对照在后台运行，`ci.sh` 的用时未取得）。两侧都低于预计，主要预期全部命中；本步的调用点由脚本按编译器报错补齐，比按 M-03 第 (1) 步估的快。
 
 ## 未闭合缺陷
 
@@ -41,9 +46,17 @@
 
 1. **「当前应红」的七份探针中有一份多了报错。** `evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 的正对照在第 183、206 行调用 `run_in_retryable_framework_transaction` 与 `propagate_mutations_in_tx`，本步加闸后这两处多出 5 个报错；原有报错（188、189、260、265、273、278）不变，探针仍是红的。其余六份探针不含这 12 个符号的名字。工作者的运行在 `evidence/cycle-35/probes.txt`，本角色核对了这两行的源码与按名字的检索。「门禁」一节的「当前应红」据此改写。
 2. **文档注释。** 12 个符号的文档注释没有提到能力参数；M-03 的 `Controller::storage` 写了，`Controller::driver` 没有写。REQ-08「公开接口文档注释与实际行为一致」由 M-07 处理，这里只记下供 M-07 一并核对。
-3. **HX-117 的前提落地。** `Controller::initialize_scheduler_only` 向模块之外返回内核建的 `Scheduler`。本步之后它的四个运行方法与两个构造函数都加闸，持有者只能读计数与 `source_map`（本角色的攻击 `sched-propagate-from-initialize_scheduler_only` 等三条在 `moon check` 失败）。HX-117 在附录 H 为「M-04 末」，届时在这一树上裁定。
-4. **R-07。** 工作者判第一个分支不触发。本角色的判断相同，依据不同表述：这 12 个符号是加闸，不是删除，契约 3 的第二类划分只针对被删除的符号；测试文件按契约 3 B 类第 2 条反向还原后与基线逐字节相同，断言未动。R-07 要的「M-04 第 1 步实测调用点」：82 处，非测试 43（本角色数非测试、非内部源码的铸造点 307 → 350）、测试 39。
-5. **铸造点增加 43 处。** 这一步只给已有调用加实参，没有新增调用边，所以从铸造点上溯到的、不带能力参数的公开函数还是原来人口里的行。契约 1 B (7) 的铸造点清单按 `population.md` 第 917 行在 M-04 第 3 步与 M-07 重新派生。`@kernel.Cap` 在非测试、非内部源码里除铸造实参与参数声明外出现 0 次。
+3. **HX-117 的前提。** `Controller::initialize_scheduler_only` 向模块之外返回内核建的 `Scheduler`。本角色只测了：在模块之外对它返回的调度器调用 `propagate`、`propagate_with_async_hooks`、`initialize_all`、`initialize_all_with_async_hooks` 四条，不给能力参数时 `moon check` 失败。HX-117 在附录 H 为「M-04 末」，未锁定，届时在当时的树上裁定，本条不替它下结论。
+4. **R-07 第一个分支（「归类为加闸的方法在内核之外的包的测试回调里被用作被测对象→转入第二类裁定」）。不触发。**
+   - 判的是分支条件本身：本步改的 39 处测试调用，分属 `runtime` 2 个文件、`computations` 4 个、`async_computations` 1 个（`02-checks.txt` 末节），没有一处在根包、`migration` 或其它包里；三个包都是 D-04 所说「内核跨包管道」的调用方所在的包。条件中的「内核之外的包」不成立。
+   - 这些单元按契约 3 B 类第 2 条反向还原后与基线逐字节相同，断言未动。
+   - R-07 要的「M-04 第 1 步实测调用点」：82 处，非测试 43（本角色数非测试、非内部源码的铸造点 307 → 350）、测试 39。
+   - **下一步更可能触发。** `ComputationContext::new` 与 `set_internal_state` 在根包的两个测试文件里有调用（`src/vertical_spine_e2e_test.mbt` 3 行、`src/v2_patch_and_rsm_contracts_test.mbt` 1 行），`set_internal_state` 在 `async_computations`、`runtime` 的测试里可能出现在 handle 实现内（`02-checks.txt` 末节）。所以本条写进了「下一步要达成的结果」。`README.mbt.md` 两个名字都没有出现。
+5. **铸造点增加 43 处，其中一处是新的一种。**
+   - 42 处给已有的、对加闸函数的调用加实参。`Controller::ensure_scheduler` 一处是为构造函数 `Scheduler::new_with_schema` 铸造，此前它不是铸造点。
+   - 契约 1 B (7) 要求从每个铸造点上溯到的、最近的不带能力参数的公开函数各是人口里的一行。`ensure_scheduler` 有 31 处非测试调用。本角色只查了直接调用它的五个公开函数：`initialize_scheduler_only`（HX-117）、`setup_with_mode`（TR-128）、`erase_subject`（TR-112）、`maintain_entity_retention`（TR-164）有行；**`Controller::build_source_map` 在两份人口文件里都没有行**。它只返回 `sched.source_map`，方法体没有写，但 B (7) 要的是「有一行」。
+   - 这不是本步的完成条件：铸造点清单与上溯按 `population.md` 第 917 行在 M-04 第 3 步与 M-07 重新派生，`777da16` 上已有的 307 处也在那里处理。交给那一次派生：`build_source_map` 至少要补一行（写法照契约 1 B (5)「只因 B (5) 成行的行」或按派生结果归类），其余经私有函数间接调用 `ensure_scheduler` 的公开函数本角色未逐个核对。
+   - `@kernel.Cap` 在非测试、非内部源码里只出现在铸造实参与参数声明里：不是参数声明的行，`@kernel.Cap::mint()` 后都紧跟 `,` 或 `)`；绑定、返回、带 `Cap` 类型的局部的检索为 0（`02-checks.txt` 末节）。
 
 ## 根因与范围
 
@@ -87,15 +100,19 @@
 3. 契约 1 B (4)(5) 照旧；契约 3 B 类的反向还原照第 28 圈 A 路的口径，与基线不同的文件逐个列出。
 4. 「门禁」一节的「不得退化」全部成立。
 5. 不改 `population.md`。
+6. **R-07 第一个分支的判定**（设计第 179 行），写成判定，不作为开放的事实交出：
+   - 列出这两个符号在测试与可执行文档里的全部调用处：文件、所在包、所在单元，以及是否在测试回调或测试里实现的 handle 之内；
+   - 对照分支条件逐处写明是否触发，「内核之外的包」按设计的用法写明所指；
+   - 触发的单元按分支转入契约 3 C 类第二类裁定，写进 `test-changes.md`；不触发的写明理由。
 
-**完成条件：** `m04-initial.sh` 在本步提交上输出 `ungated 3`。剩下的是 `ensure_group_host_by_key`（第 (6) 步）、`ComputationRegistry::register_handle`、`Controller::register_computation`（第 (3) 步）。
+**完成条件：** `m04-initial.sh` 在本步提交上输出 `ungated 3`；第 6 条的判定写出。剩下的是 `ensure_group_host_by_key`（第 (6) 步）、`ComputationRegistry::register_handle`、`Controller::register_computation`（第 (3) 步）。
 
 **下一圈的预期：**
 1. `m04-initial.sh` 的输出由 5 变为 3。
 2. `ci.sh` 退出码 0；测试数若有变化，逐个说明。
 3. 首验接受。
 
-**预计投入：** 工作者 25–45 分钟，验收者 25–40 分钟。依据：第 (1) 步实测工作者约 26 分钟、82 处调用；本步两个符号在 `6d24f13` 的 `src/` 里约 31 行（`ComputationContext::new(` 21 行、`set_internal_state(` 10 行，不含 `atomic_compare_and_set_internal_state`，含定义与测试）。
+**预计投入：** 工作者 30–60 分钟，验收者 30–50 分钟。依据：第 (1) 步实测工作者约 26 分钟、82 处调用；本步两个符号在 `6d24f13` 的 `src/` 里约 31 行（`ComputationContext::new(` 21 行、`set_internal_state(` 10 行，不含 `atomic_compare_and_set_internal_state`，含定义与测试），调用面小于第 (1) 步；上限放宽，因为根包测试与 handle 实现里的调用要做 R-07 的判定，触发时还有第二类裁定。
 
 ## 门禁
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Cycle 35 acceptor's own outsider check (contract 1 A (5) scheduler item + the 12 symbols gated by M-04 step (1)).
-# usage (repo root): python3 -B acc_outsider.py <rev> <native|js> <workdir>
+# usage (repo root): python3 -B docs/write-surface-closure/evidence/cycle-35/acceptor/outsider-own.py <rev> <native|js> <workdir>
 # Each attack calls one of the 12 symbols from a module outside fluxionlab/axiom without the capability argument.
 # Expect: `moon check` fails, every error in the attacker's file. Controls: dispatch-only compiles; the same calls with
 # `panic()` in the capability slot compile on the step commit (so the errors come from the capability alone).

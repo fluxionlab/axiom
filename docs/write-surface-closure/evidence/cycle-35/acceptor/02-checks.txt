@@ -275,3 +275,50 @@ cycle-29 outputs byte-identical to locked
 === A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
 === A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
 === P1-read-through-read-only-entry (expect compiles): moon check exit=0
+
+######## added after the advisor call
+## mint in a non-argument position (let/var binding, '= mint()' at line end, return, Cap-typed result or local) in non-test, non-internal src at 6d24f13
+       0
+## mint lines not followed by ',' or ')' (not a plain argument)
+0
+## non-test, non-internal mint sites: 777da16 / 6d24f13
+307
+350
+## callers of Controller::ensure_scheduler (now a mint site for Scheduler::new_with_schema) and enclosing functions
+      31
+controller.mbt:1516: pub fn Controller::initialize_scheduler_only(
+controller.mbt:1847: pub fn Controller::build_source_map(
+controller.mbt:2111: pub async fn Controller::setup_with_mode(
+compliance.mbt:2305: pub async fn Controller::erase_subject(
+retention.mbt:468: pub async fn Controller::maintain_entity_retention(
+## rows in population.md / population-additions.md for these public functions
+Controller::build_source_map: 
+Controller::initialize_scheduler_only:  HX-117 
+Controller::setup_with_mode:  TR-128 
+Controller::erase_subject`:  TR-112 
+Controller::maintain_entity_retention:  TR-164 
+## step-1 test files by package
+   1 src/async_computations
+   4 src/computations
+   2 src/runtime
+## next step: call lines of ComputationContext::new( and set_internal_state( (not atomic_compare_and_set_internal_state) by file, src and README.mbt.md, 6d24f13
+6d24f13:src/async_computations/engine.mbt:1
+6d24f13:src/computations/computations_test.mbt:1
+6d24f13:src/computations/scoped_sequence.mbt:2
+6d24f13:src/computations/scoped_sequence_contract_test.mbt:2
+6d24f13:src/computations/scoped_sequence_host_boundary_test.mbt:1
+6d24f13:src/computations/state_machine_contract_test.mbt:2
+6d24f13:src/computations/v2_keyed_projection_contract_test.mbt:2
+6d24f13:src/computations/v2_sequence_range_and_realtime_timer_test.mbt:2
+6d24f13:src/migration/keyset_batch.mbt:2
+6d24f13:src/migration/recompute_executor.mbt:1
+6d24f13:src/runtime/protocol.mbt:1
+6d24f13:src/runtime/scheduler.mbt:1
+6d24f13:src/vertical_spine_e2e_test.mbt:3
+6d24f13:src/async_computations/async_concurrency_and_retry_test.mbt:2
+6d24f13:src/async_computations/scheduled_trigger_test.mbt:3
+6d24f13:src/computations/agg_common.mbt:1
+6d24f13:src/computations/v2_sequence_range_and_realtime_timer_test.mbt:1
+6d24f13:src/runtime/protocol.mbt:1
+6d24f13:src/runtime/runtime_test.mbt:1
+6d24f13:src/v2_patch_and_rsm_contracts_test.mbt:1
