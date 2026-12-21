@@ -14,7 +14,11 @@ A. Census (measuring instrument named by the previous record, "next result" item
 
 B. Rewrite shapes in the test files of 652d219 (own one-off count of `test_writer(` occurrences)
    2461 outside src/runtime/test_writer_test.mbt, every one `.test_writer(@test_support.TestCap::mint()).<M>(` with M
-   one of the seven methods; 2461 = 2476 (cycle-38 census) - 15 (README). 34 of them are preceded by `.controller.`.
+   one of the seven methods; 2461 = 2476 (cycle-38 census) - 15 (README). 34 of them are preceded by `.controller.`:
+   24 in the six test files of reverse.py MR_FILES (chained_external_process 5, external_process_coownership_facade 1,
+   facade 7, v21_codec_and_rich_read_facade 5, v21_erase_subject_rsm_ep 2, v21_record_reader_and_policy 4) = the 24
+   ManagedRuntime receivers; 10 in the four files that already wrote `.controller.<M>(` at the baseline
+   (handler_closure_facade 1, v212_outbox_edge_rsm_e2e 5, v21_batch_create_and_facade 1, v21_mealy_rsm_facade 3).
    Files changed by d2fef42..652d219 among tests: 106 = the 107 files of the cycle-38 census minus README.mbt.md
    (comm of the two lists empty apart from README). Non-test files changed: 4 moon.pkg only; no .mbti, no non-test .mbt.
 
@@ -26,6 +30,9 @@ C. Contract 3 class B, rules 1-5 (evidence/cycle-38/lane-a/reverse.py, unchanged
    rv-head vs rv-start: 0 files differ -> the step's whole test diff is undone by rules 4-5 plus moon fmt.
    M-01 files: every `diff -U0` hunk of the two DIFF test files lies in W2-A 647-1077 / W2-B 1080-1420 /
    W2-C 717-806 (hunks -890..-1402 and -731..-795).
+   README.mbt.md: `diff -U0 rv-base rv-head` has exactly two hunks, baseline lines 314 and 322 (the M-03 step (2)
+   `ctrl.storage.find(db, …)` -> `ctrl.find_records(…)` rows of the "executable documents" section); the 15 direct
+   writes are untouched by this step and so produce no hunk.
 
 D. Screening table (60 class-2 units outside README)
    own script unit_cmp.py: the unit (header `test "<name>"` or `fn <name>`, to the first column-0 `}`) in rv-head
@@ -60,6 +67,17 @@ I. Locked division: test-changes.md d2fef42..daec7b6 deletes 0 lines; rows `| C1
 K. The worker's one-command screening, rerun after D: python3 -I evidence/cycle-39/lane-a/rev_compare.py 652d219
    <S>/rc (repository root of the clone) -> exit 0, 8.5 s; output identical to the committed rev-compare.txt.
 
-J. P-6 fallback spot-check (class 1, chosen by "guard" in the unit name): the test-writer calls inside the
-   296daad line ranges of C1-098, C1-204, C1-225, read on 652d219 (the ranges may be off by a few lines after
-   moon fmt); every call read seeds or triggers data, none is the object of an assertion.
+L. The worker's two negative controls, rerun: rev_compare.py 652d219 <S>/rcn-<m> --mutate-class2 | --mutate-class1
+   -> exit 0 each; output identical to the committed rev-compare-neg-class2.txt / rev-compare-neg-class1.txt
+   (class2: C2-07 "NO | NO", hunk at baseline 281 inside C2-07, outside 0; class1: screening unchanged, 1 hunk at
+   baseline 1022 OUTSIDE every listed class-2 range).
+   Own control for unit_cmp.py: first `assert_eq(` inside C2-48 (rv-head runtime_test.mbt line 1149) changed to
+   `assert_not_eq(` -> C2-48 DIFF, sibling C2-49 SAME; restored -> C2-48 SAME.
+
+J. P-6 fallback spot-check (class 1, chosen by "guard" in the unit name), read on rv-base with the baseline ranges
+   of the locked table, grepping the seven method names: C1-098 (v211_transfer_cas_guard_test 484-1015, 8 calls:
+   `ctrl.create_fact(…).id().unwrap()` seeds and one create_relation, then the dispatch under test is asserted),
+   C1-204 (v2_column_promotion_and_takeover_wbtest 3895-4553, 10 calls, all `let _ = c1.create_fact(`),
+   C1-225 (v2_set_backfill_and_keyset_resume_wbtest 5019-5487, 3 calls, all `let _ = …create_fact(`).
+   Every call seeds data; none is the object of an assertion. (A first pass read the 296daad ranges on the reflowed
+   652d219 tree and was off target for C1-204 and C1-225; replaced by this one.)
