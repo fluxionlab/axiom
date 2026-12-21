@@ -16,6 +16,9 @@ rule hits among all units (a unit can hit several):
   R4: 2
   README units: 6
   units with a postfix catch that only re-raises or has no assertion (fixture): 1
+diagnostic beyond the literal R2c: class-1 units with a call inside a group directly followed by `catch`
+  src/computations/v21_mealy_rsm_and_atomic_init_test.mbt Postgres concurrent multi-source CAS & self-loop row lock (zero lost update): 625:no-assert
+  class-1 units whose enclosing catch contains an assertion: 0
 units without a baseline counterpart: 1
 by package (class 1 / class 2 in M-05 / class 2 in M-06 / class 2 in M-04):
   README: 0 / 6 / 0 / 0

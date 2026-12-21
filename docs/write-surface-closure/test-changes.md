@@ -55,284 +55,285 @@
   - R2 按字面读：只认断言的实参、`try` / `try?` / `try!` 之内、后接含断言的 `catch` 三种位置。先 `let` 绑定、后断言的不算，作 `match` / `guard` 主体的也不算。
   - R3：在 M-05 不命中，因为每个被删符号都有同名同参的 `TestWriter` 方法，`ManagedRuntime` 的两个转发也一样（四处读法第 3 条）。
   - R4：D-13 (i) 的单元与 R-07 的单元。D-11 的两个夹具和 D-14 的单元里没有直写调用处，不在这 339 个单元里。
+- **行范围的取法。** 单元从它上方的 `///|` 分隔行开始，中间的 `///` 文档注释也在范围内；到下一个顶层项或分隔行之前结束，去掉末尾空行。这与上文「第二类」中「M-04 第 (2) 步」一节的取法相同（1246–1564）。M-01 第 4 步的 W2-A、W2-B、W2-C 是从 `fn` 那一行起算的（基线 647 等），比本取法少一行分隔行。
 - **下表各单元的属性。** R1–R4 都不命中，不在可执行文档里，也不调用 M-06 所删的符号。M-05 第 (1b) 步把它们的直写改为同名同参的测试支撑入口（契约 3 B 类第 4、5 条）。
 - **一处读法上的边界。** C1 中 `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` 第 625 行的调用包在 `Ok(...)` 里。`catch` 接在 `Ok(...)` 上，分支只有 `e => Err(e)`，不含断言；结果先绑定到 `res`，再作 `match` 主体。按字面读，它不命中 R2。
 
 | # | 文件 | 单元 | 基线行 | `296daad` 行 | 调用处 |
 |---|---|---|---|---|---|
-| C1-001 | `src/async_computations/async_cleanup_test.mbt` | `run_c2_r1_retention_contract_on_driver` | 303–1136 | 303–1138 | 14 |
-| C1-002 | `src/async_computations/async_cleanup_test.mbt` | `cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL` | 1139–1271 | 1141–1273 | 2 |
-| C1-003 | `src/async_computations/async_cleanup_test.mbt` | `run_c2_r2_isolation_contract_on_driver` | 1312–1758 | 1314–1761 | 2 |
-| C1-004 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `run_c2_p2_retry_contract_on_driver` | 871–1321 | 871–1322 | 1 |
-| C1-005 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG` | 1324–1720 | 1325–1728 | 3 |
-| C1-006 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s4_freshness_and_invalidation_decoupling` | 22–1147 | 22–1147 | 33 |
-| C1-007 | `src/async_computations/async_fuzz_test.mbt` | `run_async_fuzz_seed` | 850–1790 | 850–1790 | 3 |
-| C1-008 | `src/async_computations/async_hygiene_compat_test.mbt` | `run_c3_z3_coexistence_contract` | 589–812 | 608–831 | 1 |
-| C1-009 | `src/async_computations/async_hygiene_compat_test.mbt` | `run_c3_z3_multi_instance_isolation_and_guards` | 886–1082 | 905–1101 | 2 |
-| C1-010 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s1_property_lifecycle` | 460–931 | 460–931 | 16 |
-| C1-011 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s2_global_lifecycle` | 945–1220 | 945–1220 | 9 |
-| C1-012 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s3_entity_and_relation_lifecycle` | 1234–1778 | 1234–1778 | 16 |
-| C1-013 | `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt` | `run_atomic_baseline_dispatch_suite` | 新增 | 124–381 | 2 |
-| C1-014 | `src/async_computations/external_process_rollback_wbtest.mbt` | `drain_due_triggers honors optional max_chain_depth parameter symmetrically with settle_external_process` | 433–535 | 433–535 | 1 |
-| C1-015 | `src/async_computations/external_process_test.mbt` | `run_c03_no_state_empty_patch_plan_and_pii_suite` | 1834–2258 | 1848–2276 | 8 |
-| C1-016 | `src/async_computations/external_process_test.mbt` | `run_c03_rollback_and_savepoint_suite` | 2274–2451 | 2292–2475 | 1 |
-| C1-017 | `src/async_computations/external_process_test.mbt` | `run_c03_multi_proc_and_edge_cases_suite` | 2467–2741 | 2491–2768 | 3 |
-| C1-018 | `src/async_computations/external_process_test.mbt` | `run_c03_bug_m03_01_dynamic_on_started_suite` | 2933–3587 | 2960–3619 | 4 |
-| C1-019 | `src/async_computations/outbox_test.mbt` | `run_outbox_capture_and_rollback_suite` | 430–674 | 430–674 | 5 |
-| C1-020 | `src/async_computations/outbox_test.mbt` | `OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL` | 723–831 | 723–831 | 7 |
-| C1-021 | `src/async_computations/outbox_test.mbt` | `run_outbox_consumer_lifecycle_suite` | 869–1161 | 869–1161 | 4 |
-| C1-022 | `src/async_computations/outbox_test.mbt` | `Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race` | 1177–1347 | 1177–1347 | 2 |
-| C1-023 | `src/async_computations/outbox_test.mbt` | `run_pii_erasure_and_pseudonymize_suite` | 1445–1661 | 1445–1661 | 8 |
-| C1-024 | `src/async_computations/outbox_test.mbt` | `run_multihop_pii_outbox_suite` | 1772–1901 | 1772–1901 | 6 |
-| C1-025 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_01_ddl_status_and_plan_driven_suite` | 819–1008 | 829–1018 | 1 |
-| C1-026 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_02_tx_lifecycle_redaction_and_rollback_suite` | 1011–1253 | 1021–1263 | 4 |
-| C1-027 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite` | 1256–1488 | 1266–1498 | 4 |
-| C1-028 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_04_target_interaction_and_event_source_suite` | 1491–1731 | 1501–1741 | 3 |
-| C1-029 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_05_realtime_dual_clock_paths_suite` | 1734–1965 | 1744–1975 | 4 |
-| C1-030 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_06_concurrent_drain_suite` | 1968–2209 | 1978–2219 | 3 |
-| C1-031 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_adversarial_recurring_and_edge_suite` | 2279–2505 | 2289–2515 | 3 |
-| C1-032 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_01_combined_dispatch_retry_suite` | 2521–2810 | 2531–2820 | 2 |
-| C1-033 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_03_relation_match_exp_suite` | 2813–2991 | 2823–3001 | 8 |
-| C1-034 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_04_related_entity_dispatch_suite` | 3342–3630 | 3364–3652 | 2 |
-| C1-035 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_05_external_cancel_no_resurrection_suite` | 3705–3980 | 3727–4002 | 7 |
-| C1-036 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_06_progress_isolation_suite` | 4073–4780 | 4095–4802 | 13 |
-| C1-037 | `src/async_computations/v212_outbox_enter_match_test.mbt` | `run_v212_direct_composite_enter_match_suite` | 28–166 | 28–166 | 8 |
-| C1-038 | `src/async_computations/v212_outbox_enter_match_test.mbt` | `run_v212_ep_settle_and_pii_pseudonymize_suite` | 169–384 | 169–384 | 3 |
-| C1-039 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_atomic_baseline_suite` | 647–1077 | 647–891 | 2 |
-| C1-040 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `run_multi_topic_sql_interception_suite` | 416–606 | 416–608 | 2 |
-| C1-041 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `run_managed_worker_closure_and_ep_suite` | 609–869 | 611–871 | 4 |
-| C1-042 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `ManagedWorker poll_triggers_once deterministic mutex and error lock release (SQLite)` | 930–1053 | 932–1055 | 1 |
-| C1-043 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `ManagedWorker poll_triggers_once PG Advisory Lock dual-pool deterministic mutex and error release` | 1056–1167 | 1058–1169 | 1 |
-| C1-044 | `src/async_computations/v21_outbox_concurrency_test.mbt` | `end-to-end PG READ COMMITTED with attached _Outbox_: concurrent claim and delete have zero Lost Update` | 2–260 | 2–263 | 2 |
-| C1-045 | `src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt` | `run_v21_scheduled_trigger_defer_and_internal_suite` | 2–559 | 2–559 | 4 |
-| C1-046 | `src/async_computations/v21_secret_pii_channels_test.mbt` | `run_secret_pii_outbox_and_trigger_channels_test` | 2–252 | 2–252 | 1 |
-| C1-047 | `src/async_computations/v2_managed_effects_pg_concurrency_test.mbt` | `v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real PostgreSQL` | 14–638 | 14–646 | 5 |
-| C1-048 | `src/chained_external_process_test.mbt` | `run_chained_external_process_in_same_tx_suite` | 5–375 | 5–375 | 4 |
-| C1-049 | `src/chained_external_process_test.mbt` | `run_chained_external_process_depth_guard_suite` | 391–639 | 391–639 | 1 |
-| C1-050 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_d_c8_01_and_n04_1_scenario` | 367–883 | 386–902 | 3 |
-| C1-051 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_n04_2_local_json_scenario` | 2919–3279 | 2938–3298 | 9 |
-| C1-052 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_d_c8_02_unbound_relations_scenario` | 3287–3862 | 3306–3881 | 18 |
-| C1-053 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_core_scenario` | 355–1346 | 355–1371 | 30 |
-| C1-054 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_advanced_scenario` | 1805–2549 | 1830–2609 | 27 |
-| C1-055 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c4_01_dual_update_scenario` | 2892–3911 | 2952–3981 | 14 |
-| C1-056 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c6_01_self_inline_host_scenario` | 4085–4598 | 4155–4670 | 18 |
-| C1-057 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c6_02_in_null_3vl_scenario` | 4606–5000 | 4678–5078 | 7 |
-| C1-058 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c7_01_nested_match_ops_scenario` | 5039–6400 | 5117–6515 | 30 |
-| C1-059 | `src/computations/computation_generative_fuzz_test.mbt` | `run_data_fuzz_seed` | 2444–3039 | 2455–3054 | 18 |
-| C1-060 | `src/computations/computations_test.mbt` | `Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift` | 188–492 | 195–499 | 10 |
-| C1-061 | `src/computations/computations_test.mbt` | `Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback` | 495–890 | 502–897 | 11 |
-| C1-062 | `src/computations/computations_test.mbt` | `Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup` | 893–1175 | 900–1182 | 12 |
-| C1-063 | `src/computations/computations_test.mbt` | `Count nested relation filter and custom callback fall back to FullRecompute cleanly` | 1178–1300 | 1185–1307 | 5 |
-| C1-064 | `src/computations/computations_test.mbt` | `StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback` | 1303–1839 | 1310–1846 | 1 |
-| C1-065 | `src/computations/computations_test.mbt` | `StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine` | 1842–2050 | 1849–2057 | 3 |
-| C1-066 | `src/computations/computations_test.mbt` | `Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event` | 2053–2255 | 2060–2262 | 1 |
-| C1-067 | `src/computations/computations_test.mbt` | `StateMachine declared before sibling derived Count builds topological edge and transitions` | 2258–2393 | 2265–2400 | 3 |
-| C1-068 | `src/computations/computations_test.mbt` | `Global Count with ManyToMany nested filter tracks join-table link mutations` | 2396–2490 | 2403–2497 | 6 |
-| C1-069 | `src/computations/computations_test.mbt` | `Global Count with OneToMany inverse nested filter tracks child FK bind and rebind` | 2493–2611 | 2500–2618 | 8 |
-| C1-070 | `src/computations/computations_test.mbt` | `Self-referencing InlineFkHost Property Count and nested Global Count` | 2614–2778 | 2621–2785 | 3 |
-| C1-071 | `src/computations/event_computation_generative_fuzz_test.mbt` | `run_event_fuzz_seed` | 1713–2142 | 1713–2142 | 8 |
-| C1-072 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a1_count_suite` | 315–816 | 315–831 | 17 |
-| C1-073 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a2_summation_suite` | 1053–1643 | 1068–1658 | 22 |
-| C1-074 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a3_average_suite` | 1784–2243 | 1799–2258 | 22 |
-| C1-075 | `src/computations/numeric_agg_contract_test.mbt` | `verify_join_table_filter_regression` | 2598–3213 | 2613–3245 | 31 |
-| C1-076 | `src/computations/numeric_agg_contract_test.mbt` | `verify_int_target_fractional_sum_regression` | 3216–3575 | 3248–3612 | 9 |
-| C1-077 | `src/computations/numeric_agg_contract_test.mbt` | `verify_d_c2_01_colliding_view_fields` | 3868–4277 | 3905–4320 | 17 |
-| C1-078 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_q04_c1_r1_realtime_suite` | 65–590 | 65–591 | 8 |
-| C1-079 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_q04_c1_d1_dict_and_custom_suite` | 618–1689 | 619–1690 | 10 |
-| C1-080 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c11_realtime_regressions` | 1706–2164 | 1707–2165 | 18 |
-| C1-081 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c11_deps_and_custom_regressions` | 2181–3141 | 2182–3142 | 35 |
-| C1-082 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c12_01_qualified_property_dep_lifecycle` | 3171–3834 | 3172–3835 | 26 |
-| C1-083 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c12_01_qualified_property_dep_acyclicity` | 3837–4099 | 3838–4100 | 8 |
-| C1-084 | `src/computations/scoped_sequence_contract_test.mbt` | `ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL` | 1905–2336 | 1965–2396 | 6 |
-| C1-085 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_scoped_sequence_and_custom_reference_sweep` | 2343–2539 | 2403–2625 | 2 |
-| C1-086 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_d_c14_02_custom_use_last_value_clamp` | 2560–3201 | 2646–3288 | 6 |
-| C1-087 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_reference_sweeper` | 2725–3258 | 2778–3330 | 4 |
-| C1-088 | `src/computations/state_machine_4d_routing_test.mbt` | `200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing` | 2–247 | 2–247 | 1 |
-| C1-089 | `src/computations/state_machine_4d_routing_test.mbt` | `200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys` | 250–435 | 250–435 | 4 |
-| C1-090 | `src/computations/state_machine_contract_test.mbt` | `verify_q04_c2_s1_state_machine_suite` | 24–1371 | 24–1389 | 17 |
-| C1-091 | `src/computations/state_machine_contract_test.mbt` | `verify_q04_c2_s2_entity_relation_state_machine_suite` | 1398–2038 | 1416–2056 | 2 |
-| C1-092 | `src/computations/state_machine_contract_test.mbt` | `verify_state_machine_reference_sweep` | 2059–2357 | 2077–2388 | 1 |
-| C1-093 | `src/computations/state_machine_contract_test.mbt` | `verify_d_c14_01_relation_endpoint_trigger_match` | 2380–3090 | 2411–3124 | 14 |
-| C1-094 | `src/computations/transform_contract_test.mbt` | `run_transform_data_track_reference_sweep` | 1112–1709 | 1121–1721 | 6 |
-| C1-095 | `src/computations/transform_contract_test.mbt` | `verify_q04_c2_t2_event_track_suite` | 1734–2372 | 1746–2386 | 10 |
-| C1-096 | `src/computations/transform_contract_test.mbt` | `verify_d_c11_transform_regressions` | 2389–3256 | 2403–3270 | 40 |
-| C1-097 | `src/computations/v211_transfer_cas_guard_test.mbt` | `run_transfer_cas_guard_matrix` | 7–482 | 7–482 | 3 |
-| C1-098 | `src/computations/v211_transfer_cas_guard_test.mbt` | `run_multi_edge_ambiguity_and_precedence_case` | 485–1015 | 485–1016 | 8 |
-| C1-099 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_def_init_case` | 20–341 | 20–341 | 5 |
-| C1-100 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_rsm_cas_guard_case` | 1110–1438 | 1110–1438 | 3 |
-| C1-101 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)` | 478–657 | 478–657 | 5 |
-| C1-102 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_field_ref_e2e_case` | 1143–1312 | 1145–1314 | 4 |
-| C1-103 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_real_db_not_null_ddl_parity_case` | 1696–2103 | 1698–2109 | 9 |
-| C1-104 | `src/computations/v2_bool_agg_dual_counter_test.mbt` | `run_bool_agg_witness_loss_probe` | 263–714 | 263–714 | 26 |
-| C1-105 | `src/computations/v2_bool_agg_dual_counter_test.mbt` | `bool_agg persisted dual counters survive concurrent PostgreSQL ReadCommitted updates via FOR UPDATE` | 733–874 | 733–874 | 4 |
-| C1-106 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_spy_suite` | 302–808 | 302–808 | 31 |
-| C1-107 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_bindings_and_types_suite` | 832–1292 | 832–1308 | 14 |
-| C1-108 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_oracle_seed` | 1501–1937 | 1517–1955 | 10 |
-| C1-109 | `src/computations/v2_extremum_contract_test.mbt` | `v2 Extremum: bad-truth injection self-check (stale delete, spurious non-winner SELECT, Decimal Double truncation)` | 1966–2100 | 1984–2118 | 4 |
-| C1-110 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_leaf_pushdown_and_r03_suite` | 376–601 | 376–605 | 9 |
-| C1-111 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_r03_dynamic_downstream_suite` | 607–657 | 611–661 | 5 |
-| C1-112 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_keyed_groupby_all_six_and_oracle_suite` | 660–1235 | 664–1241 | 14 |
-| C1-113 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility` | 1238–1395 | 1244–1401 | 5 |
-| C1-114 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: bad-truth injection self-check (oracle & SQL spy discrimination)` | 1432–1586 | 1438–1592 | 8 |
-| C1-115 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)` | 1595–1806 | 1601–1812 | 11 |
-| C1-116 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_entity_spy_contract` | 610–915 | 621–928 | 14 |
-| C1-117 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_relation_deps_and_cascade_contract` | 1189–1493 | 1202–1525 | 9 |
-| C1-118 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_oracle_seed` | 1927–2235 | 1959–2276 | 7 |
-| C1-119 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: bad-truth injection self-check (multiplicity drop, PK id change, Decimal Double truncation)` | 2260–2388 | 2301–2429 | 3 |
-| C1-120 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_adversarial_edge_cases` | 2396–2781 | 2437–2826 | 12 |
-| C1-121 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_spy_suite` | 284–856 | 284–856 | 26 |
-| C1-122 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_topology_matrix` | 1175–1647 | 1175–1647 | 36 |
-| C1-123 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_cascade_suite` | 1790–1906 | 1790–1906 | 8 |
-| C1-124 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_oracle_seed` | 2451–2725 | 2451–2728 | 12 |
-| C1-125 | `src/computations/v2_lookup_contract_test.mbt` | `v2 Lookup: bad-truth injection self-check (stale field bleed, historical target spurious UPDATE, Decimal Double truncation)` | 2754–2891 | 2757–2894 | 4 |
-| C1-126 | `src/computations/v2_lookup_contract_test.mbt` | `v2 Lookup: Controller::dispatch consolidated single RecordPatch event, Pass 5 host(ptr_key) index & Pass 6 ReadCommitted (SQLite & Postgres)` | 2899–3065 | 2902–3068 | 3 |
-| C1-127 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention` | 37–420 | 37–420 | 4 |
-| C1-128 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum-delete vs new-extremum-insert cross-contention` | 425–688 | 425–688 | 3 |
-| C1-129 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race` | 695–1098 | 695–1098 | 3 |
-| C1-130 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateMachine CAS / version / fence contention` | 1104–1610 | 1104–1610 | 4 |
-| C1-131 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequence_range multi-task zero-overlap & seamless union` | 1616–1762 | 1616–1762 | 1 |
-| C1-132 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Relation-host Every/Any/Average dual-counter lock zero drift` | 2085–2542 | 2088–2548 | 17 |
-| C1-133 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)` | 43–312 | 43–312 | 3 |
-| C1-134 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)` | 318–688 | 318–688 | 3 |
-| C1-135 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)` | 694–988 | 694–988 | 3 |
-| C1-136 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)` | 995–1374 | 995–1383 | 2 |
-| C1-137 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)` | 1379–1640 | 1388–1651 | 3 |
-| C1-138 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)` | 1646–1958 | 1657–1969 | 3 |
-| C1-139 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)` | 2053–2439 | 2064–2459 | 4 |
-| C1-140 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)` | 2445–2679 | 2465–2699 | 7 |
-| C1-141 | `src/computations/v2_record_state_machine_fuzz_test.mbt` | `run_v2_rsm_fuzz_seed` | 954–1486 | 954–1486 | 5 |
-| C1-142 | `src/computations/v2_relational_ivm_generative_fuzz_test.mbt` | `run_v2_ivm_fuzz_seed` | 1626–2074 | 1630–2078 | 18 |
-| C1-143 | `src/computations/v2_routing_and_realtime_perf_test.mbt` | `realtime_broadcast_recompute_scans_due_hosts` | 265–402 | 265–402 | 3 |
-| C1-144 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_scoped_sequence_range_suite` | 292–1029 | 296–1041 | 16 |
-| C1-145 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap` | 1045–1149 | 1057–1161 | 1 |
-| C1-146 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_realtime_schedule_timer_suite` | 1152–1665 | 1164–1678 | 9 |
-| C1-147 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_realtime_no_hook_compat` | 1668–1746 | 1681–1759 | 1 |
-| C1-148 | `src/dedicated_event_entity_erase_test.mbt` | `dee_run` | 76–107 | 76–107 | 1 |
-| C1-149 | `src/dedicated_event_entity_erase_test.mbt` | `dee_tail_run` | 165–196 | 165–196 | 1 |
-| C1-150 | `src/dedicated_event_entity_erase_test.mbt` | `dee_pii_seed` | 296–309 | 296–309 | 1 |
-| C1-151 | `src/event_folded_erase_test.mbt` | `efe_seed` | 477–490 | 477–490 | 2 |
-| C1-152 | `src/event_folded_erase_test.mbt` | `efe_view_run` | 939–1017 | 939–1017 | 1 |
-| C1-153 | `src/explicit_record_id_facade_test.mbt` | `run_explicit_record_id_e2e` | 181–372 | 181–372 | 5 |
-| C1-154 | `src/external_process_coownership_facade_test.mbt` | `run_external_process_coownership_facade_case` | 7–289 | 7–289 | 1 |
-| C1-155 | `src/facade_test.mbt` | `top-level @axiom facade exercises all 7 subpackages end-to-end` | 5–907 | 5–911 | 4 |
-| C1-156 | `src/facade_test.mbt` | `@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts` | 927–1184 | 931–1189 | 1 |
-| C1-157 | `src/facade_test.mbt` | `top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts` | 1187–1328 | 1192–1340 | 1 |
-| C1-158 | `src/facade_test.mbt` | `top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics` | 1331–1549 | 1343–1561 | 3 |
-| C1-159 | `src/facade_test.mbt` | `top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest` | 2064–2505 | 2080–2521 | 1 |
-| C1-160 | `src/filtered_views_cascade_test.mbt` | `verify_f3_defect_c3_04_count_all_bindings` | 1137–1330 | 1137–1330 | 10 |
-| C1-161 | `src/full_stack_parity_e2e_test.mbt` | `run_fulfillment_parity_scenario` | 954–2237 | 954–2237 | 11 |
-| C1-162 | `src/handler_closure_facade_test.mbt` | `run_handler_closure_facade_e2e` | 6–98 | 6–98 | 1 |
-| C1-163 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_seed_events` | 368–380 | 368–380 | 1 |
-| C1-164 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_seed_fact_twins` | 384–400 | 384–400 | 1 |
-| C1-165 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_unmatched_run` | 703–822 | 703–822 | 1 |
-| C1-166 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c6_view_reentry_regressions_suite` | 1839–2208 | 1853–2224 | 16 |
-| C1-167 | `src/merged_default_precedence_test.mbt` | `mdp_entity_case` | 44–75 | 44–75 | 2 |
-| C1-168 | `src/merged_default_precedence_test.mbt` | `mdp_relation_case` | 83–155 | 83–155 | 3 |
-| C1-169 | `src/mesh_reference_archetype_test.mbt` | `Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS` | 2953–3282 | 2955–3288 | 3 |
-| C1-170 | `src/migration/diff_contract_wbtest.mbt` | `run_c1_d1_suite` | 265–2212 | 265–2216 | 9 |
-| C1-171 | `src/migration/diff_contract_wbtest.mbt` | `run_c1_d2_suite` | 2215–3416 | 2219–3420 | 11 |
-| C1-172 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_drop_empty_table_with_non_null_on_driver` | 1039–1093 | 1053–1110 | 1 |
-| C1-173 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_entity_identity_on_conflict_recompute_on_driver` | 1099–1344 | 1116–1364 | 4 |
-| C1-174 | `src/migration/execution_contract_wbtest.mbt` | `dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL` | 1347–1533 | 1367–1556 | 3 |
-| C1-175 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_backfill_and_filtered_on_driver` | 2301–2585 | 2324–2614 | 10 |
-| C1-176 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_transform_and_takeover_on_driver` | 2588–2846 | 2617–2875 | 8 |
-| C1-177 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_scoped_sequence_on_driver` | 2849–3093 | 2878–3125 | 13 |
-| C1-178 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_async_invalidation_on_driver` | 3096–3282 | 3128–3314 | 2 |
-| C1-179 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_like_wildcard_cache_isolation_on_driver` | 3290–3410 | 3322–3442 | 4 |
-| C1-180 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_async_lifecycle_transitions_on_driver` | 3419–3742 | 3451–3774 | 4 |
-| C1-181 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_seed_v1_database` | 698–806 | 698–806 | 8 |
-| C1-182 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_verify_post_resume_attach_and_live_writes` | 1109–1212 | 1110–1213 | 6 |
-| C1-183 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_build_fresh_install_v2_twin_snapshot` | 1217–1324 | 1218–1325 | 8 |
-| C1-184 | `src/migration/kill_resume_contract_wbtest.mbt` | `run_k1_suite_on_backend` | 1332–2091 | 1333–2092 | 1 |
-| C1-185 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_v2_destructive_variant` | 1733–3043 | 1739–3049 | 8 |
-| C1-186 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_v2_modular_generative_fuzz_seed` | 2309–3587 | 2312–3590 | 9 |
-| C1-187 | `src/migration/migration_qualification_wbtest.mbt` | `q1_run_qualification_on_backend` | 47–300 | 47–300 | 1 |
-| C1-188 | `src/migration/public_api_test.mbt` | `migration public API black-box lifecycle (V1->V2)` | 4–126 | 4–126 | 1 |
-| C1-189 | `src/migration/setup_acceptance_contract_wbtest.mbt` | `run_setup_acceptance_suite` | 179–986 | 179–986 | 1 |
-| C1-190 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_suite` | 422–1280 | 422–1280 | 23 |
-| C1-191 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_def_c7_02_regressions` | 1283–2145 | 1283–2145 | 17 |
-| C1-192 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_suite` | 2193–3518 | 2193–3518 | 27 |
-| C1-193 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c7_01_regressions` | 3521–4116 | 3521–4116 | 18 |
-| C1-194 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_def_c8_01_regressions` | 4119–4790 | 4119–4790 | 15 |
-| C1-195 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c8_02_regressions` | 4793–5526 | 4793–5526 | 32 |
-| C1-196 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c10_01_regressions` | 5529–6207 | 5529–6207 | 22 |
-| C1-197 | `src/migration/v2_bool_agg_backfill_wbtest.mbt` | `run_bool_agg_migration_takeover_and_incremental` | 22–334 | 22–360 | 6 |
-| C1-198 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)` | 288–698 | 288–707 | 8 |
-| C1-199 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume` | 1222–1469 | 1236–1483 | 4 |
-| C1-200 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_03_lossy_blocking_matrix` | 1472–1597 | 1486–1611 | 1 |
-| C1-201 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)` | 1600–1759 | 1614–1773 | 1 |
-| C1-202 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_04_takeover_with_backfill_on_driver` | 2869–3508 | 2885–3524 | 35 |
-| C1-203 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_05_takeover_preserve_existing_on_driver` | 3511–3893 | 3527–3915 | 17 |
-| C1-204 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_06_takeover_negative_guards_on_driver` | 3896–4553 | 3918–4575 | 10 |
-| C1-205 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_def02_single_property_rsm_on_driver` | 4556–5043 | 4578–5065 | 11 |
-| C1-206 | `src/migration/v2_migration_lock_contract_wbtest.mbt` | `PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control` | 198–423 | 198–423 | 2 |
-| C1-207 | `src/migration/v2_migration_lock_contract_wbtest.mbt` | `SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity` | 426–887 | 426–887 | 4 |
-| C1-208 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_rsm_state_graph_mapping_suite` | 387–698 | 387–706 | 13 |
-| C1-209 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_rsm_relation_state_graph_mapping_suite` | 790–852 | 798–866 | 6 |
-| C1-210 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_hierarchy_match_migration_suite` | 937–1032 | 951–1046 | 6 |
-| C1-211 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `pg_max_connections_1_migration_advisory_lock avoids pool starvation and leaks zero backend connections` | 1250–1383 | 1264–1399 | 1 |
-| C1-212 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_fact_defaults_on_driver` | 482–682 | 482–682 | 11 |
-| C1-213 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0207_seed_whitebox_matrix_data` | 1259–1510 | 1259–1510 | 17 |
-| C1-214 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_whitebox_matrix_on_driver` | 1513–1729 | 1513–1729 | 5 |
-| C1-215 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_fallback_safety_on_driver` | 1888–2082 | 1888–2082 | 20 |
-| C1-216 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_m2m_and_takeover_on_driver` | 2259–2446 | 2259–2446 | 13 |
-| C1-217 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_def03_large_dec_avg_on_driver` | 2505–2712 | 2505–2712 | 8 |
-| C1-218 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)` | 2715–3012 | 2715–3012 | 8 |
-| C1-219 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy` | 3019–3409 | 3019–3409 | 8 |
-| C1-220 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_def05_lookup_jt_filtered_on_driver` | 3416–3590 | 3416–3590 | 7 |
-| C1-221 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0208_seed_data` | 3854–3920 | 3854–3920 | 5 |
-| C1-222 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0209_seed_jobs` | 4346–4389 | 4350–4393 | 3 |
-| C1-223 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_09_batched_kill_resume` | 4392–4625 | 4396–4629 | 2 |
-| C1-224 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_09_exact_multiple_takeover_resume` | 4727–4981 | 4731–4985 | 2 |
-| C1-225 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_10_atomic_guards_on_driver` | 5020–5487 | 5024–5505 | 3 |
-| C1-226 | `src/now_ms_migration_rebuild_test.mbt` | `nmr_run` | 85–175 | 85–175 | 1 |
-| C1-227 | `src/perceus_stress_test.mbt` | `run_perceus_v2_lifecycle_iteration` | 292–584 | 292–587 | 2 |
-| C1-228 | `src/pg_retention_and_atomic_test.mbt` | `run_retention_suite_on_driver` | 242–698 | 242–698 | 17 |
-| C1-229 | `src/pg_retention_and_atomic_test.mbt` | `run_real_dict_interop_on_driver` | 717–806 | 717–849 | 1 |
-| C1-230 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` | `run_q02_c3_r6_suite` | 1336–1698 | 1336–1698 | 1 |
-| C1-231 | `src/runtime/pg_transaction_protocol_test.mbt` | `Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)` | 520–679 | 520–679 | 2 |
-| C1-232 | `src/runtime/pg_transaction_protocol_test.mbt` | `AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL` | 902–1099 | 902–1099 | 4 |
-| C1-233 | `src/runtime/runtime_test.mbt` | `ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order` | 1170–1478 | 1171–1479 | 1 |
-| C1-234 | `src/runtime/runtime_test.mbt` | `Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically` | 2573–2799 | 2574–2800 | 1 |
-| C1-235 | `src/runtime/setup_hook_and_hard_delete_test.mbt` | `SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly` | 251–334 | 251–337 | 1 |
-| C1-236 | `src/runtime/setup_hook_and_hard_delete_test.mbt` | `_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order` | 337–565 | 340–568 | 9 |
-| C1-237 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_multi_subject_bucketing_isolation` | 94–433 | 94–437 | 8 |
-| C1-238 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_pseudonymize_rsm_and_external_process_columns` | 436–646 | 440–655 | 1 |
-| C1-239 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_external_blob_and_context_hook_contract` | 649–978 | 658–990 | 4 |
-| C1-240 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_external_blob_delete_error_propagates` | 981–1045 | 993–1057 | 2 |
-| C1-241 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_action_relation_write_secret_sanitization` | 1048–1131 | 1060–1143 | 2 |
-| C1-242 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_post_commit_borrow_suite` | 115–304 | 115–304 | 1 |
-| C1-243 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_same_tx_auto_erase_and_blob_lifecycle_suite` | 307–800 | 307–801 | 1 |
-| C1-244 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_internal_visibility_suite` | 803–1095 | 804–1096 | 1 |
-| C1-245 | `src/runtime/v21_schema_codec_test.mbt` | `run_runtime_codec_e2e` | 253–394 | 253–394 | 1 |
-| C1-246 | `src/runtime/v21_schema_codec_test.mbt` | `run_runtime_merged_codec_dispatch_e2e` | 690–769 | 690–769 | 1 |
-| C1-247 | `src/runtime/v21_vector_and_lookup_hydration_test.mbt` | `v2.1 runtime vector distance: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract` | 183–511 | 183–511 | 4 |
-| C1-248 | `src/runtime/v21_vector_and_lookup_hydration_test.mbt` | `run_rt_hydrate_suite` | 593–834 | 593–834 | 4 |
-| C1-249 | `src/runtime/v2_compliance_secret_pii_test.mbt` | `verify_secret_full_channel_redaction` | 479–1182 | 479–1185 | 1 |
-| C1-250 | `src/runtime/v2_compliance_secret_pii_test.mbt` | `verify_erase_subject_end_to_end` | 1656–2233 | 1659–2236 | 1 |
-| C1-251 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)` | 395–654 | 395–658 | 9 |
-| C1-252 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4` | 855–1174 | 859–1178 | 3 |
-| C1-253 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4` | 1177–1392 | 1181–1396 | 4 |
-| C1-254 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `dynamic_hierarchy_lock_pg_concurrency` | 1513–1810 | 1517–1814 | 1 |
-| C1-255 | `src/runtime/v2_properties_and_routing_test.mbt` | `4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback` | 1363–1468 | 1363–1468 | 3 |
-| C1-256 | `src/runtime/v2_runtime_contracts_test.mbt` | `ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion` | 709–1075 | 709–1075 | 6 |
-| C1-257 | `src/runtime/v2_runtime_contracts_test.mbt` | `ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity` | 1885–2161 | 1886–2162 | 9 |
-| C1-258 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_rt_policy_oracle_with_fault` | 1106–1164 | 1106–1164 | 3 |
-| C1-259 | `src/v211_transfer_cas_guard_e2e_test.mbt` | `run_heterogeneous_transfer_cas_guard_e2e` | 9–565 | 9–565 | 4 |
-| C1-260 | `src/v212_outbox_edge_rsm_e2e_test.mbt` | `run_v212_rsm_and_ep_outbox_edge_e2e` | 22–354 | 22–354 | 5 |
-| C1-261 | `src/v21_codec_and_rich_read_facade_test.mbt` | `v2.1 facade: schema codec, idempotent replay, exists semi-join, and ManagedRuntime forwarding on SQLite` | 92–277 | 92–277 | 2 |
-| C1-262 | `src/v21_codec_and_rich_read_facade_test.mbt` | `v2.1 facade: ManagedRuntime vector distance projection and HnswIterativeScan on PostgreSQL` | 280–375 | 280–375 | 2 |
-| C1-263 | `src/v21_codec_and_rich_read_facade_test.mbt` | `run_facade_merged_codec_e2e` | 540–786 | 540–786 | 1 |
-| C1-264 | `src/v21_erase_subject_rsm_ep_test.mbt` | `verify_e2e_rsm_ep_outbox_blob_pseudonymize` | 33–383 | 33–386 | 2 |
-| C1-265 | `src/v21_mealy_rsm_facade_test.mbt` | `run_v21_mealy_facade_case` | 8–168 | 8–168 | 3 |
-| C1-266 | `src/v21_post_commit_internal_defer_facade_test.mbt` | `run_v21_post_commit_internal_defer_facade_e2e` | 2–166 | 2–166 | 2 |
-| C1-267 | `src/v21_related_record_lock_test.mbt` | `run_related_lock_functional_parity` | 433–762 | 433–766 | 5 |
-| C1-268 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_target_lookup_key_rsm_suite` | 678–907 | 678–907 | 2 |
-| C1-269 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_relation_rsm_sql_where_cas_suite` | 923–1229 | 923–1243 | 5 |
-| C1-270 | `src/v2_routing_realtime_hierarchy_e2e_test.mbt` | `realtime_targeted_wakeup_no_full_scan` | 113–344 | 113–349 | 3 |
-| C1-271 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence` | 1185–1722 | 1188–1725 | 5 |
-| C1-272 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift` | 1725–2077 | 1728–2080 | 3 |
-| C1-273 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency` | 2454–2692 | 2457–2695 | 2 |
+| C1-001 | `src/async_computations/async_cleanup_test.mbt` | `run_c2_r1_retention_contract_on_driver` | 302–1136 | 302–1138 | 14 |
+| C1-002 | `src/async_computations/async_cleanup_test.mbt` | `cleanup_async_tasks terminal-only cleanup, active-state fail-fast, anti-stale-resurrection partition protection, and post-delivery cleanup across all 4 scopes on SQLite & real PostgreSQL` | 1138–1271 | 1140–1273 | 2 |
+| C1-003 | `src/async_computations/async_cleanup_test.mbt` | `run_c2_r2_isolation_contract_on_driver` | 1311–1758 | 1313–1761 | 2 |
+| C1-004 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `run_c2_p2_retry_contract_on_driver` | 870–1321 | 870–1322 | 1 |
+| C1-005 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `handle_async_return retryable framework transaction (RequireSerializableRetry automatic SERIALIZABLE upgrade, conflict auto-retry & exhaustion, and genuine PG SSI 40001 concurrent retry convergence) on SQLite and PG` | 1323–1720 | 1324–1728 | 3 |
+| C1-006 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s4_freshness_and_invalidation_decoupling` | 1–1147 | 1–1147 | 33 |
+| C1-007 | `src/async_computations/async_fuzz_test.mbt` | `run_async_fuzz_seed` | 849–1790 | 849–1790 | 3 |
+| C1-008 | `src/async_computations/async_hygiene_compat_test.mbt` | `run_c3_z3_coexistence_contract` | 588–812 | 607–831 | 1 |
+| C1-009 | `src/async_computations/async_hygiene_compat_test.mbt` | `run_c3_z3_multi_instance_isolation_and_guards` | 885–1082 | 904–1101 | 2 |
+| C1-010 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s1_property_lifecycle` | 459–931 | 459–931 | 16 |
+| C1-011 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s2_global_lifecycle` | 944–1220 | 944–1220 | 9 |
+| C1-012 | `src/async_computations/async_lifecycle_test.mbt` | `run_c1_s3_entity_and_relation_lifecycle` | 1233–1778 | 1233–1778 | 16 |
+| C1-013 | `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt` | `run_atomic_baseline_dispatch_suite` | 新增 | 123–381 | 2 |
+| C1-014 | `src/async_computations/external_process_rollback_wbtest.mbt` | `drain_due_triggers honors optional max_chain_depth parameter symmetrically with settle_external_process` | 432–535 | 432–535 | 1 |
+| C1-015 | `src/async_computations/external_process_test.mbt` | `run_c03_no_state_empty_patch_plan_and_pii_suite` | 1833–2258 | 1847–2276 | 8 |
+| C1-016 | `src/async_computations/external_process_test.mbt` | `run_c03_rollback_and_savepoint_suite` | 2273–2451 | 2291–2475 | 1 |
+| C1-017 | `src/async_computations/external_process_test.mbt` | `run_c03_multi_proc_and_edge_cases_suite` | 2466–2741 | 2490–2768 | 3 |
+| C1-018 | `src/async_computations/external_process_test.mbt` | `run_c03_bug_m03_01_dynamic_on_started_suite` | 2932–3587 | 2959–3619 | 4 |
+| C1-019 | `src/async_computations/outbox_test.mbt` | `run_outbox_capture_and_rollback_suite` | 429–674 | 429–674 | 5 |
+| C1-020 | `src/async_computations/outbox_test.mbt` | `OutboxEngine requires_full_old_record=false preserves PlanDriven blind set-updates (zero pre-SELECT) on SQLite and PostgreSQL` | 722–831 | 722–831 | 7 |
+| C1-021 | `src/async_computations/outbox_test.mbt` | `run_outbox_consumer_lifecycle_suite` | 868–1161 | 868–1161 | 4 |
+| C1-022 | `src/async_computations/outbox_test.mbt` | `Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplicate claim and expired-lease race` | 1176–1347 | 1176–1347 | 2 |
+| C1-023 | `src/async_computations/outbox_test.mbt` | `run_pii_erasure_and_pseudonymize_suite` | 1444–1661 | 1444–1661 | 8 |
+| C1-024 | `src/async_computations/outbox_test.mbt` | `run_multihop_pii_outbox_suite` | 1771–1901 | 1771–1901 | 6 |
+| C1-025 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_01_ddl_status_and_plan_driven_suite` | 818–1008 | 828–1018 | 1 |
+| C1-026 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_02_tx_lifecycle_redaction_and_rollback_suite` | 1010–1253 | 1020–1263 | 4 |
+| C1-027 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_03_drain_patches_propagation_stale_fence_and_maintenance_suite` | 1255–1488 | 1265–1498 | 4 |
+| C1-028 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_04_target_interaction_and_event_source_suite` | 1490–1731 | 1500–1741 | 3 |
+| C1-029 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_05_realtime_dual_clock_paths_suite` | 1733–1965 | 1743–1975 | 4 |
+| C1-030 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_06_concurrent_drain_suite` | 1967–2209 | 1977–2219 | 3 |
+| C1-031 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_adversarial_recurring_and_edge_suite` | 2278–2505 | 2288–2515 | 3 |
+| C1-032 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_01_combined_dispatch_retry_suite` | 2520–2810 | 2530–2820 | 2 |
+| C1-033 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_03_relation_match_exp_suite` | 2812–2991 | 2822–3001 | 8 |
+| C1-034 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_04_related_entity_dispatch_suite` | 3341–3630 | 3363–3652 | 2 |
+| C1-035 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_05_external_cancel_no_resurrection_suite` | 3704–3980 | 3726–4002 | 7 |
+| C1-036 | `src/async_computations/scheduled_trigger_test.mbt` | `run_c02_bug_m02_06_progress_isolation_suite` | 4072–4780 | 4094–4802 | 13 |
+| C1-037 | `src/async_computations/v212_outbox_enter_match_test.mbt` | `run_v212_direct_composite_enter_match_suite` | 27–166 | 27–166 | 8 |
+| C1-038 | `src/async_computations/v212_outbox_enter_match_test.mbt` | `run_v212_ep_settle_and_pii_pseudonymize_suite` | 168–384 | 168–384 | 3 |
+| C1-039 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_atomic_baseline_suite` | 646–1077 | 646–891 | 2 |
+| C1-040 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `run_multi_topic_sql_interception_suite` | 415–606 | 415–608 | 2 |
+| C1-041 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `run_managed_worker_closure_and_ep_suite` | 608–869 | 610–871 | 4 |
+| C1-042 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `ManagedWorker poll_triggers_once deterministic mutex and error lock release (SQLite)` | 929–1053 | 931–1055 | 1 |
+| C1-043 | `src/async_computations/v21_managed_worker_and_multi_topic_test.mbt` | `ManagedWorker poll_triggers_once PG Advisory Lock dual-pool deterministic mutex and error release` | 1055–1167 | 1057–1169 | 1 |
+| C1-044 | `src/async_computations/v21_outbox_concurrency_test.mbt` | `end-to-end PG READ COMMITTED with attached _Outbox_: concurrent claim and delete have zero Lost Update` | 1–260 | 1–263 | 2 |
+| C1-045 | `src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt` | `run_v21_scheduled_trigger_defer_and_internal_suite` | 1–559 | 1–559 | 4 |
+| C1-046 | `src/async_computations/v21_secret_pii_channels_test.mbt` | `run_secret_pii_outbox_and_trigger_channels_test` | 1–252 | 1–252 | 1 |
+| C1-047 | `src/async_computations/v2_managed_effects_pg_concurrency_test.mbt` | `v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED claim & RSM cancel races on real PostgreSQL` | 1–638 | 1–646 | 5 |
+| C1-048 | `src/chained_external_process_test.mbt` | `run_chained_external_process_in_same_tx_suite` | 4–375 | 4–375 | 4 |
+| C1-049 | `src/chained_external_process_test.mbt` | `run_chained_external_process_depth_guard_suite` | 390–639 | 390–639 | 1 |
+| C1-050 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_d_c8_01_and_n04_1_scenario` | 362–883 | 381–902 | 3 |
+| C1-051 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_n04_2_local_json_scenario` | 2915–3279 | 2934–3298 | 9 |
+| C1-052 | `src/computations/agg_differential_oracle_test.mbt` | `run_c10_d_c8_02_unbound_relations_scenario` | 3281–3862 | 3300–3881 | 18 |
+| C1-053 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_core_scenario` | 354–1346 | 354–1371 | 30 |
+| C1-054 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_advanced_scenario` | 1804–2549 | 1829–2609 | 27 |
+| C1-055 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c4_01_dual_update_scenario` | 2891–3911 | 2951–3981 | 14 |
+| C1-056 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c6_01_self_inline_host_scenario` | 4084–4598 | 4154–4670 | 18 |
+| C1-057 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c6_02_in_null_3vl_scenario` | 4600–5000 | 4672–5078 | 7 |
+| C1-058 | `src/computations/bool_agg_contract_test.mbt` | `run_c1_a4_d_c7_01_nested_match_ops_scenario` | 5029–6400 | 5107–6515 | 30 |
+| C1-059 | `src/computations/computation_generative_fuzz_test.mbt` | `run_data_fuzz_seed` | 2443–3039 | 2454–3054 | 18 |
+| C1-060 | `src/computations/computations_test.mbt` | `Global Count auto-assembled via registry: unfiltered, 3VL filtered, skip, and rollback zero-drift` | 187–492 | 194–499 | 10 |
+| C1-061 | `src/computations/computations_test.mbt` | `Property Count on ManyToOne and OneToMany inline FK relations: incremental CRUD, FK rebind, unlink, and rollback` | 494–890 | 501–897 | 11 |
+| C1-062 | `src/computations/computations_test.mbt` | `Property Count on ManyToMany join-table relations: incremental links, target filter, symmetric friends, and cascade cleanup` | 892–1175 | 899–1182 | 12 |
+| C1-063 | `src/computations/computations_test.mbt` | `Count nested relation filter and custom callback fall back to FullRecompute cleanly` | 1177–1300 | 1184–1307 | 5 |
+| C1-064 | `src/computations/computations_test.mbt` | `StateMachine property lifecycle: initialization, multi-step flow, illegal transition rejection, no double-step, and rollback` | 1302–1839 | 1309–1846 | 1 |
+| C1-065 | `src/computations/computations_test.mbt` | `StateMachine trigger_keys, compute_value, compute_target, and Global StateMachine` | 1841–2050 | 1848–2057 | 3 |
+| C1-066 | `src/computations/computations_test.mbt` | `Same-transaction host+child creation avoids double counting and StateMachine routes distinct target_id_paths on one event` | 2052–2255 | 2059–2262 | 1 |
+| C1-067 | `src/computations/computations_test.mbt` | `StateMachine declared before sibling derived Count builds topological edge and transitions` | 2257–2393 | 2264–2400 | 3 |
+| C1-068 | `src/computations/computations_test.mbt` | `Global Count with ManyToMany nested filter tracks join-table link mutations` | 2395–2490 | 2402–2497 | 6 |
+| C1-069 | `src/computations/computations_test.mbt` | `Global Count with OneToMany inverse nested filter tracks child FK bind and rebind` | 2492–2611 | 2499–2618 | 8 |
+| C1-070 | `src/computations/computations_test.mbt` | `Self-referencing InlineFkHost Property Count and nested Global Count` | 2613–2778 | 2620–2785 | 3 |
+| C1-071 | `src/computations/event_computation_generative_fuzz_test.mbt` | `run_event_fuzz_seed` | 1712–2142 | 1712–2142 | 8 |
+| C1-072 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a1_count_suite` | 312–816 | 312–831 | 17 |
+| C1-073 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a2_summation_suite` | 1052–1643 | 1067–1658 | 22 |
+| C1-074 | `src/computations/numeric_agg_contract_test.mbt` | `verify_q04_c1_a3_average_suite` | 1783–2243 | 1798–2258 | 22 |
+| C1-075 | `src/computations/numeric_agg_contract_test.mbt` | `verify_join_table_filter_regression` | 2597–3213 | 2612–3245 | 31 |
+| C1-076 | `src/computations/numeric_agg_contract_test.mbt` | `verify_int_target_fractional_sum_regression` | 3215–3575 | 3247–3612 | 9 |
+| C1-077 | `src/computations/numeric_agg_contract_test.mbt` | `verify_d_c2_01_colliding_view_fields` | 3867–4277 | 3904–4320 | 17 |
+| C1-078 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_q04_c1_r1_realtime_suite` | 60–590 | 60–591 | 8 |
+| C1-079 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_q04_c1_d1_dict_and_custom_suite` | 606–1689 | 607–1690 | 10 |
+| C1-080 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c11_realtime_regressions` | 1705–2164 | 1706–2165 | 18 |
+| C1-081 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c11_deps_and_custom_regressions` | 2180–3141 | 2181–3142 | 35 |
+| C1-082 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c12_01_qualified_property_dep_lifecycle` | 3170–3834 | 3171–3835 | 26 |
+| C1-083 | `src/computations/realtime_dict_custom_contract_test.mbt` | `verify_d_c12_01_qualified_property_dep_acyclicity` | 3836–4099 | 3837–4100 | 8 |
+| C1-084 | `src/computations/scoped_sequence_contract_test.mbt` | `ScopedSequence real PostgreSQL multi-connection concurrency (brand-new/seeded/hot/rollback/multi-scope/SERIALIZABLE) + Custom EventBased & 12/12 registry on PostgreSQL` | 1904–2336 | 1964–2396 | 6 |
+| C1-085 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_scoped_sequence_and_custom_reference_sweep` | 2338–2539 | 2398–2625 | 2 |
+| C1-086 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_d_c14_02_custom_use_last_value_clamp` | 2555–3201 | 2641–3288 | 6 |
+| C1-087 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_reference_sweeper` | 2719–3258 | 2772–3330 | 4 |
+| C1-088 | `src/computations/state_machine_4d_routing_test.mbt` | `200+ real StateMachineHandles achieve strict O(actual subscribers) interaction routing` | 1–247 | 1–247 | 1 |
+| C1-089 | `src/computations/state_machine_4d_routing_test.mbt` | `200+ real StateMachineHandles field-level Update routing + mixed Create/Update trigger_keys` | 249–435 | 249–435 | 4 |
+| C1-090 | `src/computations/state_machine_contract_test.mbt` | `verify_q04_c2_s1_state_machine_suite` | 6–1371 | 6–1389 | 17 |
+| C1-091 | `src/computations/state_machine_contract_test.mbt` | `verify_q04_c2_s2_entity_relation_state_machine_suite` | 1387–2038 | 1405–2056 | 2 |
+| C1-092 | `src/computations/state_machine_contract_test.mbt` | `verify_state_machine_reference_sweep` | 2054–2357 | 2072–2388 | 1 |
+| C1-093 | `src/computations/state_machine_contract_test.mbt` | `verify_d_c14_01_relation_endpoint_trigger_match` | 2373–3090 | 2404–3124 | 14 |
+| C1-094 | `src/computations/transform_contract_test.mbt` | `run_transform_data_track_reference_sweep` | 1107–1709 | 1116–1721 | 6 |
+| C1-095 | `src/computations/transform_contract_test.mbt` | `verify_q04_c2_t2_event_track_suite` | 1725–2372 | 1737–2386 | 10 |
+| C1-096 | `src/computations/transform_contract_test.mbt` | `verify_d_c11_transform_regressions` | 2388–3256 | 2402–3270 | 40 |
+| C1-097 | `src/computations/v211_transfer_cas_guard_test.mbt` | `run_transfer_cas_guard_matrix` | 6–482 | 6–482 | 3 |
+| C1-098 | `src/computations/v211_transfer_cas_guard_test.mbt` | `run_multi_edge_ambiguity_and_precedence_case` | 484–1015 | 484–1016 | 8 |
+| C1-099 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_def_init_case` | 19–341 | 19–341 | 5 |
+| C1-100 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_rsm_cas_guard_case` | 1109–1438 | 1109–1438 | 3 |
+| C1-101 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `Postgres concurrent multi-source CAS & self-loop row lock (zero lost update)` | 477–657 | 477–657 | 5 |
+| C1-102 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_field_ref_e2e_case` | 1142–1312 | 1144–1314 | 4 |
+| C1-103 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_real_db_not_null_ddl_parity_case` | 1695–2103 | 1697–2109 | 9 |
+| C1-104 | `src/computations/v2_bool_agg_dual_counter_test.mbt` | `run_bool_agg_witness_loss_probe` | 262–714 | 262–714 | 26 |
+| C1-105 | `src/computations/v2_bool_agg_dual_counter_test.mbt` | `bool_agg persisted dual counters survive concurrent PostgreSQL ReadCommitted updates via FOR UPDATE` | 732–874 | 732–874 | 4 |
+| C1-106 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_spy_suite` | 299–808 | 299–808 | 31 |
+| C1-107 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_bindings_and_types_suite` | 826–1292 | 826–1308 | 14 |
+| C1-108 | `src/computations/v2_extremum_contract_test.mbt` | `run_v2_extremum_oracle_seed` | 1497–1937 | 1513–1955 | 10 |
+| C1-109 | `src/computations/v2_extremum_contract_test.mbt` | `v2 Extremum: bad-truth injection self-check (stale delete, spurious non-winner SELECT, Decimal Double truncation)` | 1960–2100 | 1978–2118 | 4 |
+| C1-110 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_leaf_pushdown_and_r03_suite` | 375–601 | 375–605 | 9 |
+| C1-111 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_r03_dynamic_downstream_suite` | 603–657 | 607–661 | 5 |
+| C1-112 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `run_v2_keyed_groupby_all_six_and_oracle_suite` | 659–1235 | 663–1241 | 14 |
+| C1-113 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: binding-aware factory, JoinKeySpec::RelationPath (FromSource & FromTarget), and legacy compatibility` | 1237–1395 | 1243–1401 | 5 |
+| C1-114 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: bad-truth injection self-check (oracle & SQL spy discrimination)` | 1427–1586 | 1433–1592 | 8 |
+| C1-115 | `src/computations/v2_keyed_groupby_contract_test.mbt` | `v2: adversarial edge cases (inline join_key, fine-scale decimal shadow, decimal BoolExp filter, self-equijoin)` | 1588–1806 | 1594–1812 | 11 |
+| C1-116 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_entity_spy_contract` | 609–915 | 620–928 | 14 |
+| C1-117 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_relation_deps_and_cascade_contract` | 1188–1493 | 1201–1525 | 9 |
+| C1-118 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_oracle_seed` | 1926–2235 | 1958–2276 | 7 |
+| C1-119 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: bad-truth injection self-check (multiplicity drop, PK id change, Decimal Double truncation)` | 2259–2388 | 2300–2429 | 3 |
+| C1-120 | `src/computations/v2_keyed_projection_contract_test.mbt` | `run_v2_kp_adversarial_edge_cases` | 2390–2781 | 2431–2826 | 12 |
+| C1-121 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_spy_suite` | 283–856 | 283–856 | 26 |
+| C1-122 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_topology_matrix` | 1174–1647 | 1174–1647 | 36 |
+| C1-123 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_cascade_suite` | 1789–1906 | 1789–1906 | 8 |
+| C1-124 | `src/computations/v2_lookup_contract_test.mbt` | `run_v2_lookup_oracle_seed` | 2450–2725 | 2450–2728 | 12 |
+| C1-125 | `src/computations/v2_lookup_contract_test.mbt` | `v2 Lookup: bad-truth injection self-check (stale field bleed, historical target spurious UPDATE, Decimal Double truncation)` | 2748–2891 | 2751–2894 | 4 |
+| C1-126 | `src/computations/v2_lookup_contract_test.mbt` | `v2 Lookup: Controller::dispatch consolidated single RecordPatch event, Pass 5 host(ptr_key) index & Pass 6 ReadCommitted (SQLite & Postgres)` | 2893–3065 | 2896–3068 | 3 |
+| C1-127 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [1/5]: Lookup pointer-switch vs target-update cross-contention` | 31–420 | 31–420 | 4 |
+| C1-128 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [2/5]: Max extremum-delete vs new-extremum-insert cross-contention` | 422–688 | 422–688 | 3 |
+| C1-129 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [3/5]: KeyedProjection same-natural-key confluence, multiplicity safety & delete-vs-insert race` | 690–1098 | 690–1098 | 3 |
+| C1-130 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [4/5]: RecordStateMachine CAS / version / fence contention` | 1100–1610 | 1100–1610 | 4 |
+| C1-131 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [5/5]: reserve_sequence_range multi-task zero-overlap & seamless union` | 1612–1762 | 1612–1762 | 1 |
+| C1-132 | `src/computations/v2_pg_concurrency_stress_test.mbt` | `v2 PG READ COMMITTED dual-connection concurrency [7/7]: Global & Relation-host Every/Any/Average dual-counter lock zero drift` | 2079–2542 | 2082–2548 | 17 |
+| C1-133 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: factory registration, Properties + single Property mounts, and legacy StateMachine compatibility (SQLite + PG)` | 38–312 | 38–312 | 3 |
+| C1-134 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: all FieldPatchExpr & ScalarExpr variants + exact 18-digit Decimal(18, 6) + NowMs (SQLite + PG)` | 314–688 | 314–688 | 3 |
+| C1-135 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: single target resolution, compute_patch_name, and strict allowed_properties / read-only fence_property guards (SQLite + PG)` | 690–988 | 690–988 | 3 |
+| C1-136 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: conflict classification matrix, FailWithConflict vs IgnoreStale, rollback, and ambiguity (SQLite + PG)` | 990–1374 | 990–1383 | 2 |
+| C1-137 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: Relation host JoinTable multi-column CAS & conflict classification (SQLite + PG)` | 1376–1640 | 1385–1651 | 3 |
+| C1-138 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: CompSqlSpyDriver single UPDATE, single Update event, zero Torn Rows, downstream cascade, and 4D routing (SQLite + PG)` | 1642–1958 | 1653–1969 | 3 |
+| C1-139 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: independent reference state machine oracle + 3-fault bad-truth injection self-check (SQLite + PG)` | 2050–2439 | 2061–2459 | 4 |
+| C1-140 | `src/computations/v2_record_state_machine_contract_test.mbt` | `v2 RecordStateMachine: domain Update trigger_keys, Delete old_record.*, and upstream Lookup DAG ordering (SQLite + PG)` | 2441–2679 | 2461–2699 | 7 |
+| C1-141 | `src/computations/v2_record_state_machine_fuzz_test.mbt` | `run_v2_rsm_fuzz_seed` | 953–1486 | 953–1486 | 5 |
+| C1-142 | `src/computations/v2_relational_ivm_generative_fuzz_test.mbt` | `run_v2_ivm_fuzz_seed` | 1625–2074 | 1629–2078 | 18 |
+| C1-143 | `src/computations/v2_routing_and_realtime_perf_test.mbt` | `realtime_broadcast_recompute_scans_due_hosts` | 264–402 | 264–402 | 3 |
+| C1-144 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_scoped_sequence_range_suite` | 291–1029 | 295–1041 | 16 |
+| C1-145 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connection concurrent zero-overlap` | 1044–1149 | 1056–1161 | 1 |
+| C1-146 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_realtime_schedule_timer_suite` | 1151–1665 | 1163–1678 | 9 |
+| C1-147 | `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `verify_m032_realtime_no_hook_compat` | 1667–1746 | 1680–1759 | 1 |
+| C1-148 | `src/dedicated_event_entity_erase_test.mbt` | `dee_run` | 75–107 | 75–107 | 1 |
+| C1-149 | `src/dedicated_event_entity_erase_test.mbt` | `dee_tail_run` | 161–196 | 161–196 | 1 |
+| C1-150 | `src/dedicated_event_entity_erase_test.mbt` | `dee_pii_seed` | 293–309 | 293–309 | 1 |
+| C1-151 | `src/event_folded_erase_test.mbt` | `efe_seed` | 476–490 | 476–490 | 2 |
+| C1-152 | `src/event_folded_erase_test.mbt` | `efe_view_run` | 938–1017 | 938–1017 | 1 |
+| C1-153 | `src/explicit_record_id_facade_test.mbt` | `run_explicit_record_id_e2e` | 180–372 | 180–372 | 5 |
+| C1-154 | `src/external_process_coownership_facade_test.mbt` | `run_external_process_coownership_facade_case` | 6–289 | 6–289 | 1 |
+| C1-155 | `src/facade_test.mbt` | `top-level @axiom facade exercises all 7 subpackages end-to-end` | 1–907 | 1–911 | 4 |
+| C1-156 | `src/facade_test.mbt` | `@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts` | 926–1184 | 930–1189 | 1 |
+| C1-157 | `src/facade_test.mbt` | `top-level @axiom facade re-exports v2 physical-layer, pushdown, and compliance contracts` | 1186–1328 | 1191–1340 | 1 |
+| C1-158 | `src/facade_test.mbt` | `top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics` | 1330–1549 | 1342–1561 | 3 |
+| C1-159 | `src/facade_test.mbt` | `top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest` | 2059–2505 | 2075–2521 | 1 |
+| C1-160 | `src/filtered_views_cascade_test.mbt` | `verify_f3_defect_c3_04_count_all_bindings` | 1136–1330 | 1136–1330 | 10 |
+| C1-161 | `src/full_stack_parity_e2e_test.mbt` | `run_fulfillment_parity_scenario` | 948–2237 | 948–2237 | 11 |
+| C1-162 | `src/handler_closure_facade_test.mbt` | `run_handler_closure_facade_e2e` | 1–98 | 1–98 | 1 |
+| C1-163 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_seed_events` | 365–380 | 365–380 | 1 |
+| C1-164 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_seed_fact_twins` | 382–400 | 382–400 | 1 |
+| C1-165 | `src/interaction_event_row_erasure_effects_test.mbt` | `iee_unmatched_run` | 698–822 | 698–822 | 1 |
+| C1-166 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c6_view_reentry_regressions_suite` | 1829–2208 | 1843–2224 | 16 |
+| C1-167 | `src/merged_default_precedence_test.mbt` | `mdp_entity_case` | 38–75 | 38–75 | 2 |
+| C1-168 | `src/merged_default_precedence_test.mbt` | `mdp_relation_case` | 77–155 | 77–155 | 3 |
+| C1-169 | `src/mesh_reference_archetype_test.mbt` | `Mesh 6-module archetype Loops 1-2 + PG dual-connection subtree lock & RecordStateMachine CAS` | 2952–3282 | 2954–3288 | 3 |
+| C1-170 | `src/migration/diff_contract_wbtest.mbt` | `run_c1_d1_suite` | 264–2212 | 264–2216 | 9 |
+| C1-171 | `src/migration/diff_contract_wbtest.mbt` | `run_c1_d2_suite` | 2214–3416 | 2218–3420 | 11 |
+| C1-172 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_drop_empty_table_with_non_null_on_driver` | 1034–1093 | 1048–1110 | 1 |
+| C1-173 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_entity_identity_on_conflict_recompute_on_driver` | 1095–1344 | 1112–1364 | 4 |
+| C1-174 | `src/migration/execution_contract_wbtest.mbt` | `dual-dialect structural DDL, managed constraint reconciliation, SQLite NonNull DialectCapability & twin equivalence on SQLite and real PostgreSQL` | 1346–1533 | 1366–1556 | 3 |
+| C1-175 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_backfill_and_filtered_on_driver` | 2300–2585 | 2323–2614 | 10 |
+| C1-176 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_transform_and_takeover_on_driver` | 2587–2846 | 2616–2875 | 8 |
+| C1-177 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_scoped_sequence_on_driver` | 2848–3093 | 2877–3125 | 13 |
+| C1-178 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_async_invalidation_on_driver` | 3095–3282 | 3127–3314 | 2 |
+| C1-179 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_like_wildcard_cache_isolation_on_driver` | 3284–3410 | 3316–3442 | 4 |
+| C1-180 | `src/migration/execution_contract_wbtest.mbt` | `run_e2_async_lifecycle_transitions_on_driver` | 3412–3742 | 3444–3774 | 4 |
+| C1-181 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_seed_v1_database` | 697–806 | 697–806 | 8 |
+| C1-182 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_verify_post_resume_attach_and_live_writes` | 1106–1212 | 1107–1213 | 6 |
+| C1-183 | `src/migration/kill_resume_contract_wbtest.mbt` | `k1_build_fresh_install_v2_twin_snapshot` | 1214–1324 | 1215–1325 | 8 |
+| C1-184 | `src/migration/kill_resume_contract_wbtest.mbt` | `run_k1_suite_on_backend` | 1326–2091 | 1327–2092 | 1 |
+| C1-185 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_v2_destructive_variant` | 1730–3043 | 1736–3049 | 8 |
+| C1-186 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_v2_modular_generative_fuzz_seed` | 2308–3587 | 2311–3590 | 9 |
+| C1-187 | `src/migration/migration_qualification_wbtest.mbt` | `q1_run_qualification_on_backend` | 46–300 | 46–300 | 1 |
+| C1-188 | `src/migration/public_api_test.mbt` | `migration public API black-box lifecycle (V1->V2)` | 1–126 | 1–126 | 1 |
+| C1-189 | `src/migration/setup_acceptance_contract_wbtest.mbt` | `run_setup_acceptance_suite` | 178–986 | 178–986 | 1 |
+| C1-190 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_suite` | 421–1280 | 421–1280 | 23 |
+| C1-191 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_def_c7_02_regressions` | 1282–2145 | 1282–2145 | 17 |
+| C1-192 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_suite` | 2192–3518 | 2192–3518 | 27 |
+| C1-193 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c7_01_regressions` | 3520–4116 | 3520–4116 | 18 |
+| C1-194 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e3_def_c8_01_regressions` | 4118–4790 | 4118–4790 | 15 |
+| C1-195 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c8_02_regressions` | 4792–5526 | 4792–5526 | 32 |
+| C1-196 | `src/migration/state_machine_and_audit_contract_wbtest.mbt` | `run_c2_e4_def_c10_01_regressions` | 5528–6207 | 5528–6207 | 22 |
+| C1-197 | `src/migration/v2_bool_agg_backfill_wbtest.mbt` | `run_bool_agg_migration_takeover_and_incremental` | 21–334 | 21–360 | 6 |
+| C1-198 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `PG native ALTER COLUMN TYPE lossless promotions, nullability & CheckConstraint evolution + rollback controls (real PG 18.4)` | 287–698 | 287–707 | 8 |
+| C1-199 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite exact fixed-point shadow table rebuild (memory + file DB), Int64::min overflow pre-check & fault-injected kill-resume` | 1221–1469 | 1235–1483 | 4 |
+| C1-200 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_03_lossy_blocking_matrix` | 1471–1597 | 1485–1611 | 1 |
+| C1-201 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `Lossy narrowing fail-closed blocking & SQLite NonNullConstraint DialectCapability vs CheckConstraint boundary (SQLite + PG)` | 1599–1759 | 1613–1773 | 1 |
+| C1-202 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_04_takeover_with_backfill_on_driver` | 2868–3508 | 2884–3524 | 35 |
+| C1-203 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_05_takeover_preserve_existing_on_driver` | 3510–3893 | 3526–3915 | 17 |
+| C1-204 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_06_takeover_negative_guards_on_driver` | 3895–4553 | 3917–4575 | 10 |
+| C1-205 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_def02_single_property_rsm_on_driver` | 4555–5043 | 4577–5065 | 11 |
+| C1-206 | `src/migration/v2_migration_lock_contract_wbtest.mbt` | `PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run bypass, abnormal-exit release, disconnect auto-release & unrelated-key negative control` | 197–423 | 197–423 | 2 |
+| C1-207 | `src/migration/v2_migration_lock_contract_wbtest.mbt` | `SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, heartbeat, expiry takeover, fenced owner_id release, abnormal exit & cross-dialect run.updated_at parity` | 425–887 | 425–887 | 4 |
+| C1-208 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_rsm_state_graph_mapping_suite` | 386–698 | 386–706 | 13 |
+| C1-209 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_rsm_relation_state_graph_mapping_suite` | 789–852 | 797–866 | 6 |
+| C1-210 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `run_hierarchy_match_migration_suite` | 936–1032 | 950–1046 | 6 |
+| C1-211 | `src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt` | `pg_max_connections_1_migration_advisory_lock avoids pool starvation and leaks zero backend connections` | 1249–1383 | 1263–1399 | 1 |
+| C1-212 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_fact_defaults_on_driver` | 481–682 | 481–682 | 11 |
+| C1-213 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0207_seed_whitebox_matrix_data` | 1258–1510 | 1258–1510 | 17 |
+| C1-214 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_whitebox_matrix_on_driver` | 1512–1729 | 1512–1729 | 5 |
+| C1-215 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_fallback_safety_on_driver` | 1887–2082 | 1887–2082 | 20 |
+| C1-216 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_m2m_and_takeover_on_driver` | 2258–2446 | 2258–2446 | 13 |
+| C1-217 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_def03_large_dec_avg_on_driver` | 2500–2712 | 2500–2712 | 8 |
+| C1-218 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `PG Average Decimal exact div_trunc on large Decimal(18,4) & high-scale Decimal(24,20)/(28,22)/(10,0) (SQLite + PG)` | 2714–3012 | 2714–3012 | 8 |
+| C1-219 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `SQLite Decimal(hp,hs) precision overflow guard across Average, Lookup, Min, Max & LatestBy` | 3014–3409 | 3014–3409 | 8 |
+| C1-220 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_07_def05_lookup_jt_filtered_on_driver` | 3411–3590 | 3411–3590 | 7 |
+| C1-221 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0208_seed_data` | 3853–3920 | 3853–3920 | 5 |
+| C1-222 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `c0209_seed_jobs` | 4345–4389 | 4349–4393 | 3 |
+| C1-223 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_09_batched_kill_resume` | 4391–4625 | 4395–4629 | 2 |
+| C1-224 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_09_exact_multiple_takeover_resume` | 4726–4981 | 4730–4985 | 2 |
+| C1-225 | `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` | `run_c02_10_atomic_guards_on_driver` | 5019–5487 | 5023–5505 | 3 |
+| C1-226 | `src/now_ms_migration_rebuild_test.mbt` | `nmr_run` | 84–175 | 84–175 | 1 |
+| C1-227 | `src/perceus_stress_test.mbt` | `run_perceus_v2_lifecycle_iteration` | 291–584 | 291–587 | 2 |
+| C1-228 | `src/pg_retention_and_atomic_test.mbt` | `run_retention_suite_on_driver` | 241–698 | 241–698 | 17 |
+| C1-229 | `src/pg_retention_and_atomic_test.mbt` | `run_real_dict_interop_on_driver` | 716–806 | 716–849 | 1 |
+| C1-230 | `src/runtime/pg_business_tx_and_post_commit_test.mbt` | `run_q02_c3_r6_suite` | 1335–1698 | 1335–1698 | 1 |
+| C1-231 | `src/runtime/pg_transaction_protocol_test.mbt` | `Controller.dispatch configurable isolation, conflict auto-retry with zero leaked writes/events, TransactionRetryExhausted, and real PG SERIALIZABLE write-skew convergence (>=5 rounds)` | 519–679 | 519–679 | 2 |
+| C1-232 | `src/runtime/pg_transaction_protocol_test.mbt` | `AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) stabilizing admission reads before conditions on SQLite & PostgreSQL` | 901–1099 | 901–1099 | 4 |
+| C1-233 | `src/runtime/runtime_test.mbt` | `ComputationSourceMap Kahn sort detects cycles and executes multi-hop DAG propagation in order` | 1169–1478 | 1170–1479 | 1 |
+| C1-234 | `src/runtime/runtime_test.mbt` | `Entity and Relation computation handles propagate Mutations downstream, initialize derived properties, and roll back atomically` | 2572–2799 | 2573–2800 | 1 |
+| C1-235 | `src/runtime/setup_hook_and_hard_delete_test.mbt` | `SetupAcceptanceHook, SetupMode, and narrow migration accessors work backward-compatibly` | 250–334 | 250–337 | 1 |
+| C1-236 | `src/runtime/setup_hook_and_hard_delete_test.mbt` | `_isDeleted_ hard-deletes entity, relation, reliance cascade, and propagates to filtered/merged views regardless of declaration order` | 336–565 | 339–568 | 9 |
+| C1-237 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_multi_subject_bucketing_isolation` | 93–433 | 93–437 | 8 |
+| C1-238 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_pseudonymize_rsm_and_external_process_columns` | 435–646 | 439–655 | 1 |
+| C1-239 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_external_blob_and_context_hook_contract` | 648–978 | 657–990 | 4 |
+| C1-240 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_external_blob_delete_error_propagates` | 980–1045 | 992–1057 | 2 |
+| C1-241 | `src/runtime/v21_erase_subject_compliance_test.mbt` | `verify_action_relation_write_secret_sanitization` | 1047–1131 | 1059–1143 | 2 |
+| C1-242 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_post_commit_borrow_suite` | 114–304 | 114–304 | 1 |
+| C1-243 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_same_tx_auto_erase_and_blob_lifecycle_suite` | 306–800 | 306–801 | 1 |
+| C1-244 | `src/runtime/v21_post_commit_auto_erase_internal_test.mbt` | `run_internal_visibility_suite` | 802–1095 | 803–1096 | 1 |
+| C1-245 | `src/runtime/v21_schema_codec_test.mbt` | `run_runtime_codec_e2e` | 252–394 | 252–394 | 1 |
+| C1-246 | `src/runtime/v21_schema_codec_test.mbt` | `run_runtime_merged_codec_dispatch_e2e` | 689–769 | 689–769 | 1 |
+| C1-247 | `src/runtime/v21_vector_and_lookup_hydration_test.mbt` | `v2.1 runtime vector distance: real PG GetQueryOptions include_distance_as + DataPolicy.attribute_query + TransactionalAudit + @secret vector guard + SQLite contract` | 182–511 | 182–511 | 4 |
+| C1-248 | `src/runtime/v21_vector_and_lookup_hydration_test.mbt` | `run_rt_hydrate_suite` | 592–834 | 592–834 | 4 |
+| C1-249 | `src/runtime/v2_compliance_secret_pii_test.mbt` | `verify_secret_full_channel_redaction` | 478–1182 | 478–1185 | 1 |
+| C1-250 | `src/runtime/v2_compliance_secret_pii_test.mbt` | `verify_erase_subject_end_to_end` | 1655–2233 | 1658–2236 | 1 |
+| C1-251 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)` | 394–654 | 394–658 | 9 |
+| C1-252 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_ids_json + TransactionalAudit.retention_ttl_ms across SQLite and PostgreSQL 18.4` | 854–1174 | 858–1178 | 3 |
+| C1-253 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `regression: TransactionalAudit(capture_result_ids=true) captures ordered IDs without leaking 'id' when omitted by DataPolicy, Fields, or Tree across SQLite and PostgreSQL 18.4` | 1176–1392 | 1180–1396 | 4 |
+| C1-254 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `dynamic_hierarchy_lock_pg_concurrency` | 1512–1810 | 1516–1814 | 1 |
+| C1-255 | `src/runtime/v2_properties_and_routing_test.mbt` | `4D O(1) ComputationSourceMap interaction & field-level routing with 220 handles + legacy wildcard fallback` | 1362–1468 | 1362–1468 | 3 |
+| C1-256 | `src/runtime/v2_runtime_contracts_test.mbt` | `ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @secret redaction, register_action guard, and subscription/audit promotion` | 708–1075 | 708–1075 | 6 |
+| C1-257 | `src/runtime/v2_runtime_contracts_test.mbt` | `ActionKind::Get AttributeQuery::Tree recursively redacts @secret across One/Many relations and multi-hop nested_nodes, plus <record>.* wildcard parity` | 1884–2161 | 1885–2162 | 9 |
+| C1-258 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_rt_policy_oracle_with_fault` | 1105–1164 | 1105–1164 | 3 |
+| C1-259 | `src/v211_transfer_cas_guard_e2e_test.mbt` | `run_heterogeneous_transfer_cas_guard_e2e` | 8–565 | 8–565 | 4 |
+| C1-260 | `src/v212_outbox_edge_rsm_e2e_test.mbt` | `run_v212_rsm_and_ep_outbox_edge_e2e` | 21–354 | 21–354 | 5 |
+| C1-261 | `src/v21_codec_and_rich_read_facade_test.mbt` | `v2.1 facade: schema codec, idempotent replay, exists semi-join, and ManagedRuntime forwarding on SQLite` | 91–277 | 91–277 | 2 |
+| C1-262 | `src/v21_codec_and_rich_read_facade_test.mbt` | `v2.1 facade: ManagedRuntime vector distance projection and HnswIterativeScan on PostgreSQL` | 279–375 | 279–375 | 2 |
+| C1-263 | `src/v21_codec_and_rich_read_facade_test.mbt` | `run_facade_merged_codec_e2e` | 539–786 | 539–786 | 1 |
+| C1-264 | `src/v21_erase_subject_rsm_ep_test.mbt` | `verify_e2e_rsm_ep_outbox_blob_pseudonymize` | 32–383 | 32–386 | 2 |
+| C1-265 | `src/v21_mealy_rsm_facade_test.mbt` | `run_v21_mealy_facade_case` | 7–168 | 7–168 | 3 |
+| C1-266 | `src/v21_post_commit_internal_defer_facade_test.mbt` | `run_v21_post_commit_internal_defer_facade_e2e` | 1–166 | 1–166 | 2 |
+| C1-267 | `src/v21_related_record_lock_test.mbt` | `run_related_lock_functional_parity` | 432–762 | 432–766 | 5 |
+| C1-268 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_target_lookup_key_rsm_suite` | 677–907 | 677–907 | 2 |
+| C1-269 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_relation_rsm_sql_where_cas_suite` | 922–1229 | 922–1243 | 5 |
+| C1-270 | `src/v2_routing_realtime_hierarchy_e2e_test.mbt` | `realtime_targeted_wakeup_no_full_scan` | 112–344 | 112–349 | 3 |
+| C1-271 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: multi-step editorial workflow (Interaction -> Event -> StateMachine + Count) with incremental trace and compute_full equivalence` | 1184–1722 | 1187–1725 | 5 |
+| C1-272 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift` | 1724–2077 | 1727–2080 | 3 |
+| C1-273 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency` | 2453–2692 | 2456–2695 | 2 |
 
 ## 第二类：以被关闭写面为被测对象
 
@@ -428,72 +429,72 @@
 
 | # | 文件 | 单元 | 基线行 | `296daad` 行 | 调用处 | 命中的条目 | 裁定在 |
 |---|---|---|---|---|---|---|---|
-| C2-01 | `README.mbt.md` | `readme: open schema modules, decimal check constraint, and relational IVM` | 56–327 | 56–327 | 4 | R2 在 `try` 之内（第 251 行）；可执行文档（四处读法第 4 条） | M-05 |
-| C2-02 | `README.mbt.md` | `readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure` | 336–489 | 336–489 | 1 | 可执行文档（四处读法第 4 条） | M-05 |
-| C2-03 | `README.mbt.md` | `readme: record state machine, fenced external process, outbox, and scheduled triggers` | 500–700 | 500–700 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
-| C2-04 | `README.mbt.md` | `readme: modular V1 to V2 online migration with Keyset takeover` | 709–865 | 709–865 | 4 | 可执行文档（四处读法第 4 条） | M-05 |
-| C2-05 | `README.mbt.md` | `readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration` | 874–1200 | 874–1200 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
-| C2-06 | `README.mbt.md` | `readme: application-supplied record ids` | 1216–1236 | 1216–1236 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
-| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 117–842 | 117–842 | 9 | R2 在 `try` 之内（第 697 行） | M-05 |
-| C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1183–2112 | 1183–2112 | 24 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1084–1818 | 1084–1832 | 3 | R2 在 `try` 之内（第 1142,1163 行） | M-05 |
-| C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 195–504 | 195–504 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1080–1420 | 894–1208 | 2 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1979–2879 | 1998–2898 | 6 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 29–1243 | 29–1303 | 37 | R2 在 `try` 之内（第 693,742,752,773 行） | M-05 |
-| C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1267–1895 | 1327–1955 | 5 | R2 在 `try` 之内（第 1674,1732 行） | M-05 |
-| C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 277–1777 | 277–1823 | 20 | R2 在断言 `assert_guard_blocks` 的实参里（第 1225,1237,1249,1260 行） | M-05 |
-| C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 82–1081 | 82–1090 | 14 | R2 在 `try` 之内（第 910 行） | M-05 |
-| C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 356–881 | 356–881 | 7 | R2 在 `try` 之内（第 857 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 20–463 | 20–463 | 18 | R2 在 `try` 之内（第 338,407,445 行） | M-05 |
-| C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 660–1128 | 660–1130 | 10 | R2 在 `try` 之内（第 1054,1074 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1327–1589 | 1329–1591 | 10 | R2 在 `try` 之内（第 1518,1553 行） | M-05 |
-| C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 328–607 | 328–618 | 4 | R2 在 `try` 之内（第 374,424,466 行） | M-05 |
-| C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 492–3957 | 492–3957 | 2 | R2 在 `try` 之内（第 1639,1647 行） | M-05 |
-| C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3960–5030 | 3960–5030 | 19 | R2 在 `try` 之内（第 3989,3997,4077,4086,4101,4241,4326,4336,4352,4418,4425,4432,4444,4578,4792,4800,4823,4989,4997 行） | M-05 |
-| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1699–2057 | 1711–2073 | 3 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 421–898 | 421–898 | 13 | R2 在 `try` 之内（第 854,868,884 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 87–228 | 87–228 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 317–477 | 317–477 | 4 | R2 在 `try` 之内（第 395 行） | M-05 |
-| C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 494–885 | 494–894 | 5 | R2 在 `try` 之内（第 818 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 902–1164 | 911–1175 | 8 | R2 在 `try` 之内（第 1046,1064,1068,1075 行） | M-05 |
-| C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1302–1813 | 1313–1827 | 19 | R2 在 `try` 之内（第 1404,1446 行） | M-05 |
-| C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1750–2942 | 1750–2944 | 7 | R2 在 `try` 之内（第 2724 行） | M-05 |
-| C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 395–1032 | 395–1046 | 19 | R2 在 `try` 之内（第 501,711,752,790 行） | M-05 |
-| C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 581–1728 | 581–1734 | 22 | R2 在 `try` 之内（第 709,721,788 行） | M-05 |
-| C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 531–1436 | 531–1439 | 18 | R2 在 `try` 之内（第 644,673,694,1349 行） | M-05 |
-| C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 848–1219 | 857–1233 | 9 | R2 在 `try` 之内（第 1154,1178 行） | M-05 |
-| C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1762–2306 | 1776–2322 | 15 | R2 在 `try` 之内（第 2300 行） | M-05 |
-| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 319–355 | 319–355 | 6 | R1 文件名含 "insert path" | M-05 |
-| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 708–739 | 708–739 | 2 | R1 文件名含 "insert path" | M-05 |
-| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1183–1233 | 1183–1233 | 3 | R1 文件名含 "insert path" | M-05 |
-| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1251–1351 | 1251–1351 | 2 | R1 文件名含 "insert path" | M-05 |
-| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1523–1597 | 1523–1597 | 6 | R1 文件名含 "insert path"；R2 在 `try` 之内（第 1575,1583 行） | M-05 |
-| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1617–1651 | 1617–1651 | 3 | R1 文件名含 "insert path" | M-05 |
-| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1654–1727 | 1654–1727 | 4 | R1 文件名含 "insert path" | M-05 |
-| C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 117–520 | 117–520 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 60–149 | 60–149 | 2 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 28–790 | 28–790 | 4 | R2 在 `try` 之内（第 551,567,582 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 807–1099 | 807–1099 | 1 | R2 在 `try` 之内（第 1082 行） | M-05 |
-| C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 934–1167 | 935–1168 | 10 | R2 在 `try` 之内（第 1019,1038,1055,1070,1083,1101,1113 行） | M-05 |
-| C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1772–2073 | 1773–2074 | 9 | R2 在 `try` 之内（第 1901,1919,1936,1954,1971,1989 行） | M-05 |
-| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 176–573 | 176–573 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 576–861 | 576–861 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 657–852 | 661–856 | 3 | R1 单元名含 "direct delete" | M-05 |
-| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 247–814 | 247–814 | 5 | R2 在 `try` 之内（第 683 行） | M-05 |
-| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 866–1125 | 866–1125 | 6 | R2 在 `try` 之内（第 1073,1092 行）；R4 D-13 (i) | M-04 第 (5) 步 |
-| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1613–1857 | 1613–1857 | 10 | R2 在 `try` 之内（第 1743,1766,1788,1808,1829 行） | M-05 |
-| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1918–2253 | 1918–2253 | 8 | R2 在 `try` 之内（第 2168,2203,2236 行） | M-05 |
-| C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 365–808 | 365–808 | 13 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 9–313 | 9–313 | 4 | R1 单元名含 "batch create"；R1 文件名含 "batch create"；R2 在 `try` 之内（第 281 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 328–459 | 328–459 | 4 | R1 文件名含 "batch create" | M-05 |
-| C2-60 | `src/v21_batch_create_and_facade_test.mbt` | `top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config` | 474–538 | 474–538 | 1 | R1 文件名含 "batch create" | M-05 |
-| C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 204–564 | 204–564 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 567–1641 | 567–1641 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 780–1284 | 784–1290 | 7 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
-| C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 20–662 | 20–662 | 4 | R2 在 `try` 之内（第 446,469 行） | M-05 |
-| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1250–1564 | 1264–1579 | 3 | R2 在 `try` 之内（第 1548 行）；R4 R-07 的单元（复评 c36） | M-04 第 (3) 步 |
-| C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2080–2451 | 2083–2454 | 12 | R1 单元名含 "direct write"；R2 在 `try` 之内（第 2294,2311,2325,2357,2370,2381,2397,2428,2438 行） | M-05 |
+| C2-01 | `README.mbt.md` | `readme: open schema modules, decimal check constraint, and relational IVM` | 55–327 | 55–327 | 4 | R2 在 `try` 之内（第 251 行）；可执行文档（四处读法第 4 条） | M-05 |
+| C2-02 | `README.mbt.md` | `readme: backward inference, replica routing, secret redaction, blob offload, and PII erasure` | 335–489 | 335–489 | 1 | 可执行文档（四处读法第 4 条） | M-05 |
+| C2-03 | `README.mbt.md` | `readme: record state machine, fenced external process, outbox, and scheduled triggers` | 499–700 | 499–700 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
+| C2-04 | `README.mbt.md` | `readme: modular V1 to V2 online migration with Keyset takeover` | 708–865 | 708–865 | 4 | 可执行文档（四处读法第 4 条） | M-05 |
+| C2-05 | `README.mbt.md` | `readme: v2.1 schema codec, idempotent replay, exists semi-join, and batch lookup hydration` | 873–1200 | 873–1200 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
+| C2-06 | `README.mbt.md` | `readme: application-supplied record ids` | 1215–1236 | 1215–1236 | 2 | 可执行文档（四处读法第 4 条） | M-05 |
+| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 9 | R2 在 `try` 之内（第 697 行） | M-05 |
+| C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 24 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1832 | 3 | R2 在 `try` 之内（第 1142,1163 行） | M-05 |
+| C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | 2 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1994–2898 | 6 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1303 | 37 | R2 在 `try` 之内（第 693,742,752,773 行） | M-05 |
+| C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1319–1955 | 5 | R2 在 `try` 之内（第 1674,1732 行） | M-05 |
+| C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1823 | 20 | R2 在断言 `assert_guard_blocks` 的实参里（第 1225,1237,1249,1260 行） | M-05 |
+| C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1090 | 14 | R2 在 `try` 之内（第 910 行） | M-05 |
+| C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 7 | R2 在 `try` 之内（第 857 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | 18 | R2 在 `try` 之内（第 338,407,445 行） | M-05 |
+| C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1130 | 10 | R2 在 `try` 之内（第 1054,1074 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1328–1591 | 10 | R2 在 `try` 之内（第 1518,1553 行） | M-05 |
+| C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–618 | 4 | R2 在 `try` 之内（第 374,424,466 行） | M-05 |
+| C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 491–3957 | 491–3957 | 2 | R2 在 `try` 之内（第 1639,1647 行） | M-05 |
+| C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | 19 | R2 在 `try` 之内（第 3989,3997,4077,4086,4101,4241,4326,4336,4352,4418,4425,4432,4444,4578,4792,4800,4823,4989,4997 行） | M-05 |
+| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1710–2073 | 3 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | 13 | R2 在 `try` 之内（第 854,868,884 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | 4 | R2 在 `try` 之内（第 395 行） | M-05 |
+| C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–894 | 5 | R2 在 `try` 之内（第 818 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 910–1175 | 8 | R2 在 `try` 之内（第 1046,1064,1068,1075 行） | M-05 |
+| C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1307–1827 | 19 | R2 在 `try` 之内（第 1404,1446 行） | M-05 |
+| C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2944 | 7 | R2 在 `try` 之内（第 2724 行） | M-05 |
+| C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 394–1032 | 394–1046 | 19 | R2 在 `try` 之内（第 501,711,752,790 行） | M-05 |
+| C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 580–1728 | 580–1734 | 22 | R2 在 `try` 之内（第 709,721,788 行） | M-05 |
+| C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1439 | 18 | R2 在 `try` 之内（第 644,673,694,1349 行） | M-05 |
+| C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 856–1233 | 9 | R2 在 `try` 之内（第 1154,1178 行） | M-05 |
+| C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1775–2322 | 15 | R2 在 `try` 之内（第 2300 行） | M-05 |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | 6 | R1 文件名含 "insert path" | M-05 |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | 2 | R1 文件名含 "insert path" | M-05 |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | 3 | R1 文件名含 "insert path" | M-05 |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | 2 | R1 文件名含 "insert path" | M-05 |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | 6 | R1 文件名含 "insert path"；R2 在 `try` 之内（第 1575,1583 行） | M-05 |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | 3 | R1 文件名含 "insert path" | M-05 |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | 4 | R1 文件名含 "insert path" | M-05 |
+| C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | 2 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | 4 | R2 在 `try` 之内（第 551,567,582 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 806–1099 | 806–1099 | 1 | R2 在 `try` 之内（第 1082 行） | M-05 |
+| C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 934–1168 | 10 | R2 在 `try` 之内（第 1019,1038,1055,1070,1083,1101,1113 行） | M-05 |
+| C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1772–2074 | 9 | R2 在 `try` 之内（第 1901,1919,1936,1954,1971,1989 行） | M-05 |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 656–852 | 660–856 | 3 | R1 单元名含 "direct delete" | M-05 |
+| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | 5 | R2 在 `try` 之内（第 683 行） | M-05 |
+| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1125 | 6 | R2 在 `try` 之内（第 1073,1092 行）；R4 D-13 (i) | M-04 第 (5) 步 |
+| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | 10 | R2 在 `try` 之内（第 1743,1766,1788,1808,1829 行） | M-05 |
+| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | 8 | R2 在 `try` 之内（第 2168,2203,2236 行） | M-05 |
+| C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | 13 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–313 | 4 | R1 单元名含 "batch create"；R1 文件名含 "batch create"；R2 在 `try` 之内（第 281 行）；同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 327–459 | 327–459 | 4 | R1 文件名含 "batch create" | M-05 |
+| C2-60 | `src/v21_batch_create_and_facade_test.mbt` | `top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config` | 473–538 | 473–538 | 1 | R1 文件名含 "batch create" | M-05 |
+| C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | 4 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | 1 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 783–1290 | 7 | 同时调用 M-06 所删符号（四处读法第 2 条） | M-06 |
+| C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 4 | R2 在 `try` 之内（第 446,469 行） | M-05 |
+| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1260–1579 | 3 | R2 在 `try` 之内（第 1548 行）；R4 R-07 的单元（复评 c36） | M-04 第 (3) 步 |
+| C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2082–2454 | 12 | R1 单元名含 "direct write"；R2 在 `try` 之内（第 2294,2311,2325,2357,2370,2381,2397,2428,2438 行） | M-05 |
 
 ## 可执行文档
 

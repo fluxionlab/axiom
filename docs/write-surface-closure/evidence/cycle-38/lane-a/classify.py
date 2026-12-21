@@ -4,7 +4,8 @@
 Usage (repository root): python3 -I classify.py <rev> <m05-sites.tsv> <m06-sites.tsv> <out-dir>
 
 Units. A unit is a top-level `test` block or a top-level function of a test file (contract 3). A unit starts at
-a column-0 top-level item line and ends before the next top-level item, the next `///|` separator, or (in an
+a column-0 top-level item line, or at the `///|` separator right above it when only `///` doc-comment lines stand
+in between (the doc comments are inside the unit's range), and ends before the next top-level item, the next `///|` separator, or (in an
 executable document) the closing code fence; trailing blank lines are dropped. Every call site of <rev> is
 placed in the unit that contains it. The same unit at the baseline e225a67 is the one with the same kind, name
 and occurrence index in the baseline version of the file.
@@ -108,8 +109,16 @@ def units_of(text, is_md):
         end = bounds[k + 1][0] - 1
         while end > ln and lines[end - 1].strip() == '':
             end -= 1
+        # Line-range convention: a unit's range starts at its `///|` separator when only `///` doc-comment lines
+        # stand between the separator and the item line, so doc comments fall inside the unit's range.
+        start = ln
+        j = ln - 1
+        while j >= 1 and lines[j - 1].startswith('///') and not lines[j - 1].startswith('///|'):
+            j -= 1
+        if j >= 1 and lines[j - 1].startswith('///|'):
+            start = j
         units.append({'kind': 'test' if kw == 'test' else ('fn' if kw == 'fn' else kw),
-                      'name': name, 'start': ln, 'end': end})
+                      'name': name, 'start': start, 'end': end})
     seen = collections.Counter()
     for u in units:
         key = (u['kind'], u['name'])
@@ -319,6 +328,24 @@ def r2(text, m, match, line, col, name):
     return hits, catch_kind
 
 
+def enclosing_catch(m, match, line_text, pos):
+    """Diagnostic beyond the literal R2c: every group (parenthesis or brace) enclosing the call that is directly
+    followed by `catch {...}`; reports whether that catch block contains an assertion."""
+    res = []
+    for o in enclosing(m, match, pos):
+        if o not in match:
+            continue
+        k = match[o] + 1
+        while k < len(m) and m[k] in ' \t\n\r':
+            k += 1
+        if m.startswith('catch', k) and not (m[k + 5].isalnum() or m[k + 5] == '_'):
+            b = m.find('{', k)
+            if b >= 0 and b in match:
+                block = m[b:match[b] + 1]
+                res.append('assert' if ASSERT_IN_BLOCK.search(block) else 'no-assert')
+    return res
+
+
 def main():
     m05 = read_sites(m05_tsv)
     m06 = read_sites(m06_tsv)
@@ -360,11 +387,13 @@ def main():
                 row = unit_rows[key] = {
                     'path': path, 'kind': u['kind'], 'name': u['name'], 'start': u['start'], 'end': u['end'],
                     'bstart': b['start'] if b else None, 'bend': b['end'] if b else None,
-                    'sites': [], 'r2': collections.OrderedDict(), 'fixture_catch': [], 'recv': set(),
+                    'sites': [], 'r2': collections.OrderedDict(), 'fixture_catch': [], 'enc_catch': [], 'recv': set(),
                 }
             row['sites'].append((line, col, meth))
             row['recv'].add(recv)
             hits, ck = r2(text, mk, match, line, col, meth)
+            for e in enclosing_catch(mk, match, text, offset_of(text, line, col)):
+                row['enc_catch'].append(f'{line}:{e}')
             for h in hits:
                 row['r2'].setdefault(h, []).append(line)
             if ck and ck.startswith('fixture'):
@@ -398,7 +427,7 @@ def main():
             r['cls'] = 1; r['where'] = '-'
         r['own'] = own
     with open(os.path.join(out, 'units.tsv'), 'w') as f:
-        f.write('class\tadjudicated_in\tpath\tkind\tname\tlines_rev\tlines_base\tsites\treceivers\tR1\tR2\tR4\treadme\talso_m06\tfixture_catch\n')
+        f.write('class\tadjudicated_in\tpath\tkind\tname\tlines_rev\tlines_base\tsites\treceivers\tR1\tR2\tR4\treadme\talso_m06\tfixture_catch\tenclosing_catch\n')
         for r in rows:
             r2s = ';'.join(f'{k}@{",".join(map(str, v))}' for k, v in r['r2'].items())
             f.write('\t'.join([str(r['cls']), r['where'], r['path'], r['kind'], r['name'],
@@ -407,7 +436,7 @@ def main():
                                str(len(r['sites'])), ','.join(sorted(r['recv'])),
                                ';'.join(r['r1']), r2s, ';'.join(r['r4']),
                                'yes' if r['readme'] else '', 'yes' if r['m06'] else '',
-                               ';'.join(r['fixture_catch'])]) + '\n')
+                               ';'.join(r['fixture_catch']), ';'.join(r['enc_catch'])]) + '\n')
     c = collections.Counter((r['cls'], r['where']) for r in rows)
     with open(os.path.join(out, 'summary.txt'), 'w') as f:
         p = lambda *a: print(*a, file=f)
@@ -430,6 +459,11 @@ def main():
         p(f"  R4: {sum(1 for r in rows if r['r4'])}")
         p(f"  README units: {sum(1 for r in rows if r['readme'])}")
         p(f"  units with a postfix catch that only re-raises or has no assertion (fixture): {sum(1 for r in rows if r['fixture_catch'])}")
+        p('diagnostic beyond the literal R2c: class-1 units with a call inside a group directly followed by `catch`')
+        for r in rows:
+            if r['cls'] == 1 and r['enc_catch']:
+                p(f"  {r['path']} {r['name']}: {';'.join(r['enc_catch'])}")
+        p(f"  class-1 units whose enclosing catch contains an assertion: {sum(1 for r in rows if r['cls'] == 1 and any(e.endswith(':assert') for e in r['enc_catch']))}")
         p(f"units without a baseline counterpart: {sum(1 for r in rows if r['bstart'] is None)}")
         p('by package (class 1 / class 2 in M-05 / class 2 in M-06 / class 2 in M-04):')
         pk = collections.defaultdict(lambda: [0, 0, 0, 0])
