@@ -1,0 +1,12 @@
+src/pkg.generated.mbti < 
+src/pkg.generated.mbti < pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+src/driver/pkg.generated.mbti >   "fluxionlab/axiom/internal/kernel",
+src/driver/pkg.generated.mbti < pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+src/driver/pkg.generated.mbti > pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+src/runtime/pkg.generated.mbti >   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti <   storage : @storage.ERStorage
+src/runtime/pkg.generated.mbti < pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti > pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti < pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+src/runtime/pkg.generated.mbti > pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+src/runtime/pkg.generated.mbti > pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage

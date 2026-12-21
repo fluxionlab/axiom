@@ -1,0 +1,8 @@
+files changed or added since e225a67: 96
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/computations/v2_record_state_machine_contract_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+identical: 91; differ: 4; new: 1

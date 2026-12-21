@@ -1,0 +1,45 @@
+files changed or added since e225a67: 96
+moon fmt exit=0
+DIFFERS README.mbt.md
+DIFFERS src/async_computations/async_hygiene_compat_test.mbt
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/computations/computation_generative_fuzz_test.mbt
+DIFFERS src/computations/computations_test.mbt
+DIFFERS src/computations/scoped_sequence_contract_test.mbt
+DIFFERS src/computations/scoped_sequence_host_boundary_test.mbt
+DIFFERS src/computations/state_machine_contract_test.mbt
+DIFFERS src/computations/v2_keyed_groupby_contract_test.mbt
+DIFFERS src/computations/v2_keyed_projection_contract_test.mbt
+DIFFERS src/computations/v2_pg_concurrency_stress_test.mbt
+DIFFERS src/computations/v2_record_state_machine_contract_test.mbt
+DIFFERS src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+DIFFERS src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+DIFFERS src/computations/v2_sql_spy_test.mbt
+DIFFERS src/driver/driver_test.mbt
+DIFFERS src/driver/pg_driver_test.mbt
+DIFFERS src/driver/v2_driver_contracts_test.mbt
+DIFFERS src/migration/v2_bool_agg_backfill_wbtest.mbt
+DIFFERS src/migration/v2_modular_migration_contract_wbtest.mbt
+DIFFERS src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+DIFFERS src/runtime/pg_transaction_protocol_test.mbt
+DIFFERS src/runtime/row_insert_clock_default_wbtest.mbt
+DIFFERS src/runtime/row_insert_wbtest.mbt
+DIFFERS src/runtime/v21_erase_subject_compliance_test.mbt
+DIFFERS src/runtime/v2_hierarchy_retention_audit_test.mbt
+DIFFERS src/runtime/v2_replica_telemetry_blob_test.mbt
+DIFFERS src/runtime/v2_runtime_contracts_test.mbt
+DIFFERS src/storage/atomic_test.mbt
+DIFFERS src/storage/match_semantics_fuzz_test.mbt
+DIFFERS src/storage/pg_storage_test.mbt
+DIFFERS src/storage/relation_matrix_test.mbt
+DIFFERS src/storage/upsert_insert_only_fields_test.mbt
+DIFFERS src/storage/v21_equi_join_hydration_test.mbt
+DIFFERS src/storage/v21_vector_distance_and_iterative_scan_test.mbt
+DIFFERS src/storage/v2_hierarchy_and_rich_query_test.mbt
+DIFFERS src/storage/v2_idempotency_and_blob_test.mbt
+DIFFERS src/storage/v2_pushdown_and_primitives_test.mbt
+DIFFERS src/storage/v2_storage_ddl_contracts_test.mbt
+DIFFERS src/vertical_spine_e2e_test.mbt
+identical: 54; differ: 41; new: 1

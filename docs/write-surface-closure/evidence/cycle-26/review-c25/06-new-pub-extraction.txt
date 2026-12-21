@@ -1,0 +1,5 @@
+## 03-new-pub-lines.sh name extraction (its sed) applied to the four new '+pub' lines
+pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+Controller::driver
+Controller::read_replica_driver
+Controller::storage
