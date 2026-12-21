@@ -7,7 +7,7 @@ milestones: 3/7
 risks: 5/11
 progress: direct-write-units(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5, 3, 3 || 339, 6
 reentries: 0
-next-step: A 路：M-05 第 (5) 步（README 的 6 个单元改经交互派发，是「迁到交互派发」写法的校准批；删除 Controller 的七个直写方法与 ManagedRuntime 的两个转发；方法体搬入 TestWriter；预期见验收记录 A 路一节「下一步要达成的结果」；提案写在 evidence/cycle-40/lane-a/proposal.md）。B 路：第 38 圈的 M-04 第 (2a0) 步验收中，接受后单独合并（不另计圈，任务文件 P-22 补充结论 3），随后是 M-04 第 (2a) 步首批（校准批）。状态头的 progress 自本圈起记改 src/ 一路所在里程碑的量（现为 M-05 的 direct-write-units）；M-04 的 ungated-plumbing 为 3，A 路回到 M-04 第 (3) 步时换回。
+next-step: A 路：M-05 第 (5) 步，进行中（第 40 圈；提案写在 evidence/cycle-40/lane-a/proposal.md）。B 路：M-04 第 (2a) 步首批（事实表写法的校准批：6 个写声明的事实表与 D-19 P1 试跑；先跑 stale_check，过期则在本批提交上重新派生；预期见验收记录 B 路一节「下一步要达成的结果」；提案写在 evidence/cycle-40/lane-b/proposal.md）。各路验收后各自合并，在 A 路合并时计圈（任务文件 P-22 补充结论 3）。
 ```
 
 # 关闭交互之外的不透明写面：设计
