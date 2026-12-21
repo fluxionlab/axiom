@@ -96,7 +96,6 @@ pub fn AsyncComputationEngine::new() -> Self
 pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
 pub fn AsyncComputationEngine::registered_computation_ids(Self) -> Array[String]
 pub fn AsyncComputationEngine::task_table_name(Self, String) -> String raise AsyncError
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
 
 pub struct AsyncComputationHandle {
   // private fields

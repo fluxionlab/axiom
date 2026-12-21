@@ -713,24 +713,54 @@ fn assert_dialect_capabilities_for_schema_plan(
 ///|
 /// Raises when an asynchronous task table the migration engine would create or
 /// clear for `schema` is also the physical name of another table of `schema`'s
-/// database (`@async_computations.task_table_collision`). Called by the engine's
-/// entry points that write, before any DDL.
+/// database (`@async_computations.task_table_collision`). The task tables are
+/// those `schema` declares and, with `previous`, those the previous
+/// `_MigrationManifest_` records, whose unapplied tasks a migration to `schema`
+/// clears when `schema` no longer uses them. Called by the engine's entry
+/// points that write, before any DDL, and by `plan_migration_schema`, which
+/// every migration (and its dry run and diff) plans with before any statement.
 fn require_distinct_async_task_tables(
   schema : @core.Schema,
+  previous? : MigrationManifest,
 ) -> Unit raise MigrationError {
   let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let task_tables : Array[(String, String)] = []
   for pair in collect_schema_async_task_targets(schema) {
     let (target, task_table) = pair
+    task_tables.push(
+      (
+        "async task table '" +
+        task_table +
+        "' of the asynchronous computation on '" +
+        target.source_key() +
+        "'",
+        task_table,
+      ),
+    )
+  }
+  if previous is Some(manifest) {
+    for c in manifest.computations {
+      if extract_manifest_async_task_table(c) is Some(task_table) {
+        task_tables.push(
+          (
+            "async task table '" +
+            task_table +
+            "' of computation '" +
+            c.data_context +
+            "' recorded in the previous _MigrationManifest_",
+            task_table,
+          ),
+        )
+      }
+    }
+  }
+  for pair in task_tables {
+    let (subject, task_table) = pair
     match @async_computations.task_table_collision(table_map, task_table) {
       Some(other) =>
         raise MigrationError::Runtime(
           @runtime.RuntimeError::Unsupported(
-            "async task table '" +
-            task_table +
-            "' of the asynchronous computation on '" +
-            target.source_key() +
-            "' is also the physical name of " +
-            other,
+            subject + " is also the physical name of " + other,
           ),
         )
       None => ()
