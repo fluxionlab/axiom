@@ -1,0 +1,16 @@
+# new '+pub' lines of git diff e225a67..410201a -- 'src/**/pkg.generated.mbti' src/pkg.generated.mbti (includes src/internal/kernel); matched against the symbol column of population.md + population-additions.md. Run from the clone root: python3 -I 03-new-pub-lines.py <newpub.txt>
+newpub 56 hit 55 missing 1
+MISSING ('Cap::mint', 'pub fn Cap::mint() -> Self')
+HIT ('with_transaction', ['HX-043'])
+HIT ('ExternalBlobReadError', ['HX-128'])
+HIT ('Controller::blob_store', ['HX-116'])
+HIT ('Controller::driver', ['HX-054'])
+HIT ('Controller::read_external_blob', ['HX-130'])
+HIT ('Controller::read_replica_driver', ['HX-055'])
+HIT ('Controller::storage', ['HX-127'])
+HIT ('ExternalBlobReadError', ['HX-128'])
+HIT ('ERStorage::blob_store', ['HX-118'])
+HIT ('ERStorage::ensure_blob_store', ['HX-119'])
+HIT ('ERStorage::read_external_blob', ['HX-129'])
+## cycle-27 gap check: non-fn '+pub' lines in the nine non-internal .mbti, e225a67..d8989bb
+0

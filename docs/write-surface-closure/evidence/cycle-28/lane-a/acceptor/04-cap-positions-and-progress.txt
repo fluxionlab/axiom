@@ -1,0 +1,19 @@
+# git grep -n 'kernel\.Cap' 410201a -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/internal/**'
+total      358; with Cap::mint() 307; param declarations 51; other 0
+mint occurrences not in argument position (= mint / let-bound): 0
+## mint sites per package
+  52 async_computations
+   1 computations
+   1 facade.mbt
+ 148 migration
+  65 runtime
+  40 storage
+## gated symbols in the nine non-internal .mbti (51) minus SW-001..SW-044 (44)
+Controller::blob_store
+Controller::driver
+Controller::read_replica_driver
+Controller::storage
+ERStorage::blob_store
+ERStorage::ensure_blob_store
+with_transaction
+SW rows without @kernel.Cap: 0  => ungated-storage-symbols = 0
