@@ -1,26 +1,26 @@
-$ git diff --quiet d7035e6 -- src
+$ git diff --quiet 2ec737e -- src
 exit=0
 ## gate: stale_check on the chain tables and on the tables with dispatch edges, at the working tree's src
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/sink-encl.tsv d7035e6
-d7035e6	rows=140	resolve=140	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/sink-encl.tsv 2ec737e
+2ec737e	rows=140	resolve=140	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/all-edges2.tsv d7035e6
-d7035e6	rows=203	resolve=203	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/all-edges2.tsv 2ec737e
+2ec737e	rows=203	resolve=203	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/all-edges2.tsv d7035e6
-d7035e6	rows=230	resolve=230	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables/all-edges2.tsv 2ec737e
+2ec737e	rows=230	resolve=230	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/sink-encl.tsv d7035e6
-d7035e6	rows=140	resolve=140	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/sink-encl.tsv 2ec737e
+2ec737e	rows=140	resolve=140	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/all-edges2.tsv d7035e6
-d7035e6	rows=521	resolve=521	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/all-edges2.tsv 2ec737e
+2ec737e	rows=521	resolve=521	stale=0
 exit=0
-$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/all-edges2.tsv d7035e6
-d7035e6	rows=287	resolve=287	stale=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/all-edges2.tsv 2ec737e
+2ec737e	rows=287	resolve=287	stale=0
 exit=0
 ## tables-dispatch is what dispatch_edges.py makes from the chain tables and dispatch/
-$ python3 -B docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch_edges.py docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/td > /dev/null && for f in sink-encl all-edges2 dispatch-edges; do cmp /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/td/$f.tsv docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/$f.tsv || exit 1; done && echo same
+$ python3 -B docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch_edges.py docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/td > /dev/null && for f in sink-encl all-edges2 dispatch-edges; do cmp /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/td/$f.tsv docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch/$f.tsv || exit 1; done && echo same
 same
 exit=0
 ## p1t.py without options on the chain tables is byte-identical to evidence/cycle-22/p1.py
@@ -61,10 +61,10 @@ FOCUS	upsert_scheduled_trigger_in_tx	base=REPORT@src/async_computations/schedule
 FOCUS	cancel_scheduled_trigger_by_key_in_tx	base=REPORT@src/async_computations/scheduled_trigger.mbt:524	async=REPORT@src/async_computations/scheduled_trigger.mbt:524	migration=REPORT@src/async_computations/scheduled_trigger.mbt:524	fence=not-reached	app=REPORT@src/async_computations/scheduled_trigger.mbt:524	union=REPORT@src/async_computations/scheduled_trigger.mbt:524
 exit=0
 ## one shortest path from the entries to each declaration the union reports only after the edges
-$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned | sed -n '/^== union/,$p' | grep '^REPORT' | cut -f3 | sort > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/before.txt; python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned | sed -n '/^== union/,$p' | grep '^REPORT' | cut -f3 | sort > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/after.txt; comm -13 /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/before.txt /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/after.txt > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/new.txt; cat /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/new.txt | wc -l
+$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned | sed -n '/^== union/,$p' | grep '^REPORT' | cut -f3 | sort > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/before.txt; python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned | sed -n '/^== union/,$p' | grep '^REPORT' | cut -f3 | sort > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/after.txt; comm -13 /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/before.txt /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/after.txt > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/new.txt; cat /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/new.txt | wc -l
        8
 exit=0
-$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/paths.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/new.txt require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/paths.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/new.txt require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
 ## cancel_pending_external_process_timeouts_in_tx
   entry [async] AsyncComputationEngine::handle_async_return @ src/async_computations/engine.mbt:637
     -static-> Controller::propagate_mutations_in_tx @ src/runtime/controller.mbt:1603
@@ -418,7 +418,7 @@ exit=0
 ## the dispatch points cycle 41 found reached but not reported (acceptor/07-trait-dispatch-reached.txt): each
 ## implementation with a write sink below it, and the P1 status (with the exclusion table) of every sink-enclosing
 ## declaration below it
-$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py --exclude docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/exclusion.tsv docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/excl.txt; python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch_reach.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.jE7Lr2tJ5s/excl.txt require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py --exclude docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/exclusion.tsv docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/excl.txt; python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch_reach.py docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.TSENC7UAdu/excl.txt require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
 ## run_batched_short_tx_phase2 @ src/migration/keyset_batch.mbt:495
   ComputationHandle::compute_full: 20 implementations, 16 with a write sink below
     impl @runtime.ComputationHandle for AsyncComputationHandle :: compute_full @ src/async_computations/handle.mbt:521
@@ -813,4 +813,102 @@ $ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/p1t.py --ex
   ComputationHandle::target: 20 implementations, 0 with a write sink below
   RuntimeHook::on_async_scheduled: 3 implementations, 0 with a write sink below
 sink declarations below a dispatched implementation without a P1 status: 0
+exit=0
+## closures in non-test src/ whose body holds a write sink (D-19 P1, second point of review c42): the declaration
+## that writes each, whether the P1 entries reach it, and the call or binding that receives the closure
+$ python3 -I docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/closures.py docs/write-surface-closure/evidence/cycle-44/lane-b/out/chain-step/tables docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/tables-dispatch require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+sink sites inside a closure: 40 in 24 declarations
+DECL	src/runtime/controller.mbt:4247	Controller::dispatch_event_source_with_post_commit_depth	NOT-REACHED
+  SINK	src/runtime/controller.mbt:4394	S1S2:ERStorage::claim_dispatch_idempotency_in_tx	closure opened at line(s) 4349
+  SINK	src/runtime/controller.mbt:4526	S1S2:ERStorage::finish_dispatch_idempotency_in_tx	closure opened at line(s) 4349
+  SINK	src/runtime/controller.mbt:4440	S1S2:insert_entity_row_in_tx	closure opened at line(s) 4349
+  OPENS	4349	effective_options, async fn(tx, attempt_isolation, _attempt_num) {
+DECL	src/async_computations/external_process.mbt:1573	settle_external_process_impl	NOT-REACHED
+  SINK	src/async_computations/external_process.mbt:1799	S1S2:ERStorage::compare_and_set_record_in_tx	closure opened at line(s) 1602
+  SINK	src/async_computations/external_process.mbt:1883	S1S2:ERStorage::set_global_value_in_tx	closure opened at line(s) 1602
+  OPENS	1602	options~, async fn(tx, _iso, _attempt) {
+DECL	src/async_computations/scheduled_trigger.mbt:2708	ScheduledTriggerEngine::execute_spec_trigger_atomic	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:2932	S1S2:ERStorage::compare_and_set_record_in_tx	closure opened at line(s) 2723
+  OPENS	2723	options~, async fn(tx, _iso, _attempt) {
+DECL	src/async_computations/scheduled_trigger.mbt:3370	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:3888	S1S2:ERStorage::compare_and_set_record_in_tx	closure opened at line(s) 3621
+  OPENS	3621	options~, async fn(tx, _iso, _attempt) {
+DECL	src/async_computations/scheduled_trigger.mbt:4243	ScheduledTriggerEngine::execute_external_process_timeout_trigger	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:4474	S1S2:ERStorage::compare_and_set_record_in_tx	closure opened at line(s) 4258
+  SINK	src/async_computations/scheduled_trigger.mbt:4556	S1S2:ERStorage::set_global_value_in_tx	closure opened at line(s) 4258
+  OPENS	4258	options~, async fn(tx, _iso, _attempt) {
+DECL	src/runtime/retention.mbt:233	Controller::delete_beyond_cap	NOT-REACHED
+  SINK	src/runtime/retention.mbt:246	S1S2:ERStorage::delete_beyond_cap_window_in_tx	closure opened at line(s) 245
+  SINK	src/runtime/retention.mbt:283	S1S2:ERStorage::delete_in_tx	closure opened at line(s) 264
+  OPENS	245	if self.can_use_direct_window_cap_delete(sched, entity_name) { return self.run_retention_batch_tx(op_name, async fn(tx) {
+  OPENS	264	Array[@storage.RecordMutationEvent], ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+DECL	src/runtime/retention.mbt:146	Controller::delete_expired_by_ttl	NOT-REACHED
+  SINK	src/runtime/retention.mbt:190	S1S2:ERStorage::delete_in_tx	closure opened at line(s) 166
+  OPENS	166	Array[@storage.RecordMutationEvent], ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+DECL	src/runtime/retention.mbt:322	Controller::delete_expired_audit_for_interaction	NOT-REACHED
+  SINK	src/runtime/retention.mbt:370	S1S2:ERStorage::delete_in_tx	closure opened at line(s) 346
+  OPENS	346	Array[@storage.RecordMutationEvent], ) = self.run_retention_batch_tx(op_name, async fn(tx) {
+DECL	src/runtime/test_writer.mbt:264	TestWriter::delete_fact	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:279	S1S2:ERStorage::delete_in_tx	closure opened at line(s) 277
+  OPENS	277	Array[@storage.RecordMutationEvent], ) = self.with_hooked_transaction(async fn(tx) {
+DECL	src/runtime/test_writer.mbt:449	TestWriter::delete_relation	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:464	S1S2:ERStorage::delete_relation_in_tx	closure opened at line(s) 462
+  OPENS	462	Array[@storage.RecordMutationEvent], ) = self.with_hooked_transaction(async fn(tx) {
+DECL	src/runtime/test_writer.mbt:192	TestWriter::update_fact	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:214	S1S2:ERStorage::update_in_tx	closure opened at line(s) 212
+  OPENS	212	Array[@storage.RecordMutationEvent], ) = self.with_hooked_transaction(async fn(tx) {
+DECL	src/runtime/test_writer.mbt:383	TestWriter::update_relation	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:397	S1S2:ERStorage::update_relation_by_id_in_tx	closure opened at line(s) 393
+  OPENS	393	let now_ms = self.clock.now_ms() let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+DECL	src/runtime/test_writer.mbt:26	TestWriter::create_fact	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:40	S1S2:insert_entity_row_in_tx	closure opened at line(s) 36
+  OPENS	36	let dyn_full = self.compute_dynamic_full_old_record_entities() let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_tra
+DECL	src/runtime/test_writer.mbt:94	TestWriter::create_facts_batch	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:107	S1S2:insert_entity_rows_in_tx	closure opened at line(s) 106
+  SINK	src/runtime/test_writer.mbt:127	S1S2:insert_entity_rows_in_tx	closure opened at line(s) 125
+  OPENS	106	let empty_events : Array[@storage.RecordMutationEvent] = [] return self.with_hooked_transaction(async fn(tx) {
+  OPENS	125	Array[@storage.RecordMutationEvent], ) = self.with_hooked_transaction(async fn(tx) {
+DECL	src/runtime/test_writer.mbt:315	TestWriter::create_relation	NOT-REACHED
+  SINK	src/runtime/test_writer.mbt:330	S1S2:insert_relation_link_in_tx	closure opened at line(s) 326
+  OPENS	326	let now_ms = self.clock.now_ms() let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+DECL	src/async_computations/outbox.mbt:3312	OutboxEngine::fail_outbox	NOT-REACHED
+  SINK	src/async_computations/outbox.mbt:3471	S3:execute	closure opened at line(s) 3333
+  SINK	src/async_computations/outbox.mbt:3532	S3:execute	closure opened at line(s) 3333
+  OPENS	3333	isolation=@driver.IsolationLevel::ReadCommitted, async fn(tx) {
+DECL	src/async_computations/scheduled_trigger.mbt:1771	save_trigger_dispatch_progress	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:1829	S3:execute	closure opened at line(s) 1786
+  OPENS	1786	options=prog_opts, async fn(tx, _iso, _attempt) {
+DECL	src/async_computations/scheduled_trigger.mbt:2243	ScheduledTriggerEngine::record_trigger_failure	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:2604	S3:execute	closure opened at line(s) 2261
+  SINK	src/async_computations/scheduled_trigger.mbt:2684	S3:execute	closure opened at line(s) 2261
+  OPENS	2261	options=fail_opts, async fn(tx, _iso, _attempt) {
+DECL	src/async_computations/scheduled_trigger.mbt:3132	reschedule_trigger_via_defer_signal	NOT-REACHED
+  SINK	src/async_computations/scheduled_trigger.mbt:3215	S3:execute	closure opened at line(s) 3146
+  SINK	src/async_computations/scheduled_trigger.mbt:3286	S3:execute	closure opened at line(s) 3146
+  OPENS	3146	options~, async fn(tx, _iso, _attempt) {
+DECL	src/migration/column_promotion.mbt:1349	execute_sqlite_table_evolution_with_op_log	NOT-REACHED
+  SINK	src/migration/column_promotion.mbt:1391	S3:execute	closure opened at line(s) 1389
+  SINK	src/migration/column_promotion.mbt:1405	S3:execute	closure opened at line(s) 1404
+  SINK	src/migration/column_promotion.mbt:1408	S3:execute	closure opened at line(s) 1404
+  SINK	src/migration/column_promotion.mbt:1411	S3:execute	closure opened at line(s) 1404
+  SINK	src/migration/column_promotion.mbt:1414	S3:execute	closure opened at line(s) 1404
+  SINK	src/migration/column_promotion.mbt:1417	S3:execute	closure opened at line(s) 1404
+  SINK	src/migration/column_promotion.mbt:1421	S3:execute	closure opened at line(s) 1404
+  OPENS	1389	} errdefer (@async.protect_from_cancel(async fn() {
+  OPENS	1404	isolation=@driver.IsolationLevel::Serializable, async fn(tx) -> Unit {
+DECL	src/migration/ddl_executor.mbt:1142	apply_pre_recompute_ddl_with_op_log	NOT-REACHED
+  SINK	src/migration/ddl_executor.mbt:1168	S3:execute	closure opened at line(s) 1159
+  OPENS	1159	let run_logged_ddl = async fn(
+DECL	src/migration/ddl_executor.mbt:1518	apply_pre_recompute_ddl_in_tx	NOT-REACHED
+  SINK	src/migration/ddl_executor.mbt:1527	S3:execute	closure opened at line(s) 1524
+  OPENS	1524	) -> Unit raise MigrationError { apply_pre_recompute_ddl_with_exec(storage, schema_plan, pre_catalog, async fn(
+DECL	src/migration/destructive_audit.mbt:441	simulate_cascade_deletion_scope_inner	NOT-REACHED
+  SINK	src/migration/destructive_audit.mbt:487	S3:execute	closure opened at line(s) 485
+  OPENS	485	errdefer (if needs_sqlite_fk_toggle { @async.protect_from_cancel(async fn() {
+DECL	src/migration/run_state.mbt:1086	discard_unfinished_migration_run	NOT-REACHED
+  SINK	src/migration/run_state.mbt:1132	S3:execute	closure opened at line(s) 1100
+  SINK	src/migration/run_state.mbt:1142	S3:execute	closure opened at line(s) 1100
+  OPENS	1100	isolation=@driver.IsolationLevel::Serializable, async fn(tx) -> Unit {
+declarations not reached: 24
+declarations reached: 0
 exit=0

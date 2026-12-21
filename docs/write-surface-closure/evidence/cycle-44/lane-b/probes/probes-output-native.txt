@@ -1,4 +1,4 @@
-# src/ of d7035e6 (git diff --quiet d7035e6 d7035e6 -- src: exit=0)
+# src/ of 2ec737e (git diff --quiet d7035e6 2ec737e -- src: exit=0)
 $ moon test --target native src/wsc_c44b_probes_test.mbt
 N sqlite [0 baseline] _ScheduledTrigger_ rows: 2
 N sqlite [0 baseline]   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity\":\"Job\",\"record_id\":\"rec_2\",\"attempt_fence\":1,\"timeout_ms\":3600000}"))
