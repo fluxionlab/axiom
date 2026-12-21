@@ -1,0 +1,11 @@
+# tree: d575acf; AXIOM_TABOO_SEEDS=2
+## variant control / C2-22 (src/declaration_taboo_fuzz_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+edit applied: 1 site
+## variant tw-mask-update-error / C2-22 (src/declaration_taboo_fuzz_test.mbt, block 0)
+[fluxionlab/axiom] test declaration_taboo_fuzz_test.mbt:5258 ("declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins") failed: src/declaration_taboo_fuzz_test.mbt:5266:5-5269:6@fluxionlab/axiom FAILED: declaration_taboo_fuzz failed (2/198 scenarios):
+[taboo] cell='state_machine_ambiguous_runtime_transition' seed=1: taboo guard raised unexpected error variant in phase 'firstUse': ActionFailed(interaction="variant", message="masked")
+[taboo] cell='state_machine_ambiguous_runtime_transition' seed=2: taboo guard raised unexpected error variant in phase 'firstUse': ActionFailed(interaction="variant", message="masked")
+Total tests: 1, passed: 0, failed: 1.
+
