@@ -475,7 +475,7 @@ if VIEW:
     tables(True)
     sys.exit(0)
 print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-head.tmpl'), encoding='utf-8').read().format(
-    total=total, uncl=uncl, cal=total - uncl, n_cal=total - uncl - len(classified.ids()), n_grp=len(classified.ids()),
+    total=total, uncl=uncl, cal=total - uncl, n_nonmem=sum(1 for r in rows if r['cls'] == '非人口成员'), n_cal=total - uncl - len(classified.ids()), n_grp=len(classified.ids()),
     n_tr=counts['TR'], n_hx=counts['HX'], n_sc=counts['SC'], n_ov=counts['OV'], n_ad=counts['AD'], n_sw=counts['SW'], n_sn=counts['SN'],
     n_st_exec=len(st_exec), n_st_query=len(st_query), n_s12=len(s12), n_s3=len(s3), n_s4=len(s4),
     n_s4_dml=sum(1 for a, b in s4 if b.endswith('DML')), n_s4_pass=sum(1 for a, b in s4 if b.endswith('passthrough')), n_s4_read=sum(1 for a, b in s4 if b.endswith('read')),
@@ -499,7 +499,7 @@ print(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'population-
     erst_set_blob=next(i for k, n, i in rb_rows if n == 'ERStorage::set_blob_store'),
 ))
 print('## 3. 行表\n')
-print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一或「未归类」。\n')
+print('字段：编号；来源类别；符号或位置；到达的汇点或交出的句柄；归类；依据。归类取 REQ-01 的五类之一、「非人口成员」（设计契约 1 B (5)、C 类；处置「不适用」，不计入未归类数）或「未归类」。\n')
 tables(False)
 
 print()

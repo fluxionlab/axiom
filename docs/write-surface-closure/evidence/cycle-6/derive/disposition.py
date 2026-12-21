@@ -49,7 +49,7 @@ DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',
           'D-04': 'M-04', 'D-11': 'M-04', 'D-12': 'M-04', 'D-13': 'M-04', 'D-19': 'M-04'}
 CLASSES = ['本项关闭', '交互之内的写', '由声明驱动的框架写', '内核跨包管道', '范围外并已登记']
 STEPS = ['不再裁定', 'M-03 末', 'M-04 末', 'M-06 末']
-DISPS = ['删除', '改为私有', '加闸', '保留', '不关闭', '暂定']
+DISPS = ['删除', '改为私有', '加闸', '保留', '不关闭', '暂定', '不适用']
 
 # ------------------------------------------------------------------ decision clauses and named sets
 def para(text, did):
@@ -158,7 +158,10 @@ def named_sets(design_text, rows):
 # ------------------------------------------------------------------ rules
 def is_locked(r):
     return r['cls'] != '未归类'
+NONMEMBER = '非人口成员'   # design contract 1 B (5) 「只因 B (5) 成行的行」 and C 「交出对象剩下的写分属两类以上」 (M-03 step (4) batch B, cycle 34)
 def locked_disp(r):
+    if r['cls'] == NONMEMBER:
+        return '不适用', '照抄归类栏（非人口成员）'
     m = re.search(r'处置：(删除|改为私有|加闸|保留)', r['cls'])
     if m:
         return m.group(1), '照抄归类栏'
@@ -252,6 +255,30 @@ def consumer_rule(out, rows, member):
             o['rule'] = (f'{code} .mbti 行交出存储句柄类型、结论为经它不剩写：取消费者（$D/storage-consumers.tsv）加闸或裁定的最晚一步，'
                          f'即 {"、".join(first)} 的 {late}')
 
+# ------------------------------------------------------------------ rule L5 (M-03 step (4) batch B, cycle 34)
+# Design contract 1 C 「交出对象剩下的写分属两类以上」 (review c32): a row whose class is 非人口成员 because the type T it
+# hands out is excluded from the handle base set takes, as its step, the latest step among the rows of T's write
+# methods (condition 3 states their state; they are its premises). T is read from the row's .mbti line (the callback
+# parameter type, the return type or the field type that is in the handle base set); T's write-method rows are the
+# population rows whose symbol is `T::…`. A non-member row of contract 1 B (5) is not in section 3 (it is in
+# population-additions.md), so it does not reach this rule.
+HANDOUT_T = re.compile(r'async \((\w+)\)|-> (\w+)$|: (\w+)$')
+def nonmember_rule(out, rows):
+    by_id = {o['id']: o for o in out}
+    for r in rows:
+        if r['cls'] != NONMEMBER:
+            continue
+        line = mbti_line(r['loc'])
+        m = HANDOUT_T.search(line.split(' raise ')[0])
+        assert m, ('non-member row without a handed-out type', r['id'], line)
+        t = next(g for g in m.groups() if g)
+        prem = [x['id'] for x in rows if x['sym'].startswith(t + '::')]
+        assert prem and all(by_id[i]['lock'] != '未锁定' for i in prem), (r['id'], t, prem)
+        late = max((by_id[i]['step'] for i in prem), key=STEPS.index)
+        o = by_id[r['id']]
+        o['step'] = late
+        o['rule'] = f'L5 非人口成员（交出 `{t}`，契约 1 C 类「交出对象剩下的写分属两类以上」）：取 {t} 的写方法所在行 {"、".join(prem)} 的最晚一步'
+
 def derive(rows, design_text):
     ns = named_sets(design_text, rows)
     member = collections.defaultdict(list)   # row id -> [(label, dec, disp)]
@@ -280,6 +307,7 @@ def derive(rows, design_text):
             st, rule = unlocked_step(r, None, tc)
             out.append(dict(id=r['id'], lock='未锁定', disp='暂定', src=crule, tcls=tc, step=st, rule=rule))
     consumer_rule(out, rows, member)
+    nonmember_rule(out, rows)
     return out, ns
 
 def short(t):
@@ -340,6 +368,7 @@ if __name__ == '__main__':
         if o['step'] not in STEPS: bad.append(f"{o['id']} step {o['step']}")
         if o['lock'] == '未锁定' and o['step'] == '不再裁定': bad.append(f"{o['id']} unlocked but 不再裁定")
         if o['disp'] == '暂定' and o['tcls'] not in CLASSES: bad.append(f"{o['id']} tentative class {o['tcls']}")
+        if (o['lock'] == NONMEMBER) != (o['disp'] == '不适用'): bad.append(f"{o['id']} 非人口成员 and 不适用 go together")
         if o['lock'] == '未锁定' and o['disp'] in ('删除', '改为私有', '加闸'):
             inset = [lab for lab, dec, disp, text, hits in ns if any(o['id'] in ids for t, ids in hits) and lab in o['src'].split('、')]
             if not inset: bad.append(f"{o['id']} {o['disp']} not in the named set of {o['src']}")

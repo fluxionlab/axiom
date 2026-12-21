@@ -1015,6 +1015,140 @@ ROWS['TR-001'] = (ROWS['TR-001'][0], ROWS['TR-001'][1], _TR001_CLS, ROWS['TR-001
     '（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`，与上文所引行号相同）写出与上文 (1)–(4) 相同的四种写，与本行的依据一致；'
     '按上文「归类 TR-128、TR-129 的一步须与本行一致」，条件锁定在本步解除，归类与裁定步不变。')
 
+# ================================================================ M-03 step (4), batch B (cycle 34)
+# Row-by-row semantic adjudication on the adjudication commit 2997531 (its src/ is that of 49bba66). Positions in the
+# texts below are on that commit, not on 0a81e35 (the tree of the position column). The command outputs cited as
+# premises.txt are evidence/cycle-34/premises.txt (script evidence/cycle-34/premises.sh).
+# The twelve rows of N-43 are re-adjudicated in place (design contract 1 C 「里程碑末的重裁」): each keeps its group
+# and its earlier basis; the text appended starts with the marker _A34. HX-057 is adjudicated by contract 1 C
+# 「交出对象剩下的写分属两类以上」 (review c32) and gets its own group.
+GROUPS += [
+    ('M-03 第 (4) 步', 'B 批·重裁',
+     '`evidence/cycle-34/premises.sh` 的输出 `evidence/cycle-34/premises.txt` 第 (1)–(6) 节（逐行重裁，不按共用条件成组）',
+     '无：N-43 的 12 行（HX-002、HX-042、HX-044–HX-051、HX-124、SN-007）就地重裁，归类与依据仍在各自原组（driver、存储与 driver 直接交出、改绑、storage 非 DML），'
+     '本组不列行。判断数：HX-042、HX-047、HX-002、HX-050、HX-051、HX-124、SN-007 各 1 个，孪生的 HX-044–HX-046 合 1 个、HX-048–HX-049 合 1 个，共 9 个',
+     9),
+    ('M-03 第 (4) 步', 'B 批·交出对象分属两类以上',
+     '`evidence/cycle-34/premises.sh` 的输出 `evidence/cycle-34/premises.txt` 第 (0)(7)(8)(8b)(9) 节（设计契约 1 C 类「交出对象剩下的写分属两类以上」的三条理由）',
+     '无：本条第一次使用，1 行；同形的 HX-087 按复评 c32 留在 M-06 末，`ComputationContext` 的 47 个交出行在 M-04 末',
+     1),
+]
+
+_A34 = '裁定：第 34 圈，位置取自 2997531。'
+_P34 = '（M-03 第 (4) 步 B 批，就地重裁；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-34/premises.txt`）'
+_NOPREM34 = '按契约 1 C 类「前提随结论」，只交出事务连接或 driver 的行，剩下的写是原始 SQL，不因别的行关闭而改变，不带前提。'
+_DRV34 = ('复核 1 节 (viii)-2 的共用条件（premises.txt 第 (1)(1b) 节）：(b) 在本树上变为 driver 包另导入 `fluxionlab/axiom/internal/kernel`'
+          '（`src/driver/pkg.generated.mbti:4`–`:8`，`src/driver/moon.pkg:1`–`:6`），这是第 29 圈比对报出 (viii)-2 输出变化的原因。'
+          '该包的公开面只有不透明类型 `Cap` 与 `Cap::mint()`（`src/internal/kernel/pkg.generated.mbti`），自身不导入任何包（`src/internal/kernel/moon.pkg` 只有 `supported_targets` 一行）；'
+          'driver 包的非测试代码只在 `with_transaction` 的参数类型里用它（`src/driver/traits.mbt:46`，HX-043 已加闸）。'
+          '所以 driver 包仍看不到 `storage`、`runtime` 的任何值，它交出的句柄仍只能是按调用方给的位置新开的 driver、在调用方的 driver 上开的事务，或 trait 实现方自己的事务；共用条件成立。'
+          '(a) 的成员在本树上的 `.mbti` 行：HX-042 `src/driver/pkg.generated.mbti:21`，HX-043 `:23`（带 `@kernel.Cap`，根门面的重导出已撤出），HX-044 `:94`，HX-045 `:130`，HX-046 `:131`，HX-047–HX-049 `:148`–`:150`。'
+          '内核持有的 driver 交出的位置 HX-054 `Controller::driver`、HX-055 `Controller::read_replica_driver` 在本树上带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:381`、`:408`，premises.txt 第 (2) 节），不经本组的行。')
+_VIII4_34 = ('复核 1 节 (viii)-4 的共用条件（premises.txt 第 (2) 节）：本树上 `src/driver` 之外以返回值或公开字段交出 `ERStorage`、`TransactionConn` 或 driver 的 `.mbti` 行是 '
+             '`src/async_computations/pkg.generated.mbti:54`（HX-001）、`:55`（HX-002）、`src/migration/pkg.generated.mbti:359`（HX-050）、`:363`（HX-051），'
+             '以及带 `@kernel.Cap` 的 `src/runtime/pkg.generated.mbti:381`（HX-054）、`:408`（HX-055）、`:439`（HX-127，取代 HX-053）；'
+             '`ERStorage::new`、`ERStorage::with_blob_store`（HX-080、HX-081）返回 `Self`（`src/storage/pkg.generated.mbti:299`、`:314`）。'
+             '`Controller` 的公开字段只剩 `schema`、`derived_guard`、`config`，HX-053 不再是公开字段，这是第 29 圈比对报出 (viii)-4 输出变化的原因；'
+             '`ERStorage` 仍不持有 driver（`src/storage/er_storage.mbt:7`–`:17`）。共用条件对本行仍成立。')
+
+assert all(ROWS[_r][2] == '范围外并已登记' for _r in ('HX-002', 'HX-042', 'HX-044', 'HX-045', 'HX-046', 'HX-047', 'HX-048', 'HX-049', 'HX-050', 'HX-051', 'HX-124'))
+assert ROWS['SN-007'][2] == '由声明驱动的框架写'
+_B34 = {
+    'HX-042': _DRV34 +
+        '本行：`src/driver/pg_common.mbt:461` 起的方法体与上文所写相同，本树上的位置是取测试库基址 `:466`、库名前缀 `axiom_test_` `:469`、建库 `:493`、'
+        '用 `PostgresDriver::open` 开 driver `:503`、交给回调 `:509`、删库 `:513`。交出的仍是本函数新开、连着新建空库的 driver，没有内核对象持有它；'
+        '根门面的同名重导出在 `src/pkg.generated.mbti:216`。' + _NOPREM34 +
+        '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。',
+    'HX-047': _DRV34 +
+        '本行：`pub(open)` trait `DatabaseDriver`（`src/driver/traits.mbt:25`）的方法（`:30`），在 `Self` 上开事务并返回事务连接；同一 trait 的 `query`、`execute` 在 `src/driver/pkg.generated.mbti:146`–`:147`。'
+        '能调用它的是已持有该 driver 的一方，不扩大能力；上文所引的 HX-054 在本树上加闸（见上），内核持有的 driver 不再经不带能力参数的公开符号交出。' + _NOPREM34 +
+        '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。',
+    'HX-050': _VIII4_34 +
+        '本行（premises.txt 第 (4) 节）：`src/migration/fault_injector.mbt:473`–`:477` 返回私有字段 `inner`（`:381`）；类型仍是含私有字段的 `pub struct`（`:380`–`:383`），只经 `wrap`（HX-051，`:394` 起，`:405` 赋值）取得；'
+        '内核的非测试代码仍不调用 `wrap`（`git grep -n -E \'FaultInjectingDriver::wrap\\(\' HEAD -- \'src/*.mbt\' \':!*_test.mbt\' \':!*_wbtest.mbt\'` → 只有定义行 `:394`）。'
+        '交回的仍是调用方自己交给 `wrap` 的 driver，不是内核持有的对象。' + _NOPREM34 +
+        '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。',
+    'HX-051': _VIII4_34 +
+        '本行（premises.txt 第 (4) 节）：`src/migration/fault_injector.mbt:394` 起用调用方给的 `inner` driver 与故障注入配置构造包装（`:405`），返回 `Self`；'
+        '包装的 `DatabaseDriver` 实现（`:538` 起至 `:627` 起的 `close`）把查询、执行、开事务等转给 `inner`，只在配置的位置注入故障。'
+        '内核的非测试代码不调用本函数（检索同 HX-050）；根门面重导出类型 `FaultInjectingDriver`（`src/facade.mbt:505`，`src/pkg.generated.mbti:589`）。'
+        '交出的包装能做的就是调用方自己的 driver 能做的。' + _NOPREM34 +
+        '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。',
+    'HX-002': _VIII4_34 +
+        '本行（premises.txt 第 (3) 节）：`AsyncCleanupHookContext` 仍是 `pub(all) struct`（`src/async_computations/pkg.generated.mbti:53`–`:61`），'
+        '字段 `tx` 填的是 `cleanup_async_tasks`（TR-014，同文件 `:87`）为每张任务表开的框架可重试事务（`src/async_computations/engine.mbt:1269`–`:1276` 交入，`:1124` 放进上下文，`:1131` 调回调）；'
+        '同一上下文的 `storage` 字段现在由带能力参数的访问器取得（`:1123` `controller.storage(@kernel.Cap::mint())`），那是 HX-001 的事。'
+        '持有 `&TransactionConn` 仍能在内核的事务里执行任意 SQL，不经任何声明。' + _NOPREM34 +
+        '归类不变：范围外并已登记（OOS-03，`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行）。',
+    'HX-124': '复核（premises.txt 第 (5) 节）：本方法 `src/runtime/pkg.generated.mbti:435`，签名不带能力参数；方法体 `src/runtime/controller.mbt:1146`–`:1151` 把私有字段 `read_replica_driver`（`:1064`）换成调用方给的 driver 或 `None`（`:1150`）。'
+        '`git grep -n -E \'read_replica_driver\' HEAD -- \'src/*.mbt\' \':!*_test.mbt\' \':!*_wbtest.mbt\'` → 13 行，与上文同构：`src/facade.mbt:651`、`:662`；`src/runtime/controller.mbt:1064` 字段，`:1098`、`:3833` 文档注释，'
+        '`:1105`、`:1122` 构造，`:1146`、`:1150` 本方法，`:1155`、`:1159` 访问器 HX-055（D-15 加闸，`.mbti` 见下），`:3891` 读取，`:3895` 报错文本；HX-055 的签名 `src/runtime/pkg.generated.mbti:408` 带 `@kernel.Cap`。'
+        '字段在构造与本方法之外仍只在 `src/runtime/controller.mbt:3891` 被读：计划为 `ExecutionMode::ReadOnlyQuery` 且 `route_to_read_replica` 时（`:3889`–`:3904`），包成 `ReadExecutor::Driver(target_driver)` 交给 `execute_readonly_get_dispatch`（`:3905`–`:3906`；定义 `:3036` 起）。'
+        '`ReadExecutor` 仍是 `priv enum`（`src/runtime/read_query.mbt:5`–`:8`）；该文件对存储的调用只有读方法（`find`、`find_one`、`find_relations`、`get_global_value`、`count`、`aggregate`、`find_page`、`hydrate_equi_joins` 及各自的 `_in_tx` 形式）与纯函数 `bool_exp_to_match_exp`，'
+        '没有原始 `.execute(`、`.query(`；持有它的字段仍不公开（`git grep -n -E \'reader : ReadExecutor\'` → 6 行，3 个 `priv` 字段与 3 个函数参数）；'
+        '`$D` 的 `all-edges2.tsv`、`s5-edges.tsv`、`storage-edges.tsv`、`rebind-edges.tsv` 上 `execute_readonly_get_dispatch|execute_get_query|ReadExecutor` 各为 0。'
+        '与上文相比的变化（第 29 圈比对报出 `type Controller` 不同）：访问器 HX-055 已加闸，内核持有的这个 driver 不再经不带能力参数的符号交出；`Controller` 的其余改动（`storage` 字段私有、HX-054 加闸）不涉及本字段。'
+        '换上的 driver 仍由调用方给，替换它只改变只读查询读到哪里，不改任何存储对象，也不改任何写集。不带前提。'
+        '归类不变：范围外并已登记（OOS-13，`docs/write-surface-closure/write-surface-closure-review.md` 第 37 行；设计 D-17 (ii)）。',
+    'SN-007': '复核（premises.txt 第 (6) 节）：签名仍不带能力参数（`src/storage/pkg.generated.mbti:303`；设计 D-03 写明 `setup` 不加闸）。方法体 `src/storage/er_storage.mbt:527`–`:618` 与上文同构，只发 DDL 与序列同步：'
+        '建表 `:545`，延迟外键 `:555`，实体索引与约束 `:567`，连接表 `:582`，框架表 `:590`、`:591`，PostgreSQL 上建序列 `:594`–`:598` 并按已有最大 id 推进 `:602`–`:607`，SQLite 上只读出最大 id（`:613`–`:615`）。'
+        'storage 包非测试源码里 `ALTER` 仍只在 `src/storage/sql_compiler.mbt:237`，没有 `DROP`；`table_map` 仍由 `EntityToTableMap::from_schema(schema)` 编译（`src/storage/er_storage.mbt:46`）。'
+        '与上文相比的变化只在「内核把自己持有的 `ERStorage` 交到调用方手里的位置」（第 29 圈比对报出 HX-053 所在的 `type Controller` 不同）：本树上 `Controller.storage` 是私有字段，取它的访问器 HX-127 `Controller::storage`（`src/runtime/pkg.generated.mbti:439`）带 `@kernel.Cap`。'
+        '九份 `.mbti` 中 `@storage.ERStorage` 出现在 `ERStorage::` 自身方法之外的位置是：公开字段 `src/async_computations/pkg.generated.mbti:54`（HX-001，填的是 `controller.storage(@kernel.Cap::mint())`，`src/async_computations/engine.mbt:1123`），'
+        '开放 trait 方法参数 `src/runtime/pkg.generated.mbti:862`、`:906`、`:917`、`:918`（HX-062、HX-073、HX-078、HX-079），把它作参数接收的 `:236`、`:705`、`:706`、`:711`、`:712` 与 `src/computations/pkg.generated.mbti:222`（HX-052、TR-165–TR-168、TR-071），以及 HX-127。'
+        '所以交到调用方手里的位置是 HX-001、HX-062、HX-073、HX-078、HX-079，比上文少了 HX-053。`setup` 在这些句柄上做的仍只是按内核编译过的 schema 建表；配开放 trait 方法参数交来的内核 driver 时，那个 driver 上本来就能执行任意原始 SQL（OOS-03），`setup` 不增加能力。'
+        '调用方只给 driver 与 `ignore_unsupported_index_methods`，选不了写集；按 P-1 口径 (a)，写集由 schema 声明静态确定。不带前提。归类不变：由声明驱动的框架写。',
+}
+for _r in ('HX-044', 'HX-045', 'HX-046'):
+    _B34[_r] = (_DRV34 + '本行：定义 ' + {'HX-044': '`src/driver/pg_native.mbt:524`、`src/driver/pg_js.mbt:652`（按调用方给的 `url` 新开连接池）',
+                                       'HX-045': '`src/driver/sqlite_native.mbt:162`、`src/driver/sqlite_js.mbt:307`（按调用方给的 `path` 打开 SQLite 库）',
+                                       'HX-046': '`src/driver/sqlite_native.mbt:156`、`src/driver/sqlite_js.mbt:301`（新开内存库，方法体只调 `SqliteDriver::open`）'}[_r] +
+                '，premises.txt 第 (1b) 节。交出的 driver 由应用自己打开；`Controller::new` 仍按参数接收应用的 driver（`src/runtime/pkg.generated.mbti:398`），应用交出之后仍持有它。' + _NOPREM34 +
+                'HX-044–HX-046 三行是孪生行：依据只在符号与 `文件:行` 上不同，由第 (1b) 节同一条命令给出，合计 1 个判断。'
+                '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。')
+for _r, _m, _n in (('HX-048', 31, 149), ('HX-049', 32, 150)):
+    _B34[_r] = (_DRV34 + f'本行：`pub(open)` trait `DatabaseDriver` 的方法（`src/driver/traits.mbt:{_m}`，`src/driver/pkg.generated.mbti:{_n}`），参数交出 `&TransactionConn`，收到它的是 trait 的实现方，'
+                '实现方就是 driver 本身，已能在 `execute`、`query`（`src/driver/pkg.generated.mbti:146`–`:147`）上执行任意 SQL，参数里的事务连接不给它更多能力；应用自己实现这个 trait 正是 OOS-05 登记的对象。' + _NOPREM34 +
+                'HX-048、HX-049 两行是孪生行：依据只在符号与 `文件:行` 上不同，由第 (1b) 节同一条命令给出，合计 1 个判断。'
+                '归类不变：范围外并已登记（OOS-05，`docs/write-surface-closure/write-surface-closure-review.md` 第 18 行）。')
+assert len(_B34) == 12
+for _r, _t in _B34.items():
+    ROWS[_r] = (ROWS[_r][0], ROWS[_r][1], ROWS[_r][2], ROWS[_r][3] + _A34 + _P34 + _t)
+
+ROWS.update({
+    'HX-057': ('B 批·交出对象分属两类以上', 'Controller::register_post_commit', '非人口成员',
+        _A34 + '（M-03 第 (4) 步 B 批；该提交的 `src/` 与 `49bba66` 相同，命令输出见 `evidence/cycle-34/premises.txt`）'
+        '按设计契约 1 C 类「交出对象剩下的写分属两类以上」（复评 c32）裁定。本行经回调参数交出 `PostCommitContext`；方法体只按交互名把回调存入列表，不写库（`src/runtime/post_commit.mbt` 中 `Controller::register_post_commit`，premises.txt 第 (9) 节）。'
+        '被交出类型的写方法所在行 TR-142 归交互之内的写，TR-143、TR-144 归由声明驱动的框架写，剩下的写分属两类，上一条「只交出句柄」不适用。三条理由：'
+        '(1) 交出位置（第 (7) 节；命令 `grep -nE \'(^|[^A-Za-z0-9_])PostCommitContext([^A-Za-z0-9_]|$)\' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -vE \':(pub (async )?fn PostCommitContext::|pub (\\([a-z]+\\) )?struct PostCommitContext |pub impl .* for PostCommitContext$)\'`）→ 2 行：'
+        '本行的回调参数 `src/runtime/pkg.generated.mbti:423` 与根门面的类型重导出 `src/pkg.generated.mbti:845`；没有返回值、公开字段或开放 trait 方法参数位置。'
+        '(2) 公开方法与字段（第 (0)(8)(8b) 节）。12 个公开方法中 `dispatch`、`dispatch_event_source`、`erase_subject` 是 TR-142、TR-143、TR-144；'
+        '其余 9 个（`aggregate`、`count`、`find_one`、`find_page`、`find_records`、`find_relations`、`get_global_value`、`hydrate_lookups`、`now_ms`）不在人口里，也不到达汇点集：'
+        '`$D` 的 `all-edges2.tsv`、`s5-edges.tsv` 上含 `PostCommitContext` 的边只以这 3 个方法为调用方，`storage-edges.tsv`、`rebind-edges.tsv`、`writeset-edges.tsv` 上为 0；'
+        '本树上的方法体（`src/runtime/post_commit.mbt:233`–`:600`）对私有字段的使用只有 `ERStorage` 的读方法与 `ReadExecutor::Driver(…).hydrate_lookups`（`:258`–`:360`、`:470`–`:572`）和三处转入 `Controller`（`:388`、`:418`、`:446`），'
+        '没有原始 `.execute(`、`.query(`、`_in_tx(`、`put`、`delete` 调用。`impl RecordReader for PostCommitContext` 的 trait（`src/runtime/pkg.generated.mbti:894`–`:903`）只有读方法与 `now_ms`，实现即上面 `src/runtime/post_commit.mbt:470`–`:572` 的读。'
+        '公开字段是 `interaction_name`、`event_id`（字符串）、`interaction_ctx`（`InteractionContext`）、`mutations`（`Array[@storage.RecordMutationEvent]`）、`after_dispatch_context`（`Map[String, @json.Json]`），'
+        '类型都不在句柄基础集里（第 (0) 节：在 `0a81e35` 上派生的 50 个类型里只有 `PostCommitContext` 本身），没有自己成行的字段。三个数据字段交出后可被回调改动，内核读同一对象的位置是：'
+        '`interaction_ctx`：唯一构造点 `src/runtime/post_commit.mbt:687` 填入的是派发路的 `redacted_ctx`（`src/runtime/controller.mbt:4027`、`:4560`），它只传给 `run_post_commit_phase`（`:4065`、`:4585`），'
+        '该函数在回调之后只把 `mutations` 交给记录变更副作用与 `after_commit`，不再读它（`src/runtime/post_commit.mbt:837`–`:876`），派发结果里也没有它；业务事务一路相同（`src/runtime/business_transaction.mbt:1860`–`:1881`）。内核不据以写入。'
+        '`mutations`：回调之后交给记录变更副作用（`src/runtime/post_commit.mbt:862`；`SideEffectContext` 只有读方法，见 TR-131 依据）与各 `RuntimeHook::after_commit`（`:870`），'
+        '内核的三个实现都不读事件数组（`src/async_computations/external_process.mbt:1550`、`src/async_computations/outbox.mbt:2359`、`src/async_computations/scheduled_trigger.mbt:1403`，参数为 `_events`，方法体为 `()`）；'
+        '同一对象放进派发结果（`src/runtime/controller.mbt:4099`、`:4619`；`src/runtime/business_transaction.mbt:1872`）。读派发结果这两个字段的内核代码只有调度器的到期排空（第 (8b) 节的 `git grep`；'
+        '`DispatchResult` 的读方法 `src/runtime/controller.mbt:96`、`:115`、`:157` 没有内核调用方）：`src/async_computations/scheduled_trigger.mbt:3505`–`:3509` 从 `res.mutations` 取宿主的新到期时间与是否改动了控制列；'
+        '路 B（`:3536` 起，`:3539` 匹配新到期时间）据新到期时间调只读的 `confirm_trigger_rescheduled_pending`（`:3300` 起，只有一条 `SELECT`，`:3307`、`:3321`），数据库里那一行确实已是待触发、尝试数 0、到期时间相符时才短路返回；'
+        '「是否改动了控制列」只传给路 A 的 `reschedule_trigger_via_defer_signal`（`:3124` 起，在 `:3211` 决定改写 `_ScheduledTrigger_` 行之前是否先读状态）；另两处只取长度计数（`:3562`、`:3588`）。'
+        '`after_dispatch_context`：同一对象放进派发结果（`src/runtime/controller.mbt:4108`、`:4628`；`src/runtime/business_transaction.mbt:1881`），排空的路 A 读其中的保留键（`src/runtime/controller.mbt:440`–`:441`，调用点 `src/async_computations/scheduled_trigger.mbt:3513`），'
+        '据以改期正在排空的 `_ScheduledTrigger_` 行（复评 c32 的探针 `evidence/cycle-33/review-c32/05-post-commit-defer-probe.txt`）。'
+        '后两个字段被回调改动时，内核据以写入的是调度器到期排空这一已成行入口（TR-038、TR-039；TR-006 转发）的写：被写的是 `_ScheduledTrigger_` 中正在排空的那一行，写集由定时触发的声明与框架表静态确定，'
+        '回调只提供改期时间，或在「触发」「改期」两种写之间选一种，不给新的写入对象；按 P-1 口径 (a) 属条件 2 的第二种情形，已登记为评审账本 OOS-20（`docs/write-surface-closure/write-surface-closure-review.md` 第 76 行，其中写明 `res.mutations` 同样被路 B 读取），'
+        '是否属缺陷（派发结果交给后提交回调时应是只读副本）由 OOS-20 记为未定。条件 2 成立。'
+        '(3) 写方法所在各行 TR-142、TR-143、TR-144 都已锁定（第 30、32 圈），依据写明唯一构造点 `src/runtime/post_commit.mbt:687` 与私有字段 `driver`、`storage`、`controller`（`:233`–`:244`；TR-144 的依据写「接收者同 TR-143」）；'
+        '本树上非测试的构造点仍只有这一处（第 (9) 节）。条件 3 成立。'
+        '三条成立，`PostCommitContext` 按设计契约 1「句柄基础集 · 排除」从句柄基础集排除（同 D-05 对 `Controller` 的做法）；本行只因交出它而成行，归类「非人口成员」，处置「不适用」，不计入未归类数。'
+        '是否成员由 M-07 第 (2) 步的重新派生确定，派生的排除名单加入 `PostCommitContext`。'
+        '前提：TR-142、TR-143、TR-144 的裁定（条件 3 陈述了它们的状态）；裁定步取三行中最晚的一个，三行在附录 H 都是「不再裁定」，本行同（附录 H 规则 L5）。'),
+})
+
 def ids():
     return set(ROWS)
 
