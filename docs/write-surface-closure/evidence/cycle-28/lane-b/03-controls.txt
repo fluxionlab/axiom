@@ -1,0 +1,122 @@
+## n1-cited-declaration-body
+edit: one statement added to the body of Controller::execute_dispatch_attempt_in_tx_inner (cited, not a row of its own)
+沿用 44 (main run: 47)
+沿用 -> 重裁: 3: HX-056 TR-098 TR-099
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 3: HX-056 TR-098 TR-099
+RESULT: as expected
+  HX-056	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-098	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-099	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+
+## n2-cited-declaration-body
+edit: one statement added to the body of Controller::new
+沿用 36 (main run: 47)
+沿用 -> 重裁: 11: HX-044 HX-054 HX-055 HX-116 HX-125 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 11: HX-044 HX-054 HX-055 HX-116 HX-125 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-044	differs:src/runtime{fn Controller::new}
+  HX-054	differs:src/runtime{fn Controller::new}
+  HX-055	differs:src/runtime{fn Controller::new}
+  HX-116	differs:src/runtime{fn Controller::new}
+  HX-125	differs:src/runtime{fn Controller::new}
+  TR-133	differs:src/runtime{fn Controller::new}
+  TR-134	differs:src/runtime{fn Controller::new}
+  TR-136	differs:src/runtime{fn Controller::new}
+  TR-137	differs:src/runtime{fn Controller::new}
+  TR-138	differs:src/runtime{fn Controller::new}
+  TR-139	differs:src/runtime{fn Controller::new}
+
+## n3-own-declaration-body
+edit: one statement added to the body of Controller::create_fact (TR-133)
+沿用 45 (main run: 47)
+沿用 -> 重裁: 2: TR-002 TR-133
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 2: TR-002 TR-133
+RESULT: as expected
+  TR-002	differs:src/runtime{fn Controller::create_fact}
+  TR-133	differs:src/runtime{fn Controller::create_fact}
+
+## n4-row-cited-by-id
+edit: one statement added to the body of StorageTransactionScope::create_fact (TR-109)
+沿用 45 (main run: 47)
+沿用 -> 重裁: 2: HX-060 TR-109
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 2: HX-060 TR-109
+RESULT: as expected
+  HX-060	differs:src/runtime{fn StorageTransactionScope::create_fact}
+  TR-109	differs:src/runtime{fn StorageTransactionScope::create_fact}
+
+## n5-cited-interface-item
+edit: one parameter added to the interface line of Controller::new
+沿用 39 (main run: 47)
+沿用 -> 重裁: 8: HX-044 HX-125 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 8: HX-044 HX-125 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+RESULT: as expected
+  HX-044	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  HX-125	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-133	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-134	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-136	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-137	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-138	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+  TR-139	differs:src/runtime/pkg.generated.mbti[fn Controller::new]
+
+## p1-positions-moved
+edit: a new declaration inserted before the first declaration of five source files and two items at the top of the runtime interface; every later line moves
+沿用 47 (main run: 47)
+沿用 -> 重裁: 0: -
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 0: -
+RESULT: as expected
+
+## p2-uncompared-declaration
+edit: one statement added to the body of Controller::set_telemetry_sink, which no row compares
+沿用 47 (main run: 47)
+沿用 -> 重裁: 0: -
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 0: -
+RESULT: as expected
+
+## n6-no-normalisation
+no normalisation: the rows whose declarations changed only by the capability notation of M-03 steps (1)(2) must turn 重裁
+沿用 24 (main run: 47)
+沿用 -> 重裁: 23: HX-002 HX-047 HX-052 HX-054 HX-055 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 TR-098 TR-099 TR-104 TR-105 TR-107 TR-108 TR-115 TR-135 TR-136 TR-138 TR-139
+重裁 -> 沿用: 0: -
+expected 沿用 -> 重裁 (computed independently from the population text): 23: HX-002 HX-047 HX-052 HX-054 HX-055 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 TR-098 TR-099 TR-104 TR-105 TR-107 TR-108 TR-115 TR-135 TR-136 TR-138 TR-139
+RESULT: as expected
+  HX-002	differs:src/async_computations{fn cleanup_single_task_table_in_tx}
+  HX-047	differs:src/runtime/pkg.generated.mbti[fn Controller::driver] ; differs:src/runtime{fn Controller::driver}
+  HX-052	differs:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs:src/computations{fn reserve_sequence_range} ; differs:src/migration{fn run_batched_short_tx_phase2} ; differs:src/migration{fn run_migration_recomputations_in_tx}
+  HX-054	differs:src/runtime/pkg.generated.mbti[fn Controller::driver] ; differs:src/runtime{fn Controller::driver}
+  HX-055	differs:src/runtime/pkg.generated.mbti[fn Controller::read_replica_driver] ; differs:src/runtime{fn Controller::read_replica_driver} ; differs:src/runtime/pkg.generated.mbti[fn Controller::driver] ; differs:src/runtime{fn Controller::driver}
+  HX-056	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner} ; differs:src/runtime{fn ActionWriteContext::update_fact} ; differs:src/runtime{fn ActionWriteContext::delete_fact} ; differs:src/runtime{fn ActionWriteContext::update_relation} ; differs:src/runtime{fn ActionWriteContext::delete_relation} ; differs:src/runtime{fn ActionWriteContext::atomic_increment} ; differs:src/runtime{fn ActionWriteContext::atomic_compare_and_set}
+  SN-001	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-002	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-003	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-004	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  SN-005	differs:src/storage{fn ERStorage::find_page} ; differs:src/storage{fn ERStorage::find}
+  SN-006	differs:src/storage{fn ERStorage::find} ; differs:src/storage{fn ERStorage::find_page}
+  TR-098	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-099	differs:src/runtime{fn Controller::execute_dispatch_attempt_in_tx_inner}
+  TR-104	differs:src/runtime{fn BusinessTransactionScope::update_fact}
+  TR-105	differs:src/runtime{fn BusinessTransactionScope::delete_fact}
+  TR-107	differs:src/runtime{fn BusinessTransactionScope::update_relation}
+  TR-108	differs:src/runtime{fn BusinessTransactionScope::delete_relation}
+  TR-115	differs:src/runtime{fn ActionWriteContext::update_fact}
+  TR-135	differs:src/runtime{fn Controller::update_fact}
+  TR-136	differs:src/runtime{fn Controller::delete_fact}
+  TR-138	differs:src/runtime{fn Controller::update_relation}
+  TR-139	differs:src/runtime{fn Controller::delete_relation}
+
+## n7-wrong-order
+rule 2 before rule 1: accessor calls are left as `.storage()` and differ from the base field read
+沿用 45 (main run: 47)
+沿用 -> 重裁: 2: HX-002 HX-052
+重裁 -> 沿用: 0: -
+RESULT: no independent expectation (see note)
+  HX-002	differs:src/async_computations{fn cleanup_single_task_table_in_tx}
+  HX-052	differs:src/async_computations{fn AsyncComputationEngine::handle_async_return} ; differs:src/computations{fn reserve_sequence_range} ; differs:src/migration{fn run_batched_short_tx_phase2} ; differs:src/migration{fn run_migration_recomputations_in_tx}
+
