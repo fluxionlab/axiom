@@ -248,28 +248,34 @@ async fn run_explicit_record_id_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
   })
   rt.setup()
 
-  let cus = ctrl.create_fact(
-    "XCustomer",
-    Map([
-      ("id", @axiom.SqlValue::Text(cus_id)),
-      ("name", @axiom.SqlValue::Text("Alice")),
-    ]),
-  )
+  let cus = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "XCustomer",
+      Map([
+        ("id", @axiom.SqlValue::Text(cus_id)),
+        ("name", @axiom.SqlValue::Text("Alice")),
+      ]),
+    )
   assert_eq(cus.id(), Some(cus_id))
-  let _ = ctrl.create_fact(
-    "XLabel",
-    Map([
-      ("id", @axiom.SqlValue::Text(lbl_id)),
-      ("name", @axiom.SqlValue::Text("vip")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "XInvoice",
-    Map([
-      ("id", @axiom.SqlValue::Text(inv_id)),
-      ("customer_ref", @axiom.SqlValue::Text(cus_id)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "XLabel",
+      Map([
+        ("id", @axiom.SqlValue::Text(lbl_id)),
+        ("name", @axiom.SqlValue::Text("vip")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "XInvoice",
+      Map([
+        ("id", @axiom.SqlValue::Text(inv_id)),
+        ("customer_ref", @axiom.SqlValue::Text(cus_id)),
+      ]),
+    )
   let opened = ctrl.dispatch("XOpenOrders", @axiom.InteractionContext::new())
   assert_true(opened.error is None)
 
@@ -281,11 +287,13 @@ async fn run_explicit_record_id_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
     )
     .unwrap()
   assert_eq(cus_db.get("order_cnt"), Some(@axiom.SqlValue::Int(3L)))
-  let _ = ctrl.update_fact(
-    "XCustomer",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(cus_id)),
-    Map([("name", @axiom.SqlValue::Text("Alicia"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "XCustomer",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(cus_id)),
+      Map([("name", @axiom.SqlValue::Text("Alicia"))]),
+    )
   let inv = ctrl
     .find_one(
       "XInvoice",
@@ -357,10 +365,9 @@ async fn run_explicit_record_id_e2e(drv : &@axiom.DatabaseDriver) -> Unit {
 
   // Application IDs coexist with automatic `rec_<n>` IDs (explicit non-`rec_` IDs are not
   // observed by the sequence).
-  let auto = ctrl.create_fact(
-    "XLabel",
-    Map([("name", @axiom.SqlValue::Text("auto"))]),
-  )
+  let auto = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("XLabel", Map([("name", @axiom.SqlValue::Text("auto"))]))
   assert_true(auto.id().unwrap().has_prefix("rec_"))
 
   // Ordering by id is byte-wise on both dialects.

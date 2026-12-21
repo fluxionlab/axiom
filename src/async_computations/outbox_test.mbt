@@ -580,11 +580,13 @@ async fn run_outbox_capture_and_rollback_suite(
   let orders = controller.find_records("Order")
   assert_eq(orders.length(), 1)
   let oid = orders[0].id().unwrap()
-  let _ = controller.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-    Map([("status", @driver.SqlValue::Text("paid"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+      Map([("status", @driver.SqlValue::Text("paid"))]),
+    )
   let paid_entries = outbox.list_entries(driver, topic=Some("orders.paid"))
   assert_eq(paid_entries.length(), 1)
   let pe = paid_entries[0]
@@ -606,18 +608,21 @@ async fn run_outbox_capture_and_rollback_suite(
   }
 
   // Relation Create & Delete outbox
-  let tag_rec = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("vip"))]),
-  )
+  let tag_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("vip"))]))
   let tid = tag_rec.id().unwrap()
-  let _ = controller.create_relation(
-    "OrderTag",
-    oid,
-    tid,
-    properties=Map([("added_by", @driver.SqlValue::Text("admin"))]),
-  )
-  let _ = controller.delete_relation("OrderTag", oid, tid)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderTag",
+      oid,
+      tid,
+      properties=Map([("added_by", @driver.SqlValue::Text("admin"))]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("OrderTag", oid, tid)
   let rel_entries = outbox.list_entries(driver, topic=Some("orders.tags"))
   assert_eq(rel_entries.length(), 2)
   assert_eq(rel_entries[0].mutation_kind, "create")
@@ -629,10 +634,12 @@ async fn run_outbox_capture_and_rollback_suite(
   assert_true(rel_entries[1].old_record is Some(_))
 
   // Entity Delete outbox with redacted old_record
-  let _ = controller.delete_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+    )
   let del_entries = outbox.list_entries(driver, topic=Some("orders.deleted"))
   assert_eq(del_entries.length(), 1)
   assert_eq(del_entries[0].mutation_kind, "delete")
@@ -742,48 +749,58 @@ async test "OutboxEngine requires_full_old_record=false preserves PlanDriven bli
     @storage.UpdateOldRecordPolicy::PlanDriven,
   )
 
-  let p_rec = controller.create_fact(
-    "PlainItem",
-    Map([
-      ("title", @driver.SqlValue::Text("alpha")),
-      ("qty", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let p_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "PlainItem",
+      Map([
+        ("title", @driver.SqlValue::Text("alpha")),
+        ("qty", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let pid = p_rec.id().unwrap()
-  let w_rec = controller.create_fact(
-    "WatchedItem",
-    Map([
-      ("title", @driver.SqlValue::Text("beta")),
-      ("status", @driver.SqlValue::Text("open")),
-    ]),
-  )
+  let w_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WatchedItem",
+      Map([
+        ("title", @driver.SqlValue::Text("beta")),
+        ("status", @driver.SqlValue::Text("open")),
+      ]),
+    )
   let wid = w_rec.id().unwrap()
 
   // Blind update on PlainItem MUST execute ZERO SELECT queries!
   spy.select_sqls.clear()
-  let _ = controller.update_fact(
-    "PlainItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-    Map([("title", @driver.SqlValue::Text("alpha-2"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "PlainItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+      Map([("title", @driver.SqlValue::Text("alpha-2"))]),
+    )
   assert_eq(spy.select_sqls.length(), 0)
 
   // Updating non-live column `title` on WatchedItem MUST ALSO execute ZERO SELECT queries,
   // while still reconstructing unchanged `old_record.status = "open"`!
   spy.select_sqls.clear()
-  let _ = controller.update_fact(
-    "WatchedItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(wid)),
-    Map([("title", @driver.SqlValue::Text("beta-2"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WatchedItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(wid)),
+      Map([("title", @driver.SqlValue::Text("beta-2"))]),
+    )
   assert_eq(spy.select_sqls.length(), 0)
 
   // Updating live column `status` fetches minimal old column and records old_record="open" -> payload="closed"
-  let _ = controller.update_fact(
-    "WatchedItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(wid)),
-    Map([("status", @driver.SqlValue::Text("closed"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WatchedItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(wid)),
+      Map([("status", @driver.SqlValue::Text("closed"))]),
+    )
   let w_entries = outbox.list_entries(spy_ref, topic=Some("watched.updated"))
   assert_eq(w_entries.length(), 2)
   assert_eq(
@@ -813,19 +830,23 @@ async test "OutboxEngine requires_full_old_record=false preserves PlanDriven bli
       pg_ctrl.effective_update_old_record_policy("PlainItem"),
       @storage.UpdateOldRecordPolicy::PlanDriven,
     )
-    let r = pg_ctrl.create_fact(
-      "PlainItem",
-      Map([
-        ("title", @driver.SqlValue::Text("pg-1")),
-        ("qty", @driver.SqlValue::Int(5L)),
-      ]),
-    )
+    let r = pg_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PlainItem",
+        Map([
+          ("title", @driver.SqlValue::Text("pg-1")),
+          ("qty", @driver.SqlValue::Int(5L)),
+        ]),
+      )
     pg_spy.select_sqls.clear()
-    let _ = pg_ctrl.update_fact(
-      "PlainItem",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r.id().unwrap())),
-      Map([("qty", @driver.SqlValue::Int(9L))]),
-    )
+    let _ = pg_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "PlainItem",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r.id().unwrap())),
+        Map([("qty", @driver.SqlValue::Int(9L))]),
+      )
     assert_eq(pg_spy.select_sqls.length(), 0)
   })
 }
@@ -877,27 +898,33 @@ async fn run_outbox_consumer_lifecycle_suite(
   controller.setup()
 
   // Seed 2 retryable jobs and 1 zero-retry job
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("kind", @driver.SqlValue::Text("retry")),
-      ("payload", @driver.SqlValue::Text("r1")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("kind", @driver.SqlValue::Text("retry")),
-      ("payload", @driver.SqlValue::Text("r2")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("kind", @driver.SqlValue::Text("zero")),
-      ("payload", @driver.SqlValue::Text("z1")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("kind", @driver.SqlValue::Text("retry")),
+        ("payload", @driver.SqlValue::Text("r1")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("kind", @driver.SqlValue::Text("retry")),
+        ("payload", @driver.SqlValue::Text("r2")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("kind", @driver.SqlValue::Text("zero")),
+        ("payload", @driver.SqlValue::Text("z1")),
+      ]),
+    )
 
   // Topic filtering + limit + FIFO
   let b1 = outbox.claim_outbox_batch(
@@ -1129,13 +1156,15 @@ async fn run_outbox_consumer_lifecycle_suite(
   assert_true(bad_cleanup_rejected)
 
   // Create one more Pending entry so we confirm cleanup never deletes Pending
-  let _ = controller.create_fact(
-    "Job",
-    Map([
-      ("kind", @driver.SqlValue::Text("retry")),
-      ("payload", @driver.SqlValue::Text("r3-keep")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Job",
+      Map([
+        ("kind", @driver.SqlValue::Text("retry")),
+        ("payload", @driver.SqlValue::Text("r3-keep")),
+      ]),
+    )
   // e2 was acked at t=1000, e1 was acked at t=6500, ez is DeadLetter at t=4000
   // Cleanup Acked older than 2000ms at t=7000 (cutoff=5000) -> deletes ONLY e2!
   clock.set(7000L)
@@ -1212,13 +1241,15 @@ async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplica
 
     // Part A: Explicit non-blocking SKIP LOCKED proof across 2 simultaneous PG connections
     for i = 0; i < 6; i = i + 1 {
-      let _ = controller.create_fact(
-        "ConcItem",
-        Map([
-          ("seq", @driver.SqlValue::Int(i.to_int64())),
-          ("lane", @driver.SqlValue::Text("a")),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcItem",
+          Map([
+            ("seq", @driver.SqlValue::Int(i.to_int64())),
+            ("lane", @driver.SqlValue::Text("a")),
+          ]),
+        )
     }
     let tx1 = driver.begin_transaction(@driver.IsolationLevel::ReadCommitted)
     let batch_tx1 = outbox.claim_outbox_batch_in_tx(
@@ -1258,13 +1289,15 @@ async test "Real PostgreSQL multi-connection FOR UPDATE SKIP LOCKED zero-duplica
     // Part B: 8 concurrent workers racing across 40 pending entries -> exact-once claim
     for i = 0; i < 40; i = i + 1 {
       let lane = if i % 2 == 0 { "a" } else { "b" }
-      let _ = controller.create_fact(
-        "ConcItem",
-        Map([
-          ("seq", @driver.SqlValue::Int((100 + i).to_int64())),
-          ("lane", @driver.SqlValue::Text(lane)),
-        ]),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "ConcItem",
+          Map([
+            ("seq", @driver.SqlValue::Int((100 + i).to_int64())),
+            ("lane", @driver.SqlValue::Text(lane)),
+          ]),
+        )
     }
     let claimed_ids : Array[Int64] = []
     let mut race_err : String? = None
@@ -1462,40 +1495,48 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   controller.setup()
 
   // Seed prefix-overlapping subjects: "u1" and "u10"
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u1")),
-      ("email", @driver.SqlValue::Text("u1@example.com")),
-      ("phone", @driver.SqlValue::Text("555-0001")),
-      ("api_token", @driver.SqlValue::Text("tok-u1-secret")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u10")),
-      ("email", @driver.SqlValue::Text("u10@example.com")),
-      ("phone", @driver.SqlValue::Text("555-0010")),
-      ("api_token", @driver.SqlValue::Text("tok-u10-secret")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Profile",
-    Map([
-      ("id", @driver.SqlValue::Text("p1")),
-      ("user_id", @driver.SqlValue::Text("u1")),
-      ("address", @driver.SqlValue::Text("1 Main St")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Profile",
-    Map([
-      ("id", @driver.SqlValue::Text("p10")),
-      ("user_id", @driver.SqlValue::Text("u10")),
-      ("address", @driver.SqlValue::Text("10 Oak Ave")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u1")),
+        ("email", @driver.SqlValue::Text("u1@example.com")),
+        ("phone", @driver.SqlValue::Text("555-0001")),
+        ("api_token", @driver.SqlValue::Text("tok-u1-secret")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u10")),
+        ("email", @driver.SqlValue::Text("u10@example.com")),
+        ("phone", @driver.SqlValue::Text("555-0010")),
+        ("api_token", @driver.SqlValue::Text("tok-u10-secret")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Profile",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("user_id", @driver.SqlValue::Text("u1")),
+        ("address", @driver.SqlValue::Text("1 Main St")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Profile",
+      Map([
+        ("id", @driver.SqlValue::Text("p10")),
+        ("user_id", @driver.SqlValue::Text("u10")),
+        ("address", @driver.SqlValue::Text("10 Oak Ave")),
+      ]),
+    )
   let _ = controller.dispatch(
     "UpdateUserEmail",
     @runtime.InteractionContext::new(
@@ -1584,40 +1625,48 @@ async fn run_pii_erasure_and_pseudonymize_suite(
   assert_true(saw_u10_intact)
 
   // Now create a fresh subject "u2" alongside "u20" and test Erase mode (with Delete+old_record OutboxSpecs active!)
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u2")),
-      ("email", @driver.SqlValue::Text("u2@example.com")),
-      ("phone", @driver.SqlValue::Text("555-0002")),
-      ("api_token", @driver.SqlValue::Text("tok-u2-secret")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u20")),
-      ("email", @driver.SqlValue::Text("u20@example.com")),
-      ("phone", @driver.SqlValue::Text("555-0020")),
-      ("api_token", @driver.SqlValue::Text("tok-u20-secret")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Profile",
-    Map([
-      ("id", @driver.SqlValue::Text("p2")),
-      ("user_id", @driver.SqlValue::Text("u2")),
-      ("address", @driver.SqlValue::Text("2 Pine Rd")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Profile",
-    Map([
-      ("id", @driver.SqlValue::Text("p20")),
-      ("user_id", @driver.SqlValue::Text("u20")),
-      ("address", @driver.SqlValue::Text("20 Cedar Ln")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u2")),
+        ("email", @driver.SqlValue::Text("u2@example.com")),
+        ("phone", @driver.SqlValue::Text("555-0002")),
+        ("api_token", @driver.SqlValue::Text("tok-u2-secret")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u20")),
+        ("email", @driver.SqlValue::Text("u20@example.com")),
+        ("phone", @driver.SqlValue::Text("555-0020")),
+        ("api_token", @driver.SqlValue::Text("tok-u20-secret")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Profile",
+      Map([
+        ("id", @driver.SqlValue::Text("p2")),
+        ("user_id", @driver.SqlValue::Text("u2")),
+        ("address", @driver.SqlValue::Text("2 Pine Rd")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Profile",
+      Map([
+        ("id", @driver.SqlValue::Text("p20")),
+        ("user_id", @driver.SqlValue::Text("u20")),
+        ("address", @driver.SqlValue::Text("20 Cedar Ln")),
+      ]),
+    )
 
   let erase_rep = controller.erase_subject(
     "User",
@@ -1830,52 +1879,64 @@ async fn run_multihop_pii_outbox_suite(
   outbox.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Author",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("email", @driver.SqlValue::Text("a1@example.com")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Author",
-    Map([
-      ("id", @driver.SqlValue::Text("a10")),
-      ("email", @driver.SqlValue::Text("a10@example.com")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Post",
-    Map([
-      ("id", @driver.SqlValue::Text("post1")),
-      ("title", @driver.SqlValue::Text("p1")),
-      ("author", @driver.SqlValue::Text("a1")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Post",
-    Map([
-      ("id", @driver.SqlValue::Text("post10")),
-      ("title", @driver.SqlValue::Text("p10")),
-      ("author", @driver.SqlValue::Text("a10")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Comment",
-    Map([
-      ("id", @driver.SqlValue::Text("c1")),
-      ("post", @driver.SqlValue::Text("post1")),
-      ("body", @driver.SqlValue::Text("private-comment-of-a1")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Comment",
-    Map([
-      ("id", @driver.SqlValue::Text("c10")),
-      ("post", @driver.SqlValue::Text("post10")),
-      ("body", @driver.SqlValue::Text("private-comment-of-a10")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Author",
+      Map([
+        ("id", @driver.SqlValue::Text("a1")),
+        ("email", @driver.SqlValue::Text("a1@example.com")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Author",
+      Map([
+        ("id", @driver.SqlValue::Text("a10")),
+        ("email", @driver.SqlValue::Text("a10@example.com")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("id", @driver.SqlValue::Text("post1")),
+        ("title", @driver.SqlValue::Text("p1")),
+        ("author", @driver.SqlValue::Text("a1")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("id", @driver.SqlValue::Text("post10")),
+        ("title", @driver.SqlValue::Text("p10")),
+        ("author", @driver.SqlValue::Text("a10")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Comment",
+      Map([
+        ("id", @driver.SqlValue::Text("c1")),
+        ("post", @driver.SqlValue::Text("post1")),
+        ("body", @driver.SqlValue::Text("private-comment-of-a1")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Comment",
+      Map([
+        ("id", @driver.SqlValue::Text("c10")),
+        ("post", @driver.SqlValue::Text("post10")),
+        ("body", @driver.SqlValue::Text("private-comment-of-a10")),
+      ]),
+    )
 
   let pre_rows = outbox.list_entries(driver, topic=Some("comments.audit"))
   assert_eq(pre_rows.length(), 2)

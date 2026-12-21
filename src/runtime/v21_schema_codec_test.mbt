@@ -280,14 +280,16 @@ async fn run_runtime_codec_e2e(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed parent Org with a secret field
-  let _ = ctrl.create_fact(
-    "CodecOrg",
-    Map([
-      ("id", @driver.SqlValue::Text("org-1")),
-      ("name", @driver.SqlValue::Text("Acme Fin")),
-      ("org_secret", @driver.SqlValue::Text("ORG_TOP_SECRET_777")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CodecOrg",
+      Map([
+        ("id", @driver.SqlValue::Text("org-1")),
+        ("name", @driver.SqlValue::Text("Acme Fin")),
+        ("org_secret", @driver.SqlValue::Text("ORG_TOP_SECRET_777")),
+      ]),
+    )
 
   // Decode inbound JSON payload with > 2^53-1 Int64, Decimal(18,4), Bool, Bytes, Json, EntityRef, and implicit req_id
   let create_raw_str =
@@ -719,18 +721,20 @@ async fn run_runtime_merged_codec_dispatch_e2e(
   })
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "QuotaAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("qa-e2e-1")),
-      ("holder", @driver.SqlValue::Text("Bob")),
-      (
-        "quota",
-        @driver.SqlValue::Decimal(@core.DecimalValue::from_string("100")),
-      ),
-      ("verified", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "QuotaAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("qa-e2e-1")),
+        ("holder", @driver.SqlValue::Text("Bob")),
+        (
+          "quota",
+          @driver.SqlValue::Decimal(@core.DecimalValue::from_string("100")),
+        ),
+        ("verified", @driver.SqlValue::Bool(false)),
+      ]),
+    )
 
   // Controller::decode_interaction_payload_json decodes partial Entity + Payload control fields
   let decoded = ctrl.decode_interaction_payload_json(

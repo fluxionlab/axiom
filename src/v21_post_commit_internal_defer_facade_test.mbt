@@ -64,21 +64,25 @@ async fn run_v21_post_commit_internal_defer_facade_e2e(
   let ctrl = managed.controller
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "FacUser",
-    Map([
-      ("id", @axiom.SqlValue::Text("u_fac_1")),
-      ("email", @axiom.SqlValue::Text("fac@example.com")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "FacTask",
-    Map([
-      ("id", @axiom.SqlValue::Text("t_fac_1")),
-      ("status", @axiom.SqlValue::Text("open")),
-      ("due_at_ms", @axiom.SqlValue::Int(5000L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacUser",
+      Map([
+        ("id", @axiom.SqlValue::Text("u_fac_1")),
+        ("email", @axiom.SqlValue::Text("fac@example.com")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacTask",
+      Map([
+        ("id", @axiom.SqlValue::Text("t_fac_1")),
+        ("status", @axiom.SqlValue::Text("open")),
+        ("due_at_ms", @axiom.SqlValue::Int(5000L)),
+      ]),
+    )
 
   let mut defer_once = true
   ctrl.register_action("FacInternalTick", async fn(wctx, ictx) {

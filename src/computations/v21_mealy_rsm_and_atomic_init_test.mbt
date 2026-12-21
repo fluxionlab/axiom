@@ -206,7 +206,9 @@ async fn run_mealy_rsm_case(
   ctrl.setup()
 
   // 1. Multi-source cancel from pending, running (non-first source state!), and retrying
-  let j_pending = ctrl.create_fact("MealyJob", Map([]))
+  let j_pending = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MealyJob", Map([]))
   let j_pending_id = j_pending.id().unwrap()
   assert_eq(
     j_pending.get("status"),
@@ -218,14 +220,16 @@ async fn run_mealy_rsm_case(
     Some(@driver.SqlValue::Int(0L)),
     msg=label + ": initial ver materialized",
   )
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_pending_id)),
-      ("kind", @driver.SqlValue::Text("cancel")),
-      ("msg", @driver.SqlValue::Text("from_pending")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_pending_id)),
+        ("kind", @driver.SqlValue::Text("cancel")),
+        ("msg", @driver.SqlValue::Text("from_pending")),
+      ]),
+    )
   let p_after = ctrl
     .find_one(
       "MealyJob",
@@ -237,23 +241,29 @@ async fn run_mealy_rsm_case(
   assert_eq(p_after.get("ver"), Some(@driver.SqlValue::Int(1L)))
 
   // Cancel from "running" (verifies CAS matches cur_state="running", NOT tr.current="pending"!)
-  let j_running = ctrl.create_fact("MealyJob", Map([]))
+  let j_running = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MealyJob", Map([]))
   let j_running_id = j_running.id().unwrap()
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_running_id)),
-      ("kind", @driver.SqlValue::Text("start")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_running_id)),
-      ("kind", @driver.SqlValue::Text("cancel")),
-      ("msg", @driver.SqlValue::Text("from_running")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_running_id)),
+        ("kind", @driver.SqlValue::Text("start")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_running_id)),
+        ("kind", @driver.SqlValue::Text("cancel")),
+        ("msg", @driver.SqlValue::Text("from_running")),
+      ]),
+    )
   let r_after = ctrl
     .find_one(
       "MealyJob",
@@ -265,26 +275,29 @@ async fn run_mealy_rsm_case(
   assert_eq(r_after.get("ver"), Some(@driver.SqlValue::Int(2L)))
 
   // 2. Branching by BoolExp::FieldRef host_match: retry_count < max_retries vs >= max_retries
-  let j_retry = ctrl.create_fact(
-    "MealyJob",
-    Map([("max_retries", @driver.SqlValue::Int(2L))]),
-  )
+  let j_retry = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MealyJob", Map([("max_retries", @driver.SqlValue::Int(2L))]))
   let j_retry_id = j_retry.id().unwrap()
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_retry_id)),
-      ("kind", @driver.SqlValue::Text("start")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_retry_id)),
+        ("kind", @driver.SqlValue::Text("start")),
+      ]),
+    )
   // Retry #1: 0 < 2 -> retrying, retry_count = 1
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_retry_id)),
-      ("kind", @driver.SqlValue::Text("retry")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_retry_id)),
+        ("kind", @driver.SqlValue::Text("retry")),
+      ]),
+    )
   let rt1 = ctrl
     .find_one(
       "MealyJob",
@@ -296,13 +309,15 @@ async fn run_mealy_rsm_case(
   assert_eq(rt1.get("ver"), Some(@driver.SqlValue::Int(2L)))
 
   // Retry #2 (self-loop on retrying): 1 < 2 -> retrying, retry_count = 2
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_retry_id)),
-      ("kind", @driver.SqlValue::Text("retry")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_retry_id)),
+        ("kind", @driver.SqlValue::Text("retry")),
+      ]),
+    )
   let rt2 = ctrl
     .find_one(
       "MealyJob",
@@ -314,13 +329,15 @@ async fn run_mealy_rsm_case(
   assert_eq(rt2.get("ver"), Some(@driver.SqlValue::Int(3L)))
 
   // Retry #3: 2 >= 2 -> failed!
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_retry_id)),
-      ("kind", @driver.SqlValue::Text("retry")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_retry_id)),
+        ("kind", @driver.SqlValue::Text("retry")),
+      ]),
+    )
   let rt3 = ctrl
     .find_one(
       "MealyJob",
@@ -335,13 +352,15 @@ async fn run_mealy_rsm_case(
   let mut caught_cas = false
   let mut cas_detail = ""
   try {
-    let _ = ctrl.create_fact(
-      "MealyJobEvt",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j_retry_id)),
-        ("kind", @driver.SqlValue::Text("cancel")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MealyJobEvt",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j_retry_id)),
+          ("kind", @driver.SqlValue::Text("cancel")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ConcurrencyConflict(kind~, detail~, ..) =>
       if kind == @runtime.ConcurrencyConflictKind::StateCasMismatch {
@@ -362,26 +381,29 @@ async fn run_mealy_rsm_case(
   )
 
   // 3. Unsatisfied host_match -> Skip (no transition, no error), then satisfied -> transition
-  let j_esc = ctrl.create_fact(
-    "MealyJob",
-    Map([("priority", @driver.SqlValue::Int(3L))]),
-  )
+  let j_esc = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("MealyJob", Map([("priority", @driver.SqlValue::Int(3L))]))
   let j_esc_id = j_esc.id().unwrap()
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_esc_id)),
-      ("kind", @driver.SqlValue::Text("start")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_esc_id)),
+        ("kind", @driver.SqlValue::Text("start")),
+      ]),
+    )
   // priority=3 < 10 -> escalate must NOT transition and must NOT error
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_esc_id)),
-      ("kind", @driver.SqlValue::Text("escalate")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_esc_id)),
+        ("kind", @driver.SqlValue::Text("escalate")),
+      ]),
+    )
   let esc_before = ctrl
     .find_one(
       "MealyJob",
@@ -396,21 +418,25 @@ async fn run_mealy_rsm_case(
   assert_eq(esc_before.get("ver"), Some(@driver.SqlValue::Int(1L)))
 
   // Raise priority to 12 -> now escalate transitions running -> escalated
-  let _ = ctrl.update_fact(
-    "MealyJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_esc_id)),
-    Map([("priority", @driver.SqlValue::Int(12L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "MealyJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j_esc_id)),
+      Map([("priority", @driver.SqlValue::Int(12L))]),
+    )
   // 4. Ambiguity rejection when two host_match branches match distinct next states
   let mut caught_ambig = false
   try {
-    let _ = ctrl.create_fact(
-      "MealyJobEvt",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j_esc_id)),
-        ("kind", @driver.SqlValue::Text("ambig")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MealyJobEvt",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j_esc_id)),
+          ("kind", @driver.SqlValue::Text("ambig")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) =>
       caught_ambig = message.contains("ambiguous")
@@ -423,13 +449,15 @@ async fn run_mealy_rsm_case(
   )
 
   // Escalate now succeeds
-  let _ = ctrl.create_fact(
-    "MealyJobEvt",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j_esc_id)),
-      ("kind", @driver.SqlValue::Text("escalate")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MealyJobEvt",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j_esc_id)),
+        ("kind", @driver.SqlValue::Text("escalate")),
+      ]),
+    )
   let esc_after = ctrl
     .find_one(
       "MealyJob",
@@ -442,13 +470,15 @@ async fn run_mealy_rsm_case(
   // Negative: host_match satisfied (priority=12 >= 10) but state is now 'escalated' != 'running' -> StateCasMismatch
   let mut caught_wrong_state = false
   try {
-    let _ = ctrl.create_fact(
-      "MealyJobEvt",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j_esc_id)),
-        ("kind", @driver.SqlValue::Text("escalate")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MealyJobEvt",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j_esc_id)),
+          ("kind", @driver.SqlValue::Text("escalate")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ConcurrencyConflict(kind~, ..) =>
       caught_wrong_state = kind ==
@@ -572,33 +602,41 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
     ctrl.setup()
 
     // A. Concurrent multi-source self-loop increments (8 parallel workers): zero lost updates
-    let j1 = ctrl.create_fact("ConcMealyJob", Map([]))
+    let j1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("ConcMealyJob", Map([]))
     let j1_id = j1.id().unwrap()
-    let _ = ctrl.create_fact(
-      "ConcMealyEvt",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j1_id)),
-        ("kind", @driver.SqlValue::Text("activate")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcMealyEvt",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j1_id)),
+          ("kind", @driver.SqlValue::Text("activate")),
+        ]),
+      )
     // Move to 'retrying' first so all 8 concurrent bumps hit the self-loop on 'retrying'
-    let _ = ctrl.create_fact(
-      "ConcMealyEvt",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j1_id)),
-        ("kind", @driver.SqlValue::Text("bump")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcMealyEvt",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j1_id)),
+          ("kind", @driver.SqlValue::Text("bump")),
+        ]),
+      )
     @async.with_task_group(fn(group) {
       for _i = 0; _i < 8; _i = _i + 1 {
         group.spawn_bg(async fn() {
-          let _ = ctrl.create_fact(
-            "ConcMealyEvt",
-            Map([
-              ("job_id", @driver.SqlValue::Text(j1_id)),
-              ("kind", @driver.SqlValue::Text("bump")),
-            ]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "ConcMealyEvt",
+              Map([
+                ("job_id", @driver.SqlValue::Text(j1_id)),
+                ("kind", @driver.SqlValue::Text("bump")),
+              ]),
+            )
         })
       }
     })
@@ -622,7 +660,9 @@ async test "Postgres concurrent multi-source CAS & self-loop row lock (zero lost
       for _i = 0; _i < 2; _i = _i + 1 {
         group.spawn_bg(async fn() {
           let res : Result[@storage.Record, @runtime.RuntimeError] = Ok(
-            ctrl.create_fact(
+            ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
               "ConcMealyEvt",
               Map([
                 ("job_id", @driver.SqlValue::Text(j1_id)),
@@ -897,13 +937,15 @@ async fn run_atomic_init_rules_case(
   assert_db_column_not_null(drv, init_rel_table, "ver", true, label)
 
   // A. Controller::create_fact (all 3 branches + fence_property remains Null)
-  let c_vip = ctrl.create_fact(
-    "InitOrder",
-    Map([
-      ("amount", @driver.SqlValue::Int(500L)),
-      ("is_vip", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let c_vip = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "InitOrder",
+      Map([
+        ("amount", @driver.SqlValue::Int(500L)),
+        ("is_vip", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_eq(c_vip.get("status"), Some(@driver.SqlValue::Text("vip_review")))
   assert_eq(c_vip.get("ver"), Some(@driver.SqlValue::Int(0L)))
   assert_eq(
@@ -913,10 +955,12 @@ async fn run_atomic_init_rules_case(
       ": fence_property must never be written on insert materialization",
   )
 
-  let c_manual = ctrl.create_fact(
-    "InitOrder",
-    Map([("amount", @driver.SqlValue::Int(100L))]), // threshold defaults to 100 -> 100 >= 100 -> manual_review
-  )
+  let c_manual = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "InitOrder",
+      Map([("amount", @driver.SqlValue::Int(100L))]), // threshold defaults to 100 -> 100 >= 100 -> manual_review
+    )
   assert_eq(
     c_manual.get("status"),
     Some(@driver.SqlValue::Text("manual_review")),
@@ -925,22 +969,23 @@ async fn run_atomic_init_rules_case(
   )
   assert_eq(c_manual.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
-  let c_auto = ctrl.create_fact(
-    "InitOrder",
-    Map([("amount", @driver.SqlValue::Int(40L))]),
-  )
+  let c_auto = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("InitOrder", Map([("amount", @driver.SqlValue::Int(40L))]))
   assert_eq(c_auto.get("status"), Some(@driver.SqlValue::Text("auto_approved")))
   assert_eq(c_auto.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
   // B. Controller::create_facts_batch
-  let c_batch = ctrl.create_facts_batch("InitOrder", [
-    Map([
-      ("amount", @driver.SqlValue::Int(10L)),
-      ("is_vip", @driver.SqlValue::Bool(true)),
-    ]),
-    Map([("amount", @driver.SqlValue::Int(150L))]),
-    Map([("amount", @driver.SqlValue::Int(20L))]),
-  ])
+  let c_batch = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("InitOrder", [
+      Map([
+        ("amount", @driver.SqlValue::Int(10L)),
+        ("is_vip", @driver.SqlValue::Bool(true)),
+      ]),
+      Map([("amount", @driver.SqlValue::Int(150L))]),
+      Map([("amount", @driver.SqlValue::Int(20L))]),
+    ])
   assert_eq(c_batch.length(), 3)
   assert_eq(
     c_batch[0].get("status"),
@@ -1051,13 +1096,15 @@ async fn run_atomic_init_rules_case(
   // E. Negative control: DerivedFieldGuard STILL rejects direct user write to status or ver
   let mut guard_rejected_status = false
   try {
-    let _ = ctrl.create_fact(
-      "InitOrder",
-      Map([
-        ("amount", @driver.SqlValue::Int(10L)),
-        ("status", @driver.SqlValue::Text("vip_review")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "InitOrder",
+        Map([
+          ("amount", @driver.SqlValue::Int(10L)),
+          ("status", @driver.SqlValue::Text("vip_review")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(field~, ..) =>
       guard_rejected_status = field == "status"
@@ -1071,12 +1118,14 @@ async fn run_atomic_init_rules_case(
 
   let mut guard_rejected_ver = false
   try {
-    let _ = ctrl.create_facts_batch("InitOrder", [
-      Map([
-        ("amount", @driver.SqlValue::Int(10L)),
-        ("ver", @driver.SqlValue::Int(99L)),
-      ]),
-    ])
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_facts_batch("InitOrder", [
+        Map([
+          ("amount", @driver.SqlValue::Int(10L)),
+          ("ver", @driver.SqlValue::Int(99L)),
+        ]),
+      ])
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(field~, ..) =>
       guard_rejected_ver = field == "ver"
@@ -1089,10 +1138,12 @@ async fn run_atomic_init_rules_case(
   )
 
   // F. Custom compute_value_name fallback: insert skips plain-text status, compute_full evaluates initial_state_rules + callback
-  let cust_vip = ctrl.create_fact(
-    "InitCustomState",
-    Map([("vip", @driver.SqlValue::Bool(true))]),
-  )
+  let cust_vip = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "InitCustomState",
+      Map([("vip", @driver.SqlValue::Bool(true))]),
+    )
   let cust_vip_read = ctrl
     .find_one(
       "InitCustomState",
@@ -1111,20 +1162,20 @@ async fn run_atomic_init_rules_case(
   assert_eq(cust_vip_read.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
   // G. Relation-hosted RSM with NOT NULL status & ver + initial_state_rules
-  let u1 = ctrl.create_fact(
-    "InitUser",
-    Map([("name", @driver.SqlValue::Text("u1"))]),
-  )
-  let t1 = ctrl.create_fact(
-    "InitTeam",
-    Map([("title", @driver.SqlValue::Text("t1"))]),
-  )
-  let rel1 = ctrl.create_relation(
-    "InitMembership",
-    u1.id().unwrap(),
-    t1.id().unwrap(),
-    properties=Map([("pre_approved", @driver.SqlValue::Bool(true))]),
-  )
+  let u1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("InitUser", Map([("name", @driver.SqlValue::Text("u1"))]))
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("InitTeam", Map([("title", @driver.SqlValue::Text("t1"))]))
+  let rel1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "InitMembership",
+      u1.id().unwrap(),
+      t1.id().unwrap(),
+      properties=Map([("pre_approved", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(rel1.get("status"), Some(@driver.SqlValue::Text("active")))
   assert_eq(rel1.get("ver"), Some(@driver.SqlValue::Int(0L)))
 }
@@ -1241,26 +1292,29 @@ async fn run_field_ref_e2e_case(
   })
   ctrl.setup()
 
-  let b = ctrl.create_fact(
-    "FrBucket",
-    Map([("code", @driver.SqlValue::Text("b1"))]),
-  )
-  let _ = ctrl.create_fact(
-    "FrItem",
-    Map([
-      ("bucket_code", @driver.SqlValue::Text("b1")),
-      ("used", @driver.SqlValue::Int(5L)),
-      ("quota", @driver.SqlValue::Int(10L)),
-    ]),
-  )
-  let i2 = ctrl.create_fact(
-    "FrItem",
-    Map([
-      ("bucket_code", @driver.SqlValue::Text("b1")),
-      ("used", @driver.SqlValue::Int(15L)),
-      ("quota", @driver.SqlValue::Int(10L)),
-    ]),
-  )
+  let b = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("FrBucket", Map([("code", @driver.SqlValue::Text("b1"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FrItem",
+      Map([
+        ("bucket_code", @driver.SqlValue::Text("b1")),
+        ("used", @driver.SqlValue::Int(5L)),
+        ("quota", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+  let i2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FrItem",
+      Map([
+        ("bucket_code", @driver.SqlValue::Text("b1")),
+        ("used", @driver.SqlValue::Int(15L)),
+        ("quota", @driver.SqlValue::Int(10L)),
+      ]),
+    )
   // FilteredEntity with BoolExp::FieldRef
   let over_rows = ctrl.find_records("OverQuotaFrItem")
   assert_eq(
@@ -1295,11 +1349,13 @@ async fn run_field_ref_e2e_case(
   )
 
   // Incremental update crossing boundary: used=15 -> 8 drops count 1 -> 0
-  let _ = ctrl.update_fact(
-    "FrItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2.id().unwrap())),
-    Map([("used", @driver.SqlValue::Int(8L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FrItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(i2.id().unwrap())),
+      Map([("used", @driver.SqlValue::Int(8L))]),
+    )
   let b_read2 = ctrl
     .find_one(
       "FrBucket",
@@ -1446,21 +1502,25 @@ async fn run_shared_event_host_match_truth_table_case(
 
   // Case 3 (host_match guard priority): cur_state='running' has T1/T3 whose host_match are ALL false,
   // while another state 'retrying' has unconditional T2 -> MUST Skip (no StateCasMismatch)!
-  let j1 = ctrl.create_fact(
-    "SharedEvtJob",
-    Map([
-      ("priority", @driver.SqlValue::Int(1L)),
-      ("flag", @driver.SqlValue::Int(0L)),
-    ]),
-  )
+  let j1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtJob",
+      Map([
+        ("priority", @driver.SqlValue::Int(1L)),
+        ("flag", @driver.SqlValue::Int(0L)),
+      ]),
+    )
   let j1_id = j1.id().unwrap()
-  let _ = ctrl.create_fact(
-    "SharedEvtTrigger",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j1_id)),
-      ("op", @driver.SqlValue::Text("eval")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j1_id)),
+        ("op", @driver.SqlValue::Text("eval")),
+      ]),
+    )
   let j1_after_skip = ctrl
     .find_one(
       "SharedEvtJob",
@@ -1479,18 +1539,22 @@ async fn run_shared_event_host_match_truth_table_case(
   )
 
   // Case 1: cur_state='running' matches unique T1 (priority=12 >= 10) -> transitions to 'escalated'
-  let _ = ctrl.update_fact(
-    "SharedEvtJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
-    Map([("priority", @driver.SqlValue::Int(12L))]),
-  )
-  let _ = ctrl.create_fact(
-    "SharedEvtTrigger",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j1_id)),
-      ("op", @driver.SqlValue::Text("eval")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SharedEvtJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(j1_id)),
+      Map([("priority", @driver.SqlValue::Int(12L))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j1_id)),
+        ("op", @driver.SqlValue::Text("eval")),
+      ]),
+    )
   let j1_after_esc = ctrl
     .find_one(
       "SharedEvtJob",
@@ -1505,23 +1569,27 @@ async fn run_shared_event_host_match_truth_table_case(
   assert_eq(j1_after_esc.get("ver"), Some(@driver.SqlValue::Int(1L)))
 
   // Case 2: cur_state='running' matches T1 ('escalated') and T3 ('urgent') -> ComputationFailed ambiguity
-  let j2 = ctrl.create_fact(
-    "SharedEvtJob",
-    Map([
-      ("priority", @driver.SqlValue::Int(15L)),
-      ("flag", @driver.SqlValue::Int(200L)),
-    ]),
-  )
+  let j2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtJob",
+      Map([
+        ("priority", @driver.SqlValue::Int(15L)),
+        ("flag", @driver.SqlValue::Int(200L)),
+      ]),
+    )
   let j2_id = j2.id().unwrap()
   let mut caught_ambig = false
   try {
-    let _ = ctrl.create_fact(
-      "SharedEvtTrigger",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j2_id)),
-        ("op", @driver.SqlValue::Text("eval")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SharedEvtTrigger",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j2_id)),
+          ("op", @driver.SqlValue::Text("eval")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) =>
       caught_ambig = message.contains("ambiguous")
@@ -1534,29 +1602,32 @@ async fn run_shared_event_host_match_truth_table_case(
   )
 
   // Case 4 & Case 5: move j3 to 'completed' (not in any eval/guarded_only source_states)
-  let j3 = ctrl.create_fact(
-    "SharedEvtJob",
-    Map([("priority", @driver.SqlValue::Int(1L))]),
-  )
+  let j3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SharedEvtJob", Map([("priority", @driver.SqlValue::Int(1L))]))
   let j3_id = j3.id().unwrap()
-  let _ = ctrl.create_fact(
-    "SharedEvtTrigger",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j3_id)),
-      ("op", @driver.SqlValue::Text("finish")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j3_id)),
+        ("op", @driver.SqlValue::Text("finish")),
+      ]),
+    )
 
   // Case 4: cur_state='completed' has no 'eval' transfer, while T2 ('retrying', host_match=None) satisfies host_match -> StateCasMismatch
   let mut caught_cas = false
   try {
-    let _ = ctrl.create_fact(
-      "SharedEvtTrigger",
-      Map([
-        ("job_id", @driver.SqlValue::Text(j3_id)),
-        ("op", @driver.SqlValue::Text("eval")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SharedEvtTrigger",
+        Map([
+          ("job_id", @driver.SqlValue::Text(j3_id)),
+          ("op", @driver.SqlValue::Text("eval")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ConcurrencyConflict(kind~, ..) =>
       caught_cas = kind == @runtime.ConcurrencyConflictKind::StateCasMismatch
@@ -1569,13 +1640,15 @@ async fn run_shared_event_host_match_truth_table_case(
   )
 
   // Case 5: cur_state='completed', fire 'guarded_only' where ALL transfers fail host_match (priority=1 < 50) -> Skip
-  let _ = ctrl.create_fact(
-    "SharedEvtTrigger",
-    Map([
-      ("job_id", @driver.SqlValue::Text(j3_id)),
-      ("op", @driver.SqlValue::Text("guarded_only")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SharedEvtTrigger",
+      Map([
+        ("job_id", @driver.SqlValue::Text(j3_id)),
+        ("op", @driver.SqlValue::Text("guarded_only")),
+      ]),
+    )
   let j3_after = ctrl
     .find_one(
       "SharedEvtJob",
@@ -1993,14 +2066,12 @@ async fn run_real_db_not_null_ddl_parity_case(
   assert_db_column_not_null(drv, merged_rel_table, "ver", true, label)
 
   // B. Raw SQL INSERT NULL negative controls — database engine MUST reject NULL!
-  let u = ctrl.create_fact(
-    "NnUser",
-    Map([("name", @driver.SqlValue::Text("alice"))]),
-  )
-  let g = ctrl.create_fact(
-    "NnGroup",
-    Map([("name", @driver.SqlValue::Text("eng"))]),
-  )
+  let u = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NnUser", Map([("name", @driver.SqlValue::Text("alice"))]))
+  let g = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NnGroup", Map([("name", @driver.SqlValue::Text("eng"))]))
   let uid = u.id().unwrap()
   let gid = g.id().unwrap()
 
@@ -2055,24 +2126,24 @@ async fn run_real_db_not_null_ddl_parity_case(
   )
 
   // C. Positive atomic inserts across Entity, Custom, Relation, MergedEntity, MergedRelation (single & batch)
-  let o_hi = ctrl.create_fact(
-    "NnOrder",
-    Map([("amount", @driver.SqlValue::Int(200L))]),
-  )
+  let o_hi = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NnOrder", Map([("amount", @driver.SqlValue::Int(200L))]))
   assert_eq(o_hi.get("status"), Some(@driver.SqlValue::Text("high")))
   assert_eq(o_hi.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
-  let o_batch = ctrl.create_facts_batch("NnOrder", [
-    Map([("amount", @driver.SqlValue::Int(10L))]),
-    Map([("amount", @driver.SqlValue::Int(150L))]),
-  ])
+  let o_batch = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("NnOrder", [
+      Map([("amount", @driver.SqlValue::Int(10L))]),
+      Map([("amount", @driver.SqlValue::Int(150L))]),
+    ])
   assert_eq(o_batch[0].get("status"), Some(@driver.SqlValue::Text("draft")))
   assert_eq(o_batch[1].get("status"), Some(@driver.SqlValue::Text("high")))
 
-  let cust = ctrl.create_fact(
-    "NnCustomOrder",
-    Map([("vip", @driver.SqlValue::Bool(true))]),
-  )
+  let cust = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NnCustomOrder", Map([("vip", @driver.SqlValue::Bool(true))]))
   let cust_read = ctrl
     .find_one(
       "NnCustomOrder",
@@ -2085,25 +2156,30 @@ async fn run_real_db_not_null_ddl_parity_case(
   )
   assert_eq(cust_read.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
-  let rel = ctrl.create_relation("NnMemberLink", uid, gid)
+  let rel = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("NnMemberLink", uid, gid)
   assert_eq(rel.get("status"), Some(@driver.SqlValue::Text("invited")))
   assert_eq(rel.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
-  let ma = ctrl.create_fact(
-    "NnMergedA",
-    Map([("score", @driver.SqlValue::Int(80L))]),
-  )
+  let ma = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NnMergedA", Map([("score", @driver.SqlValue::Int(80L))]))
   assert_eq(ma.get("status"), Some(@driver.SqlValue::Text("top")))
   assert_eq(ma.get("ver"), Some(@driver.SqlValue::Int(0L)))
 
-  let mb_batch = ctrl.create_facts_batch("NnMergedB", [
-    Map([("score", @driver.SqlValue::Int(10L))]),
-    Map([("score", @driver.SqlValue::Int(60L))]),
-  ])
+  let mb_batch = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("NnMergedB", [
+      Map([("score", @driver.SqlValue::Int(10L))]),
+      Map([("score", @driver.SqlValue::Int(60L))]),
+    ])
   assert_eq(mb_batch[0].get("status"), Some(@driver.SqlValue::Text("low")))
   assert_eq(mb_batch[1].get("status"), Some(@driver.SqlValue::Text("top")))
 
-  let mrel = ctrl.create_relation("NnMergedRelA", uid, gid)
+  let mrel = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("NnMergedRelA", uid, gid)
   assert_eq(mrel.get("status"), Some(@driver.SqlValue::Text("linked")))
   assert_eq(mrel.get("ver"), Some(@driver.SqlValue::Int(0L)))
 }

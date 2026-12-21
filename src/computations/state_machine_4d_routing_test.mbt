@@ -164,10 +164,9 @@ async test "200+ real StateMachineHandles achieve strict O(actual subscribers) i
 
   ctrl.setup()
 
-  let ord = ctrl.create_fact(
-    "Order",
-    Map([("title", @driver.SqlValue::Text("VIP"))]),
-  )
+  let ord = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Order", Map([("title", @driver.SqlValue::Text("VIP"))]))
   let oid = ord.id().unwrap()
 
   // Reset trace counters after Phase A initial state writes
@@ -342,10 +341,9 @@ async test "200+ real StateMachineHandles field-level Update routing + mixed Cre
   ctrl.setup()
 
   // Create Ticket: mixed_st receives Create lifecycle event -> transitions `new` -> `created`!
-  let tk = ctrl.create_fact(
-    "Ticket",
-    Map([("notes", @driver.SqlValue::Text("hello"))]),
-  )
+  let tk = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Ticket", Map([("notes", @driver.SqlValue::Text("hello"))]))
   let tid = tk.id().unwrap()
   let after_create = ctrl
     .find_one(
@@ -365,11 +363,13 @@ async test "200+ real StateMachineHandles field-level Update routing + mixed Cre
   traces.get("Ticket.mixed_st").unwrap().reset()
 
   // 1. Update unrelated column `notes`: strictly 0 candidates woken out of 202!
-  let _ = ctrl.update_fact(
-    "Ticket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-    Map([("notes", @driver.SqlValue::Text("edited"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Ticket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+      Map([("notes", @driver.SqlValue::Text("edited"))]),
+    )
   assert_eq(ctrl.last_routed_candidate_count(), 0)
   assert_eq(ctrl.last_routed_computation_ids(), [])
   for i = 0; i < 201; i = i + 1 {
@@ -386,11 +386,13 @@ async test "200+ real StateMachineHandles field-level Update routing + mixed Cre
   )
 
   // 2. Update `f_42`: strictly 1 candidate (`Ticket.st_42`) woken out of 202!
-  let _ = ctrl.update_fact(
-    "Ticket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-    Map([("f_42", @driver.SqlValue::Text("go"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Ticket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+      Map([("f_42", @driver.SqlValue::Text("go"))]),
+    )
   assert_eq(ctrl.last_routed_candidate_count(), 1)
   assert_eq(ctrl.last_routed_computation_ids(), ["Ticket.st_42"])
   assert_eq(traces.get("Ticket.st_42").unwrap().incremental_count(), 1)
@@ -406,11 +408,13 @@ async test "200+ real StateMachineHandles field-level Update routing + mixed Cre
   )
 
   // 3. Update `f_200`: strictly 2 candidates (`Ticket.st_200` and `Ticket.mixed_st`) woken!
-  let _ = ctrl.update_fact(
-    "Ticket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-    Map([("f_200", @driver.SqlValue::Text("urgent"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Ticket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+      Map([("f_200", @driver.SqlValue::Text("urgent"))]),
+    )
   assert_eq(ctrl.last_routed_candidate_count(), 2)
   let woken200 = ctrl.last_routed_computation_ids()
   assert_eq(woken200.length(), 2)

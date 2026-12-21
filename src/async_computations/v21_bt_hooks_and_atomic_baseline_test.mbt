@@ -233,14 +233,16 @@ async fn run_bt_direct_hooks_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed one record outside BT so we can test direct delete_fact inside BT.
-  let _ = ctrl.create_fact(
-    "BtDirectJob",
-    Map([
-      ("id", @driver.SqlValue::Text("j_to_delete")),
-      ("kind", @driver.SqlValue::Text("idle")),
-      ("label", @driver.SqlValue::Text("pre_existing")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BtDirectJob",
+      Map([
+        ("id", @driver.SqlValue::Text("j_to_delete")),
+        ("kind", @driver.SqlValue::Text("idle")),
+        ("label", @driver.SqlValue::Text("pre_existing")),
+      ]),
+    )
   let outbox_before = outbox.list_entries(driver, topic=Some("bt.jobs.events"))
   assert_eq(outbox_before.length(), 1)
   spy.after_commit_op_ids.clear()
@@ -733,27 +735,31 @@ async fn run_atomic_baseline_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed initial records for ActionWriteContext test
-  let _ = ctrl.create_fact(
-    "AtomicLedgerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("awc_t1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("balance", @driver.SqlValue::Int(100L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AtomicBlindTask",
-    Map([
-      ("id", @driver.SqlValue::Text("awc_b1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicLedgerTask",
+      Map([
+        ("id", @driver.SqlValue::Text("awc_t1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("balance", @driver.SqlValue::Int(100L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicBlindTask",
+      Map([
+        ("id", @driver.SqlValue::Text("awc_b1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
 
   // Verify initial triggers have generation_fence == 1
   let awc_l_trig0 = sched_eng
@@ -1021,24 +1027,28 @@ async fn run_bt_with_savepoint_suite(driver : &@driver.DatabaseDriver) -> Unit {
   })
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "SpAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("sp_a1")),
-      ("balance", @driver.SqlValue::Int(500L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SpAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("sp_a2")),
-      ("balance", @driver.SqlValue::Int(800L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SpAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("sp_a1")),
+        ("balance", @driver.SqlValue::Int(500L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SpAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("sp_a2")),
+        ("balance", @driver.SqlValue::Int(800L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
   spy.after_commit_events.clear()
 
   let bt_res : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(

@@ -267,6 +267,7 @@ async fn run_transfer_cas_guard_matrix(
 
   // 1. Primary order with RequirePath overriding parent paths
   let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "GuardMatrixOrder",
       Map([("fence", @driver.SqlValue::Int(5L))]),
@@ -401,6 +402,7 @@ async fn run_transfer_cas_guard_matrix(
   // - Inherit edge succeeds without event tokens and increments version 0 -> 1
   // - RequirePath edge enforces strict fail-closed extraction despite parent None
   let oi = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "GuardImplicitOrder",
       Map([("fence", @driver.SqlValue::Int(9L))]),
@@ -459,6 +461,7 @@ async fn run_transfer_cas_guard_matrix(
 
   // 6. IgnoreStale policy with RequirePath safely skips without raising
   let og = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "GuardIgnoreOrder",
       Map([("fence", @driver.SqlValue::Int(3L))]),
@@ -856,6 +859,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
 
   // Multi-edge ambiguity rejection
   let id_av = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("AmbVerJob", Map([("fence", @driver.SqlValue::Int(1L))]))
     .id()
     .unwrap()
@@ -869,6 +873,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
   )
 
   let id_af = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("AmbFenceJob", Map([("fence", @driver.SqlValue::Int(1L))]))
     .id()
     .unwrap()
@@ -882,7 +887,11 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
     "ambiguous_fence_guard",
   )
 
-  let id_as = ctrl.create_fact("AmbSameStrJob", Map([])).id().unwrap()
+  let id_as = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AmbSameStrJob", Map([]))
+    .id()
+    .unwrap()
   expect_comp_failed(
     "fire_amb_same_str",
     Map([
@@ -894,6 +903,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
 
   // Control: identical guards on duplicate edges succeed
   let id_ok = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact(
       "AmbConsistentJob",
       Map([("fence", @driver.SqlValue::Int(1L))]),
@@ -920,6 +930,7 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
 
   // Conflict precedence: State -> Version -> Fence
   let id_p = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("PrecGuardJob", Map([("fence", @driver.SqlValue::Int(10L))]))
     .id()
     .unwrap()
@@ -976,14 +987,17 @@ async fn run_multi_edge_ambiguity_and_precedence_case(
 
   // Relation-host RSM with TransferCasGuard
   let s_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("GuardRelSrc", Map([("name", @driver.SqlValue::Text("s1"))]))
     .id()
     .unwrap()
   let d_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("GuardRelDst", Map([("name", @driver.SqlValue::Text("d1"))]))
     .id()
     .unwrap()
   let rel_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_relation(
       "GuardRelEdge",
       s_id,

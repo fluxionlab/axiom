@@ -628,23 +628,27 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
   ctrl.setup()
 
   // 3. Ordinary fact writes on FileNode succeed; direct writes to any Properties column fail!
-  let ver1 = ctrl.create_fact(
-    "FileVersion",
-    Map([
-      ("name", @driver.SqlValue::Text("v1.png")),
-      ("size", @driver.SqlValue::Int(1024L)),
-    ]),
-  )
+  let ver1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileVersion",
+      Map([
+        ("name", @driver.SqlValue::Text("v1.png")),
+        ("size", @driver.SqlValue::Int(1024L)),
+      ]),
+    )
   let ver1_id = ver1.id().unwrap()
 
-  let node1 = ctrl.create_fact(
-    "FileNode",
-    Map([
-      ("title", @driver.SqlValue::Text("Hero")),
-      ("version_id", @driver.SqlValue::Text(ver1_id)),
-      ("raw_tag", @driver.SqlValue::Text("initial")),
-    ]),
-  )
+  let node1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileNode",
+      Map([
+        ("title", @driver.SqlValue::Text("Hero")),
+        ("version_id", @driver.SqlValue::Text(ver1_id)),
+        ("raw_tag", @driver.SqlValue::Text("initial")),
+      ]),
+    )
   let node1_id = node1.id().unwrap()
 
   // Phase A initialized badge, lookup_version (RecordPatch), and lifecycle (RecordPatch)!
@@ -669,22 +673,26 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
   assert_eq(after_create.get("settled_at"), Some(@driver.SqlValue::Null))
 
   // Updating ordinary fact column `raw_tag` succeeds without touching derived columns!
-  let _ = ctrl.update_fact(
-    "FileNode",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(node1_id)),
-    Map([("raw_tag", @driver.SqlValue::Text("updated"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FileNode",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(node1_id)),
+      Map([("raw_tag", @driver.SqlValue::Text("updated"))]),
+    )
 
   // Direct write to EVERY owned column of Properties must raise DerivedFieldWriteForbidden!
   for
     forbidden_col in ["proj_name", "proj_size", "status", "settled_at", "badge"] {
     let mut saw_forbidden = false
     try {
-      let _ = ctrl.update_fact(
-        "FileNode",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(node1_id)),
-        Map([(forbidden_col, @driver.SqlValue::Text("tampered"))]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FileNode",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(node1_id)),
+          Map([(forbidden_col, @driver.SqlValue::Text("tampered"))]),
+        )
     } catch {
       @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
         assert_eq(entity, "FileNode")
@@ -705,14 +713,16 @@ async test "Properties + RecordPatch full pipeline, DerivedFieldGuard precision,
   }
   ctrl.register_hook(spy_hook)
 
-  let _ = ctrl.update_fact(
-    "FileVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ver1_id)),
-    Map([
-      ("name", @driver.SqlValue::Text("v2.png")),
-      ("size", @driver.SqlValue::Int(4096L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FileVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ver1_id)),
+      Map([
+        ("name", @driver.SqlValue::Text("v2.png")),
+        ("size", @driver.SqlValue::Int(4096L)),
+      ]),
+    )
   let after_v2 = ctrl
     .find_one(
       "FileNode",
@@ -1033,27 +1043,30 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   ctrl.register_computation(rel_handle)
   ctrl.setup()
 
-  let o = ctrl.create_fact(
-    "Owner",
-    Map([("name", @driver.SqlValue::Text("Ada"))]),
-  )
-  let t = ctrl.create_fact(
-    "Task",
-    Map([
-      ("title", @driver.SqlValue::Text("Ship")),
-      ("kill_flag", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let o = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Owner", Map([("name", @driver.SqlValue::Text("Ada"))]))
+  let t = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([
+        ("title", @driver.SqlValue::Text("Ship")),
+        ("kill_flag", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let oid = o.id().unwrap()
   let tid = t.id().unwrap()
 
   // Relation Properties Phase A RecordPatch populates both columns atomically
-  let link = ctrl.create_relation(
-    "OwnerTask",
-    oid,
-    tid,
-    properties=Map([("role", @driver.SqlValue::Text("lead"))]),
-  )
+  let link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OwnerTask",
+      oid,
+      tid,
+      properties=Map([("role", @driver.SqlValue::Text("lead"))]),
+    )
   let lid = link.id().unwrap()
   let stored_links = ctrl.find_relations(
     "OwnerTask",
@@ -1070,11 +1083,13 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   // Direct write to relation Properties column is forbidden
   let mut rel_forbidden = false
   try {
-    let _ = ctrl.update_relation(
-      "OwnerTask",
-      lid,
-      Map([("sync_label", @driver.SqlValue::Text("bad"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_relation(
+        "OwnerTask",
+        lid,
+        Map([("sync_label", @driver.SqlValue::Text("bad"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "OwnerTask")
@@ -1089,11 +1104,13 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   try_unowned_write = true
   let mut saw_unowned_err = false
   try {
-    let _ = ctrl.update_fact(
-      "Task",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-      Map([("title", @driver.SqlValue::Text("Ship2"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Task",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+        Map([("title", @driver.SqlValue::Text("Ship2"))]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(computation~, message~) => {
       assert_eq(computation, "Task.props")
@@ -1110,11 +1127,13 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
 
   // RecordPatch containing `_isDeleted_ = true` executes hard delete!
   try_unowned_write = false
-  let _ = ctrl.update_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
-    Map([("kill_flag", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
+      Map([("kill_flag", @driver.SqlValue::Bool(true))]),
+    )
   let deleted = ctrl.find_one(
     "Task",
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tid)),
@@ -1425,28 +1444,34 @@ async test "4D O(1) ComputationSourceMap interaction & field-level routing with 
   }
 
   // Live record Update on unrelated column: strictly 0 candidates woken!
-  let d = ctrl.create_fact(
-    "Doc",
-    Map([
-      ("unrelated", @driver.SqlValue::Text("a")),
-      ("target_col", @driver.SqlValue::Text("x")),
-    ]),
-  )
+  let d = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("unrelated", @driver.SqlValue::Text("a")),
+        ("target_col", @driver.SqlValue::Text("x")),
+      ]),
+    )
   let did = d.id().unwrap()
-  let _ = ctrl.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
-    Map([("unrelated", @driver.SqlValue::Text("b"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      Map([("unrelated", @driver.SqlValue::Text("b"))]),
+    )
   assert_eq(ctrl.last_routed_candidate_count(), 0)
   assert_eq(ctrl.last_routed_computation_ids(), [])
 
   // Live record Update on `target_col`: strictly 1 candidate (`sm_105`) woken!
-  let _ = ctrl.update_fact(
-    "Doc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
-    Map([("target_col", @driver.SqlValue::Text("y"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Doc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(did)),
+      Map([("target_col", @driver.SqlValue::Text("y"))]),
+    )
   assert_eq(ctrl.last_routed_candidate_count(), 1)
   assert_eq(ctrl.last_routed_computation_ids(), ["sm_105"])
 
@@ -1721,32 +1746,31 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   assert_true(ctrl.derived_guard.is_derived_field("StdOrder", "assigned_user"))
   assert_true(ctrl.derived_guard.is_derived_field("VipOrder", "assigned_user"))
 
-  let u = ctrl.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Ada"))]),
-  )
+  let u = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Ada"))]))
   let uid = u.id().unwrap()
-  let p = ctrl.create_fact(
-    "Profile",
-    Map([("bio", @driver.SqlValue::Text("bio"))]),
-  )
+  let p = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Profile", Map([("bio", @driver.SqlValue::Text("bio"))]))
   let pid = p.id().unwrap()
-  let t = ctrl.create_fact(
-    "Team",
-    Map([("label", @driver.SqlValue::Text("core"))]),
-  )
+  let t = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Team", Map([("label", @driver.SqlValue::Text("core"))]))
   let tid = t.id().unwrap()
 
   // 1. ManyToOne inline FK (`Order.owner`) rejected on create_fact and update_fact
   let mut blocked_m2o = false
   try {
-    let _ = ctrl.create_fact(
-      "Order",
-      Map([
-        ("title", @driver.SqlValue::Text("o1")),
-        ("owner", @driver.SqlValue::Text(uid)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Order",
+        Map([
+          ("title", @driver.SqlValue::Text("o1")),
+          ("owner", @driver.SqlValue::Text(uid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "Order")
@@ -1757,20 +1781,21 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   }
   assert_true(blocked_m2o)
 
-  let ok_order = ctrl.create_fact(
-    "Order",
-    Map([("title", @driver.SqlValue::Text("ok"))]),
-  )
+  let ok_order = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Order", Map([("title", @driver.SqlValue::Text("ok"))]))
   let mut blocked_m2o_upd = false
   try {
-    let _ = ctrl.update_fact(
-      "Order",
-      @storage.MatchExp::Eq(
-        "id",
-        @driver.SqlValue::Text(ok_order.id().unwrap()),
-      ),
-      Map([("owner", @driver.SqlValue::Text(uid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Order",
+        @storage.MatchExp::Eq(
+          "id",
+          @driver.SqlValue::Text(ok_order.id().unwrap()),
+        ),
+        Map([("owner", @driver.SqlValue::Text(uid))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "Order")
@@ -1785,13 +1810,15 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   // 2. OneToMany inline FK (`Member.team`) rejected on create_fact
   let mut blocked_o2m = false
   try {
-    let _ = ctrl.create_fact(
-      "Member",
-      Map([
-        ("handle", @driver.SqlValue::Text("m1")),
-        ("team", @driver.SqlValue::Text(tid)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Member",
+        Map([
+          ("handle", @driver.SqlValue::Text("m1")),
+          ("team", @driver.SqlValue::Text(tid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "Member")
@@ -1805,13 +1832,15 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   // 3. OneToOne inline FK (`User.profile`) rejected on create_fact
   let mut blocked_o2o = false
   try {
-    let _ = ctrl.create_fact(
-      "User",
-      Map([
-        ("name", @driver.SqlValue::Text("Bob")),
-        ("profile", @driver.SqlValue::Text(pid)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([
+          ("name", @driver.SqlValue::Text("Bob")),
+          ("profile", @driver.SqlValue::Text(pid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "User")
@@ -1826,13 +1855,15 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
   for member_ent in ["StdOrder", "VipOrder"] {
     let mut blocked_merged = false
     try {
-      let _ = ctrl.create_fact(
-        member_ent,
-        Map([
-          ("title", @driver.SqlValue::Text("m")),
-          ("assigned_user", @driver.SqlValue::Text(uid)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          member_ent,
+          Map([
+            ("title", @driver.SqlValue::Text("m")),
+            ("assigned_user", @driver.SqlValue::Text(uid)),
+          ]),
+        )
     } catch {
       @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
         assert_eq(entity, member_ent)
@@ -1846,10 +1877,12 @@ async test "External ComputationBinding Invariant A: external ComputationBinding
     }
     assert_true(blocked_merged)
     // Ordinary fact column on member still succeeds
-    let ok = ctrl.create_fact(
-      member_ent,
-      Map([("title", @driver.SqlValue::Text("allowed"))]),
-    )
+    let ok = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        member_ent,
+        Map([("title", @driver.SqlValue::Text("allowed"))]),
+      )
     assert_eq(ok.get("title"), Some(@driver.SqlValue::Text("allowed")))
   }
 
@@ -2149,10 +2182,9 @@ async fn run_d_c7_01_invariant_c_on_driver(
   ctrl.setup()
 
   // 1. Order with nullable=false externally bound Property & Properties inserts cleanly!
-  let ord = ctrl.create_fact(
-    "Order",
-    Map([("title", @driver.SqlValue::Text("hello"))]),
-  )
+  let ord = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Order", Map([("title", @driver.SqlValue::Text("hello"))]))
   let oid = ord.id().unwrap()
   let stored_ord = ctrl
     .find_one("Order", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)))
@@ -2165,13 +2197,15 @@ async fn run_d_c7_01_invariant_c_on_driver(
   for col in ["badge", "status", "reason"] {
     let mut blocked = false
     try {
-      let _ = ctrl.create_fact(
-        "Order",
-        Map([
-          ("title", @driver.SqlValue::Text("x")),
-          (col, @driver.SqlValue::Text("forged")),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Order",
+          Map([
+            ("title", @driver.SqlValue::Text("x")),
+            (col, @driver.SqlValue::Text("forged")),
+          ]),
+        )
     } catch {
       @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
         assert_eq(entity, "Order")
@@ -2185,12 +2219,13 @@ async fn run_d_c7_01_invariant_c_on_driver(
   }
 
   // 2. Relation with nullable=false externally bound property inserts cleanly & initializes!
-  let tg = ctrl.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("vip"))]),
-  )
+  let tg = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("vip"))]))
   let tid = tg.id().unwrap()
-  let _ = ctrl.create_relation("OrderTag", oid, tid)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("OrderTag", oid, tid)
   let rels = ctrl.find_relations(
     "OrderTag",
     source_id=Some(oid),
@@ -2200,12 +2235,14 @@ async fn run_d_c7_01_invariant_c_on_driver(
   assert_eq(rels[0].get("computed_weight"), Some(@driver.SqlValue::Text("W:1")))
   let mut rel_blocked = false
   try {
-    let _ = ctrl.create_relation(
-      "OrderTag",
-      oid,
-      tid,
-      properties=Map([("computed_weight", @driver.SqlValue::Text("forged"))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "OrderTag",
+        oid,
+        tid,
+        properties=Map([("computed_weight", @driver.SqlValue::Text("forged"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
       assert_eq(entity, "OrderTag")
@@ -2218,14 +2255,12 @@ async fn run_d_c7_01_invariant_c_on_driver(
 
   // 3. MergedEntity concrete members (`BugItem`, `TaskItem`) with nullable=false externally bound Properties
   //    insert cleanly without NOT NULL deadlock AND reject direct writes!
-  let bug = ctrl.create_fact(
-    "BugItem",
-    Map([("title", @driver.SqlValue::Text("crash"))]),
-  )
-  let task = ctrl.create_fact(
-    "TaskItem",
-    Map([("title", @driver.SqlValue::Text("ship"))]),
-  )
+  let bug = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("BugItem", Map([("title", @driver.SqlValue::Text("crash"))]))
+  let task = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("TaskItem", Map([("title", @driver.SqlValue::Text("ship"))]))
   assert_eq(bug.get("title"), Some(@driver.SqlValue::Text("crash")))
   assert_eq(task.get("title"), Some(@driver.SqlValue::Text("ship")))
 
@@ -2233,13 +2268,15 @@ async fn run_d_c7_01_invariant_c_on_driver(
     let (ent_name, col_name) = pair
     let mut blocked = false
     try {
-      let _ = ctrl.create_fact(
-        ent_name,
-        Map([
-          ("title", @driver.SqlValue::Text("bad")),
-          (col_name, @driver.SqlValue::Text("forged")),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          ent_name,
+          Map([
+            ("title", @driver.SqlValue::Text("bad")),
+            (col_name, @driver.SqlValue::Text("forged")),
+          ]),
+        )
     } catch {
       @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) => {
         assert_eq(entity, ent_name)

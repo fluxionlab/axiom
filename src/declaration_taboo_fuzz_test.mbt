@@ -1636,19 +1636,23 @@ fn registered_taboo_cells() -> Array[TabooCell] {
         let ctrl = @axiom.Controller::new(schema, db, registry=reg)
         let outcome = try {
           ctrl.setup()
-          let row = ctrl.create_fact(
-            hname,
-            Map([
-              ("label", @axiom.SqlValue::Text("a")),
-              ("score", @axiom.SqlValue::Int(1L)),
-            ]),
-          )
+          let row = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              hname,
+              Map([
+                ("label", @axiom.SqlValue::Text("a")),
+                ("score", @axiom.SqlValue::Int(1L)),
+              ]),
+            )
           let rid = row.id().unwrap()
-          let _ = ctrl.update_fact(
-            hname,
-            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
-            Map([("label", @axiom.SqlValue::Text("b"))]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              hname,
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+              Map([("label", @axiom.SqlValue::Text("b"))]),
+            )
           TabooOutcome::SilentlyAccepted
         } catch {
           @axiom.RuntimeError::ComputationFailed(message~, ..) =>
@@ -3986,22 +3990,26 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let _ = ctrl.create_fact(
-            x.name,
-            Map([
-              ("label", @axiom.SqlValue::Text("x")),
-              ("score", @axiom.SqlValue::Int(10L)),
-              ("shade", @axiom.SqlValue::Text("dark")),
-            ]),
-          )
-          let _ = ctrl.create_fact(
-            y.name,
-            Map([
-              ("label", @axiom.SqlValue::Text("y")),
-              ("score", @axiom.SqlValue::Int(20L)),
-              ("shade", @axiom.SqlValue::Text("light")),
-            ]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              x.name,
+              Map([
+                ("label", @axiom.SqlValue::Text("x")),
+                ("score", @axiom.SqlValue::Int(10L)),
+                ("shade", @axiom.SqlValue::Text("dark")),
+              ]),
+            )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              y.name,
+              Map([
+                ("label", @axiom.SqlValue::Text("y")),
+                ("score", @axiom.SqlValue::Int(20L)),
+                ("shade", @axiom.SqlValue::Text("light")),
+              ]),
+            )
           let rows = ctrl.find_records(m.name)
           if rows.length() != 2 {
             Err("expected 2 merged rows, got " + rows.length().to_string())
@@ -4074,20 +4082,24 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let created = ctrl.create_fact(
-            hname,
-            Map([
-              ("label", @axiom.SqlValue::Text("a")),
-              ("score", @axiom.SqlValue::Int(1L)),
-            ]),
-          )
+          let created = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              hname,
+              Map([
+                ("label", @axiom.SqlValue::Text("a")),
+                ("score", @axiom.SqlValue::Int(1L)),
+              ]),
+            )
           let rid = created.id().unwrap()
           // Updating an unrelated key (`score`) must NOT fire transition
-          let _ = ctrl.update_fact(
-            hname,
-            @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
-            Map([("score", @axiom.SqlValue::Int(2L))]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              hname,
+              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+              Map([("score", @axiom.SqlValue::Int(2L))]),
+            )
           let mid = ctrl
             .find_one(
               hname,
@@ -4098,11 +4110,13 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
             Err("unrelated key update unexpectedly changed state")
           } else {
             // Updating `label` MUST fire transition s0 -> s1
-            let _ = ctrl.update_fact(
-              hname,
-              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
-              Map([("label", @axiom.SqlValue::Text("b"))]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .update_fact(
+                hname,
+                @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+                Map([("label", @axiom.SqlValue::Text("b"))]),
+              )
             let after = ctrl
               .find_one(
                 hname,
@@ -4238,7 +4252,9 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         ctrl.register_action(start_name, fn(_w, _i) { () })
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let rec = ctrl.create_fact(job_name, Map([]))
+          let rec = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(job_name, Map([]))
           let jid = rec.id().unwrap()
           let _ = ctrl.dispatch(
             start_name,
@@ -4323,25 +4339,29 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let first = ctrl.create_fact(
-            ename,
-            Map([
-              ("ns", @axiom.SqlValue::Text("prod")),
-              ("k", @axiom.SqlValue::Text("one")),
-              ("alias", @axiom.SqlValue::Text("a1")),
-              ("payload", @axiom.SqlValue::Text("kept")),
-            ]),
-          )
+          let first = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              ename,
+              Map([
+                ("ns", @axiom.SqlValue::Text("prod")),
+                ("k", @axiom.SqlValue::Text("one")),
+                ("alias", @axiom.SqlValue::Text("a1")),
+                ("payload", @axiom.SqlValue::Text("kept")),
+              ]),
+            )
           // Duplicate natural key converges to original record id & payload
-          let second = ctrl.create_fact(
-            ename,
-            Map([
-              ("ns", @axiom.SqlValue::Text("prod")),
-              ("k", @axiom.SqlValue::Text("one")),
-              ("alias", @axiom.SqlValue::Text("a2")),
-              ("payload", @axiom.SqlValue::Text("discarded")),
-            ]),
-          )
+          let second = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              ename,
+              Map([
+                ("ns", @axiom.SqlValue::Text("prod")),
+                ("k", @axiom.SqlValue::Text("one")),
+                ("alias", @axiom.SqlValue::Text("a2")),
+                ("payload", @axiom.SqlValue::Text("discarded")),
+              ]),
+            )
           if second.id() != first.id() ||
             second.get("payload") != Some(@axiom.SqlValue::Text("kept")) {
             Err("Entity.identity duplicate did not converge to first record")
@@ -4349,15 +4369,17 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
             // Distinct identity key violating separate UniqueConstraint on `alias` MUST raise typed violation
             let mut saw_uq = false
             try {
-              let _ = ctrl.create_fact(
-                ename,
-                Map([
-                  ("ns", @axiom.SqlValue::Text("prod")),
-                  ("k", @axiom.SqlValue::Text("two")),
-                  ("alias", @axiom.SqlValue::Text("a1")),
-                  ("payload", @axiom.SqlValue::Text("other")),
-                ]),
-              )
+              let _ = ctrl
+                .test_writer(@test_support.TestCap::mint())
+                .create_fact(
+                  ename,
+                  Map([
+                    ("ns", @axiom.SqlValue::Text("prod")),
+                    ("k", @axiom.SqlValue::Text("two")),
+                    ("alias", @axiom.SqlValue::Text("a1")),
+                    ("payload", @axiom.SqlValue::Text("other")),
+                  ]),
+                )
             } catch {
               @axiom.RuntimeError::Storage(
                 @axiom.StorageError::UniqueConstraintViolation(..),
@@ -4415,37 +4437,48 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let _ = ctrl.create_fact(
-            base.name,
-            Map([
-              ("label", @axiom.SqlValue::Text("vip")),
-              ("score", @axiom.SqlValue::Int(10L)),
-            ]),
-          )
-          let r2 = ctrl.create_fact(
-            base.name,
-            Map([
-              ("label", @axiom.SqlValue::Text("reg")),
-              ("score", @axiom.SqlValue::Int(80L)),
-            ]),
-          )
-          let _ = ctrl.create_fact(
-            base.name,
-            Map([
-              ("label", @axiom.SqlValue::Text("vip")),
-              ("score", @axiom.SqlValue::Int(95L)),
-            ]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              base.name,
+              Map([
+                ("label", @axiom.SqlValue::Text("vip")),
+                ("score", @axiom.SqlValue::Int(10L)),
+              ]),
+            )
+          let r2 = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              base.name,
+              Map([
+                ("label", @axiom.SqlValue::Text("reg")),
+                ("score", @axiom.SqlValue::Int(80L)),
+              ]),
+            )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              base.name,
+              Map([
+                ("label", @axiom.SqlValue::Text("vip")),
+                ("score", @axiom.SqlValue::Int(95L)),
+              ]),
+            )
           let act_rows = ctrl.find_records(active.name)
           let vip_rows1 = ctrl.find_records(vip_active.name)
           if act_rows.length() != 2 || vip_rows1.length() != 1 {
             Err("unexpected initial filtered cascade counts")
           } else {
-            let _ = ctrl.update_fact(
-              base.name,
-              @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(r2.id().unwrap())),
-              Map([("label", @axiom.SqlValue::Text("vip"))]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .update_fact(
+                base.name,
+                @axiom.MatchExp::Eq(
+                  "id",
+                  @axiom.SqlValue::Text(r2.id().unwrap()),
+                ),
+                Map([("label", @axiom.SqlValue::Text("vip"))]),
+              )
             let vip_rows2 = ctrl.find_records(vip_active.name)
             if vip_rows2.length() == 2 {
               Ok(())
@@ -4575,10 +4608,12 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         })
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let p = ctrl.create_fact(
-            parent_name,
-            Map([("title", @axiom.SqlValue::Text("root"))]),
-          )
+          let p = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              parent_name,
+              Map([("title", @axiom.SqlValue::Text("root"))]),
+            )
           let pid = p.id().unwrap()
           let _ = ctrl.dispatch(
             add_inter.name,
@@ -4789,22 +4824,26 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           let bal_ok = @axiom.DecimalValue::from_string("100.2500") catch {
             err => return Err("decimal parse failed: " + @debug.to_string(err))
           }
-          let ws_row = ctrl.create_fact(
-            ws_name,
-            Map([
-              ("name", @axiom.SqlValue::Text("alpha")),
-              ("balance", @axiom.SqlValue::Decimal(bal_ok)),
-            ]),
-          )
+          let ws_row = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              ws_name,
+              Map([
+                ("name", @axiom.SqlValue::Text("alpha")),
+                ("balance", @axiom.SqlValue::Decimal(bal_ok)),
+              ]),
+            )
           let wid = ws_row.id().unwrap()
-          let _ = ctrl.create_fact(
-            asset_name,
-            Map([
-              ("ws_id", @axiom.SqlValue::Text(wid)),
-              ("due_at", @axiom.SqlValue::Int(1700000000000L)),
-              ("fence", @axiom.SqlValue::Int(1L)),
-            ]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              asset_name,
+              Map([
+                ("ws_id", @axiom.SqlValue::Text(wid)),
+                ("due_at", @axiom.SqlValue::Int(1700000000000L)),
+                ("fence", @axiom.SqlValue::Int(1L)),
+              ]),
+            )
           let ws_after = ctrl
             .find_one(
               ws_name,
@@ -4820,13 +4859,15 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
           }
           let mut saw_chk = false
           try {
-            let _ = ctrl.create_fact(
-              ws_name,
-              Map([
-                ("name", @axiom.SqlValue::Text("neg")),
-                ("balance", @axiom.SqlValue::Decimal(bal_neg)),
-              ]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(
+                ws_name,
+                Map([
+                  ("name", @axiom.SqlValue::Text("neg")),
+                  ("balance", @axiom.SqlValue::Decimal(bal_neg)),
+                ]),
+              )
           } catch {
             @axiom.RuntimeError::Storage(
               @axiom.StorageError::CheckConstraintViolation(..),
@@ -4986,18 +5027,22 @@ fn registered_legal_twin_cells() -> Array[LegalTwinCell] {
         )
         let res : Result[Unit, String] = try {
           ctrl.setup()
-          let v1 = ctrl.create_fact(
-            ver_name,
-            Map([
-              ("title", @axiom.SqlValue::Text("v1_title")),
-              ("mime", @axiom.SqlValue::Text("video/mp4")),
-            ]),
-          )
+          let v1 = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              ver_name,
+              Map([
+                ("title", @axiom.SqlValue::Text("v1_title")),
+                ("mime", @axiom.SqlValue::Text("video/mp4")),
+              ]),
+            )
           let vid = v1.id().unwrap()
-          let d = ctrl.create_fact(
-            doc_name,
-            Map([("ver_id", @axiom.SqlValue::Text(vid))]),
-          )
+          let d = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              doc_name,
+              Map([("ver_id", @axiom.SqlValue::Text(vid))]),
+            )
           let did = d.id().unwrap()
           let d_after = ctrl
             .find_one(

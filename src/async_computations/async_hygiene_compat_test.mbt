@@ -767,11 +767,13 @@ async fn run_c3_z3_coexistence_contract(
   // Updating unrelated_note triggers legacy sync_note_mirror WITHOUT invalidating
   // or duplicating the pending async task!
   let item_id = controller.find_records("CompatItem")[0].id().unwrap()
-  let _ = controller.update_fact(
-    "CompatItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(item_id)),
-    Map([("unrelated_note", @driver.SqlValue::Text("memo1"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CompatItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(item_id)),
+      Map([("unrelated_note", @driver.SqlValue::Text("memo1"))]),
+    )
   let after_note = controller
     .find_one(
       "CompatItem",
@@ -919,14 +921,12 @@ async fn run_c3_z3_multi_instance_isolation_and_guards(
   )
 
   // Interleave writes, worker completions, deliveries, and cleanup across A and B.
-  let doc_a = ctrl_a.create_fact(
-    "IsoDoc",
-    Map([("val", @driver.SqlValue::Text("only_a"))]),
-  )
-  let doc_b = ctrl_b.create_fact(
-    "IsoDoc",
-    Map([("val", @driver.SqlValue::Text("only_b"))]),
-  )
+  let doc_a = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("IsoDoc", Map([("val", @driver.SqlValue::Text("only_a"))]))
+  let doc_b = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("IsoDoc", Map([("val", @driver.SqlValue::Text("only_b"))]))
   let tasks_a = eng_a.list_tasks(drv_a, "shared:IsoDoc.out")
   let tasks_b = eng_b.list_tasks(drv_b, "shared:IsoDoc.out")
   assert_eq(tasks_a.length(), 1)

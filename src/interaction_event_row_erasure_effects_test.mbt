@@ -368,10 +368,12 @@ fn iee_ping_ctx(uid : String, note : String) -> @runtime.InteractionContext {
 async fn iee_seed_events(ctrl : @runtime.Controller) -> Unit {
   for pair in [("u1", "alpha"), ("u2", "beta")] {
     let (uid, tag) = pair
-    let _ = ctrl.create_fact(
-      "User",
-      Map([("id", iee_text(uid)), ("name", iee_text(tag))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([("id", iee_text(uid)), ("name", iee_text(tag))]),
+      )
     let _ = ctrl.dispatch(
       "Ping",
       iee_ping_ctx(uid, "an event note long enough to be offloaded: " + tag),
@@ -384,18 +386,20 @@ async fn iee_seed_events(ctrl : @runtime.Controller) -> Unit {
 async fn iee_seed_fact_twins(ctrl : @runtime.Controller) -> Unit {
   for pair in [("u1", "alpha"), ("u2", "beta")] {
     let (uid, tag) = pair
-    let _ = ctrl.create_fact(
-      "AuditFact",
-      Map([
-        ("interaction_name", iee_text("Ping")),
-        ("user_id", iee_text(uid)),
-        (
-          "payload_json",
-          iee_text("a fact payload long enough to be offloaded: " + tag),
-        ),
-        ("created_at", @driver.SqlValue::Int(1)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditFact",
+        Map([
+          ("interaction_name", iee_text("Ping")),
+          ("user_id", iee_text(uid)),
+          (
+            "payload_json",
+            iee_text("a fact payload long enough to be offloaded: " + tag),
+          ),
+          ("created_at", @driver.SqlValue::Int(1)),
+        ]),
+      )
   }
 }
 
@@ -722,19 +726,21 @@ async fn iee_unmatched_run(
   let is_erase = mode is @core.AutoEraseMode::Erase
   let mut owned_row_id = ""
   if owner_pii {
-    let owned = ctrl.create_fact(
-      "AuditEvent",
-      Map([
-        ("interaction_name", iee_text("Import")),
-        ("user_id", iee_text("importer")),
-        ("owner_id", iee_text("u1")),
-        (
-          "payload_json",
-          iee_text("an imported payload long enough to be offloaded"),
-        ),
-        ("created_at", @driver.SqlValue::Int(1)),
-      ]),
-    )
+    let owned = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditEvent",
+        Map([
+          ("interaction_name", iee_text("Import")),
+          ("user_id", iee_text("importer")),
+          ("owner_id", iee_text("u1")),
+          (
+            "payload_json",
+            iee_text("an imported payload long enough to be offloaded"),
+          ),
+          ("created_at", @driver.SqlValue::Int(1)),
+        ]),
+      )
     owned_row_id = owned.id().unwrap_or("")
   }
   let event_row_u1 = iee_seed_row(ctrl, "AuditEvent", "u1")

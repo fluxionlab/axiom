@@ -226,20 +226,24 @@ async fn verify_e2e_rsm_ep_outbox_blob_pseudonymize(
   rt.controller.register_action("submit_e2e_job", fn(_wctx, _ctx) { () })
   rt.setup()
 
-  let _ = rt.create_fact(
-    "E2eUser",
-    Map([
-      ("id", @axiom.SqlValue::Text("u_e2e")),
-      ("display_name", @axiom.SqlValue::Text("Alice E2E")),
-    ]),
-  )
-  let _ = rt.create_fact(
-    "E2eJob",
-    Map([
-      ("id", @axiom.SqlValue::Text("job_e2e_1")),
-      ("owner_id", @axiom.SqlValue::Text("u_e2e")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "E2eUser",
+      Map([
+        ("id", @axiom.SqlValue::Text("u_e2e")),
+        ("display_name", @axiom.SqlValue::Text("Alice E2E")),
+      ]),
+    )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "E2eJob",
+      Map([
+        ("id", @axiom.SqlValue::Text("job_e2e_1")),
+        ("owner_id", @axiom.SqlValue::Text("u_e2e")),
+      ]),
+    )
   let u_before = rt
     .find_one(
       "E2eUser",

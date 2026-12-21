@@ -231,27 +231,31 @@ async fn run_atomic_baseline_dispatch_suite(
   // transaction isolation does not weaken the dispatches below.
   // 1. Atomic increment + compare-and-set + 2x update on AtomicLedgerTask, plus an
   //    atomic increment + update on AtomicBlindTask, in one dispatched interaction.
-  let _ = ctrl.create_fact(
-    "AtomicLedgerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_t1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("balance", @driver.SqlValue::Int(200L)),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_init")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AtomicBlindTask",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_b1")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("fence", @driver.SqlValue::Int(10L)),
-      ("due_at", @driver.SqlValue::Int(1700000010000L)),
-      ("note", @driver.SqlValue::Text("bt_blind_init")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicLedgerTask",
+      Map([
+        ("id", @driver.SqlValue::Text("bt_t1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("balance", @driver.SqlValue::Int(200L)),
+        ("fence", @driver.SqlValue::Int(10L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("bt_init")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AtomicBlindTask",
+      Map([
+        ("id", @driver.SqlValue::Text("bt_b1")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("fence", @driver.SqlValue::Int(10L)),
+        ("due_at", @driver.SqlValue::Int(1700000010000L)),
+        ("note", @driver.SqlValue::Text("bt_blind_init")),
+      ]),
+    )
 
   let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_atomic_baseline"),

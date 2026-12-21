@@ -140,18 +140,22 @@ async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   ctrl.setup()
   let a = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("WaA", Map([("title", itrs_text("a"))]))
     .id()
     .unwrap()
   let b1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("WaB", Map([("title", itrs_text("b1"))]))
     .id()
     .unwrap()
   let b2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("WaB", Map([("title", itrs_text("b2"))]))
     .id()
     .unwrap()
   let b3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("WaB", Map([("title", itrs_text("b3"))]))
     .id()
     .unwrap()

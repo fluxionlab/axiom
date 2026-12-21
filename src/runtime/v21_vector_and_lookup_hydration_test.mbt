@@ -188,17 +188,19 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
   let sq_drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let sq_ctrl = @runtime.Controller::new(schema, sq_drv)
   sq_ctrl.setup()
-  let _ = sq_ctrl.create_fact(
-    "RtVecArticle",
-    Map([
-      ("id", @driver.SqlValue::Text("a1")),
-      ("owner_id", @driver.SqlValue::Text("u1")),
-      ("title", @driver.SqlValue::Text("Hello")),
-      ("tag", @driver.SqlValue::Text("news")),
-      ("api_secret", @driver.SqlValue::Text("top-secret")),
-      ("embedding", @driver.SqlValue::Text("[1,0,0]")),
-    ]),
-  )
+  let _ = sq_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtVecArticle",
+      Map([
+        ("id", @driver.SqlValue::Text("a1")),
+        ("owner_id", @driver.SqlValue::Text("u1")),
+        ("title", @driver.SqlValue::Text("Hello")),
+        ("tag", @driver.SqlValue::Text("news")),
+        ("api_secret", @driver.SqlValue::Text("top-secret")),
+        ("embedding", @driver.SqlValue::Text("[1,0,0]")),
+      ]),
+    )
 
   let sq_find = sq_ctrl.find_records(
     "RtVecArticle",
@@ -262,45 +264,51 @@ async test "v2.1 runtime vector distance: real PG GetQueryOptions include_distan
     let ctrl = @runtime.Controller::new(schema, drv)
     ctrl.setup()
 
-    let _ = ctrl.create_fact(
-      "RtVecArticle",
-      Map([
-        ("id", @driver.SqlValue::Text("art1")),
-        ("owner_id", @driver.SqlValue::Text("u1")),
-        ("title", @driver.SqlValue::Text("Exact")),
-        ("tag", @driver.SqlValue::Text("tech")),
-        ("api_secret", @driver.SqlValue::Text("s1")),
-        ("embedding", @driver.SqlValue::Text("[1,0,0]")),
-        ("secret_embedding", @driver.SqlValue::Text("[1,0,0]")),
-        ("pii_embedding", @driver.SqlValue::Text("[1,0,0]")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "RtVecArticle",
-      Map([
-        ("id", @driver.SqlValue::Text("art2")),
-        ("owner_id", @driver.SqlValue::Text("u1")),
-        ("title", @driver.SqlValue::Text("Near")),
-        ("tag", @driver.SqlValue::Text("tech")),
-        ("api_secret", @driver.SqlValue::Text("s2")),
-        ("embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
-        ("secret_embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
-        ("pii_embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "RtVecArticle",
-      Map([
-        ("id", @driver.SqlValue::Text("art3")),
-        ("owner_id", @driver.SqlValue::Text("u1")),
-        ("title", @driver.SqlValue::Text("NoVec")),
-        ("tag", @driver.SqlValue::Text("tech")),
-        ("api_secret", @driver.SqlValue::Text("s3")),
-        ("embedding", @driver.SqlValue::Null),
-        ("secret_embedding", @driver.SqlValue::Null),
-        ("pii_embedding", @driver.SqlValue::Null),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RtVecArticle",
+        Map([
+          ("id", @driver.SqlValue::Text("art1")),
+          ("owner_id", @driver.SqlValue::Text("u1")),
+          ("title", @driver.SqlValue::Text("Exact")),
+          ("tag", @driver.SqlValue::Text("tech")),
+          ("api_secret", @driver.SqlValue::Text("s1")),
+          ("embedding", @driver.SqlValue::Text("[1,0,0]")),
+          ("secret_embedding", @driver.SqlValue::Text("[1,0,0]")),
+          ("pii_embedding", @driver.SqlValue::Text("[1,0,0]")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RtVecArticle",
+        Map([
+          ("id", @driver.SqlValue::Text("art2")),
+          ("owner_id", @driver.SqlValue::Text("u1")),
+          ("title", @driver.SqlValue::Text("Near")),
+          ("tag", @driver.SqlValue::Text("tech")),
+          ("api_secret", @driver.SqlValue::Text("s2")),
+          ("embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
+          ("secret_embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
+          ("pii_embedding", @driver.SqlValue::Text("[0.6,0.8,0]")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RtVecArticle",
+        Map([
+          ("id", @driver.SqlValue::Text("art3")),
+          ("owner_id", @driver.SqlValue::Text("u1")),
+          ("title", @driver.SqlValue::Text("NoVec")),
+          ("tag", @driver.SqlValue::Text("tech")),
+          ("api_secret", @driver.SqlValue::Text("s3")),
+          ("embedding", @driver.SqlValue::Null),
+          ("secret_embedding", @driver.SqlValue::Null),
+          ("pii_embedding", @driver.SqlValue::Null),
+        ]),
+      )
 
     // 2a. ReadOnlyQuery Get with DataPolicy.attribute_query = ["title"] (omits BOTH "id" and "embedding")
     let res_ro = ctrl.dispatch(
@@ -597,52 +605,60 @@ async fn run_rt_hydrate_suite(driver : &@driver.DatabaseDriver) -> Unit {
   ctrl.setup()
 
   // Seed targets with @secret & @secretPii fields
-  let _ = ctrl.create_fact(
-    "RtHydCustomer",
-    Map([
-      ("id", @driver.SqlValue::Text("c1")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("code", @driver.SqlValue::Text("C1")),
-      ("display_name", @driver.SqlValue::Text("Acme")),
-      ("api_secret", @driver.SqlValue::Text("TOP_SECRET_API")),
-      ("national_id", @driver.SqlValue::Text("SSN-999-9999")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "RtHydSku",
-    Map([
-      ("id", @driver.SqlValue::Text("s1")),
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("title", @driver.SqlValue::Text("Pro Plan")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("internal_cost_secret", @driver.SqlValue::Text("COST-SECRET")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "RtHydNote",
-    Map([
-      ("id", @driver.SqlValue::Text("n1")),
-      ("tenant_id", @driver.SqlValue::Text("t1")),
-      ("region", @driver.SqlValue::Text("us")),
-      ("seq", @driver.SqlValue::Int(2L)),
-      ("body", @driver.SqlValue::Text("Latest Note")),
-      ("auditor_secret", @driver.SqlValue::Text("AUDIT-SECRET")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydCustomer",
+      Map([
+        ("id", @driver.SqlValue::Text("c1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("code", @driver.SqlValue::Text("C1")),
+        ("display_name", @driver.SqlValue::Text("Acme")),
+        ("api_secret", @driver.SqlValue::Text("TOP_SECRET_API")),
+        ("national_id", @driver.SqlValue::Text("SSN-999-9999")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydSku",
+      Map([
+        ("id", @driver.SqlValue::Text("s1")),
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("title", @driver.SqlValue::Text("Pro Plan")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("internal_cost_secret", @driver.SqlValue::Text("COST-SECRET")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RtHydNote",
+      Map([
+        ("id", @driver.SqlValue::Text("n1")),
+        ("tenant_id", @driver.SqlValue::Text("t1")),
+        ("region", @driver.SqlValue::Text("us")),
+        ("seq", @driver.SqlValue::Int(2L)),
+        ("body", @driver.SqlValue::Text("Latest Note")),
+        ("auditor_secret", @driver.SqlValue::Text("AUDIT-SECRET")),
+      ]),
+    )
 
   // Seed N = 20 orders
   for i = 0; i < 20; i = i + 1 {
     let oid = if i < 10 { "o0" + i.to_string() } else { "o" + i.to_string() }
-    let _ = ctrl.create_fact(
-      "RtHydOrder",
-      Map([
-        ("id", @driver.SqlValue::Text(oid)),
-        ("tenant_id", @driver.SqlValue::Text("t1")),
-        ("cust_code", @driver.SqlValue::Text("C1")),
-        ("sku", @driver.SqlValue::Text("SKU-1")),
-        ("region", @driver.SqlValue::Text("us")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RtHydOrder",
+        Map([
+          ("id", @driver.SqlValue::Text(oid)),
+          ("tenant_id", @driver.SqlValue::Text("t1")),
+          ("cust_code", @driver.SqlValue::Text("C1")),
+          ("sku", @driver.SqlValue::Text("SKU-1")),
+          ("region", @driver.SqlValue::Text("us")),
+        ]),
+      )
   }
 
   let lookups_k3 : Array[@storage.EquiJoinLookupSpec] = [

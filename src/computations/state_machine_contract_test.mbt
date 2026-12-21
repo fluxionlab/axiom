@@ -498,21 +498,25 @@ async fn verify_q04_c2_s1_state_machine_suite(
     Some(@driver.SqlValue::Int(0L)),
   )
 
-  let t1 = controller.create_fact(
-    "SmTicket",
-    Map([
-      ("title", @driver.SqlValue::Text("T1")),
-      ("meta", @driver.SqlValue::Text("{\"priority\":\"low\"}")),
-    ]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SmTicket",
+      Map([
+        ("title", @driver.SqlValue::Text("T1")),
+        ("meta", @driver.SqlValue::Text("{\"priority\":\"low\"}")),
+      ]),
+    )
   let t1_id = t1.id().unwrap()
-  let t2 = controller.create_fact(
-    "SmTicket",
-    Map([
-      ("title", @driver.SqlValue::Text("T2")),
-      ("meta", @driver.SqlValue::Text("{\"priority\":\"low\"}")),
-    ]),
-  )
+  let t2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SmTicket",
+      Map([
+        ("title", @driver.SqlValue::Text("T2")),
+        ("meta", @driver.SqlValue::Text("{\"priority\":\"low\"}")),
+      ]),
+    )
   let t2_id = t2.id().unwrap()
 
   // Initial values: hop_count=0, review_label="pending"
@@ -657,21 +661,25 @@ async fn verify_q04_c2_s1_state_machine_suite(
 
   // Global StateMachine with dotted JSON trigger_keys + old_record check + sibling acyclicity
   // Unrelated field update does NOT trigger global_ticks
-  let _ = controller.update_fact(
-    "SmTicket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("title", @driver.SqlValue::Text("T1-renamed"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SmTicket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("title", @driver.SqlValue::Text("T1-renamed"))]),
+    )
   assert_eq(
     controller.get_global_value("global_ticks"),
     Some(@driver.SqlValue::Int(0L)),
   )
   // Update meta.priority -> urgent: idle(0) -> hot(1), and propagates to sibling `global_mirror`!
-  let _ = controller.update_fact(
-    "SmTicket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("meta", @driver.SqlValue::Text("{\"priority\":\"urgent\"}"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SmTicket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("meta", @driver.SqlValue::Text("{\"priority\":\"urgent\"}"))]),
+    )
   assert_eq(
     controller.get_global_value("global_ticks"),
     Some(@driver.SqlValue::Int(1L)),
@@ -687,28 +695,30 @@ async fn verify_q04_c2_s1_state_machine_suite(
     Some(@driver.SqlValue::Int(1L)),
   )
   // Update meta.priority urgent -> critical: hot(1) -> hot(2) via old_record match!
-  let _ = controller.update_fact(
-    "SmTicket",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("meta", @driver.SqlValue::Text("{\"priority\":\"critical\"}"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SmTicket",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("meta", @driver.SqlValue::Text("{\"priority\":\"critical\"}"))]),
+    )
   assert_eq(
     controller.get_global_value("global_ticks"),
     Some(@driver.SqlValue::Int(2L)),
   )
 
   // Relation-hosted Property StateMachine (`SmMembership.role_stage`) + downstream Count!
-  let m1 = controller.create_fact(
-    "SmMember",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let m1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmMember", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let m1_id = m1.id().unwrap()
-  let tm1 = controller.create_fact(
-    "SmTeam",
-    Map([("name", @driver.SqlValue::Text("Core"))]),
-  )
+  let tm1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmTeam", Map([("name", @driver.SqlValue::Text("Core"))]))
   let tm1_id = tm1.id().unwrap()
-  let link = controller.create_relation("SmMembership", m1_id, tm1_id)
+  let link = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SmMembership", m1_id, tm1_id)
   let link_id = link.id().unwrap()
   assert_eq(
     controller.find_relations(
@@ -747,11 +757,13 @@ async fn verify_q04_c2_s1_state_machine_suite(
   )
 
   // Update `vouched = true` on relation -> guest -> regular
-  let _ = controller.update_relation(
-    "SmMembership",
-    link_id,
-    Map([("vouched", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "SmMembership",
+      link_id,
+      Map([("vouched", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     controller.find_relations(
       "SmMembership",
@@ -784,7 +796,9 @@ async fn verify_q04_c2_s1_state_machine_suite(
 
   // Delete relation link, then dispatch PromoteMember targeting the DELETED link_id directly!
   // Must cleanly skip (NOT crash with StorageError::UnknownEntity on relation host lookup!).
-  let _ = controller.delete_relation("SmMembership", m1_id, tm1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("SmMembership", m1_id, tm1_id)
   let _ = controller.dispatch(
     "PromoteMember",
     @runtime.InteractionContext::new(
@@ -995,20 +1009,17 @@ async fn verify_q04_c2_s1_state_machine_suite(
   )
   amb_ctrl.setup()
 
-  let d1 = amb_ctrl.create_fact(
-    "AmbDoc",
-    Map([("title", @driver.SqlValue::Text("D1"))]),
-  )
+  let d1 = amb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AmbDoc", Map([("title", @driver.SqlValue::Text("D1"))]))
   let d1_id = d1.id().unwrap()
-  let d2 = amb_ctrl.create_fact(
-    "AmbDoc",
-    Map([("title", @driver.SqlValue::Text("D2"))]),
-  )
+  let d2 = amb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AmbDoc", Map([("title", @driver.SqlValue::Text("D2"))]))
   let d2_id = d2.id().unwrap()
-  let d3 = amb_ctrl.create_fact(
-    "AmbDoc",
-    Map([("title", @driver.SqlValue::Text("D3"))]),
-  )
+  let d3 = amb_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AmbDoc", Map([("title", @driver.SqlValue::Text("D3"))]))
   let d3_id = d3.id().unwrap()
 
   // Distinct hosts on same event => NOT ambiguous (d1 -> won, d2 -> lost)!
@@ -1142,13 +1153,15 @@ async fn verify_q04_c2_s1_state_machine_suite(
   )
   fe_ctrl.setup()
   // Create closed case -> wf initializes to "closed"
-  let c1 = fe_ctrl.create_fact(
-    "SmCase",
-    Map([
-      ("open", @driver.SqlValue::Bool(false)),
-      ("title", @driver.SqlValue::Text("C1")),
-    ]),
-  )
+  let c1 = fe_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SmCase",
+      Map([
+        ("open", @driver.SqlValue::Bool(false)),
+        ("title", @driver.SqlValue::Text("C1")),
+      ]),
+    )
   let c1_id = c1.id().unwrap()
   assert_eq(
     fe_ctrl
@@ -1161,11 +1174,13 @@ async fn verify_q04_c2_s1_state_machine_suite(
     Some(@driver.SqlValue::Text("closed")),
   )
   // Open c1 -> enters SmActiveCase (Create event on view) -> wf transitions closed -> active!
-  let _ = fe_ctrl.update_fact(
-    "SmCase",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-    Map([("open", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = fe_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SmCase",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      Map([("open", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     fe_ctrl
     .find_one(
@@ -1177,11 +1192,13 @@ async fn verify_q04_c2_s1_state_machine_suite(
     Some(@driver.SqlValue::Text("active")),
   )
   // Close c1 -> leaves SmActiveCase (Delete event on view) -> wf transitions active -> closed!
-  let _ = fe_ctrl.update_fact(
-    "SmCase",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-    Map([("open", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = fe_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SmCase",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      Map([("open", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     fe_ctrl
     .find_one(
@@ -1250,10 +1267,9 @@ async fn verify_q04_c2_s1_state_machine_suite(
     registry=@computations.builtin_computation_registry(merged_schema),
   )
   merged_ctrl.setup()
-  let wr = merged_ctrl.create_fact(
-    "SmWebReq",
-    Map([("url", @driver.SqlValue::Text("/home"))]),
-  )
+  let wr = merged_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmWebReq", Map([("url", @driver.SqlValue::Text("/home"))]))
   let wr_id = wr.id().unwrap()
   assert_eq(
     merged_ctrl
@@ -1892,15 +1908,13 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
   )
 
   // 3. Relation SM (`JoinTable` SmPeerLink + `InlineForeignKey` SmPinRel) + downstream Counts!
-  let n1 = controller.create_fact(
-    "SmNode",
-    Map([("code", @driver.SqlValue::Text("N1"))]),
-  )
+  let n1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmNode", Map([("code", @driver.SqlValue::Text("N1"))]))
   let n1_id = n1.id().unwrap()
-  let n2 = controller.create_fact(
-    "SmNode",
-    Map([("code", @driver.SqlValue::Text("N2"))]),
-  )
+  let n2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SmNode", Map([("code", @driver.SqlValue::Text("N2"))]))
   let n2_id = n2.id().unwrap()
 
   // JoinTable Relation SM: disconnected -> connected -> torn_down
@@ -2259,10 +2273,12 @@ async fn verify_state_machine_reference_sweep(
   let ref_ni_state : Array[String] = []
   let ref_ni_val : Array[String] = []
   for i = 0; i < 3; i = i + 1 {
-    let rec = ctrl.create_fact(
-      "SwItem",
-      Map([("label", @driver.SqlValue::Text("item_" + i.to_string()))]),
-    )
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SwItem",
+        Map([("label", @driver.SqlValue::Text("item_" + i.to_string()))]),
+      )
     ids.push(rec.id().unwrap())
     ref_cnt_state.push("s0")
     ref_cnt_val.push(0L)
@@ -2842,47 +2858,57 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   )
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "D14Parent",
-    Map([
-      ("id", @driver.SqlValue::Text(special_parent)),
-      ("label", @driver.SqlValue::Text("sp")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "D14Parent",
-    Map([
-      ("id", @driver.SqlValue::Text(other_parent)),
-      ("label", @driver.SqlValue::Text("op")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "D14Child",
-    Map([
-      ("id", @driver.SqlValue::Text(special_child)),
-      ("code", @driver.SqlValue::Text("SC")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "D14Child",
-    Map([
-      ("id", @driver.SqlValue::Text(other_child)),
-      ("code", @driver.SqlValue::Text("OC")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D14Parent",
+      Map([
+        ("id", @driver.SqlValue::Text(special_parent)),
+        ("label", @driver.SqlValue::Text("sp")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D14Parent",
+      Map([
+        ("id", @driver.SqlValue::Text(other_parent)),
+        ("label", @driver.SqlValue::Text("op")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D14Child",
+      Map([
+        ("id", @driver.SqlValue::Text(special_child)),
+        ("code", @driver.SqlValue::Text("SC")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "D14Child",
+      Map([
+        ("id", @driver.SqlValue::Text(other_child)),
+        ("code", @driver.SqlValue::Text("OC")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
 
   // 1. Negative control on JoinTable + FilteredRelation: link to other_child must NOT trigger!
-  let _ = ctrl.create_relation(
-    "D14JtRel",
-    special_parent,
-    other_child,
-    properties=Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("tag", @driver.SqlValue::Text("gold")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D14JtRel",
+      special_parent,
+      other_child,
+      properties=Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("tag", @driver.SqlValue::Text("gold")),
+      ]),
+    )
   let sp1 = ctrl
     .find_one(
       "D14Parent",
@@ -2893,15 +2919,17 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   assert_eq(sp1.get("fr_state"), Some(@driver.SqlValue::Text("idle")))
 
   // 2. Positive JoinTable + FilteredRelation Create matching target.id == special_child
-  let jt_link = ctrl.create_relation(
-    "D14JtRel",
-    special_parent,
-    special_child,
-    properties=Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("tag", @driver.SqlValue::Text("silver")),
-    ]),
-  )
+  let jt_link = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D14JtRel",
+      special_parent,
+      special_child,
+      properties=Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("tag", @driver.SqlValue::Text("silver")),
+      ]),
+    )
   let jt_link_id = jt_link.id().unwrap()
   let sp2 = ctrl
     .find_one(
@@ -2913,11 +2941,13 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   assert_eq(sp2.get("fr_state"), Some(@driver.SqlValue::Text("fr_hit")))
 
   // 3. JoinTable Update matching target.id == special_child & tag == "gold"
-  let _ = ctrl.update_relation(
-    "D14JtRel",
-    jt_link_id,
-    Map([("tag", @driver.SqlValue::Text("gold"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "D14JtRel",
+      jt_link_id,
+      Map([("tag", @driver.SqlValue::Text("gold"))]),
+    )
   let sp3 = ctrl
     .find_one(
       "D14Parent",
@@ -2930,7 +2960,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   )
 
   // 4. JoinTable Delete matching target.id == special_child (also fires FilteredRelation Delete)
-  let _ = ctrl.delete_relation("D14JtRel", special_parent, special_child)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("D14JtRel", special_parent, special_child)
   let sp4 = ctrl
     .find_one(
       "D14Parent",
@@ -2944,7 +2976,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   assert_eq(sp4.get("fr_state"), Some(@driver.SqlValue::Text("fr_gone")))
 
   // 5. InlineFK FilteredRelation Create/Delete negative + positive controls
-  let _ = ctrl.create_relation("D14FkRel", other_parent, other_child)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D14FkRel", other_parent, other_child)
   let op1 = ctrl
     .find_one(
       "D14Parent",
@@ -2953,7 +2987,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     .unwrap()
   assert_eq(op1.get("fk_state"), Some(@driver.SqlValue::Text("detached")))
 
-  let _ = ctrl.create_relation("D14FkRel", special_parent, special_child)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("D14FkRel", special_parent, special_child)
   let sp5 = ctrl
     .find_one(
       "D14Parent",
@@ -2962,7 +2998,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     .unwrap()
   assert_eq(sp5.get("fk_state"), Some(@driver.SqlValue::Text("attached")))
 
-  let _ = ctrl.delete_relation("D14FkRel", special_parent, special_child)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("D14FkRel", special_parent, special_child)
   let sp6 = ctrl
     .find_one(
       "D14Parent",
@@ -2973,12 +3011,14 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
 
   // 6. MergedRelation Create/Delete triggering Global, Entity, and Relation SMs
   // Negative control: wrong parent -> none of Global/Entity/Relation SMs fire
-  let _ = ctrl.create_relation(
-    "D14MrA",
-    other_parent,
-    special_child,
-    properties=Map([("kind", @driver.SqlValue::Text("a"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D14MrA",
+      other_parent,
+      special_child,
+      properties=Map([("kind", @driver.SqlValue::Text("a"))]),
+    )
   assert_eq(
     ctrl.get_global_value("d14_global_mr_state"),
     Some(@driver.SqlValue::Text("g_init")),
@@ -2986,12 +3026,14 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   assert_eq(ctrl.find_records("D14AuditEnt").length(), 0)
 
   // Positive control: special_parent -> special_child on D14MrB (MergedRelation D14MergedRel)
-  let _ = ctrl.create_relation(
-    "D14MrB",
-    special_parent,
-    special_child,
-    properties=Map([("kind", @driver.SqlValue::Text("b"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D14MrB",
+      special_parent,
+      special_child,
+      properties=Map([("kind", @driver.SqlValue::Text("b"))]),
+    )
   assert_eq(
     ctrl.get_global_value("d14_global_mr_state"),
     Some(@driver.SqlValue::Text("g_created")),
@@ -3002,7 +3044,9 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
   assert_eq(ctrl.find_relations("D14DerivedRel").length(), 0)
 
   // Delete MergedRelation link -> triggers Global & Relation SMs
-  let _ = ctrl.delete_relation("D14MrB", special_parent, special_child)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("D14MrB", special_parent, special_child)
   assert_eq(
     ctrl.get_global_value("d14_global_mr_state"),
     Some(@driver.SqlValue::Text("g_deleted")),

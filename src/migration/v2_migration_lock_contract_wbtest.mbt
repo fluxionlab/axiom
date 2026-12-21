@@ -212,20 +212,24 @@ async test "PostgreSQL 18.4 session-pinned Advisory Lock concurrency, dry_run by
       let drv_a : &@driver.DatabaseDriver = pg_a
       let ctrl_a_v1 = build_lock_contract_controller(s1, drv_a, clock)
       let _ = engine.setup(ctrl_a_v1, options=SetupMigrationOptions::install())
-      let _ = ctrl_a_v1.create_fact(
-        "LockItem",
-        Map([
-          ("name", @driver.SqlValue::Text("alpha")),
-          ("amount", @driver.SqlValue::Int(10L)),
-        ]),
-      )
-      let _ = ctrl_a_v1.create_fact(
-        "LockItem",
-        Map([
-          ("name", @driver.SqlValue::Text("beta")),
-          ("amount", @driver.SqlValue::Int(20L)),
-        ]),
-      )
+      let _ = ctrl_a_v1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "LockItem",
+          Map([
+            ("name", @driver.SqlValue::Text("alpha")),
+            ("amount", @driver.SqlValue::Int(10L)),
+          ]),
+        )
+      let _ = ctrl_a_v1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "LockItem",
+          Map([
+            ("name", @driver.SqlValue::Text("beta")),
+            ("amount", @driver.SqlValue::Int(20L)),
+          ]),
+        )
 
       let pg_b = @driver.PostgresDriver::open(pg_a.url(), max_connections=4)
       let drv_b : &@driver.DatabaseDriver = pg_b
@@ -455,20 +459,24 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   )
   assert_true(install_out.installed)
   assert_eq(install_out.model_hash, v1_hash)
-  let _ = ctrl_a_v1.create_fact(
-    "LockItem",
-    Map([
-      ("name", @driver.SqlValue::Text("alpha")),
-      ("amount", @driver.SqlValue::Int(10L)),
-    ]),
-  )
-  let _ = ctrl_a_v1.create_fact(
-    "LockItem",
-    Map([
-      ("name", @driver.SqlValue::Text("beta")),
-      ("amount", @driver.SqlValue::Int(20L)),
-    ]),
-  )
+  let _ = ctrl_a_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LockItem",
+      Map([
+        ("name", @driver.SqlValue::Text("alpha")),
+        ("amount", @driver.SqlValue::Int(10L)),
+      ]),
+    )
+  let _ = ctrl_a_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LockItem",
+      Map([
+        ("name", @driver.SqlValue::Text("beta")),
+        ("amount", @driver.SqlValue::Int(20L)),
+      ]),
+    )
 
   let ctrl_a_v2_plain = build_lock_contract_controller(s2, drv_a, clock)
   let diff_12 = engine.generate_migration_diff(ctrl_a_v2_plain)
@@ -831,13 +839,15 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
   let sq_clock = @runtime.ManualClock::new(initial_ms=20000L)
   let sq_c1 = build_lock_contract_controller(s1, sq_drv, sq_clock)
   let _ = engine.setup(sq_c1, options=SetupMigrationOptions::install())
-  let _ = sq_c1.create_fact(
-    "LockItem",
-    Map([
-      ("name", @driver.SqlValue::Text("parity")),
-      ("amount", @driver.SqlValue::Int(42L)),
-    ]),
-  )
+  let _ = sq_c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LockItem",
+      Map([
+        ("name", @driver.SqlValue::Text("parity")),
+        ("amount", @driver.SqlValue::Int(42L)),
+      ]),
+    )
   let sq_c2 = build_lock_contract_controller(s2, sq_drv, sq_clock)
   let sq_diff = engine.generate_migration_diff(sq_c2)
   let sq_appr = approve_migration_diff(
@@ -858,13 +868,15 @@ async test "SQLite dual-layer mutex & _MigrationLock_ TTL lease: contention, hea
     let pg_clock = @runtime.ManualClock::new(initial_ms=20000L)
     let pg_c1 = build_lock_contract_controller(s1, pg_drv, pg_clock)
     let _ = engine.setup(pg_c1, options=SetupMigrationOptions::install())
-    let _ = pg_c1.create_fact(
-      "LockItem",
-      Map([
-        ("name", @driver.SqlValue::Text("parity")),
-        ("amount", @driver.SqlValue::Int(42L)),
-      ]),
-    )
+    let _ = pg_c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "LockItem",
+        Map([
+          ("name", @driver.SqlValue::Text("parity")),
+          ("amount", @driver.SqlValue::Int(42L)),
+        ]),
+      )
     let pg_c2 = build_lock_contract_controller(s2, pg_drv, pg_clock)
     let pg_diff = engine.generate_migration_diff(pg_c2)
     let pg_appr = approve_migration_diff(

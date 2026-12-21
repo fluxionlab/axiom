@@ -1380,7 +1380,9 @@ async fn run_async_fuzz_seed(
       let fields : Map[String, @driver.SqlValue] = Map([])
       fields.set("input", @driver.SqlValue::Int(input_val))
       fields.set("mode", @driver.SqlValue::Text(mode))
-      let created = controller.create_fact(host_name, fields)
+      let created = controller
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(host_name, fields)
       let hid = created.id().unwrap()
       oracle.register_create(hid, input_val, mode)
       oracle.collect_newly_invalidated(before, deleted_tasks)
@@ -1438,11 +1440,13 @@ async fn run_async_fuzz_seed(
           None => true
         })
       let before = oracle.snapshot_open_real_ids()
-      let _ = controller.update_fact(
-        host_name,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-        patch,
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          host_name,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+          patch,
+        )
       oracle.register_update(hid, new_input, new_mode)
       oracle.collect_newly_invalidated(before, deleted_tasks)
       op_log.push(
@@ -1466,10 +1470,12 @@ async fn run_async_fuzz_seed(
       // deleteHost
       let hid = rng.pick(oracle.host_order)
       let before = oracle.snapshot_open_real_ids()
-      let _ = controller.delete_fact(
-        host_name,
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
-      )
+      let _ = controller
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          host_name,
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)),
+        )
       oracle.register_delete(hid)
       oracle.collect_newly_invalidated(before, deleted_tasks)
       op_log.push("s" + step.to_string() + ":delete(" + hid + ")")

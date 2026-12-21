@@ -39,13 +39,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 1: Zombie old `attempt_fence = 1` vs active `attempt_fence = 2`
     //         concurrent settlement across 8 PG connections
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r1")),
-        ("name", @driver.SqlValue::Text("Race 1 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r1")),
+          ("name", @driver.SqlValue::Text("Race 1 Account")),
+        ]),
+      )
     let _ = controller.dispatch(
       "StartRender",
       @runtime.InteractionContext::new(
@@ -188,13 +190,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 2: 8-way concurrent duplicate terminal settlement (mixed Completed/Failed/Cancelled)
     //         on the SAME `attempt_fence = 1`
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r2")),
-        ("name", @driver.SqlValue::Text("Race 2 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r2")),
+          ("name", @driver.SqlValue::Text("Race 2 Account")),
+        ]),
+      )
     let _ = controller.dispatch(
       "StartRender",
       @runtime.InteractionContext::new(
@@ -283,13 +287,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 3: 8-way concurrent `drain_due_triggers` timeout (`Expired`) vs
     //         `settle_external_process` (`Completed`) across 6 independent jobs
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r3")),
-        ("name", @driver.SqlValue::Text("Race 3 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r3")),
+          ("name", @driver.SqlValue::Text("Race 3 Account")),
+        ]),
+      )
     clock.set(10000L)
     let r3_job_count = 6
     for j = 0; j < r3_job_count; j = j + 1 {
@@ -444,13 +450,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
       let _ = outbox_engine.ack_outbox(driver, pc.id, "cleanup-worker")
     }
 
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r4")),
-        ("name", @driver.SqlValue::Text("Race 4 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r4")),
+          ("name", @driver.SqlValue::Text("Race 4 Account")),
+        ]),
+      )
     clock.set(40000L)
     let r4_job_count = 24
     for j = 0; j < r4_job_count; j = j + 1 {
@@ -545,13 +553,15 @@ async test "v2_managed_effects_pg_concurrency_test: zombie fence, duplicate sett
     // Race 5: Concurrent external `RecordStateMachine` `CancelRender` racing with
     //         `drain_due_triggers` timeout & late settlement on real PostgreSQL
     // =========================================================================
-    let _ = controller.create_fact(
-      "MediaAccount",
-      Map([
-        ("id", @driver.SqlValue::Text("acc_r5")),
-        ("name", @driver.SqlValue::Text("Race 5 Account")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MediaAccount",
+        Map([
+          ("id", @driver.SqlValue::Text("acc_r5")),
+          ("name", @driver.SqlValue::Text("Race 5 Account")),
+        ]),
+      )
     clock.set(60000L)
     let _ = controller.dispatch(
       "StartRender",

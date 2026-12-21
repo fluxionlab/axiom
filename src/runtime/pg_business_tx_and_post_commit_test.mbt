@@ -1499,7 +1499,9 @@ async fn run_q02_c3_r6_suite(driver : &@driver.DatabaseDriver) -> Unit {
   // 4. Explicit compensation: rerun_create_mutation_side_effects for relation link
   let tag_data : Map[String, @driver.SqlValue] = Map([])
   tag_data.set("label", @driver.SqlValue::Text("urgent"))
-  let tag_rec = ctrl.create_fact("WorkTag", tag_data)
+  let tag_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("WorkTag", tag_data)
   let tag_id = match tag_rec.id() {
     Some(id) => id
     None => fail("WorkTag must have id")

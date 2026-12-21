@@ -256,17 +256,17 @@ async fn run_chained_external_process_in_same_tx_suite(
   rt.controller.register_action("StartStageA", fn(_wctx, _ictx) { () })
   rt.setup()
 
-  let rec_c = rt.create_fact("StageCJob", Map([]))
+  let rec_c = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("StageCJob", Map([]))
   let cid = rec_c.id().unwrap()
-  let rec_b = rt.create_fact(
-    "StageBJob",
-    Map([("stage_c_id", @axiom.SqlValue::Text(cid))]),
-  )
+  let rec_b = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("StageBJob", Map([("stage_c_id", @axiom.SqlValue::Text(cid))]))
   let bid = rec_b.id().unwrap()
-  let rec_a = rt.create_fact(
-    "StageAJob",
-    Map([("stage_b_id", @axiom.SqlValue::Text(bid))]),
-  )
+  let rec_a = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("StageAJob", Map([("stage_b_id", @axiom.SqlValue::Text(bid))]))
   let aid = rec_a.id().unwrap()
   let _ = rt.dispatch(
     "StartStageA",
@@ -343,10 +343,12 @@ async fn run_chained_external_process_in_same_tx_suite(
   )
 
   // ScheduledTrigger on_due_patches transitioning ScheduledKickJob -> queued chains into proc_scheduled_kick
-  let kick_rec = rt.create_fact(
-    "ScheduledKickJob",
-    Map([("kick_at_ms", @axiom.SqlValue::Int(1700000005000L))]),
-  )
+  let kick_rec = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ScheduledKickJob",
+      Map([("kick_at_ms", @axiom.SqlValue::Int(1700000005000L))]),
+    )
   let kid = kick_rec.id().unwrap()
   clock.advance(6000L)
   let drained = rt.drain_due_triggers(
@@ -533,7 +535,9 @@ async fn run_chained_external_process_depth_guard_suite(
     } else {
       Map([("next_id", @axiom.SqlValue::Text(ids_a[rev + 1]))])
     }
-    let rec = rt.create_fact(name, data)
+    let rec = rt.controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(name, data)
     ids_a[rev] = rec.id().unwrap()
   }
   let _ = rt.dispatch(

@@ -54,10 +54,9 @@ async test "migration public API black-box lifecycle (V1->V2)" {
   let loaded = @migration.load_migration_manifest(driver)
   assert_eq(loaded.map(fn(m) { m.model_hash }), Some(m1.model_hash))
 
-  let _ = ctrl_v1.create_fact(
-    "PubItem",
-    Map([("name", @driver.SqlValue::Text("alpha"))]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("PubItem", Map([("name", @driver.SqlValue::Text("alpha"))]))
 
   let ctrl_v2 = @runtime.Controller::new(
     schema_v2,

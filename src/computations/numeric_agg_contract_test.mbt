@@ -344,18 +344,15 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   assert_eq(tr_active_org.full_recompute_count(), 1)
 
   // 1. Create MergedEntity concrete inputs (Person + Bot) + Badge (1:1)
-  let p1 = ctrl.create_fact(
-    "Person",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let b1 = ctrl.create_fact(
-    "Bot",
-    Map([("name", @driver.SqlValue::Text("HelperBot"))]),
-  )
-  let badge1 = ctrl.create_fact(
-    "Badge",
-    Map([("label", @driver.SqlValue::Text("Gold"))]),
-  )
+  let p1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Person", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let b1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Bot", Map([("name", @driver.SqlValue::Text("HelperBot"))]))
+  let badge1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Badge", Map([("label", @driver.SqlValue::Text("Gold"))]))
   let p1_id = p1.id().unwrap()
   let b1_id = b1.id().unwrap()
   let badge1_id = badge1.id().unwrap()
@@ -370,11 +367,13 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   // 1:1 link via InlineFkHost (Person.badge = badge1_id)
   let badge_full_base = tr_actor_badge.full_recompute_count()
   let holder_full_base = tr_badge_holder.full_recompute_count()
-  let _ = ctrl.update_fact(
-    "Person",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("badge", @driver.SqlValue::Text(badge1_id))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Person",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("badge", @driver.SqlValue::Text(badge1_id))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -404,19 +403,23 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   //    + Relation-hosted derived property (Follow.global_actor_snapshot)
   let social_prop_full_base = tr_actor_social.full_recompute_count()
   let strong_prop_full_base = tr_actor_strong.full_recompute_count()
-  let follow1 = ctrl.create_relation(
-    "Follow",
-    p1_id,
-    b1_id,
-    properties=Map([("strength", @driver.SqlValue::Int(3L))]),
-  )
+  let follow1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Follow",
+      p1_id,
+      b1_id,
+      properties=Map([("strength", @driver.SqlValue::Int(3L))]),
+    )
   let follow1_id = follow1.id().unwrap()
-  let _ = ctrl.create_relation(
-    "Endorse",
-    p1_id,
-    b1_id,
-    properties=Map([("strength", @driver.SqlValue::Int(8L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Endorse",
+      p1_id,
+      b1_id,
+      properties=Map([("strength", @driver.SqlValue::Int(8L))]),
+    )
   assert_eq(
     ctrl.get_global_value("total_social"),
     Some(@driver.SqlValue::Int(2L)),
@@ -457,10 +460,9 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   // Adding a third Actor must incrementally update Follow.global_actor_snapshot 2 -> 3!
   let follow_snap_full_base = tr_follow_snap.full_recompute_count()
-  let p2 = ctrl.create_fact(
-    "Person",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
+  let p2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Person", Map([("name", @driver.SqlValue::Text("Bob"))]))
   let p2_id = p2.id().unwrap()
   assert_eq(
     ctrl
@@ -476,11 +478,13 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   // Promote Follow strength 3 -> 7 -> enters FilteredRelation StrongFollow incrementally
   let social_prop_full_after_p2 = tr_actor_social.full_recompute_count()
   let strong_prop_full_after_p2 = tr_actor_strong.full_recompute_count()
-  let _ = ctrl.update_relation(
-    "Follow",
-    follow1_id,
-    Map([("strength", @driver.SqlValue::Int(7L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "Follow",
+      follow1_id,
+      Map([("strength", @driver.SqlValue::Int(7L))]),
+    )
   assert_eq(
     ctrl.get_global_value("total_strong"),
     Some(@driver.SqlValue::Int(1L)),
@@ -506,8 +510,12 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   // 3. Self-symmetric n:n relation (p1 <-> b1 AND self-loop p1 <-> p1)
   let friend_full_base = tr_actor_friend.full_recompute_count()
-  let _ = ctrl.create_relation("Friendship", p1_id, b1_id)
-  let _ = ctrl.create_relation("Friendship", p1_id, p1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("Friendship", p1_id, b1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("Friendship", p1_id, p1_id)
   assert_eq(
     ctrl
     .find_one(
@@ -532,44 +540,48 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   assert_eq(tr_actor_friend.incremental_count(), 3)
 
   // 4. 3-level agg-over-agg: Post (FilteredEntity PublishedPost) -> Team.pub_post_count -> Org.active_team_count -> Global.active_org_count
-  let o1 = ctrl.create_fact(
-    "Org",
-    Map([("name", @driver.SqlValue::Text("Acme"))]),
-  )
-  let o2 = ctrl.create_fact(
-    "Org",
-    Map([("name", @driver.SqlValue::Text("Beta"))]),
-  )
+  let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Org", Map([("name", @driver.SqlValue::Text("Acme"))]))
+  let o2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Org", Map([("name", @driver.SqlValue::Text("Beta"))]))
   let o1_id = o1.id().unwrap()
   let o2_id = o2.id().unwrap()
-  let t1 = ctrl.create_fact(
-    "Team",
-    Map([
-      ("name", @driver.SqlValue::Text("Core")),
-      ("org", @driver.SqlValue::Text(o1_id)),
-    ]),
-  )
-  let t2 = ctrl.create_fact(
-    "Team",
-    Map([
-      ("name", @driver.SqlValue::Text("Labs")),
-      ("org", @driver.SqlValue::Text(o2_id)),
-    ]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("name", @driver.SqlValue::Text("Core")),
+        ("org", @driver.SqlValue::Text(o1_id)),
+      ]),
+    )
+  let t2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Team",
+      Map([
+        ("name", @driver.SqlValue::Text("Labs")),
+        ("org", @driver.SqlValue::Text(o2_id)),
+      ]),
+    )
   let t1_id = t1.id().unwrap()
   let t2_id = t2.id().unwrap()
 
   let team_pub_full_base = tr_team_pub.full_recompute_count()
   let org_active_full_base = tr_org_active.full_recompute_count()
 
-  let post1 = ctrl.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Draft1")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("team", @driver.SqlValue::Text(t1_id)),
-    ]),
-  )
+  let post1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Draft1")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("team", @driver.SqlValue::Text(t1_id)),
+      ]),
+    )
   let post1_id = post1.id().unwrap()
   assert_eq(
     ctrl.get_global_value("total_published"),
@@ -581,11 +593,13 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
 
   // Publish post1 -> ripples across all 3 levels incrementally!
-  let _ = ctrl.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(post1_id)),
-    Map([("status", @driver.SqlValue::Text("published"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(post1_id)),
+      Map([("status", @driver.SqlValue::Text("published"))]),
+    )
   assert_eq(
     ctrl.get_global_value("total_published"),
     Some(@driver.SqlValue::Int(1L)),
@@ -613,11 +627,13 @@ async fn verify_q04_c1_a1_count_suite(driver : &@driver.DatabaseDriver) -> Unit 
   )
 
   // Rebind post1 from Team t1 (Org o1) -> Team t2 (Org o2)
-  let _ = ctrl.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(post1_id)),
-    Map([("team", @driver.SqlValue::Text(t2_id))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(post1_id)),
+      Map([("team", @driver.SqlValue::Text(t2_id))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1142,42 +1158,46 @@ async fn verify_q04_c1_a2_summation_suite(
   assert_float_close(ctrl.get_global_value("global_custom_sum"), 0.0)
   assert_float_close(ctrl.get_global_value("global_custom_weighted"), 0.0)
 
-  let c1 = ctrl.create_fact(
-    "Customer",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let c2 = ctrl.create_fact(
-    "Customer",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let tier1 = ctrl.create_fact(
-    "ShippingTier",
-    Map([
-      ("code", @driver.SqlValue::Text("EXPRESS")),
-      ("base_fee", @driver.SqlValue::Float(12.5)),
-    ]),
-  )
-  let tier2 = ctrl.create_fact(
-    "ShippingTier",
-    Map([
-      ("code", @driver.SqlValue::Text("FREE")),
-      ("base_fee", @driver.SqlValue::Null),
-    ]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Customer", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let c2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Customer", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let tier1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ShippingTier",
+      Map([
+        ("code", @driver.SqlValue::Text("EXPRESS")),
+        ("base_fee", @driver.SqlValue::Float(12.5)),
+      ]),
+    )
+  let tier2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ShippingTier",
+      Map([
+        ("code", @driver.SqlValue::Text("FREE")),
+        ("base_fee", @driver.SqlValue::Null),
+      ]),
+    )
   let c1_id = c1.id().unwrap()
   let c2_id = c2.id().unwrap()
   let tier1_id = tier1.id().unwrap()
   let tier2_id = tier2.id().unwrap()
 
-  let o1 = ctrl.create_fact(
-    "Order",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-1")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("customer", @driver.SqlValue::Text(c1_id)),
-      ("shipping_tier", @driver.SqlValue::Text(tier1_id)),
-    ]),
-  )
+  let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Order",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-1")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("customer", @driver.SqlValue::Text(c1_id)),
+        ("shipping_tier", @driver.SqlValue::Text(tier1_id)),
+      ]),
+    )
   let o1_id = o1.id().unwrap()
 
   // InlineFkHost Summation read tier1.base_fee = 12.5
@@ -1192,20 +1212,24 @@ async fn verify_q04_c1_a2_summation_suite(
     12.5,
   )
 
-  let p1 = ctrl.create_fact(
-    "Product",
-    Map([
-      ("sku", @driver.SqlValue::Text("SKU-A")),
-      ("price", @driver.SqlValue::Float(10.0)),
-    ]),
-  )
-  let p2 = ctrl.create_fact(
-    "Product",
-    Map([
-      ("sku", @driver.SqlValue::Text("SKU-B")),
-      ("price", @driver.SqlValue::Null),
-    ]),
-  )
+  let p1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Product",
+      Map([
+        ("sku", @driver.SqlValue::Text("SKU-A")),
+        ("price", @driver.SqlValue::Float(10.0)),
+      ]),
+    )
+  let p2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Product",
+      Map([
+        ("sku", @driver.SqlValue::Text("SKU-B")),
+        ("price", @driver.SqlValue::Null),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
   let p2_id = p2.id().unwrap()
 
@@ -1220,24 +1244,28 @@ async fn verify_q04_c1_a2_summation_suite(
   let full_cust_paid_base = tr_cust_paid.full_recompute_count()
 
   // Link p1 (qty=2, price=10, discount=1.5) and p2 (qty=3, price=NULL -> 0.0, discount=NULL -> 0.0)
-  let l1 = ctrl.create_relation(
-    "OrderItem",
-    o1_id,
-    p1_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Int(2L)),
-      ("discount", @driver.SqlValue::Float(1.5)),
-    ]),
-  )
-  let l2 = ctrl.create_relation(
-    "OrderItem",
-    o1_id,
-    p2_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Int(3L)),
-      ("discount", @driver.SqlValue::Null),
-    ]),
-  )
+  let l1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderItem",
+      o1_id,
+      p1_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Int(2L)),
+        ("discount", @driver.SqlValue::Float(1.5)),
+      ]),
+    )
+  let l2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderItem",
+      o1_id,
+      p2_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Int(3L)),
+        ("discount", @driver.SqlValue::Null),
+      ]),
+    )
   let l1_id = l1.id().unwrap()
   let l2_id = l2.id().unwrap()
   ignore(l2_id)
@@ -1299,11 +1327,13 @@ async fn verify_q04_c1_a2_summation_suite(
 
   // Unrelated update (Product.sku) must Skip!
   let skips_before = tr_order_w.skip_count()
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("sku", @driver.SqlValue::Text("SKU-A-V2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("sku", @driver.SqlValue::Text("SKU-A-V2"))]),
+    )
   assert_true(tr_order_w.skip_count() > skips_before)
 
   // CRITICAL: Simultaneous link.qty (2 -> 3) AND Product.price (10 -> 15) in ONE transaction!
@@ -1366,11 +1396,13 @@ async fn verify_q04_c1_a2_summation_suite(
   assert_float_close(ctrl.get_global_value("grand_revenue"), 45.0)
 
   // Subsequent price update on p2 (NULL -> 4.0) adds 3*4 = 12.0 -> 57.0
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-    Map([("price", @driver.SqlValue::Float(4.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+      Map([("price", @driver.SqlValue::Float(4.0))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1383,11 +1415,13 @@ async fn verify_q04_c1_a2_summation_suite(
   )
 
   // Mark Order paid -> PaidOrder FilteredEntity entry -> c1.paid_order_sum = 57.0
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
-    Map([("status", @driver.SqlValue::Text("paid"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      Map([("status", @driver.SqlValue::Text("paid"))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1400,11 +1434,13 @@ async fn verify_q04_c1_a2_summation_suite(
   )
 
   // Update ShippingTier tier1.base_fee 12.5 -> 25.0 -> Order.shipping_fee_view updates incrementally!
-  let _ = ctrl.update_fact(
-    "ShippingTier",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tier1_id)),
-    Map([("base_fee", @driver.SqlValue::Float(25.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "ShippingTier",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(tier1_id)),
+      Map([("base_fee", @driver.SqlValue::Float(25.0))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1417,14 +1453,16 @@ async fn verify_q04_c1_a2_summation_suite(
   )
 
   // Rebind Order o1 from Customer c1 -> Customer c2 and ShippingTier tier1 -> tier2 (base_fee = NULL -> 0.0)
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
-    Map([
-      ("customer", @driver.SqlValue::Text(c2_id)),
-      ("shipping_tier", @driver.SqlValue::Text(tier2_id)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      Map([
+        ("customer", @driver.SqlValue::Text(c2_id)),
+        ("shipping_tier", @driver.SqlValue::Text(tier2_id)),
+      ]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1477,10 +1515,12 @@ async fn verify_q04_c1_a2_summation_suite(
   )
 
   // Delete physical Product p2 -> cascades OrderItem l2 -> weighted_total 57 -> 45, link_qty_sum 6 -> 3
-  let _ = ctrl.delete_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1515,11 +1555,13 @@ async fn verify_q04_c1_a2_summation_suite(
     .get("active_weighted_total"),
     45.0,
   )
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1530,16 +1572,20 @@ async fn verify_q04_c1_a2_summation_suite(
     .get("active_weighted_total"),
     0.0,
   )
-  let _ = ctrl.update_relation(
-    "OrderItem",
-    l1_id,
-    Map([("qty", @driver.SqlValue::Int(4L))]),
-  )
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("price", @driver.SqlValue::Float(20.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "OrderItem",
+      l1_id,
+      Map([("qty", @driver.SqlValue::Int(4L))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("price", @driver.SqlValue::Float(20.0))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1550,11 +1596,13 @@ async fn verify_q04_c1_a2_summation_suite(
     .get("active_weighted_total"),
     0.0,
   )
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1582,26 +1630,32 @@ async fn verify_q04_c1_a2_summation_suite(
   // Note: p1.price is now 20.0 -> global_custom_sum is 40.0
   let nan_val = 0.0 / 0.0
   let inf_val = 1.0 / 0.0
-  let p_dirty = ctrl.create_fact(
-    "Product",
-    Map([
-      ("sku", @driver.SqlValue::Text("SKU-DIRTY")),
-      ("price", @driver.SqlValue::Float(nan_val)),
-    ]),
-  )
+  let p_dirty = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Product",
+      Map([
+        ("sku", @driver.SqlValue::Text("SKU-DIRTY")),
+        ("price", @driver.SqlValue::Float(nan_val)),
+      ]),
+    )
   let p_dirty_id = p_dirty.id().unwrap()
   assert_float_close(ctrl.get_global_value("global_custom_sum"), 40.0)
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_dirty_id)),
-    Map([("price", @driver.SqlValue::Float(inf_val))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_dirty_id)),
+      Map([("price", @driver.SqlValue::Float(inf_val))]),
+    )
   assert_float_close(ctrl.get_global_value("global_custom_sum"), 40.0)
-  let _ = ctrl.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_dirty_id)),
-    Map([("price", @driver.SqlValue::Float(5.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_dirty_id)),
+      Map([("price", @driver.SqlValue::Float(5.0))]),
+    )
   assert_float_close(ctrl.get_global_value("global_custom_sum"), 50.0)
 
   // STRICT ExecutionTrace assertions: ZERO full recomputations after initial setup!
@@ -1877,13 +1931,15 @@ async fn verify_q04_c1_a3_average_suite(
     is Some(_),
   )
 
-  let c1 = ctrl.create_fact(
-    "Course",
-    Map([
-      ("title", @driver.SqlValue::Text("Algorithms")),
-      ("active", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Course",
+      Map([
+        ("title", @driver.SqlValue::Text("Algorithms")),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let c1_id = c1.id().unwrap()
 
   let full_gavg_base = tr_gavg.full_recompute_count()
@@ -1894,22 +1950,26 @@ async fn verify_q04_c1_a3_average_suite(
 
   // 1. Same-average count growth: [10.0] -> [10.0, 10.0] -> [10.0, 10.0, 40.0] => 20.0!
   //    Also course c1 is inactive (outside ActiveCourse view), so active_avg_score skips cleanly.
-  let s1 = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(10.0)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let s2 = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(10.0)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let s1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(10.0)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let s2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(10.0)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_float_close(ctrl.get_global_value("global_avg_score"), 10.0)
   assert_float_close(
     ctrl
@@ -1921,14 +1981,16 @@ async fn verify_q04_c1_a3_average_suite(
     .get("avg_score"),
     10.0,
   )
-  let s3 = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(40.0)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let s3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(40.0)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let s1_id = s1.id().unwrap()
   let s2_id = s2.id().unwrap()
   let s3_id = s3.id().unwrap()
@@ -1946,11 +2008,13 @@ async fn verify_q04_c1_a3_average_suite(
   )
 
   // 2. Activate course c1 -> enters FilteredEntity ActiveCourse -> Phase A computes exact 20.0!
-  let _ = ctrl.update_fact(
-    "Course",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Course",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -1966,14 +2030,16 @@ async fn verify_q04_c1_a3_average_suite(
   // 3. NULL value contributes 0.0 to numerator AND +1 to denominator!
   //    [10, 10, 40, NULL] => sum=60, count=4 => avg=15.0!
   //    graded=false excluded from passed_avg_score (stays 20.0)
-  let s_null = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Null),
-      ("graded", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let s_null = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Null),
+        ("graded", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let s_null_id = s_null.id().unwrap()
   assert_float_close(ctrl.get_global_value("global_avg_score"), 15.0)
   assert_float_close(
@@ -2069,24 +2135,32 @@ async fn verify_q04_c1_a3_average_suite(
   )
 
   // 5. JoinTableLink Average over Reviewer.rating (cross-entity O(1) incremental!)
-  let r1 = ctrl.create_fact(
-    "Reviewer",
-    Map([
-      ("name", @driver.SqlValue::Text("R1")),
-      ("rating", @driver.SqlValue::Float(4.0)),
-    ]),
-  )
-  let r2 = ctrl.create_fact(
-    "Reviewer",
-    Map([
-      ("name", @driver.SqlValue::Text("R2")),
-      ("rating", @driver.SqlValue::Null),
-    ]),
-  )
+  let r1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Reviewer",
+      Map([
+        ("name", @driver.SqlValue::Text("R1")),
+        ("rating", @driver.SqlValue::Float(4.0)),
+      ]),
+    )
+  let r2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Reviewer",
+      Map([
+        ("name", @driver.SqlValue::Text("R2")),
+        ("rating", @driver.SqlValue::Null),
+      ]),
+    )
   let r1_id = r1.id().unwrap()
   let r2_id = r2.id().unwrap()
-  let _ = ctrl.create_relation("CourseReviewers", c1_id, r1_id)
-  let _ = ctrl.create_relation("CourseReviewers", c1_id, r2_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("CourseReviewers", c1_id, r1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("CourseReviewers", c1_id, r2_id)
   // [4.0, NULL(0.0)] -> avg = 2.0
   assert_float_close(
     ctrl
@@ -2098,11 +2172,13 @@ async fn verify_q04_c1_a3_average_suite(
     .get("peer_avg_rating"),
     2.0,
   )
-  let _ = ctrl.update_fact(
-    "Reviewer",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
-    Map([("rating", @driver.SqlValue::Float(6.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Reviewer",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r2_id)),
+      Map([("rating", @driver.SqlValue::Float(6.0))]),
+    )
   // [4.0, 6.0] -> avg = 5.0
   assert_float_close(
     ctrl
@@ -2114,8 +2190,12 @@ async fn verify_q04_c1_a3_average_suite(
     .get("peer_avg_rating"),
     5.0,
   )
-  let _ = ctrl.delete_relation("CourseReviewers", c1_id, r1_id)
-  let _ = ctrl.delete_relation("CourseReviewers", c1_id, r2_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("CourseReviewers", c1_id, r1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("CourseReviewers", c1_id, r2_id)
   // Empty set -> exact 0.0
   assert_float_close(
     ctrl
@@ -2129,7 +2209,9 @@ async fn verify_q04_c1_a3_average_suite(
   )
 
   // 6. Empty-set return with floating-point drift resilience: delete all submissions -> exact 0.0!
-  let _ = ctrl.delete_fact("Submission", @storage.MatchExp::All)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact("Submission", @storage.MatchExp::All)
   assert_float_close(ctrl.get_global_value("global_avg_score"), 0.0)
   assert_float_close(
     ctrl
@@ -2153,30 +2235,38 @@ async fn verify_q04_c1_a3_average_suite(
   )
 
   // Add 0.1 and 0.2 then delete both -> exact 0.0 (no 2.77e-17 residual!)
-  let d1 = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(0.1)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let d2 = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(0.2)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let _ = ctrl.delete_fact(
-    "Submission",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
-  )
-  let _ = ctrl.delete_fact(
-    "Submission",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2.id().unwrap())),
-  )
+  let d1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(0.1)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let d2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(0.2)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Submission",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d1.id().unwrap())),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Submission",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(d2.id().unwrap())),
+    )
   assert_eq(
     ctrl.get_global_value("global_avg_score"),
     Some(@driver.SqlValue::Float(0.0)),
@@ -2193,23 +2283,27 @@ async fn verify_q04_c1_a3_average_suite(
   )
 
   // Empty -> insert NULL first -> count becomes 1 (avg stays 0.0), then insert 10.0 -> avg MUST be 5.0 (not 10.0)!
-  let n_first = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Null),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let n_first = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Null),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_float_close(ctrl.get_global_value("global_avg_score"), 0.0)
-  let ten_second = ctrl.create_fact(
-    "Submission",
-    Map([
-      ("course", @driver.SqlValue::Text(c1_id)),
-      ("score", @driver.SqlValue::Float(10.0)),
-      ("graded", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let ten_second = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Submission",
+      Map([
+        ("course", @driver.SqlValue::Text(c1_id)),
+        ("score", @driver.SqlValue::Float(10.0)),
+        ("graded", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_float_close(ctrl.get_global_value("global_avg_score"), 5.0)
   assert_float_close(
     ctrl
@@ -2221,17 +2315,21 @@ async fn verify_q04_c1_a3_average_suite(
     .get("avg_score"),
     5.0,
   )
-  let _ = ctrl.delete_fact(
-    "Submission",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n_first.id().unwrap())),
-  )
-  let _ = ctrl.delete_fact(
-    "Submission",
-    @storage.MatchExp::Eq(
-      "id",
-      @driver.SqlValue::Text(ten_second.id().unwrap()),
-    ),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Submission",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n_first.id().unwrap())),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Submission",
+      @storage.MatchExp::Eq(
+        "id",
+        @driver.SqlValue::Text(ten_second.id().unwrap()),
+      ),
+    )
   assert_eq(
     ctrl.get_global_value("global_avg_score"),
     Some(@driver.SqlValue::Float(0.0)),
@@ -2628,77 +2726,86 @@ async fn verify_join_table_filter_regression(
   )
   ctrl.setup()
 
-  let cat_books = ctrl.create_fact(
-    "Cat",
-    Map([("name", @driver.SqlValue::Text("books"))]),
-  )
-  let cat_toys = ctrl.create_fact(
-    "Cat",
-    Map([("name", @driver.SqlValue::Text("toys"))]),
-  )
+  let cat_books = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Cat", Map([("name", @driver.SqlValue::Text("books"))]))
+  let cat_toys = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Cat", Map([("name", @driver.SqlValue::Text("toys"))]))
   let cat_books_id = cat_books.id().unwrap()
   let cat_toys_id = cat_toys.id().unwrap()
 
-  let s1 = ctrl.create_fact(
-    "Sku",
-    Map([
-      ("code", @driver.SqlValue::Text("B1")),
-      ("price", @driver.SqlValue::Float(10.0)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("category", @driver.SqlValue::Text(cat_books_id)),
-    ]),
-  )
-  let s2 = ctrl.create_fact(
-    "Sku",
-    Map([
-      ("code", @driver.SqlValue::Text("T1")),
-      ("price", @driver.SqlValue::Float(4.0)),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("category", @driver.SqlValue::Text(cat_toys_id)),
-    ]),
-  )
+  let s1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sku",
+      Map([
+        ("code", @driver.SqlValue::Text("B1")),
+        ("price", @driver.SqlValue::Float(10.0)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("category", @driver.SqlValue::Text(cat_books_id)),
+      ]),
+    )
+  let s2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sku",
+      Map([
+        ("code", @driver.SqlValue::Text("T1")),
+        ("price", @driver.SqlValue::Float(4.0)),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("category", @driver.SqlValue::Text(cat_toys_id)),
+      ]),
+    )
   let s1_id = s1.id().unwrap()
   let s2_id = s2.id().unwrap()
 
-  let c1 = ctrl.create_fact(
-    "Cart",
-    Map([
-      ("label", @driver.SqlValue::Text("C1")),
-      ("paid", @driver.SqlValue::Bool(true)),
-      ("tier_mult", @driver.SqlValue::Float(2.0)),
-    ]),
-  )
-  let c2 = ctrl.create_fact(
-    "Cart",
-    Map([
-      ("label", @driver.SqlValue::Text("C2")),
-      ("paid", @driver.SqlValue::Bool(false)),
-      ("tier_mult", @driver.SqlValue::Float(3.0)),
-    ]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Cart",
+      Map([
+        ("label", @driver.SqlValue::Text("C1")),
+        ("paid", @driver.SqlValue::Bool(true)),
+        ("tier_mult", @driver.SqlValue::Float(2.0)),
+      ]),
+    )
+  let c2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Cart",
+      Map([
+        ("label", @driver.SqlValue::Text("C2")),
+        ("paid", @driver.SqlValue::Bool(false)),
+        ("tier_mult", @driver.SqlValue::Float(3.0)),
+      ]),
+    )
   let c1_id = c1.id().unwrap()
   let c2_id = c2.id().unwrap()
 
-  let rs1 = ctrl.create_fact(
-    "RevSku",
-    Map([("code", @driver.SqlValue::Text("RB1"))]),
-  )
-  let rc1 = ctrl.create_fact(
-    "RevCart",
-    Map([
-      ("label", @driver.SqlValue::Text("RC1")),
-      ("paid", @driver.SqlValue::Bool(true)),
-      ("tier_mult", @driver.SqlValue::Float(2.0)),
-    ]),
-  )
-  let rc2 = ctrl.create_fact(
-    "RevCart",
-    Map([
-      ("label", @driver.SqlValue::Text("RC2")),
-      ("paid", @driver.SqlValue::Bool(false)),
-      ("tier_mult", @driver.SqlValue::Float(3.0)),
-    ]),
-  )
+  let rs1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("RevSku", Map([("code", @driver.SqlValue::Text("RB1"))]))
+  let rc1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RevCart",
+      Map([
+        ("label", @driver.SqlValue::Text("RC1")),
+        ("paid", @driver.SqlValue::Bool(true)),
+        ("tier_mult", @driver.SqlValue::Float(2.0)),
+      ]),
+    )
+  let rc2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RevCart",
+      Map([
+        ("label", @driver.SqlValue::Text("RC2")),
+        ("paid", @driver.SqlValue::Bool(false)),
+        ("tier_mult", @driver.SqlValue::Float(3.0)),
+      ]),
+    )
   let rs1_id = rs1.id().unwrap()
   let rc1_id = rc1.id().unwrap()
   let rc2_id = rc2.id().unwrap()
@@ -2724,86 +2831,104 @@ async fn verify_join_table_filter_regression(
   let full_a_rev = tr_a_rev.full_recompute_count()
 
   // Link c1(paid=true, mult=2) -> s1(active=true, price=10, cat=books) with qty=3, enabled=true
-  let l1 = ctrl.create_relation(
-    "CartLine",
-    c1_id,
-    s1_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Float(3.0)),
-      ("enabled", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("init")),
-    ]),
-  )
+  let l1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "CartLine",
+      c1_id,
+      s1_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Float(3.0)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("init")),
+      ]),
+    )
   // Link c1 -> s2(active=false, price=4, cat=toys) with qty=2, enabled=true
-  let l2 = ctrl.create_relation(
-    "CartLine",
-    c1_id,
-    s2_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Float(2.0)),
-      ("enabled", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("toy")),
-    ]),
-  )
+  let l2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "CartLine",
+      c1_id,
+      s2_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Float(2.0)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("toy")),
+      ]),
+    )
   // Link c2(paid=false, mult=3) -> s1 with qty=5, enabled=true
-  let _l3 = ctrl.create_relation(
-    "CartLine",
-    c2_id,
-    s1_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Float(5.0)),
-      ("enabled", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _l3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "CartLine",
+      c2_id,
+      s1_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Float(5.0)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   // Also link ActiveCartLine (target=ActiveSku) for FilteredEntity target + link predicate tests
-  let al1 = ctrl.create_relation(
-    "ActiveCartLine",
-    c1_id,
-    s1_id,
-    properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
-  let s3 = ctrl.create_fact(
-    "Sku",
-    Map([
-      ("code", @driver.SqlValue::Text("A3")),
-      ("price", @driver.SqlValue::Float(20.0)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("category", @driver.SqlValue::Text(cat_toys_id)),
-    ]),
-  )
+  let al1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "ActiveCartLine",
+      c1_id,
+      s1_id,
+      properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
+  let s3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Sku",
+      Map([
+        ("code", @driver.SqlValue::Text("A3")),
+        ("price", @driver.SqlValue::Float(20.0)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("category", @driver.SqlValue::Text(cat_toys_id)),
+      ]),
+    )
   let s3_id = s3.id().unwrap()
-  let al2 = ctrl.create_relation(
-    "ActiveCartLine",
-    c1_id,
-    s3_id,
-    properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
+  let al2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "ActiveCartLine",
+      c1_id,
+      s3_id,
+      properties=Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
   // Deactivate s3 -> exits ActiveSku view!
-  let _ = ctrl.update_fact(
-    "Sku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   // Reverse links: rc1(paid=true, mult=2) -> rs1(qty=3, enabled=true), rc2(paid=false, mult=3) -> rs1(qty=5, enabled=true)
-  let rl1 = ctrl.create_relation(
-    "RevLine",
-    rc1_id,
-    rs1_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Float(3.0)),
-      ("enabled", @driver.SqlValue::Bool(true)),
-      ("note", @driver.SqlValue::Text("r1")),
-    ]),
-  )
-  let _rl2 = ctrl.create_relation(
-    "RevLine",
-    rc2_id,
-    rs1_id,
-    properties=Map([
-      ("qty", @driver.SqlValue::Float(5.0)),
-      ("enabled", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let rl1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RevLine",
+      rc1_id,
+      rs1_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Float(3.0)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+        ("note", @driver.SqlValue::Text("r1")),
+      ]),
+    )
+  let _rl2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "RevLine",
+      rc2_id,
+      rs1_id,
+      properties=Map([
+        ("qty", @driver.SqlValue::Float(5.0)),
+        ("enabled", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let l1_id = l1.id().unwrap()
   let l2_id = l2.id().unwrap()
   let al1_id = al1.id().unwrap()
@@ -2812,29 +2937,37 @@ async fn verify_join_table_filter_regression(
 
   // Toggle unrelated link.note -> must Skip on all local handles!
   let skip_before = tr_ws_fwd.skip_count()
-  let _ = ctrl.update_relation(
-    "CartLine",
-    l1_id,
-    Map([("note", @driver.SqlValue::Text("renamed"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CartLine",
+      l1_id,
+      Map([("note", @driver.SqlValue::Text("renamed"))]),
+    )
   assert_true(tr_ws_fwd.skip_count() > skip_before)
 
   // Toggle l1.enabled true -> false -> true (verifies Count & numeric handles don't skip link updates!)
-  let _ = ctrl.update_relation(
-    "CartLine",
-    l1_id,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.update_relation(
-    "ActiveCartLine",
-    al1_id,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.update_relation(
-    "RevLine",
-    rl1_id,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CartLine",
+      l1_id,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "ActiveCartLine",
+      al1_id,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "RevLine",
+      rl1_id,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
   if verify_kind == "count" {
     assert_eq(
       ctrl
@@ -2867,59 +3000,77 @@ async fn verify_join_table_filter_regression(
       Some(@driver.SqlValue::Int(0L)),
     )
   }
-  let _ = ctrl.update_relation(
-    "CartLine",
-    l1_id,
-    Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
-  let _ = ctrl.update_relation(
-    "ActiveCartLine",
-    al1_id,
-    Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
-  let _ = ctrl.update_relation(
-    "RevLine",
-    rl1_id,
-    Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CartLine",
+      l1_id,
+      Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "ActiveCartLine",
+      al1_id,
+      Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "RevLine",
+      rl1_id,
+      Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
 
   // Activate s2 (active=true, price=4 -> 20) & promote cat_toys -> "books" & mark c2 paid=true!
-  let _ = ctrl.update_fact(
-    "Sku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s2_id)),
-    Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("price", @driver.SqlValue::Float(20.0)),
-    ]),
-  )
-  let _ = ctrl.update_fact(
-    "Cat",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cat_toys_id)),
-    Map([("name", @driver.SqlValue::Text("books"))]),
-  )
-  let _ = ctrl.update_fact(
-    "RevCart",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rc2_id)),
-    Map([("paid", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s2_id)),
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("price", @driver.SqlValue::Float(20.0)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Cat",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cat_toys_id)),
+      Map([("name", @driver.SqlValue::Text("books"))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "RevCart",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rc2_id)),
+      Map([("paid", @driver.SqlValue::Bool(true))]),
+    )
 
   // Reactivate s3 -> re-enters ActiveSku view!
-  let _ = ctrl.update_fact(
-    "Sku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Sku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(s3_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   // Disable l2 & al2 so mixed predicates exclude them while target-only active_price_sum includes s2!
-  let _ = ctrl.update_relation(
-    "CartLine",
-    l2_id,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.update_relation(
-    "ActiveCartLine",
-    al2_id,
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CartLine",
+      l2_id,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "ActiveCartLine",
+      al2_id,
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
 
   // Expected final state:
   // - c1 links: l1(s1: active=true, price=10, qty=3, enabled=true, cat=books),
@@ -3346,30 +3497,36 @@ async fn verify_int_target_fractional_sum_regression(
   let tr_sum = tracer.get("Box.int_sum_frac").unwrap()
   let tr_wsum = tracer.get("Box.int_wsum_frac").unwrap()
 
-  let b = ctrl.create_fact("Box", Map([("name", @driver.SqlValue::Text("B1"))]))
+  let b = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Box", Map([("name", @driver.SqlValue::Text("B1"))]))
   let b_id = b.id().unwrap()
   let full_sum_base = tr_sum.full_recompute_count()
   let full_wsum_base = tr_wsum.full_recompute_count()
 
   // Two fractional items: amount=1.5 + 1.5 = 3.0 -> 3L; weighted=0.5*3 + 0.5*3 = 3.0 -> 3L (NOT 2L!)
-  let p1 = ctrl.create_fact(
-    "Parcel",
-    Map([
-      ("box", @driver.SqlValue::Text(b_id)),
-      ("amount", @driver.SqlValue::Float(1.5)),
-      ("weight", @driver.SqlValue::Float(0.5)),
-      ("score", @driver.SqlValue::Int(3L)),
-    ]),
-  )
-  let p2 = ctrl.create_fact(
-    "Parcel",
-    Map([
-      ("box", @driver.SqlValue::Text(b_id)),
-      ("amount", @driver.SqlValue::Float(1.5)),
-      ("weight", @driver.SqlValue::Float(0.5)),
-      ("score", @driver.SqlValue::Int(3L)),
-    ]),
-  )
+  let p1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(1.5)),
+        ("weight", @driver.SqlValue::Float(0.5)),
+        ("score", @driver.SqlValue::Int(3L)),
+      ]),
+    )
+  let p2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(1.5)),
+        ("weight", @driver.SqlValue::Float(0.5)),
+        ("score", @driver.SqlValue::Int(3L)),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
   let p2_id = p2.id().unwrap()
   assert_eq(
@@ -3388,24 +3545,28 @@ async fn verify_int_target_fractional_sum_regression(
   )
 
   // Add +0.4, +0.4 -> running exact = 3.8 (Int 3L); then aborted +0.6 must NOT advance running sum!
-  let p3 = ctrl.create_fact(
-    "Parcel",
-    Map([
-      ("box", @driver.SqlValue::Text(b_id)),
-      ("amount", @driver.SqlValue::Float(0.4)),
-      ("weight", @driver.SqlValue::Float(0.4)),
-      ("score", @driver.SqlValue::Int(1L)),
-    ]),
-  )
-  let _p4 = ctrl.create_fact(
-    "Parcel",
-    Map([
-      ("box", @driver.SqlValue::Text(b_id)),
-      ("amount", @driver.SqlValue::Float(0.4)),
-      ("weight", @driver.SqlValue::Float(0.4)),
-      ("score", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let p3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(0.4)),
+        ("weight", @driver.SqlValue::Float(0.4)),
+        ("score", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  let _p4 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(0.4)),
+        ("weight", @driver.SqlValue::Float(0.4)),
+        ("score", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
@@ -3469,33 +3630,41 @@ async fn verify_int_target_fractional_sum_regression(
   )
 
   // Update p1 to negative -1.2 (delta = -2.7 -> 4.1 - 2.7 = 1.4 -> Int 1L) and delete p2 (1.4 - 1.5 = -0.1 -> Int 0L)
-  let _ = ctrl.update_fact(
-    "Parcel",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([
-      ("amount", @driver.SqlValue::Float(-1.2)),
-      ("weight", @driver.SqlValue::Float(-0.4)),
-      ("score", @driver.SqlValue::Int(3L)),
-    ]),
-  )
-  let _ = ctrl.delete_fact(
-    "Parcel",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Parcel",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([
+        ("amount", @driver.SqlValue::Float(-1.2)),
+        ("weight", @driver.SqlValue::Float(-0.4)),
+        ("score", @driver.SqlValue::Int(3L)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Parcel",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
   // Delete p3 (0.4) -> -0.1 - 0.4 = -0.5 -> Int(0L); add -0.6 -> -1.1 -> Int(-1L)
-  let _ = ctrl.delete_fact(
-    "Parcel",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
-  )
-  let _ = ctrl.create_fact(
-    "Parcel",
-    Map([
-      ("box", @driver.SqlValue::Text(b_id)),
-      ("amount", @driver.SqlValue::Float(-0.6)),
-      ("weight", @driver.SqlValue::Float(-0.6)),
-      ("score", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Parcel",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Parcel",
+      Map([
+        ("box", @driver.SqlValue::Text(b_id)),
+        ("amount", @driver.SqlValue::Float(-0.6)),
+        ("weight", @driver.SqlValue::Float(-0.6)),
+        ("score", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one("Box", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(b_id)))
@@ -3931,35 +4100,37 @@ async fn verify_d_c2_01_colliding_view_fields(
   let tr_rev_vsum = tracer.get("CollProd.rev_view_source_score_sum").unwrap()
 
   // Seed forward entities
-  let sku1 = ctrl.create_fact(
-    "CollSku",
-    Map([
-      ("code", @driver.SqlValue::Text("S1")),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("score", @driver.SqlValue::Float(100.0)),
-    ]),
-  )
-  let cart1 = ctrl.create_fact(
-    "CollCart",
-    Map([("name", @driver.SqlValue::Text("Cart1"))]),
-  )
+  let sku1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CollSku",
+      Map([
+        ("code", @driver.SqlValue::Text("S1")),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("score", @driver.SqlValue::Float(100.0)),
+      ]),
+    )
+  let cart1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("CollCart", Map([("name", @driver.SqlValue::Text("Cart1"))]))
   let sku1_id = sku1.id().unwrap()
   let cart1_id = cart1.id().unwrap()
 
   // Seed reverse entities
-  let ord1 = ctrl.create_fact(
-    "CollOrd",
-    Map([
-      ("code", @driver.SqlValue::Text("O1")),
-      ("paid", @driver.SqlValue::Bool(true)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("score", @driver.SqlValue::Float(10.0)),
-    ]),
-  )
-  let prod1 = ctrl.create_fact(
-    "CollProd",
-    Map([("name", @driver.SqlValue::Text("Prod1"))]),
-  )
+  let ord1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CollOrd",
+      Map([
+        ("code", @driver.SqlValue::Text("O1")),
+        ("paid", @driver.SqlValue::Bool(true)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("score", @driver.SqlValue::Float(10.0)),
+      ]),
+    )
+  let prod1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("CollProd", Map([("name", @driver.SqlValue::Text("Prod1"))]))
   let ord1_id = ord1.id().unwrap()
   let prod1_id = prod1.id().unwrap()
 
@@ -3976,27 +4147,31 @@ async fn verify_d_c2_01_colliding_view_fields(
   let full_rev_vsum = tr_rev_vsum.full_recompute_count()
 
   // Create forward link with link.active=false (target.active=true), link.score=7.0 (target.score=100.0)
-  let fl1 = ctrl.create_relation(
-    "CollLine",
-    cart1_id,
-    sku1_id,
-    properties=Map([
-      ("active", @driver.SqlValue::Bool(false)),
-      ("score", @driver.SqlValue::Float(7.0)),
-    ]),
-  )
+  let fl1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "CollLine",
+      cart1_id,
+      sku1_id,
+      properties=Map([
+        ("active", @driver.SqlValue::Bool(false)),
+        ("score", @driver.SqlValue::Float(7.0)),
+      ]),
+    )
   let fl1_id = fl1.id().unwrap()
 
   // Create reverse link with link.active=false (source.active=true), link.score=3.0 (source.score=10.0)
-  let rl1 = ctrl.create_relation(
-    "CollRevLine",
-    ord1_id,
-    prod1_id,
-    properties=Map([
-      ("active", @driver.SqlValue::Bool(false)),
-      ("score", @driver.SqlValue::Float(3.0)),
-    ]),
-  )
+  let rl1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "CollRevLine",
+      ord1_id,
+      prod1_id,
+      properties=Map([
+        ("active", @driver.SqlValue::Bool(false)),
+        ("score", @driver.SqlValue::Float(3.0)),
+      ]),
+    )
   let rl1_id = rl1.id().unwrap()
 
   // Verify initial values BEFORE any update (catches merge overwrite immediately!)
@@ -4037,17 +4212,21 @@ async fn verify_d_c2_01_colliding_view_fields(
   // Update colliding LINK fields: fl1.score 7 -> 9, fl1.active false -> true -> false; rl1.score 3 -> 4
   // Must trigger incremental updates on relation-owned aggregates and Skip on target-owned aggregates!
   let vsum_skips_before = tr_fwd_vsum.skip_count()
-  let _ = ctrl.update_relation(
-    "CollLine",
-    fl1_id,
-    Map([("score", @driver.SqlValue::Float(9.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CollLine",
+      fl1_id,
+      Map([("score", @driver.SqlValue::Float(9.0))]),
+    )
   assert_true(tr_fwd_vsum.skip_count() > vsum_skips_before)
-  let _ = ctrl.update_relation(
-    "CollLine",
-    fl1_id,
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CollLine",
+      fl1_id,
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   if verify_kind == "count" {
     assert_eq(
       ctrl
@@ -4060,50 +4239,62 @@ async fn verify_d_c2_01_colliding_view_fields(
       Some(@driver.SqlValue::Int(0L)),
     )
   }
-  let _ = ctrl.update_relation(
-    "CollLine",
-    fl1_id,
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
-  let _ = ctrl.update_relation(
-    "CollRevLine",
-    rl1_id,
-    Map([("score", @driver.SqlValue::Float(4.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CollLine",
+      fl1_id,
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CollRevLine",
+      rl1_id,
+      Map([("score", @driver.SqlValue::Float(4.0))]),
+    )
 
   // Update colliding TARGET/SOURCE fields: sku1.score 100 -> 50, ord1.score 10 -> 20
   // Must Skip on link-only `link_score_sum` & `rev_link_score_sum`, and increment on target/source aggregates!
   let fwd_sum_skips_before = tr_fwd_sum.skip_count()
-  let _ = ctrl.update_fact(
-    "CollSku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
-    Map([("score", @driver.SqlValue::Float(50.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollSku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+      Map([("score", @driver.SqlValue::Float(50.0))]),
+    )
   assert_true(tr_fwd_sum.skip_count() > fwd_sum_skips_before)
   let rev_sum_skips_before = tr_rev_sum.skip_count()
-  let _ = ctrl.update_fact(
-    "CollOrd",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
-    Map([("score", @driver.SqlValue::Float(20.0))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollOrd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+      Map([("score", @driver.SqlValue::Float(20.0))]),
+    )
   assert_true(tr_rev_sum.skip_count() > rev_sum_skips_before)
 
   // Unrelated note update -> Skip everywhere!
   let fwd_w_skips_before = tr_fwd_w.skip_count()
-  let _ = ctrl.update_relation(
-    "CollLine",
-    fl1_id,
-    Map([("note", @driver.SqlValue::Text("noop"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "CollLine",
+      fl1_id,
+      Map([("note", @driver.SqlValue::Text("noop"))]),
+    )
   assert_true(tr_fwd_w.skip_count() > fwd_w_skips_before)
 
   // View exit & re-entry: sku1 exits ActiveCollSku (active: true -> false) -> all forward values drop to 0,
   // then re-enters (false -> true) -> all forward values restore accurately!
-  let _ = ctrl.update_fact(
-    "CollSku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollSku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let c_out = ctrl
     .find_one(
       "CollCart",
@@ -4117,17 +4308,21 @@ async fn verify_d_c2_01_colliding_view_fields(
   assert_float_close(c_out.get("view_target_score_sum"), 0.0)
   assert_float_close(c_out.get("base_target_score_sum"), 0.0)
 
-  let _ = ctrl.update_fact(
-    "CollSku",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollSku",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sku1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   // Also test reverse view exit & re-entry (ord1.paid: true -> false -> true)
-  let _ = ctrl.update_fact(
-    "CollOrd",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
-    Map([("paid", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollOrd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+      Map([("paid", @driver.SqlValue::Bool(false))]),
+    )
   assert_float_close(
     ctrl
     .find_one(
@@ -4138,11 +4333,13 @@ async fn verify_d_c2_01_colliding_view_fields(
     .get("rev_link_times_source_score"),
     0.0,
   )
-  let _ = ctrl.update_fact(
-    "CollOrd",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
-    Map([("paid", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CollOrd",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ord1_id)),
+      Map([("paid", @driver.SqlValue::Bool(true))]),
+    )
 
   let c_fin = ctrl
     .find_one(

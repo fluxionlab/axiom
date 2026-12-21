@@ -140,35 +140,41 @@ async fn run_batch_create_full_stack(
   })
   ctrl.setup()
 
-  let _ = ctrl.create_facts_batch("BatchBucket", [
-    Map([
-      ("id", @axiom.SqlValue::Text("b1")),
-      ("code", @axiom.SqlValue::Text("b1")),
-    ]),
-    Map([
-      ("id", @axiom.SqlValue::Text("b2")),
-      ("code", @axiom.SqlValue::Text("b2")),
-    ]),
-  ])
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchBucket", [
+      Map([
+        ("id", @axiom.SqlValue::Text("b1")),
+        ("code", @axiom.SqlValue::Text("b1")),
+      ]),
+      Map([
+        ("id", @axiom.SqlValue::Text("b2")),
+        ("code", @axiom.SqlValue::Text("b2")),
+      ]),
+    ])
 
   // 1. Empty batch safe no-op
-  let empty = ctrl.create_facts_batch("BatchTask", [])
+  let empty = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchTask", [])
   assert_eq(empty.length(), 0)
 
   // 2. Controller::create_facts_batch triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
-  let created1 = ctrl.create_facts_batch("BatchTask", [
-    Map([
-      ("bucket_code", @axiom.SqlValue::Text("b1")),
-      ("amount", @axiom.SqlValue::Int(15L)),
-      ("state", @axiom.SqlValue::Text("queued")),
-      ("due_at", @axiom.SqlValue::Int(1_002_000L)),
-    ]),
-    Map([
-      ("bucket_code", @axiom.SqlValue::Text("b1")),
-      ("amount", @axiom.SqlValue::Int(25L)),
-      ("state", @axiom.SqlValue::Text("idle")),
-    ]),
-  ])
+  let created1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("BatchTask", [
+      Map([
+        ("bucket_code", @axiom.SqlValue::Text("b1")),
+        ("amount", @axiom.SqlValue::Int(15L)),
+        ("state", @axiom.SqlValue::Text("queued")),
+        ("due_at", @axiom.SqlValue::Int(1_002_000L)),
+      ]),
+      Map([
+        ("bucket_code", @axiom.SqlValue::Text("b1")),
+        ("amount", @axiom.SqlValue::Int(25L)),
+        ("state", @axiom.SqlValue::Text("idle")),
+      ]),
+    ])
   assert_eq(created1.length(), 2)
   let b1_after1 = ctrl
     .find_one(
@@ -278,18 +284,20 @@ async fn run_batch_create_full_stack(
   // 5. Batch CheckConstraint failure rolls back entire batch (zero partial rows / zero extra Outbox)
   let mut got_chk_err = false
   try {
-    let _ = ctrl.create_facts_batch("BatchTask", [
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("b1")),
-        ("amount", @axiom.SqlValue::Int(5L)),
-        ("state", @axiom.SqlValue::Text("idle")),
-      ]),
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("b1")),
-        ("amount", @axiom.SqlValue::Int(-1L)),
-        ("state", @axiom.SqlValue::Text("idle")),
-      ]),
-    ])
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_facts_batch("BatchTask", [
+        Map([
+          ("bucket_code", @axiom.SqlValue::Text("b1")),
+          ("amount", @axiom.SqlValue::Int(5L)),
+          ("state", @axiom.SqlValue::Text("idle")),
+        ]),
+        Map([
+          ("bucket_code", @axiom.SqlValue::Text("b1")),
+          ("amount", @axiom.SqlValue::Int(-1L)),
+          ("state", @axiom.SqlValue::Text("idle")),
+        ]),
+      ])
   } catch {
     @axiom.RuntimeError::Storage(
       @axiom.StorageError::CheckConstraintViolation(..),
@@ -383,7 +391,9 @@ async fn run_batch_260_benchmark(
       ]),
     )
   }
-  let _ = ctrl.create_facts_batch("PerfBucket", bucket_rows)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("PerfBucket", bucket_rows)
 
   let n = 260
   let batch_input : Array[Map[String, @axiom.SqlValue]] = []
@@ -397,10 +407,14 @@ async fn run_batch_260_benchmark(
     )
   }
   // Warm up scheduler & statement caches once before timing
-  let _ = ctrl.create_facts_batch("PerfRow", [])
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("PerfRow", [])
 
   let t0 = @driver.current_time_ms()
-  let inserted = ctrl.create_facts_batch("PerfRow", batch_input)
+  let inserted = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("PerfRow", batch_input)
   let batch_ms = @driver.current_time_ms() - t0
   assert_eq(inserted.length(), n)
 
@@ -436,14 +450,16 @@ async fn run_batch_260_benchmark(
   // Compare against 260 separate single-row create_fact calls
   let t1 = @driver.current_time_ms()
   for i = 0; i < n; i = i + 1 {
-    let _ = ctrl.create_fact(
-      "PerfRow",
-      Map([
-        ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
-        ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
-        ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PerfRow",
+        Map([
+          ("bucket_code", @axiom.SqlValue::Text("grp_" + (i % 5).to_string())),
+          ("amount", @axiom.SqlValue::Int((i + 1).to_int64())),
+          ("note", @axiom.SqlValue::Text("single_row_" + i.to_string())),
+        ]),
+      )
   }
   let single_ms = @driver.current_time_ms() - t1
   println(
@@ -524,9 +540,11 @@ async test "top-level @axiom facade re-exports unsupported index method degradat
     config=@axiom.ControllerConfig::new(ignore_unsupported_index_methods=true),
   )
   managed.controller.setup()
-  let recs = managed.controller.create_facts_batch("FacadeDoc", [
-    Map([("title", @axiom.SqlValue::Text("hello"))]),
-  ])
+  let recs = managed.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("FacadeDoc", [
+      Map([("title", @axiom.SqlValue::Text("hello"))]),
+    ])
   assert_eq(recs.length(), 1)
   let mi = managed.controller.storage(@kernel.Cap::mint()).table_map.managed_indexes()[0]
   assert_true(

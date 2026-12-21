@@ -617,11 +617,13 @@ async fn verify_q04_c1_t1_data_track_suite(
   let inv_inc_before = inv_trace.incremental_count()
   let tag_inc_before = tag_trace.incremental_count()
   let prop_inc_before = prop_trace.incremental_count()
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-    Map([("memo", @driver.SqlValue::Text("unrelated"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+      Map([("memo", @driver.SqlValue::Text("unrelated"))]),
+    )
   assert_eq(inv_trace.incremental_count(), inv_inc_before)
   assert_eq(tag_trace.incremental_count(), tag_inc_before)
   assert_eq(prop_trace.incremental_count(), prop_inc_before)
@@ -630,17 +632,19 @@ async fn verify_q04_c1_t1_data_track_suite(
 
   // 4. Update in-place: grow copies 2 -> 3, reorder JoinTable edges `ab` -> `ba` (preserving link IDs!),
   //    switch InlineFK ManyToOne US -> EU and OneToMany EU -> US
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-    Map([
-      ("amount", @driver.SqlValue::Int(200L)),
-      ("copies", @driver.SqlValue::Int(3L)),
-      ("tag_mode", @driver.SqlValue::Text("ba")),
-      ("bucket_code", @driver.SqlValue::Text("EU")),
-      ("owner_code", @driver.SqlValue::Text("US")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+      Map([
+        ("amount", @driver.SqlValue::Int(200L)),
+        ("copies", @driver.SqlValue::Int(3L)),
+        ("tag_mode", @driver.SqlValue::Text("ba")),
+        ("bucket_code", @driver.SqlValue::Text("EU")),
+        ("owner_code", @driver.SqlValue::Text("US")),
+      ]),
+    )
   assert_true(inv_trace.incremental_count() > inv_inc_before)
   let lines_grown = ctrl.find_records("InvoiceLine")
   assert_eq(lines_grown.length(), 3)
@@ -702,11 +706,13 @@ async fn verify_q04_c1_t1_data_track_suite(
 
   // 5. Dotted relation attribute_query: updating Author.name triggers Order.summary FullRecompute!
   let prop_full_before = prop_trace.full_recompute_count()
-  let _ = ctrl.update_fact(
-    "Author",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1_id)),
-    Map([("name", @driver.SqlValue::Text("Grace"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Author",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a1_id)),
+      Map([("name", @driver.SqlValue::Text("Grace"))]),
+    )
   assert_true(prop_trace.full_recompute_count() > prop_full_before)
   let seed_after_author = ctrl
     .find_one(
@@ -721,15 +727,17 @@ async fn verify_q04_c1_t1_data_track_suite(
 
   // 6. Shrink array 3 -> 1, replace JoinTable edge ab/ba -> bc (t1 deleted, t2 kept, t3 added),
   //    clear InlineFK owner_code to Null
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-    Map([
-      ("copies", @driver.SqlValue::Int(1L)),
-      ("tag_mode", @driver.SqlValue::Text("bc")),
-      ("owner_code", @driver.SqlValue::Null),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+      Map([
+        ("copies", @driver.SqlValue::Int(1L)),
+        ("tag_mode", @driver.SqlValue::Text("bc")),
+        ("owner_code", @driver.SqlValue::Null),
+      ]),
+    )
   assert_eq(ctrl.find_records("InvoiceLine").length(), 1)
   assert_eq(
     ctrl.get_global_value("invoice_count"),
@@ -757,11 +765,13 @@ async fn verify_q04_c1_t1_data_track_suite(
   assert_eq(b1_clr.get("owned_count"), Some(@driver.SqlValue::Int(0L)))
 
   // 7. FilteredEntity leave & re-enter: active=false deletes InvoiceLine, active=true recreates it!
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(ctrl.find_records("InvoiceLine").length(), 0)
   assert_eq(
     ctrl.get_global_value("invoice_count"),
@@ -772,11 +782,13 @@ async fn verify_q04_c1_t1_data_track_suite(
     Some(@driver.SqlValue::Int(0L)),
     "zero invoice_sum",
   )
-  let _ = ctrl.update_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(ctrl.find_records("InvoiceLine").length(), 1)
   assert_eq(
     ctrl.get_global_value("invoice_count"),
@@ -832,10 +844,12 @@ async fn verify_q04_c1_t1_data_track_suite(
   )
 
   // 9. Delete source record -> all derived rows & links cleaned, index cleared, chained aggs = 0
-  let _ = ctrl.delete_fact(
-    "Order",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Order",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(seed_order_id)),
+    )
   assert_eq(ctrl.find_records("InvoiceLine").length(), 0)
   assert_eq(ctrl.find_relations("OrderAutoTag").length(), 0)
   assert_eq(ctrl.find_relations("OrderBucket").length(), 0)
@@ -907,10 +921,9 @@ async fn verify_q04_c1_t1_data_track_suite(
   wrong_ctrl.setup()
   let mut wrong_variant_failed = false
   try {
-    let _ = wrong_ctrl.create_fact(
-      "Src",
-      Map([("v", @driver.SqlValue::Text("x"))]),
-    )
+    let _ = wrong_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("Src", Map([("v", @driver.SqlValue::Text("x"))]))
   } catch {
     @runtime.RuntimeError::ComputationFailed(..) => wrong_variant_failed = true
     _ => ()
@@ -1023,27 +1036,30 @@ async fn verify_q04_c1_t1_data_track_suite(
     ),
   )
   fr_ctrl.setup()
-  let tm1 = fr_ctrl.create_fact(
-    "FrTeam",
-    Map([("code", @driver.SqlValue::Text("Core"))]),
-  )
+  let tm1 = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("FrTeam", Map([("code", @driver.SqlValue::Text("Core"))]))
   let tm1_id = tm1.id().unwrap()
-  let fu1 = fr_ctrl.create_fact(
-    "FrUser",
-    Map([
-      ("name", @driver.SqlValue::Text("Lin")),
-      ("vip", @driver.SqlValue::Bool(false)),
-      ("team", @driver.SqlValue::Text(tm1_id)),
-    ]),
-  )
+  let fu1 = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FrUser",
+      Map([
+        ("name", @driver.SqlValue::Text("Lin")),
+        ("vip", @driver.SqlValue::Bool(false)),
+        ("team", @driver.SqlValue::Text(tm1_id)),
+      ]),
+    )
   let fu1_id = fu1.id().unwrap()
   assert_eq(fr_ctrl.find_records("FrVipRoster").length(), 0)
   // Promote user to vip -> enters FilteredRelation over InlineFK -> projects FrVipRoster row!
-  let _ = fr_ctrl.update_fact(
-    "FrUser",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fu1_id)),
-    Map([("vip", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FrUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fu1_id)),
+      Map([("vip", @driver.SqlValue::Bool(true))]),
+    )
   let roster1 = fr_ctrl.find_records("FrVipRoster")
   assert_eq(roster1.length(), 1)
   assert_eq(
@@ -1051,23 +1067,27 @@ async fn verify_q04_c1_t1_data_track_suite(
     Some(@driver.SqlValue::Text(fu1_id + ":" + tm1_id)),
   )
   // Demote user -> leaves FilteredRelation over InlineFK -> deletes orphan FrVipRoster row!
-  let _ = fr_ctrl.update_fact(
-    "FrUser",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fu1_id)),
-    Map([("vip", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FrUser",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(fu1_id)),
+      Map([("vip", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(fr_ctrl.find_records("FrVipRoster").length(), 0)
 
   // Relation-hosted Property DataTrack Transform create & update
-  let mem1 = fr_ctrl.create_relation(
-    "FrMembership",
-    fu1_id,
-    tm1_id,
-    properties=Map([
-      ("role", @driver.SqlValue::Text("lead")),
-      ("level", @driver.SqlValue::Int(2L)),
-    ]),
-  )
+  let mem1 = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "FrMembership",
+      fu1_id,
+      tm1_id,
+      properties=Map([
+        ("role", @driver.SqlValue::Text("lead")),
+        ("level", @driver.SqlValue::Int(2L)),
+      ]),
+    )
   let mem1_id = mem1.id().unwrap()
   let mem1_read = fr_ctrl
     .storage(@kernel.Cap::mint())
@@ -1077,11 +1097,13 @@ async fn verify_q04_c1_t1_data_track_suite(
     mem1_read.get("badge_text"),
     Some(@driver.SqlValue::Text("lead-L2")),
   )
-  let _ = fr_ctrl.update_relation(
-    "FrMembership",
-    mem1_id,
-    Map([("level", @driver.SqlValue::Int(5L))]),
-  )
+  let _ = fr_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "FrMembership",
+      mem1_id,
+      Map([("level", @driver.SqlValue::Int(5L))]),
+    )
   let mem1_upd = fr_ctrl
     .storage(@kernel.Cap::mint())
     .find_relation_by_id(driver, "FrMembership", mem1_id)
@@ -1433,17 +1455,21 @@ async fn run_transform_data_track_reference_sweep(
     ctrl.setup()
 
     for bi = 0; bi < 2; bi = bi + 1 {
-      let br = ctrl.create_fact(
-        "SwBucket",
-        Map([("code", @driver.SqlValue::Text("B" + bi.to_string()))]),
-      )
+      let br = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "SwBucket",
+          Map([("code", @driver.SqlValue::Text("B" + bi.to_string()))]),
+        )
       bkt_ids.push(br.id().unwrap())
     }
     for ti = 0; ti < 2; ti = ti + 1 {
-      let tr = ctrl.create_fact(
-        "SwTag",
-        Map([("code", @driver.SqlValue::Text("T" + ti.to_string()))]),
-      )
+      let tr = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "SwTag",
+          Map([("code", @driver.SqlValue::Text("T" + ti.to_string()))]),
+        )
       tag_ids.push(tr.id().unwrap())
     }
 
@@ -1457,16 +1483,18 @@ async fn run_transform_data_track_reference_sweep(
         let act = rng.next_int(2) == 1
         let bi = rng.next_int(3) - 1 // -1 (none), 0, 1
         let mask = rng.next_int(4) // 0..3
-        let rec = ctrl.create_fact(
-          "SwItem",
-          Map([
-            ("amount", @driver.SqlValue::Int(amt)),
-            ("copies", @driver.SqlValue::Int(copies)),
-            ("active", @driver.SqlValue::Bool(act)),
-            ("bucket_idx", @driver.SqlValue::Int(bi.to_int64())),
-            ("tag_mask", @driver.SqlValue::Int(mask.to_int64())),
-          ]),
-        )
+        let rec = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "SwItem",
+            Map([
+              ("amount", @driver.SqlValue::Int(amt)),
+              ("copies", @driver.SqlValue::Int(copies)),
+              ("active", @driver.SqlValue::Bool(act)),
+              ("bucket_idx", @driver.SqlValue::Int(bi.to_int64())),
+              ("tag_mask", @driver.SqlValue::Int(mask.to_int64())),
+            ]),
+          )
         model.push({
           id: rec.id().unwrap(),
           amount: amt,
@@ -1481,28 +1509,32 @@ async fn run_transform_data_track_reference_sweep(
         let sub = rng.next_int(5)
         if sub == 0 {
           // Noise-only update
-          let _ = ctrl.update_fact(
-            "SwItem",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-            Map([("noise", @driver.SqlValue::Text("n" + step.to_string()))]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "SwItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+              Map([("noise", @driver.SqlValue::Text("n" + step.to_string()))]),
+            )
         } else {
           let new_amt = (rng.next_int(50) + 1).to_int64()
           let new_copies = rng.next_int(4).to_int64()
           let new_act = rng.next_int(2) == 1
           let new_bi = rng.next_int(3) - 1
           let new_mask = rng.next_int(4)
-          let _ = ctrl.update_fact(
-            "SwItem",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-            Map([
-              ("amount", @driver.SqlValue::Int(new_amt)),
-              ("copies", @driver.SqlValue::Int(new_copies)),
-              ("active", @driver.SqlValue::Bool(new_act)),
-              ("bucket_idx", @driver.SqlValue::Int(new_bi.to_int64())),
-              ("tag_mask", @driver.SqlValue::Int(new_mask.to_int64())),
-            ]),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "SwItem",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+              Map([
+                ("amount", @driver.SqlValue::Int(new_amt)),
+                ("copies", @driver.SqlValue::Int(new_copies)),
+                ("active", @driver.SqlValue::Bool(new_act)),
+                ("bucket_idx", @driver.SqlValue::Int(new_bi.to_int64())),
+                ("tag_mask", @driver.SqlValue::Int(new_mask.to_int64())),
+              ]),
+            )
           model[idx] = {
             id: cur.id,
             amount: new_amt,
@@ -1515,10 +1547,12 @@ async fn run_transform_data_track_reference_sweep(
       } else if op == 7 {
         let idx = rng.next_int(model.length())
         let target_id = model[idx].id
-        let _ = ctrl.delete_fact(
-          "SwItem",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact(
+            "SwItem",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+          )
         let _ = model.remove(idx)
       } else if op == 8 {
         // Single-tx create + delete -> model unchanged
@@ -2024,11 +2058,13 @@ async fn verify_q04_c2_t2_event_track_suite(
   // 2. Overlapping event_deps deduplication test:
   //    Updating `amount` matches BOTH `on_amt_update` AND `on_amt_status_update`,
   //    AND matches BOTH `upd_amt` AND `upd_amt_status` on `event_hits` — MUST fire ONCE each!
-  let _ = ctrl.update_fact(
-    "EvOrder",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre_order_id)),
-    Map([("amount", @driver.SqlValue::Int(75L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "EvOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre_order_id)),
+      Map([("amount", @driver.SqlValue::Int(75L))]),
+    )
   assert_eq(audit_invocations[0], 1)
   assert_eq(prop_invocations[0], 1)
   assert_eq(
@@ -2049,11 +2085,13 @@ async fn verify_q04_c2_t2_event_track_suite(
   assert_eq(pre_after.get("event_hits"), Some(@driver.SqlValue::Int(1L)))
 
   // 3. Unrelated update (`note`) fires NEITHER `EvAudit` NOR `event_hits`
-  let _ = ctrl.update_fact(
-    "EvOrder",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre_order_id)),
-    Map([("note", @driver.SqlValue::Text("ignored"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "EvOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pre_order_id)),
+      Map([("note", @driver.SqlValue::Text("ignored"))]),
+    )
   assert_eq(audit_invocations[0], 1)
   assert_eq(prop_invocations[0], 1)
 
@@ -2098,13 +2136,15 @@ async fn verify_q04_c2_t2_event_track_suite(
       }
       let st = if rng.next_int(3) == 0 { "vip" } else { "std" }
       let inv_before = audit_invocations[0]
-      let rec = ctrl.create_fact(
-        "EvOrder",
-        Map([
-          ("amount", @driver.SqlValue::Int(amt)),
-          ("status", @driver.SqlValue::Text(st)),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "EvOrder",
+          Map([
+            ("amount", @driver.SqlValue::Int(amt)),
+            ("status", @driver.SqlValue::Text(st)),
+          ]),
+        )
       // Strictly 1 callback invocation per Create despite overlapping deps
       assert_eq(audit_invocations[0], inv_before + 1)
       let oid = rec.id().unwrap()
@@ -2137,14 +2177,16 @@ async fn verify_q04_c2_t2_event_track_suite(
       let st = if rng.next_int(2) == 0 { "vip" } else { "std" }
       let inv_before = audit_invocations[0]
       let p_before = prop_invocations[0]
-      let _ = ctrl.update_fact(
-        "EvOrder",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-        Map([
-          ("amount", @driver.SqlValue::Int(amt)),
-          ("status", @driver.SqlValue::Text(st)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "EvOrder",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+          Map([
+            ("amount", @driver.SqlValue::Int(amt)),
+            ("status", @driver.SqlValue::Text(st)),
+          ]),
+        )
       assert_eq(audit_invocations[0], inv_before + 1)
       assert_eq(prop_invocations[0], p_before + 1)
       order_hits.set(oid, order_hits.get(oid).unwrap_or(0L) + 1L)
@@ -2160,11 +2202,13 @@ async fn verify_q04_c2_t2_event_track_suite(
       let oid = order_ids[rng.next_int(order_ids.length())]
       let inv_before = audit_invocations[0]
       let p_before = prop_invocations[0]
-      let _ = ctrl.update_fact(
-        "EvOrder",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-        Map([("note", @driver.SqlValue::Text("s" + step.to_string()))]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "EvOrder",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+          Map([("note", @driver.SqlValue::Text("s" + step.to_string()))]),
+        )
       assert_eq(audit_invocations[0], inv_before)
       assert_eq(prop_invocations[0], p_before)
     } else {
@@ -2181,11 +2225,13 @@ async fn verify_q04_c2_t2_event_track_suite(
       let st = if cur_st == "vip" { "std" } else { "vip" }
       let inv_before = audit_invocations[0]
       let p_before = prop_invocations[0]
-      let _ = ctrl.update_fact(
-        "EvOrder",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
-        Map([("status", @driver.SqlValue::Text(st))]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "EvOrder",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(oid)),
+          Map([("status", @driver.SqlValue::Text(st))]),
+        )
       assert_eq(audit_invocations[0], inv_before + 1)
       assert_eq(prop_invocations[0], p_before + 1)
       order_hits.set(oid, order_hits.get(oid).unwrap_or(0L) + 1L)
@@ -2340,30 +2386,32 @@ async fn verify_q04_c2_t2_event_track_suite(
     ),
   )
   x_ctrl.setup()
-  let a1 = x_ctrl.create_fact(
-    "EvAcct",
-    Map([("code", @driver.SqlValue::Text("A1"))]),
-  )
+  let a1 = x_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("EvAcct", Map([("code", @driver.SqlValue::Text("A1"))]))
   let a1_id = a1.id().unwrap()
-  let a2 = x_ctrl.create_fact(
-    "EvAcct",
-    Map([("code", @driver.SqlValue::Text("A2"))]),
-  )
+  let a2 = x_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("EvAcct", Map([("code", @driver.SqlValue::Text("A2"))]))
   let a2_id = a2.id().unwrap()
-  let _ = x_ctrl.create_fact(
-    "EvDeposit",
-    Map([
-      ("acct_id", @driver.SqlValue::Text(a1_id)),
-      ("amt", @driver.SqlValue::Int(40L)),
-    ]),
-  )
-  let _ = x_ctrl.create_fact(
-    "EvDeposit",
-    Map([
-      ("acct_id", @driver.SqlValue::Text(a1_id)),
-      ("amt", @driver.SqlValue::Int(25L)),
-    ]),
-  )
+  let _ = x_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "EvDeposit",
+      Map([
+        ("acct_id", @driver.SqlValue::Text(a1_id)),
+        ("amt", @driver.SqlValue::Int(40L)),
+      ]),
+    )
+  let _ = x_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "EvDeposit",
+      Map([
+        ("acct_id", @driver.SqlValue::Text(a1_id)),
+        ("amt", @driver.SqlValue::Int(25L)),
+      ]),
+    )
   let a1_after = x_ctrl
     .find_one(
       "EvAcct",
@@ -2661,74 +2709,87 @@ async fn verify_d_c11_transform_regressions(
   )
   ctrl_a.setup()
 
-  let r_us = ctrl_a.create_fact(
-    "C12Region",
-    Map([("code", @driver.SqlValue::Text("US"))]),
-  )
+  let r_us = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Region", Map([("code", @driver.SqlValue::Text("US"))]))
   let r_us_id = r_us.id().unwrap()
-  let org1 = ctrl_a.create_fact(
-    "C12Org",
-    Map([("name", @driver.SqlValue::Text("Acme"))]),
-  )
+  let org1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Org", Map([("name", @driver.SqlValue::Text("Acme"))]))
   let org1_id = org1.id().unwrap()
-  let org2 = ctrl_a.create_fact(
-    "C12Org",
-    Map([("name", @driver.SqlValue::Text("Beta"))]),
-  )
+  let org2 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Org", Map([("name", @driver.SqlValue::Text("Beta"))]))
   let org2_id = org2.id().unwrap()
-  let cust1 = ctrl_a.create_fact(
-    "C12Cust",
-    Map([("tier", @driver.SqlValue::Text("gold"))]),
-  )
+  let cust1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Cust", Map([("tier", @driver.SqlValue::Text("gold"))]))
   let cust1_id = cust1.id().unwrap()
-  let cust2 = ctrl_a.create_fact(
-    "C12Cust",
-    Map([("tier", @driver.SqlValue::Text("silver"))]),
-  )
+  let cust2 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Cust", Map([("tier", @driver.SqlValue::Text("silver"))]))
   let cust2_id = cust2.id().unwrap()
-  let _ = ctrl_a.create_relation("C12CustOrg", cust1_id, org1_id)
-  let _ = ctrl_a.create_relation("C12CustRegion", cust1_id, r_us_id)
-  let _ = ctrl_a.create_relation("C12CustOrg", cust2_id, org2_id)
-  let _ = ctrl_a.create_relation("C12CustRegion", cust2_id, r_us_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12CustOrg", cust1_id, org1_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12CustRegion", cust1_id, r_us_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12CustOrg", cust2_id, org2_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12CustRegion", cust2_id, r_us_id)
 
-  let o1 = ctrl_a.create_fact(
-    "C12Ord",
-    Map([
-      ("code", @driver.SqlValue::Text("O1")),
-      ("note", @driver.SqlValue::Text("n0")),
-    ]),
-  )
+  let o1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C12Ord",
+      Map([
+        ("code", @driver.SqlValue::Text("O1")),
+        ("note", @driver.SqlValue::Text("n0")),
+      ]),
+    )
   let o1_id = o1.id().unwrap()
-  let o2 = ctrl_a.create_fact(
-    "C12Ord",
-    Map([
-      ("code", @driver.SqlValue::Text("O2X")),
-      ("note", @driver.SqlValue::Text("n0")),
-    ]),
-  )
+  let o2 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C12Ord",
+      Map([
+        ("code", @driver.SqlValue::Text("O2X")),
+        ("note", @driver.SqlValue::Text("n0")),
+      ]),
+    )
   let o2_id = o2.id().unwrap()
-  let _ = ctrl_a.create_relation("C12OrdCust", o1_id, cust1_id)
-  let _ = ctrl_a.create_relation("C12OrdCust", o2_id, cust2_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12OrdCust", o1_id, cust1_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12OrdCust", o2_id, cust2_id)
 
-  let it1 = ctrl_a.create_fact(
-    "C12Item",
-    Map([("sku", @driver.SqlValue::Text("S1"))]),
-  )
+  let it1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Item", Map([("sku", @driver.SqlValue::Text("S1"))]))
   let it1_id = it1.id().unwrap()
-  let link1 = ctrl_a.create_relation(
-    "C12OrdItem",
-    o1_id,
-    it1_id,
-    properties=Map([("qty", @driver.SqlValue::Int(3L))]),
-  )
+  let link1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "C12OrdItem",
+      o1_id,
+      it1_id,
+      properties=Map([("qty", @driver.SqlValue::Int(3L))]),
+    )
   let link1_id = link1.id().unwrap()
 
-  let ln1 = ctrl_a.create_fact(
-    "C12Line",
-    Map([("tag", @driver.SqlValue::Text("L1"))]),
-  )
+  let ln1 = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("C12Line", Map([("tag", @driver.SqlValue::Text("L1"))]))
   let ln1_id = ln1.id().unwrap()
-  let _ = ctrl_a.create_relation("C12LineOrd", ln1_id, o1_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12LineOrd", ln1_id, o1_id)
 
   // Initial assertions (5B + P1E)
   let v_items0 = ctrl_a.find_records("C12OrdItemView")
@@ -2751,11 +2812,13 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // Update source.code: "O1" -> "O2"
-  let _ = ctrl_a.update_fact(
-    "C12Ord",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
-    Map([("code", @driver.SqlValue::Text("O2"))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Ord",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      Map([("code", @driver.SqlValue::Text("O2"))]),
+    )
   assert_eq(
     ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
     Some(@driver.SqlValue::Text("O2:Acme:S1x3")),
@@ -2774,11 +2837,13 @@ async fn verify_d_c11_transform_regressions(
   assert_true(inline_summaries_1.contains("O2:gold"))
 
   // Update deeper endpoint hop source.customer.org.name: "Acme" -> "Globex"
-  let _ = ctrl_a.update_fact(
-    "C12Org",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org1_id)),
-    Map([("name", @driver.SqlValue::Text("Globex"))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Org",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(org1_id)),
+      Map([("name", @driver.SqlValue::Text("Globex"))]),
+    )
   assert_eq(
     ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
     Some(@driver.SqlValue::Text("O2:Globex:S1x3")),
@@ -2789,22 +2854,26 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // Update sibling hop order.customer.region.code: "US" -> "EU"
-  let _ = ctrl_a.update_fact(
-    "C12Region",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_us_id)),
-    Map([("code", @driver.SqlValue::Text("EU"))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Region",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r_us_id)),
+      Map([("code", @driver.SqlValue::Text("EU"))]),
+    )
   assert_eq(
     ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
     Some(@driver.SqlValue::Text("Globex|EU|gold")),
   )
 
   // Update target.tier on InlineForeignKey relation source + shallow shared prefix leaf
-  let _ = ctrl_a.update_fact(
-    "C12Cust",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust1_id)),
-    Map([("tier", @driver.SqlValue::Text("platinum"))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Cust",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cust1_id)),
+      Map([("tier", @driver.SqlValue::Text("platinum"))]),
+    )
   assert_eq(
     ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
     Some(@driver.SqlValue::Text("Globex|EU|platinum")),
@@ -2815,11 +2884,13 @@ async fn verify_d_c11_transform_regressions(
   assert_true(inline_summaries_2.contains("O2:platinum"))
 
   // Update target.sku: "S1" -> "S9"
-  let _ = ctrl_a.update_fact(
-    "C12Item",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it1_id)),
-    Map([("sku", @driver.SqlValue::Text("S9"))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Item",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it1_id)),
+      Map([("sku", @driver.SqlValue::Text("S9"))]),
+    )
   assert_eq(
     ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
     Some(@driver.SqlValue::Text("O2:Globex:S9x3")),
@@ -2834,19 +2905,25 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // Rebind C12Line.order InlineFK from o1 -> o2 (must update C12LineSnapshot!)
-  let _ = ctrl_a.delete_relation("C12LineOrd", ln1_id, o1_id)
-  let _ = ctrl_a.create_relation("C12LineOrd", ln1_id, o2_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("C12LineOrd", ln1_id, o1_id)
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12LineOrd", ln1_id, o2_id)
   assert_eq(
     ctrl_a.find_records("C12LineSnapshot")[0].get("label"),
     Some(@driver.SqlValue::Text("Beta|EU|silver")),
   )
 
   // Update link qty 3 -> 1 (exits C12BigOrdItem FilteredRelation)
-  let _ = ctrl_a.update_relation(
-    "C12OrdItem",
-    link1_id,
-    Map([("qty", @driver.SqlValue::Int(1L))]),
-  )
+  let _ = ctrl_a
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "C12OrdItem",
+      link1_id,
+      Map([("qty", @driver.SqlValue::Int(1L))]),
+    )
   assert_eq(ctrl_a.find_records("C12BigOrdView").length(), 0)
   assert_eq(
     ctrl_a.find_records("C12OrdItemView")[0].get("summary"),
@@ -3012,25 +3089,31 @@ async fn verify_d_c11_transform_regressions(
   )
   ctrl_b.setup()
 
-  let boss = ctrl_b.create_fact(
-    "C12Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Root")),
-      ("tier", @driver.SqlValue::Text("L5")),
-      ("unrelated", @driver.SqlValue::Text("u0")),
-    ]),
-  )
+  let boss = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C12Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Root")),
+        ("tier", @driver.SqlValue::Text("L5")),
+        ("unrelated", @driver.SqlValue::Text("u0")),
+      ]),
+    )
   let boss_id = boss.id().unwrap()
-  let dev = ctrl_b.create_fact(
-    "C12Emp",
-    Map([
-      ("name", @driver.SqlValue::Text("Child")),
-      ("tier", @driver.SqlValue::Text("L3")),
-      ("unrelated", @driver.SqlValue::Text("u0")),
-    ]),
-  )
+  let dev = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "C12Emp",
+      Map([
+        ("name", @driver.SqlValue::Text("Child")),
+        ("tier", @driver.SqlValue::Text("L3")),
+        ("unrelated", @driver.SqlValue::Text("u0")),
+      ]),
+    )
   let dev_id = dev.id().unwrap()
-  let _ = ctrl_b.create_relation("C12EmpMgr", dev_id, boss_id)
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("C12EmpMgr", dev_id, boss_id)
 
   let find_card = async fn(eid : String) -> @storage.Record {
     ctrl_b
@@ -3080,22 +3163,26 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // 6A: Update boss.tier ("L5" -> "L6") — only relation hop leaf in C12EmpCard!
-  let _ = ctrl_b.update_fact(
-    "C12Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("tier", @driver.SqlValue::Text("L6"))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("tier", @driver.SqlValue::Text("L6"))]),
+    )
   assert_eq(
     find_card(dev_id).get("mgr_tier"),
     Some(@driver.SqlValue::Text("L6")),
   )
 
   // P2-Transform: Update boss.name ("Root" -> "RootV2") — both local & hop leaf!
-  let _ = ctrl_b.update_fact(
-    "C12Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-    Map([("name", @driver.SqlValue::Text("RootV2"))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+      Map([("name", @driver.SqlValue::Text("RootV2"))]),
+    )
   assert_eq(
     find_name_card(dev_id).get("pair_name"),
     Some(@driver.SqlValue::Text("Child@RootV2")),
@@ -3114,20 +3201,24 @@ async fn verify_d_c11_transform_regressions(
   let eff_trace = traces_b.get("C12Emp.tf_eff").unwrap()
   let card_skip_before = card_trace.skip_count()
   let eff_skip_before = eff_trace.skip_count()
-  let _ = ctrl_b.update_fact(
-    "C12Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
-    Map([("unrelated", @driver.SqlValue::Text("u1"))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
+      Map([("unrelated", @driver.SqlValue::Text("u1"))]),
+    )
   assert_true(card_trace.skip_count() > card_skip_before)
   assert_true(eff_trace.skip_count() > eff_skip_before)
 
   // FilteredEntity peer leave-view & delete updates surviving hosts
-  let _ = ctrl_b.update_fact(
-    "C12Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
-    Map([("tier", @driver.SqlValue::Text("off"))]),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(dev_id)),
+      Map([("tier", @driver.SqlValue::Text("off"))]),
+    )
   assert_eq(
     find_emp(boss_id).get("tf_active_cnt"),
     Some(@driver.SqlValue::Int(1L)),
@@ -3138,10 +3229,12 @@ async fn verify_d_c11_transform_regressions(
   )
 
   // Delete boss -> dev's mgr_tier & tf_eff & tf_active_cnt all update, boss cards cleaned
-  let _ = ctrl_b.delete_fact(
-    "C12Emp",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
-  )
+  let _ = ctrl_b
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "C12Emp",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(boss_id)),
+    )
   assert_eq(ctrl_b.find_records("C12EmpCard").length(), 1)
   assert_eq(
     find_card(dev_id).get("mgr_tier"),
@@ -3169,13 +3262,15 @@ async fn verify_d_c11_transform_regressions(
     if op == 0 || ids.length() < 2 {
       let n = "E" + step.to_string()
       let t = tier_pool[rng.next_int(tier_pool.length())]
-      let rec = ctrl_b.create_fact(
-        "C12Emp",
-        Map([
-          ("name", @driver.SqlValue::Text(n)),
-          ("tier", @driver.SqlValue::Text(t)),
-        ]),
-      )
+      let rec = ctrl_b
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "C12Emp",
+          Map([
+            ("name", @driver.SqlValue::Text(n)),
+            ("tier", @driver.SqlValue::Text(t)),
+          ]),
+        )
       let nid = rec.id().unwrap()
       ids.push(nid)
       names.set(nid, n)
@@ -3183,48 +3278,60 @@ async fn verify_d_c11_transform_regressions(
       mgrs.set(nid, None)
       if ids.length() >= 2 && rng.next_int(2) == 0 {
         let mid = ids[rng.next_int(ids.length() - 1)]
-        let _ = ctrl_b.create_relation("C12EmpMgr", nid, mid)
+        let _ = ctrl_b
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation("C12EmpMgr", nid, mid)
         mgrs.set(nid, Some(mid))
       }
     } else if op == 1 {
       let target_id = ids[rng.next_int(ids.length())]
       let new_name = "N" + step.to_string()
-      let _ = ctrl_b.update_fact(
-        "C12Emp",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
-        Map([("name", @driver.SqlValue::Text(new_name))]),
-      )
+      let _ = ctrl_b
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "C12Emp",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+          Map([("name", @driver.SqlValue::Text(new_name))]),
+        )
       names.set(target_id, new_name)
     } else if op == 2 {
       let target_id = ids[rng.next_int(ids.length())]
       let new_tier = tier_pool[rng.next_int(tier_pool.length())]
-      let _ = ctrl_b.update_fact(
-        "C12Emp",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
-        Map([("tier", @driver.SqlValue::Text(new_tier))]),
-      )
+      let _ = ctrl_b
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "C12Emp",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(target_id)),
+          Map([("tier", @driver.SqlValue::Text(new_tier))]),
+        )
       tiers.set(target_id, new_tier)
     } else if op == 3 {
       let target_id = ids[rng.next_int(ids.length())]
       match mgrs.get(target_id).unwrap_or(None) {
         Some(old_m) => {
-          let _ = ctrl_b.delete_relation("C12EmpMgr", target_id, old_m)
+          let _ = ctrl_b
+            .test_writer(@test_support.TestCap::mint())
+            .delete_relation("C12EmpMgr", target_id, old_m)
           mgrs.set(target_id, None)
         }
         None => ()
       }
       if rng.next_int(3) != 0 {
         let new_m = ids[rng.next_int(ids.length())]
-        let _ = ctrl_b.create_relation("C12EmpMgr", target_id, new_m)
+        let _ = ctrl_b
+          .test_writer(@test_support.TestCap::mint())
+          .create_relation("C12EmpMgr", target_id, new_m)
         mgrs.set(target_id, Some(new_m))
       }
     } else if ids.length() > 2 {
       let del_idx = rng.next_int(ids.length())
       let del_id = ids.remove(del_idx)
-      let _ = ctrl_b.delete_fact(
-        "C12Emp",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(del_id)),
-      )
+      let _ = ctrl_b
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "C12Emp",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(del_id)),
+        )
       names.remove(del_id)
       tiers.remove(del_id)
       mgrs.remove(del_id)

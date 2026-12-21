@@ -988,38 +988,46 @@ async fn run_fulfillment_parity_scenario(
   let v1_model_hash = setup_v1.model_hash
 
   // 2. Create Merchants, Symmetric Partner Link, and RiskTags
-  let m_alpha = ctrl_v1.create_fact(
-    "Merchant",
-    Map([
-      ("code", @axiom.SqlValue::Text("M-ALPHA")),
-      ("name", @axiom.SqlValue::Text("Alpha Trading")),
-    ]),
-  )
-  let m_beta = ctrl_v1.create_fact(
-    "Merchant",
-    Map([
-      ("code", @axiom.SqlValue::Text("M-BETA")),
-      ("name", @axiom.SqlValue::Text("Beta Logistics")),
-    ]),
-  )
-  let m_gamma = ctrl_v1.create_fact(
-    "Merchant",
-    Map([
-      ("code", @axiom.SqlValue::Text("M-GAMMA")),
-      ("name", @axiom.SqlValue::Text("Gamma Retail")),
-    ]),
-  )
+  let m_alpha = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Merchant",
+      Map([
+        ("code", @axiom.SqlValue::Text("M-ALPHA")),
+        ("name", @axiom.SqlValue::Text("Alpha Trading")),
+      ]),
+    )
+  let m_beta = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Merchant",
+      Map([
+        ("code", @axiom.SqlValue::Text("M-BETA")),
+        ("name", @axiom.SqlValue::Text("Beta Logistics")),
+      ]),
+    )
+  let m_gamma = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Merchant",
+      Map([
+        ("code", @axiom.SqlValue::Text("M-GAMMA")),
+        ("name", @axiom.SqlValue::Text("Gamma Retail")),
+      ]),
+    )
   let alpha_id = m_alpha.id().unwrap()
   let beta_id = m_beta.id().unwrap()
   let gamma_id = m_gamma.id().unwrap()
 
   // n:n self-symmetric relation MerchantPartners
-  let _ = ctrl_v1.create_relation(
-    "MerchantPartners",
-    alpha_id,
-    beta_id,
-    properties=Map([("tier", @axiom.SqlValue::Text("gold"))]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MerchantPartners",
+      alpha_id,
+      beta_id,
+      properties=Map([("tier", @axiom.SqlValue::Text("gold"))]),
+    )
   // Verify symmetry from BOTH sides via hydrated relation query
   let alpha_hydrated = ctrl_v1
     .find_one(
@@ -1046,20 +1054,24 @@ async fn run_fulfillment_parity_scenario(
   assert_eq(e2e_sql_str(alpha_partners[0].get("code")), "M-BETA")
   assert_eq(e2e_sql_str(beta_partners[0].get("code")), "M-ALPHA")
 
-  let tag_high = ctrl_v1.create_fact(
-    "RiskTag",
-    Map([
-      ("code", @axiom.SqlValue::Text("HIGH_AMT")),
-      ("label", @axiom.SqlValue::Text("High Amount")),
-    ]),
-  )
-  let tag_xborder = ctrl_v1.create_fact(
-    "RiskTag",
-    Map([
-      ("code", @axiom.SqlValue::Text("CROSS_BORDER")),
-      ("label", @axiom.SqlValue::Text("Cross Border")),
-    ]),
-  )
+  let tag_high = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RiskTag",
+      Map([
+        ("code", @axiom.SqlValue::Text("HIGH_AMT")),
+        ("label", @axiom.SqlValue::Text("High Amount")),
+      ]),
+    )
+  let tag_xborder = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RiskTag",
+      Map([
+        ("code", @axiom.SqlValue::Text("CROSS_BORDER")),
+        ("label", @axiom.SqlValue::Text("Cross Border")),
+      ]),
+    )
   let tag_high_id = tag_high.id().unwrap()
   let tag_xborder_id = tag_xborder.id().unwrap()
 
@@ -1256,24 +1268,30 @@ async fn run_fulfillment_parity_scenario(
   assert_eq(e2e_sql_int(ord_a3.get("external_credit_score")), 780L)
 
   // Attach n:n OrderRiskTags with priority property
-  let _ = ctrl_v1.create_relation(
-    "OrderRiskTags",
-    ord_a2_id,
-    tag_high_id,
-    properties=Map([("priority", @axiom.SqlValue::Int(1L))]),
-  )
-  let _ = ctrl_v1.create_relation(
-    "OrderRiskTags",
-    ord_a2_id,
-    tag_xborder_id,
-    properties=Map([("priority", @axiom.SqlValue::Int(2L))]),
-  )
-  let _ = ctrl_v1.create_relation(
-    "OrderRiskTags",
-    ord_b1_id,
-    tag_high_id,
-    properties=Map([("priority", @axiom.SqlValue::Int(1L))]),
-  )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderRiskTags",
+      ord_a2_id,
+      tag_high_id,
+      properties=Map([("priority", @axiom.SqlValue::Int(1L))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderRiskTags",
+      ord_a2_id,
+      tag_xborder_id,
+      properties=Map([("priority", @axiom.SqlValue::Int(2L))]),
+    )
+  let _ = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderRiskTags",
+      ord_b1_id,
+      tag_high_id,
+      properties=Map([("priority", @axiom.SqlValue::Int(1L))]),
+    )
 
   // Reject and delete ORD-A3 -> verifies StateMachine reject + 1:1 reliance cascade delete of TRK-A3
   let _ = ctrl_v1.dispatch(
@@ -1444,10 +1462,12 @@ async fn run_fulfillment_parity_scenario(
 
   // 8. Axiom v2 RecordStateMachine + ExternalProcess + Outbox risk screening workflow
   //    (both approved & rejected branches, optimistic version CAS, and stale fence protection!)
-  let case1 = ctrl_v1.create_fact(
-    "RiskApprovalCase",
-    Map([("order_no", @axiom.SqlValue::Text("ORD-A2"))]),
-  )
+  let case1 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RiskApprovalCase",
+      Map([("order_no", @axiom.SqlValue::Text("ORD-A2"))]),
+    )
   let case1_id = case1.id().unwrap()
 
   // Verify stale optimistic version CAS fails with structured ConcurrencyConflict
@@ -1519,10 +1539,12 @@ async fn run_fulfillment_parity_scenario(
   assert_true(applied_case1_settle is @axiom.SettleOutcome::Applied(..))
 
   // Flow 2: submit_review -> ExternalProcess attempt_fence=1 -> Failed (rejected)
-  let case2 = ctrl_v1.create_fact(
-    "RiskApprovalCase",
-    Map([("order_no", @axiom.SqlValue::Text("ORD-B1"))]),
-  )
+  let case2 = ctrl_v1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RiskApprovalCase",
+      Map([("order_no", @axiom.SqlValue::Text("ORD-B1"))]),
+    )
   let case2_id = case2.id().unwrap()
   let _ = ctrl_v1.dispatch(
     "submit_review",

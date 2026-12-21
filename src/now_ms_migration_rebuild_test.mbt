@@ -94,10 +94,12 @@ async fn nmr_run(drv : &@driver.DatabaseDriver) -> Unit {
     options=@migration.SetupMigrationOptions::install(),
   )
   for code in ["a", "b"] {
-    let _ = ctrl_v1.create_fact(
-      "NmrSource",
-      Map([("code", nmr_text(code)), ("label", nmr_text("l-" + code))]),
-    )
+    let _ = ctrl_v1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "NmrSource",
+        Map([("code", nmr_text(code)), ("label", nmr_text("l-" + code))]),
+      )
   }
   let schema_v2 = @core.Schema::compile([
     @core.SchemaModule::new(

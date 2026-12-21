@@ -298,31 +298,39 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
   assert_eq(non_pub_trace.full_recompute_count(), 1)
 
   // Create 4 posts: 2 draft, 1 published, 1 NULL status
-  let p1 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("d1")),
-      ("status", @driver.SqlValue::Text("draft")),
-    ]),
-  )
-  let p2 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("d2")),
-      ("status", @driver.SqlValue::Text("draft")),
-    ]),
-  )
-  let p3 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("pub1")),
-      ("status", @driver.SqlValue::Text("published")),
-    ]),
-  )
-  let p4 = controller.create_fact(
-    "Post",
-    Map([("title", @driver.SqlValue::Text("null_status"))]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("d1")),
+        ("status", @driver.SqlValue::Text("draft")),
+      ]),
+    )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("d2")),
+        ("status", @driver.SqlValue::Text("draft")),
+      ]),
+    )
+  let p3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("pub1")),
+        ("status", @driver.SqlValue::Text("published")),
+      ]),
+    )
+  let p4 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([("title", @driver.SqlValue::Text("null_status"))]),
+    )
 
   // SQL 3VL: status <> 'published' excludes NULL status!
   assert_eq(
@@ -348,11 +356,13 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
   // Unrelated update (title only) must Skip across all 3 counts
   let total_skips_before = total_trace.skip_count()
   let pub_skips_before = pub_trace.skip_count()
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
-    Map([("title", @driver.SqlValue::Text("d1-renamed"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
+      Map([("title", @driver.SqlValue::Text("d1-renamed"))]),
+    )
   assert_true(total_trace.skip_count() > total_skips_before)
   assert_true(pub_trace.skip_count() > pub_skips_before)
   assert_eq(total_trace.incremental_count(), 4)
@@ -360,11 +370,13 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
   assert_eq(pub_trace.full_recompute_count(), 1)
 
   // Filter boundary transitions: draft -> published, NULL -> draft, published -> archived
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
-    Map([("status", @driver.SqlValue::Text("published"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
+      Map([("status", @driver.SqlValue::Text("published"))]),
+    )
   assert_eq(
     controller.get_global_value("published_posts"),
     Some(@driver.SqlValue::Int(2L)),
@@ -374,11 +386,13 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
     Some(@driver.SqlValue::Int(1L)),
   )
 
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p4.id().unwrap())),
-    Map([("status", @driver.SqlValue::Text("draft"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p4.id().unwrap())),
+      Map([("status", @driver.SqlValue::Text("draft"))]),
+    )
   assert_eq(
     controller.get_global_value("published_posts"),
     Some(@driver.SqlValue::Int(2L)),
@@ -388,11 +402,13 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
     Some(@driver.SqlValue::Int(2L)),
   )
 
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
-    Map([("status", @driver.SqlValue::Text("archived"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
+      Map([("status", @driver.SqlValue::Text("archived"))]),
+    )
   assert_eq(
     controller.get_global_value("published_posts"),
     Some(@driver.SqlValue::Int(1L)),
@@ -449,14 +465,18 @@ async test "Global Count auto-assembled via registry: unfiltered, 3VL filtered, 
   )
 
   // Delete a draft post and a published post
-  let _ = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2.id().unwrap())),
-  )
-  let _ = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2.id().unwrap())),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
+    )
   assert_eq(
     controller.get_global_value("total_posts"),
     Some(@driver.SqlValue::Int(3L)),
@@ -604,18 +624,15 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
 
   controller.setup()
 
-  let u1 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let u2 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let c1 = controller.create_fact(
-    "Category",
-    Map([("label", @driver.SqlValue::Text("Tech"))]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let u2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let c1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Category", Map([("label", @driver.SqlValue::Text("Tech"))]))
   let u1_id = u1.id().unwrap()
   let u2_id = u2.id().unwrap()
   let c1_id = c1.id().unwrap()
@@ -640,32 +657,38 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
   )
 
   // Create posts: p1 (u1, c1, draft), p2 (u1, c1, published), p3 (u2, null cat, published)
-  let p1 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("P1")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("author", @driver.SqlValue::Text(u1_id)),
-      ("category", @driver.SqlValue::Text(c1_id)),
-    ]),
-  )
-  let p2 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("P2")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text(u1_id)),
-      ("category", @driver.SqlValue::Text(c1_id)),
-    ]),
-  )
-  let p3 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("P3")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text(u2_id)),
-    ]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("P1")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("author", @driver.SqlValue::Text(u1_id)),
+        ("category", @driver.SqlValue::Text(c1_id)),
+      ]),
+    )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("P2")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text(u1_id)),
+        ("category", @driver.SqlValue::Text(c1_id)),
+      ]),
+    )
+  let p3 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("P3")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text(u2_id)),
+      ]),
+    )
 
   let u1_rec = controller
     .find_one(
@@ -701,23 +724,27 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
 
   // Unrelated field update (title) must Skip
   let skips_before = user_cnt_trace.skip_count()
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
-    Map([("title", @driver.SqlValue::Text("P1-edited"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
+      Map([("title", @driver.SqlValue::Text("P1-edited"))]),
+    )
   assert_true(user_cnt_trace.skip_count() > skips_before)
   assert_eq(user_cnt_trace.incremental_count(), 3)
 
   // Rebind FK + flip status simultaneously: p1 moves from u1(draft) -> u2(published)
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
-    Map([
-      ("author", @driver.SqlValue::Text(u2_id)),
-      ("status", @driver.SqlValue::Text("published")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1.id().unwrap())),
+      Map([
+        ("author", @driver.SqlValue::Text(u2_id)),
+        ("status", @driver.SqlValue::Text("published")),
+      ]),
+    )
   let u1_after_rebind = controller
     .find_one(
       "User",
@@ -743,7 +770,9 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
   )
 
   // Unlink via delete_relation and relink via create_relation on inline FK
-  let _ = controller.delete_relation("UserPosts", p2.id().unwrap(), u1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("UserPosts", p2.id().unwrap(), u1_id)
   assert_eq(
     controller
     .find_one(
@@ -765,7 +794,9 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
     Some(@driver.SqlValue::Int(0L)),
   )
 
-  let _ = controller.create_relation("UserPosts", p2.id().unwrap(), u1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserPosts", p2.id().unwrap(), u1_id)
   assert_eq(
     controller
     .find_one(
@@ -872,10 +903,12 @@ async test "Property Count on ManyToOne and OneToMany inline FK relations: incre
   )
 
   // Delete p3 -> u2 decrements 2 -> 1
-  let _ = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p3.id().unwrap())),
+    )
   assert_eq(
     controller
     .find_one(
@@ -996,28 +1029,30 @@ async test "Property Count on ManyToMany join-table relations: incremental links
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let u1 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let u2 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let p1 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Draft")),
-      ("status", @driver.SqlValue::Text("draft")),
-    ]),
-  )
-  let p2 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Live")),
-      ("status", @driver.SqlValue::Text("published")),
-    ]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let u2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Draft")),
+        ("status", @driver.SqlValue::Text("draft")),
+      ]),
+    )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Live")),
+        ("status", @driver.SqlValue::Text("published")),
+      ]),
+    )
   let u1_id = u1.id().unwrap()
   let u2_id = u2.id().unwrap()
   let p1_id = p1.id().unwrap()
@@ -1032,9 +1067,15 @@ async test "Property Count on ManyToMany join-table relations: incremental links
   let friend_full_base = friend_trace.full_recompute_count()
 
   // Alice likes both p1 (draft) and p2 (published); Bob likes p2
-  let _ = controller.create_relation("UserLikesPost", u1_id, p1_id)
-  let _ = controller.create_relation("UserLikesPost", u1_id, p2_id)
-  let _ = controller.create_relation("UserLikesPost", u2_id, p2_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserLikesPost", u1_id, p1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserLikesPost", u1_id, p2_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserLikesPost", u2_id, p2_id)
 
   assert_eq(
     controller
@@ -1072,11 +1113,13 @@ async test "Property Count on ManyToMany join-table relations: incremental links
   )
 
   // Publish p1 -> Alice's liked_published_count increases 1 -> 2
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("status", @driver.SqlValue::Text("published"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("status", @driver.SqlValue::Text("published"))]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1090,18 +1133,22 @@ async test "Property Count on ManyToMany join-table relations: incremental links
 
   // Unrelated title update on p1 must Skip target-filtered count
   let pub_skips_before = liked_pub_trace.skip_count()
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("title", @driver.SqlValue::Text("Draft-Now-Live"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("title", @driver.SqlValue::Text("Draft-Now-Live"))]),
+    )
   assert_true(liked_pub_trace.skip_count() > pub_skips_before)
 
   // Delete p2 -> storage cleans up both UserLikesPost rows and triggers incremental decrements!
-  let _ = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+    )
   assert_eq(
     controller
     .find_one(
@@ -1128,7 +1175,9 @@ async test "Property Count on ManyToMany join-table relations: incremental links
   )
 
   // Symmetric friend relation: create (u1, u2) increments both; delete (u2, u1) decrements both
-  let _ = controller.create_relation("UserFriends", u1_id, u2_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("UserFriends", u1_id, u2_id)
   assert_eq(
     controller
     .find_one(
@@ -1149,7 +1198,9 @@ async test "Property Count on ManyToMany join-table relations: incremental links
     .get("friend_count"),
     Some(@driver.SqlValue::Int(1L)),
   )
-  let _ = controller.delete_relation("UserFriends", u2_id, u1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("UserFriends", u2_id, u1_id)
   assert_eq(
     controller
     .find_one(
@@ -1248,28 +1299,34 @@ async test "Count nested relation filter and custom callback fall back to FullRe
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let u1 = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("role", @driver.SqlValue::Text("member")),
-    ]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("role", @driver.SqlValue::Text("member")),
+      ]),
+    )
   let u1_id = u1.id().unwrap()
-  let _ = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Short")),
-      ("author", @driver.SqlValue::Text(u1_id)),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("VeryLongTitleHere")),
-      ("author", @driver.SqlValue::Text(u1_id)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Short")),
+        ("author", @driver.SqlValue::Text(u1_id)),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("VeryLongTitleHere")),
+        ("author", @driver.SqlValue::Text(u1_id)),
+      ]),
+    )
 
   assert_eq(
     controller.get_global_value("admin_post_count"),
@@ -1283,20 +1340,24 @@ async test "Count nested relation filter and custom callback fall back to FullRe
   let admin_trace = tracer.get("global:admin_post_count").unwrap()
   let skips_before = admin_trace.skip_count()
   // Updating User.name (unrelated to author.role) skips!
-  let _ = controller.update_fact(
-    "User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("name", @driver.SqlValue::Text("Alice-Renamed"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("name", @driver.SqlValue::Text("Alice-Renamed"))]),
+    )
   assert_true(admin_trace.skip_count() > skips_before)
 
   // Promoting User.role to "admin" triggers FullRecompute and updates admin_post_count -> 2!
   let full_before = admin_trace.full_recompute_count()
-  let _ = controller.update_fact(
-    "User",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    Map([("role", @driver.SqlValue::Text("admin"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "User",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      Map([("role", @driver.SqlValue::Text("admin"))]),
+    )
   assert_eq(
     controller.get_global_value("admin_post_count"),
     Some(@driver.SqlValue::Int(2L)),
@@ -1547,10 +1608,9 @@ async test "StateMachine property lifecycle: initialization, multi-step flow, il
 
   controller.setup()
 
-  let author = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let author = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let author_id = author.id().unwrap()
 
   let _ = controller.dispatch(
@@ -2003,10 +2063,12 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
   )
 
   // Task.is_active initializes via compute_value("val_inactive") -> Bool(false)
-  let t1 = controller.create_fact(
-    "Task",
-    Map([("title", @driver.SqlValue::Text("Write tests"))]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Task",
+      Map([("title", @driver.SqlValue::Text("Write tests"))]),
+    )
   let t1_id = t1.id().unwrap()
   assert_eq(
     controller
@@ -2020,11 +2082,13 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
   )
 
   // Updating title does NOT match trigger_keys=["assignee"] -> remains Bool(false)
-  let _ = controller.update_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("title", @driver.SqlValue::Text("Write more tests"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("title", @driver.SqlValue::Text("Write more tests"))]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -2037,11 +2101,13 @@ async test "StateMachine trigger_keys, compute_value, compute_target, and Global
   )
 
   // Updating assignee triggers transition inactive -> active via compute_value("val_active") -> Bool(true)
-  let _ = controller.update_fact(
-    "Task",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("assignee", @driver.SqlValue::Text("bob"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Task",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("assignee", @driver.SqlValue::Text("bob"))]),
+    )
   assert_eq(
     controller
     .find_one(
@@ -2181,13 +2247,15 @@ async test "Same-transaction host+child creation avoids double counting and Stat
   // Subsequent Post increments cleanly 1 -> 2 via Incremental (zero extra full recomputes)
   let cnt_trace = tracer.get("User.post_count").unwrap()
   let full_after_onboard = cnt_trace.full_recompute_count()
-  let p2 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Second")),
-      ("author", @driver.SqlValue::Text(u_id)),
-    ]),
-  )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Second")),
+        ("author", @driver.SqlValue::Text(u_id)),
+      ]),
+    )
   let p2_id = p2.id().unwrap()
   assert_eq(
     controller
@@ -2318,10 +2386,9 @@ async test "StateMachine declared before sibling derived Count builds topologica
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let p = controller.create_fact(
-    "Post",
-    Map([("title", @driver.SqlValue::Text("RFC-1"))]),
-  )
+  let p = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Post", Map([("title", @driver.SqlValue::Text("RFC-1"))]))
   let p_id = p.id().unwrap()
   assert_eq(
     controller
@@ -2331,13 +2398,15 @@ async test "StateMachine declared before sibling derived Count builds topologica
     Some(@driver.SqlValue::Text("pending")),
   )
 
-  let _ = controller.create_fact(
-    "Approval",
-    Map([
-      ("reviewer", @driver.SqlValue::Text("alice")),
-      ("post", @driver.SqlValue::Text(p_id)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Approval",
+      Map([
+        ("reviewer", @driver.SqlValue::Text("alice")),
+        ("post", @driver.SqlValue::Text(p_id)),
+      ]),
+    )
   assert_eq(
     controller
     .find_one("Post", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_id)))
@@ -2346,13 +2415,15 @@ async test "StateMachine declared before sibling derived Count builds topologica
     Some(@driver.SqlValue::Text("pending")),
   )
 
-  let _ = controller.create_fact(
-    "Approval",
-    Map([
-      ("reviewer", @driver.SqlValue::Text("bob")),
-      ("post", @driver.SqlValue::Text(p_id)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Approval",
+      Map([
+        ("reviewer", @driver.SqlValue::Text("bob")),
+        ("post", @driver.SqlValue::Text(p_id)),
+      ]),
+    )
   let p_after = controller
     .find_one("Post", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p_id)))
     .unwrap()
@@ -2441,17 +2512,18 @@ async test "Global Count with ManyToMany nested filter tracks join-table link mu
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let p1 = controller.create_fact(
-    "Post",
-    Map([("title", @driver.SqlValue::Text("P1"))]),
-  )
-  let t1 = controller.create_fact(
-    "Tag",
-    Map([
-      ("name", @driver.SqlValue::Text("moonbit")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Post", Map([("title", @driver.SqlValue::Text("P1"))]))
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Tag",
+      Map([
+        ("name", @driver.SqlValue::Text("moonbit")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
   let t1_id = t1.id().unwrap()
   assert_eq(
@@ -2460,34 +2532,42 @@ async test "Global Count with ManyToMany nested filter tracks join-table link mu
   )
 
   // Linking active tag via PostTag must update Global Count 0 -> 1
-  let _ = controller.create_relation("PostTag", p1_id, t1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("PostTag", p1_id, t1_id)
   assert_eq(
     controller.get_global_value("active_tagged_post_count"),
     Some(@driver.SqlValue::Int(1L)),
   )
 
   // Deactivating tag updates 1 -> 0; reactivating updates 0 -> 1
-  let _ = controller.update_fact(
-    "Tag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     controller.get_global_value("active_tagged_post_count"),
     Some(@driver.SqlValue::Int(0L)),
   )
-  let _ = controller.update_fact(
-    "Tag",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Tag",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     controller.get_global_value("active_tagged_post_count"),
     Some(@driver.SqlValue::Int(1L)),
   )
 
   // Unlinking PostTag updates 1 -> 0
-  let _ = controller.delete_relation("PostTag", p1_id, t1_id)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("PostTag", p1_id, t1_id)
   assert_eq(
     controller.get_global_value("active_tagged_post_count"),
     Some(@driver.SqlValue::Int(0L)),
@@ -2542,28 +2622,30 @@ async test "Global Count with OneToMany inverse nested filter tracks child FK bi
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let u1 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
-  let u2 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Bob"))]),
-  )
-  let p1 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Post1")),
-      ("status", @driver.SqlValue::Text("published")),
-    ]),
-  )
-  let p2 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Post2")),
-      ("status", @driver.SqlValue::Text("published")),
-    ]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
+  let u2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Bob"))]))
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Post1")),
+        ("status", @driver.SqlValue::Text("published")),
+      ]),
+    )
+  let p2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Post2")),
+        ("status", @driver.SqlValue::Text("published")),
+      ]),
+    )
   let u1_id = u1.id().unwrap()
   let u2_id = u2.id().unwrap()
   let p1_id = p1.id().unwrap()
@@ -2574,31 +2656,37 @@ async test "Global Count with OneToMany inverse nested filter tracks child FK bi
   )
 
   // Bind p1.author = u1 -> 1 author has a published post
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("author", @driver.SqlValue::Text(u1_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("author", @driver.SqlValue::Text(u1_id))]),
+    )
   assert_eq(
     controller.get_global_value("authors_with_published_posts"),
     Some(@driver.SqlValue::Int(1L)),
   )
 
   // Bind p2.author = u1 -> still 1 distinct author; then rebind p2.author = u2 -> 2 authors!
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-    Map([("author", @driver.SqlValue::Text(u1_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+      Map([("author", @driver.SqlValue::Text(u1_id))]),
+    )
   assert_eq(
     controller.get_global_value("authors_with_published_posts"),
     Some(@driver.SqlValue::Int(1L)),
   )
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
-    Map([("author", @driver.SqlValue::Text(u2_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p2_id)),
+      Map([("author", @driver.SqlValue::Text(u2_id))]),
+    )
   assert_eq(
     controller.get_global_value("authors_with_published_posts"),
     Some(@driver.SqlValue::Int(2L)),
@@ -2607,11 +2695,13 @@ async test "Global Count with OneToMany inverse nested filter tracks child FK bi
   // Unrelated Post.title update still Skips cleanly
   let trace = tracer.get("global:authors_with_published_posts").unwrap()
   let skips_before = trace.skip_count()
-  let _ = controller.update_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    Map([("title", @driver.SqlValue::Text("Renamed"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      Map([("title", @driver.SqlValue::Text("Renamed"))]),
+    )
   assert_true(trace.skip_count() > skips_before)
 
   driver.close()
@@ -2710,20 +2800,24 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
   let controller = @runtime.Controller::new(schema, driver, registry~)
   controller.setup()
 
-  let mgr = controller.create_fact(
-    "Employee",
-    Map([
-      ("name", @driver.SqlValue::Text("Boss")),
-      ("role", @driver.SqlValue::Text("senior")),
-    ]),
-  )
-  let sub = controller.create_fact(
-    "Employee",
-    Map([
-      ("name", @driver.SqlValue::Text("Dev")),
-      ("role", @driver.SqlValue::Text("junior")),
-    ]),
-  )
+  let mgr = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Employee",
+      Map([
+        ("name", @driver.SqlValue::Text("Boss")),
+        ("role", @driver.SqlValue::Text("senior")),
+      ]),
+    )
+  let sub = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Employee",
+      Map([
+        ("name", @driver.SqlValue::Text("Dev")),
+        ("role", @driver.SqlValue::Text("junior")),
+      ]),
+    )
   let mgr_id = mgr.id().unwrap()
   let sub_id = sub.id().unwrap()
 
@@ -2743,11 +2837,13 @@ async test "Self-referencing InlineFkHost Property Count and nested Global Count
   )
 
   // Probe C2: updating sub.manager = mgr_id must update senior_managed_count 0 -> 1
-  let _ = controller.update_fact(
-    "Employee",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sub_id)),
-    Map([("manager", @driver.SqlValue::Text(mgr_id))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(sub_id)),
+      Map([("manager", @driver.SqlValue::Text(mgr_id))]),
+    )
   assert_eq(
     controller.get_global_value("senior_managed_count"),
     Some(@driver.SqlValue::Int(1L)),

@@ -1219,35 +1219,39 @@ async test "e2e vertical spine: multi-step editorial workflow (Interaction -> Ev
   assert_all_editorial_counts_match_full_recompute(schema, driver, controller)
 
   // 1. Bootstrap users & tags via fact storage
-  let alice = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("role", @driver.SqlValue::Text("author")),
-    ]),
-  )
-  let bob = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Bob")),
-      ("role", @driver.SqlValue::Text("author")),
-    ]),
-  )
-  let carol = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Carol")),
-      ("role", @driver.SqlValue::Text("reviewer")),
-    ]),
-  )
-  let tag_moon = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("moonbit"))]),
-  )
-  let tag_sql = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("sql"))]),
-  )
+  let alice = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("role", @driver.SqlValue::Text("author")),
+      ]),
+    )
+  let bob = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Bob")),
+        ("role", @driver.SqlValue::Text("author")),
+      ]),
+    )
+  let carol = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Carol")),
+        ("role", @driver.SqlValue::Text("reviewer")),
+      ]),
+    )
+  let tag_moon = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("moonbit"))]))
+  let tag_sql = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("sql"))]))
   let alice_id = alice.id().unwrap()
   let bob_id = bob.id().unwrap()
   let carol_id = carol.id().unwrap()
@@ -1746,24 +1750,27 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
 
   controller.setup()
 
-  let alice = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("role", @driver.SqlValue::Text("author")),
-    ]),
-  )
-  let carol = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Carol")),
-      ("role", @driver.SqlValue::Text("reviewer")),
-    ]),
-  )
-  let tag_moon = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("moonbit"))]),
-  )
+  let alice = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("role", @driver.SqlValue::Text("author")),
+      ]),
+    )
+  let carol = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Carol")),
+        ("role", @driver.SqlValue::Text("reviewer")),
+      ]),
+    )
+  let tag_moon = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("moonbit"))]))
   let alice_id = alice.id().unwrap()
   let carol_id = carol.id().unwrap()
   let tag_moon_id = tag_moon.id().unwrap()
@@ -2262,23 +2269,23 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
 
   controller.setup()
 
-  let u1 = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let u1_id = u1.id().unwrap()
-  let p1 = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Legitimate Post")),
-      ("author", @driver.SqlValue::Text(u1_id)),
-    ]),
-  )
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Legitimate Post")),
+        ("author", @driver.SqlValue::Text(u1_id)),
+      ]),
+    )
   let p1_id = p1.id().unwrap()
-  let t1 = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("axiom"))]),
-  )
+  let t1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("axiom"))]))
   let t1_id = t1.id().unwrap()
 
   // Snapshot before tamper attempts
@@ -2291,13 +2298,15 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   // 1. Direct create_fact on derived property `Post.status`
   let mut err1 = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("Forged Status")),
-        ("status", @driver.SqlValue::Text("published")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("Forged Status")),
+          ("status", @driver.SqlValue::Text("published")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err1 = entity == "Post" && field == "status"
@@ -2308,11 +2317,13 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   // 2. Direct update_fact on derived property `Post.status` and `User.post_count`
   let mut err2a = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-      Map([("status", @driver.SqlValue::Text("published"))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+        Map([("status", @driver.SqlValue::Text("published"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err2a = entity == "Post" && field == "status"
@@ -2322,11 +2333,13 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
 
   let mut err2b = false
   try {
-    let _ = controller.update_fact(
-      "User",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-      Map([("post_count", @driver.SqlValue::Int(999L))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "User",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+        Map([("post_count", @driver.SqlValue::Int(999L))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err2b = entity == "User" && field == "post_count"
@@ -2354,10 +2367,12 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   // 4. Direct create_fact & delete_fact on derived entity `PublishedPost`
   let mut err4a = false
   try {
-    let _ = controller.create_fact(
-      "PublishedPost",
-      Map([("title", @driver.SqlValue::Text("Fake View Row"))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "PublishedPost",
+        Map([("title", @driver.SqlValue::Text("Fake View Row"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err4a = entity == "PublishedPost" && field == "*"
@@ -2367,7 +2382,9 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
 
   let mut err4b = false
   try {
-    let _ = controller.delete_fact("PublishedPost", @storage.MatchExp::All)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact("PublishedPost", @storage.MatchExp::All)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err4b = entity == "PublishedPost" && field == "*"
@@ -2378,13 +2395,15 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   // 5. Direct writes and action writes targeting derived relation inline FKs (`ManyToOne` & `OneToMany`)
   let mut err5a = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("Bad FK")),
-        ("primary_reviewer", @driver.SqlValue::Text(u1_id)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("Bad FK")),
+          ("primary_reviewer", @driver.SqlValue::Text(u1_id)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err5a = entity == "Post" && field == "primary_reviewer"
@@ -2394,11 +2413,13 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
 
   let mut err5b = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-      Map([("featured_owner", @driver.SqlValue::Text(u1_id))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+        Map([("featured_owner", @driver.SqlValue::Text(u1_id))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err5b = entity == "Post" && field == "featured_owner"
@@ -2425,7 +2446,9 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
   // 6. Direct create_relation & delete_relation on derived ManyToMany relation
   let mut err6a = false
   try {
-    let _ = controller.create_relation("PostFeaturedTag", p1_id, t1_id)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("PostFeaturedTag", p1_id, t1_id)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err6a = entity == "PostFeaturedTag" && field == "*"
@@ -2435,7 +2458,9 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
 
   let mut err6b = false
   try {
-    let _ = controller.delete_relation("PostFeaturedTag", p1_id, t1_id)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_relation("PostFeaturedTag", p1_id, t1_id)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
       err6b = entity == "PostFeaturedTag" && field == "*"
@@ -2467,20 +2492,24 @@ async test "e2e vertical spine: StateMachine illegal transition rejection, non-m
 
   controller.setup()
 
-  let alice = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("role", @driver.SqlValue::Text("author")),
-    ]),
-  )
-  let carol = controller.create_fact(
-    "User",
-    Map([
-      ("name", @driver.SqlValue::Text("Carol")),
-      ("role", @driver.SqlValue::Text("reviewer")),
-    ]),
-  )
+  let alice = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("role", @driver.SqlValue::Text("author")),
+      ]),
+    )
+  let carol = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("name", @driver.SqlValue::Text("Carol")),
+        ("role", @driver.SqlValue::Text("reviewer")),
+      ]),
+    )
   let alice_id = alice.id().unwrap()
   let carol_id = carol.id().unwrap()
 
