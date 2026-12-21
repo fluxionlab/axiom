@@ -15,7 +15,7 @@
 - 顾问意见之后：
   - `553378e`：只改 `async_task_table_collision_test.mbt`。名字测试加 id 序列名与迁移临时表名两例（红）；第五个测试改为列出全部表。
   - `40ff5e7`：规则补上 PostgreSQL 的 id 序列与迁移临时表前缀；迁移的临时表前缀提成常量；迁移包名字测试加临时表一例。A1 台账条目的 `fix-commit`。`src/` 在此定稿。
-  - 其后一个提交：台账、`test-changes.md` 与证据随之更新，`40ff5e7` 上的 `ci.sh`、绿证明、变体与门禁重跑。
+  - `ad3a996`：台账、`test-changes.md`、`population-additions.md` 与证据随之更新，`40ff5e7` 上的 `ci.sh`、绿证明、变体与门禁重跑（提交时也带上了本文件与 `retro-entry.md` 的中间稿）。
 - 最后一个提交：本文件与 `retro-entry.md`，只改这两个文件。
 
 ## 1. 修改的文件与条目
