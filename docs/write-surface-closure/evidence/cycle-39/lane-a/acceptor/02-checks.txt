@@ -1,0 +1,65 @@
+Cycle 39 lane A acceptor: index of the commands run and their results (M-05 step (1b)).
+Clean clone of branch claude/charming-noyce-71b73c-lane-a at daec7b6 in the acceptor's scratch subdirectory;
+daec7b6 has the same src/ and README.mbt.md as the step commit 652d219 (only 652d219 touches src/ in d2fef42..daec7b6).
+<S> below is the acceptor's scratch subdirectory; trees rv-base, rv-start, rv-head are `git archive` of e225a67,
+d2fef42, 652d219.
+
+A. Census (measuring instrument named by the previous record, "next result" item 2)
+   python3 -I evidence/cycle-38/lane-a/census.py <git archive 652d219> m05 native|js <out>   (unchanged copy)
+   -> native: round 1 15 errors / 15 call sites / 0 other; round 2 0 errors; exit 0   (m05-native-rounds.txt)
+   -> js:     same                                                                  (m05-js-rounds.txt)
+   -> columns 1-5 of the two sites tables identical; all 15 sites in README.mbt.md (Controller 13, ManagedRuntime 2)
+   -> grouped by top-level item of README.mbt.md (own one-off grouping): 6 units, starting at lines 56, 336, 500,
+      709, 874, 1216; the same six tests as C2-01..C2-06.  direct-write-units = 6.
+
+B. Rewrite shapes in the test files of 652d219 (own one-off count of `test_writer(` occurrences)
+   2461 outside src/runtime/test_writer_test.mbt, every one `.test_writer(@test_support.TestCap::mint()).<M>(` with M
+   one of the seven methods; 2461 = 2476 (cycle-38 census) - 15 (README). 34 of them are preceded by `.controller.`.
+   Files changed by d2fef42..652d219 among tests: 106 = the 107 files of the cycle-38 census minus README.mbt.md
+   (comm of the two lists empty apart from README). Non-test files changed: 4 moon.pkg only; no .mbti, no non-test .mbt.
+
+C. Contract 3 class B, rules 1-5 (evidence/cycle-38/lane-a/reverse.py, unchanged since 687ed0e)
+   on rv-head and rv-start: reverse.py over every file of
+   `git diff --name-only e225a67 652d219 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` (145) present, then moon fmt.
+   rv-head vs rv-base: SAME 138, DIFF 3 (README.mbt.md, src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt,
+   src/pg_retention_and_atomic_test.mbt), NEW 4                                  (b-compare-head-vs-base.txt)
+   rv-head vs rv-start: 0 files differ -> the step's whole test diff is undone by rules 4-5 plus moon fmt.
+   M-01 files: every `diff -U0` hunk of the two DIFF test files lies in W2-A 647-1077 / W2-B 1080-1420 /
+   W2-C 717-806 (hunks -890..-1402 and -731..-795).
+
+D. Screening table (60 class-2 units outside README)
+   own script unit_cmp.py: the unit (header `test "<name>"` or `fn <name>`, to the first column-0 `}`) in rv-head
+   vs rv-base. SAME 59, DIFF 1 (C2-11 run_bt_with_savepoint_suite = M-01 W2-B), UNKNOWN 0  (screen-own.tsv)
+   Compared afterwards with the worker's table in test-changes.md "M-05 第 (1b) 步：第二类单元的筛选表": same 59/1,
+   same unit.
+
+E. B (6) imports of internal/test_support at 652d219 (own one-off parse of every moon.pkg)
+   main block: src/runtime only; test: src, computations, async_computations, migration; wbtest: async_computations, migration.
+
+F. ci.sh on the clean clone: exit 0, wasm-gc 82, native 843, js 810, 3:03 wall           (ci-summary.txt)
+
+G. evidence/cycle-38/lane-a/gates.sh 652d219 <S>/g38                                     (gates38-on-652d219.txt)
+   - moon info && moon fmt: tree unchanged.
+   - .mbti lines since 76abaa2: only the (1a) additions (test_support package, test_writer, TestWriter).
+   - sections (i), (ii), (iv), (v), (vi) identical to evidence/cycle-38/lane-a/acceptor/gates-own.txt; (iii) differs
+     only by the scratch path and the six test/wbtest import lines listed in E; main-blocks-outside-runtime 0.
+   - @kernel.Cap: 65 lines, leak forms (1)-(5) 0.
+   - 06-new-pub-lines.sh 652d219: MISSING 0; HX-132..HX-139 mapped.
+   - the "rules 1-3" reverse section of this (1a) script reports DIFFERS for the rewritten files; expected, rules 1-3
+     do not undo the test-support form; C above is the check that applies.
+   evidence/cycle-25/gate/07-ungated-storage-symbols.sh 652d219 -> ungated-storage-symbols: 0
+
+H. Outsiders
+   python3 -B evidence/cycle-38/lane-a/acceptor/outsider_ts.py <clone> 652d219 native|js <S>/ots-<t> -> 4/4 on both
+   evidence/cycle-34/outsider.py 652d219 native|js, copy with only the hard-coded work dir moved under <S>
+   -> cases 13 failures 0 on both
+
+I. Locked division: test-changes.md d2fef42..daec7b6 deletes 0 lines; rows `| C1-` 273, `| C2-` 66, `| 筛 C2-` 60.
+   population.md and population-additions.md unchanged in the lane.
+
+K. The worker's one-command screening, rerun after D: python3 -I evidence/cycle-39/lane-a/rev_compare.py 652d219
+   <S>/rc (repository root of the clone) -> exit 0, 8.5 s; output identical to the committed rev-compare.txt.
+
+J. P-6 fallback spot-check (class 1, chosen by "guard" in the unit name): the test-writer calls inside the
+   296daad line ranges of C1-098, C1-204, C1-225, read on 652d219 (the ranges may be off by a few lines after
+   moon fmt); every call read seeds or triggers data, none is the object of an assertion.
