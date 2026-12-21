@@ -70,8 +70,8 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
   )
   assert_eq(sm_handle.initial_state(), "draft")
   let controller = @runtime.Controller::new(schema, driver)
-  controller.register_computation(count_handle)
-  controller.register_computation(sm_handle)
+  controller.register_computation(@kernel.Cap::mint(), count_handle)
+  controller.register_computation(@kernel.Cap::mint(), sm_handle)
   assert_eq(controller.computation_count(), 2)
 
   // Average is now built-in and resolves cleanly via both build_computation_handle and strict registry

@@ -150,7 +150,7 @@ pub fn ComputationContext::new(
     insert_clock_ms: now_ms,
     hooks,
     full_old_record_entities: None,
-    active_owner,
+    active_owner: active_owner.map(fn(t) { t.owned_copy() }),
     allow_external_process_fence: false,
     auto_created_host_events: None,
   }
@@ -202,6 +202,8 @@ fn ComputationContext::for_runtime_hook(
 }
 
 ///|
+/// The context keeps its own copy of `owner`: the scheduler hands the same target
+/// value to hooks, and changing that value must not change the owner.
 fn ComputationContext::with_owner_scope(
   self : ComputationContext,
   owner : ComputationTarget?,
@@ -213,7 +215,7 @@ fn ComputationContext::with_owner_scope(
     insert_clock_ms: self.insert_clock_ms,
     hooks: self.hooks,
     full_old_record_entities: self.full_old_record_entities,
-    active_owner: owner,
+    active_owner: owner.map(fn(t) { t.owned_copy() }),
     allow_external_process_fence: false,
     auto_created_host_events: self.auto_created_host_events,
   }
@@ -1207,9 +1209,11 @@ pub fn ComputationRegistry::register_custom_binding_factory(
 }
 
 ///|
-/// Directly registers a pre-constructed computation handle instance.
+/// Directly registers a pre-constructed computation handle instance. No schema
+/// binding is checked for it, so this entry requires the kernel capability.
 pub fn ComputationRegistry::register_handle(
   self : ComputationRegistry,
+  _cap : @kernel.Cap,
   handle : &ComputationHandle,
 ) -> Unit {
   self.handles.push(handle)
@@ -1281,7 +1285,195 @@ pub fn ComputationRegistry::build_handle(
 /// Builds a `&ComputationHandle` for a normalized `@core.ComputationBinding`,
 /// preferring binding-aware factories (`register_binding_factory` / `register_custom_binding_factory`)
 /// over legacy `register_factory` / `register_custom_factory`.
+///
+/// The factory is application code, and the target its handle reports is the
+/// owner of every write the handle performs through its context. The declared
+/// target is fixed before the factory runs (the factory receives its own copy of
+/// `target`); the handle's reported target is then read once, copied, and must be
+/// `target` itself or, for a `RecordStateMachine`, a set of properties on the
+/// same record drawn from `target` and the spec's owned and version properties.
+/// Otherwise this raises `RuntimeError::Unsupported`. The returned handle keeps
+/// the checked copy: its `target()` and `id()` never ask the factory's handle
+/// again, and `target()` returns a fresh copy on every call.
 pub fn ComputationRegistry::build_handle_from_binding(
+  self : ComputationRegistry,
+  id : String,
+  target : ComputationTarget,
+  binding : @core.ComputationBinding,
+) -> &ComputationHandle raise RuntimeError {
+  let declared = target.owned_copy()
+  let state_machine_owned : Array[String]? = match binding.spec {
+    @core.ComputationSpec::RecordStateMachine(rsm) =>
+      Some(rsm.all_owned_properties().copy())
+    _ => None
+  }
+  let handle = self.build_handle_from_binding_unchecked(
+    id,
+    target.owned_copy(),
+    binding,
+  )
+  let reported = handle.target().owned_copy()
+  if !reported_target_is_declared(reported, declared, state_machine_owned) {
+    raise RuntimeError::Unsupported(
+      "computation handle for binding '" +
+      id +
+      "' reports target '" +
+      reported.source_key() +
+      "' but the schema declares '" +
+      declared.source_key() +
+      "'",
+    )
+  }
+  PinnedHandle::{ inner: handle, pinned: reported, pinned_id: handle.id(), }
+}
+
+///|
+/// A copy that shares no mutable array with the value it was made from.
+fn ComputationTarget::owned_copy(self : ComputationTarget) -> ComputationTarget {
+  match self {
+    ComputationTarget::Properties(record~, properties~) =>
+      ComputationTarget::Properties(record~, properties=properties.copy())
+    other => other
+  }
+}
+
+///|
+/// A reported target is declared when it is the binding's own target or, for a
+/// state machine, a set of properties on the bound record each of which is a
+/// bound property or one the state machine's spec declares as owned (its state,
+/// `owned_properties` and `version_property`).
+fn reported_target_is_declared(
+  reported : ComputationTarget,
+  declared : ComputationTarget,
+  state_machine_owned : Array[String]?,
+) -> Bool {
+  if reported.source_key() == declared.source_key() {
+    return true
+  }
+  match (state_machine_owned, reported, declared) {
+    (
+      Some(owned),
+      ComputationTarget::Properties(record~, properties~),
+      ComputationTarget::Property(entity~, property~),
+    ) =>
+      record == entity &&
+      properties.iter().all(fn(p) { p == property || owned.contains(p) })
+    (
+      Some(owned),
+      ComputationTarget::Properties(record~, properties~),
+      ComputationTarget::Properties(
+        record=declared_record,
+        properties=declared_properties,
+      ),
+    ) =>
+      record == declared_record &&
+      properties
+      .iter()
+      .all(fn(p) { declared_properties.contains(p) || owned.contains(p) })
+    _ => false
+  }
+}
+
+///|
+/// A factory-built handle whose target and id were read once and checked against
+/// its binding. Every other method is forwarded to the factory's handle.
+priv struct PinnedHandle {
+  inner : &ComputationHandle
+  pinned : ComputationTarget
+  pinned_id : String
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn id(self) {
+  self.pinned_id
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn target(self) {
+  self.pinned.owned_copy()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn kind(self) {
+  self.inner.kind()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn data_dep_sources(self) {
+  self.inner.data_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn event_dep_sources(self) {
+  self.inner.event_dep_sources()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn event_interaction_names(self) {
+  self.inner.event_interaction_names()
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn watched_fields_for_source(
+  self,
+  source,
+) {
+  self.inner.watched_fields_for_source(source)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn plan_incremental(self, event) {
+  self.inner.plan_incremental(event)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn resolve_target_ids(
+  self,
+  ctx,
+  event,
+) {
+  self.inner.resolve_target_ids(ctx, event)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_full(self, ctx, id) {
+  self.inner.compute_full(ctx, id)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_incremental(
+  self,
+  ctx,
+  event,
+  id,
+  last,
+) {
+  self.inner.compute_incremental(ctx, event, id, last)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn compute_batch_incremental(
+  self,
+  ctx,
+  events,
+  seen,
+) {
+  self.inner.compute_batch_incremental(ctx, events, seen)
+}
+
+///|
+impl ComputationHandle for PinnedHandle with fn apply_event(
+  self,
+  ctx,
+  event,
+  id,
+  last,
+) {
+  self.inner.apply_event(ctx, event, id, last)
+}
+
+///|
+fn ComputationRegistry::build_handle_from_binding_unchecked(
   self : ComputationRegistry,
   id : String,
   target : ComputationTarget,

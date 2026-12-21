@@ -1,0 +1,12 @@
+$ (worktree at 1691678 = 85b5b54 + the red tests only) bash scripts/escape-proof.sh src 85b5b54 'computation_context_encapsulation*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ (worktree at 1691678 = 85b5b54 + the red tests only) bash scripts/escape-proof.sh src/async_computations 85b5b54 'ExternalProcess full lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+$ (worktree at 1691678 = 85b5b54 + the red tests only) bash scripts/escape-proof.sh src/async_computations 85b5b54 'managed_effects_generative_fuzz (mulberry32*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+

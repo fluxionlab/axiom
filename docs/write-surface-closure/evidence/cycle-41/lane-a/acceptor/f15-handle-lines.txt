@@ -1,0 +1,16 @@
+# rev 85b5b54: lines containing &ComputationHandle in non-internal pkg.generated.mbti
+      21
+# rev ef32873: lines containing &ComputationHandle in non-internal pkg.generated.mbti
+      21
+# diff (line numbers dropped)
+7c7
+< src/runtime/pkg.generated.mbti:pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
+---
+> src/runtime/pkg.generated.mbti:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+12c12
+< src/runtime/pkg.generated.mbti:pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+---
+> src/runtime/pkg.generated.mbti:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+# moon-exit line from gates38-on-ef32873.txt
+140:$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+141:moon-exit=0

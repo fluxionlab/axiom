@@ -683,8 +683,8 @@ async fn verify_d1_downstream_freeze_suite(
   ctrl.register_hook(hook)
   // Builtin Count handles are already registered in `registry` FIRST;
   // registering upstream producer handles AFTER guarantees ComputationSourceMap::build_with_schema resolves reverse topological order!
-  ctrl.register_computation(rel_score_handle)
-  ctrl.register_computation(task_expiry_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), rel_score_handle)
+  ctrl.register_computation(@kernel.Cap::mint(), task_expiry_handle)
 
   // Verify topological ordering: producers MUST have strictly smaller topo_rank than view Count consumers
   let smap = ctrl.build_source_map()
@@ -1032,7 +1032,7 @@ async fn verify_m2_merged_relation_and_common_derived_suite(
     property_name: "effectiveScore",
     read_last_values: [],
   }
-  ctrl.register_computation(follow_score)
+  ctrl.register_computation(@kernel.Cap::mint(), follow_score)
 
   // Verify topological ordering across MergedRelation -> FilteredRelation -> Count
   let smap = ctrl.build_source_map()
@@ -1607,7 +1607,7 @@ async fn verify_c5_runtime_and_count_regressions_suite(
     @core.CountSpec::new(record_name="C5Team", property_name=Some("team")),
     schema=Some(schema_b),
   )
-  reg_b.register_handle(active_user_team_count)
+  reg_b.register_handle(@kernel.Cap::mint(), active_user_team_count)
   let ctrl_b = @runtime.Controller::new(schema_b, driver, registry=reg_b)
   ctrl_b.setup()
 
@@ -2034,6 +2034,7 @@ async fn verify_c6_view_reentry_regressions_suite(
   let reg = @runtime.ComputationRegistry::new()
   @computations.register_builtin_computations(reg, schema)
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.CountHandle::new(
       "C6ActiveUser.teamCount",
       @runtime.ComputationTarget::Property(
@@ -2045,6 +2046,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     ),
   )
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.CountHandle::new(
       "C6ActiveUser.tagCount",
       @runtime.ComputationTarget::Property(
@@ -2056,6 +2058,7 @@ async fn verify_c6_view_reentry_regressions_suite(
     ),
   )
   reg.register_handle(
+    @kernel.Cap::mint(),
     (
       {
         handle_id: "C6FRActive.doubledWeight",
@@ -2065,6 +2068,7 @@ async fn verify_c6_view_reentry_regressions_suite(
   )
   // EventBased StateMachine mounted on FilteredEntity `C6ActiveUser.stage`
   reg.register_handle(
+    @kernel.Cap::mint(),
     @computations.StateMachineHandle::new(
       "C6ActiveUser.stage",
       @runtime.ComputationTarget::Property(

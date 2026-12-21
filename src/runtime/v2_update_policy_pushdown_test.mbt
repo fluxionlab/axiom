@@ -565,7 +565,7 @@ async fn run_runtime_update_policy_pushdown_suite(
   //    Safely falls back to FullSnapshot and delivers exact old_record to handle!
   let ctrl_dyn = @runtime.Controller::new(schema, drv)
   let dyn_handle : DynamicDocWatcherHandle = { saw_old_notes: [], }
-  ctrl_dyn.register_computation(dyn_handle)
+  ctrl_dyn.register_computation(@kernel.Cap::mint(), dyn_handle)
   assert_eq(
     ctrl_dyn.effective_update_old_record_policy("DocItem"),
     @storage.UpdateOldRecordPolicy::FullSnapshot,
@@ -693,7 +693,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_override.register_computation(override_handle)
+  ctrl_override.register_computation(@kernel.Cap::mint(), override_handle)
   ctrl_override.setup()
   assert_eq(
     ctrl_override.effective_update_old_record_policy("ProdItem"),
@@ -770,7 +770,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_host_prop.register_computation(host_prop_handle)
+  ctrl_host_prop.register_computation(@kernel.Cap::mint(), host_prop_handle)
   let host_observer : OptOutMutationObserverHook = {
     observed_changed_keys: [],
     observed_old_present: [],
@@ -822,7 +822,7 @@ async fn run_runtime_update_policy_pushdown_suite(
     saw_changed_keys: [],
     saw_old_memos: [],
   }
-  ctrl_host_props.register_computation(host_props_handle)
+  ctrl_host_props.register_computation(@kernel.Cap::mint(), host_props_handle)
   assert_eq(
     ctrl_host_props.effective_update_old_record_policy("HostBox"),
     @storage.UpdateOldRecordPolicy::FullSnapshot,

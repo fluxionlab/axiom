@@ -1,0 +1,8 @@
+### tree 1691678 (/private/tmp/claude-501/s/189661908435/scratchpad/c41a-acceptor/wt-red): control
+Total tests: 1, passed: 1, failed: 0.
+### tree 1691678: V1 interaction payload keeps secret column keys
+Total tests: 1, passed: 1, failed: 0.
+### tree ef32873 (/private/tmp/claude-501/s/189661908435/scratchpad/c41a-acceptor/wt-mut): control
+Total tests: 1, passed: 1, failed: 0.
+### tree ef32873: V1 interaction payload keeps secret column keys
+Total tests: 1, passed: 1, failed: 0.

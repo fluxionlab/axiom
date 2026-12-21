@@ -1743,7 +1743,7 @@ async test "e2e vertical spine: three-way single-transaction atomic rollback (co
     "global:audit_mirror",
     @runtime.ComputationTarget::Global("audit_mirror"),
   )
-  controller.register_computation(audit_handle)
+  controller.register_computation(@kernel.Cap::mint(), audit_handle)
   let hook = E2eLifecycleHook::new()
   controller.register_hook(hook)
   register_editorial_handlers(controller)
@@ -2240,8 +2240,8 @@ async test "e2e vertical spine: unidirectional data flow DerivedFieldGuard acros
     handle_id: "relation:UserFeaturedPosts",
     relation_name: "UserFeaturedPosts",
   }
-  controller.register_computation(noop_reviewer)
-  controller.register_computation(noop_featured)
+  controller.register_computation(@kernel.Cap::mint(), noop_reviewer)
+  controller.register_computation(@kernel.Cap::mint(), noop_featured)
 
   controller.register_action("TamperPropAction", async fn(wctx, ictx) {
     // First perform a valid fact write to prove full rollback on subsequent guard violation

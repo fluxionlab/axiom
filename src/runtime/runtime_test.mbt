@@ -1306,8 +1306,8 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   ])
   let cyc_driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let cyc_ctrl = @runtime.Controller::new(dummy_schema, cyc_driver)
-  cyc_ctrl.register_computation(g_a)
-  cyc_ctrl.register_computation(g_b)
+  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_a)
+  cyc_ctrl.register_computation(@kernel.Cap::mint(), g_b)
   let mut saw_setup_cycle = false
   cyc_ctrl.setup() catch {
     @runtime.RuntimeError::CyclicComputationDependency(_) =>
@@ -1381,10 +1381,10 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   let h_badge : MockBadgeHandle = { handle_id: "post_badge", exec_log, }
   let h_stage : MockStageHandle = { handle_id: "post_stage", exec_log, }
   // Register deliberately in REVERSE topological order
-  controller.register_computation(h_score)
-  controller.register_computation(h_total)
-  controller.register_computation(h_badge)
-  controller.register_computation(h_stage)
+  controller.register_computation(@kernel.Cap::mint(), h_score)
+  controller.register_computation(@kernel.Cap::mint(), h_total)
+  controller.register_computation(@kernel.Cap::mint(), h_badge)
+  controller.register_computation(@kernel.Cap::mint(), h_stage)
 
   let source_map = controller.build_source_map()
   assert_eq(source_map.topo_order_ids(), [
@@ -2688,11 +2688,11 @@ async test "Entity and Relation computation handles propagate Mutations downstre
     handle_id: "relation:PostAutoTags",
     default_tag_id,
   }
-  controller.register_computation(h_audit_count)
-  controller.register_computation(h_severity)
-  controller.register_computation(h_audit_entity)
-  controller.register_computation(h_tag_count)
-  controller.register_computation(h_auto_tag_rel)
+  controller.register_computation(@kernel.Cap::mint(), h_audit_count)
+  controller.register_computation(@kernel.Cap::mint(), h_severity)
+  controller.register_computation(@kernel.Cap::mint(), h_audit_entity)
+  controller.register_computation(@kernel.Cap::mint(), h_tag_count)
+  controller.register_computation(@kernel.Cap::mint(), h_auto_tag_rel)
 
   // Verify Kahn topological ordering places Entity/Relation producers strictly before their downstream Property & Global consumers
   let smap = controller.build_source_map()

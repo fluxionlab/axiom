@@ -245,13 +245,13 @@ async test "Real PostgreSQL multi-connection concurrent handle_async_return deli
     )
 
     engine.attach(controller)
-    controller.register_computation(DownstreamGlobalMirrorHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamGlobalMirrorHandle::{
       comp_id: "sync:conc_mirror",
       source_global: "conc_total",
       target_global: "conc_mirror",
       prefix: "mirror:",
     })
-    controller.register_computation(DownstreamPrefixHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
       comp_id: "sync:ConcDoc.badge",
       host_entity: "ConcDoc",
       source_prop: "summary",
@@ -1013,7 +1013,7 @@ async fn run_c2_p2_retry_contract_on_driver(
   )
 
   engine.attach(controller)
-  controller.register_computation(DownstreamPrefixHandle::{
+  controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
     comp_id: "sync:RetryItem.badge",
     host_entity: "RetryItem",
     source_prop: "result_val",
@@ -1476,7 +1476,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
     )
 
     engine.attach(controller)
-    controller.register_computation(DownstreamPrefixHandle::{
+    controller.register_computation(@kernel.Cap::mint(), DownstreamPrefixHandle::{
       comp_id: "sync:RetryItem.badge",
       host_entity: "RetryItem",
       source_prop: "result_val",

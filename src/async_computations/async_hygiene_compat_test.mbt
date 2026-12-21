@@ -483,8 +483,8 @@ async fn run_c3_z3_pure_legacy_sync_contract(
     prefix: "sync:",
   }
   controller.register_hook(hook)
-  controller.register_computation(count_handle)
-  controller.register_computation(mirror_handle)
+  controller.register_computation(@kernel.Cap::mint(), count_handle)
+  controller.register_computation(@kernel.Cap::mint(), mirror_handle)
 
   let side_effect_hits : Ref[Int32] = Ref(0)
   controller.register_record_mutation_side_effect(
@@ -710,9 +710,9 @@ async fn run_c3_z3_coexistence_contract(
 
   // Register legacy hook & sync handles alongside AsyncComputationEngine
   controller.register_hook(hook)
-  controller.register_computation(sync_count)
-  controller.register_computation(sync_note_mirror)
-  controller.register_computation(downstream_badge)
+  controller.register_computation(@kernel.Cap::mint(), sync_count)
+  controller.register_computation(@kernel.Cap::mint(), sync_note_mirror)
+  controller.register_computation(@kernel.Cap::mint(), downstream_badge)
   engine.attach(controller)
 
   controller.register_action("createCompatItem", async fn(wctx, ictx) {

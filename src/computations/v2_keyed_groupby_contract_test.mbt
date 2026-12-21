@@ -638,7 +638,7 @@ async fn run_v2_r03_dynamic_downstream_suite(
     @core.SummationSpec::new(record_name="Wallet", value_field="balance"),
     schema=Some(schema),
   )
-  controller.register_computation(dyn_sum_handle)
+  controller.register_computation(@kernel.Cap::mint(), dyn_sum_handle)
   controller.setup()
 
   let w1 = controller

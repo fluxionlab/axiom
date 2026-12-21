@@ -83,8 +83,8 @@ async test "vertical spine smoke: core -> driver -> storage -> runtime -> comput
     ),
     count_spec,
   )
-  controller.register_computation(sm_handle)
-  controller.register_computation(cnt_handle)
+  controller.register_computation(@kernel.Cap::mint(), sm_handle)
+  controller.register_computation(@kernel.Cap::mint(), cnt_handle)
   assert_eq(controller.computation_count(), 2)
 
   controller.register_condition("require_actor", async fn(ctx) {

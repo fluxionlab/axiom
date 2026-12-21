@@ -1,0 +1,6 @@
+escape-proof: package src/runtime, target js, pre-fix ref HEAD (7186421), filter 'computation owner pinning*'
+escape-proof: overlaid 32 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green

@@ -45,6 +45,13 @@
 - **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`；在 `f1e0dd4` 上自 `e225a67` 起改动或新增的文件 99 个：相同 93、与基线不同 3、新增 3（`evidence/cycle-36/gates.txt`「contract 3 class B」一节）。与 `evidence/cycle-28/lane-a/05-reverse-compare.txt` 相比只多一个相同的文件 `src/runtime/runtime_test.mbt`，它在本步第一次被改动。11 个文件都在相同的 93 个之中。
 - **R-07 第一个分支。** 21 处的逐处判定在 `evidence/cycle-36/r07-branch-1.md`；触发的 1 个单元同时列在下文「第二类」的「M-04 第 (2) 步」一节，它所在文件的改动同样只有一处能力实参，反向还原后与基线逐字节相同。
 
+### M-04 第 (3) 步：`Controller::register_computation` 与 `ComputationRegistry::register_handle` 加闸
+
+- **文件名单。** `git diff --name-only 85b5b54 7186421 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` 共 24 个文件。其中只加能力实参的既有文件 20 个：`src/async_computations/async_cleanup_test.mbt`（1 处）、`async_concurrency_and_retry_test.mbt`（4）、`async_hygiene_compat_test.mbt`（5）、`async_lifecycle_test.mbt`（7）、`scheduled_trigger_test.mbt`（3），`src/computations/computations_test.mbt`（2）、`numeric_agg_contract_test.mbt`（1）、`v2_keyed_groupby_contract_test.mbt`（1），`src/merged_and_downstream_freeze_test.mbt`（8），`src/migration/setup_acceptance_contract_wbtest.mbt`（3），`src/runtime/pg_business_tx_and_post_commit_test.mbt`（2）、`runtime_test.mbt`（11）、`setup_hook_and_hard_delete_test.mbt`（8）、`v2_compliance_secret_pii_test.mbt`（4）、`v2_hierarchy_retention_audit_test.mbt`（2）、`v2_properties_and_routing_test.mbt`（13）、`v2_runtime_contracts_test.mbt`（1）、`v2_update_policy_pushdown_test.mbt`（4），`src/vertical_spine_e2e_test.mbt`（3）、`src/vertical_spine_smoke_test.mbt`（2）。合计 85 处，与设计 F-10 的 86 处相差的 1 处是产品代码里引擎的 `attach`（`src/async_computations/engine.mbt:85`，本步的临时铸造）。另外 2 个是 D-11 点名的两个夹具所在文件（下文「第二类」M-04 第 (3) 步一节），2 个是新增文件（「新增测试文件」）。可执行文档与 `src/write_model_prototype/` 没有调用这两个符号，未改。
+- **唯一的记号。** 两个加闸符号的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`（设计契约 3 B 类第 2 条）。改写由一次性脚本完成：`evidence/cycle-41/lane-a/gate_call_sites.py`，逐处清单 `02-call-sites-rewritten.txt`（行号是改写前、`moon fmt` 前的）。
+- **证据。** 反向替换与比对用第 40 圈的副本 `evidence/cycle-40/lane-a/rev_compare.py`（第 1–5 条；它接受 README 的第二类范围）：`ef32873` 上自 `e225a67` 起改动或新增的 148 个文件，与基线逐字节相同 137、不同 5、新增 6；「不在所列第二类范围内的差异块」14、「不含任何第二类单元的不同文件」1（`evidence/cycle-41/lane-a/rev-compare-ef32873.txt`）。同一脚本在本步之前的 `85b5b54` 上是 138、3、4，两个计数都是 0（`rev-compare40-85b5b54.txt`）。两份输出除提交号与随之变化的计数行外，差别只有：`external_process_test.mbt` 由相同变为不同（1 块）、`managed_effects_generative_fuzz_test.mbt` 首次出现且不同（13 块；该文件没有 C2 行，就是那个「不含第二类单元」的文件）、两个新增文件、`C2-09` 的还原后行号后移一行（筛选表两栏仍是 yes）。14 块都是两个夹具的，脚本只读 C2 行与既有补充单元、不读下文第二类「M-04 第 (3) 步」一节，所以报为范围外；它们逐块对应到该节所列单元。所以上列 20 个文件还原后都与基线逐字节相同。（`rev-compare-7186421.txt`、`rev-compare-85b5b54.txt` 是第 39 圈脚本在步提交上的早先输出，那个脚本不接受 README 的范围，另报 README 的 37 块，其余与上面相同。）
+- **R-07 第一个分支。** 根包里的 13 处（`merged_and_downstream_freeze_test.mbt` 8、`vertical_spine_e2e_test.mbt` 3、`vertical_spine_smoke_test.mbt` 2）都只缩进 2 格，位于顶层测试或套件函数的函数体里，不在回调体里，不触发（设计契约 3 C 类「加闸、未删除的符号」第 3 条的检索，在 `85b5b54` 上复核）。子包里的调用不触发（R-07 释义）。
+
 ### M-05 第 (1a) 步：直写单元的划分（第一类 273 个）
 
 本步只划分，不改测试；改写在 M-05 第 (1b) 步。
@@ -361,7 +368,56 @@
 - **本步的改动。** 只在第 1449 行加一个 `@kernel.Cap::mint()` 实参；断言未改。
 - **反向还原。** 该文件按契约 3 B 类还原后与基线逐字节相同。
 - **测试结果。** `ci.sh` 在 `f1e0dd4` 上通过（native、js；SQLite 与 PostgreSQL 两次运行都在该测试块内）。
-- **处置。** 待独立评审（主 agent 第 36 圈的回答，出处见 `retro.md` 本圈工作者条目）。
+- **处置。** 待独立评审（主 agent 第 36 圈的回答，出处见 `retro.md` 本圈工作者条目）。工作者的处置写在下文「M-04 第 (3) 步」一节的 C2-65（第 41 圈），验收者对照基线原文独立裁定。
+
+### M-04 第 (3) 步：C2-65 与 D-11 点名的两个夹具（工作者处置，第 41 圈）
+
+本步加闸的符号：`Controller::register_computation`、`ComputationRegistry::register_handle`（D-11 (i)）。本步还改了属主的来源（D-11 (ii)(iii)），两个夹具因此按 R4 入第二类。判断数：C2-65 计 4（加闸的一组按「留在加闸的入口」整单元计 1，直写的 3 组各 1），两个夹具各计 1，合计 6。
+
+#### C2-65 `run_computation_context_encapsulation_negative_suite`（`src/v2_patch_and_rsm_contracts_test.mbt`，基线 1246–1564，`7186421` 上 1277–1592）
+
+基线原文（`e225a67`）的被测对象是 `ComputationContext` 写方法的属主校验：一个 Property 级与一个 Entity 级的自定义计算回调按宿主记录的 `mode` 走 11 种越权写，单元断言每一种都使引起它的写报 `DerivedFieldWriteForbidden` 并整体回滚。引起计算的写在基线上是 `Controller::create_fact`（M-05 删除，现经 `TestWriter` 同名同参调用）；回调里的 `ComputationContext::set_internal_state` 在 M-04 第 (2) 步加闸。按设计契约 3 C 类第 480 行与 `test-changes.md` 本文件「M-05 第 (1a) 步」一节 C2-65 的安排，加闸的一组按「留在加闸的入口」的两个条件处置，直写的各组按原有三种处置，整个单元在本步裁定一次。
+
+| 组 | 基线行 | 涉及的写面 | 断言 | 处置 | 理由 |
+|---|---|---|---|---|---|
+| G 加闸的一组 | 1434（回调里 `ctx.set_internal_state(.., "user_namespace_key", ..)`，模式 `forbid_non_internal_dict`）；断言 1530–1555 的循环中这一模式的一次、1563 | `ComputationContext::set_internal_state`（加闸，未删除） | 这一模式的写报 `DerivedFieldWriteForbidden`；全部被拒之后 `get_global_value("user_namespace_key")` 为 `None` | 留在加闸的入口 | (i) 单元行范围经 B 类反向替换后与基线逐字节相同：`evidence/cycle-41/lane-a/rev-compare-ef32873.txt` 筛选表 C2-65 一行两栏都是 yes（本步没有改这个文件，`git log 652d219..ef32873 -- src/v2_patch_and_rsm_contracts_test.mbt` 为空）。(ii) 模块之内仍到达被断言行为的路径：`src/computations/agg_common.mbt:2927` 的 `set_internal_state_in_tx` 以铸造的能力调用 `ComputationContext::set_internal_state`（`src/runtime/protocol.mbt:556`），其第一句 `require_internal_state_key(key)`（`:562`）在键不以 `__axiom_` 开头时报 `DerivedFieldWriteForbidden(entity=_RealDictionary_, field=key)`（`:446`–`:453`），报错先于 `:563` 的写入，所以不留值。读码限定：模块之内的调用方给的键都由 `__axiom_` 前缀的键函数生成（如 `agg_common.mbt:2980`、`transform.mbt:51`、`state_machine.mbt:44`），走这条路径时拒绝分支不会被命中；被断言的是这条校验本身，它在每一次模块之内的调用上都先执行。另外，同一校验也是未加闸的三个公开方法的第一句（`lock_internal_state` `:547`、`atomic_compare_and_set_internal_state` `:577`、`atomic_increment_internal_state` `:597`），应用的自定义回调经它们仍能到达同一拒绝分支 |
+| D1 播种 | 1497–1504（`create_fact("EncapTarget", code=seed, note=original)`） | 直写（M-05 删除） | 无直接断言；1560–1561 的「目标实体仍只有 1 行、`note` 仍为 `original`」以它为前提 | 留在测试支撑入口 | 这是数据进入方式，不是被测对象；断言保护的是「越权写没有改动既有事实」，与种子怎样写入无关。`TestWriter::create_fact` 是被删方法体原样搬入（D-07，`evidence/cycle-40/lane-a/acceptor/body_cmp.py` 本步输出末行仍是 `methods differing or unknown: 1`，见 `evidence/cycle-41/lane-a/05-progress-and-body-cmp.txt`），种子落库的行为与基线相同 |
+| D2 合法的写 | 1507–1521 | 直写（M-05 删除）引起两个自定义计算 | `derived_tag` 为 `clean`；镜像实体 1 行 | 留在测试支撑入口 | 断言保护的是：同一个写入口上，计算写它声明的目标时这次写成功、计算的写落库。它是 D3 的对照组：D3 断言越权写使引起它的那次写整体失败并回滚，对照必须在同一入口上成立，D3 的结论才不是「这个入口上的写一律失败」。所以它的入口随 D3 定（见 D3） |
+| D3 越权写的拒绝与零泄漏 | 1524–1562（循环 1530–1555，其中 1532–1537 的 `try` 是 R2 命中处；零泄漏断言 1558–1562） | 直写（M-05 删除）引起两个自定义计算的越权写 | 10 种越权写各报 `DerivedFieldWriteForbidden`（第 11 种即 G）；之后宿主仍 1 行、目标仍 1 行且 `note` 未变、镜像仍 1 行 | 留在测试支撑入口 | 断言保护两件事。(a) 上下文写方法的属主校验拒绝每一种越权写并报类型化错误：这是 `ComputationContext` 的行为，与写入口无关（`src/runtime/protocol.mbt` 的 `require_entity_owner` 等），应用经交互派发同样到达。(b) 错误原样传给引起计算的那次写的调用方，这次写连同计算已做的部分全部回滚：这是写入口的事务语义，测试支撑入口必须与被删入口一致（P-5 (b)）；`TestWriter::create_fact` 是被删方法体原样搬入（同上），(b) 由同一段代码保证。处置按 (b) 定为留在测试支撑入口。(a) 的派发路径覆盖：检索 `src` 下同时含上下文写方法调用（`create_owned_entity` 等 9 个 `ctx.` 写方法）与 `DerivedFieldWriteForbidden` 的测试文件，除本文件外得 4 个（`src/runtime/v2_runtime_contracts_test.mbt`、`src/runtime/runtime_test.mbt`、`src/async_computations/external_process_test.mbt`、`src/computations/scoped_sequence_contract_test.mbt`）。读过之后，这些文件里的上下文写方法调用都在合法的回调里，被断言的拒绝都来自派生字段守卫对直写或动作写的拒绝，不是上下文属主校验。本步新增的 `computation_owner_pinning_test.mbt` 经注册时的全量计算驱动，不经派发。所以经派发到达 (a) 的现有覆盖为无。这一点与「加闸的一组和直写的各组同在一个单元」的张力列在提案的问题里 |
+
+- **本步没有改这个单元。** 断言、种子与调用逐字节未变；`7186421` 上的 `ci.sh` 两个 target、SQLite 与 PostgreSQL 都运行了它并通过（`evidence/cycle-41/lane-a/ci.txt`）。本步的属主钉住之后它仍通过：两个回调由内核内置的 Custom 工厂构造，如实报告绑定目标，经 `build_handle_from_binding` 的对照。
+
+#### F-10 夹具一：`RenderJob` 的状态机（`src/async_computations/external_process_test.mbt`）
+
+| 单元 | 基线行 | `7186421` 行 | 改动 |
+|---|---|---|---|
+| `build_render_lifecycle_schema` | 493–987 | 493–988 | 第 625 行在 `rsm_render_job_status` 的 `RecordStateMachineSpec::new` 里加一行 `owned_properties=["retry_count", "held_credits", "refunded_credits"]` |
+
+- **为什么入第二类。** R4：D-11 点名。测试自定义的 `RenderJobRsmHandle` 绑定在 `RenderJob.status` 上，`target()` 自报 `Properties(RenderJob, [status, retry_count, held_credits, refunded_credits])` 并写这四列，spec 没有声明后三列。本步之后自报目标必须由声明推出，修复提交上未改夹具时 5 个测试失败（`external_process_test.mbt` 的两个、`v2_managed_effects_pg_concurrency_test.mbt` 的一个都报 `RuntimeError::Unsupported`；另两个属于夹具二）。
+- **用到这个夹具、其断言依赖这三列的单元。** `run_c03_full_lifecycle_suite`（C2-09）与同文件经 `build_render_lifecycle_schema` 建 schema 的其余测试，`src/async_computations/v2_managed_effects_pg_concurrency_test.mbt` 的测试。断言例：`retry_count` 为 1（基线第 1390 行附近）、结算后 `held_credits`、失败与取消后的 `refunded_credits`（基线第 1508、1623、1662、1725、1729 行附近）。
+- **处置：迁到交互派发（在原单元内）。** 断言保护的是应用经交互派发仍然可达的行为：状态机与外部过程共同拥有宿主的几列，各结局按声明的补丁结算。这些单元原本就经 `Controller::dispatch` 驱动，被关闭的只是「handle 自报宽于声明的目标」这一夹具做法；改为 spec 如实声明它写的列之后，同一 handle 的同一自报目标由声明推出，断言逐字未改。
+- **反向替换。** 该文件还原后与基线只差第 624 行之后插入的这一行（`rev-compare-ef32873.txt`：1 个差异块，基线 624，在本单元 493–987 之内）。
+
+#### F-10 夹具二：`FuzzJob` 的状态机（`src/async_computations/managed_effects_generative_fuzz_test.mbt`）
+
+| 单元 | 基线行 | `ef32873` 行 | 改动 |
+|---|---|---|---|
+| `mf_patch_sla_from_payload`（新函数） | — | 593–607 | 把载荷里的 `sla_fence`（有则写）与 `sla_due_at`（无则写空）放进补丁；即基线 `apply_event` 里 `RetryFuzzJob` 分支的这两段，抽出供三处共用 |
+| `FuzzJobRsmHandle` 的 `apply_event` | 611–728 | 630–775 | 新增 `UpdateFuzzJobSla`：不迁移状态，以当前状态为 CAS 期望值只写两列 SLA；`CreateFuzzJobQueued` / `Draft` 另写 `secret_token`（载荷里有 `secret_tag` 则为 `tok-sec-<tag>`，无则空串）与两列 SLA；`CreateFuzzJobRollback` 另写 `secret_token`=`rollback-secret-<id>`、`sla_fence`=1、`sla_due_at`=载荷值（无则 200000）；`RetryFuzzJob` 的两段 SLA 改调新函数 |
+| `build_managed_effects_fuzz_schema` | 731–1110 | 778–1158 | `rsm_fuzz_job_status` 的 spec 加 `owned_properties=["held_credits", "sla_fence", "sla_due_at", "secret_token"]` |
+| `run_managed_effects_fuzz_seed` | 2317–4035 | 2365–4043 | 三个创建动作不再写 `secret_token`、`sla_due_at`、`sla_fence`（只写 `id`、`account_id`、`owner_note`）；`UpdateFuzzJobSla` 的动作改为空（与 `RetryFuzzJob`、`CancelFuzzJobDirect` 相同）；驱动的创建操作在派发载荷里放 `secret_tag` 而不是 `secret_token`（交给判定器的 `sec` 值不变） |
+
+- **两次提交。** 本夹具先在步提交 `7186421` 改写，后在 `ef32873` 补了 `secret_token` 的来源。`7186421` 上状态机从派发载荷读 `secret_token`，但交互事件保存的载荷去掉了 `@secret` 列，状态机读到的是空，于是给新建的行写了空串；判定器不比较这一列，所以模糊测试照样通过。工作者在顾问提醒之后用一次性探针查出（`evidence/cycle-41/lane-a/08-fuzz-secret-probes.txt`，脚本 `fuzz_secret_probes.py`）。`ef32873` 改为与基线 `RetryFuzzJob` 相同的做法：载荷带标签，状态机写 `tok-sec-<tag>`。上表与下面各段是 `ef32873` 上的事实。
+
+- **为什么入第二类。** R4：D-11 点名。`FuzzJobRsmHandle` 绑定在 `FuzzJob.status` 上，自报并写 `held_credits`、`sla_fence`、`sla_due_at`、`secret_token` 四列，spec 没有声明。只给 spec 补声明不够：这四列一旦由状态机拥有就是派生字段，基线上另有写者（三个创建动作写后三列，`UpdateFuzzJobSla` 的动作写两列 SLA），公开交互的动作写派生字段被派生字段守卫拒绝（`DerivedFieldWriteForbidden`，设计 F-10）。所以夹具改为由状态机 handle 独占写这四列。
+- **行为与基线相同的理由（读码，逐项）。**
+  - 创建：基线上动作建行时带这三列，状态机在同一次派发里随后以一次 CAS 更新写 `status` 与 `held_credits`；现在建行不带这三列（`secret_token` 与 `sla_due_at` 可空、无默认值，`sla_fence` 默认 0），同一次 CAS 更新把它们一起写入。派发结束时行的值相同（`secret_token` 的值由探针 A 实测：每次创建与每次重试之后读行，与判定器记下的值比较，`85b5b54` 上创建 394 次、重试 316 次全部相同，`ef32873` 上同样全部相同，`7186421` 上创建 394 次全部不同、为空串）；产生的变更事件仍是一次建、一次改，所以审计 Outbox 的条数不变（判定器 `on_create_job` 对两种初始状态都按一建一改建模）。SLA 定时器的条件是 `status = queued`：建行时状态是默认的 `draft`，前后都不满足；在那次更新上前后都看到 `queued`、同样的 `sla_due_at` 与 `sla_fence`。
+  - `UpdateFuzzJobSla`：基线上动作按 `id` 更新两列；现在 handle 在同一事务里读出当前状态，以它为 CAS 期望值更新同样两列，不改 `status`，仍是一次更新事件。驱动在载荷里总是带 `sla_fence`（`run_managed_effects_fuzz_seed` 中该分支构造载荷处），所以基线动作「缺省写 0」与 handle「缺省不写」的差别不被走到。
+  - `CreateFuzzJobRollback`：写入的值与基线相同，整个事务按设计回滚。
+  - 密值脱敏仍被走到：创建时的密值现在不在派发载荷里，而由状态机写进行，再随行的变更事件进入 Outbox。探针 B 让 Outbox 构造载荷时不再去掉 `@secret` 列与密值明文（只对建行事件，或对全部事件），模糊测试在 `85b5b54` 与 `ef32873` 上都失败；不加探针的对照都通过。
+- **断言。** 判定的依据是差异块的位置，不是关键词检索。基线上判定器 `ManagedEffectsOracle` 是 1161–2270，核对函数 `reconcile_all` 是 2551–2936；该文件还原后的 13 个差异块没有一个落在这两段里（见下面「反向替换」）。`run_managed_effects_fuzz_seed` 里的差异块只在动作注册（基线 2373–2502）与驱动创建操作构造派发载荷处（基线 2975–2994），之后调用判定器 `on_create_job` 的参数未变。本文件的两个测试（含「7 种注入故障在 SQLite 与 PostgreSQL 上都被抓到」的坏真值灵敏度测试）在 `ef32873` 上 native、js 都通过，覆盖计数断言（如 `update_job_sla > 0`、`create_job_draft > 0`）照旧成立。设计 R-07 的分支「第二个夹具改写后必须改断言才能通过→提请复评」没有触发。
+- **处置：迁到交互派发（在原单元内）。** 断言保护的是应用经交互派发可达的行为：托管副作用（Outbox、定时器、外部过程、下游汇总、`@secret` / `@pii`）与独立判定器一致。单元原本就经派发驱动；被关闭的是「handle 自报宽于声明的目标」，改为声明之后，状态机独占它所写的列，其余写者改由同一次派发里的状态机完成。
+- **反向替换。** 该文件还原后的 13 个差异块（`rev-compare-ef32873.txt`，基线行 590 处插入新函数；657、686、688、695–704 在 `apply_event` 611–728 内；957 在 `build_managed_effects_fuzz_schema` 731–1110 内；2412–2423、2430–2432、2448–2451、2458–2460、2479–2500、2975–2980、2994 在 `run_managed_effects_fuzz_seed` 2317–4035 内）都落在上表所列单元之内。比较脚本只读 C2 行与既有的补充单元，不读本节，所以它把这 13 块与夹具一的 1 块报为「不在所列范围内」。
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
 
@@ -655,3 +711,5 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/storage/external_blob_read_test.mbt` | 设计 D-16「签名」第 1、2、5 条与 D-20 (ii) 的语义；台账 `docs/escaped-defects/2026-12-21-read-external-blob-by-descriptor.md`（`tier: capability`） | 一个测试块，在 SQLite 与 PostgreSQL（`@driver.with_isolated_pg_db`）上各运行一次：存储引擎自建存储、创建时自己卸载的文本列与字节列载荷，经 `ERStorage::read_external_blob` 读回的字节等于原值，也等于所持存储对同一 URI 的 `get`；存储里没有的 URI 报 `NotFound(uri)`；未绑定存储报 `NotFound` 且读取后仍未绑定；存储的 `get` 报错时包成 `Store`，错误原样带出。判别对照：读入口少返回一个字节、读取时绑定存储、把存储错误报成 `NotFound` 三个变体，各在本测试的对应断言上失败，还原后通过（`evidence/cycle-28/lane-a/03-read-entry-test-discrimination.txt`） |
 | `src/runtime/external_blob_read_test.mbt` | 设计 D-16「签名」第 4、5 条与 D-20 (iii)；台账同上 | 一个测试块，在 SQLite 与 PostgreSQL 上各运行一次：控制器不传存储（由内核自建、应用不持有引用），派发的交互建行时卸载载荷，`Controller::read_external_blob` 读回的字节等于原值，也等于内核所持存储对同一 URI 的 `get`；setup 钩子参数里拿到的 `ERStorage` 读到同样的字节；存储里没有的 URI 报 `NotFound(uri)`。判别对照：同上文件中「少返回一个字节」的变体使本测试在第 124 行失败（同一证据文件） |
 | `src/runtime/test_writer_test.mbt` | 设计 D-07（测试支撑入口与被删除的入口同名同参）、任务文件 P-5 (b)「与被删除的入口一致」；契约 1 B (5) 的测试支撑例外行 HX-132–HX-139 | 一个测试块，在 SQLite 内存库上运行。经 `Controller::test_writer` 取得写入器，7 个写方法各调用一次，断言行数、更新后的值、关系属性 `weight` 的建与改、两种删除。另断言对派生字段 `review_count` 的直写仍报 `DerivedFieldWriteForbidden(entity="Post", field="review_count")`，且行数不变。判别对照有三个变体：`update_fact` 转发空补丁、`delete_relation` 对调两端、`create_relation` 丢掉 `properties`。它们在 native 与 js 上分别失败于第 57、87、74 行，还原后通过（`evidence/cycle-38/lane-a/discrimination.txt`）。M-05 第 (5) 步把被删方法体搬入 `TestWriter` 之后，三个变体改施加在搬入后的方法体上重跑一次，失败位置与还原后的结果相同（`evidence/cycle-40/lane-a/discrimination.txt`）；测试名里的「forwards」已不合搬入后的事实，测试文件本步未改 |
+| `src/runtime/computation_owner_pinning_test.mbt` | 设计 D-11 (ii)：工厂构造的 handle 的属主由声明推出并钉住；契约 1 A 类第 (5) 段的后四条；台账 `docs/escaped-defects/2026-12-22-computation-owner-from-handle-self-report.md`（`tier: full`） | 五个测试块，SQLite 内存库，只用公开入口（`Controller::new`、`register_custom_computation_factory`、`setup`、`ComputationRegistry::build_handle_from_binding`），不播种数据：工厂为绑定在 `Shadow` 上的 Custom 计算返回自报常量目标 `Acct` 的 handle，`setup` 失败且 `Acct` 0 行；handle 第一次报声明目标、之后报 `Acct`，`Acct` 0 行；内核持有的属主在应用改动它与 handle 共享的属性数组、以及 `target()` 交出的数组之后不变；工厂往收到的声明目标里加一列并自报加宽的目标，被拒绝，声明不变；对照：如实报告的 handle 写入 `Shadow` 1 行。判别：在修复前的 `85b5b54` 上 4 个攻击测试失败于目标断言，对照通过（`evidence/cycle-41/lane-a/01-red-native.txt`、`01-red-js.txt`），在 `7186421` 上全部通过（`03-green-*.txt`） |
+| `src/runtime/computation_owner_scope_wbtest.mbt` | 设计 D-11 (iii)：`with_owner_scope` 保存属主的副本；台账同上 | 一个白盒测试块（`with_owner_scope` 是私有函数），SQLite 内存库：在事务里建上下文、以一个 `Properties` 目标进入属主作用域，再往调用方的数组里加一列，上下文的属主仍是 `properties:Acct.[name]`。判别：在 `85b5b54` 上失败于目标断言（`[name,note]`），在 `7186421` 上通过（同上） |

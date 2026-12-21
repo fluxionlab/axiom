@@ -1,0 +1,15 @@
+### F0 unmutated, ExternalProcess* and v2_managed_effects_pg*
+Total tests: 7, passed: 7, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+### F1-render-fixture-without-owned_properties
+[fluxionlab/axiom] test async_computations/external_process_test.mbt:1841 ("ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+[fluxionlab/axiom] test async_computations/external_process_test.mbt:2502 ("ExternalProcess mid-flight rollback atomicity and BusinessTransactionScope SAVEPOINT anti-leakage on SQLite and real PostgreSQL") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+Total tests: 7, passed: 5, failed: 2.
+### F2-fuzz-fixture-without-owned_properties
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4045 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalProcess + downstream Summation + @secret/@pii reconciled against independent denotational oracle)") failed: fluxionlab/axiom/runtime
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4095 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and step on SQLite & real PostgreSQL)") failed: src/async_computations/managed_effects_generative_fuzz_test.mbt:4172:5-4183:6 FAILED: S
+Total tests: 2, passed: 0, failed: 2.
+### F3-fuzz-sla-update-not-applied
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4047 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + ExternalProcess + downstream Summation + @secret/@pii reconciled against independent denotational oracle)") failed: src/async_computations/m
+[fluxionlab/axiom] test async_computations/managed_effects_generative_fuzz_test.mbt:4097 ("managed_effects_generative_fuzz bad-truth sensitivity qualification (7 injected faults caught with seed and step on SQLite & real PostgreSQL)") failed: src/async_computations/managed_effects_generative_fuzz_test.mbt:4174:5-4185:6 FAILED: S
+Total tests: 2, passed: 0, failed: 2.
