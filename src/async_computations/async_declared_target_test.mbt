@@ -164,3 +164,75 @@ async test "an engine that was never attached cannot apply a task result under a
   driver.close()
   assert_eq((apply_failed, acct_rows), (true, 0))
 }
+
+///|
+/// The application keeps the array it built the definition's target from. The
+/// engine checks and scopes writes under its own copy, taken at `register`, so
+/// growing that array afterwards changes nothing the engine offers.
+async test "the engine keeps its own copy of a definition's target" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "async_target_copy",
+      entities=[
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("note"),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("name_async"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "name",
+          ]),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="name_async",
+              async_config=Some(
+                @core.AsyncConfig::new(task_record_name="_AsyncTask_name"),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let application_array = ["name"]
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "name_async",
+      @runtime.ComputationTarget::Properties(
+        record="Acct",
+        properties=application_array,
+      ),
+      config=@core.AsyncConfig::new(task_record_name="_AsyncTask_name"),
+      skip_setup_init=Some(true),
+      compute=fn(_ctx, _id) {
+        @async_computations.AsyncComputeOutcome::Async(
+          args=Json::object(Map([])),
+          freshness_key=None,
+        )
+      },
+      async_return=fn(_rc, _args, _result) {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  application_array.push("note")
+  engine.attach(ctrl)
+  let setup = try {
+    ctrl.setup()
+    "setup ok"
+  } catch {
+    _ => "setup failed"
+  }
+  let keys = ctrl
+    .resolved_handles()
+    .map(fn(h) { h.target().source_key() })
+    .filter(fn(k) { k.has_prefix("properties:Acct") })
+  driver.close()
+  assert_eq((setup, keys), ("setup ok", ["properties:Acct.[name]"]))
+}

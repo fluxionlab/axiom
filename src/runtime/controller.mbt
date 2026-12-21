@@ -1252,6 +1252,19 @@ pub fn Controller::register_computation(
 }
 
 ///|
+/// Offers an application-built handle for a computation the schema declares as
+/// asynchronous; see `ComputationRegistry::register_declared_handle`. Nothing
+/// the handle reports is trusted: when handles are resolved, a handle whose
+/// target has no asynchronous computation binding in the schema fails setup.
+pub fn Controller::register_declared_computation(
+  self : Controller,
+  handle : &ComputationHandle,
+) -> Unit {
+  self.registry.register_declared_handle(handle)
+  self.scheduler_dirty = true
+}
+
+///|
 pub fn Controller::register_computation_factory(
   self : Controller,
   kind_key : String,
