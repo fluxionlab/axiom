@@ -1,4 +1,4 @@
-# rev HEAD = de04ad1; .mbti files: 9
+# rev de04ad1 = de04ad1; .mbti files: 9
 #   src/async_computations/pkg.generated.mbti
 #   src/computations/pkg.generated.mbti
 #   src/core/pkg.generated.mbti
@@ -73,3 +73,34 @@ src/async_computations/external_process.mbt:1490	src/async_computations/external
 src/async_computations/external_process.mbt:1490	src/async_computations/external_process.mbt:1524:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
 src/async_computations/external_process.mbt:1518	src/async_computations/external_process.mbt:1524:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
 src/async_computations/scheduled_trigger.mbt:1059	src/async_computations/scheduled_trigger.mbt:1082:storage,   (argument of: let matches = check_spec_match_exp_in_tx()
+
+# third check (cycle-32 advisor review): `Cap::mint` inside every function that receives the handed handle.
+# Storage write methods take `@kernel.Cap` on this revision (src/storage/pkg.generated.mbti), so a function that
+# receives the handle and mints no capability cannot write through it. Bodies: from the declaration line to the
+# next `///|` marker. Functions: the impl bodies above, the functions holding a resolve_storage_for_tx call, and
+# every function the handle is passed to as an argument from those bodies (one level, then repeated to closure).
+src/async_computations/engine.mbt:343	pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(	lines 343-357	Cap::mint: 0
+src/async_computations/external_process.mbt:1019	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	lines 1019-1028	Cap::mint: 0
+src/async_computations/outbox.mbt:1951	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	lines 1951-1958	Cap::mint: 0
+src/async_computations/scheduled_trigger.mbt:964	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(	lines 964-972	Cap::mint: 0
+src/migration/setup_acceptance.mbt:1330	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(	lines 1330-1476	Cap::mint: 0
+    passes the handle to find_catalog_superset_violations at src/migration/setup_acceptance.mbt:1425 -> src/migration/setup_acceptance.mbt:895
+    passes the handle to find_constraint_reconciliation_violations at src/migration/setup_acceptance.mbt:1446 -> src/migration/setup_acceptance.mbt:660
+src/migration/setup_acceptance.mbt:1478	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(	lines 1478-1504	Cap::mint: 0
+src/async_computations/external_process.mbt:1278	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(	lines 1278-1548	Cap::mint: 0
+    passes the handle to check_external_process_trigger_match_in_tx at src/async_computations/external_process.mbt:1524 -> src/async_computations/external_process.mbt:765
+src/async_computations/scheduled_trigger.mbt:1042	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(	lines 1042-1401	Cap::mint: 0
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1082 -> src/async_computations/scheduled_trigger.mbt:1923
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1150 -> src/async_computations/scheduled_trigger.mbt:1923
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1199 -> src/async_computations/scheduled_trigger.mbt:1923
+src/migration/setup_acceptance.mbt:895	async fn find_catalog_superset_violations(	lines 895-1007	Cap::mint: 0
+    passes the handle to find_constraint_reconciliation_violations at src/migration/setup_acceptance.mbt:990 -> src/migration/setup_acceptance.mbt:660
+    passes the handle to find_managed_index_reconciliation_violations at src/migration/setup_acceptance.mbt:998 -> src/migration/setup_acceptance.mbt:516
+src/migration/setup_acceptance.mbt:660	fn find_constraint_reconciliation_violations(	lines 660-890	Cap::mint: 0
+src/async_computations/external_process.mbt:765	async fn check_external_process_trigger_match_in_tx(	lines 765-781	Cap::mint: 0
+    passes the handle to check_external_process_match_exp_in_tx at src/async_computations/external_process.mbt:773 -> src/async_computations/external_process.mbt:726
+src/async_computations/scheduled_trigger.mbt:1923	async fn check_spec_match_exp_in_tx(	lines 1923-1962	Cap::mint: 0
+src/migration/setup_acceptance.mbt:516	fn find_managed_index_reconciliation_violations(	lines 516-655	Cap::mint: 0
+    passes the handle to collect_structural_index_keys at src/migration/setup_acceptance.mbt:602 -> src/migration/setup_acceptance.mbt:412
+src/async_computations/external_process.mbt:726	async fn check_external_process_match_exp_in_tx(	lines 726-763	Cap::mint: 0
+src/migration/setup_acceptance.mbt:412	fn collect_structural_index_keys(	lines 412-472	Cap::mint: 0

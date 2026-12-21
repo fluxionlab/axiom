@@ -27,8 +27,31 @@ src/runtime/compliance.mbt:2044	let deleted = self.storage.delete_in_tx(
 src/runtime/compliance.mbt:2045	@kernel.Cap::mint(),
 src/runtime/compliance.mbt:2098	let updated = self.storage.update_in_tx(
 src/runtime/compliance.mbt:2099	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:1532	let event_entities : Array[String] = [@core.interaction_event_entity_name]
+src/runtime/compliance.mbt:1537	}
+src/runtime/compliance.mbt:1547	if has_user_id {
+src/runtime/compliance.mbt:1600	if is_match {
+src/runtime/compliance.mbt:617	fn text_mentions_subject_id(text : String, needle : String) -> Bool {
+src/runtime/compliance.mbt:1725	// Interaction event rows that match no `@pii` column declared on their event
+src/runtime/compliance.mbt:1738	rows
+src/runtime/compliance.mbt:2044	let deleted = self.storage.delete_in_tx(
+src/runtime/compliance.mbt:1975	if is_default_event_entity && entry.matched_columns.length() == 0 {
+src/runtime/compliance.mbt:1978	propagated_delete_ids.push(entry.rid)
+src/runtime/compliance.mbt:2024	// Deletions. `_InteractionEvent_` rows without matched `@pii` columns are
+src/runtime/compliance.mbt:2030	(internal_delete_ids, internal_events),
+src/runtime/compliance.mbt:2196	// Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
+src/runtime/compliance.mbt:2236	}
+src/runtime/compliance.mbt:2201	let idem_candidates = self.storage.find_dispatch_idempotency_candidates_in_tx(
 src/runtime/compliance.mbt:2237	let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
 src/runtime/compliance.mbt:2238	@kernel.Cap::mint(),
+src/runtime/compliance.mbt:1837	let deleted = self.storage.delete_relation_in_tx(
+src/runtime/compliance.mbt:1888	let _ = self.storage.update_relation_by_id_in_tx(
+src/runtime/compliance.mbt:2044	let deleted = self.storage.delete_in_tx(
+src/runtime/compliance.mbt:2098	let updated = self.storage.update_in_tx(
+src/runtime/compliance.mbt:2237	let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
+src/runtime/compliance.mbt:1285	let _ = store.delete(desc.uri) catch {
+src/runtime/compliance.mbt:2340	hook.after_commit("erase_subject", redacted_committed)
+src/runtime/pkg.generated.mbti:909	async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 src/runtime/compliance.mbt:2177	sched.propagate_with_async_hooks(
 src/runtime/compliance.mbt:2186	self.run_phase1_hooks_and_propagate_once(
 src/runtime/compliance.mbt:2256	let hook_rows_erased = self.notify_pii_erasure_hooks_with_context_in_tx(
@@ -251,6 +274,25 @@ src/runtime/controller.mbt:3701	self.run_transactional_audit_callbacks_in_tx(
 src/runtime/controller.mbt:4063	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
 src/runtime/controller.mbt:4077	let report = self.maintain_entity_retention()
 src/runtime/controller.mbt:4018	self.reclaim_committed_external_blobs(attempt_out.blobs_to_delete)
+src/runtime/controller.mbt:3287	let claim = self.storage.claim_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:3394	let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:3633	let _ = self.storage.update_in_tx(
+src/runtime/controller.mbt:3725	let ok = self.storage.finish_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:2902	let desc = store.put(raw) catch {
+src/runtime/controller.mbt:2914	let desc = store.put(b) catch {
+src/runtime/controller.mbt:2926	let desc = store.put(raw) catch {
+src/runtime/compliance.mbt:1285	let _ = store.delete(desc.uri) catch {
+src/runtime/controller.mbt:3654	match self.after_dispatch_handlers.get(interaction_name) {
+src/runtime/controller.mbt:3084	match self.after_dispatch_handlers.get(interaction_name) {
+src/runtime/pkg.generated.mbti:111	pub struct AfterDispatchContext {
+src/runtime/pkg.generated.mbti:128	pub impl RecordReader for AfterDispatchContext
+src/runtime/post_commit.mbt:208	pub fn AfterDispatchContext::dispatch(
+src/runtime/post_commit.mbt:222	}
+src/runtime/post_commit.mbt:862	self.run_record_mutation_side_effects(
+src/runtime/pkg.generated.mbti:728	pub struct SideEffectContext {
+src/runtime/pkg.generated.mbti:741	pub impl RecordReader for SideEffectContext
+src/runtime/post_commit.mbt:870	hook.after_commit(event_id, mutations) catch {
+src/runtime/pkg.generated.mbti:909	async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
 ## TR-132
 src/runtime/controller.mbt:4199	pub async fn Controller::dispatch_event_source(
 src/runtime/controller.mbt:4211	}
@@ -264,9 +306,13 @@ src/runtime/controller.mbt:4407	let event_rec = insert_entity_row_in_tx(
 src/runtime/controller.mbt:4123	fn Controller::build_event_source_row_data(
 src/runtime/controller.mbt:4131	if es.entity_name == @core.interaction_event_entity_name {
 src/runtime/controller.mbt:4147	return event_data
+src/runtime/controller.mbt:4157	let has_col = fn(col : String) -> Bool {
 src/runtime/controller.mbt:4163	ctx.payload.each(fn(k, v) { if has_col(k) { event_data.set(k, v) } })
 src/runtime/controller.mbt:4164	// Authoritatively overwrite framework system columns so external payloads cannot spoof them.
 src/runtime/controller.mbt:4255	self.derived_guard.check_write(es.entity_name, data)
+src/runtime/protocol.mbt:1991	pub fn DerivedFieldGuard::check_write(
+src/storage/table_map.mbt:2483	if !host_mapping.column_by_property.contains(fk_property) {
+src/storage/table_map.mbt:2485	host_mapping.column_by_property.set(fk_property, fk_col)
 src/runtime/controller.mbt:4361	let claim = self.storage.claim_dispatch_idempotency_in_tx(
 src/runtime/controller.mbt:4362	@kernel.Cap::mint(),
 src/runtime/controller.mbt:4492	let ok = self.storage.finish_dispatch_idempotency_in_tx(
@@ -276,6 +322,10 @@ src/runtime/controller.mbt:4437	self.run_phase1_hooks_and_propagate_once(sched, 
 src/runtime/controller.mbt:4521	hook.before_commit(tx, events)
 src/runtime/controller.mbt:4583	let (post_commit_phase, side_effect_results) = self.run_post_commit_phase(
 src/runtime/controller.mbt:4597	let report = self.maintain_entity_retention()
+src/runtime/controller.mbt:4361	let claim = self.storage.claim_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:4407	let event_rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4492	let ok = self.storage.finish_dispatch_idempotency_in_tx(
+src/runtime/controller.mbt:4440	match self.after_dispatch_handlers.get(event_source_name) {
 ## TR-143
 src/runtime/pkg.generated.mbti:626	pub struct PostCommitContext {
 src/runtime/post_commit.mbt:233	pub struct PostCommitContext {
@@ -297,6 +347,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
@@ -308,6 +359,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
@@ -319,6 +371,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
@@ -330,6 +383,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
@@ -341,6 +395,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
@@ -352,6 +407,7 @@ src/runtime/pkg.generated.mbti:861	pub(open) trait AsyncTaskLifecycleHook {
 src/runtime/pkg.generated.mbti:889	pub(open) trait PiiErasureHook {
 src/runtime/pkg.generated.mbti:905	pub(open) trait RuntimeHook {
 src/runtime/pkg.generated.mbti:321	pub(all) enum ComputationTarget {
+src/runtime/controller.mbt:3755	hook.before_commit(tx, events)
 src/runtime/pkg.generated.mbti:593	pub(all) struct PiiErasureHookContext {
 src/runtime/pkg.generated.mbti:413	pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 src/runtime/pkg.generated.mbti:420	pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit

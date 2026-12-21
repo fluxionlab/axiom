@@ -5,7 +5,7 @@ Writes the list to $D/storage-consumers.tsv, the input of disposition.py rule L4
 second check the clause asks for (kernel public implementations of open-trait methods whose parameters carry the
 types). One-off, not a gate. Run from the repository root on the adjudication commit:
 
-    python3 -I docs/write-surface-closure/evidence/cycle-32/consumers.py [<rev>]   (default HEAD)
+    python3 -I docs/write-surface-closure/evidence/cycle-32/consumers.py [<rev>]   (default HEAD; the committed output: run with de04ad1)
 
 Consumer: a `pub fn` / `pub async fn` line of the nine pkg.generated.mbti files (src/**, internal excluded) whose
 parameters contain ERStorage, AsyncCleanupHookContext or AsyncReturnContext, without `@kernel.Cap`, not an
@@ -96,3 +96,54 @@ for c in calls.strip().split('\n'):
         if re.search(r'\bstorage\b', src[k - 1]) and 'storage_opt' not in src[k - 1]:
             nxt = src[k - 2].strip() if src[k - 1].strip() == 'storage,' else ''
             print(f'{p}:{s}\t{p}:{k}:{src[k - 1].strip()}' + (f'   (argument of: {nxt})' if nxt else ''))
+
+print('\n# third check (cycle-32 advisor review): `Cap::mint` inside every function that receives the handed handle.')
+print('# Storage write methods take `@kernel.Cap` on this revision (src/storage/pkg.generated.mbti), so a function that')
+print('# receives the handle and mints no capability cannot write through it. Bodies: from the declaration line to the')
+print('# next `///|` marker. Functions: the impl bodies above, the functions holding a resolve_storage_for_tx call, and')
+print('# every function the handle is passed to as an argument from those bodies (one level, then repeated to closure).')
+DECL = re.compile(r'^(pub(\([a-z]+\))? )?(async )?fn |^(pub )?impl ')
+def body_of(p, start):
+    src = sh(f'git show {REV}:{p}').split('\n')
+    k = start
+    while k > 1 and not DECL.match(src[k - 1]): k -= 1
+    e = k + 1
+    while e <= len(src) and not src[e - 1].startswith('///|'): e += 1
+    return src, k, e - 1
+seeds = []
+for f in files:
+    body = sh(f'git show {REV}:{f}').split('\n'); tr = None
+    for n, l in enumerate(body, 1):
+        m = re.match(r'^pub\(open\) trait (\w+)', l)
+        if m: tr = m.group(1); continue
+        if l.startswith('}'): tr = None; continue
+        if tr and re.search(STORAGE, l):
+            meth = re.search(r'fn (\w+)\(', l).group(1)
+            impls = sh(f"git grep -n -E 'impl (@runtime\\.)?{tr} for [A-Za-z]+ with fn {meth}\\(' {REV} -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true").strip()
+            for i in impls.split('\n') if impls else []:
+                p, s = i[len(REV)+1:].split(':')[:2]; seeds.append((p, int(s)))
+for c in calls.strip().split('\n'):
+    p, s = c.split(':')[:2]
+    if 'fn ' not in c: seeds.append((p, int(s)))
+seen, queue = set(), list(seeds)
+while queue:
+    p, s = queue.pop(0)
+    src, a, b = body_of(p, s)
+    if (p, a) in seen: continue
+    seen.add((p, a))
+    mints = [f'{p}:{k}:{src[k - 1].strip()}' for k in range(a, b + 1) if 'Cap::mint' in src[k - 1]]
+    print(f'{p}:{a}\t{src[a - 1].strip()[:110]}\tlines {a}-{b}\tCap::mint: {len(mints)}')
+    for m in mints: print(f'    {m}')
+    for k in range(a + 1, b + 1):   # calls that take the handle (bound to `storage`) as an argument
+        l = src[k - 1]
+        if re.search(r'\bstorage\b', l) and not re.search(r'\bstorage\.', l) and 'storage_cache' not in l:
+            for j in range(k, max(a, k - 4), -1):
+                m = re.search(r'([A-Za-z_][A-Za-z0-9_]*)\($', src[j - 1].rstrip()) or re.search(r'([A-Za-z_][A-Za-z0-9_]*)\([^()]*\bstorage\b', src[j - 1])
+                if m and m.group(1) not in ('Some', 'fn'):
+                    name = m.group(1)
+                    d = sh(f"git grep -n -E '^(pub(\\([a-z]+\\))? )?(async )?fn ([A-Za-z]+::)?{name}\\(' {REV} -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true").strip()
+                    for x in d.split('\n') if d else []:
+                        q, t = x[len(REV)+1:].split(':')[:2]
+                        print(f'    passes the handle to {name} at {p}:{k} -> {q}:{t}')
+                        queue.append((q, int(t)))
+                    break

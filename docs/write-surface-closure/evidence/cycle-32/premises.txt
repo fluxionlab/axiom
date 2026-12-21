@@ -1,6 +1,6 @@
 ## commit
 $ git rev-parse --short HEAD; git diff --stat 49bba66 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-49bba66-done
-de04ad1
+27e8281
 src-diff-vs-49bba66-done
 [exit 0]
 
@@ -446,5 +446,338 @@ $ sed -n '413p;420p;421p' src/runtime/pkg.generated.mbti
 pub fn Controller::register_async_hook(Self, &AsyncTaskLifecycleHook) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
+[exit 0]
+
+## (8) own writes of TR-131, TR-132, TR-112 against appendix A (cycle-32 advisor review)
+# Appendix A rows (positions on 0a81e35) in the three files, grouped by their enclosing declaration; then the same
+# calls on this tree inside each private enclosing function (body: declaration line to the next ///| marker).
+$ git show de04ad1:docs/write-surface-closure/population.md | awk 'NR>=987 && NR<=1385' | grep -E '^\| `src/runtime/(controller|compliance|post_commit)\.mbt' | awk -F'|' '{print $5" <-"$4"@"$2}' | sed 's/  */ /g' | sort
+ `ActionWriteContext::atomic_increment` <- ERStorage::atomic_increment_in_tx @ `src/runtime/controller.mbt:923` 
+ `ActionWriteContext::create_fact` <- insert_entity_row_in_tx @ `src/runtime/controller.mbt:519` 
+ `ActionWriteContext::create_facts_batch` <- insert_entity_rows_in_tx @ `src/runtime/controller.mbt:554` 
+ `ActionWriteContext::create_relation` <- insert_relation_link_in_tx @ `src/runtime/controller.mbt:663` 
+ `ActionWriteContext::delete_fact` <- ERStorage::delete_in_tx @ `src/runtime/controller.mbt:628` 
+ `ActionWriteContext::delete_relation` <- ERStorage::delete_relation_in_tx @ `src/runtime/controller.mbt:711` 
+ `ActionWriteContext::update_fact` <- ERStorage::update_in_tx @ `src/runtime/controller.mbt:601` 
+ `ActionWriteContext::update_relation` <- ERStorage::update_relation_by_id_in_tx @ `src/runtime/controller.mbt:692` 
+ `Controller::create_fact` <- insert_entity_row_in_tx @ `src/runtime/controller.mbt:4610` 
+ `Controller::create_facts_batch` <- insert_entity_rows_in_tx @ `src/runtime/controller.mbt:4675` 
+ `Controller::create_facts_batch` <- insert_entity_rows_in_tx @ `src/runtime/controller.mbt:4695` 
+ `Controller::create_relation` <- insert_relation_link_in_tx @ `src/runtime/controller.mbt:4885` 
+ `Controller::delete_fact` <- ERStorage::delete_in_tx @ `src/runtime/controller.mbt:4842` 
+ `Controller::delete_relation` <- ERStorage::delete_relation_in_tx @ `src/runtime/controller.mbt:5010` 
+ `Controller::dispatch_event_source_with_post_commit_depth` <- ERStorage::claim_dispatch_idempotency_in_tx @ `src/runtime/controller.mbt:4320` 
+ `Controller::dispatch_event_source_with_post_commit_depth` <- ERStorage::finish_dispatch_idempotency_in_tx @ `src/runtime/controller.mbt:4450` 
+ `Controller::dispatch_event_source_with_post_commit_depth` <- insert_entity_row_in_tx @ `src/runtime/controller.mbt:4365` 
+ `Controller::erase_subject_in_tx` <- ERStorage::delete_dispatch_idempotency_entries_in_tx @ `src/runtime/compliance.mbt:2233` 
+ `Controller::erase_subject_in_tx` <- ERStorage::delete_in_tx @ `src/runtime/compliance.mbt:2042` 
+ `Controller::erase_subject_in_tx` <- ERStorage::delete_relation_in_tx @ `src/runtime/compliance.mbt:1837` 
+ `Controller::erase_subject_in_tx` <- ERStorage::update_in_tx @ `src/runtime/compliance.mbt:2095` 
+ `Controller::erase_subject_in_tx` <- ERStorage::update_relation_by_id_in_tx @ `src/runtime/compliance.mbt:1887` 
+ `Controller::execute_dispatch_attempt_in_tx_inner` <- ERStorage::claim_dispatch_idempotency_in_tx @ `src/runtime/controller.mbt:3249` 
+ `Controller::execute_dispatch_attempt_in_tx_inner` <- ERStorage::finish_dispatch_idempotency_in_tx @ `src/runtime/controller.mbt:3685` 
+ `Controller::execute_dispatch_attempt_in_tx_inner` <- ERStorage::update_in_tx @ `src/runtime/controller.mbt:3594` 
+ `Controller::execute_dispatch_attempt_in_tx_inner` <- insert_entity_row_in_tx @ `src/runtime/controller.mbt:3355` 
+ `Controller::reclaim_committed_external_blobs` <- 汇点（`ExternalBlobStore::delete`） @ `src/runtime/compliance.mbt:1285` 
+ `Controller::serialize_interaction_payload_json` <- 汇点（`ExternalBlobStore::put`） @ `src/runtime/controller.mbt:2864` 
+ `Controller::serialize_interaction_payload_json` <- 汇点（`ExternalBlobStore::put`） @ `src/runtime/controller.mbt:2876` 
+ `Controller::serialize_interaction_payload_json` <- 汇点（`ExternalBlobStore::put`） @ `src/runtime/controller.mbt:2888` 
+ `Controller::update_fact` <- ERStorage::update_in_tx @ `src/runtime/controller.mbt:4780` 
+ `Controller::update_relation` <- ERStorage::update_relation_by_id_in_tx @ `src/runtime/controller.mbt:4950` 
+[exit 0]
+
+$ for f in execute_dispatch_attempt_in_tx_inner dispatch_event_source_with_post_commit_depth erase_subject_in_tx reclaim_committed_external_blobs serialize_interaction_payload_json; do for p in src/runtime/controller.mbt src/runtime/compliance.mbt; do s=$(grep -nE "^(pub )?(async )?fn Controller::$f\(" $p | cut -d: -f1); [ -n "$s" ] && awk -v s=$s -v f=$f -v p=$p 'NR>=s { if (NR>s && /^\/\/\/\|/) {exit} if (/(self\.storage|storage)\.(claim_dispatch_idempotency|finish_dispatch_idempotency|delete_dispatch_idempotency_entries|delete|delete_relation|update|update_relation_by_id)_in_tx\(|insert_entity_rows?_in_tx\(|insert_relation_link_in_tx\(|store\.(put|delete)\(/) print f" "p":"NR": "$0 }' $p; done; done; true
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3287:       let claim = self.storage.claim_dispatch_idempotency_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3394:     let event_rec = insert_entity_row_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3633:       let _ = self.storage.update_in_tx(
+execute_dispatch_attempt_in_tx_inner src/runtime/controller.mbt:3725:       let ok = self.storage.finish_dispatch_idempotency_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4361:             let claim = self.storage.claim_dispatch_idempotency_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4407:             let event_rec = insert_entity_row_in_tx(
+dispatch_event_source_with_post_commit_depth src/runtime/controller.mbt:4492:             let ok = self.storage.finish_dispatch_idempotency_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:1837:             let deleted = self.storage.delete_relation_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:1888:                 let _ = self.storage.update_relation_by_id_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2044:         let deleted = self.storage.delete_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2098:               let updated = self.storage.update_in_tx(
+erase_subject_in_tx src/runtime/compliance.mbt:2237:   let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
+reclaim_committed_external_blobs src/runtime/compliance.mbt:1285:           let _ = store.delete(desc.uri) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:2902:                   let desc = store.put(raw) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:2914:               let desc = store.put(b) catch {
+serialize_interaction_payload_json src/runtime/controller.mbt:2926:               let desc = store.put(raw) catch {
+[exit 0]
+
+# raw .execute( / .query( outside storage and driver in the three files (appendix A S3/S4): expected none
+$ grep -nE '\.(execute|query)\(' src/runtime/controller.mbt src/runtime/compliance.mbt src/runtime/post_commit.mbt | wc -l
+       0
+[exit 0]
+
+## (9) after-dispatch handlers and record-mutation side effects: what their contexts expose
+$ grep -nE '^pub (struct|(async )?fn|impl) [^(]*(AfterDispatchContext|SideEffectContext)\b' src/runtime/pkg.generated.mbti
+111:pub struct AfterDispatchContext {
+117:pub async fn AfterDispatchContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+118:pub async fn AfterDispatchContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+119:pub fn AfterDispatchContext::current_isolation(Self) -> @driver.IsolationLevel
+120:pub fn AfterDispatchContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+121:pub async fn AfterDispatchContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+122:pub async fn AfterDispatchContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+123:pub async fn AfterDispatchContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+124:pub async fn AfterDispatchContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+125:pub async fn AfterDispatchContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+126:pub async fn AfterDispatchContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
+127:pub fn AfterDispatchContext::now_ms(Self) -> Int64
+128:pub impl RecordReader for AfterDispatchContext
+728:pub struct SideEffectContext {
+732:pub async fn SideEffectContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+733:pub async fn SideEffectContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+734:pub async fn SideEffectContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+735:pub async fn SideEffectContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+736:pub async fn SideEffectContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+737:pub async fn SideEffectContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+738:pub async fn SideEffectContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+739:pub async fn SideEffectContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
+740:pub fn SideEffectContext::now_ms(Self) -> Int64
+741:pub impl RecordReader for SideEffectContext
+[exit 0]
+
+$ grep -nE 'AfterDispatchContext|SideEffectContext' src/runtime/pkg.generated.mbti | grep -nE '^[0-9]+:pub (async )?fn (AfterDispatchContext|SideEffectContext)::' | wc -l; grep -nE '^pub (async )?fn (AfterDispatchContext|SideEffectContext)::' src/runtime/pkg.generated.mbti | grep -vE '::(aggregate|count|current_isolation|dispatch|find_one|find_page|find_records|find_relations|get_global_value|hydrate_lookups|now_ms)\(' | wc -l
+      20
+       0
+[exit 0]
+
+$ sed -n '208,222p' src/runtime/post_commit.mbt
+pub fn AfterDispatchContext::dispatch(
+  self : AfterDispatchContext,
+  nested_interaction_name : String,
+  _ctx : InteractionContext,
+) -> DispatchResult raise RuntimeError {
+  raise RuntimeError::NestedDispatch(
+    outer_interaction=self.interaction_name,
+    nested_interaction=nested_interaction_name,
+    message="Nested dispatch is not supported inside after_dispatch (outer=" +
+      self.interaction_name +
+      ", nested=" +
+      nested_interaction_name +
+      ")",
+  )
+}
+[exit 0]
+
+$ grep -nE 'after_dispatch_handlers\.get\(' src/runtime/controller.mbt; grep -nE 'run_record_mutation_side_effects\(|hook\.after_commit\(|^async fn Controller::run_post_commit_phase' src/runtime/post_commit.mbt
+3084:    match self.after_dispatch_handlers.get(interaction_name) {
+3654:  match self.after_dispatch_handlers.get(interaction_name) {
+4440:        match self.after_dispatch_handlers.get(event_source_name) {
+746:async fn Controller::run_record_mutation_side_effects(
+837:async fn Controller::run_post_commit_phase(
+862:  self.run_record_mutation_side_effects(
+870:    hook.after_commit(event_id, mutations) catch {
+1055:  self.run_record_mutation_side_effects(
+[exit 0]
+
+$ sed -n '412p;424p;426p;909p' src/runtime/pkg.generated.mbti
+pub fn Controller::register_after_dispatch(Self, String, async (AfterDispatchContext) -> Map[String, @json.Json]) -> Unit
+pub fn Controller::register_record_mutation_side_effect(Self, @core.RecordMutationSideEffect, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+pub fn Controller::register_side_effect_handler(Self, String, async (SideEffectContext, @storage.RecordMutationEvent) -> @json.Json?) -> Unit
+  async fn after_commit(Self, String, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+[exit 0]
+
+## (10) erase_subject_in_tx: rows selected by the subject id beyond the @pii bindings (TR-112)
+$ sed -n '1518,1537p' src/runtime/compliance.mbt
+  // Phase A.0: Classify the subject's interaction event rows from their values at
+  // the start of the erasure: the default `_InteractionEvent_` entity and every
+  // dedicated event entity named by an `Interaction.event_entity_name` carry the
+  // same interaction event columns and are matched the same way. This phase only
+  // labels rows; it performs no write and produces no effect:
+  // - `interaction_event_rows`: the subject's interaction event rows per event
+  //   entity. They are deleted in both modes and counted in
+  //   `interaction_events_erased` (see Phase B);
+  // - `in_flight_event_row`: the event row of the in-flight interaction named by
+  //   `skip_event`, when it matches. It is kept untouched by every phase.
+  let erased_event_ids : Array[String] = []
+  let interaction_event_rows : Array[(String, Array[@storage.Record])] = []
+  let interaction_event_row_keys : Map[String, Bool] = Map([])
+  let mut in_flight_event_row : String? = None
+  let event_entities : Array[String] = [@core.interaction_event_entity_name]
+  for it in self.schema.interactions {
+    if !event_entities.contains(it.event_entity_name) {
+      event_entities.push(it.event_entity_name)
+    }
+  }
+[exit 0]
+
+$ sed -n '1547,1560p;1576,1600p' src/runtime/compliance.mbt
+        if has_user_id {
+          cand_branches.push(
+            @storage.MatchExp::Eq("user_id", @driver.SqlValue::Text(subject_id)),
+          )
+        }
+        if has_payload {
+          cand_branches.push(
+            @storage.MatchExp::Contains("payload_json", subject_id),
+          )
+        }
+        if has_result_ids {
+          cand_branches.push(
+            @storage.MatchExp::Contains("result_ids_json", subject_id),
+          )
+            let mut is_match = false
+            if has_user_id {
+              match row.get("user_id") {
+                Some(@driver.SqlValue::Text(uid)) if uid == subject_id =>
+                  is_match = true
+                _ => ()
+              }
+            }
+            if !is_match && has_payload {
+              match row.get("payload_json") {
+                Some(@driver.SqlValue::Text(pj)) if text_mentions_subject_id(
+                    pj, subject_id,
+                  ) => is_match = true
+                _ => ()
+              }
+            }
+            if !is_match && has_result_ids {
+              match row.get("result_ids_json") {
+                Some(@driver.SqlValue::Text(rj)) if text_mentions_subject_id(
+                    rj, subject_id,
+                  ) => is_match = true
+                _ => ()
+              }
+            }
+            if is_match {
+[exit 0]
+
+$ sed -n '1725,1738p;1919,1924p;1970,1980p;2024,2030p' src/runtime/compliance.mbt
+  // Interaction event rows that match no `@pii` column declared on their event
+  // entity join the same per-entity row lists with empty `matched_columns`.
+  // Event entities that declare no `@pii` column for this subject kind are
+  // processed after the entities that do.
+  let erasure_entities : Array[String] = ordered_entities.copy()
+  for entry in interaction_event_rows {
+    let (event_entity, event_rows) = entry
+    let rows = match resolved_ent_rows.get(event_entity) {
+      Some(rows) => rows
+      None => {
+        let rows : Array[MatchedPiiEntityRow] = []
+        resolved_ent_rows.set(event_entity, rows)
+        erasure_entities.push(event_entity)
+        rows
+  // - counter: an interaction event row counts in `interaction_events_erased`,
+  //   any other row in `fact_rows_erased` / `fact_rows_pseudonymized`;
+  // - pre-erasure snapshot, external blob reclamation and the entity's `records`
+  //   entry: exactly the rows with matched `@pii` columns;
+  // - mutation events: propagated like any fact mutation, except the deletion of
+  //   a `_InteractionEvent_` row that matched no `@pii` column.
+              }
+            }
+          }
+        }
+        rows_by_id.set(entry.rid, entry)
+        if is_default_event_entity && entry.matched_columns.length() == 0 {
+          internal_delete_ids.push(entry.rid)
+        } else {
+          propagated_delete_ids.push(entry.rid)
+        }
+      } else {
+    // Deletions. `_InteractionEvent_` rows without matched `@pii` columns are
+    // internal rows: their deletion is not propagated.
+    let internal_events : Array[@storage.RecordMutationEvent] = []
+    for
+      batch in [
+        (propagated_delete_ids, fact_events),
+        (internal_delete_ids, internal_events),
+[exit 0]
+
+$ sed -n '2196,2240p' src/runtime/compliance.mbt
+  // Phase D: Erase matching `_DispatchIdempotency_` cache rows in the same transaction.
+  let idem_tokens : Array[String] = [subject_id]
+  for eid in erased_event_ids {
+    idem_tokens.push(eid)
+  }
+  let idem_candidates = self.storage.find_dispatch_idempotency_candidates_in_tx(
+    tx, idem_tokens,
+  ) catch {
+    err => raise RuntimeError::Storage(err)
+  }
+  let matched_idem_keys : Array[(String, String)] = []
+  for row in idem_candidates {
+    let mut is_match = false
+    for tok in idem_tokens {
+      if text_mentions_subject_id(row.idempotency_key, tok) {
+        is_match = true
+        break
+      }
+      match row.result_json {
+        Some(rj) if text_mentions_subject_id(rj, tok) => {
+          is_match = true
+          break
+        }
+        _ => ()
+      }
+      match row.context_json {
+        Some(cj) if text_mentions_subject_id(cj, tok) => {
+          is_match = true
+          break
+        }
+        _ => ()
+      }
+    }
+    if is_match {
+      match skip_idempotency_key {
+        Some((skip_ns, skip_hash)) if skip_ns == row.scope_namespace &&
+          skip_hash == row.key_hash => ()
+        _ => matched_idem_keys.push((row.scope_namespace, row.key_hash))
+      }
+    }
+  }
+  let idempotency_rows_erased = self.storage.delete_dispatch_idempotency_entries_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    matched_idem_keys,
+[exit 0]
+
+$ sed -n '614,617p' src/runtime/compliance.mbt
+/// Boundary-aware token check preventing short IDs (e.g. `"u1"`) from falsely matching
+/// longer alphanumeric IDs (e.g. `"u10"`) while still matching JSON strings (`"u1"`),
+/// delimited keys (`"req:u1:1"`, `"req_u1_1"`), and exact strings (`"u1"`).
+fn text_mentions_subject_id(text : String, needle : String) -> Bool {
+[exit 0]
+
+## (11) event-source row data: payload keys copied by the entity's column map, which holds inline foreign keys (TR-132, TR-143)
+$ sed -n '4155,4164p' src/runtime/controller.mbt
+    None => self.storage.table_map.get_entity(base_name)
+  }
+  let has_col = fn(col : String) -> Bool {
+    match entity_mapping_opt {
+      Some(m) => m.column_by_property.contains(col)
+      None => false
+    }
+  }
+  ctx.payload.each(fn(k, v) { if has_col(k) { event_data.set(k, v) } })
+  // Authoritatively overwrite framework system columns so external payloads cannot spoof them.
+[exit 0]
+
+$ sed -n '2470,2486p' src/storage/table_map.mbt
+            }
+            let fk_col : ColumnMapping = {
+              property_name: fk_property,
+              column_name: fk_column,
+              sqlite_type: "TEXT",
+              postgres_type: "TEXT",
+              logical_kind: ColumnLogicalKind::Text,
+              nullable: true,
+              is_primary_key: false,
+              is_foreign_key: true,
+              references_table: Some(ref_table),
+              default_value: None,
+            }
+            if !host_mapping.column_by_property.contains(fk_property) {
+              host_mapping.columns.push(fk_col)
+              host_mapping.column_by_property.set(fk_property, fk_col)
+              if rel.cardinality == @core.Cardinality::OneToOne {
+[exit 0]
+
+$ sed -n '1991,2017p' src/runtime/protocol.mbt | grep -nE 'fn |is_derived_entity|derived_fields'
+1:pub fn DerivedFieldGuard::check_write(
+6:  if self.is_derived_entity(entity_name) {
+12:  match self.derived_fields.get(entity_name) {
 [exit 0]
 

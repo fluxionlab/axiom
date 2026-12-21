@@ -19,12 +19,12 @@
 # Effect on appendix H outside the adjudicated rows: TR-127, HX-001, HX-062, HX-073, HX-079, HX-081 move from
 # M-03 末 to M-04 末; HX-078 keeps M-04 末 with rule L4 in place of the explicit list (evidence/cycle-32/regen.txt, population.md appendix H).
 
-$ git diff --stat de04ad1 -- docs/write-surface-closure/evidence/cycle-6/derive   (the new input file storage-consumers.tsv is listed after it)
- .../evidence/cycle-6/derive/classified.py          | 214 +++++++++++++++++++++
- .../evidence/cycle-6/derive/disposition.py         |  46 ++++-
+$ git diff --stat de04ad1 -- docs/write-surface-closure/evidence/cycle-6/derive   (storage-consumers.tsv is new)
+ .../evidence/cycle-6/derive/classified.py          | 239 +++++++++++++++++++++
+ .../evidence/cycle-6/derive/disposition.py         |  46 +++-
  .../evidence/cycle-6/derive/population-head.tmpl   |   1 +
- 3 files changed, 259 insertions(+), 2 deletions(-)
- new file: docs/write-surface-closure/evidence/cycle-6/derive/storage-consumers.tsv
+ .../evidence/cycle-6/derive/storage-consumers.tsv  |   8 +
+ 4 files changed, 292 insertions(+), 2 deletions(-)
 
 $ git diff de04ad1 -- docs/write-surface-closure/evidence/cycle-6/derive/disposition.py docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl
 diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py b/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py
@@ -123,10 +123,10 @@ TR-167	Scheduler::propagate_with_async_hooks	src/runtime/pkg.generated.mbti
 
 $ git diff de04ad1 -- docs/write-surface-closure/evidence/cycle-6/derive/classified.py
 diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
-index 9232fcb..e03cce3 100644
+index 9232fcb..6031dfe 100644
 --- a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
 +++ b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
-@@ -776,6 +776,220 @@ ROWS['HX-080'] = (ROWS['HX-080'][0], ROWS['HX-080'][1], _HX080_NEW_CLS, ROWS['HX
+@@ -776,6 +776,245 @@ ROWS['HX-080'] = (ROWS['HX-080'][0], ROWS['HX-080'][1], _HX080_NEW_CLS, ROWS['HX
      '归类栏的前提改写为未成立的一项（HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04）；已成立的 SW-001–SW-044、HX-118、HX-119、HX-126 一项移出归类栏。'
      '前提在裁定提交上不成立，按「每行取它的前提全部成立的最早一个裁定步」，本行的裁定步是 M-04 末；归类 TR-071 的那一步须复核本行，不一致时随之改判。')
  
@@ -146,7 +146,8 @@ index 9232fcb..e03cce3 100644
 +    ('M-03 第 (4) 步', 'A 批·入口',
 +     '`evidence/cycle-32/premises.sh` 的输出 `evidence/cycle-32/premises.txt` 第 (3)–(6) 节（逐行裁定，不按共用条件成组）',
 +     '无：入口行与转发行逐行裁定；入口行经别的人口行做的写按契约 1 C 类「前提随结论」只按编号引用。'
-+     '同批另有已锁定的 TR-001 就地复核（条件锁定解除），归类与依据仍在第 30 圈的「首批校准」组',
++     '判断数：TR-131、TR-130、TR-132、TR-143、TR-144、TR-112、TR-128、TR-129 各 1 个，孪生的 TR-004、TR-005 合 1 个，共 9 个；'
++     '第 10 个是已锁定的 TR-001 就地复核（条件锁定解除），它的归类与依据仍在第 30 圈的「首批校准」组',
 +     10),
 +    ('M-03 第 (4) 步', 'A 批·只交出事务的钩子方法',
 +     '`evidence/cycle-32/premises.sh` 的输出 `evidence/cycle-32/premises.txt` 第 (7) 节',
@@ -223,6 +224,13 @@ index 9232fcb..e03cce3 100644
 +        '`RuntimeHook::before_commit`（`:3755`，HX-075）；事务内审计回调（`:3701`，HX-058）；'
 +        '提交后阶段（`:4063`，经 HX-057 注册的回调与 TR-142–TR-144）；留存维护（`:4077`，TR-164）。'
 +        '本行在这些之外只多提交后回收被擦除行引用的大对象（`:4018`）。'
++        '核对（premises.txt 第 (8) 节）：附录 A 中所在声明为 `execute_dispatch_attempt_in_tx_inner` 的 4 个、`serialize_interaction_payload_json` 的 3 个、'
++        '`reclaim_committed_external_blobs` 的 1 个调用点，在本树上就是上面 (1)–(3) 所引的 `:3287`、`:3394`、`:3633`、`:3725`、`:2902`、`:2914`、`:2926` 与 '
++        '`src/runtime/compliance.mbt:1285`，没有别的；这三个文件里没有原始 `.execute(`、`.query(` 调用。'
++        '不带写的回调（第 (9) 节）：after-dispatch 处理器（`src/runtime/controller.mbt:3654`；只读路 `:3084`）收到的 `AfterDispatchContext` 只有读方法，它的 `dispatch` 总是报 `NestedDispatch`'
++        '（`src/runtime/pkg.generated.mbti:111`–`:128`，`src/runtime/post_commit.mbt:208`–`:222`）；提交后阶段里的记录变更副作用（`src/runtime/post_commit.mbt:862`）'
++        '收到的 `SideEffectContext` 同样只有读方法（`src/runtime/pkg.generated.mbti:728`–`:741`）；`RuntimeHook::after_commit`（`src/runtime/post_commit.mbt:870`）'
++        '只收到操作名与事件数组（`src/runtime/pkg.generated.mbti:909`），不是人口行。'
 +        '所以本行自己写什么由被派发交互的声明决定；调用方给的是交互名、载荷与幂等键，交互名须在 schema 里有声明。'
 +        '交互派发是唯一有交互声明、经准入、落事件行的写入口（任务文件背景「为什么这是一个写面问题」），本行就是这个入口。'
 +        '不带前提。与暂定类别（规则 C2）相同。'),
@@ -249,14 +257,21 @@ index 9232fcb..e03cce3 100644
 +        '本行自己的写（premises.txt 第 (4) 节）：'
 +        '(1) 计划要求落事件时，在事件源声明的实体 `es.entity_name` 上插入一行（`:4407`；附录 F `insert_entity_row_in_tx`）。'
 +        '行数据由 `build_event_source_row_data`（`:4123` 起）构造：实体是内建的交互事件实体时只写交互名、用户、载荷 JSON 与时间（`:4131`–`:4147`）；'
-+        '其余实体只拷贝载荷里该实体映射了列的键（`:4163`），再由内核覆盖系统列（`:4164` 起）；写入前过 `derived_guard.check_write`（`:4255`）。'
-+        '(2) 幂等键的认领与结算（`:4361`–`:4362`、`:4492`–`:4493`；附录 F SW-011、SW-031）。'
++        '其余实体只拷贝载荷里该实体列映射中有的键（`:4157`–`:4163`），再由内核覆盖系统列（`:4164` 起）；写入前过 `derived_guard.check_write`（`:4255`），'
++        '它只拒派生实体与派生字段（`src/runtime/protocol.mbt:1991` 起）。列映射含外键放在该实体上的各关系的外键属性（`src/storage/table_map.mbt:2483`–`:2485`；premises.txt 第 (11) 节），'
++        '所以载荷可以按调用方给的值建出这些关系的连接（K4）；声明为 `ExternalBlobRef` 的列的载荷写入大对象存储（K5）。'
++        '(2) 幂等键的认领与结算（`src/runtime/controller.mbt:4361`–`:4362`、`:4492`–`:4493`；附录 F SW-011、SW-031）。'
 +        '经别的人口行做的写：调度器传播（`:4427`，TR-167）；第一阶段钩子与其后的传播（`:4437`，HX-074）；`RuntimeHook::before_commit`（`:4521`，HX-075）；'
 +        '提交后阶段（`:4583`，经 HX-057 注册的回调与 TR-142–TR-144）；留存维护（`:4597`，TR-164）。'
-+        '所凭的声明：schema 的 `EventSource`（名字、实体、幂等参与方式）与它的执行计划（是否落事件、隔离级），以及被写实体的列映射。'
-+        '写集：附录 F `insert_entity_row_in_tx` 一行与 SW-011、SW-031 两行「由声明决定」的全部对象。'
-+        '调用方选定的是事件源名（须有声明）、载荷里映射到声明列的值与幂等键，都落在声明的目标之内，按 P-1 口径 (a) 写集由声明静态确定，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。'
-+        '本行不经条件、策略与载荷校验，这一点登记为评审账本 OOS-01（`docs/write-surface-closure/write-surface-closure-review.md` 第 14 行，设计 D-09），不改变类别。'
++        '核对（premises.txt 第 (8)(9) 节）：附录 A 中所在声明为 `dispatch_event_source_with_post_commit_depth` 的 3 个调用点，在本树上就是上面所引的 `:4361`、`:4407`、`:4492`，没有别的。'
++        'after-dispatch 处理器（`:4440`）收到的 `AfterDispatchContext`、提交后阶段里记录变更副作用收到的 `SideEffectContext` 都只有读方法，'
++        '`RuntimeHook::after_commit` 只收到值，不带写（出处同 TR-131 依据中这一句）。'
++        '所凭的声明：schema 的 `EventSource`（名字、实体、幂等参与方式）与它的执行计划（是否落事件、隔离级），被写实体的列映射，以及外键放在该实体上的关系。'
++        '写集：附录 F `insert_entity_row_in_tx` 一行（K12 与它所引的 `ERStorage::create_in_tx` 一行：新行、K4 外键放在该实体上的关系的连接、K5 载荷、K6 id 序列）与 SW-011、SW-031 两行的全部对象。'
++        '调用方选定的是事件源名（须有声明）、载荷值与幂等键。被写的实体是事件源声明的实体；可被写的关系是 schema 中外键放在该实体上的那些关系，可写的列是该实体列映射中的列，变更种类是插入，'
++        '都由声明静态确定；调用方的值决定新行的字段与新连接连到哪条记录。按 P-1 口径 (a)，写集由声明静态确定，取值可以来自调用方。'
++        'D-13 (iv)「实体属主不写别的关系的连接」管计算的实体属主与交给内核写入的计算输出（F-17 的 E3），D-11 (iv) 管计算绑定的自报值；事件源不是计算属主，本行不以这两款的修复为前提。'
++        '按列名拷贝载荷、不经条件、策略与载荷校验，已登记为评审账本 OOS-01（`docs/write-surface-closure/write-surface-closure-review.md` 第 14 行，设计 D-09），不改变类别。'
 +        '不带前提。与暂定类别（规则 C7）相同。'),
 +    'TR-143': ('A 批·入口', 'PostCommitContext::dispatch_event_source', '由声明驱动的框架写',
 +        _A32 + _P32 +
@@ -266,8 +281,9 @@ index 9232fcb..e03cce3 100644
 +        'TR-132 也只以深度 0 调这个函数（`src/runtime/controller.mbt:4205`），该函数的非测试调用点只有这两处（第 (4) 节），所以两者是同一条事件源派发路，本行只多一个深度上限。'
 +        '它不是转发行（被调的是私有函数，不是人口里的另一行），有自己的写，与 TR-142 对 TR-131 的处理相同；本行的写即 TR-132 依据里的 (1)(2) 两项，'
 +        '经别的人口行做的写同 TR-132 所引各行，只按编号引用（契约 1 C 类「前提随结论」）。'
-+        '所凭的声明与写集同 TR-132：附录 F `insert_entity_row_in_tx` 一行与 SW-011、SW-031 两行「由声明决定」的全部对象；'
-+        '回调选定的是事件源名（须有声明）、载荷值与幂等键，落在声明的目标之内，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。不经准入一点同 TR-132（OOS-01）。'
++        '所凭的声明与写集同 TR-132 依据所写：附录 F `insert_entity_row_in_tx` 一行（含 K4 外键放在该实体上的关系的连接、K5 载荷）与 SW-011、SW-031 两行的全部对象；'
++        '回调选定的是事件源名（须有声明）、载荷值与幂等键，被写的实体、关系、列与变更种类由声明静态确定、取值来自回调，判断与 TR-132 依据中那一句相同，'
++        '不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。不经准入一点同 TR-132（OOS-01）。'
 +        '不带前提。与暂定类别（规则 C7）相同。'),
 +    'TR-144': ('A 批·入口', 'PostCommitContext::erase_subject', '由声明驱动的框架写',
 +        _A32 + _P32 + _FWD32 +
@@ -278,14 +294,23 @@ index 9232fcb..e03cce3 100644
 +        _A32 + _P32 + _ENTRY32 +
 +        '方法体 `src/runtime/compliance.mbt:2285`–`:2343`：主体种类或 id 为空即报错；否则在框架可重试事务里（`:2314`）调私有的 `erase_subject_in_tx`（`:2319`；定义 `:1305` 起），'
 +        '提交后回收被擦除行引用的大对象（`:2336`；`reclaim_committed_external_blobs` 在 `:1285` 调 `ExternalBlobStore::delete`，汇点 S5），再以脱敏后的事件调 `after_commit`（`:2340`）。'
-+        '`erase_subject_in_tx` 只取 schema 为该主体种类声明的 `@pii` 绑定（`plan.pii_bindings_for_subject`，`:1336`）。本行自己的写（premises.txt 第 (5) 节）落在这些绑定所在的记录与列上，'
-+        '按模式 `Erase` 删除、`Pseudonymize(token)` 改写（分支在 `:1480`、`:1822`、`:1933`）：关系的连接（`:1837`–`:1838` SW-029，`:1888`–`:1889` SW-039）、'
-+        '实体行与事件实体中匹配的行（`:2044`–`:2045` SW-027，`:2098`–`:2099` SW-036），以及 `_DispatchIdempotency_` 中与该主体相关的行（`:2237`–`:2238`，SW-026）。'
-+        '经别的人口行做的写：调度器传播（`:2177`，TR-167）；第一阶段钩子与其后的传播（`:2186`，HX-074）；`PiiErasureHook`（`:2256`，HX-071、HX-072）；`RuntimeHook::before_commit`（`:2262`，HX-075）。'
-+        '所凭的声明：schema 的 `@pii` 注解（主体种类、主体键路径与列）与实体、关系的定义。'
-+        '写集：附录 F SW-027、SW-029、SW-036、SW-039、SW-026 各行「由声明决定」的全部对象，加上提交后对被引用载荷的删除（S5）。'
-+        '调用方选定的是主体种类、主体 id 与模式（含假名记号）；被写的实体、关系与列只取自该主体种类的 `@pii` 声明，被写的记录是主体匹配的记录，'
-+        '落在声明的目标之内，按 P-1 口径 (a) 写集由声明静态确定，不以 D-11 (iv) 或 D-13 (iv) 的修复为前提。'
++        '本行自己的写（premises.txt 第 (5)(10) 节）都在 `erase_subject_in_tx` 里，被写的行按选法分三种：'
++        '(a) schema 为该主体种类声明的 `@pii` 绑定（`plan.pii_bindings_for_subject`，`:1336`）所在的实体与关系中主体匹配的行，按模式 `Erase` 删除、`Pseudonymize(token)` 改写绑定列'
++        '（分支在 `:1480`、`:1822`、`:1933`）：关系的连接（`:1837`–`:1838` SW-029，`:1888`–`:1889` SW-039）与实体行（`:2044`–`:2045` SW-027，`:2098`–`:2099` SW-036）；'
++        '(b) 交互事件行：在内建的 `_InteractionEvent_` 与 schema 中各交互声明的 `event_entity_name` 这些事件实体里（`:1532`–`:1537`），'
++        '`user_id` 等于主体 id、或 `payload_json`、`result_ids_json` 以带边界的记号含主体 id 的行（`:1547`–`:1600`，`text_mentions_subject_id` 在 `:617`），'
++        '不论主体种类、也不论该事件实体有无 `@pii` 列，两种模式都删除（`:1725`–`:1738`，经同一处 `:2044` 的 SW-027），正在派发的那一行除外；'
++        '其中 `_InteractionEvent_` 里没有匹配 `@pii` 列的行，删除不进入传播（`:1975`–`:1978`、`:2024`–`:2030`），其余随事实变更传播；'
++        '(c) 框架表 `_DispatchIdempotency_` 中幂等键、结果或上下文以同样的记号含主体 id 或 (b) 中被删事件 id 的行（`:2196`–`:2236`，候选由 `find_dispatch_idempotency_candidates_in_tx` 在 `:2201` 读出），'
++        '删除（`:2237`–`:2238`，SW-026），当前派发自己的键除外。'
++        '核对（premises.txt 第 (8) 节）：附录 A 中所在声明为 `erase_subject_in_tx` 的 5 个与 `reclaim_committed_external_blobs` 的 1 个调用点，在本树上就是上面所引的 '
++        '`:1837`、`:1888`、`:2044`、`:2098`、`:2237` 与 `:1285`，没有别的；`after_commit`（`:2340`）是 `RuntimeHook` 的方法，只收到操作名与事件数组（`src/runtime/pkg.generated.mbti:909`），不是人口行。'
++        '经别的人口行做的写：调度器传播（`src/runtime/compliance.mbt:2177`，TR-167）；第一阶段钩子与其后的传播（`:2186`，HX-074）；`PiiErasureHook`（`:2256`，HX-071、HX-072）；`RuntimeHook::before_commit`（`:2262`，HX-075）。'
++        '所凭的声明：schema 的 `@pii` 注解（主体种类、主体键路径与列）、实体与关系的定义、各交互声明的事件实体；另有框架表 `_DispatchIdempotency_`。'
++        '写集：附录 F SW-027、SW-029、SW-036、SW-039、SW-026 各行点名的记录与「由声明决定」的全部对象，加上提交后对被引用载荷的删除（S5）。'
++        '调用方选定的是主体种类、主体 id 与模式（含假名记号）。在 (a) 里，被写的实体、关系与列由该主体种类的 `@pii` 声明决定；在 (b)(c) 里，被写的是 schema 声明的事件实体与框架表，变更种类是删除；'
++        '被写的记录由调用方给的主体 id 选出，(b)(c) 的选法是上述记号匹配，不受主体种类与 `@pii` 声明限制。'
++        '实体、关系、列与变更种类都由声明与框架静态确定，取值来自调用方，按 P-1 口径 (a) 成立；D-11 (iv)、D-13 (iv) 管计算的属主与输出，本行不以它们的修复为前提。'
 +        '不带前提。与暂定类别（规则 C7）相同。'),
 +    'TR-128': ('A 批·入口', 'Controller::setup_with_mode', '由声明驱动的框架写',
 +        _A32 + _P32 + _ENTRY32 +
@@ -310,8 +335,8 @@ index 9232fcb..e03cce3 100644
 +})
 +
 +_TXH32 = ('共用条件（premises.txt 第 (7) 节）：本组各行是 `pub(open)` trait（`src/runtime/pkg.generated.mbti:861` `AsyncTaskLifecycleHook`、`:889` `PiiErasureHook`、`:905` `RuntimeHook`）的方法，'
-+          '参数里可写的只有内核的事务连接 `&@driver.TransactionConn`，其余参数都是值：字符串、`ComputationTarget`（`:321` 起，变体只含字符串）、`@json.Json`、事件数组、'
-+          '`PiiErasureMode`、`PiiErasureHookContext`（`:593` 起，`pub(all)`，只有值字段）。钩子由不带能力参数的 `register_async_hook`、`register_hook`、`register_pii_erasure_hook`'
++          '参数里可写的只有内核的事务连接 `&@driver.TransactionConn`，其余参数的类型都不在句柄基础集（第 1 节 (x)）里：字符串、`ComputationTarget`（`:321` 起，变体只含字符串）、`@json.Json`、'
++          '事件数组（`before_commit` 收到的是派发中的事件数组本身，`src/runtime/controller.mbt:3755`）、`PiiErasureMode`、`PiiErasureHookContext`（`src/runtime/pkg.generated.mbti:593` 起，`pub(all)`，只有值字段）。钩子由不带能力参数的 `register_async_hook`、`register_hook`、`register_pii_erasure_hook`'
 +          '（`:413`、`:420`、`:421`）注册，内核在自己的事务里调用它们。持有事务连接就能在内核的事务里执行任意 SQL，不经任何声明；'
 +          '本任务不关闭开放 trait 与回调参数里的事务连接：它属 P-4 (c)，登记为评审账本 OOS-03（`docs/write-surface-closure/write-surface-closure-review.md` 第 16 行），另立任务。'
 +          '按契约 1 C 类「只交出句柄」一条，剩下的写是原始 SQL；按「前提随结论」，只交出事务连接的行不因别的行关闭而改变，不带前提。与已锁定的 HX-002、HX-078 同一处置。')
@@ -340,7 +365,7 @@ index 9232fcb..e03cce3 100644
 +_TR001_CLS = '由声明驱动的框架写'
 +assert ROWS['TR-001'][2] == _TR001_CLS
 +ROWS['TR-001'] = (ROWS['TR-001'][0], ROWS['TR-001'][1], _TR001_CLS, ROWS['TR-001'][3] +
-+    '条件锁定解除（' + _A32 + _P32 + '）：TR-128、TR-129 在本批归由声明驱动的框架写，依据按各自的方法体'
++    _A32 + _P32 + '条件锁定解除：TR-128、TR-129 在本批归由声明驱动的框架写，依据按各自的方法体'
 +    '（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`，与上文所引行号相同）写出与上文 (1)–(4) 相同的四种写，与本行的依据一致；'
 +    '按上文「归类 TR-128、TR-129 的一步须与本行一致」，条件锁定在本步解除，归类与裁定步不变。')
 +
