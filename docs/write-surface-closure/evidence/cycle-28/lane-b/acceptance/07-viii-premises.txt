@@ -1,0 +1,92 @@
+# Every command quoted in the (viii)-N paragraphs of population.md (a-viii-cmds.tsv, extracted from the double-backtick
+# spans and the single-backtick spans that start with a shell command) run by a-run-viii.sh on a checkout of 0a81e35 and of
+# d8989bb (docs/write-surface-closure taken from d8989bb in both, so $D and population.md are the locked ones).
+# Outputs compared byte for byte, then with line numbers masked (sed 's/:[0-9]+/:N/g; s/^[0-9]+:/N:/; s/[0-9]{3,}/N/g').
+# (viii)-N cited by carried rows: -1 (20 rows), -2 (HX-042 HX-044..HX-049), -3 (HX-056 HX-060 HX-061), -4 (HX-002 HX-050 HX-051
+# HX-054 HX-055), -5 (HX-116 HX-119), -6 (HX-125), -8 (SN-001..SN-006), -9 and -10 (HX-052).
+same-mod-lines  viii-1-0.txt
+same-mod-lines  viii-1-1.txt
+same-mod-lines  viii-1-2.txt
+same-mod-lines  viii-1-3.txt
+DIFFERS         viii-1-4.txt
+    63c63
+    < src/runtime/controller.mbt:N: let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
+    ---
+    > src/runtime/controller.mbt:N: let deleted = self.storage.delete_in_tx(
+same            viii-10-0.txt
+same-mod-lines  viii-10-1.txt
+same            viii-2-0.txt
+DIFFERS         viii-2-1.txt
+    2a3
+    >   "fluxionlab/axiom/internal/kernel",
+DIFFERS         viii-3-0.txt
+    1a2,3
+    > src/runtime/pkg.generated.mbti:N callback-param MISSING
+    > src/runtime/pkg.generated.mbti:N callback-param MISSING
+    4,5d5
+    < src/runtime/pkg.generated.mbti:N callback-param HX-N
+    < src/runtime/pkg.generated.mbti:N callback-param HX-N
+    8c8
+    < src/runtime/pkg.generated.mbti:N callback-param HX-N
+same            viii-3-1.txt
+DIFFERS         viii-4-0.txt
+    6,7c6,7
+    < src/runtime/pkg.generated.mbti:N HX-N hands-out: ComputationContext
+    < src/runtime/pkg.generated.mbti:N HX-N hands-out: @storage.ERStorage
+    ---
+    > src/runtime/pkg.generated.mbti:N HX-N hands-out: @driver.SqlValue?
+    > src/runtime/pkg.generated.mbti:N HX-N hands-out: @core.Schema
+    10,11c10,11
+    < src/storage/pkg.generated.mbti:N HX-N hands-out: ERStorage
+DIFFERS         viii-5-0.txt
+    2,3c2,3
+    < src/storage/pkg.generated.mbti:N HX-N
+    < src/storage/pkg.generated.mbti:N HX-N
+    ---
+    > src/storage/pkg.generated.mbti:N MISSING
+    > src/storage/pkg.generated.mbti:N MISSING
+same            viii-6-0.txt
+same            viii-6-1.txt
+same            viii-6-2.txt
+same-mod-lines  viii-6-3.txt
+same-mod-lines  viii-7-0.txt
+same            viii-7-1.txt
+DIFFERS         viii-7-2.txt
+    3a4
+    >   "fluxionlab/axiom/internal/kernel",
+DIFFERS         viii-7-3.txt
+    1,5c1,44
+    <    2 &@driver.DatabaseDriver, AtomicTarget
+    <   17 &@driver.DatabaseDriver, String
+    <    1 &@driver.TransactionConn, Array[(String, String)]
+    <    2 &@driver.TransactionConn, AtomicTarget
+    <   22 &@driver.TransactionConn, String
+    ---
+    >    1 NO-MATCH line N
+same            viii-8-0.txt
+same            viii-8-1.txt
+same            viii-8-2.txt
+same-mod-lines  viii-8-3.txt
+DIFFERS         viii-9-0.txt
+    6,15c6,16
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_global_owner @N first-write=self.storage.set_global_value_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_entity_owner @N first-write=insert_entity_row_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_entity_owner @N first-write=self.storage.update_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_entity_owner @N first-write=upsert_entity_row_by_key_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_entity_owner @N first-write=self.storage.delete_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_relation_owner @N first-write=insert_relation_link_in_tx @N
+    < TR-N src/runtime/protocol.mbt:N-N guard=require_relation_owner @N first-write=self.storage.update_relation_by_id_in_tx @N
+same            viii-9-1.txt
+same            viii-9-2.txt
+# Reading of the DIFFERS entries:
+#  viii-1-0 (same after masking) and viii-3-0 header line "#total-mentioning 380 hands-out 105" -> "379 / 104": one handout fewer
+#    (the Controller field `storage` is no longer public); the filtered output that
+#    (viii)-1 (b) cites ("→ 7 行") is unchanged. The MISSING lines of viii-3-0, and viii-4-0, viii-5-0, viii-7-3, viii-9-0, come from
+#    commands that read fixed line numbers of the locked tree (population positions, $D/handout.tsv) out of the moved d8989bb files:
+#    artefacts of the command, not changed premises.
+#  viii-1-4: END lines of g1_bodies.sh moved (notation reflow); masked compare differs only in the END numbers.
+#  viii-2-1: REAL. (viii)-2 (b) states that src/driver/pkg.generated.mbti imports only core and debug; on d8989bb it also imports
+#    fluxionlab/axiom/internal/kernel (and src/driver/moon.pkg gained the import). Cited by the carried rows HX-042, HX-044..HX-049.
+#    carry.py does not compare import blocks or moon.pkg; a-expect.py shared that blind spot.
+#  viii-7-2: REAL, the same for src/storage; (viii)-7 is cited by SW-001..SW-044 only, already 重裁.
+# The public surface of src/internal/kernel on d8989bb is `type Cap` and `Cap::mint()` only (its pkg.generated.mbti).

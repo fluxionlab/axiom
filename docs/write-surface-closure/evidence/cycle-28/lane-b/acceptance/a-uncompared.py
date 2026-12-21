@@ -35,3 +35,9 @@ for n in sorted(names):
         print(f'  names a changed symbol: {n} in {sorted(names[n])}')
 print('  `@driver.with_transaction` is the driver function (identical after normalisation; only the root re-export is gone);')
 print('  `storage` in HX-052 is the parameter of ComputationContext::new, not the Controller field.')
+# (c) the type whose declaration differs is `struct Controller`: every sentence of a carried row that names `Controller`
+print('# (c) sentences of carried rows that name `Controller` without a location (read: none relies on a public field of Controller)')
+for rid in carry:
+    c = [x.strip() for x in [x for x in L if x.startswith(f'| {rid} |')][0].split('|')]
+    for s in re.split(r'(?<=[。；])', '|'.join(c[7:-1])):
+        if '`Controller`' in s: print(f'  {rid}: {s.strip()[:220]}')

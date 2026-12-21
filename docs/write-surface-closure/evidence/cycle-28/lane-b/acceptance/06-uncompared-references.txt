@@ -9,3 +9,14 @@
   names a changed symbol: storage in ['HX-052']
   `@driver.with_transaction` is the driver function (identical after normalisation; only the root re-export is gone);
   `storage` in HX-052 is the parameter of ComputationContext::new, not the Controller field.
+# (c) sentences of carried rows that name `Controller` without a location (read: none relies on a public field of Controller)
+  TR-133: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  TR-134: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  TR-136: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  TR-137: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  TR-138: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  TR-139: 本行：接收者 `Controller` 由应用经 `Controller::new`（`src/runtime/pkg.generated.mbti:398`）自己构造。
+  HX-054: 拿到一个不是自己构造的 `Controller` 的代码（HX-082 `ManagedRuntime.controller`、HX-083 `MigrationHandlerContext.controller`）经它拿到的不是自己开的 driver（设计 D-05）。
+  HX-055: 与 HX-054 同形：拿到一个不是自己构造的 `Controller` 的代码经它拿到的不是自己开的 driver（设计 D-05），所以不归 OOS-05。
+  HX-116: 它在 HX-118 之上多给的：不必先取得 `ERStorage` 句柄，任何持有 `Controller` 的代码都能调用，包括拿到不是自己构造的 `Controller` 的迁移处理器与受管运行时的使用者（HX-082、HX-083，设计 D-05）。
+  HX-125: 它在 HX-126 之上多给的：不必先取得 `ERStorage` 句柄，任何持有 `Controller` 的代码都能调用，包括拿到不是自己构造的 `Controller` 的迁移处理器与受管运行时的使用者（HX-082、HX-083，设计 D-05）。
