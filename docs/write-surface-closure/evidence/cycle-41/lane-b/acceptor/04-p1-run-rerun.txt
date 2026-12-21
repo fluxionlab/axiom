@@ -1,0 +1,43 @@
+# worker's p1/run.sh rerun by the acceptor on a plain clone at b767073, compared with the committed p1-run.txt after replacing the commit id:
+$ diff <(git show b767073:docs/write-surface-closure/evidence/cycle-41/lane-b/p1/p1-run.txt | sed 's/f7cf945/<rev>/g') <(sed 's/b767073/<rev>/g' docs/write-surface-closure/evidence/cycle-41/lane-b/p1/p1-run.txt); echo exit=$?
+exit=0
+
+# FOCUS lines and the outgoing-edge query from the rerun:
+exit=0
+exit=0
+exit=0
+exit=0
+exit=0
+exit=0
+entries 43 reached 118 guarded-stops 12 unguarded write declarations 9 excluded 0
+entries 1 reached 19 guarded-stops 6 unguarded write declarations 3 excluded 1
+entries 2 reached 30 guarded-stops 0 unguarded write declarations 21 excluded 0
+entries 1 reached 2 guarded-stops 0 unguarded write declarations 1 excluded 0
+entries 33 reached 34 guarded-stops 12 unguarded write declarations 7 excluded 0
+== union of the groups base,async,migration,fence,app
+entries 80 reached 171 guarded-stops 12 unguarded write declarations 31 excluded 1
+FOCUS	ComputationContext::set_owned_global_value	base=GUARDED@src/runtime/protocol.mbt:609	async=GUARDED@src/runtime/protocol.mbt:609	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:609	union=GUARDED@src/runtime/protocol.mbt:609
+FOCUS	ComputationContext::update_owned_entity	base=GUARDED@src/runtime/protocol.mbt:643	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:643	union=GUARDED@src/runtime/protocol.mbt:643
+FOCUS	ComputationContext::upsert_owned_entity_by_key	base=GUARDED@src/runtime/protocol.mbt:668	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:668	union=GUARDED@src/runtime/protocol.mbt:668
+FOCUS	ComputationContext::delete_owned_entity	base=GUARDED@src/runtime/protocol.mbt:690	async=GUARDED@src/runtime/protocol.mbt:690	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:690	union=GUARDED@src/runtime/protocol.mbt:690
+FOCUS	ComputationContext::create_owned_relation	base=GUARDED@src/runtime/protocol.mbt:711	async=GUARDED@src/runtime/protocol.mbt:711	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:711	union=GUARDED@src/runtime/protocol.mbt:711
+FOCUS	ComputationContext::update_owned_relation_by_id	base=GUARDED@src/runtime/protocol.mbt:735	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:735	union=GUARDED@src/runtime/protocol.mbt:735
+FOCUS	ComputationContext::delete_owned_relation	base=GUARDED@src/runtime/protocol.mbt:758	async=GUARDED@src/runtime/protocol.mbt:758	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:758	union=GUARDED@src/runtime/protocol.mbt:758
+FOCUS	ComputationContext::update_owned_property	base=GUARDED@src/runtime/protocol.mbt:826	async=GUARDED@src/runtime/protocol.mbt:826	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:826	union=GUARDED@src/runtime/protocol.mbt:826
+FOCUS	ComputationContext::atomic_delta_owned	base=GUARDED@src/runtime/protocol.mbt:865	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:865	union=GUARDED@src/runtime/protocol.mbt:865
+FOCUS	ComputationContext::compare_and_set_owned	base=GUARDED@src/runtime/protocol.mbt:890	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:890	union=GUARDED@src/runtime/protocol.mbt:890
+FOCUS	ComputationContext::compare_and_set_relation_owned	base=GUARDED@src/runtime/protocol.mbt:921	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:921	union=GUARDED@src/runtime/protocol.mbt:921
+FOCUS	ComputationContext::lock_internal_state	base=REPORT@src/runtime/protocol.mbt:541	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:541	union=REPORT@src/runtime/protocol.mbt:541
+FOCUS	ComputationContext::atomic_compare_and_set_internal_state	base=REPORT@src/runtime/protocol.mbt:568	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:568	union=REPORT@src/runtime/protocol.mbt:568
+FOCUS	ComputationContext::atomic_increment_internal_state	base=REPORT@src/runtime/protocol.mbt:590	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:590	union=REPORT@src/runtime/protocol.mbt:590
+FOCUS	ComputationContext::advance_external_process_fence	base=not-reached	async=not-reached	migration=not-reached	fence=REPORT@src/runtime/protocol.mbt:951	app=REPORT@src/runtime/protocol.mbt:951	union=REPORT@src/runtime/protocol.mbt:951
+FOCUS	ensure_entity_row_by_key_in_tx	base=REPORT@src/runtime/row_insert.mbt:155	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/row_insert.mbt:155	union=REPORT@src/runtime/row_insert.mbt:155
+FOCUS	apply_computation_output	base=REPORT@src/runtime/scheduler.mbt:1513	async=REPORT@src/runtime/scheduler.mbt:1513	migration=not-reached	fence=not-reached	app=not-reached	union=REPORT@src/runtime/scheduler.mbt:1513
+FOCUS	mark_task_status_in_tx	base=not-reached	async=EXCLUDED@src/async_computations/engine.mbt:586	migration=not-reached	fence=not-reached	app=not-reached	union=EXCLUDED@src/async_computations/engine.mbt:586
+FOCUS	ComputationContext::schedule_timer	base=reached-not-a-sink@src/runtime/protocol.mbt:306	async=not-reached	migration=not-reached	fence=not-reached	app=reached-not-a-sink@src/runtime/protocol.mbt:306	union=reached-not-a-sink@src/runtime/protocol.mbt:306
+exit=0
+exit=0
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1548:11
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1552:11
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1685:13
+exit=0

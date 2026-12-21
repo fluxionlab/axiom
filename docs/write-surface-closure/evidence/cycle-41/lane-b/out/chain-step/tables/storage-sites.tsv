@@ -1,0 +1,83 @@
+src/storage/atomic.mbt:273	execute	DML
+src/storage/atomic.mbt:344	execute	DML
+src/storage/atomic.mbt:509	execute	DML
+src/storage/er_storage.mbt:545	execute	DDL
+src/storage/er_storage.mbt:555	execute	DDL
+src/storage/er_storage.mbt:567	execute	DDL
+src/storage/er_storage.mbt:582	execute	DDL
+src/storage/er_storage.mbt:598	execute	DDL（CREATE SEQUENCE）
+src/storage/er_storage.mbt:855	execute	DML
+src/storage/er_storage.mbt:916	execute	DML
+src/storage/er_storage.mbt:1262	execute	DML
+src/storage/er_storage.mbt:2522	execute	会话设置（hnsw 迭代扫描）
+src/storage/er_storage.mbt:3106	execute	DML
+src/storage/er_storage.mbt:3710	execute	DML
+src/storage/er_storage.mbt:3874	execute	DML
+src/storage/er_storage.mbt:3995	execute	DML
+src/storage/er_storage.mbt:4016	execute	DML
+src/storage/er_storage.mbt:4452	execute	DML
+src/storage/er_storage.mbt:4687	execute	DML
+src/storage/global_state.mbt:37	execute	DDL
+src/storage/global_state.mbt:287	execute	DML
+src/storage/global_state.mbt:353	execute	DML
+src/storage/global_state.mbt:369	execute	DML
+src/storage/idempotency.mbt:81	execute	DDL
+src/storage/idempotency.mbt:264	execute	DML
+src/storage/idempotency.mbt:388	execute	DML
+src/storage/idempotency.mbt:535	execute	DML
+src/storage/relation_writes.mbt:650	execute	DML
+src/storage/rich_queries.mbt:1621	execute	会话设置（hnsw 迭代扫描）
+src/storage/rich_queries.mbt:1785	execute	DML
+src/storage/atomic.mbt:229	query	DML（… RETURNING）
+src/storage/atomic.mbt:304	query	DML（… RETURNING）
+src/storage/atomic.mbt:384	query	DML（… RETURNING）
+src/storage/atomic.mbt:483	query	读
+src/storage/atomic.mbt:558	query	DML（… RETURNING）
+src/storage/atomic.mbt:579	query	读
+src/storage/atomic.mbt:623	query	DML（… RETURNING）
+src/storage/atomic.mbt:670	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:248	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:388	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:706	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:1075	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:1421	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:1752	query	DML（… RETURNING）
+src/storage/concurrency_primitives.mbt:1867	query	DML（… RETURNING）
+src/storage/equi_join_hydration.mbt:383	query	读
+src/storage/equi_join_hydration.mbt:399	query	读
+src/storage/er_storage.mbt:255	query	序列 nextval
+src/storage/er_storage.mbt:279	query	读
+src/storage/er_storage.mbt:306	query	序列 nextval
+src/storage/er_storage.mbt:337	query	读
+src/storage/er_storage.mbt:364	query	序列 setval（转发闭包）
+src/storage/er_storage.mbt:603	query	读
+src/storage/er_storage.mbt:607	query	序列 setval（转发闭包）
+src/storage/er_storage.mbt:615	query	读
+src/storage/er_storage.mbt:2510	query	读
+src/storage/er_storage.mbt:2889	query	DML（… RETURNING）
+src/storage/er_storage.mbt:3073	query	DML（… RETURNING）
+src/storage/er_storage.mbt:3315	query	读
+src/storage/er_storage.mbt:3334	query	读
+src/storage/er_storage.mbt:3636	query	读
+src/storage/er_storage.mbt:3765	query	读
+src/storage/er_storage.mbt:3956	query	DML（… RETURNING）
+src/storage/er_storage.mbt:5072	query	读
+src/storage/er_storage.mbt:5089	query	读
+src/storage/er_storage.mbt:5129	query	读
+src/storage/filtered_views.mbt:427	query	读
+src/storage/global_state.mbt:291	query	读
+src/storage/global_state.mbt:313	query	读
+src/storage/global_state.mbt:332	query	读
+src/storage/idempotency.mbt:202	query	读
+src/storage/idempotency.mbt:304	query	读
+src/storage/idempotency.mbt:478	query	读
+src/storage/relation_writes.mbt:168	query	读
+src/storage/relation_writes.mbt:397	query	读
+src/storage/relation_writes.mbt:535	query	读
+src/storage/rich_queries.mbt:243	query	读
+src/storage/rich_queries.mbt:258	query	读
+src/storage/rich_queries.mbt:904	query	读
+src/storage/rich_queries.mbt:919	query	读
+src/storage/rich_queries.mbt:1610	query	读
+src/storage/rich_queries.mbt:1667	query	读
+src/storage/sql_compiler.mbt:3391	query	读
