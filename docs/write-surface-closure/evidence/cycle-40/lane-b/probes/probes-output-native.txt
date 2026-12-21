@@ -1,4 +1,4 @@
-# src/ of 25f63cc (git diff --quiet 8fa5caf 25f63cc -- src: exit=0)
+# src/ of 7e0baf0 (git diff --quiet 8fa5caf 7e0baf0 -- src: exit=0)
 $ moon test --target native src/wsc_c40b_probes_test.mbt
 N1 control (no foreign key): accepted
 N1 PHostW links after control=0
@@ -23,6 +23,7 @@ N3 dictionary key {
   values: [Text("__axiom_avg__:self_chosen:rec_1")],
 }
 N3 AHost avg_decl=Some(Float(2)) avg_app=Some(Float(2))
+N3b setup: raised: DuplicateComputation("decl_avg")
 N4 Schema::compile accepted
 N4 setup: ok
 N4 create NTrig: ok

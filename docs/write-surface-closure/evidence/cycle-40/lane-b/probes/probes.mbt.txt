@@ -333,7 +333,15 @@ async test "c40b probe N2: migration rebuild applies a RecordPatch column outsid
 /// Average handle it builds itself under the id `self_chosen`. The internal state that the built-in handle writes
 /// through ComputationContext::set_internal_state lands under the id the factory chose, not the binding's id.
 /// Control: the same Average declared in the schema (id `decl_avg`) keys its state by the binding id.
+/// N3b: the factory picks `decl_avg`, the id of the other declared binding; reports whether setup refuses it and,
+/// if not, which keys the two computations write.
 async test "c40b probe N3: internal state key namespace chosen by an application factory" {
+  c40b_n3("N3", "self_chosen")
+  c40b_n3("N3b", "decl_avg")
+}
+
+///|
+async fn c40b_n3(label : String, factory_id : String) -> Unit raise Error {
   let sd = @axiom.SqliteDriver::open_memory()
   let driver : &@axiom.DatabaseDriver = sd
   let host = @axiom.Entity::new("AHost", properties=[
@@ -389,8 +397,8 @@ async test "c40b probe N3: internal state key namespace chosen by an application
     driver,
     registry=@axiom.builtin_computation_registry(schema),
   )
-  ctrl.register_custom_computation_binding_factory("app_cb", fn(_id, target, _binding) {
-    @axiom.build_computation_handle_from_binding("self_chosen", target, made_up, schema=Some(schema))
+  ctrl.register_custom_computation_binding_factory("app_cb", fn(_id, target, _binding) raise @axiom.RuntimeError {
+    @axiom.build_computation_handle_from_binding(factory_id, target, made_up, schema=Some(schema))
   })
   let setup = try {
     ctrl.setup()
@@ -398,7 +406,11 @@ async test "c40b probe N3: internal state key namespace chosen by an application
   } catch {
     err => "raised: " + @debug.to_string(err)
   }
-  println("N3 setup: " + setup)
+  println(label + " setup: " + setup)
+  if setup != "ok" {
+    driver.close()
+    return
+  }
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
   let _ = tw.create_fact("AHost", Map([("k", @axiom.SqlValue::Text("h1"))]))
   let res = try {
@@ -410,13 +422,13 @@ async test "c40b probe N3: internal state key namespace chosen by an application
   } catch {
     err => "raised: " + @debug.to_string(err)
   }
-  println("N3 create ASrc: " + res)
+  println(label + " create ASrc: " + res)
   for k in c40b_dict_keys(driver) {
-    println("N3 dictionary key " + k)
+    println(label + " dictionary key " + k)
   }
   for r in ctrl.find_records("AHost") {
     println(
-      "N3 AHost avg_decl=" + @debug.to_string(r.get("avg_decl")) + " avg_app=" +
+      label + " AHost avg_decl=" + @debug.to_string(r.get("avg_decl")) + " avg_app=" +
       @debug.to_string(r.get("avg_app")),
     )
   }
