@@ -78,12 +78,12 @@
 下一步是 **M-02 收口与 M-03 第 (1) 步**：同一个工作者，第 25 圈一次验收。
 
 **A. M-02 收口。**
-- 工作者在改动 `src/` 之前，在复评 c23 的提交上运行 M-02 的验收命令，输出放 `evidence/cycle-25/m02-closure/`：
+- 工作者在改动 `src/` 之前，在本步改动 `src/` 之前的最后一个提交（下称「收口提交」；它与复评 c23 的提交只差派发记录）上运行 M-02 的验收命令，输出放 `evidence/cycle-25/m02-closure/`：
   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，162 段；
   - `disposition.py check`；
   - P1 的 `base` 与 `all` 两种运行（`population.md` 第 1 节 (xvi)-1、-2）。
-- 然后在设计第 7 节的表里把 M-02 标为 `待审`。
-- 验收者核对三件事：
+- 然后在提案段与本圈 `retro.md` 工作者条目里标 M-02 `待审`（同 M-01 第 4 步的做法；工作者不改设计正文）。
+- 验收者在收口提交的干净克隆上复跑这三项（不是在本步最后一个代码提交上：M-03 改动 `src/` 之后，派生输出按构造会变），核对三件事：
   - 162 段的退出码与 `evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt` 逐段相同；
   - `violations 0`；
   - P1 两种运行与 `evidence/cycle-22/p1-base-output.txt`、`p1-output.txt` 逐行相同。
@@ -119,28 +119,22 @@
 
 ## 门禁
 
-- **不得退化：**
-  - **`src/` 不改。** M-02 各步不改 `src/`。若改了，该步提交上 `bash scripts/ci.sh` 必须退出码 0，测试数相对 82 / 840 / 807 的每一处变化都对应 `test-changes.md` 的一条。
-  - **原子写符号。** 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索保持 0。
-  - **派生命令。** `population.md` 的每条派生命令（`evidence/cycle-6/01-rerun.sh`，162 段）在步提交上可复跑，退出码与 `evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt` 逐段相同。
-  - **人口与派生的一致性：**
-    - 生成脚本的输出与 `population.md` 逐行相同；
-    - `Self` 覆盖命令的 `MISSING` 为 0；
-    - `row-ids.tsv` 与人口的编号差集为空。
-  - **写集与附录：**
-    - 附录 F 可达集复算 0 处不符；
-    - 附录 G 反向核对 0 处未归到；
-    - `writeset-edges-identical`。
-  - **处置清单与 P1：**
-    - `disposition.py check` 为 `violations 0`；
-    - P1：`p1-backtest-identical`、`p1-output-identical`。
-  - **第 3 节。** 与 `299e127` 逐字节相同（`section3-rows-identical-299e127`）。
+- **不得退化**（复评 c23 按提交分开写）：
+  - **在收口提交上**（M-02 的派生类门禁只在这里核对）：
+    - `population.md` 的每条派生命令（`evidence/cycle-6/01-rerun.sh`，162 段）可复跑，退出码与 `evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt` 逐段相同；
+    - 生成脚本的输出与 `population.md` 逐行相同，`Self` 覆盖命令的 `MISSING` 为 0，`row-ids.tsv` 与人口的编号差集为空；
+    - 附录 F 可达集复算 0 处不符，附录 G 反向核对 0 处未归到，`writeset-edges-identical`；
+    - `disposition.py check` 为 `violations 0`；P1：`p1-backtest-identical`、`p1-output-identical`；
+    - 第 3 节与 `299e127` 逐字节相同。
+  - **在 M-03 的步提交上：**
+    - `bash scripts/ci.sh` 退出码 0，测试数 82 / 840 / 807 的每一处变化都对应 `test-changes.md` 的一条；
+    - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索保持 0；
+    - 契约 1 B (2)–(5) 对本步落地的行成立；
+    - `population.md` 与 `evidence/cycle-6/` 不改。派生在 `src/` 改动之后不再与锁定的人口逐段相同，这是预期；下一次重跑在 M-04 第 (7) 步（P1 与三份清单）与 M-07 第 (2) 步（全部人口）。
   - **本文件。** 提案段之前的内容只由验收者或评审改，由 hunk 核对命令判定。
-- **当前应红**（与第 5–22 圈相同，用台账里的复跑命令；`src/` 未改，状态不变）：
-  - H-3 2/2，第 289 行；
-  - H-4 4/4，第 216 行；
-  - `ActionWriteContext` 的 H-1 4/4（第 422 行）与 H-2 4/4（第 319、327 行）；
-  - 含 `Controller` 或作用域格子的三份探针在 HEAD 上编译失败，共 12 处 `[4015]`。
+- **当前应红**（用台账里的复跑命令）：
+  - 在 `e225a67` 的检出上拷入探针复跑（台账写的复跑方式），结论不受本任务改动影响：H-3 2/2（第 289 行）；H-4 4/4（第 216 行）；`ActionWriteContext` 的 H-1 4/4（第 422 行）与 H-2 4/4（第 319、327 行）。
+  - 在 HEAD 上：含 `Controller` 或作用域格子的三份探针编译失败，共 12 处 `[4015]`（与第 5–23 圈相同）。M-03 第 (1) 步之后另有一处预期的变化：`evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 的正对照调用 `ctrl.storage.set_global_value_in_tx`（第 189 行），该方法加闸后这份探针在 HEAD 上也编译失败。台账写明它的正对照用到加闸符号、只放 `evidence/`，基线上的复跑不变。
 - **完成应绿：**
   - M-02 收口：上文 A 的三项复跑与第 23 圈相同。
   - M-03 第 (1) 步：上文 B 的第 1–6 条。
