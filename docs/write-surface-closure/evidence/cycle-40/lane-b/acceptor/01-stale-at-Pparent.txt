@@ -1,0 +1,24 @@
+## cycle-38 table sink-encl.tsv --at 0 @6bf8fc6
+6bf8fc6	rows=140	resolve=140	stale=0
+exit=0
+## my table sink-encl.tsv --at 0 @6bf8fc6
+6bf8fc6	rows=140	resolve=140	stale=0
+exit=0
+## archived cycle-6 sink-encl.tsv --at 0 @6bf8fc6
+exit=1
+## cycle-38 table all-edges2.tsv --at 0 @6bf8fc6
+6bf8fc6	rows=205	resolve=205	stale=0
+exit=0
+## my table all-edges2.tsv --at 0 @6bf8fc6
+6bf8fc6	rows=210	resolve=210	stale=0
+exit=0
+## archived cycle-6 all-edges2.tsv --at 0 @6bf8fc6
+exit=1
+## cycle-38 table all-edges2.tsv --at 2 @6bf8fc6
+6bf8fc6	rows=232	resolve=232	stale=0
+exit=0
+## my table all-edges2.tsv --at 2 @6bf8fc6
+6bf8fc6	rows=239	resolve=239	stale=0
+exit=0
+## archived cycle-6 all-edges2.tsv --at 2 @6bf8fc6
+exit=1

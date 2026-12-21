@@ -1,0 +1,8 @@
+$ git rev-parse --git-common-dir --git-dir --show-toplevel
+.git
+.git
+/private/tmp/claude-501/s/189661908435/scratchpad/c40b-worker/clone
+$ git worktree list | wc -l
+       1
+$ git diff --quiet 8fa5caf 25f63cc -- src; echo exit=$?
+exit=0
