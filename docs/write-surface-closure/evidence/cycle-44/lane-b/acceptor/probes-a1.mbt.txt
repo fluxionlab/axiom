@@ -1,0 +1,135 @@
+// Cycle 44 lane B, acceptor: the cycle-42 acceptor probe A1 (evidence/cycle-42/lane-b/acceptor/probes-acc.mbt.txt),
+// changed in one place only: the schema now declares the global `g_tk` and the asynchronous computation binding `g_tk` on Global("g_tk")
+// with the same AsyncConfig, because since 1b09462 an async definition without such a binding is refused at setup.
+// A2 is left out. One-off; not part of src/. run-a1.sh copies this file to src/wsc_c44b_acc_a1_test.mbt of a copy of
+// the tree and runs it, --target native, on SQLite and on the isolated PostgreSQL (127.0.0.1:55439). Nothing asserts.
+
+///|
+fn acc_forged(
+  kind : @axiom.MutationEventKind,
+  name : String,
+  id : String,
+  fields : Array[(String, @axiom.SqlValue)],
+) -> @axiom.RecordMutationEvent {
+  let m : Map[String, @axiom.SqlValue] = Map::from_array(fields)
+  m.set("id", @axiom.SqlValue::Text(id))
+  @axiom.RecordMutationEvent::new(
+    kind~,
+    record_name=name,
+    record_id=id,
+    record=Some(@axiom.Record::new(fields=m)),
+    changed_keys=m.keys().collect(),
+  )
+}
+
+///|
+async fn acc_step(label : String, tag : String, f : async () -> Unit raise Error) -> Unit {
+  let res = try {
+    f()
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " [" + tag + "] " + res)
+}
+
+///|
+/// A1 (TR-007, TR-008, TR-012): an async definition whose `AsyncConfig.task_record_name` equals the physical table of
+/// the fact entity `Tk` (which has a `status` column). `invalidate_unapplied_tasks(.., All)` runs
+/// `DELETE FROM <task table> WHERE status IN ('pending','success')`. Control: the same with the default task table.
+async fn acc_a1(label : String, driver : &@axiom.DatabaseDriver, collide : Bool) -> Unit raise Error {
+  let tk = @axiom.Entity::new("Tk", properties=[
+    @axiom.Property::string("status"),
+    @axiom.Property::string("label"),
+  ])
+  let src = @axiom.Entity::new("ASrc", properties=[@axiom.Property::string("k")])
+  let tbl = if collide { "Tk" } else { "" }
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("acc_a1", entities=[tk, src], dictionaries=[
+      @axiom.RealDictionary::new("g_tk", @axiom.ScalarType::Int),
+    ], computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("g_tk"),
+        target=@axiom.BindingTarget::Global("g_tk"),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(
+            name="g_tk",
+            async_config=Some(@axiom.AsyncConfig::new(task_record_name=tbl)),
+          ),
+        ),
+      ),
+    ]),
+  ])
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  let eng = @axiom.AsyncComputationEngine::new()
+  acc_step(label, "register", async fn() raise Error {
+    eng.register(
+      @axiom.AsyncComputationDef::new(
+        "g_tk",
+        @axiom.ComputationTarget::Global("g_tk"),
+        data_dep_sources=["ASrc"],
+        config=@axiom.AsyncConfig::new(task_record_name=tbl),
+        compute=async fn(_ctx, _host) { @axiom.AsyncComputeOutcome::Skip },
+        async_return=async fn(_rctx, _result, _args) { @axiom.AsyncReturnApplyResult::NoOp },
+      ),
+    )
+    println(label + " task table: " + eng.task_table_name("g_tk"))
+  })
+  eng.attach(ctrl)
+  acc_step(label, "setup", async fn() raise Error { ctrl.setup() })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  acc_step(label, "create Tk rows", async fn() raise Error {
+    for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+      let _ = tw.create_fact(
+        "Tk",
+        Map([
+          ("label", @axiom.SqlValue::Text(p.0)),
+          ("status", @axiom.SqlValue::Text(p.1)),
+        ]),
+      )
+    }
+  })
+  let show = async fn(tag : String) raise Error {
+    let rows = ctrl.find_records("Tk")
+    let labels : Array[String] = []
+    for r in rows {
+      labels.push(
+        r.get("label").bind(@axiom.SqlValue::as_text).unwrap_or("?") + "/" +
+        r.get("status").bind(@axiom.SqlValue::as_text).unwrap_or("?"),
+      )
+    }
+    labels.sort()
+    println(label + " [" + tag + "] Tk rows: " + labels.length().to_string() + " " + @debug.to_string(labels))
+  }
+  show("before")
+  acc_step(label, "invalidate_unapplied_tasks(All)", async fn() raise Error {
+    let n = eng.invalidate_unapplied_tasks(ctrl, "g_tk", @axiom.AsyncInvalidationScope::All)
+    println(label + " removed=" + n.to_string())
+  })
+  show("after")
+}
+
+///|
+async test "c44b acc A1 (declared binding): task_record_name equal to a fact entity's table" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  acc_a1("A1-control sqlite", d1, false)
+  d1.close()
+  let s2 = @axiom.SqliteDriver::open_memory()
+  let d2 : &@axiom.DatabaseDriver = s2
+  acc_a1("A1 sqlite", d2, true)
+  d2.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c44b_acc_a1c", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc_a1("A1-control postgres", db, false)
+  })
+  let _ : Unit = @axiom.with_isolated_pg_db("c44b_acc_a1", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    acc_a1("A1 postgres", db, true)
+  })
+}
+

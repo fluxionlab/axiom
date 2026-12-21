@@ -1,0 +1,127 @@
+// PROBE part 5 (read-only investigation, not part of the repository).
+
+///|
+async test "PROBE f1: e1 variant, v2 entity T has no status column" {
+  pz_both("f1 e1c: v2 entity T(label) only", async fn(d, out) {
+    pz_e1b_case([@core.Property::string("label", nullable=true)], d, out)
+  })
+}
+
+///|
+async test "PROBE f2: long entity name vs its truncated physical name" {
+  let a = "Aaaaaaaaaa_Bbbbbbbbbb_Cccccccccc_Dddddddddd_Eeeeeeeeee_Ffffffffff_Gggg"
+  let b = @storage.readable_physical_identifier("", a)
+  println("f2 A=" + a + " (" + a.length().to_string() + " chars) physical(A)=" + b)
+  pz_both("f2 entities A(70 chars) + B=physical(A)", async fn(driver, out) {
+    let schema = match
+      pz_compile(out, fn() raise Error {
+        @core.Schema::compile([
+          @core.SchemaModule::new("probe_f2", entities=[
+            @core.Entity::new(a, properties=[@core.Property::string("label")]),
+            @core.Entity::new(b, properties=[@core.Property::string("label")]),
+          ]),
+        ])
+      }) {
+      Some(s) => s
+      None => return
+    }
+    let ctrl = @runtime.Controller::new(schema, driver)
+    let _ = pz_step(out, "Controller.setup", async fn() {
+      ctrl.setup()
+      ""
+    })
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = pz_step(out, "create A", async fn() {
+      pz_rec(w.create_fact(a, Map([("label", pz_text("from-A"))])))
+    })
+    let _ = pz_step(out, "create B", async fn() {
+      pz_rec(w.create_fact(b, Map([("label", pz_text("from-B"))])))
+    })
+    let _ = pz_step(out, "find A", async fn() { pz_find(ctrl, a) })
+    let _ = pz_step(out, "find B", async fn() { pz_find(ctrl, b) })
+    let _ = pz_step(out, "delete_fact(B, label=from-B)", async fn() {
+      w
+      .delete_fact(b, @storage.MatchExp::Eq("label", pz_text("from-B")))
+      .map(pz_rec)
+      .join(" ")
+    })
+    let _ = pz_step(out, "find A after", async fn() { pz_find(ctrl, a) })
+    out.push("  tables: " + pz_tables(driver))
+  })
+}
+
+///|
+fn pz_f3_schema(name : String, extra : Bool) -> @core.Schema raise Error {
+  let plain_props = if extra {
+    [@core.Property::string("label"), @core.Property::string("note", nullable=true)]
+  } else {
+    [@core.Property::string("label")]
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("probe_f3", entities=[
+      @core.Entity::new(name, properties=[@core.Property::string("label")]),
+      @core.Entity::new("Plain", properties=plain_props),
+    ]),
+  ])
+}
+
+///|
+async test "PROBE f3: entity named like a migration table, then a real migrate" {
+  for name in ["_MigrationLock_", "_MigrationRunState_", "_MigrationOpLog_"] {
+    pz_both("f3 entity '" + name + "' + migrate", async fn(driver, out) {
+      let s1 = match pz_compile(out, fn() raise Error { pz_f3_schema(name, false) }) {
+        Some(s) => s
+        None => return
+      }
+      let engine = MigrationEngine::new()
+      let c1 = @runtime.Controller::new(s1, driver)
+      let ok = pz_step(out, "v1 MigrationEngine.setup(install)", async fn() {
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        ""
+      })
+      if !ok {
+        return
+      }
+      let w = c1.test_writer(@test_support.TestCap::mint())
+      let _ = pz_step(out, "seed entity row", async fn() {
+        pz_rec(w.create_fact(name, Map([("label", pz_text("mine"))])))
+      })
+      let s2 = match pz_compile(out, fn() raise Error { pz_f3_schema(name, true) }) {
+        Some(s) => s
+        None => return
+      }
+      let c2 = @runtime.Controller::new(s2, driver)
+      let _ = pz_step(out, "v2 migrate (Plain.note added)", async fn() {
+        pz_migrate(engine, c2)
+      })
+      out.push("  cols(" + name + "): " + pz_columns(driver, name))
+      out.push("  raw(" + name + "): " + pz_raw(driver, name))
+      out.push("  tables: " + pz_tables(driver))
+    })
+  }
+}
+
+///|
+async test "PROBE f4: SQLite index DDL on an entity table lacking the task columns" {
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let schema = pz_b_schema(false)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(pz_async_def("shadow_tag", "Shadow", "tag", ""))
+  let res = try {
+    engine.attach(ctrl)
+    ctrl.setup()
+    "ok"
+  } catch {
+    e => "ERR " + pz_short(e)
+  }
+  println("f4 attach+setup (task branch has no name check): " + res)
+  let rows = driver.query(
+    "SELECT name || ' :: ' || COALESCE(sql, '') AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = '_AsyncTask_Shadow_tag'",
+    [],
+  )
+  for r in rows {
+    println("f4 index: " + r.get("n").bind(@driver.SqlValue::as_text).unwrap_or("?"))
+  }
+  driver.close()
+}

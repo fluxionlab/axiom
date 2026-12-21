@@ -1,0 +1,44 @@
+// PROBE part 4 (read-only investigation, not part of the repository).
+
+///|
+async fn pz_pair_case(
+  other : String,
+  driver : &@driver.DatabaseDriver,
+  out : Array[String],
+) -> Unit {
+  let schema = match
+    pz_compile(out, fn() raise Error {
+      @core.Schema::compile([
+        @core.SchemaModule::new("probe_d5", entities=[
+          @core.Entity::new("Foo", properties=[@core.Property::string("label")]),
+          @core.Entity::new(other, properties=[@core.Property::string("label")]),
+        ]),
+      ])
+    }) {
+    Some(s) => s
+    None => return
+  }
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let _ = pz_step(out, "Controller.setup", async fn() {
+    ctrl.setup()
+    ""
+  })
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = pz_step(out, "create Foo", async fn() {
+    pz_rec(w.create_fact("Foo", Map([("label", pz_text("f"))])))
+  })
+  let _ = pz_step(out, "create " + other, async fn() {
+    pz_rec(w.create_fact(other, Map([("label", pz_text("o"))])))
+  })
+  let _ = pz_step(out, "find " + other, async fn() { pz_find(ctrl, other) })
+  out.push("  tables: " + pz_tables(driver))
+}
+
+///|
+async test "PROBE d5: entity named like an implicit PostgreSQL / reserved SQLite object" {
+  for other in ["Foo_pkey", "sqlite_probe"] {
+    pz_both("d5 entities Foo + '" + other + "'", async fn(d, out) {
+      pz_pair_case(other, d, out)
+    })
+  }
+}

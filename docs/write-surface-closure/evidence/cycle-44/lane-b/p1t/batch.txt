@@ -1,0 +1,36 @@
+# The third batch's candidate rows: the 8 declarations the union reports only after the dispatch edges, then the 20
+# migration-group reports outside the first batch. Rows 1-23 are this batch; rows 24-28 (marked "next batch") go to
+# the next batch (20-judgment limit, facts.md section 5).
+invalidate_unapplied_in_tx
+insert_pending_task_in_tx
+detach_host_tasks_on_delete_in_tx
+cancel_pending_external_process_timeouts_in_tx
+insert_outbox_entry_in_tx
+upsert_scheduled_trigger_in_tx
+cancel_scheduled_trigger_by_key_in_tx
+refresh_pending_trigger_payload_in_tx
+apply_pre_recompute_constraint_cleanup_in_tx
+ensure_entity_identity_index_for_entity_in_tx
+ensure_entity_identity_indexes_in_tx
+MigrationLockGuard::heartbeat
+apply_fact_backfill_row_in_tx
+invalidate_async_task_table_by_name_in_tx
+clear_computation_internal_cache_in_tx
+write_migration_scalar_value_in_tx
+apply_event_rebuild_properties_row_in_tx
+run_migration_recomputations_in_tx
+seed_scoped_sequences_in_tx
+mark_migration_op_complete_in_tx
+update_migration_run_phase_in_tx
+update_migration_run_checkpoint_in_tx
+try_backfill_fact_property_set_sql_in_tx
+# next batch (the last four: implementations of the driver traits, reported only with driver_edges.py; facts.md section 4.6)
+try_recompute_lookup_set_sql_in_tx
+try_recompute_abelian_agg_set_sql_in_tx
+try_recompute_extremum_set_sql_in_tx
+write_persisted_sm_state_in_tx
+apply_rsm_state_graph_mapping_in_tx
+impl @driver.TransactionConn for FaultInjectingTxConn :: query
+impl @driver.TransactionConn for FaultInjectingTxConn :: execute
+impl @driver.DatabaseDriver for FaultInjectingDriver :: query
+impl @driver.DatabaseDriver for FaultInjectingDriver :: execute

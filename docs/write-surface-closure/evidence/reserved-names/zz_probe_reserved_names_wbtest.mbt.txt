@@ -1,0 +1,314 @@
+// PROBE (read-only investigation, not part of the repository): physical-name
+// collisions between declarations. Prints what happens; asserts nothing.
+
+///|
+fn pz_sv(v : @driver.SqlValue) -> String {
+  match v {
+    @driver.SqlValue::Null => "NULL"
+    @driver.SqlValue::Int(i) => i.to_string()
+    @driver.SqlValue::Text(s) => s
+    _ => @debug.to_string(v)
+  }
+}
+
+///|
+fn pz_row(r : @driver.SqlRow) -> String {
+  let parts : Array[String] = []
+  for i, c in r.columns {
+    parts.push(c + "=" + pz_sv(r.values[i]))
+  }
+  "{" + parts.join(" ") + "}"
+}
+
+///|
+fn pz_rec(r : @storage.Record) -> String {
+  let keys : Array[String] = []
+  r.fields.each(fn(k, _v) { keys.push(k) })
+  keys.sort()
+  let parts : Array[String] = []
+  for k in keys {
+    parts.push(k + "=" + pz_sv(r.fields.get(k).unwrap_or(@driver.SqlValue::Null)))
+  }
+  "{" + parts.join(" ") + "}"
+}
+
+///|
+fn pz_short(e : Error) -> String {
+  let s = @debug.to_string(e)
+  let chars = s.to_array()
+  if chars.length() > 260 {
+    String::from_array(chars[0:260].to_array()) + "..."
+  } else {
+    s
+  }
+}
+
+///|
+async fn pz_step(
+  out : Array[String],
+  label : String,
+  f : async () -> String raise Error,
+) -> Bool {
+  try {
+    let s = f()
+    out.push("  " + label + ": ok " + s)
+    true
+  } catch {
+    e => {
+      out.push("  " + label + ": ERR " + pz_short(e))
+      false
+    }
+  }
+}
+
+///|
+async fn pz_tables(driver : &@driver.DatabaseDriver) -> String {
+  let sql = match driver.dialect() {
+    @driver.Dialect::Sqlite =>
+      "SELECT type || ':' || name AS n FROM sqlite_master WHERE type IN ('table') AND name NOT LIKE 'sqlite_%' ORDER BY name"
+    @driver.Dialect::Postgres =>
+      "SELECT c.relkind::text || ':' || c.relname AS n FROM pg_class c JOIN pg_namespace ns ON ns.oid = c.relnamespace WHERE ns.nspname = 'public' AND c.relkind IN ('r','S') ORDER BY c.relname"
+  }
+  try {
+    driver
+    .query(sql, [])
+    .map(fn(r) { r.get("n").bind(@driver.SqlValue::as_text).unwrap_or("?") })
+    .join(",")
+  } catch {
+    e => "tables? " + pz_short(e)
+  }
+}
+
+///|
+async fn pz_columns(driver : &@driver.DatabaseDriver, table : String) -> String {
+  let sql = match driver.dialect() {
+    @driver.Dialect::Sqlite =>
+      "SELECT name AS n FROM pragma_table_info('" + table + "')"
+    @driver.Dialect::Postgres =>
+      "SELECT column_name AS n FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '" +
+      table +
+      "' ORDER BY ordinal_position"
+  }
+  try {
+    driver
+    .query(sql, [])
+    .map(fn(r) { r.get("n").bind(@driver.SqlValue::as_text).unwrap_or("?") })
+    .join(",")
+  } catch {
+    e => "cols? " + pz_short(e)
+  }
+}
+
+///|
+async fn pz_raw(driver : &@driver.DatabaseDriver, table : String) -> String {
+  try {
+    driver
+    .query("SELECT * FROM " + driver.dialect().quote_identifier(table), [])
+    .map(pz_row)
+    .join(" ")
+  } catch {
+    e => "raw? " + pz_short(e)
+  }
+}
+
+///|
+async fn pz_both(
+  title : String,
+  f : async (&@driver.DatabaseDriver, Array[String]) -> Unit,
+) -> Unit {
+  let out : Array[String] = []
+  out.push("=== " + title + " [sqlite]")
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(sqlite, out)
+  sqlite.close() catch {
+    _ => ()
+  }
+  out.push("=== " + title + " [postgres]")
+  try {
+    @driver.with_isolated_pg_db("probe_reserved", async fn(pg) {
+      let d : &@driver.DatabaseDriver = pg
+      f(d, out)
+    })
+  } catch {
+    e => out.push("  pg harness ERR " + pz_short(e))
+  }
+  for l in out {
+    println(l)
+  }
+}
+
+///|
+fn pz_compile(
+  out : Array[String],
+  build : () -> @core.Schema raise Error,
+) -> @core.Schema? {
+  try {
+    let s = build()
+    out.push("  compile: ok")
+    Some(s)
+  } catch {
+    e => {
+      out.push("  compile: ERR " + pz_short(e))
+      None
+    }
+  }
+}
+
+///|
+async fn pz_find(ctrl : @runtime.Controller, name : String) -> String raise Error {
+  ctrl.find_records(name).map(pz_rec).join(" ")
+}
+
+///|
+fn pz_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+// ---------------------------------------------------------------------------
+// (a) entity named like a framework table
+// ---------------------------------------------------------------------------
+
+///|
+fn pz_framework_schema(
+  name : String,
+  with_outbox : Bool,
+) -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "probe_fw",
+      entities=[
+        @core.Entity::new(name, properties=[@core.Property::string("label")]),
+        @core.Entity::new("Plain", properties=[@core.Property::string("label")]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new(
+          "plain_count",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="Plain"),
+            ),
+          ),
+        ),
+      ],
+      outboxes=if with_outbox {
+        [
+          @core.OutboxSpec::new(
+            name="plain_ob",
+            topic="plain",
+            source_record="Plain",
+          ),
+        ]
+      } else {
+        []
+      },
+    ),
+  ])
+}
+
+///|
+async fn pz_framework_case(
+  name : String,
+  with_outbox : Bool,
+  driver : &@driver.DatabaseDriver,
+  out : Array[String],
+) -> Unit {
+  let schema = match
+    pz_compile(out, fn() { pz_framework_schema(name, with_outbox) }) {
+    Some(s) => s
+    None => return
+  }
+  // Path 1: Controller::setup
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let _ = pz_step(out, "P1 Controller.setup", async fn() { ctrl.setup(); "" })
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = pz_step(out, "P1 create_fact(" + name + ")", async fn() {
+    pz_rec(w.create_fact(name, Map([("label", pz_text("mine"))])))
+  })
+  let _ = pz_step(out, "P1 create_fact(Plain)", async fn() {
+    pz_rec(w.create_fact("Plain", Map([("label", pz_text("p1"))])))
+  })
+  let _ = pz_step(out, "P1 find(" + name + ")", async fn() { pz_find(ctrl, name) })
+  out.push("  P1 tables: " + pz_tables(driver))
+  out.push("  P1 cols(" + name + "): " + pz_columns(driver, name))
+  out.push("  P1 raw(" + name + "): " + pz_raw(driver, name))
+}
+
+///|
+async fn pz_framework_case_install(
+  name : String,
+  with_outbox : Bool,
+  driver : &@driver.DatabaseDriver,
+  out : Array[String],
+) -> Unit {
+  let schema = match
+    pz_compile(out, fn() { pz_framework_schema(name, with_outbox) }) {
+    Some(s) => s
+    None => return
+  }
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let engine = MigrationEngine::new()
+  let _ = pz_step(out, "P2 MigrationEngine.setup(install)", async fn() {
+    let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
+    ""
+  })
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = pz_step(out, "P2 create_fact(" + name + ")", async fn() {
+    pz_rec(w.create_fact(name, Map([("label", pz_text("mine"))])))
+  })
+  let _ = pz_step(out, "P2 create_fact(Plain)", async fn() {
+    pz_rec(w.create_fact("Plain", Map([("label", pz_text("p1"))])))
+  })
+  let _ = pz_step(out, "P2 setup(attach) again", async fn() {
+    let ctrl2 = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    let o = engine.setup(ctrl2, options=SetupMigrationOptions::attach())
+    @debug.to_string(o.mode)
+  })
+  let _ = pz_step(out, "P2 find(" + name + ")", async fn() { pz_find(ctrl, name) })
+  out.push("  P2 tables: " + pz_tables(driver))
+  out.push("  P2 cols(" + name + "): " + pz_columns(driver, name))
+  out.push("  P2 raw(" + name + "): " + pz_raw(driver, name))
+}
+
+///|
+let pz_framework_names : Array[String] = [
+  "_Outbox_", "_ScheduledTrigger_", "_RealDictionary_", "_DispatchIdempotency_",
+  "_MigrationManifest_", "_MigrationLock_", "_MigrationRunState_", "_MigrationOpLog_",
+  "_axiom_id_seq", "_InteractionEvent_", "_ClockTick_",
+]
+
+///|
+async test "PROBE a: entity named like a framework table (Controller.setup)" {
+  for name in pz_framework_names {
+    pz_both("a/P1 entity '" + name + "'", async fn(d, out) {
+      pz_framework_case(name, false, d, out)
+    })
+  }
+  pz_both("a/P1 entity '_Outbox_' + OutboxSpec", async fn(d, out) {
+    pz_framework_case("_Outbox_", true, d, out)
+  })
+}
+
+///|
+async test "PROBE a: entity named like a framework table (MigrationEngine.setup install)" {
+  for name in pz_framework_names {
+    pz_both("a/P2 entity '" + name + "'", async fn(d, out) {
+      pz_framework_case_install(name, false, d, out)
+    })
+  }
+  pz_both("a/P2 entity '_Outbox_' + OutboxSpec", async fn(d, out) {
+    pz_framework_case_install("_Outbox_", true, d, out)
+  })
+}

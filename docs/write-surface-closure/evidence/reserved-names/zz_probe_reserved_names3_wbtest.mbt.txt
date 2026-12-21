@@ -1,0 +1,228 @@
+// PROBE part 3 (read-only investigation, not part of the repository).
+
+///|
+fn pz_rd_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "probe_rd",
+      entities=[
+        @core.Entity::new(
+          "_RealDictionary_",
+          properties=[
+            @core.Property::string("key"),
+            @core.Property::string("value_type", nullable=true),
+            @core.Property::int("value_int", nullable=true),
+            @core.Property::float("value_float", nullable=true),
+            @core.Property::string("value_text", nullable=true),
+            @core.Property::bytes("value_bytes", nullable=true),
+          ],
+          constraints=[@core.UniqueConstraint::new("uq_key", ["key"])],
+        ),
+        @core.Entity::new("Plain", properties=[@core.Property::string("label")]),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new(
+          "plain_count",
+          @core.ScalarType::Int,
+          computation=Some(
+            @core.ComputationSpec::Count(
+              @core.CountSpec::new(record_name="Plain"),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "PROBE a2: crafted entity '_RealDictionary_' with the dictionary table's columns" {
+  for install in [false, true] {
+    pz_both(
+      "a2 crafted _RealDictionary_ " + (if install { "install" } else { "runtime" }),
+      async fn(driver, out) {
+        let schema = match pz_compile(out, fn() raise Error { pz_rd_schema() }) {
+          Some(s) => s
+          None => return
+        }
+        let ctrl = @runtime.Controller::new(
+          schema,
+          driver,
+          registry=@computations.builtin_computation_registry(schema),
+        )
+        let _ = if install {
+          pz_step(out, "MigrationEngine.setup(install)", async fn() {
+            let _ = MigrationEngine::new().setup(
+              ctrl,
+              options=SetupMigrationOptions::install(),
+            )
+            ""
+          })
+        } else {
+          pz_step(out, "Controller.setup", async fn() {
+            ctrl.setup()
+            ""
+          })
+        }
+        out.push("  cols(_RealDictionary_): " + pz_columns(driver, "_RealDictionary_"))
+        let w = ctrl.test_writer(@test_support.TestCap::mint())
+        let _ = pz_step(out, "create_fact(_RealDictionary_, key=user-row)", async fn() {
+          pz_rec(
+            w.create_fact(
+              "_RealDictionary_",
+              Map([("key", pz_text("user-row")), ("value_text", pz_text("mine"))]),
+            ),
+          )
+        })
+        let _ = pz_step(out, "find(_RealDictionary_) [entity view]", async fn() {
+          pz_find(ctrl, "_RealDictionary_")
+        })
+        let _ = pz_step(out, "create Plain x2", async fn() {
+          let _ = w.create_fact("Plain", Map([("label", pz_text("p1"))]))
+          let _ = w.create_fact("Plain", Map([("label", pz_text("p2"))]))
+          ""
+        })
+        let _ = pz_step(out, "find(_RealDictionary_) after Plain writes", async fn() {
+          pz_find(ctrl, "_RealDictionary_")
+        })
+        let _ = pz_step(out, "delete_fact(_RealDictionary_, key=user-row)", async fn() {
+          w
+          .delete_fact(
+            "_RealDictionary_",
+            @storage.MatchExp::Eq("key", pz_text("user-row")),
+          )
+          .map(pz_rec)
+          .join(" ")
+        })
+        out.push("  raw(_RealDictionary_): " + pz_raw(driver, "_RealDictionary_"))
+      },
+    )
+  }
+}
+
+///|
+async test "PROBE d3 control: Foo alone, unique constraint enforced?" {
+  for install in [false, true] {
+    pz_both(
+      "d3-control Foo alone " + (if install { "install" } else { "runtime" }),
+      async fn(driver, out) {
+        let schema = @core.Schema::compile([
+          @core.SchemaModule::new("probe_d3", entities=[pz_d3_foo()]),
+        ]) catch {
+          e => {
+            out.push("  compile ERR " + pz_short(e))
+            return
+          }
+        }
+        let ctrl = @runtime.Controller::new(schema, driver)
+        let _ = if install {
+          pz_step(out, "MigrationEngine.setup(install)", async fn() {
+            let _ = MigrationEngine::new().setup(
+              ctrl,
+              options=SetupMigrationOptions::install(),
+            )
+            ""
+          })
+        } else {
+          pz_step(out, "Controller.setup", async fn() {
+            ctrl.setup()
+            ""
+          })
+        }
+        let w = ctrl.test_writer(@test_support.TestCap::mint())
+        let _ = pz_step(out, "create Foo(code=x) #1", async fn() {
+          pz_rec(w.create_fact("Foo", Map([("code", pz_text("x"))])))
+        })
+        let _ = pz_step(out, "create Foo(code=x) #2 (must be refused)", async fn() {
+          pz_rec(w.create_fact("Foo", Map([("code", pz_text("x"))])))
+        })
+        out.push("  indexes: " + pz_indexes(driver))
+      },
+    )
+  }
+}
+
+///|
+async fn pz_e1b_case(
+  props : Array[@core.Property],
+  driver : &@driver.DatabaseDriver,
+  out : Array[String],
+) -> Unit {
+  let t = "_AsyncTask_Shadow_tag"
+  let s1 = match pz_compile(out, fn() raise Error { pz_e1_v1() }) {
+    Some(s) => s
+    None => return
+  }
+  let engine = MigrationEngine::new()
+  let c1 = @runtime.Controller::new(s1, driver)
+  let ok = pz_step(out, "v1 MigrationEngine.setup(install)", async fn() {
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    ""
+  })
+  if !ok {
+    return
+  }
+  let ok2 = pz_step(out, "v1 runtime: async engine attach + Controller.setup (creates task table)", async fn() {
+    let c1b = @runtime.Controller::new(s1, driver)
+    let ae = @async_computations.AsyncComputationEngine::new()
+    ae.register(pz_async_def("shadow_tag", "Shadow", "tag", ""))
+    ae.attach(c1b)
+    c1b.setup()
+    ""
+  })
+  if !ok2 {
+    return
+  }
+  let q = driver.dialect().quote_identifier(t)
+  let _ = pz_step(out, "seed 3 task rows (pending/success/failed) by SQL", async fn() {
+    for st in ["pending", "success", "failed"] {
+      let _ = driver.execute(
+        "INSERT INTO " +
+        q +
+        " (status, args, freshness_key, host_record_id) VALUES ('" +
+        st +
+        "', '{\"task\":\"" +
+        st +
+        "\"}', 'k', 'h1')",
+        [],
+      )
+    }
+    ""
+  })
+  out.push("  v1 cols(" + t + "): " + pz_columns(driver, t))
+  out.push("  v1 raw(" + t + "): " + pz_raw(driver, t))
+  let s2 = match pz_compile(out, fn() raise Error { pz_e1_v2(props) }) {
+    Some(s) => s
+    None => return
+  }
+  let c2 = @runtime.Controller::new(s2, driver)
+  let _ = pz_step(out, "v2 migrate (drop async, add entity " + t + ")", async fn() {
+    pz_migrate(engine, c2)
+  })
+  out.push("  after cols(" + t + "): " + pz_columns(driver, t))
+  out.push("  after raw(" + t + "): " + pz_raw(driver, t))
+  let _ = pz_step(out, "find(" + t + ") via v2", async fn() { pz_find(c2, t) })
+  let w = c2.test_writer(@test_support.TestCap::mint())
+  let _ = pz_step(out, "create_fact(" + t + ")", async fn() {
+    pz_rec(w.create_fact(t, Map([("status", pz_text("entity-row"))])))
+  })
+  out.push("  final raw(" + t + "): " + pz_raw(driver, t))
+}
+
+///|
+async test "PROBE e1b: retired default task table vs new entity of the same name" {
+  pz_both("e1b generic: v2 entity T(status,label)", async fn(d, out) {
+    pz_e1b_case(
+      [@core.Property::string("status"), @core.Property::string("label", nullable=true)],
+      d,
+      out,
+    )
+  })
+  pz_both("e1b subset: v2 entity T(status,args)", async fn(d, out) {
+    pz_e1b_case(
+      [@core.Property::string("status"), @core.Property::string("args", nullable=true)],
+      d,
+      out,
+    )
+  })
+}
