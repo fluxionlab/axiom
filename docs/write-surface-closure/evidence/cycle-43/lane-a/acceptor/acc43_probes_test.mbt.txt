@@ -285,3 +285,94 @@ async fn acc_p5() -> Unit raise Error {
 async test "acc43 A1 probe P5 (migration)" {
   acc_p5()
 }
+
+///|
+/// P6: definition registered between attach and a setup that skips init (SetupMode::Attach on a database that a
+/// first controller already set up). on_setup is not called, so the task table is not checked; then the host
+/// row is deleted.
+async fn acc_p6(label : String, driver : &@driver.DatabaseDriver, task : String) -> Unit raise Error {
+  let schema = acc_schema(None, true)
+  let first = @runtime.Controller::new(schema, driver)
+  acc_step(label, "first controller setup", async fn() raise Error { first.setup() })
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "attach (no definitions)", async fn() raise Error { eng.attach(ctrl) })
+  acc_step(label, "register between attach and setup", async fn() raise Error {
+    eng.register(
+      acc_def("late", @runtime.ComputationTarget::Property(entity="Hst", property="name"), task, @core.OrphanTaskPolicy::DeleteOnHostDelete),
+    )
+  })
+  acc_step(label, "setup_with_mode(Attach)", async fn() raise Error { ctrl.setup_with_mode(@runtime.SetupMode::Attach) })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  let hid = h.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  acc_seed(ctrl, Some(hid))
+  acc_show(label, "before", ctrl)
+  acc_step(label, "delete host", async fn() raise Error {
+    let _ = tw.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)))
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+/// P7: a definition registered after setup reuses the id of a synchronous controller computation (a Global Count
+/// over Hst, binding id hst_count). A write to Hst makes that computation produce a value, the scheduler calls
+/// on_sync_output_produced with that id, and the engine looks the id up in its own index.
+async fn acc_p7(label : String, driver : &@driver.DatabaseDriver, task : String) -> Unit raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc43p7",
+      entities=acc_entities(true),
+      dictionaries=[@core.RealDictionary::new("hst_count", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("hst_count"),
+          target=@core.BindingTarget::Global("hst_count"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Hst")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "attach (no definitions)", async fn() raise Error { eng.attach(ctrl) })
+  ctrl.setup()
+  acc_seed(ctrl, None)
+  acc_show(label, "before", ctrl)
+  acc_step(label, "late register id=hst_count", async fn() raise Error {
+    eng.register(acc_def("hst_count", @runtime.ComputationTarget::Global("hst_count"), task, @core.OrphanTaskPolicy::DeleteOnHostDelete))
+  })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  acc_step(label, "create Hst", async fn() raise Error {
+    let _ = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+async test "acc43 A1 probes P6 P7 (post-advisor)" {
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p6("P6 sqlite Tk", d, "Tk")
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc43_p6", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p6("P6 postgres Tk", db, "Tk")
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p6("P6-control sqlite default", d, "")
+  d.close()
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p7("P7 sqlite Tk", d, "Tk")
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc43_p7", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p7("P7 postgres Tk", db, "Tk")
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p7("P7-control sqlite default", d, "")
+  d.close()
+}

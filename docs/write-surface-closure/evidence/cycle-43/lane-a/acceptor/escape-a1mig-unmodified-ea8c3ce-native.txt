@@ -1,0 +1,13 @@
+escape-proof: package src/migration, target native, pre-fix ref ea8c3ce (ea8c3ce), filter 'async task table*'
+escape-proof: overlaid 27 test file(s) from the working tree
+escape-proof: building tests...
+Error: [4021]
+    ╭─[ /private/var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/axiom-escape-proof.9ItwM0/wt/src/migration/async_task_table_migration_names_wbtest.mbt:14:5 ]
+    │
+ 14 │     migration_shadow_table_prefix + "Tk",
+    │     ──────────────┬──────────────  
+    │                   ╰──────────────── The value identifier migration_shadow_table_prefix is unbound.
+────╯
+escape-proof: the tests do not compile at ea8c3ce; a compile failure does not show that the tests can see the defect
+ESCAPE-PROOF: red [compile-failure]
+exit=0
