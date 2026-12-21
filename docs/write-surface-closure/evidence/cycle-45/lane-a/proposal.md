@@ -1,191 +1,216 @@
 # 工作者提案（第 45 圈 A 路，M-04 第 (5a) 步返工，只做卡片 1）
 
-本文件只是改动与验证的索引。判据是第 43 圈 A 路验收结论 `evidence/cycle-43/lane-a/acceptance.md`：卡片 1 与「下一步要达成的结果」第 1–4 条。其中第 3 条末句由主 agent 的答复（账本 N-60 (2)）替换：只取 driver 的三个方法在不变量之内，不列 debt，做法须是一处权威。反方向的撞名按 N-60 (3) 不在本次返工之内。
+本文件只是改动与验证的索引。判据有两层：
 
-「已核验并锁定保留的条目」都没有改：D-13 (i)、C2-54、A1 已有的 12 个测试块，以及迁移一侧、普查与 M-05 的锁定部分。`src/` 里只改了异步引擎两个文件与一个新测试文件。HX-144、HX-145 两行的签名没有变，只更新了位置与读码事实（见第 1 节）。
+- 第 43 圈 A 路验收结论 `evidence/cycle-43/lane-a/acceptance.md`：卡片 1 与「下一步要达成的结果」第 1–4 条。
+- 主 agent 的三次答复：
+  - 账本 N-60 (2)：只取 driver 的三个方法在不变量之内。
+  - 更正消息：迁移按旧清单里的任务表名执行语句一路（只读调查 `9cc6a16` 的 (e1)(e2)）在本次返工之内；(e2) 的起始状态能否只经公开入口造出，由本步确定。
+  - 账本 N-61：钩子取选项 (1)（按控制器的适配器）；只取 driver 的三个方法保留同一规则、不改签名，余下情形按事实写明。
+
+不涉及任务表名的撞名（实体名等于框架表名、连接表名、影子前缀、索引名、只差大小写、长名截断）不在本步，没有处理。
+
+「已核验并锁定保留的条目」都没有改：
+
+- D-13 (i)、C2-54；
+- A1 已有的 12 个测试块，包括 `src/migration/async_task_table_collision_migration_wbtest.mbt`，该文件没有改，新文件只调用它的函数；
+- M-05 的锁定部分。
+
+HX-144、HX-145 只更新了位置与读码事实。HX-146 是新增的一行，记删去的公开 trait 实现（契约 1 B (5)）。
 
 **提交**（都在本路分支 `claude/charming-noyce-71b73c-lane-a`，基于 `2bd8f36`）：
 
 | 提交 | 内容 |
 |---|---|
-| `d8dd70e` | 红测试：新文件 `src/async_task_table_late_registration_test.mbt`，五个测试块 |
-| `6306473` | 补两组测试，都早于修复提交：「`setup` 之前只经 `register_async_hook`」一路，以及「引擎为第二个 schema 执行方法后重新准入」一个块 |
-| `e86b4ba` | 修复，`src/` 定稿 |
-| `9c16a84` | 台账、`test-changes.md`、`population-additions.md`，以及证据 01–03 |
-| 之后 | 证据 04–07 与本提案、`retro-entry.md` |
+| `d8dd70e`、`6306473` | 卡片 1 的红测试 |
+| `e86b4ba` | 卡片 1 的修复：引擎唯一的准入规则 |
+| `9c16a84`、`a47e9a9` | 台账、文档与证据 01–08 |
+| `1b4e0b3` | 顾问之后的探针 09 与 `ci.sh` 记录 10 |
+| `558037e` | N-61 的红测试：钩子按控制器，以及迁移的旧任务表名 |
+| `e550800` | N-61 的修复（台账的 `fix-commit`） |
+| `04e0447` | 补一个测试块：从未挂接的引擎拒绝只取 driver 的方法。`src/` 在此定稿 |
+| `9224431`、`b46611a` | 证据 11–14、普查与变体脚本更新、门禁重跑、台账与文档 |
+| 最后一个提交 | 只改本文件与 `retro-entry.md` |
 
 ## 1. 修改的文件与条目
 
-**产品代码**（`git diff --numstat 2bd8f36 e86b4ba -- src`）：
+**产品代码**（`git diff --numstat 2bd8f36 04e0447 -- src ':!*_test.mbt' ':!*_wbtest.mbt'`）：
 
-- `src/async_computations/engine.mbt`：+120 / −37。
-- `src/async_computations/ddl.mbt`：+38 / −9。
-- `.mbti` 无差异（`moon info` 之后 `git diff` 为空）；公开签名都没有变。
+- `src/async_computations/engine.mbt`、`ddl.mbt`；
+- `src/migration/ddl_executor.mbt`、`diff.mbt`；
+- `src/async_computations/pkg.generated.mbti`：只删一行 `pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine`。其它 `.mbti` 无差异。
 
-**改了什么：引擎只有一处准入规则 `AsyncComputationEngine::admission_refusal`（`engine.mbt:159` 起）。**
+**(A) 钩子：按挂接的控制器准入（N-61 (1)）。**
 
-- **引擎记得它服务过的表。**
-  - `serve(table_map)` 把一个 schema 的实体表、关系连接表与框架表并入引擎的 `ServedTables`。键是小写的物理名，集合只增不减，每新增一张表 `generation` 加一。
-  - 调用 `serve` 的地方：`attach`、钩子 `on_setup`，以及三个按控制器的方法（`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`）。
-- **语句之前先准入。** 定义在它的任务表上执行第一条语句之前，要按引擎知道的全部表准入。
-  - 比较规则与 `task_table_collision` 是同一处：拆成私有的 `other_table_names` 与 `collision_with_tables`，公开函数的结果不变。
-  - 引擎知道了更多的表之后，已经准入过的定义要重新准入。做法是每个条目记下自己是在哪个 `generation` 上准入的。
-  - 引擎还没有服务过任何 schema 时，一律拒绝，因为它无从判断。
-- **所有执行语句的路径都经过这一处。** 取条目只经 `admit`、`admitted_entry`、`admit_all`、`admit_for_hook` 四个入口，它们都调用 `admission_refusal`。
-  - 只取 driver 的三个方法：`admitted_entry`。
-  - 三个按控制器的方法：先 `serve`，再 `admitted_entry` 或 `admit_all`。
-  - `attach`：先 `serve`，再 `admit_all`，在注册任何东西之前；第 43 圈的拒绝照旧。
-  - 钩子 `on_setup`：先 `serve`，再对全部定义 `admit_for_hook`，然后才建任何任务表。
-  - 钩子 `on_sync_output_produced`、`on_async_scheduled`：先 `admit_for_hook`。
-  - 钩子 `on_mutations_propagated`：先对该宿主的全部定义 `admit_for_hook`，再执行任何语句。
-- **第 43 圈逐个入口的检查都删掉了**：`require_entry_for`、`require_distinct_task_table`、`task_table_collision_message`，以及 `attach`、`on_setup`、`cleanup` 里各自的循环。
-- **为什么不在 `register` 时拒绝。**
-  - 锁定的第五个测试（`attach` 之后注册）要求 `register` 成功、由 `setup` 拒绝。
-  - `register` 时引擎可能还不知道任何 schema。
-  - 所以准入放在「第一次使用」这一点上，而不是「进入引擎」那一点。
+- **缺口的原因。** `e86b4ba` 上，准入的依据是引擎服务过的全部 schema 的并集。钩子只拿到事务，不知道语句落在哪个库。
+  - 顾问的探针（`09-*`）：引擎挂接 A 之后，再登记为 B 的钩子。B 上的删除与同步输出两条路径对 B 的实体表 `Tk` 执行了语句。
+- **做法。**
+  - `AsyncComputationEngine` 不再实现 `@runtime.AsyncTaskLifecycleHook`。
+  - `attach` 向控制器登记包外不可见的 `priv struct ControllerBoundHook { engine, tables }`。`tables` 是该控制器 schema 的表，由 `other_table_names(EntityToTableMap::from_schema(controller.schema))` 取得，不铸造能力。
+  - 五个钩子方法改为这个适配器的实现，方法体执行的语句不变，准入时按 `hook.tables`。
+  - 不成环：控制器持有适配器，适配器持有引擎，引擎不回指控制器。
+- **准入规则仍只有一处。** `admission_refusal(entry, tables : Map?)` 改为以「语句所落的那个库的表」为参数的自由函数，比较仍是 `collision_with_tables`（与 HX-144 的 `task_table_collision` 同一规则）。`e86b4ba` 的 `ServedTables`、`serve` 与按代数缓存的准入都去掉了，每条语句直接按所落库的表核对。各条路径用哪些表：
+  - 钩子：`hook.tables`。
+  - 按控制器的三个方法（`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`）：传入控制器的表。它们不再把这些表并入引擎记下的表，因此 `e86b4ba` 上「为 B 执行之后在 A 上也拒绝」的过度拒绝没有了，第六个块的期望相应改为 `accepted`。
+  - `attach`：本控制器的表，在登记任何东西之前；第 43 圈的拒绝照旧。
+  - 只取 driver 的三个方法：见 (B)。
+- **「只经 `register_async_hook` 登记」由不可表达闭合。** 裸的 `ctrl.register_async_hook(engine)` 不再编译。
+  - 包外攻击（`11-attack-register-engine-as-hook_test.mbt.txt` 放进根包）：native 与 js 都是 `moon check` 退出码 1，报 `AsyncComputationEngine does not implement trait AsyncTaskLifecycleHook`。
+  - 同一攻击在 `e86b4ba` 上编译通过，退出码 0（`11-attack-register-engine-as-hook.txt`）。
+  - 测试里原来的两条路径（「只经 `register_async_hook`」「`setup` 之前只经 `register_async_hook`」）因此不能再写，换成「引擎先挂接另一个 schema 的控制器、再在 `setup` 之后挂接本控制器」一路。
 
-**一处有意的行为变化（交验收与主 agent 知悉）。**
+**(B) 只取 driver 的三个方法（N-61 (2)）。** 签名不变。
 
-- **哪些引擎受影响。** 没有服务过任何 schema 的引擎，现在拒绝一切对任务表的语句，包括不撞名的。这样的引擎有三种：
-  - 从未 `attach`；
-  - 只经 `register_async_hook` 在 `setup` 之后登记，所以没有经过 `on_setup`；
-  - 也从未为任何控制器执行过方法。
-- **后果。**
-  - 正对照里「只经 `register_async_hook`、在 `setup` 之后」一路，从 `accepted` 变为 `refused`。
-  - 从未挂接的引擎调用 `list_tasks` 等，也被拒绝。
-  - 现有测试里没有这样用的：`ci.sh` 全过。
-- **理由。** 这样的引擎不知道库里还有哪些表，执行语句就无法守住不变量，所以拒绝。
-- **另一种做法**是让 `Controller::register_async_hook` 把 schema 交给钩子，这要改 `runtime` 的公开 trait。本步没有这样做。
+- **现在的核对。** 经同一条准入规则，`tables` 取引擎挂接过的各控制器的表（`bound_tables`）。引擎从未挂接时拒绝，新测试块断言了这一点，两库。
+- **三条语句。**
+  - `list_tasks`、`find_task` 只执行只读 `SELECT`。
+  - `complete_task_as_worker` 执行 `UPDATE <任务表> SET result, status WHERE id = <task_id>`。
+- **余下情形。**
+  - 前提：调用方传入一个该引擎从未挂接过的库的 driver。三个方法的签名里没有 schema，引擎无从得知那个库有哪些表。
+  - 探针 `12-probe-driver-only-unbound.txt`（两库，native 与 js 相同）：引擎挂接 A，A 上没有 `Tk` 实体；对 B 的 driver 调用，B 上 `Tk` 是实体表。三条语句都在 B 的 `Tk` 上执行：
+    - `list_tasks` 读出实体行后解码失败，报 `InvalidRecord("async task row missing integer id")`；
+    - `find_task(1)` 没有找到行；
+    - `complete_task_as_worker(1)` 的 `UPDATE` 影响 0 行，因为实体 id 是文本 `rec_N`；
+    - `Tk` 三行不变。
+  - 把这三个方法改为绑定控制器，是对外部 worker 接口的改动，不在本步。
+  - 台账普查表的这一行写的是「余下情形未闭合，是否阻塞由验收者判」，没有写成已闭合。
 
-**一处保守的取舍。**
+**(C) 迁移：上一份 manifest 记下的任务表名（N-61 (3)，调查的 (e1)(e2)）。**
 
-- 引擎服务过的 schema 只增不减。
-- 同一个引擎先服务 A 库（`Tk` 是它的任务表），又为 B 库（`Tk` 是实体表）执行了方法之后，在 A 上对 `Tk` 也拒绝。新测试的第六个块断言了这一点。
-- 一个引擎服务两个不同的 schema，本来就不是常规用法。
+- **语句与名字的来源**（普查第 (5) 节）。
+  - `invalidate_retired_async_task_tables_in_tx` 按旧 manifest 里每条异步计算的任务表名执行失效 `DELETE`。名字由 `extract_manifest_async_task_table` 取出。
+  - 它经 `run_migration_recomputations_in_tx` 与 `run_batched_short_tx_phase2` 到达。
+  - 前者还被 `simulate_cascade_deletion_scope_inner` 在回滚的事务里调用，`generate_migration_diff` 与 `validate_approved_diff` 都会走到这里。
+- **一处权威。** 没有在各入口另加检查，而是扩展原有的 `require_distinct_async_task_tables(schema, previous? : MigrationManifest)`：
+  - 除了 schema 绑定的名字，还检查 `previous` 里每一个任务表名；
+  - 规则仍是 `task_table_collision`，比较对象是新 schema 的表；
+  - 报错仍是 `MigrationError::Runtime(Unsupported)`。
+- **调用点放在 `plan_migration_schema` 的第一步**（`diff.mbt:1630`），而不是放在各入口。
+  - 理由：旧 manifest 只在规划时与新 schema 相遇。`plan_migration_schema` 的调用处只有 `generate_migration_diff` 与 `validate_approved_diff`，二者都在模拟删除范围之前调用它。
+  - `migrate_with_lock`（含 dry run）在任何 DDL 之前调用 `validate_approved_diff`（`migrate.mbt:593`，DDL 在 `:679`）。在此之前只有两段读：读未完成的迁移记录，以及「清单已写、只差收尾」的续跑一路，后者不对任务表执行语句。
+  - 原来在 `migrate`、`setup`、`create_migration_baseline` 入口第一步的调用不变，锁定的测试照旧。
+- **(e1) 也由这一处闭合。** 新实体 `Tk` 的表名等于旧 manifest 里的任务表名，规划的第一步就拒绝，不会走到「建表被跳过、实体绑到旧任务表上」。
+- **(e2) 的起始状态能否只经公开入口造出：能。**
+  - 新测试在修复后的树上这样造：不挂引擎的 `Controller::setup` 建出实体 `Tk` 的表，再用公开的 `build_migration_manifest(v1)` 与 `save_migration_manifest(driver, …)` 记下一份把 `Tk` 同时记为实体表与任务表的 manifest。
+  - `MigrationEngine::setup(install)` 与 `create_migration_baseline` 拒绝记下这样的 manifest，见第 43 圈锁定的 `installing or baselining …` 测试。
+  - `build_migration_manifest` 本身不检查。
+  - 修复因此要保证的是：不管 manifest 从哪里来，迁移都不按它记下的、与新 schema 的表同名的任务表执行语句。
+  - 本步没有给 `save_migration_manifest` 或 `build_migration_manifest` 加检查：它们只写或只算 manifest，不对任务表执行语句。
+- **名字的前两个来源不互相对照。** 两个来源是引擎定义的 config 与 schema 绑定，这是调查的事实。读码看两边各自都按库里的表核对过，不一致时各自的语句不落在实体表、连接表或框架表上；台账普查表最后一行写明了这一点。本步没有加两者的一致性检查。
 
-**测试：新文件 `src/async_task_table_late_registration_test.mbt`，六个测试块，放在根包。**
+**测试。**
 
-- **为什么放在根包。** P7 的同步 `Count` 计算要用 `@computations.builtin_computation_registry`，异步包的测试不导入它。
-- **覆盖的路径。** 验收「下一步要达成的结果」第 1 条的各维度，共八条路径：
-  - 注册时机：`setup` 之后注册，引擎的登记方式分三种（经 `attach`；只经 `register_async_hook`；`setup` 之前只经 `register_async_hook`）；
-  - `setup` 的模式：在 `attach` 与跳过初始化的 `setup` 之间注册，跳过的方式分三种（`setup_with_mode(Attach)`；`SetupAcceptanceHook` 答 `SkipInit`；答 `Handled`）；
-  - 定义的 id：等于同步计算 `hst_count`（P7）；等于异步计算 `prop:Hst.summary`（到达 `on_async_scheduled`，验收者当时没有构造出这一路）。
-- **六个测试块。**
-  1. SQLite：撞名时被拒，`Tk` 三行不动。
-  2. PostgreSQL：同上。
-  3. 正对照（两库）：任务表是预先建好的 `TkTasks`，语句作用在 `TkTasks` 上，`Tk` 不动。
-  4. 只取 driver 的三个方法，撞名时两库都被拒。
-  5. 只取 driver 的三个方法，不撞名时照常（两库）。
-  6. 重新准入（SQLite）：引擎为第二个 schema 执行三个按控制器的方法之后，按新知道的表重新准入。
+- **`src/async_task_table_late_registration_test.mbt`**（根包，八个块）。
+  - 改动：两条 `register_async_hook` 路径换成「先挂接另一个 schema 的控制器」一路，共七条路径；第六个块的期望由 `refused` 改为 `accepted`，即上文说的过度拒绝。
+  - 新增两个块：
+    - 一个引擎挂接两个控制器（SQLite）：A 上删除宿主，照常清掉 A 的任务；B 上被拒，`Tk` 不动。
+    - 从未挂接的引擎拒绝只取 driver 的三个方法（两库）。
+- **`src/migration/async_task_table_retired_name_migration_wbtest.mbt`**（新文件，三个块）。
+  - (e1)：两库都 `rejected`，`Tk` 的三条任务不动。
+  - (e2)：两库都 `rejected`，实体 `Tk` 三行不动。
+  - 正对照：新实体名为 `Tk2`，两库都 `accepted`，照常清掉 `Tk` 的 `pending`、`success`。
 
 **文档。**
 
 - **台账** `docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md`：
-  - `fix-commit` 改为 `e86b4ba…`；
-  - 症状加第 4 条（卡片 1）；
-  - 根因加「按入口逐个补检查」一句；
-  - 逃逸类别注明 B1 又漏了一个维度；
-  - 补覆盖一条；
-  - 类别普查表按「谁执行语句」重做，三个钩子方法与三个只取 driver 的方法都单列并有状态，只取 driver 的一行按 N-60 (2) 为 covered；
-  - 迁移的旧任务表一行照旧是 debt，并注明 N-60 (3)；
-  - red-first 加卡片 1 的命令与取值；
-  - 修复加准入规则一段。
-- **`test-changes.md`**：「新增测试文件」加一行。
-- **`population-additions.md`**：HX-144、HX-145 两行改位置与读码事实。
-  - HX-144：非测试调用点从 2 处变为 1 处（迁移），引擎改用同一对私有函数。
-  - HX-145：方法体改为 `serve` 加 `admit_all`。
-  - 归类栏与裁定步没有改。
+  - `fix-commit` 改为 `e550800…`；
+  - 症状第 4 条补上 `e86b4ba` 上的跨库探针，另加第 6 条，即迁移的 (e1)(e2) 与 (e2) 起始状态的事实；
+  - 根因补两句：按并集准入；任务表名的三个来源；
+  - 覆盖补两条；
+  - 普查表按 `04e0447` 重写：
+    - 钩子按适配器；
+    - 新增「经 `register_async_hook` 登记」一行，为不可表达；
+    - 只取 driver 一行写明余下情形与探针；
+    - 迁移旧 manifest 一行改为 covered；
+    - 新增「名字的两个来源」一行；
+  - red-first 与修复各加 N-61 一段。
+- **`test-changes.md`**：根包测试文件一行按现状重写；新增迁移测试文件一行。
+- **`population-additions.md`**：
+  - HX-144：非测试调用点的位置改为 `ddl_executor.mbt:759`。
+  - HX-145：方法体改为登记 `ControllerBoundHook`。
+  - 新增 HX-146：删去的 `pub impl`，以及 `population.md` 的 TR-007–TR-010 此后指向适配器的同名实现，由 M-04 第 (8) 步裁定。
 
-**本目录**
+**本目录**（`e86b4ba` 时的 01–02、07–10 留作历史；03–06、08 已在 `04e0447` 上重跑并覆盖）：
 
 | 文件 | 内容 |
 |---|---|
-| `01-red-native.txt`、`01-red-js.txt` | `escape-proof.sh src 40ff5e7 'async task table late registration*'` |
-| `01-red-native-values.txt` | 在 `40ff5e7` 的树上放入新测试文件运行，完整取值 |
-| `02-green-*.txt` | 在 `e86b4ba` 上：新文件 6/6，第 43 圈的 `async task table collision*` 5/5，native 与 js |
-| `census.sh`、`03-census.txt` | 同类普查：从 `.execute(` / `.query(` 出发，列出所在函数、调用处、取条目与准入的每一处 |
-| `mutations.py`、`04-mutations.txt` | 返工的 15 个变体 |
-| `05-new-pub-lines.txt` | `06-new-pub-lines.sh e86b4ba` |
-| `06-progress.txt` | `m04-initial.sh` |
-| `07-gates38-on-e86b4ba.txt`、`07-gates40-on-e86b4ba.txt`、`b7-e86b4ba/` | 第 38、40 圈 `gates.sh` 与 B (7) 上溯 |
-| `08-body-cmp.txt` | 第 40 圈 `body_cmp.py aefaae5 e86b4ba` |
+| `01-*`、`02-*` | 卡片 1 第一版的红（对 `40ff5e7`）与绿（`e86b4ba`） |
+| `census.sh`、`03-census.txt` | 同类普查，在 `04e0447` 上；第 (5) 节为迁移 |
+| `mutations.py`、`04-mutations.txt` | 17 个变体，在 `04e0447` 上 |
+| `05-new-pub-lines.txt`、`06-progress.txt` | `06-new-pub-lines.sh 04e0447`、`m04-initial.sh` |
+| `07-gates38-on-04e0447.txt`、`07-gates40-on-04e0447.txt`、`b7-04e0447/` | 第 38、40 圈 `gates.sh` 与 B (7) 上溯 |
+| `08-body-cmp.txt` | `body_cmp.py aefaae5 04e0447` |
+| `09-*` | 顾问之后的跨库探针（`e86b4ba`） |
+| `10-ci-04e0447.txt` | `ci.sh` |
+| `11-*` | 包外攻击 |
+| `12-*` | 只取 driver 的余下情形探针 |
+| `13-red-*` | N-61 的红：escape-proof 对 `e86b4ba` |
+| `14-green-*` | N-61 的绿 |
 
 ## 2. 验证命令与退出码
 
-PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库，即 `@driver.with_isolated_pg_db`。
+PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库（`@driver.with_isolated_pg_db`）。
 
-**第 1 条（不变量，八条路径 × 两库，正对照）。** 测试块 1–3 在 `e86b4ba` 上通过（`02-green-*.txt`）。
+**先红后绿。**
 
-**第 2 条（先红后绿）。**
+- 卡片 1 第一版：`escape-proof.sh src 40ff5e7 'async task table late registration*'` 6 测 5 败，`red [test-failure]`，native 与 js（`01-*`）。
+- N-61，钩子：`bash scripts/escape-proof.sh --target native src e86b4ba 'async task table late registration*'` 得 `Total tests: 8, passed: 6, failed: 2`，`ESCAPE-PROOF: red [test-failure]`；js 相同（`13-red-late-registration-*.txt`）。失败的两个：
+  - 两个控制器一例：`e86b4ba` 上 A 的删除也被拒，A 的任务没有清掉；
+  - 第二个库一例：`e86b4ba` 上在 A 上也拒绝。
+- N-61，迁移：`bash scripts/escape-proof.sh --target native src/migration e86b4ba 'async task table retired name*'` 得 `Total tests: 3, passed: 1, failed: 2`，`red [test-failure]`；js 相同（`13-red-retired-name-*.txt`）。
+  - (e1) 两库都是 `("accepted", ["failed"])`：两条任务被删，迁移通过。
+  - (e2) 两库都是 `("accepted", [("t2", "done")])`。
+  - 正对照通过。
+- green 在 `9224431` 上（`src/` 与 `04e0447` 相同；`14-green-*.txt`）：根包 8/8、迁移包 `async task table*` 7/7、异步包 72/72，native 与 js。
 
-- `bash scripts/escape-proof.sh --target native src 40ff5e7 'async task table late registration*'`：`Total tests: 6, passed: 1, failed: 5`，`ESCAPE-PROOF: red [test-failure]`，退出码 0。`--target js` 的结果相同。
-- 取值（`01-red-native-values.txt`）：
-  - 撞 `Tk` 的八条路径中，七条在两库都是 `accepted`，`Tk` 只剩 `t2/done`。
-  - 异步计算 id 一路是 `other error`：`INSERT` 已在 `Tk` 上执行，SQLite 因取不到整数 id、PostgreSQL 因 `id` 非空而回滚，所以 `Tk` 的三行还在。
-  - 只取 driver 的三个方法依次是 `other error`、`accepted`、`accepted`。`other error` 是 `SELECT` 已在 `Tk` 上执行、之后解码失败；`complete_task_as_worker` 的 `UPDATE` 执行了，但 `Tk` 的 id 是文本，没有匹配到行。
-  - 第六个块只差最后一步：`40ff5e7` 上的引擎不记得已经服务过的 schema。
-  - 正对照只差「只经 `register_async_hook`、在 `setup` 之后」一路，即第 1 节所说的有意变化。
-  - 唯一通过的是只取 driver 的正对照。
-- 第 1 条的路径来自验收者的 P3、P6、P7：P3 两种登记方式与两库，P6 两库，P7 两库。
-- green：`… src e86b4ba 'async task table late registration*'` native 与 js 都是 6/6，`ESCAPE-PROOF: green`。
-- 锁定的 `… src/async_computations e86b4ba 'async task table collision*'` native 与 js 都是 5/5。
-
-**第 3 条（同类普查从「谁执行语句」出发）。**
-
-- `bash evidence/cycle-45/lane-a/census.sh e86b4ba`（`03-census.txt`），各节内容：
-  - 第 (1) 节：24 处语句，分在 10 个函数里；
-  - 第 (2) 节：这些函数的 10 个调用处；
-  - 第 (3) 节：读条目与准入的每一处；
-  - 第 (4) 节：包内其它非测试文件只在报告结构里带任务表名。
-- 台账普查表逐行对应这份输出。
-- 三个生命周期钩子方法各占一行，都是 covered。
-
-**第 4 条（`population-additions.md`）。** 公开签名都没有变。HX-144、HX-145 只更新位置与读码事实，见第 1 节。`06-new-pub-lines.sh e86b4ba`：新增 pub 行 85，每行都找到了人口行号，缺失 0（`05-new-pub-lines.txt`），与第 43 圈的输出逐行相同。
-
-**变体（`python3 -I evidence/cycle-45/lane-a/mutations.py e86b4ba <暂存目录>`，`04-mutations.txt`）。** 
-
-- 退出码 0，最后一行是 `all variants caught`：15 个变体每一个都至少被一个测试抓到。
-- 未变异时两组测试分别是 6/6、5/5。
-- 各变体与抓到它的测试：
+**变体**（`python3 -I evidence/cycle-45/lane-a/mutations.py 04e0447 <暂存目录>`，`04-mutations.txt`）：退出码 0，最后一行 `all variants caught`。未变异时三组测试分别是 8/8、5/5、7/7。17 个变体各至少被一组抓到：
 
 | 变体 | 抓到它的测试 |
 |---|---|
-| B-a 准入不比较 | 两组 |
-| B-b 不服务 schema 的引擎也准入 | 新文件 |
-| B-c 准入后永不重查 | 第六个块 |
-| B-d / B-e / B-f 三个钩子各自不准入 | 新文件 |
-| B-g / B-h / B-i 三个只取 driver 的方法各自不准入 | 新文件 |
-| B-j `on_setup` 不 `serve` | 「`setup` 之前只经 `register_async_hook`」的正对照 |
-| B-k `attach` 不 `serve` 也不准入 | 锁定的 collision 测试 |
+| B-a 准入不比较 | 根包与锁定的 collision 测试 |
+| B-b 从未挂接的引擎准入只取 driver 的方法 | 根包（从未挂接一块） |
+| B-c 钩子按挂接过的全部控制器的表准入（即 `e86b4ba` 的并集） | 根包（两个控制器一块） |
+| B-d / B-e / B-f 三个钩子各自不准入 | 根包 |
+| B-g / B-h / B-i 三个只取 driver 的方法各自不准入 | 根包 |
+| B-j `attach` 不记下控制器的表 | 根包 |
+| B-k `attach` 不准入 | 锁定的 collision 测试 |
 | B-l `on_setup` 不准入 | 锁定的第五个测试 |
-| B-m / B-n / B-o 三个按控制器的方法各自不 `serve` | 第六个块 |
+| B-m / B-n / B-o 三个按控制器的方法改按挂接过的表准入 | 根包（第二个库一块） |
+| M-a 不查旧 manifest 的任务表名 | 迁移的 (e1)(e2) |
+| M-b `plan_migration_schema` 不检查 | 迁移的 (e1)(e2) |
 
-**测试数与门禁（都在 `e86b4ba` 上）。**
+**门禁**（都在 `04e0447` 上）：
 
-- `bash scripts/ci.sh`：退出码 0，82 / 875 / 842。派发时是 82 / 869 / 836，各加 6，等于新文件的测试块数，只增不减。
-- `moon info && moon fmt` 之后工作树无差异；`.mbti` 无差异。
+- `bash scripts/ci.sh`：退出码 0，82 / 880 / 847（`10-ci-04e0447.txt`）。返工前是 82 / 875 / 842，各加 5，等于本次新增的测试块数（根包 +2，迁移 +3），只增不减。
+- `moon info && moon fmt` 之后工作树无差异；`.mbti` 只差上述一行删除。
+- `06-new-pub-lines.sh 04e0447`：新增 pub 行 85，每行都找到人口行号（`05-new-pub-lines.txt`）。除首行外与 `e86b4ba` 上的输出相同；删去的 `pub impl` 行不是新增行，由 HX-146 记。
 - `m04-initial.sh`：`distinct symbols 17; ungated 1`，未加闸的仍只有 TR-158（`06-progress.txt`）。
-- 第 38 圈 `gates.sh e86b4ba`（`07-gates38-on-e86b4ba.txt`）：
-  - 26 条命令，25 条退出码 0。
-  - 退出码 1 的一条与第 43 圈验收者 `acceptor/gates38-on-d9d3633.txt` 是同一条：已删的七个 `Controller` 方法的比较。
-  - 与该文件相比，除暂存路径与提交号外只差三处，都来自本步：
-    - 两个引擎文件的行数；
-    - 新测试文件出现在「自 `e225a67` 起改动的文件」里（154 → 155，反向比对 new 12 → 13，identical 35 与 differ 107 不变）；
-    - `files-differing-between-rules-1-3-and-rules-1-5=107` 不变。
-  - `.mbti` 的泄漏检查五种形态都是 0。
-- 第 40 圈 `gates.sh e86b4ba`：31 条退出码都是 0。
-- `body_cmp.py aefaae5 e86b4ba`（`08-body-cmp.txt`）：除首行外，与验收者的 `acceptor/body-cmp-d9d3633.txt` 逐字相同，末行 `methods differing or unknown: 1`。
-- B (7) 上溯 `trace.sh e86b4ba`（`b7-e86b4ba/`，退出码 0）：`summary.txt` 与 `evidence/cycle-42/lane-a/b7/1b09462/summary.txt` 逐字相同。本步没有新增铸造点，引擎读物理名不铸造能力。
+- 第 38 圈 `gates.sh`：26 条命令，25 条退出码 0；退出码 1 的一条与 `e86b4ba` 上、第 43 圈验收者 `acceptor/gates38-on-d9d3633.txt` 是同一条（已删的七个 `Controller` 方法的比较）。与 `07-gates38-on-e86b4ba.txt` 相比只差本步带来的几处：改动文件的行数，新增迁移测试文件（改动文件 155 → 156，反向比对 new 13 → 14，identical 35 与 differ 107 不变），`.mbti` 差异多出删去的 `pub impl` 一行。
+- 第 40 圈 `gates.sh`：31 条退出码都是 0；与 `e86b4ba` 上的输出相比只差改动文件的行数与新增的迁移测试文件。
+- `body_cmp.py aefaae5 04e0447`：除首行外与验收者的 `acceptor/body-cmp-d9d3633.txt` 逐字相同，末行 `methods differing or unknown: 1`（`08-body-cmp.txt`）。
+- B (7) 上溯 `trace.sh 04e0447`：退出码 0，`b7-04e0447/summary.txt` 与 `evidence/cycle-42/lane-a/b7/1b09462/summary.txt` 逐字相同。本步没有新增铸造点：适配器与迁移的检查都只读物理名，不铸造能力。
 
 ## 3. 实际投入
 
-- 派发（合并提交 `2bd8f36`）03:44:01；红测试 `d8dd70e` 03:53:06；补测试 `6306473` 与修复 `e86b4ba` 都是 03:58:07；文档 `9c16a84` 04:04:04。之后是门禁与本文件，提交时刻见 `git log`。
-- 计划 30–60 分钟。
-- 机器时间：`ci.sh` 两次（第一次在测试文件补齐之前），escape-proof 6 次，在 `40ff5e7` 的树上取值一次，变体一轮（15 个），第 38、40 圈门禁与 `body_cmp` 各一次，B (7) 一次。
+- 派发（合并提交 `2bd8f36`）03:44:01。
+  - 卡片 1 第一版：修复 `e86b4ba` 03:58:07。
+  - 顾问之后的探针与给主 agent 的消息：`1b4e0b3`。
+  - N-61 答复之后：红测试 `558037e`、修复 `e550800`、补测试 `04e0447`、证据 `9224431`、门禁重跑 04:26–04:35、文档 `b46611a`，时刻见 `git log`。
+- 计划 30–60 分钟；实际超出，因为范围两次扩大：迁移一路的更正，以及 N-61。
+- 机器时间：
+  - `ci.sh` 三次；
+  - escape-proof 共 14 次（第一版 6 次，N-61 两轮各 4 次）；
+  - 变体两轮（15 个、17 个）；
+  - 门禁、`body_cmp`、B (7)、`06-new-pub-lines.sh`、`m04-initial.sh` 各两轮；
+  - 探针三次（`09`、`11`、`12`）。
 
 ## 4. 下一步与请求
 
-- **交验收**：卡片 1 的返工。M-04 保持 `开放`，进度量 `ungated-plumbing` 仍为 1，即 TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置。
-- **请主 agent 知悉**：第 1 节「一处有意的行为变化」。没有服务过任何 schema 的引擎一律拒绝；只经 `register_async_hook` 在 `setup` 之后登记的引擎属于这种情况。若要让这类引擎可用，做法是由 `Controller::register_async_hook` 把 schema 交给钩子，要改 `runtime` 的公开 trait。本步没有做，交主 agent 定。
-- **反方向撞名**：按 N-60 (3) 没有处理，台账普查表最后一行照旧是 debt。
+- **交验收**：卡片 1 的返工，含 N-61 的三项。
+  - M-04 保持 `开放`。
+  - 进度量 `ungated-plumbing` 仍为 1，即 TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置。
+- **请验收者判定**：只取 driver 的三个方法的余下情形（第 1 节 (B)）是否阻塞。
+- **请主 agent 知悉**：
+  1. (e2) 的起始状态在修复后的树上仍能只经公开入口造出（`build_migration_manifest` 加 `save_migration_manifest`）。修复保证的是迁移不按这样的名字执行语句，不是这样的 manifest 写不进去。
+  2. 名字的前两个来源（引擎定义的 config 与 schema 绑定）之间仍没有一致性检查（第 1 节 (C) 末条）。
 - **没有向主 agent 提的问题。**
