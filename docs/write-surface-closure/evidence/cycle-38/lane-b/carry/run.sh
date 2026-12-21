@@ -24,8 +24,7 @@ cp "$SC/lane-b/summary.txt" "$OUT/summary-lane-b.txt"
 {
   echo "# the 12 rows of the control: cycle 29 script, then this copy (id, verdict, reasons)"
   for id in HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-124 SN-007; do
-    grep -P "^$id\t" "$OUT/rows-cycle29.tsv" | sed 's/^/cycle29\t/'
-    grep -P "^$id\t" "$OUT/rows-lane-b.tsv" | sed 's/^/lane-b\t/'
+    for t in cycle29 lane-b; do awk -F'\t' -v id="$id" -v t="$t" '$1==id {print t "\t" $0}' "$OUT/rows-$t.tsv"; done
   done
   echo "# every row whose verdict differs between the two runs (id, cycle 29, this copy)"
   join -t$'\t' <(cut -f1,2 "$OUT/rows-cycle29.tsv" | sort) <(cut -f1,2 "$OUT/rows-lane-b.tsv" | sort) | awk -F'\t' '$2!=$3'

@@ -31,7 +31,7 @@ rm -rf "$O"; mkdir -p "$O"
 } > "$O/unchanged.txt"
 bash $L/chain/chain.sh 0a81e35 "$O/chain-0a81e35" "$REV"
 rm -rf "$O/chain-0a81e35/tables"   # byte-identical to evidence/cycle-6/derive/ (control.txt); population.md likewise
-rm -f "$O/chain-0a81e35/population.md"
+rm -f "$O/chain-0a81e35/population.md" "$O/chain-0a81e35/rerun-archive.log"   # identical to docs / to rerun.log (log.txt)
 bash $L/chain/chain.sh "$REV" "$O/chain-step" "$REV"
 {
   for a in '0 sink-encl' '0 all-edges2' '2 all-edges2'; do
