@@ -29,3 +29,13 @@
 
 - 27 → 29。新增两行：`ComputationRegistry::register_declared_handle`、`Controller::register_declared_computation`，属 `evidence/d3/01-handle-sources.txt` 第 8 节「接收 handle、可能使它运行」一组；处置：解析 handle 时对照 schema 并钉住（D-12），与 D-11 (i) 加闸的两行同组、处置不同。
 - 其余 27 行逐行相同（只差行号）。
+
+## 五、未经对照的原始列表的读者（E 节，顾问意见后补）
+
+- `ComputationRegistry::registered_handles()` 返回含按声明注册、尚未对照的 handle 的列表。它在 `1b09462` 上的非测试读者共四处，与 `c8edb4e` 相同（只差行号）：
+  - `controller.mbt:1385`：`compute_dynamic_full_old_record_entities` 读目标与依赖，只标记哪些记录要取完整的旧值；
+  - `:1832`：`computation_count` 在解析失败时计数；
+  - `:3493`、`:4458`：判空，决定是否跳过传播。
+- 这四处都不运行 handle、不定属主。
+- 调度器只在 `controller.mbt:1846`（`Controller::ensure_scheduler`）构造，所用的 handle 来自 `:1845` 的 `resolve_schema_handles`（E1 节）。`Scheduler::new` 没有非测试调用点。
+- 处置：不是来源，记入 HX-141 的依据，M-04 第 (8) 步裁定。

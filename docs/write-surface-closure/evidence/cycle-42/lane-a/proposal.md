@@ -8,8 +8,10 @@
 - `c3b0d89`：只含红测试 `src/async_computations/async_declared_target_test.mbt`（三个测试）。修复前的检出加这个提交即「只用旧接口的回归测试」的状态。
 - `1b09462`：步提交（修复、第四个测试、`src/runtime/computation_handle_id_pinning_test.mbt`、`.mbti`）。台账条目的 `fix-commit`。
 - `e364c6b`：台账条目、`population-additions.md` 四行、`test-changes.md` 两行、本目录的脚本与输出。
-- 最后一个提交：门禁输出、F-15 处置说明、本文件与 `retro-entry.md`。
-- 门禁、上溯、攻击与 CI 都在 `1b09462` 上运行；其后的提交不改 `src/`。
+- `d2ccdf5`：门禁输出、F-15 处置说明、本文件与 `retro-entry.md` 的初稿。
+- `4f36b1c`：顾问意见后补的一个测试（`computation_handle_id_pinning_test.mbt` 第四个块），只改这一个测试文件。
+- 最后一个提交：变体重跑、F-15 清单 E 节、`4f36b1c` 上的 `ci.sh`、文档随之更新。
+- 门禁、上溯、模块之外的攻击在 `1b09462` 上运行；`4f36b1c` 只加一个测试，`src/` 的非测试代码与 `.mbti` 与 `1b09462` 相同（`git diff --stat 1b09462 4f36b1c -- src` 只列这个测试文件）。变体与 `ci.sh` 在 `4f36b1c` 上重跑。
 
 ## 1. 修改的文件与条目
 
@@ -38,7 +40,7 @@
 ```
 
   其余八份非内部 `.mbti` 未变；根门面没有重导出它们。
-- 新测试文件两个（`test-changes.md`「新增测试文件」两行）。既有测试文件一个未改。
+- 新测试文件两个（`test-changes.md`「新增测试文件」两行）；runtime 包那个的第四个块在 `4f36b1c` 补。既有测试文件一个未改。
 
 **文档（`e364c6b`）**
 - `docs/escaped-defects/2026-12-22-async-definition-target-not-checked-against-schema.md`：新条目，`tier: full`、`mechanism: admission-policy`、`module: async_computations`、`lanes: contract`、`status: closed`、`fix-commit: 1b0946211e2d…`。按 P-13 不开 issue、不评论。同机制的条目连本条共 6 条，按缺陷协议第 5 节合并时在 PR 描述里点出。
@@ -56,7 +58,7 @@
 | `f15_lists.sh`、`02-f15-lists-c8edb4e.txt`、`02-f15-lists-1b09462.txt`、`02-f15-dispositions.md` | F-15 的三份清单的重新派生与新行处置 |
 | `b7/` | 契约 1 B (7) 上溯（`evidence/cycle-38/lane-b/b7/trace.sh`）在两个提交上的输出，`compare.txt` 是比较 |
 | `03-new-pub-lines-before-rows.txt`、`03-new-pub-lines.txt` | `06-new-pub-lines.sh 1b09462`，补行前（缺 4）与补行后（缺 0） |
-| `mutations.sh`、`05-mutations.txt` | 修复与新测试的判别力：六个变体 |
+| `mutations.sh`、`05-mutations.txt` | 修复与新测试的判别力：七个变体，在 `4f36b1c` 上 |
 | `06-escape-proof-nearest-tests.txt` | 三条最近的现有测试在修复前的 escape-proof |
 | `outsider_async.py`、`07-outsider-async-native.txt`、`07-outsider-async-js.txt` | 契约 1 A 类第 (6) 段在模块之外的运行，两个提交各一次 |
 | `gates38-on-1b09462.txt`、`gates40-on-1b09462.txt`、`08-other-gates.txt` | 不得退化的门禁 |
@@ -73,14 +75,17 @@
 - 逃逸证明（在 `c3b0d89` 的临时检出上，native）：`entity-scope and relation-scope async lifecycle*`、`parallel worktree hygiene*`、`computation owner pinning*` 对 `c8edb4e` 都是 `ESCAPE-PROOF: green`。
 - 台账条目见上。
 - `id()`：`src/runtime/computation_handle_id_pinning_test.mbt` 用一个第一次被问 `id()` 报一个值、之后报另一个值的 handle，经 `Controller::register_declared_computation` 与经工厂各一个，断言 `Controller::resolved_handles()` 给出的 handle 两次 `id()` 都是解析时读到的值。用到本步新增的入口，不能作红测试；判别力见变体 M3、M4。
-- 变体（`bash mutations.sh 1b09462 <暂存目录>`，`05-mutations.txt`；四列依次是三个红测试、引擎副本、两个 `id()` 测试、非异步绑定被拒）：
+- 目标的复制：同文件第四个块（`4f36b1c`），handle 自报的属性数组在解析之后加长，解析出的目标不变。
+- 调度器读到的就是这些测试观察的值：`Controller::resolved_handles()`（`controller.mbt:1517`）与调度器构造（`Controller::ensure_scheduler`，`:1845`–`:1846`）调用同一个 `resolve_schema_handles`（`02-f15-lists-1b09462.txt` E1 节）。
+- 变体（`bash mutations.sh 4f36b1c <暂存目录>`，`05-mutations.txt`；五列依次是三个红测试、引擎副本、两个 `id()` 测试、非异步绑定被拒、按声明注册的目标在解析时复制）：
   - M0 不改：全部通过；
   - M1 按声明注册不对照 schema：红测试 2 个失败、非异步绑定 1 个失败；
   - M2 `handle_async_return` 不对照：红测试 1 个失败；
   - M3 `PinnedHandle::id` 转发给被包装的 handle：`id()` 测试 2 个失败；
-  - M4 按声明注册对照但不钉住：`id()` 测试 1 个失败；
+  - M4 按声明注册对照但不钉住：`id()` 测试 1 个失败、目标复制 1 个失败；
   - M5 引擎不复制定义的目标：引擎副本 1 个失败；
-  - M6 任何绑定都算（不看 `async_config`）：非异步绑定 1 个失败。
+  - M6 任何绑定都算（不看 `async_config`）：非异步绑定 1 个失败；
+  - M7 按声明注册的 handle 钉住时不复制目标：目标复制 1 个失败。
 
 **第 2 条（去掉 `attach` 的临时铸造）。**
 - `src/async_computations/engine.mbt` 的 `attach` 不再出现 `Cap::mint()`；铸造点 359 → 358（`02-f15-lists-*.txt` B 节，原始检索与 B (7) 表都相等）。
@@ -95,14 +100,15 @@
 - handle 来源多一处 `push`（按声明注册，对照并钉住），加闸注册入口的非测试调用点 2 → 1；
 - 铸造点 359 → 358，没有新增；
 - 定属主的位置 14 行不变，其中引擎一行的来源现在是引擎自己的副本并先对照 schema；
-- 签名含 `&ComputationHandle` 的行 27 → 29，新增两行是按声明注册的入口。
+- 签名含 `&ComputationHandle` 的行 27 → 29，新增两行是按声明注册的入口；
+- E 节（顾问意见后补）：未经对照的原始列表 `registered_handles()` 的四个非测试读者不运行 handle、不定属主；调度器只经 `resolve_schema_handles` 取 handle。
 
 **第 4 条（四个新符号进 `population-additions.md`）。** `06-new-pub-lines.sh 1b09462`：补行前 `MISSING` 4（正是四个新符号），补行后 0（`03-new-pub-lines*.txt`）。
 
 **第 5 条（受波及的既有异步测试）。** 无。修复提交上 `ci.sh` 全部通过，没有既有测试需要补声明或改写；新写的测试不播种数据，不涉及 `TestWriter`。
 
 **测试数与门禁。**
-- `bash scripts/ci.sh` 在 `1b09462` 的干净树上：退出码 0，82 / 856 / 823（`ci.txt`）。相对 82 / 849 / 816 各加 7：新文件的 4 + 3 个测试，没有减少。
+- `bash scripts/ci.sh` 在 `1b09462` 的干净树上：退出码 0，82 / 856 / 823；在 `4f36b1c` 上：退出码 0，82 / 857 / 824（`ci.txt` 两节）。相对 82 / 849 / 816 各加 8：新文件的 4 + 4 个测试，没有减少。
 - `moon info && moon fmt` 之后 `src/` 无改动（`08-other-gates.txt` 末节）。
 - 第 38 圈 `gates.sh 1b09462`：25 条退出码 0、1 条退出码 1。退出码 1 的一条与第 41 圈验收者的 `gates38-on-ef32873.txt` 同一条（已删的七个 `Controller` 方法的比较）。与该文件逐行比较，差别只有：提交号与暂存路径、本步改动的文件统计、四行新 `.mbti`、随之移动的行号、新增 pub 行 91 → 96、两个新测试文件。
 - 第 40 圈 `gates.sh 1b09462`：31 条退出码都是 0。与第 41 圈工作者的 `gates40-on-7186421.txt` 比较，差别同上类。其中：
@@ -122,14 +128,15 @@
 ## 3. 实际投入
 
 - 按提交时刻：派发提交 `c8edb4e` 01:25:07；红测试 `c3b0d89` 01:29:07；步提交 `1b09462` 01:32:08；台账与证据 `e364c6b` 01:41:29；最后一个提交见 `git log`。
-- 机器时间较长的几项：`ci.sh` 一次；escape-proof 共 8 次（红 3、绿 2、最近测试 3）；变体两轮（第一轮 M5 的正则没匹配上，修正后整轮重跑）；B (7) 上溯 2 次；模块之外的异步攻击 4 次（两个提交 × 两个目标）；第 38、40 圈 `gates.sh` 各 1 次；`outsider41.py` 两个目标。
+- 机器时间较长的几项：`ci.sh` 两次（`1b09462`、`4f36b1c`）；escape-proof 共 8 次（红 3、绿 2、最近测试 3）；变体三轮（第一轮 M5 的正则没匹配上，修正后整轮重跑；顾问意见后加 M7 在 `4f36b1c` 上再跑一轮）；B (7) 上溯 2 次；模块之外的异步攻击 4 次（两个提交 × 两个目标）；第 38、40 圈 `gates.sh` 各 1 次；`outsider41.py` 两个目标。
 - 改动规模：产品代码 3 个文件（`protocol.mbt` +71 −6，`controller.mbt` +13，`engine.mbt` +29 −7），`.mbti` 4 行，新测试文件 2 个（+238、+190）。
 
 ## 4. 下一步与请求
 
 - **下一步。** 按设计第 6 节，A 路是 M-04 第 (5) 步（D-13：硬删除先红后绿），要等 B 路第 (2b) 步接受。
 - **观察（不是请求）。**
-  - `ComputationRegistry::registered_handles()` 返回未经对照的原始列表，含按声明注册、尚未对照的 handle。它的四个非测试读者（`evidence/d3/01-handle-sources.txt` 第 6 节）只读、计数或判空，不运行 handle、不定属主；与设计期切片相同，本步没有改。写在 HX-141 的依据里，供第 (8) 步裁定时参考。
+  - `ComputationRegistry::registered_handles()` 返回未经对照的原始列表，含按声明注册、尚未对照的 handle。它在 `1b09462` 上的四个非测试读者（`02-f15-lists-1b09462.txt` E 节，`02-f15-dispositions.md` 第五节）只读、计数或判空，不运行 handle、不定属主；本步没有改。写在 HX-141 的依据里，供第 (8) 步裁定时参考。
   - `schema_declares_async_computation_on` 比较的是绑定的 `canonical_key()` 与 handle 目标的 `source_key()`。两者只在 `Properties` 有重复列名时不同（`source_key` 去重，`canonical_key` 只排序不去重）。handle 自报的列表有重复时，去重后等于声明即通过，钉住的列集合仍是声明的列集合；绑定一侧的列表有重复时，两个键不等，结果是拒绝。两种情形都不越出声明。
+  - `schema_declares_async_computation_on` 只看 `resolved_bindings()`。实体、属性、关系、字典上的内联计算由 `Schema::compile` 展开成绑定（`src/core/compile.mbt:3704`–`:3770`，压入 `computation_bindings`）；`Schema::new` 委托给 `Schema::compile`（`src/core/schema.mbt:40`–`:65`）；`Schema` 是 `pub struct`，包外不能构造。所以内联声明的异步计算也在 `resolved_bindings()` 里，不会被误拒。
   - 第 41 圈「不阻塞的记录」第 1 条（`PinnedHandle::id()` 没有测试抓到）：本步的 `id()` 测试也覆盖工厂一路，变体 M3 被抓到。
 - **向主 agent 提过的问题。** 无。

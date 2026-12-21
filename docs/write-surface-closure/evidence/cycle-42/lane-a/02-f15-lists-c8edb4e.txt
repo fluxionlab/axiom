@@ -122,3 +122,15 @@ src/runtime/pkg.generated.mbti:705:pub fn Scheduler::new_with_schema(@kernel.Cap
 src/runtime/pkg.generated.mbti:860:pub type ComputationBindingBuilder = (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError
 src/runtime/pkg.generated.mbti:862:pub type ComputationBuilder = (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError
 count: 27
+## E. non-test readers of ComputationRegistry::registered_handles() (the raw list, declared handles not yet checked)
+c8edb4e:src/runtime/controller.mbt:1372:  for h in self.registry.registered_handles() {
+c8edb4e:src/runtime/controller.mbt:1819:    _ => self.registry.registered_handles()
+c8edb4e:src/runtime/controller.mbt:3480:    self.registry.registered_handles().length() == 0
+c8edb4e:src/runtime/controller.mbt:4445:          self.registry.registered_handles().length() == 0
+### E1. where the scheduler gets its handles (Scheduler::new_with_schema callers) and the resolve callers
+c8edb4e:src/runtime/controller.mbt:1504:  self.registry.resolve_schema_handles(self.schema, strict~)
+c8edb4e:src/runtime/controller.mbt:1818:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+c8edb4e:src/runtime/controller.mbt:1832:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+c8edb4e:src/runtime/controller.mbt:1833:      let sched = Scheduler::new_with_schema(
+c8edb4e:src/runtime/protocol.mbt:1544:pub fn ComputationRegistry::resolve_schema_handles(
+c8edb4e:src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(

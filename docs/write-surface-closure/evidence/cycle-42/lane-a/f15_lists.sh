@@ -32,3 +32,7 @@ git grep -n -E 'active_owner|with_owner_scope' "$R" -- 'src/async_computations/*
 echo "## D. non-internal .mbti lines whose signature mentions &ComputationHandle ((iii)-5)"
 for f in src/pkg.generated.mbti src/*/pkg.generated.mbti; do git show "$R:$f" 2>/dev/null | grep -nE '&(@runtime\.)?ComputationHandle' | sed "s|^|$f:|"; done
 echo "count: $(for f in src/pkg.generated.mbti src/*/pkg.generated.mbti; do git show "$R:$f" 2>/dev/null | grep -nE '&(@runtime\.)?ComputationHandle'; done | wc -l | tr -d ' ')"
+echo "## E. non-test readers of ComputationRegistry::registered_handles() (the raw list, declared handles not yet checked)"
+git grep -n -E 'registered_handles\(\)' "$R" -- 'src/*.mbt' "${NT[@]}"
+echo "### E1. where the scheduler gets its handles (Scheduler::new_with_schema callers) and the resolve callers"
+git grep -n -E 'Scheduler::new_with_schema\(|resolve_schema_handles\(' "$R" -- 'src/*.mbt' "${NT[@]}"

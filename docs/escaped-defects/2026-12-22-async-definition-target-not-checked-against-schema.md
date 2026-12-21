@@ -33,7 +33,7 @@ fix-commit: 1b0946211e2dffc2196966a5c5f8dc6b45db541e
 - 逃逸证明（escape-proof 命令与结果）：在只含红测试的提交 `c3b0d89`（= `c8edb4e` 加新测试文件）的临时检出上运行，三条最近的现有测试在修复前都是 green，即测试跑了但看不见：`bash scripts/escape-proof.sh --target native src/async_computations c8edb4e 'entity-scope and relation-scope async lifecycle*'`（1/1）、`… src/async_computations c8edb4e 'parallel worktree hygiene*'`（1/1）、`… src/runtime c8edb4e 'computation owner pinning*'`（6/6），各 `ESCAPE-PROOF: green`（`docs/write-surface-closure/evidence/cycle-42/lane-a/06-escape-proof-nearest-tests.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：异步测试的机制正常，断言值，也覆盖两个方言。缺的是「定义的目标从哪里来」这一维度：已有测试的定义都如实对应 schema 的异步绑定，没有枚举「目标没有声明」「未挂接的引擎应用别的引擎的任务」「目标数组与应用共享」。
-- 要补的覆盖（层、推导方法、目标文件）：async_computations 包黑盒契约测试 `src/async_computations/async_declared_target_test.mbt`（三个红测试，加一个「引擎持有自己的目标副本」的正对照，SQLite 内存库）；runtime 包黑盒 `src/runtime/computation_handle_id_pinning_test.mbt`（按声明注册与工厂两路的 handle 的 `id()` 在解析时钉住；非异步绑定上的按声明注册被拒）。维度从「调度器 handle 的来源」与「定属主的位置」两份检索派生（下表）。修复的判别力：六个变体各被至少一个测试抓到（`docs/write-surface-closure/evidence/cycle-42/lane-a/05-mutations.txt`）。
+- 要补的覆盖（层、推导方法、目标文件）：async_computations 包黑盒契约测试 `src/async_computations/async_declared_target_test.mbt`（三个红测试，加一个「引擎持有自己的目标副本」的正对照，SQLite 内存库）；runtime 包黑盒 `src/runtime/computation_handle_id_pinning_test.mbt`（按声明注册与工厂两路的 handle 的 `id()` 在解析时钉住；非异步绑定上的按声明注册被拒；按声明注册的 handle 的目标在解析时复制，提交 `4f36b1c` 补）。维度从「调度器 handle 的来源」与「定属主的位置」两份检索派生（下表）。修复的判别力：七个变体各被至少一个测试抓到（`docs/write-surface-closure/evidence/cycle-42/lane-a/05-mutations.txt`）。
 - 类别普查（修复后；B）：调度器 handle 的来源与定属主的位置，检索命令与输出在 `docs/write-surface-closure/evidence/cycle-42/lane-a/02-f15-lists-1b09462.txt`（A、C 节；修复前 `02-f15-lists-c8edb4e.txt`）。
 
   | 位置 | 写入对象（属主）的来源 | 状态 |
