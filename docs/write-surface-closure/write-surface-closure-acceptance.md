@@ -1,40 +1,40 @@
-# 验收记录：第 39 圈（两路并行，各路合并的时点不同）
+# 验收记录：第 40 圈（两路并行，各路合并的时点不同）
 
 本文件由主 agent 在合并时按设计第 6 节「派发的补充」(2) 拼成：下面逐字搬入各路验收者写在本路证据目录的 `acceptance.md`，主 agent 不加判断。
-- A 路：M-05 第 (1b) 步，结论「接受」，原文 `evidence/cycle-39/lane-a/acceptance.md`，已合并。
-- B 路：第 38 圈的 M-04 第 (2a0) 步，A 路本次合并时验收尚在进行；它的 `acceptance.md` 在该路合并时追加在本文件末尾。
-- 第 38 圈 A 路的验收结论（M-05 第 (1a) 步）在 `evidence/cycle-38/lane-a/acceptance.md`，上一版的本文件在 `d2fef42`。
+- A 路：M-05 第 (5) 步，结论「接受」，原文 `evidence/cycle-40/lane-a/acceptance.md`，已合并。
+- B 路：M-04 第 (2a) 步首批，A 路本次合并时验收尚在进行；它的 `acceptance.md` 在该路合并时追加在本文件末尾。
+- 此前各路的验收结论：`evidence/cycle-39/lane-a/acceptance.md`（M-05 第 (1b) 步）、`evidence/cycle-38/lane-b/acceptance.md`（M-04 第 (2a0) 步）；上一版的本文件在 `8fa5caf`。
 
 <!-- lane-a begin -->
-# 验收记录 · 第 39 圈 A 路（M-05 第 (1b) 步）
+# 验收记录 · 第 40 圈 A 路（M-05 第 (5) 步）
 
-本文件是第 39 圈 A 路的验收结论，按设计第 6 节「派发的补充」(2)「各路写哪些文件」写在本路证据目录，合并后由主 agent 原样拼进验收记录。判据取自 `d2fef42` 上的验收记录（下称「上一版记录」）A 路一节的「下一步要达成的结果」与「门禁」，以及设计第 6 节 M-05 (1b)、契约 3 B 类第 1–5 条、「由反向替换命令确立」的适用范围、契约 1 B (5)(6)。工作者提案在同目录 `proposal.md`。
+本文件是第 40 圈 A 路的验收结论，按设计第 6 节「派发的补充」(2)「各路写哪些文件」写在本路证据目录，合并后由主 agent 原样拼进验收记录。判据取自 `aefaae5` 上的验收记录（下称「上一版记录」）A 路一节的「下一步要达成的结果」与「门禁」，以及设计第 6 节 M-05 (5)、D-07、契约 1 B (2)(5)(6)、契约 3 B 类与 C 类、「可执行文档」一条。工作者提案在同目录 `proposal.md`。
 
-第 39 圈 A 路验收者，Claude Opus 5.5 high（新起）。
-- **核验对象。** 本路分支 `claude/charming-noyce-71b73c-lane-a` 的 `daec7b6`，在本角色暂存子目录的干净克隆上核验。`d2fef42..daec7b6` 中只有步提交 `652d219` 改 `src/`；`daec7b6` 与它的 `src/`、`README.mbt.md` 相同。
-  - 本路提交：`652d219`（测试文件与 4 个 `moon.pkg`），`6b0345e`、`effa479`、`14706d6`、`707aff6`（`test-changes.md` 两节、脚本与输出），`daec7b6`（只改本目录的 `proposal.md` 与 `retro-entry.md`）。起点 `d2fef42`。
+第 40 圈 A 路验收者，Claude Opus 5.5 high（新起）。
+- **核验对象。** 本路分支 `claude/charming-noyce-71b73c-lane-a` 的 `a23e9fb`，在本角色暂存子目录的干净克隆上核验。`aefaae5..a23e9fb` 中只有步提交 `d9076f6` 改 `src/` 与 `README.mbt.md`；`a23e9fb` 与它的 `src/`、`README.mbt.md` 相同。`aefaae5` 的 `src/`、`README.mbt.md` 与上一步的 `652d219` 相同。
+  - 本路提交：`d9076f6`（README、`controller.mbt`、`facade.mbt`、`test_writer.mbt`、两个 `.mbti`），`0de7523`、`6912844`（`population-additions.md`、`test-changes.md`、脚本与输出），`a23e9fb`（只改本目录的 `proposal.md` 与 `retro-entry.md`）。
 - **读序（如实记录）。**
-  - 进入后第一条命令用了 `git log --oneline -8`，看到了本路六个提交的标题（含「seed through the test-support writer」「census, reverse compare, screening table, gates」与顾问之后修正的标题列举）；随后按提交列出了改动的文件名。没有看到内容。本步不是逐行裁定步，记下备查。
-  - 然后读任务文件、设计（契约 3、第 6 节 M-05 与「派发的补充」）与上一版记录，建判据。
-  - 普查、反向比对、筛选表、导入块与门禁都由本角色在干净副本上运行取得；筛选表用本角色自写的 `acceptor/unit_cmp.py`，写出之后才打开 `test-changes.md` 中工作者的 (1b) 两节做比对。
-  - `proposal.md` 与 `retro-entry.md` 在以上核验都做完之后才打开。
-- **本圈输出**在 `acceptor/`：`02-checks.txt` 是全部命令与结果的索引（A–L 节），其余是脚本与原始输出。
+  - 进入后第一条命令用了 `git log` 列出本路提交，看到了四个提交的标题（含「seed README examples through interactions」与顾问之后修正的标题列举，其中有「A1 existing coverage」字样）以及改动的文件名。没有看到内容。
+  - 然后读任务文件、设计（契约 1、契约 3、第 6 节 M-05 与「派发的补充」）与上一版记录，建判据。
+  - 删除、搬移、门禁、README 的范围、探针与判别变体，都由本角色在干净副本上自跑取得。README 六个单元的逐组裁定写在 `acceptor/01-independent-readme-adjudication.md`，在打开 `test-changes.md` 本步新增的 README 一节、`proposal.md`、`retro-entry.md` 与工作者的 README 证据之前，单独提交为 `573fc85`。
+  - 在 `573fc85` 之前，本角色还读过工作者改的 `population-additions.md`（HX-132–HX-139 的差异，`popadd-cols.txt`）并运行了 `06-new-pub-lines.sh`。它们是核验对象，不含 README 的处置。
+  - 顾问调用之后，本角色补跑了两条探针（P5、P6，`readme-probes2.txt`），并据此修正了本文件的几处陈述。`01` 文件保持提交时的原样，其中需要更正的地方在本文件写明（「根因与范围」第 1 条末）。
+- **本圈输出**在 `acceptor/`：`02-checks.txt` 是全部命令与结果的索引（A–N 节），其余是脚本与原始输出。
 
-**结论：接受。M-05 仍为 `开放`（本步不标 `待审`）；`next-step` 的 A 路指向 M-05 第 (5) 步。**
-- 除 `README.mbt.md` 外，2461 处直写都改成锁定的两种写法；量具 `census.py … m05` 在步提交上两个目标都只报出 README 的 15 处、6 个单元。
-- 第 1–5 条还原并 `moon fmt` 之后，本步改动的全部文件与 `d2fef42` 上同样还原的结果逐字节相同，即本步除调用之外一个字符未改；与基线比，145 个文件相同 138、不同 3（README 与 M-01 的两个文件，差异都在已登记的范围内）、新增 4。
-- 筛选表 60 个单元：本角色独立得出相同 59、不同 1（C2-11，即 M-01 的 W2-B），与工作者的表逐行一致；工作者的单条命令重跑输出与提交的逐字相同。
-- 导入块：`internal/test_support` 只在 `src/runtime` 的主导入块，其余 4 个包只在 `for "test"` / `for "wbtest"`。
-- `ci.sh` 退出码 0，82 / 843 / 810，与第 (1a) 步相同。
+**结论：接受。M-05 仍为 `开放`（第二类其余 60 个单元未裁定，本步不标 `待审`）；`next-step` 的 A 路指向 M-04 第 (3) 步。**
+- 非内部 `.mbti` 只少 `Controller` 的七行与 `ManagedRuntime` 的两行，没有新增行；两个目标 `moon check --deny-warn` 通过（`ci.sh` 第 3 段）；模块之外调用这九个方法在两个目标上各报 9 处 `[4015]`，全在攻击者文件里。
+- 七个 `TestWriter` 方法的方法体与 `aefaae5` 上被删的 `Controller` 方法逐字相同，只差接收者类型、`self` 的类型与 `let self = self.controller` 一行（`delete_relation` 另差块尾一个空行）；`controller.mbt` 删去的 468 行正好是这七个方法。
+- README 的 6 个单元，本角色分 11 组，全部「迁到交互派发」；按下文的对应关系与工作者的 14 组逐组一致；README 与基线的差异 39 块全部落在 C2-01–C2-06 的行范围内；README 之外的测试文件本步一个未改。
+- `ci.sh` 退出码 0，82 / 843 / 810，测试数不变。
 
-**进度量（M-05，按「派发的补充」(2)「圈与状态头」写在本路）：** `direct-write-units(down)`：339 → **6**。本角色复跑：`git archive 652d219` 副本上 `census.py … m05` 的报出处按 README 顶层项归单元（`acceptor/m05-*-rounds.txt`、`02-checks.txt` A 节）。状态头的 `progress` 按 `current-milestone`（M-04）由 B 路给出，本路不写。
+**进度量（M-05，按「派发的补充」(2)「圈与状态头」写在本路）：** `direct-write-units(down)`：6 → **0**。本角色取得：九个定义在 `d9076f6` 上都不存在（`body-cmp.txt` 各方法「Controller items at step 0」，`.mbti` 差异），两个目标 `moon check --deny-warn` 通过，即编译器报出的调用为 0（`02-checks.txt` A、B 节）。A 路回到 M-04 第 (3) 步时换回 M-04 的 `ungated-plumbing`：在 `a23e9fb` 上 `m04-initial.sh` 为 3（TR-158、SC-026、SC-031，`m04-ungated-on-d9076f6.txt`）。
 
 **对上一圈预期的核对**（上一版记录 A 路「下一圈的预期」）：
-1. 「步提交上 `census.py … m05` 在 native 与 js 上都只报出 `README.mbt.md` 的 15 处、6 个单元；`direct-write-units` 由 339 变为 6」：**命中**（`02-checks.txt` A 节）。
-2. 「第 1–5 条还原后，不含第二类单元的已改测试文件与基线逐字节相同；筛选表覆盖 60 个单元」：**命中**。含第二类单元的文件也全部相同，唯一的例外是 M-01 已登记的两个文件（C 节）；筛选表 60 行（D 节）。
-3. 「`ci.sh` 退出码 0，测试数 82 / 843 / 810 不变」：**命中**（F 节）。
+1. 「步提交的非内部 `.mbti` 中 `Controller::create_fact` 等七行与 `ManagedRuntime` 的两行都不存在，两个目标 `moon check --deny-warn` 退出码 0；`direct-write-units` 为 0」：**命中**（A、B 节）。
+2. 「README 的 6 个单元在 `test-changes.md` 逐组写出处置；README 之外原有的文件经第 1–5 条还原后与本步起点相同（0 个文件不同）」：**命中**。处置表在 `test-changes.md`「M-05 第 (5) 步：README 六个单元迁到交互派发」；`d9076f6` 相对 `aefaae5` 没有改动 README 之外的任何测试文件，第 39 圈的 `rev_compare.py` 在 `d9076f6` 上报还原结果与参照不同的只有 README（1 / 145）（D 节）。
+3. 「`ci.sh` 退出码 0，测试数 82 / 843 / 810，或每处减少都有登记」：**命中**，测试数不变（F 节）。
 
-**预计投入**：工作者 30–60 分钟，实际按提交时刻约 15 分钟（派发 22:47:56，最后一个提交 23:02）。验收者 30–50 分钟，实际约 13 分钟（本角色第一条带时刻的命令 23:03:12，验收提交 `446806a` 23:11:10，顾问之后的修正提交 `61d571c` 23:15:41；`ci.sh` 在干净克隆上 3 分 03 秒，与普查、outsider 对照并行）。
+**预计投入**：工作者 45–90 分钟，实际按提交时刻约 28 分钟（派发 `aefaae5` 23:17:16，修正提交 `6912844` 23:45:22）。验收者 40–60 分钟，实际见本路 `retro-entry.md` 本角色一条。
 
 **两路试行的对照量（设计第 7 节 B6）**：本路本步首验接受 1/1，阻塞卡片 0。
 
@@ -44,272 +44,85 @@
 
 ### 已核验并锁定保留的条目
 
-- 第 38 圈及以前锁定的照旧，以上一版记录为准；M-05 的划分（C1-001–C1-273、C2-01–C2-66）本步未改：`test-changes.md` 自 `d2fef42` 起删除 0 行，`| C1-` 273 行、`| C2-` 66 行（`02-checks.txt` I 节）。
-- **M-05 第 (1b) 步的改写**：`test-changes.md` 第一类「M-05 第 (1b) 步：直写改经测试支撑入口」一节（文件名单的命令、两种写法、导入块）。依据：本角色在 `652d219` 上的普查、全文件反向比对（与 `d2fef42` 同样还原的结果 0 个文件不同）与导入块核对。
-- **筛选表**：第二类「M-05 第 (1b) 步：第二类单元的筛选表」筛 C2-07–筛 C2-66 的「与基线逐字节相同」一栏（59 是、1 否）。依据：本角色的 `unit_cmp.py` 独立得出相同结果（`acceptor/screen-own.tsv`）。它只给出「断言未变」一句；处置在各单元「裁定在」一栏的步裁定。以后的裁定步对处置为「留在测试支撑入口」的单元，按设计第 6 节「契约 3 C 类的判断数」第二条在当时的提交上复跑 `rev_compare.py`。
+- 第 39 圈及以前锁定的照旧，以上一版记录为准；M-05 的划分（C1-001–C1-273、C2-01–C2-66）与筛选表（筛 C2-07–筛 C2-66）本步未改（`test-changes.md` 的差异只有新增的两节与「新增测试文件」中 `test_writer_test.mbt` 一行的补注）。
+- **C2-01–C2-06（README 六个单元）的处置**：`test-changes.md`「M-05 第 (5) 步：README 六个单元迁到交互派发」一节的逐组处置，全部「迁到交互派发」，C2-01 A1 的断言形式与 C2-06 F2 的期望值 `rec_3` 两处改写有据。依据：本角色在 `573fc85` 提交的独立裁定（11 组）与工作者表中涉及被删符号的 14 组，在下面的对应关系下处置逐组一致：
+  - C2-01：a ↔ A1，b ↔ A2，c ↔ A4；
+  - C2-02：a ↔ B1 + B2；
+  - C2-03：a ↔ C1 + C2–C4；
+  - C2-04：a ↔ D1 + D2，b ↔ D3；
+  - C2-05：a ↔ E1，b ↔ E2；
+  - C2-06：a ↔ F1，b ↔ F2。
+
+  工作者另列了不涉及被删符号的 2 组（A3、D4，未改）与六行「播种交互」（为各组提供写入口）。工作者把本角色的一组拆成两组的地方，是把「播种」与「读到它的断言」分开写，处置相同。A1 一行的已有覆盖引了三处，本角色逐个读过：`src/declaration_taboo_fuzz_test.mbt:4342`–`4368`（C2-23，第二次同键建行返回第一次的 `id` 与载荷）；`src/runtime/controller.mbt:519`（在 `ActionWriteContext::create_fact` 内，调用 `insert_entity_row_in_tx`；`TestWriter::create_fact` 在 `test_writer.mbt:40` 调用同一函数）；`src/storage/v21_cross_dialect_decode_and_batch_test.mbt:526`（在 `run_create_batch_storage_contracts` 内，第 535 行断言批内重复键返回同一 `id`）。
+  - **本步的判断数**：按本角色的分组是 11（每单元 1–3 个，均值约 1.8）；按工作者的分组是 14。B4 按第 (6) 步首批的实测重算（设计第 6 节 M-05 (6)），本步的数只作参考。
+  - 「迁到交互派发」这一写法的校准批由此通过。
+- **HX-132–HX-139 的位置、事实与依据栏**：分类「测试支撑例外」与处置「例外（P-5 (b)）」未改；第 4 栏的 `.mbti` 行与定义行、第 5 栏的汇点调用行由本角色在 `d9076f6` 上逐个核对（`popadd-cols.txt`、H 节）。
 
 ### 不阻塞的记录
 
-1. **R-04 的「只替换调用」一半已成立，「搬移后」一半待第 (5) 步。** 先改 `src/runtime` 的 165 处并跑通该包测试，是工作者的过程证据（`r04-runtime-first.txt`，本角色未重建第一阶段工作树）。R-04 问的是 `TestWriter` 搬移后既有测试能否只替换调用、不改别处就通过。调用一侧本角色在全树上取得的结论是能：本步改动的全部文件经第 4、5 条还原后与 `d2fef42` 逐字节相同，`ci.sh` 全过，必须改调用之外的测试为 0 个，分支不触发。但方法体在本步仍是转交，搬移在第 (5) 步；那一步的 `ci.sh` 全过且测试文件除 README 外不再改动，R-04 才算消除。按验收者第 6 步，风险在 M-05 标 `已完成` 时随里程碑标 `已退休`；本路不写状态头与设计。
-2. **第 (1a) 步表中的 `296daad` 行一栏对 `652d219` 已不成立。** `moon fmt` 重排了换行，第一类与第二类划分表的第 5 栏是第 (1a) 步提交上的行号。B 类判据与筛选表都只用基线行，划分表锁定不改；筛选表另给了还原后的行范围。此后引用单元位置时以基线行或单元名为准。
-3. **第 (1a) 步 `gates.sh` 里「rules 1-3」一节在本步报出 DIFFERS。** 这一节是为第 (1a) 步（不改测试）写的，第 1–3 条不还原测试支撑写法，所以对本步改写过的文件必然报不同；适用的是第 1–5 条的比对（`02-checks.txt` C、G 节）。工作者在本步的 `gates.sh` 里换用了 `rev_compare.py`。
-4. **`evidence/cycle-34/outsider.py` 的工作目录写死在另一角色的暂存子目录。** 本角色与工作者一样运行只改这一路径的副本，13 例照原样运行。
+1. **README 第 7 节正文仍写 `Controller::create_fact`**（`README.mbt.md:1360`，基线 1207）。它在六个单元的行范围之外，本步按契约 3「可执行文档」的判据不能改；属 REQ-08，归 M-07 第 (1) 步（R-08 的文档句子取数）。`src/**` 非测试代码里检索不到被删九个名字的文档引用。`AGENTS.md`、`docs/agent-project-profile.md` 与 `docs/architecture/` 只按 `Controller::create_fact|create_facts_batch` 两个名字检索过，0 个文件；其余七个名字在这些文件里没有检索，留给 M-07 第 (1) 步的取数。
+2. **C2-01 A1 不再观察第二次插入的返回值。** 本角色的探针 P5（`readme-probes2.txt`）读到第二次同键派发的 `latest_record("Workspace")` 是 `None`，所以基线的 `ws1.id() == ws2.id()` 无从照写，改为「该 slug 恰 1 行且 id 等于第一次所建」。探针 P1 证明新断言分得出 identity 失效。「收敛的建行返回已有记录」由 `src/declaration_taboo_fuzz_test.mbt` 第 4342–4368 行（C2-23，经 `TestWriter::create_fact`，方法体即被删方法体）断言，本角色读过。另外，`src/pg_identity_concurrency_test.mbt` 经 `dispatch` 写入（6 处 `dispatch`、0 处 `test_writer(`），断言并发同键的两个事务合计只有 1 个 Create 事件。
+3. **设计契约 1 B (5)「测试支撑入口的行」一条仍写「方法体只转交」**（设计第 254 行）。D-07 规定删除时方法体原样搬入，本步之后该句与事实不符；本角色按 D-07 用 `body_cmp.py` 核对了搬入（E 节）。设计由独立评审改，本路不写；请主 agent 登记给下一次评审。
+4. **`src/runtime/test_writer_test.mbt` 的测试名「forwards all seven writes」** 已不合搬入后的事实。测试本身照旧有判别力（G 节）；改名留给后续触及该文件的步。
+5. **B (7) 的铸造点随搬移换了所在函数。** 非测试、非内部代码中 `Cap::mint()` 仍是 358 处，`controller.mbt` 少 11 处、`test_writer.mbt` 多 11 处（`mint-sites.txt`）。上溯到的公开函数由 TR-133–TR-139 换成 HX-133–HX-139，两组行都在人口文件里。B (7) 的上溯命令是 M-04 的检查，在 M-04 第 (8) 步首步重跑时会给出这一变化。
+6. **`evidence/cycle-34/outsider.py` 的工作目录写死在另一角色的暂存子目录。** 本角色运行只改这一路径的副本（`outsider34-*.txt` 第 20 行一处差异），13 例照原样运行。
 
 ## 根因与范围
 
 本圈 A 路没有缺陷，不需要逃逸证明与同类普查。下面是判据、范围与逐条结果；命令与原始输出索引在 `acceptor/02-checks.txt`。
 
-**判据。** 上一版记录 A 路「下一步要达成的结果」第 1–6 条与「门禁」中「不得退化」各条；设计 D-07、契约 1 B (6)、契约 3 B 类第 1–5 条与「由反向替换命令确立」的适用范围、第 6 节 M-05 (1b)。
+**判据。** 上一版记录 A 路「下一步要达成的结果」第 1–5 条与「门禁」中「不得退化」各条；设计 D-07、契约 1 B (2)(5)(6)、契约 3 B 类、C 类与「可执行文档」一条、第 6 节 M-05 (5)。
 
 **逐条结果。**
-1. **改写的范围与写法。成立。** 测试文件里 `test_writer(` 在 `test_writer_test.mbt` 之外出现 2461 次，全部是 `.test_writer(@test_support.TestCap::mint()).<M>(`，M 为七个方法之一，2461 = 2476 − 15；其中前接 `.controller.` 的 34 处 = `MR_FILES` 六个测试文件里的 24 处（即 `ManagedRuntime` 接收者）+ 基线上本来就写 `.controller.<M>(` 的四个文件里的 10 处；本步改动的测试文件 106 个，正是第 (1a) 步普查的 107 个文件去掉 `README.mbt.md`。非测试文件只改 4 个 `moon.pkg`，`.mbti` 与非测试 `.mbt` 未改（B 节）。导入块见 E 节，契约 1 B (6) 成立。第一类、第二类都已改写：普查剩下的只有 README（A 节）。D-13 (i) 的单元 C2-54 与 R-07 的单元 C2-65 都在已改写的文件里，筛选为「是」。
-2. **量具。成立。** `census.py`（第 38 圈原样）在 `git archive 652d219` 上：native、js 各两轮，第 1 轮 15 处、其他错误 0，第 2 轮 0 个错误；两表第 1–5 栏相同；15 处全在 README，归入 6 个顶层测试，与 C2-01–C2-06 同名（A 节）。
-3. **契约 3 B 类。成立。** 用 `reverse.py`（第 1–5 条，`687ed0e` 以来未改）还原并 `moon fmt`：与基线相同 138、不同 3、新增 4。不同的 3 个：README（本步未改；`diff -U0` 恰为基线第 314、322 两行，即「可执行文档」一节已登记的 M-03 第 (2) 步改写，15 处直写与基线相同、不产生差异块）、M-01 的两个文件（`diff -U0` 的块头全在 W2-A、W2-B、W2-C 的基线行范围内）。新增 4 个都在「新增测试文件」一节。另把同一批文件在 `d2fef42` 上同样还原：与 `652d219` 的还原结果 0 个文件不同（C 节）。这一条比判据要求的更强：本步的差异全部由第 4、5 条加 `moon fmt` 还原，断言与其余代码一字未改。
-4. **筛选表。成立。** 本角色按单元名在还原后的文件与基线文件中各取顶层项（到第一个列首 `}`）逐字节比较：60 个单元相同 59、不同 1（C2-11，M-01 的 W2-B，`v21_bt_hooks_and_atomic_baseline_test.mbt` 第 1080–1420 行），未知 0（D 节）。与工作者的表逐行一致；工作者的单条命令 `rev_compare.py 652d219 <暂存目录>` 重跑 8.5 秒、输出与提交的逐字相同（K 节）。工作者的两条反对照本角色重跑，输出与提交的 `rev-compare-neg-class2.txt`、`rev-compare-neg-class1.txt` 逐字相同：改第二类单元 C2-07 的一个断言，C2-07 两栏变「否」、差异块在 C2-07 范围内；改第一类单元 C1-004 的一个断言，筛选表不变、文件级比对报出 1 个范围外的块（基线第 1022 行）。本角色的 `unit_cmp.py` 另做一条：把 C2-48 里第一个 `assert_eq(` 改成 `assert_not_eq(`，C2-48 报不同、同文件的 C2-49 仍相同，还原后相同（L 节）。所以筛选表作为以后裁定步复跑的命令，正反两向都已试过。
-5. **R-04。** 见「不阻塞的记录」第 1 条。
-6. **`test-changes.md` 的 (1b) 一节。成立。** 文件名单由命令给出（106 个，本角色复核），唯一的记号是两种写法；本步没有新增测试文件，「新增测试文件」一节不需改动。
-7. **「不得退化」。成立**（`02-checks.txt` F、G、H 节）：`ci.sh` 退出码 0，82 / 843 / 810；`moon info && moon fmt` 后无差异；第 38 圈 `gates.sh` 的 (i)(ii)(iv)(v)(vi) 与第 38 圈验收者的 `gates-own.txt` 逐字相同，(iii) 只多出 E 节的 6 行测试导入与暂存路径；`outsider_ts.py` 两个目标 4/4；`@kernel.Cap` 65 行、五种泄漏形态 0；`07-ungated-storage-symbols.sh` 0；`evidence/cycle-34/outsider.py` 两个目标 13 例失败 0；`06-new-pub-lines.sh` 缺失 0；`population.md` 与 `population-additions.md` 未改。
-8. **P-6 兜底。** 按单元名含 guard 抽读第一类 C1-098（8 处）、C1-204（10 处）、C1-225（3 处），在基线树上按锁定表的基线行读调用处，都是播种数据，被断言的是之后的派发或迁移，未发现应退回的（J 节）。第一遍误把 `296daad` 行号用在重排过的 `652d219` 上，C1-204、C1-225 没读到目标，已按基线行重做。
-9. **工作者的提案。** 读过，与上面各项取数一致；提案第 5 条所列偏离（outsider 副本的路径、`296daad` 行一栏、R-04 第一阶段工作树未提交、README 单元数经 `classify.py` 同读 M-06 表）都不改变判据与比较对象。
+1. **README 六个单元。成立。** 本角色先从基线原文独立裁定 11 组（`01-independent-readme-adjudication.md`，`573fc85`），再与工作者的表比对：处置逐组一致，都是「迁到交互派发」，没有「随写面删除」。两处断言改写：C2-01 A1（见「不阻塞的记录」第 2 条）、C2-06 F2 的期望值 `rec_1` → `rec_3`。后者有据：探针 P4 读到 `_InteractionEvent_` 两行是 `rec_1`、`rec_2`，与 README 第 7 节「一个由全部实体与内部行共用的全局序列」一致；`rec_3` 仍分得出显式 `id` 不消耗序列值。本角色的三条负对照：删 `identity` → C2-01 报 `2 != 1`；删 `CheckConstraint` → C2-01 的 `check_failed` 断言失败；把内联上限提到 100000 → C2-02 的卸载断言失败；原样 7/7（`readme-probes-own.txt`、`p4-detail.txt`）。README 中 `@test_support`、`TestCap`、`@kernel.Cap`、`test_writer` 出现 0 次。README 与基线 `diff -U0` 的 39 块，按锁定表的基线行范围逐块归属，全部落在 C2-01–C2-06 内，范围外 0；314、322 两块在 C2-01 内，即已登记的 M-03 改写（`readme-range-check.txt`）。
+   - **对 `01` 文件的补证与更正。** `01` 文件写下时有两句没有运行支撑，顾问调用之后补跑：
+     - C2-05 a 组的「事件行不留明文」：P6 在 `CreateStudioOwner` 派发之后读 `_InteractionEvent_` 全部行（1 行），文本列中含 `sk-owner-private` 的为 0（`readme-probes2.txt`）。
+     - C2-01 a 组的「交互路径上并发重复插入收敛由 `src/pg_identity_concurrency_test.mbt` 覆盖」：该文件经 `dispatch` 写入，断言两事务合计 1 个 Create 事件，这句成立。
+     - 另外，`01` 文件说「已看到的只有提交标题与文件名」，漏了 `population-additions.md` 的差异，补在上面的「读序」里。
+2. **删除与 `.mbti`。成立。** `git diff aefaae5 d9076f6` 的 `.mbti` 差异恰为 9 行删除、0 行新增；`controller.mbt`、`facade.mbt` 只有删除（468、23 行）。`ci.sh` 的 `moon check --deny-warn` 在两个目标上通过。另做模块之外的攻击：一个外部模块调用这九个方法，native、js 各报 9 处 `[4015]`（「has no method」），全在攻击者文件（`outsider-g1.txt`）。契约 1 B (2) 对 TR-133–TR-139 与两个转发行成立。`direct-write-units` = 0。
+3. **D-07 搬入。成立。** `python3 -I acceptor/body_cmp.py <仓库> aefaae5 d9076f6`：七个方法按「接收者类型、`self` 类型、去掉 `let self = self.controller`」归一后，六个逐字相同，`delete_relation` 只差块尾一个空行（它在 `test_writer.mbt` 是文件最后一项）；`d9076f6` 上 `Controller::<M>` 的定义 0 个（`body-cmp.txt`）。负对照：把搬入后 `create_fact` 的 `derived_guard.check_write(entity_name, data)` 改成空补丁，报出这一行（`body-cmp-neg.txt`）。`population-additions.md` HX-133–HX-139 的第 7 栏改为搬入后的事实，第 6 栏与处置未变，HX-132 只改位置栏（`popadd-cols.txt`）；`06-new-pub-lines.sh d9076f6` 缺失 0，HX-132–HX-139 对上。
+4. **契约 3 B 类与 `test_writer_test.mbt`。成立。** `d9076f6` 相对 `aefaae5` 改动的测试与可执行文档只有 `README.mbt.md`；第 39 圈的 `rev_compare.py` 在 `d9076f6` 上：与基线相同 138、不同 3、新增 4，还原结果与参照不同的只有 README（它按第 39 圈的 README 规则把单元内的 37 块报为「范围外」，单元范围由上面第 1 条按 C2-01–C2-06 取得）（`rev-compare-d9076f6.txt`）。本步没有新增测试文件。`test_writer_test.mbt` 照旧通过；本角色在搬入后的方法体上施加三个变体：`update_fact` 写空补丁、`delete_relation` 对调两端、`create_relation` 丢掉属性，native 与 js 上分别失败于第 57、87、74 行，还原后两个目标都通过（`tw-mutations.txt`）。
+5. **测试数。成立。** 82 / 843 / 810，与上一步相同，没有减少，无需登记。
+6. **「不得退化」。成立**（F–L 节）：`ci.sh` 退出码 0；`moon info && moon fmt` 后无差异；第 38 圈 `gates.sh` 在 `d9076f6` 上：(i) 与第 38 圈 `gates-own.txt` 相同，(ii)(iv) 只差 `.mbti` 行号（七行 `Controller` 删去后上移 5 或 7 行），(iii) 与第 39 圈 `gates38-on-652d219.txt` 除暂存路径外相同（主导入块只有 `runtime`），(v)(vi) 按上一版记录改为第 2、3 条的判据（`gates38-i-iv-vs-c38.txt`）；`outsider_ts.py` 两个目标 4/4；`@kernel.Cap` 65 行、五种泄漏形态 0；`07-ungated-storage-symbols.sh` 0；`outsider.py` 两个目标 13 例失败 0；`population.md` 未改。
+7. **R-04。** 搬移之后既有测试只替换了调用、没有改别处（README 之外的测试文件本步一个未改，`ci.sh` 全过）。上一版记录「不阻塞的记录」第 1 条留下的「搬移后」一半由此成立，R-04 的两半都已成立、没有触发分支。R-04 何时改为退休由主 agent 定；本路不写设计与状态头。
+8. **工作者的提案。** 在 `573fc85` 之后读。提案的取数与本角色的一致；第 3 节七条偏离不改变判据与比较对象。第 5 条改了 `rev_compare.py` 的 README 规则，本角色没有用改后的脚本，README 的范围由自己的命令取得。
 
-**没有重跑的：** R-04 第一阶段工作树、`regen.sh` 与 `population.md` 的派生链、七份探针、契约 1 A 类第 (5) 段的四份对照。本步不改非测试代码、`population.md` 与 `population-additions.md`，这些命令的输入不随本步变化；`ci.sh` 已运行全部测试。
+**没有重跑的：** `regen.sh` 与 `population.md` 的派生链、M-01 的探针、契约 1 A 类第 (5)–(8) 段的对照。本步不改 `population.md` 与这些对照的输入；`ci.sh` 已运行全部测试。工作者的 `readme_probes.sh`、`move_compare.py`、`discrimination.sh` 没有运行，本角色用自己的探针、比较与变体代替。
 
 ## 下一步要达成的结果
 
-**A 路（改 `src/`）：M-05 第 (5) 步。** 设计第 6 节 M-05「复评 c36 的建议排法」(5)。可与 M-04 第 (2a)(2b) 步的批配对（设计第 6 节「派发的补充」(2) 核准的组合；配对与先后由主 agent 定）。Opus 5.5 high（任务文件「模型放置」：REQ-07 第二类与关闭直写面）。
+**A 路（改 `src/`）：M-04 第 (3) 步（D-11）。** 设计第 6 节 M-04 (3) 与 D-11 (i)–(iii)；第 7 节两路排程中改 `src/` 一路的下一步。可与 B 路的 M-04 第 (2a)(2b) 步配对（设计第 6 节「派发的补充」(2) 复评 c36 核准的组合「M-04 第 (2a)(2b) 步各批 ∥ M-05 第 (1b)(5) 步、M-04 第 (3)(4) 步」；配对与先后由主 agent 定）。Opus 5.5 high。
 
 要成立的不变量与完成条件：
-1. **README 的 6 个单元（C2-01–C2-06，15 处）**改经交互派发，这是「迁到交互派发」这一写法的校准批。按契约 3 C 类：工作者逐单元写出每一组涉及被删写面的断言、处置与理由，处置为「迁到交互派发」的须指出迁入后的位置；验收者对照基线 `e225a67` 原文独立裁定。README 是应用视角，不出现 `@test_support`、`TestCap`、`@kernel.Cap`（P-5）。可执行文档与基线的差异只落在 C2-01–C2-06 的行范围与已登记的第 314、322 行内。
-2. **删除** `Controller` 的七个直写方法与 `ManagedRuntime` 的两个转发；两个目标上 `moon check --deny-warn` 通过即编译器确认无剩余调用。`.mbti` 的差异逐条列出，非内部 `.mbti` 中只少这 9 行（及因此必然改变的行，逐条说明），不新增公开符号。`direct-write-units` 由 6 变为 0。
-3. **D-07 搬入**：`TestWriter` 七个方法的方法体是被删方法体的原样搬入，不改逻辑；与被删方法体（`652d219` 上的）的差异只在取得接收者所需的改动，由一条比对命令给出并存证据。`population-additions.md` 的 HX-133–HX-139 第 7 栏把「方法体只转交」改成搬入后的事实，归类与处置不变；契约 1 B (2) 对删除符号的行成立，`06-new-pub-lines.sh` 缺失 0。
-4. 契约 3 B 类：用 `rev_compare.py`（或等价的单条命令）在步提交上重跑，README 之外原有的 144 个文件与本步起点上同样还原的结果逐字节相同；为迁入而新增的测试文件列入「新增测试文件」一节；`src/runtime/test_writer_test.mbt` 照旧通过且它的三个判别变体仍各自失败（方法体搬入后重跑一次）。
-5. 测试总数的每处减少按契约 3 A 类登记为「随写面删除」；没有减少时测试数不变。
+1. **D-11 (i)**：`Controller::register_computation` 与 `ComputationRegistry::register_handle` 在非内部 `.mbti` 中的签名含 `@kernel.Cap`（契约 1 B (3)）；契约 1 A 类第 (5) 段「直接注册的一条编译失败」在模块之外的对照里成立，报错位置在攻击者代码里。
+2. **D-11 (ii)(iii)**：先交红测试，再修。红测试至少含契约 1 A 类第 (5) 段的后四条（工厂自报常量假目标、自报值随调用变化、校验之后改动属性数组、工厂加宽收到的声明目标）与 `with_owner_scope` 的探针；`bash scripts/escape-proof.sh <pkg> <修复前提交> <过滤器>` 给出 `red [test-failure]` 转 `green`，台账在 `docs/escaped-defects/` 有条目（缺陷协议；P-13 的去向）。
+3. **夹具与第二类裁定**：D-11 点名的两个 F-10 夹具改为声明它们所写的列，按第二类逐个裁定（契约 3 C 类）；`src/v2_patch_and_rsm_contracts_test.mbt` 的 `run_computation_context_encapsulation_negative_suite`（C2-65）按契约 3「加闸、未删除的符号」一条裁定；按 `test-changes.md` 第 437 行，其中对 `Controller` 直写的断言组也在这一步按第二类的三种处置裁定，判断数计入本步。工作者写处置，验收者对照基线原文独立裁定。
+4. **B (7)**：第 (3) 步提交上允许 `src/async_computations/engine.mbt` 的 `attach` 一处临时铸造；上溯命令（M-04 第 (2a0) 步构建）只报出这 1 处（设计第 6 节 M-04 (3)）。
+5. 新写的测试经 `TestWriter` 播种（设计第 6 节 M-05 末条）；测试总数的减少按契约 3 A 类登记。
 
 **下一圈的预期**（二元可判）：
-1. 步提交的非内部 `.mbti` 中 `Controller::create_fact` 等七行与 `ManagedRuntime` 的两行都不存在，两个目标 `moon check --deny-warn` 退出码 0；`direct-write-units` 为 0。
-2. README 的 6 个单元在 `test-changes.md` 逐组写出处置；README 之外原有的文件经第 1–5 条还原后与本步起点相同（0 个文件不同）。
-3. `ci.sh` 退出码 0，测试数 82 / 843 / 810，或每处减少都有登记。
+1. 步提交上 `evidence/cycle-34/acceptor/m04-initial.sh` 报 `ungated 1`，只剩 TR-158（它按 D-11 (iv) 在 M-04 第 (6) 步处置，设计第 726 行）；SC-026、SC-031 两行带 `@kernel.Cap`。
+2. D-11 (ii)(iii) 的红测试在修复前的提交上是 `red [test-failure]`，在步提交上是 `green`（`escape-proof.sh` 的输出），台账有条目。
+3. `ci.sh` 退出码 0，测试数在 82 / 843 / 810 上只增不减，或每处减少都有登记。
 
-**预计投入**：工作者 45–90 分钟（6 个单元、约 8 组的校准裁定加删除与搬入；先例：第 (1a) 步约 30 分钟、第 (1b) 步约 15 分钟，都不含语义裁定），验收者 40–60 分钟（逐组对照基线原文裁定加完整门禁）。
+**预计投入**：工作者 60–120 分钟（加闸与调用点改写、四条以上红测试与修复、两个夹具与一个第二类单元的裁定；先例：M-04 第 (1)(2) 步各约一圈、首验接受），验收者 40–60 分钟（完整门禁、`escape-proof.sh` 复跑、两个夹具与 C2-65 的独立裁定）。
 
 ## 门禁
 
-- **不得退化**（M-05 各步的提交上；M-04 的各条见上一版记录与 B 路，本路不改它们的输入）：
-  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 843 / 810；有变化的须逐个说明；
+- **不得退化**（M-04、M-05 各步的提交上）：
+  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 843 / 810 只增不减，减少的须逐个登记；
   - `moon info && moon fmt` 之后工作树无差异；
-  - 测试支撑边界：`evidence/cycle-38/lane-a/gates.sh <步提交> <暂存目录>` 的 (i)(ii)(iv) 与第 38 圈 `acceptor/gates-own.txt` 相同，(iii) 除暂存路径外与本圈 `acceptor/gates38-on-652d219.txt` 相同（主导入块只有 `runtime`）；(v)(vi) 在第 (5) 步因删除与搬入而必然改变，改为上面「下一步」第 2、3 条的判据；
-  - `python3 -B evidence/cycle-38/lane-a/acceptor/outsider_ts.py <仓库> <步提交> native|js <工作目录>` 在两个目标上 4/4 符合预期；
+  - 测试支撑边界：`evidence/cycle-38/lane-a/gates.sh <步提交> <暂存目录>` 的 (i)(iii) 与本圈 `acceptor/gates38-on-d9076f6.txt` 除暂存路径外相同，(ii)(iv) 除 `.mbti` 行号外相同；`python3 -B evidence/cycle-38/lane-a/acceptor/outsider_ts.py <仓库> <步提交> native|js <工作目录>` 两个目标 4/4；
+  - 非内部 `.mbti` 中不再出现 `Controller` 的七个直写方法与 `ManagedRuntime` 的两个转发（本圈 `acceptor/outsider-g1.txt` 的九处调用在模块之外照旧编译失败）；
+  - `TestWriter` 七个方法的方法体只随被调用的内核函数的签名变化而变（`python3 -I acceptor/body_cmp.py <仓库> aefaae5 <步提交>` 在 `d9076f6` 上的基准输出是末行「methods differing or unknown: 1」，唯一的差异是 `delete_relation` 块尾一个空行（`body-cmp.txt`）；此外报出的差异须逐条说明）；
   - `@kernel.Cap` 的五种泄漏形态为 0，`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` 为 0，`evidence/cycle-34/outsider.py` 两个目标 13 例失败 0；
   - `06-new-pub-lines.sh` 缺失 0；`population.md` 只经生成器改写；
-  - 锁定的划分（C1-001–C1-273、C2-01–C2-66）与筛选表（筛 C2-07–筛 C2-66）不改；
-  - 契约 3 B 类：README 之外的文件经第 1–5 条还原后与 `652d219` 上同样还原的结果逐字节相同（`acceptor/b-compare-head-vs-base.txt` 的 138 / 3 / 4 中，除 README 外不变）。
+  - 锁定的划分（C1-001–C1-273、C2-01–C2-66）、筛选表与 C2-01–C2-06 的处置不改；
+  - README 只经交互派发写入，不出现 `@test_support`、`TestCap`、`@kernel.Cap`。
 - **当前应红：**
-  - `.mbti` 中仍有 `Controller` 的 7 个直写方法与 `ManagedRuntime` 的 2 个转发（第 (5) 步删除）；
-  - `census.py … m05` 报出 README 的 15 处、6 个单元。
+  - `.mbti` 中 `Controller::register_computation`、`ComputationRegistry::register_handle`、`ComputationContext::ensure_group_host_by_key` 不带 `@kernel.Cap`（`m04-initial.sh` 报 `ungated 3`）；
+  - 契约 1 A 类第 (5) 段的五条中，直接注册一条在模块之外仍编译通过（本圈没有运行，由 `.mbti` 中两个注册入口不带 `@kernel.Cap` 推断）。
 - **完成应绿：**
-  - 第 (5) 步：上面「下一圈的预期」三条；
-  - M-05 其余各步：照设计第 6 节 M-05 与契约 3 B、C 类、契约 1 B (2)(6)。
+  - M-04 第 (3) 步：上面「下一圈的预期」三条；
+  - M-05 其余各步（第 (6) 步起的第二类裁定）：照设计第 6 节 M-05 与契约 3 B、C 类，首批按分支 B4 重算。
 <!-- lane-a end -->
-
-<!-- lane-b begin (cycle 38, M-04 step (2a0); merged after lane A of cycle 39) -->
-## 第 38 圈 · B 路验收 · M-04 第 (2a0) 步
-
-第 38 圈 B 路验收者，Claude Opus 5.5 high（新起）。按设计第 6 节「派发的补充」(2)，本文件是本路的验收结论，由主 agent 合并后拼进验收记录；本路不写状态头、验收记录、`retro.md` 与账本。
-- **核验对象。** 本路分支 `0e88642`，在本角色暂存子目录的干净克隆上核验。
-  - 提案提交 `P` = `0e88642`，只改本路 `proposal.md` 与 `retro-entry.md`。
-  - 步提交 `155d721`、`f6fa640`、`7e20c0a`、`6db1637`、`3102af1`，都只改 `evidence/cycle-38/lane-b/`。
-  - `out/` 由 `run.sh 7e20c0a` 生成。`7e20c0a` 与 `0e88642` 的 `src/` 都与起点 `76abaa2` 相同。
-- **读序。** 本角色先读判据与本步交付的脚本、输出，自己复跑并另做对照，写成 `acceptor/01-independent.md`，单独提交为 `c9266f1`。之后才打开 `proposal.md` 与 `retro-entry.md`。
-  - 取提交号时，逐提交的标题此前在 `git log --oneline` 里看过一次，内容只有步编号与「行见 `evidence/cycle-38/lane-b/`」。
-  - 本步不是裁定步，这一点不影响任何结论。
-- **本圈输出**在 `evidence/cycle-38/lane-b/acceptor/`：
-  - `01-independent.md`：读提案前的核对；
-  - `01-stale-independent.txt`：门禁在两棵树上对新旧两组表的结果；
-  - `02-…`、`03-…`：`01-rerun.sh` 162 段的逐段退出码，分别是干净克隆上按提交原样运行、改成绝对路径后运行（`segments.py` 生成）；
-  - `04-judged-declarations.txt`：带过去的人工判定所在声明的比对（`judged_decls.py` 生成）；`06-flagged-bodies.txt`：其中 6 处不同的声明的整体比较；
-  - `05-p1-without-line-numbers.txt`：P1 三种运行去掉行号后与存档的比较；`07-attr-check-rerun.txt`：归属核对的复跑；
-  - `b7-variants/`：本角色另派生的 B (7) 变体；
-  - `carry-negative/`：`carry.py` 副本的反例。
-
-**结论：接受。** M-04 仍为 `开放`，`ungated-plumbing` 为 3（`evidence/cycle-34/acceptor/m04-initial.sh` 在本路工作副本上输出 `ungated 3`；本步不改 `src/`，量不变）。第 (2a0) 步四项交付都成立：
-1. **P1 的两张输入表。** 新表在本步提交上用 `stale_check.py` 检查，三次都是过期 0，退出码 0；旧表过期 75、87、76，退出码 1。
-   - 本角色另在 `0a81e35` 上反向跑过：新表过期 74、89、76，旧表 0。门禁能分出两棵树。
-   - 去掉行号后，新旧两表的内容逐行相同。
-   - P1 在新表上的三种运行由本角色自己跑过，去掉行号后都与存档相同（`acceptor/05-p1-without-line-numbers.txt`）：
-     - `p1.py all` 对第 22 圈的 `p1-output.txt`，输出与 `out/chain-step/p1-output.txt` 逐字节相同；
-     - `p1.py base` 与 `p1_backtest.py` 对第 21 圈的回测输出（`01-rerun.sh` 第 156、157 段）。
-     - 回测照旧报出 `ensure_group_host_by_key`、`hard_delete_host_in_tx`、`apply_record_patch_in_tx`、`set_internal_state` 等 9 个写声明；12 个调用属主检查的照旧停下。
-2. **派生全链。**
-   - `0a81e35` 上的正对照：26 张表、`population.md`、P1 输出，以及读本次派生表的 `01-rerun.sh` 日志，都与存档逐字节相同。本角色保留表后自己逐个 `cmp`。
-   - 本步提交上，链的 34 条命令退出码都是 0（按 `^exit=[0-9]* (` 计；提案的 37 多数了 `stale_check` 循环自己打印的 3 行），视图与 P1 输出在干净克隆上逐字节复现。
-   - 报告二第 2 节第 9 项的两处失败不再出现在链的各层里。
-   - **对设计原句的取舍（任务文件概念 4，验收者在本圈取舍证明方法）。** 设计原句是「派生全链（`01-rerun.sh` 所跑的各段）……在本步提交上能跑通」。本角色按「从当前树逐层派生的各层与视图跑通」判定，不要求 `01-rerun.sh` 的 162 段在改过的树上都不报错。有 3 段在本步提交上以 Traceback 结束：第 39、154、161 段，见「不阻塞的记录」第 1 条。依据有两条：
-     - 后续各步实际用到的只有派生的表、视图与 `carry.py`：第 (2a) 步与第 (6)(7) 步的 P1 读两张输入表；M-07 第 (2) 步按视图与比对命令判沿用或重裁。这三样在本步提交上都跑通了。视图与已锁定的 416 行逐行对过编号与符号，差 3 行、多 1 行，都是 M-03 的删除与私有化。
-     - 第 161 段比较的是本步的生成器与 `299e127` 上的旧生成器，后者是历史版本，本步不能改它。在改过的树上，旧生成器在自己的断言处停下：`Controller::setup_with_mode` 下出现两个位置（2069、2072），AssertionError。所以这一段在改过的树上不会通过，它只在 `0a81e35` 上作对照用。第 39、154 段读的是按 `0a81e35` 人口行写成的全文模板与处置模块。
-   - 这一取舍改变了设计第 6 节 M-07 一段「派生全链……由 M-04 第 (2a0) 步重建」的所指：重建的是各层与视图，不含改过的树上的全文生成与 `disposition.py check`。本路不能写账本，**请主 agent 合并时登记**，供 M-07 第 (2) 步与下一次评审读到（「门禁·完成应绿」另有一条）。
-3. **B (7) 的上溯命令。** 铸造点 358，等于原始检索的 358；`kernel.Cap` 的「其他」形态 0。报出不是人口行的公开函数 2 个。
-   - 工作者的对照报出 2 个、不报 1 个，符合预期。
-   - 本角色另派生的 4 个变体（两层私有链、只以函数值引用、闭包内铸造、局部绑定加字段）都被报出。
-4. **`carry.py --bases`。** `unresolved-*` 由 18 行降到 0；12 行对照里 11 行转为「沿用」，HX-124 因前提 unknown 与基线上已删除的声明仍为「重裁」。
-   - 本角色对新加的三种归属方式（标记之后的位置、整文件比较的 `moon.pkg`、附加文件的行）各做了一个反例，改动的声明都被报出，相关行都转为「重裁」。
-
-`evidence/cycle-6/derive/`、`src/`、`README.mbt.md` 都未改。
-
-**对上一圈预期的核对**（验收记录「下一圈的预期」中与 B 路有关的两条）：
-1. 「`stale_check.py` 对重新派生的两张表（`sink-encl.tsv` 用 `--at 0`，`all-edges2.tsv` 用 `--at 0` 与 `--at 2`）退出码 0，对旧表非零；派生链在 `0a81e35` 上的输出与存档逐字节相同；`evidence/cycle-6/derive/` 未改」：**命中**（`acceptor/01-stale-independent.txt`、`01-independent.md` 第 1、2 节）。
-2. 「两路合并前的三项核对通过」：**本路一侧命中**。
-   - 本路 `git diff --name-only 76abaa2..` 全部在 `evidence/cycle-38/lane-b/` 之内，不含 `src/`，与另一路的交集只可能为空。
-   - 合并核对由主 agent 做，本路无法判断另一路。
-
-**预计投入**：工作者 30–60 分钟，实际约 61 分钟（派发提交 21:56 到提案提交 22:57）。验收者 30–50 分钟，实际约 45 分钟（约 22:58 起，到本圈最后一次提交，时间以提交时间戳为准）。
-- 干净克隆上 `run.sh` 一次 11 分 32 秒。
-- 为核对正对照与路径缺陷，链在两棵树上又各跑一次，约 14 分钟，与前者部分重叠。
-
-## 未闭合缺陷
-
-本圈没有阻塞的缺陷。下面一张卡片不阻塞。
-
-### 卡片 1（不阻塞）：`chain.sh` 在不是 worktree 的克隆里读不到历史提交
-
-- **现象。** 在本角色的干净克隆（普通 `git clone`）上运行 `run.sh 7e20c0a`，`01-rerun.sh` 读早先提交的 11 段在两棵树上都受影响。按整段文本比较两份日志，两棵树都是这 11 段（`acceptor/03-…txt` 末尾）：
-  - 第 1、97、161、162 段 exit 128（`bad revision '0a81e35'`、`invalid object name 'ecaf7c4'`）；
-  - 第 95、108、134、141、149 段的退出码由 0 变为 1；
-  - 第 96、160 段两种情形下都是 exit 1，但输出变了。
-  - `01-rerun.sh` 里读历史提交（`git show`、`git archive`、对固定提交的 `git diff`）的段正好是 11 段。
-- **证据与根因。** `chain/chain.sh:48` 写 alternates 时用 `git -C "$LANE" rev-parse --git-common-dir`，但在此之前已经 `cd` 进临时树。
-  - 在 worktree 里这条命令返回绝对路径。在普通克隆里它返回相对的 `.git`，于是 alternates 指向临时树自己的对象库。
-  - 改为绝对路径（`--path-format=absolute`）后，两棵树的日志与工作者本地的 `rerun.log` 只差第一行临时仓库的提交号。
-  - 机制：配置接线。模块：任务证据工具（`evidence/cycle-38/lane-b/chain/`），不是产品模块。
-- **能否在基线上复现。** 不适用：该脚本是本步新建的。
-- **逃逸证明。** 工作者在 worktree 里运行，这条命令返回绝对路径，所以看不到失败。
-  - `0a81e35` 上的正对照比较的是同一环境里的两份日志（读派生表的与读存档表的），两边同样失败，仍报「相同」。
-  - 逃逸类别 A：判定器缺一个维度，即运行环境。
-- **同类普查。** 本步其余脚本都在本角色的干净克隆上运行过，未见同类：
-  - `trace.sh` 与 `carry/run.sh` 不读别的提交的对象；
-  - `run.sh` 的 `unchanged.txt` 用 `git -C` 在本仓库内比较，结果与提交里的相同。
-- **阻塞判断与依据。** 不阻塞。依据如下：
-  - 第 (2a0) 步要成立的结果，本角色都复现了：派生的各层、视图、P1 输入表与门禁不读历史提交，在干净克隆上逐字节复现。受影响的只是 `01-rerun.sh` 里读历史提交的 11 段，改成绝对路径后与工作者的结果相同。
-  - 它不在产品内容里，不使核心目标、编号要求或 M-04 的结果不成立。
-  - 失败可见：exit 128 与 `fatal:` 都留在日志里，不是静默。
-- **补救。** 写进「下一步要达成的结果」：下一次依赖 `chain.sh` 的运行之前，这些段在普通克隆里也要读得到历史提交，且 `0a81e35` 上的对照在这种环境下照常成立。
-
-### 已核验并锁定保留的条目
-
-- 第 37 圈及以前锁定的照旧。本步不改 `population.md`、`population-additions.md`、`test-changes.md` 与 `evidence/cycle-6/`。
-- 本步不是裁定步，没有新锁定的人口行。
-- 本步的四项输出视为已核验：`out/chain-step/tables/`（28 个文件，其中 P1 的两张输入表）、`out/chain-step/view.md` 与 `p1-output.txt`、`out/b7-step/`、`out/carry/`。干净克隆上逐字节复现，`log.txt` 只差计时。
-
-### 不阻塞的记录
-
-1. **步提交上 `01-rerun.sh` 的三段 Traceback**（第 39、154、161 段），工作者在提案第 2 条已列出。
-   - 第 39 段：生成器全文模式取不到已删除的 `ERStorage::set_blob_store` 行。
-   - 第 154 段：`disposition.py check` 用已锁定 `population.md` 的 `0a81e35` 行号读当前树的 `.mbti`，取不到 HX-057 的类型。
-   - 第 161 段：`299e127` 上的旧生成器断言失败，`Controller::setup_with_mode` 下有两个位置。
-   - 三段都不是派生的层。设计要求的「从当前树逐层派生、在本步提交上能跑通」由链的各层与视图满足；本角色把这句读作这个意思。
-   - 留给 M-07 第 (2) 步：
-     - 本步没有提供在改过的树上完整生成 `population.md` 的手段，只有视图；
-     - `disposition.py check` 只能在 `0a81e35` 的行号上运行。
-     - 若 M-07 第 (2) 步需要这两项，由该步补。
-2. **视图给新行编的号不是身份。** `chain/gen_population.py` 的 `next_id` 只看 `population.md` 的编号，不看 `population-additions.md`。
-   - 本步提交上唯一的新行 `Controller::storage` 编为 HX-127，恰好与附加文件里同一符号的 HX-127 相同。
-   - 再多一行 HX 就会编成 HX-128，与附加文件里的 `ExternalBlobReadError` 重号。
-   - M-07 第 (2) 步与第 (8) 步首步用视图时，新行与附加文件按符号对，不按编号。
-3. **第 29 圈 `carry.py` 的归属错误**（工作者在 `out/carry/attr-check.txt` 查出，本角色在反例运行的 `rows.tsv` 里逐行看过）。
-   - 对就地重裁的行，原脚本有 16 行的 `own=` 归到了别的声明，其中 9 行得了「沿用」。
-   - 这些行在第 34 圈 M-03 末的比对里，基线提交（`de04ad1`、`2997531`、`7a7b9b8`）与目标 `9043118` 的 `src/` 相同（`git diff --name-only` 为 0），所以归到哪一个声明都比得「相同」，已接受的结论不受影响。
-   - 没有 `--bases` 的行，位置就读在它的基线 `0a81e35` 上，不受这个错误影响。
-   - 原脚本的对照（第 29 圈）只有基线等于人口树的行，没有覆盖「位置所在的树与基线不同」这一维。此后 M-04 末与 M-07 第 (2) 步用本路的副本，见「下一步要达成的结果」。
-4. **判定列按身份带过去。** 工作者在提案第 4 条写明「不保证 SQL 文本未变，本步没有逐处核对」。本角色补了这项核对：
-   - A.2 的 83 处、S4 的 70 处、S5 的 13 处、改绑的 6 处，所在声明在两棵树上逐一比较（`acceptor/04-judged-declarations.txt`）。
-   - 规范化之后有 6 处不同：`recompute_executor.mbt` 的两个接管校验函数、`ERStorage::delete`、`Controller::ensure_scheduler`、`ERStorage::ensure_blob_store`、`pg_js.mbt` 的 `extern "js"`。
-   - 对前 5 个取整个函数体，去掉空白、能力接线（访问器、铸造实参、能力形参）与格式化加的尾逗号后再比，5 个都相同（`acceptor/06-flagged-bodies.txt`）。所以没有一处改到判定所读的 SQL 文本或接收者。
-   - `pg_js.mbt` 两棵树之间未改，是本角色脚本按名取同名 `extern` 时取错了。
-5. **`rerun.log` 不在提交里。** 仓库的 `.gitignore` 忽略 `*.log`，两棵树的 `rerun.log` 没有提交，提交里只有 `post-checks.txt` 的摘要。本角色把逐段退出码存为 `acceptor/02-…txt`、`03-…txt`；完整日志由 `run.sh` 复现。
-6. **生成器报出的 4 条 `#position-not-carried`**（`out/chain-step/log.txt` 第 81–84 行）：
-   - 三条是删除或私有化的声明（`text-gone`、`decl-gone`）。
-   - 第四条 `controller.mbt:1784 (line-gone)` 是 SC-001 的位置：所在的那一行加了能力实参后被 `moon fmt` 拆成多行，按行文本带不过去。视图里 SC-001 的位置是 `src/runtime/controller.mbt:1828`，即本步提交上 `let sched = Scheduler::new_with_schema(` 那一行，不带 `?`，位置正确。
-   - 改行之后这类 `line-gone` 还会出现（第 (3)–(6) 步加闸之后），需要逐条人工对（「下一步要达成的结果」）。
-7. **归属核对由本角色复跑。** 在本角色干净克隆那次运行的工作目录上跑 `carry/attr_check.py`，结果与提交的 `out/carry/attr-check.txt` 相同，只差该文件末尾的 `exit=0`（`acceptor/07-attr-check-rerun.txt`）。
-   - 原脚本 16 行不符，副本 384 行不符 0。
-   - 16 行逐个有 `--bases` 基线：`de04ad1` 9 行，`2997531` 5 行，`7a7b9b8` 2 行。三个基线的 `src/` 都与 `9043118` 相同。
-
-## 根因与范围
-
-本圈没有阻塞的缺陷。卡片 1 的逃逸证明、类别与同类普查写在卡片里。下面是对抗性核对的范围与结果。
-
-**判据**：
-- 上一版验收记录「下一步要达成的结果」B 路一条与预期第 1、3 条；
-- 设计第 6 节 M-04「(2a0)」四项，以及「新定义先试跑」「派发的补充」(2)；
-- 契约 1 B (7)；账本 N-49 (3)；
-- 复评 c36 的结论与 `evidence/cycle-37/review-c36/01`、`stale_check.py`；报告二第 2 节第 9 项。
-
-**逐项结果**（细节见 `acceptor/01-independent.md`）：
-1. **P1 输入表与门禁。成立。** 正反两个方向都跑过（见结论第 1 条）。
-   - 派生出的各表的行数与存档相同，只有改绑与交出句柄两组少 1，对应 D-17 删除的 `set_blob_store` 与 D-03 私有化的字段。
-   - 汇点的原始检索条数在两棵树上相同（S3 113、S4 70、S5 13、storage 83）。
-2. **派生全链。成立**，所指见「不阻塞的记录」第 1 条。
-   - 正对照由本角色独立 `cmp`。
-   - 视图比 416 行少 3 行（HX-053、HX-125、HX-126），多 1 行 `Controller::storage`，与 M-03 的改动一致。
-   - 判定列的带入由本角色补核（「不阻塞的记录」第 4 条）。
-3. **B (7) 的上溯命令与对照。成立。** 契约 1 B (7) 要的三件都在：
-   - 铸造点清单的条数等于原始检索；
-   - 上溯到的、不在人口里的公开函数被列出；
-   - 能力在调用实参与参数声明之外的出现为 0。
-   - 判别力：工作者的对照，加本角色在另一个包里派生的 4 个变体，都被报出；带能力参数的函数不报。
-   - 抽查 `functions.tsv` 7 行，编号与人口文档的符号一致。
-   - 两个不是人口行的函数（`ManagedRuntime::close`、`Controller::build_source_map`）按设计在第 (8) 步首步补行，本步不补。
-4. **`carry.py --bases`。成立。** 对照与反例见结论第 4 条。
-   - 全体只有 17 行改变结论，都是「重裁」→「沿用」，且这些行的基线与目标的 `src/` 相同。
-   - 「比较什么」没有变。新加的三种归属方式各有一个能分出来的反例，符合「新定义先试跑」。
-5. **范围。成立。** 本路只写 `evidence/cycle-38/lane-b/`；不改 `src/`，按「验收的范围」不建测试道、不运行 `ci.sh`。
-6. **工作者的提案。** 读过，与上面各项的取数一致。
-   - 提案写「步提交上 162 段都跑完」，在 worktree 里成立；在普通克隆里有 11 段读不到历史提交（卡片 1）。
-   - 提案第 2 条列为「未关闭」的第 39、154 段，由本角色在结论第 2 条的取舍下关闭：不作为本步的完成条件，转给 M-07 第 (2) 步（「不阻塞的记录」第 1 条，「门禁·完成应绿」）。
-
-**没有重跑的**：`ci.sh` 与测试道（本步不改 `src/`）；`regen.sh` 与 `b23.py`（输入未变：`population.md` 与 `evidence/cycle-6/` 都未改）。
-
-## 下一步要达成的结果
-
-**B 路的下一步：M-04 第 (2a) 步首批**，6 个写声明的事实表加 D-19 P1 试跑（设计第 6 节 M-04「(2a)(2b)」，内容照 M-02 一段「M-04 第 (2a) 步」与复评 c23、c36 的补充）。这是事实表这一写法的校准批，可以与另一里程碑的非校准步配对（设计第 6 节「派发的补充」(2)），例如 M-05 第 (1b) 步。Opus 5.5 high。
-
-- **输入与范围。** 首批的 6 个写声明：`ensure_group_host_by_key`、`create_owned_entity`、`apply_record_patch_in_tx`、`hard_delete_host_in_tx`、`set_internal_state`、`apply_migration_computation_output_in_tx`。
-  - 每个声明一行事实，计 1 个判断。
-  - 写出由调用方或 handle 选定的请求部分：实体或关系、列（含内联外键列与 `_isDeleted_`）、宿主建行的键列、全局键。各带 `文件:行`。
-  - 对照钉住的绑定所声明的目标，标出越出的部分；不是替计算写入的，写明对象、由谁选定与所属的人口行。
-- **判定标准。**
-  - 已知的 E1、E3、E4 与 F-16 在首批覆盖到的声明上被报出（回测）。
-  - 新的越出各有一条在本批提交上执行过的探针，输出在证据目录。
-  - 验收者先在单独的提交里写下自己的表（契约 1 C 类「独立性的可核对条件」与「验收者的读入步骤」）。
-- **P1 试跑。**
-  - 先在本批提交上用 `stale_check.py` 检查 P1 的两张输入表（`sink-encl.tsv --at 0`，`all-edges2.tsv --at 0`、`--at 2`），三次退出码都为 0。
-  - 本路的表派生在 `7e20c0a` 上。另一路合并后若改了 `src/` 而使门禁报出过期，先在本批提交上重新派生再跑 P1。
-  - 然后对这 6 个声明运行 P1，报出集合与首批事实表标出的越出比较；不相等时，原因写进本路验收结论，作为第 (3)–(6) 步的设计输入。
-- **卡片 1 的补救（完成条件，只在本批需要运行 `chain.sh` 时适用；否则带到下一次运行它的步）。**
-  - `chain.sh` 在普通克隆（非 worktree）里运行时，`01-rerun.sh` 中读早先提交的各段能读到这些提交，不出现 exit 128 与 `invalid object name`。
-  - 在这种环境下，`0a81e35` 上的正对照照常逐字节相同。
-- **M-04 末与 M-07 第 (2) 步的比对用本路的 `carry/carry.py`，不再用 `evidence/cycle-29/carry.py`**（「不阻塞的记录」第 3 条）。新行与附加文件按符号对（「不阻塞的记录」第 2 条）。生成器报出的 `#position-not-carried … (line-gone)` 逐条人工对到新位置；加闸改行之后这类条目会变多（「不阻塞的记录」第 6 条）。
-- **完成条件。** 6 行事实与 P1 试跑的比较都交出；按分支 B1 用实测的判断数重算第 (2a)(2b) 步的剩余步数（⌈(剩余行数 × 首批判断数 ÷ 6) ÷ 20⌉）。
-
-**下一圈 B 路的预期**（二元可判）：
-1. 在首批提交上，`stale_check.py` 对 P1 的两张输入表三次退出码都为 0。或者表过期、已在该提交上重新派生，重新派生后再检查也为 0。
-2. 首批事实表报出 E1、E3、E4 与 F-16 中落在这 6 个声明上的越出，验收者的独立表与之逐行一致。
-3. P1 试跑的报出集合与首批事实表标出的越出相等；不相等时原因已写出。
-
-**预计投入**：工作者 40–70 分钟，验收者 40–60 分钟（含独立写表）。
-
-## 门禁
-
-- **不得退化**（本路各步的提交上）：
-  - 只读一路的 `git diff --name-only <起点>..<分支>` 不含 `src/`；
-  - `evidence/cycle-6/derive/` 不就地改；
-  - `population.md` 只经生成器改写（`regen.sh <提交> <目录>` 逐字节相同，`disposition.py check` 违反 0），裁定批改它时适用；
-  - P1 运行之前，两张输入表在运行的提交上过 `stale_check.py`（三次退出码 0）；
-  - `chain.sh 0a81e35` 的正对照：26 张表、`population.md`、P1 输出与 `rerun.log` 逐字节相同；
-  - B (7) 命令在对照副本上报出 `b7_control_forward`、`b7_control_via_helper`，不报 `b7_control_gated`；
-  - `carry/run.sh` 的 12 行对照 `unresolved-*` 为 0。
-- **当前应红**：`m04-initial.sh` 报出的 3 个符号不带 `@kernel.Cap`。
-- **完成应绿**：
-  - M-04 其余各步到 M-07，照设计第 6 节；
-  - 卡片 1 的补救在下一次依赖 `chain.sh` 的运行之前；
-  - M-07 第 (2) 步若要在改过的树上完整生成 `population.md` 或运行 `disposition.py check`（`01-rerun.sh` 第 39、154 段），由该步补上手段。第 (2a0) 步只重建了派生的各层与视图（结论第 2 条的取舍）。**请主 agent 登记**这一条，验收记录每圈覆盖，不登记就带不到 M-07。
-<!-- lane-b end -->
