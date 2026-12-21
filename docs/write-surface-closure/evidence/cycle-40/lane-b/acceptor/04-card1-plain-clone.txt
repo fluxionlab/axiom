@@ -1,0 +1,63 @@
+# card-1 remedy, rerun by the acceptor: bash docs/write-surface-closure/evidence/cycle-40/lane-b/run-chain.sh HEAD <scratch> in a fresh git clone at 77fb308 (src/ = 8fa5caf)
+# wall clock: 7:34.11 total
+## environment.txt (git-common-dir printed relative, the card-1 trigger; the clone also has one linked worktree, used for the acceptor's own chain run)
+$ git rev-parse --git-common-dir --git-dir --show-toplevel
+.git
+.git
+/private/tmp/claude-501/s/189661908435/scratchpad/c40b-acceptor/clone
+$ git worktree list | wc -l
+       2
+$ git diff --quiet 8fa5caf 77fb308 -- src; echo exit=$?
+exit=0
+## historic-reads, 0a81e35
+segments reading earlier commits (git show / git archive / git diff <rev>):
+8
+lines 'invalid object name|bad revision|bad object|fatal:' in rerun.log:
+0
+segments ending exit=128:
+0
+exit-status histogram:
+ 145 exit=0
+  17 exit=1
+## historic-reads, step tree
+segments reading earlier commits (git show / git archive / git diff <rev>):
+8
+lines 'invalid object name|bad revision|bad object|fatal:' in rerun.log:
+0
+segments ending exit=128:
+0
+exit-status histogram:
+ 138 exit=0
+  24 exit=1
+## 0a81e35 control.txt: identical 26, DIFFERS 0
+## 0a81e35 log tail
+identical writeset-edges.tsv
+identical writeset-seeds.tsv
+exit=0 (0 s)
+$ grep -c '^exit=' $OUT/rerun.log; cmp $OUT/rerun.log $OUT/rerun-archive.log && echo rerun-log-identical-to-archive-tables-log
+162
+rerun-log-identical-to-archive-tables-log
+exit=0 (0 s)
+chain completed
+## 0a81e35 segment exit codes vs cycle-38 acceptor 03-segments-clean-clone-absolute-alternates.txt (column 2; TRACEBACK marks dropped)
+equal, 162 segments
+## step tree: plain-clone rerun.log vs the acceptor's worktree run on 6bf8fc6 (same src/), hashes dropped
+identical text, 162 segments
+## the 11 segments of cycle-38 card 1 on the step tree
+1	exit=0
+95	exit=0
+96	exit=1
+97	exit=0
+108	exit=0
+134	exit=0
+141	exit=0
+149	exit=0
+160	exit=1
+161	exit=1
+162	exit=0
+## committed out/ vs this rerun: files that differ
+ M docs/write-surface-closure/evidence/cycle-40/lane-b/out/chain-0a81e35/log.txt
+ M docs/write-surface-closure/evidence/cycle-40/lane-b/out/chain-step/log.txt
+ M docs/write-surface-closure/evidence/cycle-40/lane-b/out/environment.txt
+ M docs/write-surface-closure/evidence/cycle-40/lane-b/out/stale-prev.txt
+## tables, view.md, p1-output.txt of chain-step: unchanged against the commit (not in the list above)
