@@ -1,0 +1,36 @@
+# mutations on /private/tmp/claude-501/s/189661908435/scratchpad/c46a-acceptor/n-tree, target native
+## N0 none (baseline)
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 4, failed: 0.
+## N1 resolve_schema_handles: declared handle not checked against schema
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 3, failed: 1.
+      failed: a declared handle on a target without an asynchronous binding is rejected when handles are resolved
+## N2 handle_async_return: no schema check
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 4, failed: 0.
+## N3 engine register keeps the caller's target value (no owned_copy)
+   async_declared_target_test.mbt: Total tests: 4, passed: 3, failed: 1.
+      failed: the engine keeps its own copy of a definition's target
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 4, failed: 0.
+## N4 PinnedHandle::id forwards to the wrapped handle
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 2, failed: 2.
+      failed: a declared asynchronous computation's handle keeps the id read when handles were resolved
+      failed: a factory-built handle keeps the id read when handles were resolved
+## N5 declared handle pushed unwrapped (checked but not pinned)
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 2, failed: 2.
+      failed: a declared asynchronous computation's handle keeps the id read when handles were resolved
+      failed: a declared handle keeps the target read when handles were resolved even if its own array grows
+## N6 declared handle pinned on its live target (no copy)
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 3, failed: 1.
+      failed: a declared handle keeps the target read when handles were resolved even if its own array grows
+## N7 schema_declares_async_computation_on ignores the async marker
+   async_declared_target_test.mbt: Total tests: 4, passed: 4, failed: 0.
+   computation_handle_id_pinning_test.mbt: Total tests: 4, passed: 3, failed: 1.
+      failed: a declared handle on a target without an asynchronous binding is rejected when handles are resolved
+## N8 (adapted: the occurrence in handle_async_return only)
+Total tests: 4, passed: 4, failed: 0.
+Error: failed to run test for target Native

@@ -1,0 +1,5 @@
+P8 pin removed on invalidate_unapplied_tasks: caught, 4 of 47 tests fail, in ['async_task_table_pin_test.mbt']
+P9 pin removed on handle_async_return: caught, 4 of 47 tests fail, in ['async_task_table_pin_test.mbt']
+C1 pin checked before the collision: caught, 6 of 47 tests fail, in ['async_task_table_collision_test.mbt', 'async_task_table_late_registration_test.mbt', 'async_task_table_name_key_test.mbt']
+C2 collision check removed from admission (pin only): caught, 14 of 47 tests fail, in ['async_task_table_collision_test.mbt', 'async_task_table_declared_late_registration_test.mbt', 'async_task_table_late_registration_test.mbt', 'async_task_table_name_key_test.mbt']
+P10 pin removed on cleanup_async_tasks: caught, 4 of 47 tests fail, in ['async_task_table_pin_test.mbt']

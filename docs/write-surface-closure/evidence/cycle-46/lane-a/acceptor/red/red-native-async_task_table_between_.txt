@@ -1,0 +1,21 @@
+### escape-proof --target native src/migration 04e0447 'async task table between*'
+[
+[fluxionlab/axiom] test migration/async_task_table_between_migration_wbtest.mbt:345 ("async task table between: migrating to a schema that gives the previous manifest's task table to the computation on another target is refused on SQLite and PostgreSQL and the table's rows stay") failed: src/migration/async_task_table_between_migration_wbtest.mbt:347:3-366:4@fluxionlab/axiom FAILED: `[
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+[
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]

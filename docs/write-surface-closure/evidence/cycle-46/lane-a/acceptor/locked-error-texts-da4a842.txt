@@ -1,0 +1,64 @@
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'rel_OwnerItem' of computation 'shadow_async' is also the physical name of the join table of relation 'OwnerItem'
+ERRTEXT collision-file: async task table 'tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table '_InteractionEvent_' of computation 'shadow_async' is also the physical name of the table of entity '_InteractionEvent_'
+ERRTEXT collision-file: async task table '_RealDictionary_' of computation 'shadow_async' is also the physical name of the framework table '_RealDictionary_'
+ERRTEXT collision-file: async task table '_DispatchIdempotency_' of computation 'shadow_async' is also the physical name of the framework table '_DispatchIdempotency_'
+ERRTEXT collision-file: async task table '_Outbox_' of computation 'shadow_async' is also the physical name of the framework table '_Outbox_'
+ERRTEXT collision-file: async task table '_ScheduledTrigger_' of computation 'shadow_async' is also the physical name of the framework table '_ScheduledTrigger_'
+ERRTEXT collision-file: async task table '_axiom_id_seq' of computation 'shadow_async' is also the physical name of the framework table '_axiom_id_seq'
+ERRTEXT collision-file: async task table '__axiom_shadow_Tk' of computation 'shadow_async' is also the physical name of a transient table of a migration's SQLite rebuild ('__axiom_shadow_<table>')
+ERRTEXT collision-file late: async task table 'Tk' of computation 'shadow_async_late' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT collision-file: async task table 'Tk' of computation 'shadow_async' is also the physical name of the table of entity 'Tk'
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'hst_count' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'prop:Hst.summary' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'hst_count' is not used: the schema declares no asynchronous computation binding on its target 'global:hst_count'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'prop:Hst.summary' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Hst.summary' (task_record_name)")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'TkTasks' of computation 'late' is not used: the engine has not been attached to a controller, so it does not know the database's other tables")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: InvalidConfiguration("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'late' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'late' is not used: the schema declares no asynchronous computation binding on its target 'property:Hst.name'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'hst_count' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'hst_count' is not used: the schema declares no asynchronous computation binding on its target 'global:hst_count'")
+ERRTEXT late-file: Unsupported("async task table 'Tk' of computation 'prop:Hst.summary' is also the physical name of the table of entity 'Tk'")
+ERRTEXT late-file: Unsupported("asynchronous computation 'prop:Hst.summary' is not used: its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target 'property:Hst.summary' (task_record_name)")
+Total tests: 13, passed: 13, failed: 0.

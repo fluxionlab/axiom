@@ -1,0 +1,4 @@
+### escape-proof --target native src 04e0447 'async task table name key*'
+[
+Total tests: 7, passed: 2, failed: 5.
+ESCAPE-PROOF: red [test-failure]

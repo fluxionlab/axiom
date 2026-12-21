@@ -1,0 +1,3 @@
+### escape-proof --target js src 04e0447 'async task table late registration*'
+Total tests: 8, passed: 6, failed: 2.
+ESCAPE-PROOF: red [test-failure]
