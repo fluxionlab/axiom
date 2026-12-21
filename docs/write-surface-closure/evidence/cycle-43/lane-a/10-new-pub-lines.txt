@@ -1,5 +1,5 @@
-$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh HEAD
-# rev 52e6566
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 40ff5e7
+# rev 40ff5e7
 non-internal .mbti files: 9
 added lines: 99
 ## added lines that are not pub lines (printed for inspection)

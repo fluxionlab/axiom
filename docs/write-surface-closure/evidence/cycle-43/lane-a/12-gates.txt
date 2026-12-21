@@ -1,4 +1,4 @@
-# cycle 43 lane A gates on 52e6566 (src/ final). Full outputs: gates38-on-52e6566.txt, gates40-on-52e6566.txt, b7-52e6566/.
+# cycle 43 lane A gates on 52e6566 and, after the advisor round, on 40ff5e7 (src/ final). Full outputs: gates38-on-*.txt, gates40-on-*.txt, b7-52e6566/.
 $ bash docs/write-surface-closure/evidence/cycle-38/lane-a/gates.sh 52e6566 <scratch>
 exit 0: 25; exit 1: 1 (the comparison of the seven deleted Controller methods, as in cycle-42/lane-a/gates38-on-1b09462.txt)
 $ bash docs/write-surface-closure/evidence/cycle-40/lane-a/gates.sh 52e6566 <scratch>
@@ -24,3 +24,11 @@ other: 0
 mint not directly a call argument: 0
 # diff against cycle-42/lane-a/b7/1b09462/summary.txt:
 (identical)
+
+## on 40ff5e7
+$ bash docs/write-surface-closure/evidence/cycle-38/lane-a/gates.sh 40ff5e7 <scratch>
+exit 0: 25; exit 1: 1
+> pub async fn delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+> pub async fn update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+$ bash docs/write-surface-closure/evidence/cycle-40/lane-a/gates.sh 40ff5e7 <scratch>
+exit 0: 31; other exits: 0

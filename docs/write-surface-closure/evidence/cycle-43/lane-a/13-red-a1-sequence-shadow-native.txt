@@ -1,0 +1,24 @@
+$ bash scripts/escape-proof.sh --target native src/async_computations 52e6566 'async task table collision*'   # working tree: red-case commit 553378e plus the uncommitted fix
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:232 ("async task table collision: names of a relation's join table, of framework tables, of the id sequence, of a migration's transient table and a case variant of an entity's table are refused") failed: src/async_computations/async_task_table_collision_test.mbt:250:3-250:60@fluxionlab/axiom FAILED: `[
+  ("rel_OwnerItem", "rejected"),
+  ("tk", "rejected"),
+  ("_InteractionEvent_", "rejected"),
+  ("_RealDictionary_", "rejected"),
+  ("_DispatchIdempotency_", "rejected"),
+  ("_Outbox_", "rejected"),
+  ("_ScheduledTrigger_", "rejected"),
+  ("_axiom_id_seq", "accepted"),
+  ("__axiom_shadow_Tk", "accepted"),
+] != [
+  ("rel_OwnerItem", "rejected"),
+  ("tk", "rejected"),
+  ("_InteractionEvent_", "rejected"),
+  ("_RealDictionary_", "rejected"),
+  ("_DispatchIdempotency_", "rejected"),
+  ("_Outbox_", "rejected"),
+  ("_ScheduledTrigger_", "rejected"),
+  ("_axiom_id_seq", "rejected"),
+  ("__axiom_shadow_Tk", "rejected"),
+]`
+Total tests: 5, passed: 4, failed: 1.
+ESCAPE-PROOF: red [test-failure]

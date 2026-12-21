@@ -1,5 +1,5 @@
 $ python3 -I docs/write-surface-closure/evidence/cycle-43/lane-a/mutations.py HEAD <scratch>
-# rev 52e6566
+# rev 40ff5e7
 unmutated fluxionlab/axiom/runtime -f 'record patch hard deletion*': total=3 passed=3 failed=0
 unmutated fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=5 failed=0
 unmutated fluxionlab/axiom/migration -f 'async task table collision*': total=4 passed=4 failed=0
@@ -9,6 +9,9 @@ A1-a case-sensitive comparison: fluxionlab/axiom/async_computations -f 'async ta
 A1-b relation join tables not compared: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
 A1-c framework tables not compared: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
 A1-d migration table names left out of the framework list: fluxionlab/axiom/migration -f 'async task table collision*': total=4 passed=3 failed=1 -> caught
+A1-m id sequence left out of the framework list: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+A1-n migration transient table prefix not checked: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+A1-n migration transient table prefix not checked: fluxionlab/axiom/migration -f 'async task table collision*': total=4 passed=3 failed=1 -> caught
 A1-e attach does not check: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=2 failed=3 -> caught
 A1-f setup hook does not check: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
 A1-g invalidate_unapplied_tasks does not check: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=3 failed=2 -> caught

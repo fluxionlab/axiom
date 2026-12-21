@@ -1,0 +1,40 @@
+# What the kernel creates in the database, reconciled against task_table_collision on 40ff5e7
+$ git grep -nE 'CREATE (TABLE|VIEW|SEQUENCE|INDEX)' 40ff5e7 -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v '///'
+src/async_computations/ddl.mbt:216:  let create_sql = "CREATE TABLE IF NOT EXISTS " +
+src/async_computations/managed_effects_ddl.mbt:38:  let create_table = "CREATE TABLE IF NOT EXISTS " +
+src/async_computations/managed_effects_ddl.mbt:185:  let create_table = "CREATE TABLE IF NOT EXISTS " +
+src/migration/column_promotion.mbt:1008:      let create_sql = "CREATE TABLE " +
+src/migration/column_promotion.mbt:1134:          let create_sql = "CREATE TABLE " +
+src/migration/ddl_executor.mbt:188:  "CREATE TABLE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:392:      let create_sql = "CREATE TABLE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:838:  let create_sql = "CREATE TABLE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:1116:  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:1128:    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:1471:  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+src/migration/ddl_executor.mbt:1487:    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
+src/migration/lock.mbt:35:  "CREATE TABLE IF NOT EXISTS " +
+src/migration/manifest.mbt:4427:  "CREATE TABLE IF NOT EXISTS " +
+src/migration/run_state.mbt:238:  "CREATE TABLE IF NOT EXISTS " +
+src/migration/run_state.mbt:267:  "CREATE TABLE IF NOT EXISTS " +
+src/storage/er_storage.mbt:594:      let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
+src/storage/global_state.mbt:16:  let sql = "CREATE TABLE IF NOT EXISTS " +
+src/storage/idempotency.mbt:58:  let sql = "CREATE TABLE IF NOT EXISTS " +
+src/storage/sql_compiler.mbt:304:  "CREATE TABLE IF NOT EXISTS " +
+src/storage/sql_compiler.mbt:444:      let create_sql = "CREATE TABLE IF NOT EXISTS " +
+src/storage/table_map.mbt:1236:  // columns honor declared `nullable=false` in physical DB `CREATE TABLE` DDL while
+
+## reconciliation (read at each site)
+| site | object created | name source | covered by task_table_collision |
+|---|---|---|---|
+| src/storage/sql_compiler.mbt:304, src/migration/ddl_executor.mbt:188 | entity table | EntityMapping.table_name | yes: table_map.entities |
+| src/storage/sql_compiler.mbt:444, src/migration/ddl_executor.mbt:392 | relation join table | RelationLayout::JoinTable(table_name) (the only other variant, InlineForeignKey, adds a column to an entity table) | yes: table_map.relations |
+| src/storage/global_state.mbt:16, src/migration/ddl_executor.mbt:1116, :1471 | _RealDictionary_ | @storage.real_dictionary_table_name | yes |
+| src/storage/idempotency.mbt:58 | _DispatchIdempotency_ | @storage.dispatch_idempotency_table_name | yes |
+| src/async_computations/managed_effects_ddl.mbt:38, :185 | _Outbox_, _ScheduledTrigger_ | outbox_table_name, scheduled_trigger_table_name | yes |
+| src/storage/er_storage.mbt:594, src/migration/ddl_executor.mbt:1128, :1487 | PostgreSQL sequence _axiom_id_seq | @storage.postgres_id_sequence_name | yes since 40ff5e7 (was missing at 52e6566) |
+| src/migration/lock.mbt:35, manifest.mbt:4427, run_state.mbt:238, :267 | _MigrationLock_, _MigrationManifest_, _MigrationRunState_, _MigrationOpLog_ | migration constants | yes (by value; async_task_table_migration_names_wbtest.mbt) |
+| src/migration/column_promotion.mbt:1008, :1134 (shadow rebuild, DROP TABLE IF EXISTS first) | __axiom_shadow_<table> | migration_shadow_table_prefix | yes since 40ff5e7, by prefix (was missing at 52e6566) |
+| src/async_computations/ddl.mbt:216, src/migration/ddl_executor.mbt:838 | async task tables | resolve_task_table_name | not compared: another engine's task table of the same name (residual, as before) |
+| _InteractionEvent_ | an entity of the compiled schema (no separate CREATE) | table_map.entities | yes (also in the framework list) |
+| filtered entities / relations (EntityToTableMap.views) | no CREATE VIEW anywhere in src: views are read through their base table | ViewMapping.view_name is not a physical name | not applicable |
+| indexes (CREATE INDEX) | share the namespace with tables on both dialects; names are bounded and hashed (bounded_async_index_name, storage index naming) | | not compared; a clash fails the DDL on both dialects rather than acting on another table |

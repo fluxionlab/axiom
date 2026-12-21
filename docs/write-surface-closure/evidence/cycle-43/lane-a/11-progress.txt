@@ -1,4 +1,4 @@
-$ bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh HEAD
+$ bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh   # tree at 40ff5e7
 ComputationContext::ensure_group_host_by_key (TR-158): ungated
 ComputationContext::new (HX-052,SC-010): gated
 ComputationContext::set_internal_state (TR-147): gated
