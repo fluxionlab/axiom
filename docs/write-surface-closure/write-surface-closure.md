@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 15/74
+cycle: 16/74
 current-milestone: M-02
 milestones: 1/7
 risks: 3/10
-progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311
+progress: unclassified-rows(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299
 reentries: 0
-next-step: M-02 第 7 步（按组归类）：上限 16 个判断、30 行（复评 c14）；验收者在提交独立裁定之前只读 git show B_acc:<验收记录>，工作者只改提案段并由 hunk 核对命令判定（设计契约 1 C 类「读验收记录的方式」）；处置按契约 1 B 类「取哪一种」。要求、预期与预计投入见验收记录「下一步要达成的结果」。
+next-step: 复评：N-21（设计 F-10 对 TR-158 ensure_group_host_by_key 的描述与源码不符，第 16 圈验收者独立核实）与卡片 1（TR-154 delete_owned_entity 的写集漏了存储删除按 is_target_reliance 与内联外键的级联，与 N-21 同形：所写对象宽于守卫的属主目标，D-04 的字面条件在级联部分不成立；定向扫查查出已锁定的 TR-164 同一误区），证据 evidence/cycle-16/acceptance/03-verification.md 第 4–6 节；恢复点：M-02 开放，第 7 步，11 行已锁定，TR-154 与 TR-164 待修，TR-158、HX-006 待 N-21 的结论；判断上限按设计第 6 节回到 12，复评另定的除外。
 ```
 
 # 关闭交互之外的不透明写面：设计
