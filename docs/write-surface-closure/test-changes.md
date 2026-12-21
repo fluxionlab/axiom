@@ -335,6 +335,18 @@
 | C1-272 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: three-way single-transaction atomic rollback (condition, action, computation) and post-rollback Count zero-drift` | 1724–2077 | 1727–2080 | 3 |
 | C1-273 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: StateMachine illegal transition rejection, non-matching trigger isolation, and duplicate trigger idempotency` | 2453–2692 | 2456–2695 | 2 |
 
+### M-05 第 (1b) 步：直写改经测试支撑入口
+
+本步把 M-05 第 (1a) 步人口中 `README.mbt.md` 之外的全部调用处改写，第一类与第二类单元都改；第二类单元的裁定不在本步，仍按上文第 (1a) 步一节「裁定在」一栏。
+
+- **文件名单。** `git diff --name-only d2fef42 652d219 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'`，共 106 个测试文件，都在第 (1a) 步的 107 个文件之内，少的一个是 `README.mbt.md`（第 (5) 步改）。另改 4 个 `moon.pkg`（见下）。本步没有新增测试文件。
+- **唯一的记号。** 第 (1a) 步 `census/296daad-m05-native-sites.tsv` 中 `README.mbt.md` 之外的 2461 个调用处（`Controller` 接收者 2437、`ManagedRuntime` 接收者 24），在方法名前插入固定文本，再经 `moon fmt`（契约 3 B 类第 4、5 条的正向形态）：
+  - `Controller` 接收者：`<ctl>.<M>(` 改为 `<ctl>.test_writer(@test_support.TestCap::mint()).<M>(`；
+  - `ManagedRuntime` 接收者：`<rt>.<M>(` 改为 `<rt>.controller.test_writer(@test_support.TestCap::mint()).<M>(`。
+  - 改写脚本是第 (1a) 步的 `evidence/cycle-38/lane-a/trial_rewrite.py`，原样使用，先只改 `src/runtime` 的 165 处并跑通该包测试（R-04，`evidence/cycle-39/lane-a/r04-runtime-first.txt`），再改其余 2296 处。
+- **导入块。** `src/moon.pkg` 与 `src/computations/moon.pkg` 的 `for "test"` 块、`src/async_computations/moon.pkg` 与 `src/migration/moon.pkg` 的 `for "test"` 和 `for "wbtest"` 块各加一行 `"fluxionlab/axiom/internal/test_support"`；主导入块只有 `src/runtime/moon.pkg` 导入它（契约 1 B (6)，`evidence/cycle-39/lane-a/gates.txt` (iii)）。
+- **证据。** 反向替换用 `evidence/cycle-38/lane-a/reverse.py`（第 1–5 条），比对脚本 `evidence/cycle-39/lane-a/rev_compare.py`，输出 `rev-compare.txt`：自 `e225a67` 起改动或新增的 145 个文件，与基线逐字节相同 138、不同 3（`README.mbt.md` 与 M-01 的两个文件，剩余差异块全部落在本文件所列的行范围内）、新增 4；145 个文件还原后都与派发提交 `d2fef42` 上同样还原的结果逐字节相同。改写后的普查（`evidence/cycle-39/lane-a/census/`）在 native 与 js 上都只报出 `README.mbt.md` 的 15 处、6 个单元。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-04 第 (2) 步：R-07 第一个分支触发的单元
@@ -495,6 +507,78 @@
 | C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 4 | R2 在 `try` 之内（第 446,469 行） | M-05 |
 | C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1260–1579 | 3 | R2 在 `try` 之内（第 1548 行）；R4 R-07 的单元（复评 c36） | M-04 第 (3) 步 |
 | C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2082–2454 | 12 | R1 单元名含 "direct write"；R2 在 `try` 之内（第 2294,2311,2325,2357,2370,2381,2397,2428,2438 行） | M-05 |
+
+
+### M-05 第 (1b) 步：第二类单元的筛选表
+
+设计第 6 节 M-05 (1b) 与契约 3「由反向替换命令确立」的适用范围：对上文第 (1a) 步一节中 `README.mbt.md` 之外的 60 个第二类单元，在步提交 `652d219` 上按契约 3 B 类第 1–5 条反向替换并 `moon fmt` 之后，取同一单元（按种类、名字与出现序号定位，行范围的取法同第 (1a) 步）的文本与基线上该单元的文本逐字节比较。命令：`python3 -I docs/write-surface-closure/evidence/cycle-39/lane-a/rev_compare.py 652d219 <暂存目录>`，输出 `evidence/cycle-39/lane-a/rev-compare.txt` 末节。本表只给出「断言未变」这一句的命令结果，不是处置；处置在「裁定在」一栏所写的步裁定。
+
+- 60 个单元：与基线逐字节相同 59 个，不同 1 个，未知 0 个。
+- 不同的一个是 C2-11（`run_bt_with_savepoint_suite`），即上文 M-01 第 4 步一节的 W2-B，M-01 已改过它；它的剩余差异块全部在 W2-B 的行范围内。最后一栏把各单元与派发提交 `d2fef42` 上同样还原的同一单元比较，60 个都相同，所以本步对 60 个单元的改动都由反向替换还原。
+- 判别对照（`evidence/cycle-39/lane-a/rev-compare-neg-class2.txt`、`rev-compare-neg-class1.txt`）：在改写后的副本里把 C2-07 第一个 `assert_eq(` 改成 `assert_not_eq(`，本表 C2-07 两栏都变为「否」；把同一文件第一类单元 C1-004 的一个 `assert_eq(` 同样改动，筛选表不变，文件级比对报出 1 个落在所列第二类行范围之外的差异块。
+
+| # | 文件 | 单元 | 基线行 | 还原后行 | 与基线逐字节相同 | 与 `d2fef42` 还原后的同一单元相同 | 裁定在 |
+|---|---|---|---|---|---|---|---|
+| C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 是 | 是 | M-05 |
+| C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 是 | 是 | M-06 |
+| C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | 是 | 是 | M-05 |
+| C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | 是 | 是 | M-06 |
+| C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | 否 | 是 | M-06 |
+| C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | 是 | 是 | M-06 |
+| C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | 是 | 是 | M-05 |
+| C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | 是 | 是 | M-05 |
+| C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | 是 | 是 | M-05 |
+| C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | 是 | 是 | M-05 |
+| C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 是 | 是 | M-06 |
+| C2-18 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_mealy_rsm_case` | 19–463 | 19–463 | 是 | 是 | M-05 |
+| C2-19 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_atomic_init_rules_case` | 659–1128 | 659–1128 | 是 | 是 | M-06 |
+| C2-20 | `src/computations/v21_mealy_rsm_and_atomic_init_test.mbt` | `run_shared_event_host_match_truth_table_case` | 1326–1589 | 1326–1589 | 是 | 是 | M-05 |
+| C2-21 | `src/computations/v2_keyed_projection_contract_test.mbt` | `v2 KeyedProjection: factory registration, error guards & real upsert concurrent-delete race retry/escalation` | 327–607 | 327–607 | 是 | 是 | M-05 |
+| C2-22 | `src/declaration_taboo_fuzz_test.mbt` | `registered_taboo_cells` | 491–3957 | 491–3957 | 是 | 是 | M-05 |
+| C2-23 | `src/declaration_taboo_fuzz_test.mbt` | `registered_legal_twin_cells` | 3959–5030 | 3959–5030 | 是 | 是 | M-05 |
+| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1698–2057 | 是 | 是 | M-06 |
+| C2-25 | `src/filtered_views_cascade_test.mbt` | `verify_f3_filtered_views_reactive_cascade` | 420–898 | 420–898 | 是 | 是 | M-06 |
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 86–228 | 是 | 是 | M-06 |
+| C2-27 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m1_controller_and_counts_suite` | 316–477 | 316–477 | 是 | 是 | M-05 |
+| C2-28 | `src/merged_and_downstream_freeze_test.mbt` | `verify_d1_downstream_freeze_suite` | 493–885 | 493–885 | 是 | 是 | M-06 |
+| C2-29 | `src/merged_and_downstream_freeze_test.mbt` | `verify_m2_merged_relation_and_common_derived_suite` | 901–1164 | 901–1164 | 是 | 是 | M-05 |
+| C2-30 | `src/merged_and_downstream_freeze_test.mbt` | `verify_c5_runtime_and_count_regressions_suite` | 1296–1813 | 1296–1813 | 是 | 是 | M-05 |
+| C2-31 | `src/mesh_reference_archetype_test.mbt` | `run_mesh_loops_1_and_2` | 1747–2942 | 1747–2942 | 是 | 是 | M-05 |
+| C2-32 | `src/migration/execution_contract_wbtest.mbt` | `run_e1_suite_on_driver` | 394–1032 | 394–1032 | 是 | 是 | M-05 |
+| C2-33 | `src/migration/migration_destructive_fuzz_wbtest.mbt` | `run_destructive_fuzz_seed` | 580–1728 | 580–1728 | 是 | 是 | M-05 |
+| C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1436 | 是 | 是 | M-05 |
+| C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 847–1219 | 是 | 是 | M-05 |
+| C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1761–2306 | 是 | 是 | M-05 |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | 是 | 是 | M-05 |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | 是 | 是 | M-05 |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | 是 | 是 | M-05 |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | 是 | 是 | M-05 |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | 是 | 是 | M-05 |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | 是 | 是 | M-05 |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | 是 | 是 | M-05 |
+| C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | 是 | 是 | M-06 |
+| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | 是 | 是 | M-06 |
+| C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | 是 | 是 | M-06 |
+| C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 806–1099 | 806–1099 | 是 | 是 | M-05 |
+| C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | 是 | 是 | M-05 |
+| C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | 是 | 是 | M-05 |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | 是 | 是 | M-06 |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | 是 | 是 | M-06 |
+| C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 656–852 | 656–852 | 是 | 是 | M-05 |
+| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | 是 | 是 | M-05 |
+| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1125 | 是 | 是 | M-04 第 (5) 步 |
+| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | 是 | 是 | M-05 |
+| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | 是 | 是 | M-05 |
+| C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | 是 | 是 | M-06 |
+| C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–313 | 是 | 是 | M-06 |
+| C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 327–459 | 327–459 | 是 | 是 | M-05 |
+| C2-60 | `src/v21_batch_create_and_facade_test.mbt` | `top-level @axiom facade re-exports unsupported index method degradation helpers and ManagedRuntime config` | 473–538 | 473–538 | 是 | 是 | M-05 |
+| C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | 是 | 是 | M-06 |
+| C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | 是 | 是 | M-06 |
+| C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | 是 | 是 | M-06 |
+| C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 是 | 是 | M-05 |
+| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | 是 | 是 | M-04 第 (3) 步 |
+| C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 |
 
 ## 可执行文档
 
