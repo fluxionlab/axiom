@@ -289,101 +289,123 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   // - acme: final=20, final=34, void=999 (void filtered out by init.match_exp!) -> max=34 -> first = 34 + 2 = 36!
   // - small: final=4 (< initial_value - step = 8) -> first = initial_value = 10!
   // - fresh: no legacy rows -> first = initial_value = 10!
-  let _ = ctrl.create_fact(
-    "SqLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("acme")),
-      ("legacy_num", @driver.SqlValue::Int(20L)),
-      ("legacy_status", @driver.SqlValue::Text("final")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SqLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("acme")),
-      ("legacy_num", @driver.SqlValue::Int(34L)),
-      ("legacy_status", @driver.SqlValue::Text("final")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SqLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("acme")),
-      ("legacy_num", @driver.SqlValue::Int(999L)),
-      ("legacy_status", @driver.SqlValue::Text("void")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SqLegacyInv",
-    Map([
-      ("legacy_tenant", @driver.SqlValue::Text("small")),
-      ("legacy_num", @driver.SqlValue::Int(4L)),
-      ("legacy_status", @driver.SqlValue::Text("final")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("acme")),
+        ("legacy_num", @driver.SqlValue::Int(20L)),
+        ("legacy_status", @driver.SqlValue::Text("final")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("acme")),
+        ("legacy_num", @driver.SqlValue::Int(34L)),
+        ("legacy_status", @driver.SqlValue::Text("final")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("acme")),
+        ("legacy_num", @driver.SqlValue::Int(999L)),
+        ("legacy_status", @driver.SqlValue::Text("void")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqLegacyInv",
+      Map([
+        ("legacy_tenant", @driver.SqlValue::Text("small")),
+        ("legacy_num", @driver.SqlValue::Int(4L)),
+        ("legacy_status", @driver.SqlValue::Text("final")),
+      ]),
+    )
 
-  let org1 = ctrl.create_fact(
-    "SqOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("Org1")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let org1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("Org1")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let org1_id = org1.id().unwrap()
-  let org2 = ctrl.create_fact(
-    "SqOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("Org2")),
-      ("active", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let org2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("Org2")),
+        ("active", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let org2_id = org2.id().unwrap()
-  let org_inactive = ctrl.create_fact(
-    "SqOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("InactiveOrg")),
-      ("active", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let org_inactive = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("InactiveOrg")),
+        ("active", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let org_inact_id = org_inactive.id().unwrap()
 
-  let ord1 = ctrl.create_fact(
-    "SqOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("O1")),
-      ("org", @driver.SqlValue::Text(org1_id)),
-    ]),
-  )
+  let ord1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("O1")),
+        ("org", @driver.SqlValue::Text(org1_id)),
+      ]),
+    )
   let ord1_id = ord1.id().unwrap()
-  let ord2 = ctrl.create_fact(
-    "SqOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("O2")),
-      ("org", @driver.SqlValue::Text(org2_id)),
-    ]),
-  )
+  let ord2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("O2")),
+        ("org", @driver.SqlValue::Text(org2_id)),
+      ]),
+    )
   let ord2_id = ord2.id().unwrap()
-  let ord_inact = ctrl.create_fact(
-    "SqOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("O3")),
-      ("org", @driver.SqlValue::Text(org_inact_id)),
-    ]),
-  )
+  let ord_inact = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("O3")),
+        ("org", @driver.SqlValue::Text(org_inact_id)),
+      ]),
+    )
   let ord_inact_id = ord_inact.id().unwrap()
 
   // 1. Non-matching invoices (draft kind, billable=false, inactive org relation hop) MUST NOT burn seq_no!
-  let skip1 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("draft")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let skip1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("draft")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   let skip1_row = ctrl
     .find_one(
       "SqInvoice",
@@ -394,17 +416,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   // seeded_seq has no match_exp -> seeded from legacy max=34 + step 2 = 36!
   assert_eq(skip1_row.get("seeded_seq"), Some(@driver.SqlValue::Int(36L)))
 
-  let skip2 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("small")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let skip2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("small")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   let skip2_row = ctrl
     .find_one(
       "SqInvoice",
@@ -415,17 +439,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   // small legacy max=4 < (10 - 2 = 8) => starts at initial_value=10!
   assert_eq(skip2_row.get("seeded_seq"), Some(@driver.SqlValue::Int(10L)))
 
-  let skip3 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("fresh")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord_inact_id)),
-    ]),
-  )
+  let skip3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("fresh")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord_inact_id)),
+      ]),
+    )
   let skip3_row = ctrl
     .find_one(
       "SqInvoice",
@@ -436,17 +462,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   assert_eq(skip3_row.get("seeded_seq"), Some(@driver.SqlValue::Int(10L)))
 
   // 2. First matching invoice for (org1, acme, 2026, false) gets EXACT initial_value=100 (zero burn from skips!)
-  let inv1 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let inv1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   let inv1_id = inv1.id().unwrap()
   let inv1_row = ctrl
     .find_one(
@@ -463,17 +491,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   )
 
   // Second matching invoice in SAME composite scope -> 105 (step=5, zero double-allocation from Phase B!)
-  let inv2 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let inv2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   let inv2_row = ctrl
     .find_one(
       "SqInvoice",
@@ -488,17 +518,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   )
 
   // Changing ANY dimension (`rush=true`, or `order=ord2` -> `org2`, or `fiscal_year=2027`) starts a FRESH scope at 100!
-  let inv_rush = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(true)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let inv_rush = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(true)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -512,17 +544,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     .get("seq_no"),
     Some(@driver.SqlValue::Int(100L)),
   )
-  let inv_org2 = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord2_id)),
-    ]),
-  )
+  let inv_org2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord2_id)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -551,11 +585,13 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   assert_eq(receipt_nos, [1L, 2L, 3L, 4L])
 
   // 4. Update & Delete immutability: updating `inv1.rush` or `inv1.tenant` MUST NOT change `inv1.seq_no` or burn counter!
-  let _ = ctrl.update_fact(
-    "SqInvoice",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(inv1_id)),
-    Map([("rush", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "SqInvoice",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(inv1_id)),
+      Map([("rush", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -568,17 +604,21 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   )
 
   // 5. Relation-hosted ScopedSequence (`SqOrgTag.link_seq`, negative initial_value=-10, step=3)
-  let tag1 = ctrl.create_fact(
-    "SqTag",
-    Map([("label", @driver.SqlValue::Text("A"))]),
-  )
-  let tag2 = ctrl.create_fact(
-    "SqTag",
-    Map([("label", @driver.SqlValue::Text("B"))]),
-  )
-  let rel1 = ctrl.create_relation("SqOrgTag", org1_id, tag1.id().unwrap())
-  let rel2 = ctrl.create_relation("SqOrgTag", org1_id, tag2.id().unwrap())
-  let rel3 = ctrl.create_relation("SqOrgTag", org2_id, tag1.id().unwrap())
+  let tag1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqTag", Map([("label", @driver.SqlValue::Text("A"))]))
+  let tag2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqTag", Map([("label", @driver.SqlValue::Text("B"))]))
+  let rel1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SqOrgTag", org1_id, tag1.id().unwrap())
+  let rel2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SqOrgTag", org1_id, tag2.id().unwrap())
+  let rel3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SqOrgTag", org2_id, tag1.id().unwrap())
   assert_eq(
     ctrl.find_relations(
       "SqOrgTag",
@@ -661,17 +701,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     _ => ()
   }
   assert_true(saw_abort)
-  let inv_after_rb = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-      ("kind", @driver.SqlValue::Text("issued")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let inv_after_rb = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+        ("kind", @driver.SqlValue::Text("issued")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -690,16 +732,18 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   //    Missing `order` => RefScope `order.org` missing => ComputationFailed!
   let mut saw_missing_scope = false
   try {
-    let _ = ctrl.create_fact(
-      "SqInvoice",
-      Map([
-        ("tenant", @driver.SqlValue::Text("acme")),
-        ("fiscal_year", @driver.SqlValue::Int(2026L)),
-        ("rush", @driver.SqlValue::Bool(false)),
-        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-        ("kind", @driver.SqlValue::Text("issued")),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SqInvoice",
+        Map([
+          ("tenant", @driver.SqlValue::Text("acme")),
+          ("fiscal_year", @driver.SqlValue::Int(2026L)),
+          ("rush", @driver.SqlValue::Bool(false)),
+          ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+          ("kind", @driver.SqlValue::Text("issued")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(..) => saw_missing_scope = true
     _ => ()
@@ -739,7 +783,9 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   bad_ctrl.setup()
   let mut saw_null_scope = false
   try {
-    let _ = bad_ctrl.create_fact("SqBadScope", Map([]))
+    let _ = bad_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("SqBadScope", Map([]))
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
         "missing",
@@ -749,13 +795,15 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   assert_true(saw_null_scope)
   let mut saw_wrong_type_scope = false
   try {
-    let _ = bad_ctrl.create_fact(
-      "SqBadScope",
-      Map([
-        ("tenant", @driver.SqlValue::Text("ok")),
-        ("num_as_str_field", @driver.SqlValue::Int(42L)),
-      ]),
-    )
+    let _ = bad_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SqBadScope",
+        Map([
+          ("tenant", @driver.SqlValue::Text("ok")),
+          ("num_as_str_field", @driver.SqlValue::Int(42L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
         "must be a string",
@@ -770,18 +818,20 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
   //    (a) Controller::create_fact enforces DerivedFieldWriteForbidden on manual write
   let mut saw_guard = false
   try {
-    let _ = ctrl.create_fact(
-      "SqInvoice",
-      Map([
-        ("tenant", @driver.SqlValue::Text("acme")),
-        ("fiscal_year", @driver.SqlValue::Int(2026L)),
-        ("rush", @driver.SqlValue::Bool(false)),
-        ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
-        ("kind", @driver.SqlValue::Text("issued")),
-        ("order", @driver.SqlValue::Text(ord1_id)),
-        ("seq_no", @driver.SqlValue::Int(777L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SqInvoice",
+        Map([
+          ("tenant", @driver.SqlValue::Text("acme")),
+          ("fiscal_year", @driver.SqlValue::Int(2026L)),
+          ("rush", @driver.SqlValue::Bool(false)),
+          ("meta", @driver.SqlValue::Text("{\"billable\":true}")),
+          ("kind", @driver.SqlValue::Text("issued")),
+          ("order", @driver.SqlValue::Text(ord1_id)),
+          ("seq_no", @driver.SqlValue::Int(777L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="SqInvoice",
@@ -937,17 +987,19 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     Some(@driver.SqlValue::Int(555L)),
   )
   // Next auto-allocated invoice for `manual_ok_tenant` gets exact initial_value=10 (counter was NOT burned!)
-  let auto_after_manual = ctrl.create_fact(
-    "SqInvoice",
-    Map([
-      ("tenant", @driver.SqlValue::Text("manual_ok_tenant")),
-      ("fiscal_year", @driver.SqlValue::Int(2026L)),
-      ("rush", @driver.SqlValue::Bool(false)),
-      ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
-      ("kind", @driver.SqlValue::Text("draft")),
-      ("order", @driver.SqlValue::Text(ord1_id)),
-    ]),
-  )
+  let auto_after_manual = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqInvoice",
+      Map([
+        ("tenant", @driver.SqlValue::Text("manual_ok_tenant")),
+        ("fiscal_year", @driver.SqlValue::Int(2026L)),
+        ("rush", @driver.SqlValue::Bool(false)),
+        ("meta", @driver.SqlValue::Text("{\"billable\":false}")),
+        ("kind", @driver.SqlValue::Text("draft")),
+        ("order", @driver.SqlValue::Text(ord1_id)),
+      ]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1114,13 +1166,15 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     Some(@driver.SqlValue::Int(13L)),
   )
   // Next created row receives 14!
-  let next_self = self_ctrl.create_fact(
-    "SqSelfSeed",
-    Map([
-      ("scope_cfg", @driver.SqlValue::Text("{\"b\": 2, \"a\": 1}")),
-      ("rate", @driver.SqlValue::Float(1.5)),
-    ]),
-  )
+  let next_self = self_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqSelfSeed",
+      Map([
+        ("scope_cfg", @driver.SqlValue::Text("{\"b\": 2, \"a\": 1}")),
+        ("rate", @driver.SqlValue::Float(1.5)),
+      ]),
+    )
   assert_eq(
     self_ctrl
     .find_one(
@@ -1224,33 +1278,33 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     registry=@computations.builtin_computation_registry(jt_schema),
   )
   jt_ctrl.setup()
-  let jo1 = jt_ctrl.create_fact(
-    "SqJtOrg",
-    Map([("name", @driver.SqlValue::Text("JO1"))]),
-  )
-  let jord1 = jt_ctrl.create_fact(
-    "SqJtOrd",
-    Map([("code", @driver.SqlValue::Text("JORD1"))]),
-  )
-  let _ = jt_ctrl.create_relation(
-    "SqJtOrdOrg",
-    jord1.id().unwrap(),
-    jo1.id().unwrap(),
-  )
-  let j1 = jt_ctrl.create_fact(
-    "SqJtJob",
-    Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("order", @driver.SqlValue::Text(jord1.id().unwrap())),
-    ]),
-  )
-  let j2 = jt_ctrl.create_fact(
-    "SqJtJob",
-    Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("order", @driver.SqlValue::Text(jord1.id().unwrap())),
-    ]),
-  )
+  let jo1 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqJtOrg", Map([("name", @driver.SqlValue::Text("JO1"))]))
+  let jord1 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqJtOrd", Map([("code", @driver.SqlValue::Text("JORD1"))]))
+  let _ = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SqJtOrdOrg", jord1.id().unwrap(), jo1.id().unwrap())
+  let j1 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqJtJob",
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("order", @driver.SqlValue::Text(jord1.id().unwrap())),
+      ]),
+    )
+  let j2 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SqJtJob",
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("order", @driver.SqlValue::Text(jord1.id().unwrap())),
+      ]),
+    )
   assert_eq(
     jt_ctrl
     .find_one(
@@ -1272,14 +1326,12 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
     Some(@driver.SqlValue::Int(2L)),
   )
   // MergedEntity common_properties ScopedSequence shared across WebJob & ApiJob!
-  let wj1 = jt_ctrl.create_fact(
-    "SqWebJob",
-    Map([("tenant", @driver.SqlValue::Text("m1"))]),
-  )
-  let aj1 = jt_ctrl.create_fact(
-    "SqApiJob",
-    Map([("tenant", @driver.SqlValue::Text("m1"))]),
-  )
+  let wj1 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqWebJob", Map([("tenant", @driver.SqlValue::Text("m1"))]))
+  let aj1 = jt_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("SqApiJob", Map([("tenant", @driver.SqlValue::Text("m1"))]))
   assert_eq(
     jt_ctrl
     .find_one(
@@ -1601,13 +1653,15 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
   // -> 1 audit row (NOT 2!), ce_audit_count = 1, event_hits = 0!
   // -> ce_global_ev_cnt subscribes to [Update(keys=["amount"]), Any(CeOrder)] so it sees
   //    exact 2 distinct events: Create(CeOrder) (+1) and Phase-A Update(event_hits) (+1) => 12!
-  let o1 = ctrl.create_fact(
-    "CeOrder",
-    Map([
-      ("code", @driver.SqlValue::Text("ORD-1")),
-      ("amount", @driver.SqlValue::Int(50L)),
-    ]),
-  )
+  let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CeOrder",
+      Map([
+        ("code", @driver.SqlValue::Text("ORD-1")),
+        ("amount", @driver.SqlValue::Int(50L)),
+      ]),
+    )
   let o1_id = o1.id().unwrap()
   assert_eq(ctrl.find_records("CeAudit").length(), 1)
   assert_eq(
@@ -1632,11 +1686,13 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
   // Update CeOrder.amount: BOTH event_deps (Any + Update(keys=["amount"])) match the SAME Update event!
   // Deduplication guarantees SINGLE fire on event_hits (0 -> 1, NOT 2!) and on ce_global_ev_cnt
   // (+1 for amount Update +1 for cascaded event_hits Update = 14, NOT 15/16!).
-  let _ = ctrl.update_fact(
-    "CeOrder",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
-    Map([("amount", @driver.SqlValue::Int(90L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CeOrder",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(o1_id)),
+      Map([("amount", @driver.SqlValue::Int(90L))]),
+    )
   assert_eq(
     ctrl
     .find_one(
@@ -1653,10 +1709,9 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
   )
 
   // Relation EventBased Custom via Interaction dispatch
-  let t1 = ctrl.create_fact(
-    "CeTag",
-    Map([("name", @driver.SqlValue::Text("vip"))]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("CeTag", Map([("name", @driver.SqlValue::Text("vip"))]))
   let _ = ctrl.dispatch(
     "LinkOrderTag",
     @runtime.InteractionContext::new(
@@ -1671,13 +1726,15 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
   // Rollback check: ABORT_AUDIT fails inside Custom Entity apply_event -> rolls back CeOrder, CeAudit, ce_global_ev_cnt!
   let mut saw_audit_abort = false
   try {
-    let _ = ctrl.create_fact(
-      "CeOrder",
-      Map([
-        ("code", @driver.SqlValue::Text("ABORT_AUDIT")),
-        ("amount", @driver.SqlValue::Int(10L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "CeOrder",
+        Map([
+          ("code", @driver.SqlValue::Text("ABORT_AUDIT")),
+          ("amount", @driver.SqlValue::Int(10L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::ComputationFailed(..) => saw_audit_abort = true
     _ => ()
@@ -1729,10 +1786,9 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
   miss_ctrl.setup()
   let mut saw_zero_row_fail = false
   try {
-    let _ = miss_ctrl.create_fact(
-      "CeTrig",
-      Map([("k", @driver.SqlValue::Text("boom"))]),
-    )
+    let _ = miss_ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("CeTrig", Map([("k", @driver.SqlValue::Text("boom"))]))
   } catch {
     @runtime.RuntimeError::ComputationFailed(message~, ..) if message.contains(
         "apply_event",
@@ -2072,13 +2128,15 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
         tasks.push(
           group.spawn(async fn() {
             let c = if idx % 2 == 0 { ctrl1 } else { ctrl2 }
-            let _ = c.create_fact(
-              "ConcTicket",
-              Map([
-                ("tenant", @driver.SqlValue::Text("brand_new")),
-                ("tag", @driver.SqlValue::Text("w_" + idx.to_string())),
-              ]),
-            )
+            let _ = c
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(
+                "ConcTicket",
+                Map([
+                  ("tenant", @driver.SqlValue::Text("brand_new")),
+                  ("tag", @driver.SqlValue::Text("w_" + idx.to_string())),
+                ]),
+              )
           }),
         )
       }
@@ -2102,13 +2160,15 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
 
     // Race 2: 6 concurrent connections racing on a BRAND-NEW scope seeded via `initialize_from` (max=250, step=5)
     // Must produce EXACT sorted set [255, 260, 265, 270, 275, 280]!
-    let _ = ctrl1.create_fact(
-      "ConcLegacy",
-      Map([
-        ("tenant", @driver.SqlValue::Text("seeded_race")),
-        ("num", @driver.SqlValue::Int(250L)),
-      ]),
-    )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcLegacy",
+        Map([
+          ("tenant", @driver.SqlValue::Text("seeded_race")),
+          ("num", @driver.SqlValue::Int(250L)),
+        ]),
+      )
     let r2_workers = 6
     @async.with_task_group(async fn(group) {
       let tasks = []
@@ -2117,13 +2177,15 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
         tasks.push(
           group.spawn(async fn() {
             let c = if idx % 2 == 0 { ctrl1 } else { ctrl2 }
-            let _ = c.create_fact(
-              "ConcTicket",
-              Map([
-                ("tenant", @driver.SqlValue::Text("seeded_race")),
-                ("tag", @driver.SqlValue::Text("s_" + idx.to_string())),
-              ]),
-            )
+            let _ = c
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(
+                "ConcTicket",
+                Map([
+                  ("tenant", @driver.SqlValue::Text("seeded_race")),
+                  ("tag", @driver.SqlValue::Text("s_" + idx.to_string())),
+                ]),
+              )
           }),
         )
       }
@@ -2156,18 +2218,20 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
           tasks.push(
             group.spawn(async fn() {
               let c = if idx % 2 == 0 { ctrl1 } else { ctrl2 }
-              let _ = c.create_fact(
-                "ConcTicket",
-                Map([
-                  ("tenant", @driver.SqlValue::Text("brand_new")),
-                  (
-                    "tag",
-                    @driver.SqlValue::Text(
-                      "r" + r_idx.to_string() + "_" + idx.to_string(),
+              let _ = c
+                .test_writer(@test_support.TestCap::mint())
+                .create_fact(
+                  "ConcTicket",
+                  Map([
+                    ("tenant", @driver.SqlValue::Text("brand_new")),
+                    (
+                      "tag",
+                      @driver.SqlValue::Text(
+                        "r" + r_idx.to_string() + "_" + idx.to_string(),
+                      ),
                     ),
-                  ),
-                ]),
-              )
+                  ]),
+                )
             }),
           )
         }
@@ -2251,13 +2315,15 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
           group.spawn(async fn() {
             let c = if idx % 2 == 0 { ctrl1 } else { ctrl2 }
             let tenant = if idx < 6 { "iso_a" } else { "iso_b" }
-            let _ = c.create_fact(
-              "ConcTicket",
-              Map([
-                ("tenant", @driver.SqlValue::Text(tenant)),
-                ("tag", @driver.SqlValue::Text("iso_" + idx.to_string())),
-              ]),
-            )
+            let _ = c
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(
+                "ConcTicket",
+                Map([
+                  ("tenant", @driver.SqlValue::Text(tenant)),
+                  ("tag", @driver.SqlValue::Text("iso_" + idx.to_string())),
+                ]),
+              )
           }),
         )
       }
@@ -2347,13 +2413,15 @@ async test "ScopedSequence real PostgreSQL multi-connection concurrency (brand-n
     register_hold_after(ctrl1)
     register_hold_after(ctrl2)
     // Seed existing row (100) so subsequent 6 overlapping workers contend on an existing key
-    let _ = ctrl1.create_fact(
-      "ConcTicket",
-      Map([
-        ("tenant", @driver.SqlValue::Text("overlap_scope")),
-        ("tag", @driver.SqlValue::Text("seed_0")),
-      ]),
-    )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ConcTicket",
+        Map([
+          ("tenant", @driver.SqlValue::Text("overlap_scope")),
+          ("tag", @driver.SqlValue::Text("seed_0")),
+        ]),
+      )
     @async.with_task_group(async fn(group) {
       let tasks = []
       for w = 0; w < 6; w = w + 1 {
@@ -2505,13 +2573,15 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
 
     if op == 0 {
       // Non-billable create -> seq stays Null, counter untouched, ev_cnt += 1
-      let r = ctrl.create_fact(
-        "SwDoc",
-        Map([
-          ("tenant", @driver.SqlValue::Text(t)),
-          ("billable", @driver.SqlValue::Bool(false)),
-        ]),
-      )
+      let r = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "SwDoc",
+          Map([
+            ("tenant", @driver.SqlValue::Text(t)),
+            ("billable", @driver.SqlValue::Bool(false)),
+          ]),
+        )
       ref_doc_seq.set(r.id().unwrap(), None)
       ref_ev_cnt = ref_ev_cnt + 1L
     } else if op == 1 {
@@ -2593,13 +2663,15 @@ async fn verify_scoped_sequence_and_custom_reference_sweep(
       ref_ev_cnt = ref_ev_cnt + 1L
     } else {
       // Billable auto-allocated create -> allocates ref_next[t], increments ref_next[t] by 3!
-      let r = ctrl.create_fact(
-        "SwDoc",
-        Map([
-          ("tenant", @driver.SqlValue::Text(t)),
-          ("billable", @driver.SqlValue::Bool(true)),
-        ]),
-      )
+      let r = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "SwDoc",
+          Map([
+            ("tenant", @driver.SqlValue::Text(t)),
+            ("billable", @driver.SqlValue::Bool(true)),
+          ]),
+        )
       let expected = ref_next.get(t).unwrap()
       ref_next.set(t, expected + 3L)
       ref_doc_seq.set(r.id().unwrap(), Some(expected))
@@ -3172,41 +3244,47 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
   )
   ctrl.setup()
 
-  let it = ctrl.create_fact(
-    "D14CItem",
-    Map([("val", @driver.SqlValue::Int(1L))]),
-  )
+  let it = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D14CItem", Map([("val", @driver.SqlValue::Int(1L))]))
   let it_id = it.id().unwrap()
-  let tg = ctrl.create_fact(
-    "D14CTag",
-    Map([("label", @driver.SqlValue::Text("t1"))]),
-  )
+  let tg = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("D14CTag", Map([("label", @driver.SqlValue::Text("t1"))]))
   let tg_id = tg.id().unwrap()
-  let lk = ctrl.create_relation(
-    "D14CLink",
-    it_id,
-    tg_id,
-    properties=Map([("weight", @driver.SqlValue::Int(5L))]),
-  )
+  let lk = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "D14CLink",
+      it_id,
+      tg_id,
+      properties=Map([("weight", @driver.SqlValue::Int(5L))]),
+    )
   let lk_id = lk.id().unwrap()
 
   // Update item twice -> EventBased & DataBased handlers fire with persisted values in DB
-  let _ = ctrl.update_fact(
-    "D14CItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
-    Map([("val", @driver.SqlValue::Int(2L))]),
-  )
-  let _ = ctrl.update_fact(
-    "D14CItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
-    Map([("val", @driver.SqlValue::Int(3L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D14CItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
+      Map([("val", @driver.SqlValue::Int(2L))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "D14CItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_id)),
+      Map([("val", @driver.SqlValue::Int(3L))]),
+    )
   // Update relation weight -> Relation Property + Relation-scope EventBased handlers fire
-  let _ = ctrl.update_relation(
-    "D14CLink",
-    lk_id,
-    Map([("weight", @driver.SqlValue::Int(9L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "D14CLink",
+      lk_id,
+      Map([("weight", @driver.SqlValue::Int(9L))]),
+    )
 
   // EventBased Global: false MUST receive None every time; true receives persisted 77 -> 87
   assert_eq(seen_ev_global_false, [None, None])

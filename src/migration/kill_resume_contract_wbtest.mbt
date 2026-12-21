@@ -703,85 +703,101 @@ async fn k1_seed_v1_database(
   let c1 = k1_build_controller(k1_make_v1_schema(), driver, clock)
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
-  let a1 = c1.create_fact(
-    "KAccount",
-    Map([
-      ("code", @driver.SqlValue::Text("ACC-1")),
-      ("tier", @driver.SqlValue::Text("pro")),
-      ("credit", @driver.SqlValue::Int(100L)),
-    ]),
-  )
-  let a2 = c1.create_fact(
-    "KAccount",
-    Map([
-      ("code", @driver.SqlValue::Text("ACC-2")),
-      ("tier", @driver.SqlValue::Text("std")),
-      ("credit", @driver.SqlValue::Int(250L)),
-    ]),
-  )
+  let a1 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("ACC-1")),
+        ("tier", @driver.SqlValue::Text("pro")),
+        ("credit", @driver.SqlValue::Int(100L)),
+      ]),
+    )
+  let a2 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("ACC-2")),
+        ("tier", @driver.SqlValue::Text("std")),
+        ("credit", @driver.SqlValue::Int(250L)),
+      ]),
+    )
   let a1_id = a1.id().unwrap()
   let a2_id = a2.id().unwrap()
 
-  let i1 = c1.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Alpha")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(40L)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("seq_no", @driver.SqlValue::Int(40L)),
-      ("account", @driver.SqlValue::Text(a1_id)),
-    ]),
-  )
-  let i2 = c1.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Beta")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(60L)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("seq_no", @driver.SqlValue::Int(60L)),
-      ("account", @driver.SqlValue::Text(a1_id)),
-    ]),
-  )
-  let i3 = c1.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Gamma")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(25L)),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("seq_no", @driver.SqlValue::Int(25L)),
-      ("account", @driver.SqlValue::Text(a2_id)),
-    ]),
-  )
+  let i1 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Alpha")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(40L)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("seq_no", @driver.SqlValue::Int(40L)),
+        ("account", @driver.SqlValue::Text(a1_id)),
+      ]),
+    )
+  let i2 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Beta")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(60L)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("seq_no", @driver.SqlValue::Int(60L)),
+        ("account", @driver.SqlValue::Text(a1_id)),
+      ]),
+    )
+  let i3 = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Gamma")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(25L)),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("seq_no", @driver.SqlValue::Int(25L)),
+        ("account", @driver.SqlValue::Text(a2_id)),
+      ]),
+    )
   let i1_id = i1.id().unwrap()
   let i2_id = i2.id().unwrap()
   let i3_id = i3.id().unwrap()
 
   // Advance StateMachine states via real trigger signals:
   // i1: draft -> review; i3: draft -> review -> closed; i2 stays draft.
-  let _ = c1.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i1_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i3_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
-  let _ = c1.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i3_id)),
-      ("action", @driver.SqlValue::Text("close")),
-    ]),
-  )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i1_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i3_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i3_id)),
+        ("action", @driver.SqlValue::Text("close")),
+      ]),
+    )
 
   // Verify v1 baseline before migration
   assert_eq(c1.find_records("KSummary").length(), 3)
@@ -1130,21 +1146,22 @@ async fn k1_verify_post_resume_attach_and_live_writes(
   assert_false(attach_res.installed)
 
   // 2. Verify live reactive create_fact on resumed_ctrl (new KItem + KTag + KItemTags)
-  let tag = resumed_ctrl.create_fact(
-    "KTag",
-    Map([("slug", @driver.SqlValue::Text("urgent"))]),
-  )
+  let tag = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("KTag", Map([("slug", @driver.SqlValue::Text("urgent"))]))
   let tag_id = tag.id().unwrap()
-  let new_item = resumed_ctrl.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Delta")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(15L)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("account", @driver.SqlValue::Text(seed_ids.a2_id)),
-    ]),
-  )
+  let new_item = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Delta")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(15L)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("account", @driver.SqlValue::Text(seed_ids.a2_id)),
+      ]),
+    )
   let new_item_id = new_item.id().unwrap()
   // ScopedSequence was seeded with Max(amount) = 60 -> next allocated seq_no MUST be 61!
   let new_item_loaded = resumed_ctrl
@@ -1175,19 +1192,23 @@ async fn k1_verify_post_resume_attach_and_live_writes(
   assert_eq(a2_after_create.get("itemCount"), Some(@driver.SqlValue::Int(2L)))
 
   // Also test new n:n join table link write
-  let _ = resumed_ctrl.create_relation(
-    "KItemTags",
-    new_item_id,
-    tag_id,
-    properties=Map([("weight", @driver.SqlValue::Int(9L))]),
-  )
+  let _ = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "KItemTags",
+      new_item_id,
+      tag_id,
+      properties=Map([("weight", @driver.SqlValue::Int(9L))]),
+    )
 
   // 3. Live reactive update_fact: flip Delta active=false -> KSummary shrinks -> activeSummaryCount: 3 -> 2, activeSummaryTotal: 115 -> 100
-  let _ = resumed_ctrl.update_fact(
-    "KItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_item_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "KItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_item_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     k1_sql_int64(resumed_ctrl.get_global_value("activeSummaryCount")),
     2L,
@@ -1198,11 +1219,15 @@ async fn k1_verify_post_resume_attach_and_live_writes(
   )
 
   // 4. Live reactive delete_fact: delete Delta (after removing join link) -> a2.itemCount: 2 -> 1
-  let _ = resumed_ctrl.delete_relation("KItemTags", new_item_id, tag_id)
-  let _ = resumed_ctrl.delete_fact(
-    "KItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_item_id)),
-  )
+  let _ = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("KItemTags", new_item_id, tag_id)
+  let _ = resumed_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "KItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(new_item_id)),
+    )
   let a2_after_del = resumed_ctrl
     .find_one(
       "KAccount",
@@ -1232,82 +1257,98 @@ async fn k1_build_fresh_install_v2_twin_snapshot(
   let ctrl = k1_build_controller(k1_make_v2_schema(is_pg~), drv, clock)
   let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
 
-  let a1 = ctrl.create_fact(
-    "KAccount",
-    Map([
-      ("code", @driver.SqlValue::Text("ACC-1")),
-      ("tier", @driver.SqlValue::Text("pro")),
-      ("credit", @driver.SqlValue::Int(100L)),
-      ("region", @driver.SqlValue::Text("global")),
-    ]),
-  )
-  let a2 = ctrl.create_fact(
-    "KAccount",
-    Map([
-      ("code", @driver.SqlValue::Text("ACC-2")),
-      ("tier", @driver.SqlValue::Text("std")),
-      ("credit", @driver.SqlValue::Int(250L)),
-      ("region", @driver.SqlValue::Text("global")),
-    ]),
-  )
+  let a1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("ACC-1")),
+        ("tier", @driver.SqlValue::Text("pro")),
+        ("credit", @driver.SqlValue::Int(100L)),
+        ("region", @driver.SqlValue::Text("global")),
+      ]),
+    )
+  let a2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KAccount",
+      Map([
+        ("code", @driver.SqlValue::Text("ACC-2")),
+        ("tier", @driver.SqlValue::Text("std")),
+        ("credit", @driver.SqlValue::Int(250L)),
+        ("region", @driver.SqlValue::Text("global")),
+      ]),
+    )
   let a1_id = a1.id().unwrap()
   let a2_id = a2.id().unwrap()
 
-  let i1 = ctrl.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Alpha")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(40L)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("account", @driver.SqlValue::Text(a1_id)),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Beta")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(60L)),
-      ("active", @driver.SqlValue::Bool(true)),
-      ("account", @driver.SqlValue::Text(a1_id)),
-    ]),
-  )
-  let i3 = ctrl.create_fact(
-    "KItem",
-    Map([
-      ("title", @driver.SqlValue::Text("Gamma")),
-      ("bucket", @driver.SqlValue::Text("main")),
-      ("amount", @driver.SqlValue::Int(25L)),
-      ("active", @driver.SqlValue::Bool(false)),
-      ("account", @driver.SqlValue::Text(a2_id)),
-    ]),
-  )
+  let i1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Alpha")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(40L)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("account", @driver.SqlValue::Text(a1_id)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Beta")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(60L)),
+        ("active", @driver.SqlValue::Bool(true)),
+        ("account", @driver.SqlValue::Text(a1_id)),
+      ]),
+    )
+  let i3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItem",
+      Map([
+        ("title", @driver.SqlValue::Text("Gamma")),
+        ("bucket", @driver.SqlValue::Text("main")),
+        ("amount", @driver.SqlValue::Int(25L)),
+        ("active", @driver.SqlValue::Bool(false)),
+        ("account", @driver.SqlValue::Text(a2_id)),
+      ]),
+    )
   let i1_id = i1.id().unwrap()
   let i3_id = i3.id().unwrap()
 
   // Advance StateMachine via real v2 trigger signals: i1 -> approved, i3 -> approved -> closed
-  let _ = ctrl.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i1_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i3_id)),
-      ("action", @driver.SqlValue::Text("submit")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "KItemSignal",
-    Map([
-      ("item_id", @driver.SqlValue::Text(i3_id)),
-      ("action", @driver.SqlValue::Text("close")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i1_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i3_id)),
+        ("action", @driver.SqlValue::Text("submit")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "KItemSignal",
+      Map([
+        ("item_id", @driver.SqlValue::Text(i3_id)),
+        ("action", @driver.SqlValue::Text("close")),
+      ]),
+    )
 
   // Align ScopedSequence counter to Max(seq_no) = 60 for twin comparison
   let d = drv.dialect()
@@ -1996,10 +2037,12 @@ async fn run_k1_suite_on_backend(
     assert_eq(v3_done.target_model_hash, v3_hash)
     assert_eq(list_migration_runs(drv_conflict).length(), 2)
     // Verify KAuditNote works live on v3!
-    let note = ctrl_v3_final.create_fact(
-      "KAuditNote",
-      Map([("body", @driver.SqlValue::Text("migrated"))]),
-    )
+    let note = ctrl_v3_final
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "KAuditNote",
+        Map([("body", @driver.SqlValue::Text("migrated"))]),
+      )
     assert_eq(note.get("channel"), Some(@driver.SqlValue::Text("sys")))
     // Fresh attach on v3 is Exact!
     let attach_v3 = k1_build_controller(v3_schema, drv_conflict, clock)

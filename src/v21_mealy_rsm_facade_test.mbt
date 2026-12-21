@@ -119,13 +119,15 @@ async fn run_v21_mealy_facade_case(
   rt.setup()
 
   // Fast-track job starts in 'running' atomically with ver = 0; max_attempts=0 triggers FieldRef Outbox
-  let fast = rt.controller.create_fact(
-    "FacMealyJob",
-    Map([
-      ("fast_track", @axiom.SqlValue::Bool(true)),
-      ("max_attempts", @axiom.SqlValue::Int(0L)),
-    ]),
-  )
+  let fast = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacMealyJob",
+      Map([
+        ("fast_track", @axiom.SqlValue::Bool(true)),
+        ("max_attempts", @axiom.SqlValue::Int(0L)),
+      ]),
+    )
   assert_eq(
     fast.get("status"),
     Some(@axiom.SqlValue::Text("running")),
@@ -135,7 +137,9 @@ async fn run_v21_mealy_facade_case(
   assert_eq(fast.get("ver"), Some(@axiom.SqlValue::Int(0L)))
 
   // Normal job starts in 'queued' with max_attempts=2; Outbox FieldRef does NOT match (0 < 2)
-  let norm = rt.controller.create_fact("FacMealyJob", Map([]))
+  let norm = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("FacMealyJob", Map([]))
   assert_eq(norm.get("status"), Some(@axiom.SqlValue::Text("queued")))
 
   let claimed = rt.outbox
@@ -150,13 +154,15 @@ async fn run_v21_mealy_facade_case(
   assert_eq(claimed[0].record_id, fast.id().unwrap())
 
   // Cancel fast-track job from 'running' (second source state of from_states)
-  let _ = rt.controller.create_fact(
-    "FacMealyEvt",
-    Map([
-      ("job_id", @axiom.SqlValue::Text(fast.id().unwrap())),
-      ("op", @axiom.SqlValue::Text("cancel")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacMealyEvt",
+      Map([
+        ("job_id", @axiom.SqlValue::Text(fast.id().unwrap())),
+        ("op", @axiom.SqlValue::Text("cancel")),
+      ]),
+    )
   let fast_after = rt
     .find_one(
       "FacMealyJob",

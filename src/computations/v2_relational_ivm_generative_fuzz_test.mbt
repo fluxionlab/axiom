@@ -1649,41 +1649,49 @@ async fn run_v2_ivm_fuzz_seed(
   ctrl.setup()
 
   // Seed 3 organizations with composite (org_code, region) keys
-  let _ = ctrl.create_fact(
-    "FuzzOrg",
-    Map([
-      ("org_code", @driver.SqlValue::Text("orgA")),
-      ("region", @driver.SqlValue::Text("us")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "FuzzOrg",
-    Map([
-      ("org_code", @driver.SqlValue::Text("orgA")),
-      ("region", @driver.SqlValue::Text("eu")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "FuzzOrg",
-    Map([
-      ("org_code", @driver.SqlValue::Text("orgB")),
-      ("region", @driver.SqlValue::Text("us")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FuzzOrg",
+      Map([
+        ("org_code", @driver.SqlValue::Text("orgA")),
+        ("region", @driver.SqlValue::Text("us")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FuzzOrg",
+      Map([
+        ("org_code", @driver.SqlValue::Text("orgA")),
+        ("region", @driver.SqlValue::Text("eu")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FuzzOrg",
+      Map([
+        ("org_code", @driver.SqlValue::Text("orgB")),
+        ("region", @driver.SqlValue::Text("us")),
+      ]),
+    )
 
   // Seed 3 Lookup versions (V1, V2, V3)
   let rv_ids : Map[String, String] = Map([])
   for vk in ["V1", "V2", "V3"] {
-    let rv = ctrl.create_fact(
-      "FuzzRateVersion",
-      Map([
-        ("ver_key", @driver.SqlValue::Text(vk)),
-        ("rate", ivm_rand_decimal_rate(rng)),
-        ("rank", ivm_rand_nullable_score(rng)),
-        ("tag", @driver.SqlValue::Text("tag_" + vk)),
-        ("unused_note", @driver.SqlValue::Text("init_" + vk)),
-      ]),
-    )
+    let rv = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FuzzRateVersion",
+        Map([
+          ("ver_key", @driver.SqlValue::Text(vk)),
+          ("rate", ivm_rand_decimal_rate(rng)),
+          ("rank", ivm_rand_nullable_score(rng)),
+          ("tag", @driver.SqlValue::Text("tag_" + vk)),
+          ("unused_note", @driver.SqlValue::Text("init_" + vk)),
+        ]),
+      )
     rv_ids.set(vk, rv.id().unwrap())
   }
 
@@ -1734,24 +1742,26 @@ async fn run_v2_ivm_fuzz_seed(
       // Create FuzzEntry
       let (oc, reg) = ivm_rand_nullable_org_pair(rng)
       let (bk, cd) = ivm_rand_kp_key(rng)
-      let rec = ctrl.create_fact(
-        "FuzzEntry",
-        Map([
-          ("org_code", oc),
-          ("region", reg),
-          ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("amount", ivm_rand_decimal_amount(rng)),
-          ("weight", ivm_rand_decimal_weight(rng)),
-          ("score", ivm_rand_nullable_score(rng)),
-          ("flagged", @driver.SqlValue::Bool(rng.chance(1, 3))),
-          ("seq_ts", ivm_rand_nullable_ts(rng)),
-          ("priority", ivm_rand_nullable_prio(rng)),
-          ("label", ivm_rand_nullable_label(rng)),
-          ("rate_ver_key", ivm_rand_ver_ptr(rng)),
-          ("proj_bucket", bk),
-          ("proj_code", cd),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "FuzzEntry",
+          Map([
+            ("org_code", oc),
+            ("region", reg),
+            ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("amount", ivm_rand_decimal_amount(rng)),
+            ("weight", ivm_rand_decimal_weight(rng)),
+            ("score", ivm_rand_nullable_score(rng)),
+            ("flagged", @driver.SqlValue::Bool(rng.chance(1, 3))),
+            ("seq_ts", ivm_rand_nullable_ts(rng)),
+            ("priority", ivm_rand_nullable_prio(rng)),
+            ("label", ivm_rand_nullable_label(rng)),
+            ("rate_ver_key", ivm_rand_ver_ptr(rng)),
+            ("proj_bucket", bk),
+            ("proj_code", cd),
+          ]),
+        )
       let eid = rec.id().unwrap()
       entry_ids.push(eid)
       op_desc = "create_entry(" + eid + ")"
@@ -1760,59 +1770,67 @@ async fn run_v2_ivm_fuzz_seed(
       // Cross-group migration (org_code, region) + value/active/flag update
       let eid = rng.pick(entry_ids)
       let (oc, reg) = ivm_rand_nullable_org_pair(rng)
-      let _ = ctrl.update_fact(
-        "FuzzEntry",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
-        Map([
-          ("org_code", oc),
-          ("region", reg),
-          ("active", @driver.SqlValue::Bool(rng.chance(1, 2))),
-          ("amount", ivm_rand_decimal_amount(rng)),
-          ("weight", ivm_rand_decimal_weight(rng)),
-          ("score", ivm_rand_nullable_score(rng)),
-          ("flagged", @driver.SqlValue::Bool(rng.chance(1, 3))),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FuzzEntry",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+          Map([
+            ("org_code", oc),
+            ("region", reg),
+            ("active", @driver.SqlValue::Bool(rng.chance(1, 2))),
+            ("amount", ivm_rand_decimal_amount(rng)),
+            ("weight", ivm_rand_decimal_weight(rng)),
+            ("score", ivm_rand_nullable_score(rng)),
+            ("flagged", @driver.SqlValue::Bool(rng.chance(1, 3))),
+          ]),
+        )
       op_desc = "migrate_entry(" + eid + ")"
       executed = executed + 1
     } else if action == 4 && entry_ids.length() > 0 {
       // Lookup pointer switch (V1/V2/V3/V_MISSING/NULL) + LatestBy fields
       let eid = rng.pick(entry_ids)
-      let _ = ctrl.update_fact(
-        "FuzzEntry",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
-        Map([
-          ("rate_ver_key", ivm_rand_ver_ptr(rng)),
-          ("seq_ts", ivm_rand_nullable_ts(rng)),
-          ("priority", ivm_rand_nullable_prio(rng)),
-          ("label", ivm_rand_nullable_label(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FuzzEntry",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+          Map([
+            ("rate_ver_key", ivm_rand_ver_ptr(rng)),
+            ("seq_ts", ivm_rand_nullable_ts(rng)),
+            ("priority", ivm_rand_nullable_prio(rng)),
+            ("label", ivm_rand_nullable_label(rng)),
+          ]),
+        )
       op_desc = "switch_ptr_and_latest(" + eid + ")"
       executed = executed + 1
     } else if action == 5 && entry_ids.length() > 0 {
       // KeyedProjection key change / active toggle on FuzzEntry
       let eid = rng.pick(entry_ids)
       let (bk, cd) = ivm_rand_kp_key(rng)
-      let _ = ctrl.update_fact(
-        "FuzzEntry",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
-        Map([
-          ("proj_bucket", bk),
-          ("proj_code", cd),
-          ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("label", ivm_rand_nullable_label(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FuzzEntry",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+          Map([
+            ("proj_bucket", bk),
+            ("proj_code", cd),
+            ("active", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("label", ivm_rand_nullable_label(rng)),
+          ]),
+        )
       op_desc = "update_entry_kp(" + eid + ")"
       executed = executed + 1
     } else if action == 6 && entry_ids.length() > 0 {
       // Delete FuzzEntry (exercises GroupBy decrement, Extremum delete fallback, KP multiplicity check!)
       let eid = rng.pick(entry_ids)
-      let _ = ctrl.delete_fact(
-        "FuzzEntry",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "FuzzEntry",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+        )
       ivm_remove_str(entry_ids, eid)
       op_desc = "delete_entry(" + eid + ")"
       executed = executed + 1
@@ -1822,16 +1840,18 @@ async fn run_v2_ivm_fuzz_seed(
       match rv_ids.get(vk) {
         Some(rvid) =>
           if rng.chance(1, 4) {
-            let _ = ctrl.update_fact(
-              "FuzzRateVersion",
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
-              Map([
-                (
-                  "unused_note",
-                  @driver.SqlValue::Text("note_" + step.to_string()),
-                ),
-              ]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .update_fact(
+                "FuzzRateVersion",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
+                Map([
+                  (
+                    "unused_note",
+                    @driver.SqlValue::Text("note_" + step.to_string()),
+                  ),
+                ]),
+              )
             op_desc = "update_rv_unused(" + vk + ")"
           } else {
             let tag_val : @driver.SqlValue = if rng.chance(1, 4) {
@@ -1839,28 +1859,32 @@ async fn run_v2_ivm_fuzz_seed(
             } else {
               @driver.SqlValue::Text("tag_" + vk + "_" + step.to_string())
             }
-            let _ = ctrl.update_fact(
-              "FuzzRateVersion",
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
-              Map([
-                ("rate", ivm_rand_decimal_rate(rng)),
-                ("rank", ivm_rand_nullable_score(rng)),
-                ("tag", tag_val),
-              ]),
-            )
+            let _ = ctrl
+              .test_writer(@test_support.TestCap::mint())
+              .update_fact(
+                "FuzzRateVersion",
+                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
+                Map([
+                  ("rate", ivm_rand_decimal_rate(rng)),
+                  ("rank", ivm_rand_nullable_score(rng)),
+                  ("tag", tag_val),
+                ]),
+              )
             op_desc = "update_rv_projected(" + vk + ")"
           }
         None => {
-          let rv = ctrl.create_fact(
-            "FuzzRateVersion",
-            Map([
-              ("ver_key", @driver.SqlValue::Text(vk)),
-              ("rate", ivm_rand_decimal_rate(rng)),
-              ("rank", ivm_rand_nullable_score(rng)),
-              ("tag", @driver.SqlValue::Text("recreated_" + vk)),
-              ("unused_note", @driver.SqlValue::Text("re")),
-            ]),
-          )
+          let rv = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "FuzzRateVersion",
+              Map([
+                ("ver_key", @driver.SqlValue::Text(vk)),
+                ("rate", ivm_rand_decimal_rate(rng)),
+                ("rank", ivm_rand_nullable_score(rng)),
+                ("tag", @driver.SqlValue::Text("recreated_" + vk)),
+                ("unused_note", @driver.SqlValue::Text("re")),
+              ]),
+            )
           rv_ids.set(vk, rv.id().unwrap())
           op_desc = "recreate_rv(" + vk + ")"
         }
@@ -1871,27 +1895,31 @@ async fn run_v2_ivm_fuzz_seed(
       let vk = rng.pick(["V1", "V2", "V3"])
       match rv_ids.get(vk) {
         Some(rvid) => {
-          let _ = ctrl.delete_fact(
-            "FuzzRateVersion",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "FuzzRateVersion",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rvid)),
+            )
           rv_ids.remove(vk)
           op_desc = "delete_rv(" + vk + ")"
         }
         None => {
-          let rv = ctrl.create_fact(
-            "FuzzRateVersion",
-            Map([
-              ("ver_key", @driver.SqlValue::Text(vk)),
-              ("rate", ivm_rand_decimal_rate(rng)),
-              ("rank", ivm_rand_nullable_score(rng)),
-              (
-                "tag",
-                @driver.SqlValue::Text("re_" + vk + "_" + step.to_string()),
-              ),
-              ("unused_note", @driver.SqlValue::Text("re")),
-            ]),
-          )
+          let rv = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .create_fact(
+              "FuzzRateVersion",
+              Map([
+                ("ver_key", @driver.SqlValue::Text(vk)),
+                ("rate", ivm_rand_decimal_rate(rng)),
+                ("rank", ivm_rand_nullable_score(rng)),
+                (
+                  "tag",
+                  @driver.SqlValue::Text("re_" + vk + "_" + step.to_string()),
+                ),
+                ("unused_note", @driver.SqlValue::Text("re")),
+              ]),
+            )
           rv_ids.set(vk, rv.id().unwrap())
           op_desc = "create_rv(" + vk + ")"
         }
@@ -1900,16 +1928,18 @@ async fn run_v2_ivm_fuzz_seed(
     } else if (action == 9 || boost_ids.length() == 0) && boost_ids.length() < 6 {
       // Create FuzzBoost (Source B for KeyedProjection multi-source confluence!)
       let (bk, cd) = ivm_rand_kp_key(rng)
-      let rec = ctrl.create_fact(
-        "FuzzBoost",
-        Map([
-          ("proj_bucket", bk),
-          ("proj_code", cd),
-          ("enabled", @driver.SqlValue::Bool(rng.chance(3, 4))),
-          ("title", @driver.SqlValue::Text("boost_" + step.to_string())),
-          ("bonus", @driver.SqlValue::Int((rng.next_int(30) - 5).to_int64())),
-        ]),
-      )
+      let rec = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "FuzzBoost",
+          Map([
+            ("proj_bucket", bk),
+            ("proj_code", cd),
+            ("enabled", @driver.SqlValue::Bool(rng.chance(3, 4))),
+            ("title", @driver.SqlValue::Text("boost_" + step.to_string())),
+            ("bonus", @driver.SqlValue::Int((rng.next_int(30) - 5).to_int64())),
+          ]),
+        )
       let bid = rec.id().unwrap()
       boost_ids.push(bid)
       op_desc = "create_boost(" + bid + ")"
@@ -1918,40 +1948,46 @@ async fn run_v2_ivm_fuzz_seed(
       // Update FuzzBoost
       let bid = rng.pick(boost_ids)
       let (bk, cd) = ivm_rand_kp_key(rng)
-      let _ = ctrl.update_fact(
-        "FuzzBoost",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
-        Map([
-          ("proj_bucket", bk),
-          ("proj_code", cd),
-          ("enabled", @driver.SqlValue::Bool(rng.chance(2, 3))),
-          ("title", @driver.SqlValue::Text("b_upd_" + step.to_string())),
-          ("bonus", @driver.SqlValue::Int((rng.next_int(40) - 10).to_int64())),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FuzzBoost",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+          Map([
+            ("proj_bucket", bk),
+            ("proj_code", cd),
+            ("enabled", @driver.SqlValue::Bool(rng.chance(2, 3))),
+            ("title", @driver.SqlValue::Text("b_upd_" + step.to_string())),
+            ("bonus", @driver.SqlValue::Int((rng.next_int(40) - 10).to_int64())),
+          ]),
+        )
       op_desc = "update_boost(" + bid + ")"
       executed = executed + 1
     } else if boost_ids.length() > 0 {
       // Delete FuzzBoost (exercises KeyedProjection multiplicity withdrawal!)
       let bid = rng.pick(boost_ids)
-      let _ = ctrl.delete_fact(
-        "FuzzBoost",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "FuzzBoost",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bid)),
+        )
       ivm_remove_str(boost_ids, bid)
       op_desc = "delete_boost(" + bid + ")"
       executed = executed + 1
     } else {
       // Fallback: update an entry's score/amount
       let eid = rng.pick(entry_ids)
-      let _ = ctrl.update_fact(
-        "FuzzEntry",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
-        Map([
-          ("amount", ivm_rand_decimal_amount(rng)),
-          ("score", ivm_rand_nullable_score(rng)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .update_fact(
+          "FuzzEntry",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(eid)),
+          Map([
+            ("amount", ivm_rand_decimal_amount(rng)),
+            ("score", ivm_rand_nullable_score(rng)),
+          ]),
+        )
       op_desc = "tweak_entry(" + eid + ")"
       executed = executed + 1
     }

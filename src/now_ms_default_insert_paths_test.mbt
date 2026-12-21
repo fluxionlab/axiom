@@ -319,30 +319,41 @@ async test "NowMs default on insert paths: action handler create_fact, batch and
 async fn nmd_controller_run(drv : &@driver.DatabaseDriver) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=6_000L)
   let ctrl = nmd_write_api_controller(drv, clock)
-  let item = ctrl.create_fact("NmdItem", nmd_fields("c-default", "default"))
-  let _ = ctrl.create_fact("NmdItem", nmd_fields("c-explicit", "explicit"))
-  let _ = ctrl.create_fact("NmdItem", nmd_fields("c-null", "null"))
+  let item = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdItem", nmd_fields("c-default", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdItem", nmd_fields("c-explicit", "explicit"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdItem", nmd_fields("c-null", "null"))
   // Each write call is its own transaction and reads the clock when it starts;
   // the rows of one batch share the reading.
   clock.advance(100L)
-  let _ = ctrl.create_facts_batch("NmdItem", [
-    nmd_fields("c-batch-1", "default"),
-    nmd_fields("c-batch-2", "default"),
-    nmd_fields("c-batch-null", "null"),
-  ])
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("NmdItem", [
+      nmd_fields("c-batch-1", "default"),
+      nmd_fields("c-batch-2", "default"),
+      nmd_fields("c-batch-null", "null"),
+    ])
   clock.advance(100L)
   let item_id = item.id().unwrap()
   for mode in ["default", "explicit", "null"] {
     let peer_id = ctrl
+      .test_writer(@test_support.TestCap::mint())
       .create_fact("NmdPeer", Map([("label", nmd_text("c-peer-" + mode))]))
       .id()
       .unwrap()
-    let _ = ctrl.create_relation(
-      "NmdLink",
-      item_id,
-      peer_id,
-      properties=nmd_fields("c-link-" + mode, mode),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "NmdLink",
+        item_id,
+        peer_id,
+        properties=nmd_fields("c-link-" + mode, mode),
+      )
   }
   assert_eq(
     nmd_rows(ctrl, "NmdItem", prefix="c-"),
@@ -710,14 +721,16 @@ async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
   let ctrl = nmd_keyed_controller(drv, clock)
   let source_ids : Map[String, String] = Map([])
   for mode in ["default", "explicit", "null"] {
-    let rec = ctrl.create_fact(
-      "NmdSource",
-      Map([
-        ("code", nmd_text(mode)),
-        ("label", nmd_text("p-" + mode)),
-        ("mode", nmd_text(mode)),
-      ]),
-    )
+    let rec = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "NmdSource",
+        Map([
+          ("code", nmd_text(mode)),
+          ("label", nmd_text("p-" + mode)),
+          ("mode", nmd_text(mode)),
+        ]),
+      )
     source_ids.set(mode, rec.id().unwrap())
     clock.advance(100L)
   }
@@ -727,11 +740,13 @@ async fn nmd_keyed_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   // Re-projecting an existing key updates the projected columns only; the clock
   // column of the existing row is kept.
-  let _ = ctrl.update_fact(
-    "NmdSource",
-    @storage.MatchExp::Eq("id", nmd_text(source_ids.get("default").unwrap())),
-    Map([("label", nmd_text("p-default-renamed"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "NmdSource",
+      @storage.MatchExp::Eq("id", nmd_text(source_ids.get("default").unwrap())),
+      Map([("label", nmd_text("p-default-renamed"))]),
+    )
   assert_eq(
     nmd_rows(ctrl, "NmdProjected"),
     "p-default-renamed=12000;p-explicit=42;p-null=NULL",
@@ -1221,11 +1236,17 @@ async fn nmd_host_run(drv : &@driver.DatabaseDriver) -> Unit {
     registry=@computations.builtin_computation_registry(schema),
   )
   ctrl.setup()
-  let _ = ctrl.create_fact("NmdMember", Map([("code", nmd_text("x"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdMember", Map([("code", nmd_text("x"))]))
   clock.advance(500L)
   // A second member of an existing group leaves the host's clock column alone.
-  let _ = ctrl.create_fact("NmdMember", Map([("code", nmd_text("x"))]))
-  let _ = ctrl.create_fact("NmdMember", Map([("code", nmd_text("y"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdMember", Map([("code", nmd_text("x"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdMember", Map([("code", nmd_text("y"))]))
   assert_eq(
     nmd_rows(ctrl, "NmdGroup", label_property="code"),
     "x=13000;y=13500",
@@ -1324,11 +1345,13 @@ async fn nmd_relation_transform_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   ctrl.setup()
   let doc_id = ctrl
+    .test_writer(@test_support.TestCap::mint())
     .create_fact("NmdDoc", Map([("label", nmd_text("doc"))]))
     .id()
     .unwrap()
   for mode in ["default", "explicit", "null"] {
     let tag_id = ctrl
+      .test_writer(@test_support.TestCap::mint())
       .create_fact("NmdTag", Map([("label", nmd_text(mode))]))
       .id()
       .unwrap()
@@ -1531,8 +1554,12 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   ctrl.setup()
   // `initial_state_rules` read the clock value of the row being inserted.
-  let _ = ctrl.create_fact("NmdRuled", nmd_fields("o-default", "default"))
-  let _ = ctrl.create_fact("NmdRuled", nmd_fields("o-null", "null"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdRuled", nmd_fields("o-default", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdRuled", nmd_fields("o-null", "null"))
   let ruled = ctrl.find_records("NmdRuled")
   let ruled_parts : Array[String] = []
   for r in ruled {
@@ -1548,10 +1575,12 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   assert_eq(ruled_parts.join(";"), "o-default=16000:stamped;o-null=NULL:open")
   // The same holds for the rows of a batch.
   clock.advance(100L)
-  let _ = ctrl.create_facts_batch("NmdRuled", [
-    nmd_fields("o-batch", "default"),
-    nmd_fields("o-batch-null", "null"),
-  ])
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_facts_batch("NmdRuled", [
+      nmd_fields("o-batch", "default"),
+      nmd_fields("o-batch-null", "null"),
+    ])
   let batch_parts : Array[String] = []
   for r in ctrl.find_records("NmdRuled") {
     let label = nmd_cell(r.get("label"))
@@ -1572,7 +1601,9 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   )
   // A `CheckConstraint` is evaluated against the clock value.
   let rejected = try {
-    let _ = ctrl.create_fact("NmdChecked", nmd_fields("k-default", "default"))
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("NmdChecked", nmd_fields("k-default", "default"))
     "inserted"
   } catch {
     err => @debug.to_string(err)
@@ -1580,19 +1611,21 @@ async fn nmd_ordering_run(drv : &@driver.DatabaseDriver) -> Unit {
   assert_true(rejected.contains("chk_nmd_stamp_before_1000"))
   assert_eq(nmd_rows(ctrl, "NmdChecked"), "")
   let batch_rejected = try {
-    let _ = ctrl.create_facts_batch("NmdChecked", [
-      nmd_fields("k-batch", "default"),
-    ])
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_facts_batch("NmdChecked", [nmd_fields("k-batch", "default")])
     "inserted"
   } catch {
     err => @debug.to_string(err)
   }
   assert_true(batch_rejected.contains("chk_nmd_stamp_before_1000"))
   assert_eq(nmd_rows(ctrl, "NmdChecked"), "")
-  let _ = ctrl.create_fact(
-    "NmdChecked",
-    Map([("label", nmd_text("k-explicit")), ("stamped_at", nmd_int(500L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "NmdChecked",
+      Map([("label", nmd_text("k-explicit")), ("stamped_at", nmd_int(500L))]),
+    )
   assert_eq(nmd_rows(ctrl, "NmdChecked"), "k-explicit=500")
 }
 
@@ -1640,10 +1673,16 @@ async fn nmd_merged_run(drv : &@driver.DatabaseDriver) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=17_000L)
   let ctrl = @runtime.Controller::new(schema, drv, clock~)
   ctrl.setup()
-  let _ = ctrl.create_fact("NmdPerson", nmd_fields("m-person", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdPerson", nmd_fields("m-person", "default"))
   clock.advance(100L)
-  let _ = ctrl.create_fact("NmdBot", nmd_fields("m-bot", "default"))
-  let _ = ctrl.create_fact("NmdBot", nmd_fields("m-bot-explicit", "explicit"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdBot", nmd_fields("m-bot", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("NmdBot", nmd_fields("m-bot-explicit", "explicit"))
   assert_eq(nmd_rows(ctrl, "NmdPerson"), "m-person=17000")
   assert_eq(nmd_rows(ctrl, "NmdBot"), "m-bot-explicit=42;m-bot=17100")
   // The `Literal` default of the same declaration reaches the input too.
@@ -1695,30 +1734,37 @@ async fn nmd_merged_relation_run(drv : &@driver.DatabaseDriver) -> Unit {
   for i in 0..<4 {
     ids.push(
       ctrl
+      .test_writer(@test_support.TestCap::mint())
       .create_fact("NmdNode", Map([("label", nmd_text("n-" + i.to_string()))]))
       .id()
       .unwrap(),
     )
   }
-  let _ = ctrl.create_relation(
-    "NmdNear",
-    ids[0],
-    ids[1],
-    properties=nmd_fields("r-near", "default"),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "NmdNear",
+      ids[0],
+      ids[1],
+      properties=nmd_fields("r-near", "default"),
+    )
   clock.advance(100L)
-  let _ = ctrl.create_relation(
-    "NmdFar",
-    ids[0],
-    ids[2],
-    properties=nmd_fields("r-far", "default"),
-  )
-  let _ = ctrl.create_relation(
-    "NmdFar",
-    ids[0],
-    ids[3],
-    properties=nmd_fields("r-far-explicit", "explicit"),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "NmdFar",
+      ids[0],
+      ids[2],
+      properties=nmd_fields("r-far", "default"),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "NmdFar",
+      ids[0],
+      ids[3],
+      properties=nmd_fields("r-far-explicit", "explicit"),
+    )
   assert_eq(nmd_rows(ctrl, "NmdNear", relation=true), "r-near=21000")
   assert_eq(
     nmd_rows(ctrl, "NmdFar", relation=true),

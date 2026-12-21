@@ -110,13 +110,15 @@ async test "v2.1 facade: schema codec, idempotent replay, exists semi-join, and 
   })
   rt.setup()
 
-  let acc = rt.create_fact(
-    "FacadeAccount",
-    Map([
-      ("handle", @axiom.SqlValue::Text("studio-ops")),
-      ("api_token", @axiom.SqlValue::Text("tok-secret-never-expose")),
-    ]),
-  )
+  let acc = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacadeAccount",
+      Map([
+        ("handle", @axiom.SqlValue::Text("studio-ops")),
+        ("api_token", @axiom.SqlValue::Text("tok-secret-never-expose")),
+      ]),
+    )
   let acc_id = acc.id().unwrap()
 
   // Exercise top-level `@axiom` codec functions and `ManagedRuntime` codec forwarding
@@ -197,13 +199,15 @@ async test "v2.1 facade: schema codec, idempotent replay, exists semi-join, and 
   }
   assert_true(item_id.length() > 0)
 
-  let _ = rt.create_fact(
-    "FacadeItemTag",
-    Map([
-      ("item_id", @axiom.SqlValue::Text(item_id)),
-      ("tag", @axiom.SqlValue::Text("featured")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacadeItemTag",
+      Map([
+        ("item_id", @axiom.SqlValue::Text(item_id)),
+        ("tag", @axiom.SqlValue::Text("featured")),
+      ]),
+    )
 
   // Exists semi-join + ManagedRuntime find_records/find_one/find_page forwarding (SQLite ignores iterative_scan)
   let exists_match = @axiom.MatchExp::exists(
@@ -285,36 +289,44 @@ async test "v2.1 facade: ManagedRuntime vector distance projection and HnswItera
     let rt = @axiom.new_managed_controller(schema, drv)
     rt.setup()
 
-    let _ = rt.create_fact(
-      "FacadeItem",
-      Map([
-        ("account_id", @axiom.SqlValue::Text("a1")),
-        ("title", @axiom.SqlValue::Text("ExactMatch")),
-        (
-          "amount",
-          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("10.0000")),
-        ),
-        ("external_seq", @axiom.SqlValue::Int(1L)),
-        ("active", @axiom.SqlValue::Bool(true)),
-        ("internal_secret", @axiom.SqlValue::Text("hidden-1")),
-        ("embedding", @axiom.SqlValue::Text("[1,0,0]")),
-      ]),
-    )
-    let _ = rt.create_fact(
-      "FacadeItem",
-      Map([
-        ("account_id", @axiom.SqlValue::Text("a1")),
-        ("title", @axiom.SqlValue::Text("Orthogonal")),
-        (
-          "amount",
-          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("20.0000")),
-        ),
-        ("external_seq", @axiom.SqlValue::Int(2L)),
-        ("active", @axiom.SqlValue::Bool(true)),
-        ("internal_secret", @axiom.SqlValue::Text("hidden-2")),
-        ("embedding", @axiom.SqlValue::Text("[0,1,0]")),
-      ]),
-    )
+    let _ = rt.controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FacadeItem",
+        Map([
+          ("account_id", @axiom.SqlValue::Text("a1")),
+          ("title", @axiom.SqlValue::Text("ExactMatch")),
+          (
+            "amount",
+            @axiom.SqlValue::Decimal(
+              @axiom.DecimalValue::from_string("10.0000"),
+            ),
+          ),
+          ("external_seq", @axiom.SqlValue::Int(1L)),
+          ("active", @axiom.SqlValue::Bool(true)),
+          ("internal_secret", @axiom.SqlValue::Text("hidden-1")),
+          ("embedding", @axiom.SqlValue::Text("[1,0,0]")),
+        ]),
+      )
+    let _ = rt.controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "FacadeItem",
+        Map([
+          ("account_id", @axiom.SqlValue::Text("a1")),
+          ("title", @axiom.SqlValue::Text("Orthogonal")),
+          (
+            "amount",
+            @axiom.SqlValue::Decimal(
+              @axiom.DecimalValue::from_string("20.0000"),
+            ),
+          ),
+          ("external_seq", @axiom.SqlValue::Int(2L)),
+          ("active", @axiom.SqlValue::Bool(true)),
+          ("internal_secret", @axiom.SqlValue::Text("hidden-2")),
+          ("embedding", @axiom.SqlValue::Text("[0,1,0]")),
+        ]),
+      )
 
     let dist_order = [
       @axiom.OrderBy::distance(
@@ -568,18 +580,20 @@ async fn run_facade_merged_codec_e2e(
   })
   rt.setup()
 
-  let _ = rt.create_fact(
-    "FacadeWallet",
-    Map([
-      ("id", @axiom.SqlValue::Text("fw-1")),
-      ("owner", @axiom.SqlValue::Text("studio-ops")),
-      (
-        "credits",
-        @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("100")),
-      ),
-      ("active", @axiom.SqlValue::Bool(false)),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacadeWallet",
+      Map([
+        ("id", @axiom.SqlValue::Text("fw-1")),
+        ("owner", @axiom.SqlValue::Text("studio-ops")),
+        (
+          "credits",
+          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("100")),
+        ),
+        ("active", @axiom.SqlValue::Bool(false)),
+      ]),
+    )
 
   // Positive: all three @axiom wrapper entry points return identical merged decoded maps
   let raw_ok = @json.parse(

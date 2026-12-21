@@ -123,13 +123,15 @@ async fn run_secret_pii_outbox_and_trigger_channels_test(
     )
   })
   ctrl.setup()
-  let _ = ctrl.create_fact(
-    "VaultOwner",
-    Map([
-      ("id", @driver.SqlValue::Text("owner_1")),
-      ("name", @driver.SqlValue::Text("Alice")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "VaultOwner",
+      Map([
+        ("id", @driver.SqlValue::Text("owner_1")),
+        ("name", @driver.SqlValue::Text("Alice")),
+      ]),
+    )
   let _ = ctrl.dispatch(
     "create_vault",
     @runtime.InteractionContext::new(

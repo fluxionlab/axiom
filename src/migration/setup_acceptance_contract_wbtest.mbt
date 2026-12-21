@@ -282,7 +282,9 @@ async fn run_setup_acceptance_suite(driver : &@driver.DatabaseDriver) -> Unit {
   u1_fields.set("email", @driver.SqlValue::Text("alice@example.com"))
   u1_fields.set("status", @driver.SqlValue::Text("active"))
   u1_fields.set("bio", @driver.SqlValue::Text("hello"))
-  let _ = ctrl_v2_raw.create_fact("User", u1_fields)
+  let _ = ctrl_v2_raw
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", u1_fields)
 
   let mut saw_legacy_baseline = false
   try {

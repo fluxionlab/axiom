@@ -49,41 +49,49 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
 
   // Seed 2 buckets (b_mix has 1 true + 1 false; b_empty has 0 items)
-  let b_mix = c1.create_fact(
-    "BoolMigBucket",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("all_ok_vac", @driver.SqlValue::Bool(true)),
-      ("all_ok_ne", @driver.SqlValue::Bool(true)),
-      ("any_ok", @driver.SqlValue::Bool(false)),
-    ]),
-  )
-  let b_empty = c1.create_fact(
-    "BoolMigBucket",
-    Map([
-      ("code", @driver.SqlValue::Text("EMP")),
-      ("all_ok_vac", @driver.SqlValue::Bool(false)),
-      ("all_ok_ne", @driver.SqlValue::Bool(true)),
-      ("any_ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let b_mix = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigBucket",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("all_ok_vac", @driver.SqlValue::Bool(true)),
+        ("all_ok_ne", @driver.SqlValue::Bool(true)),
+        ("any_ok", @driver.SqlValue::Bool(false)),
+      ]),
+    )
+  let b_empty = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigBucket",
+      Map([
+        ("code", @driver.SqlValue::Text("EMP")),
+        ("all_ok_vac", @driver.SqlValue::Bool(false)),
+        ("all_ok_ne", @driver.SqlValue::Bool(true)),
+        ("any_ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let b_mix_id = b_mix.id().unwrap()
   let b_empty_id = b_empty.id().unwrap()
 
-  let it_true = c1.create_fact(
-    "BoolMigItem",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("ok", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let it_false = c1.create_fact(
-    "BoolMigItem",
-    Map([
-      ("code", @driver.SqlValue::Text("MIX")),
-      ("ok", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let it_true = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigItem",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let it_false = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BoolMigItem",
+      Map([
+        ("code", @driver.SqlValue::Text("MIX")),
+        ("ok", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   let it_true_id = it_true.id().unwrap()
   let it_false_id = it_false.id().unwrap()
 
@@ -314,10 +322,12 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   // Immediate post-migration witness-loss delete of `it_false` MUST restore Every to true
   // with ZERO full recomputes and ZERO drift!
   tracer.reset_all()
-  let _ = c2.delete_fact(
-    "BoolMigItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_false_id)),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolMigItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_false_id)),
+    )
   let mix_1 = c2
     .find_one(
       "BoolMigBucket",
@@ -329,10 +339,12 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   assert_true(bool_mig_as_bool(mix_1.get("any_ok")))
 
   // Delete remaining `it_true` -> empties MIX (all_ok_ne=false, any_ok=false, all_ok_vac=true), still 0 full recomputes!
-  let _ = c2.delete_fact(
-    "BoolMigItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_true_id)),
-  )
+  let _ = c2
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "BoolMigItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(it_true_id)),
+    )
   let mix_2 = c2
     .find_one(
       "BoolMigBucket",

@@ -507,13 +507,15 @@ async test "drain_due_triggers honors optional max_chain_depth parameter symmetr
   }
   assert_true(neg_err)
 
-  let _ = ctrl.create_fact(
-    "TrigDepthTask",
-    Map([
-      ("id", @driver.SqlValue::Text("td_1")),
-      ("due_at", @driver.SqlValue::Int(2000L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TrigDepthTask",
+      Map([
+        ("id", @driver.SqlValue::Text("td_1")),
+        ("due_at", @driver.SqlValue::Int(2000L)),
+      ]),
+    )
 
   // max_chain_depth=0 prevents Phase 1 cascade into `ep_from_trig`, cleanly rolling back and recording failure
   let out0 = triggers.drain_due_triggers(

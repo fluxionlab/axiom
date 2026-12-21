@@ -84,12 +84,16 @@ async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with ze
   let f1 : Map[String, @driver.SqlValue] = Map([])
   f1.set("msg", @driver.SqlValue::Text("a"))
   f1.set("ts", @driver.SqlValue::Int(1000L))
-  let r1 = controller.create_fact("AuditLog", f1)
+  let r1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("AuditLog", f1)
   let r1_id = r1.id().unwrap()
-  let _ = controller.delete_fact(
-    "AuditLog",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "AuditLog",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(r1_id)),
+    )
 
   // 2. StorageTransactionScope::create_fact with 0 computation handles
   let r2_id : String = controller.run_in_storage_transaction(async fn(stx) {

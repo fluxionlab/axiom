@@ -216,16 +216,18 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     }
   })
 
-  let _ = ctrl.create_fact(
-    "DeferJob",
-    Map([
-      ("id", @driver.SqlValue::Text("job_a_pure")),
-      ("kind", @driver.SqlValue::Text("a_pure")),
-      ("status", @driver.SqlValue::Text("armed")),
-      ("due_at_ms", @driver.SqlValue::Int(5000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DeferJob",
+      Map([
+        ("id", @driver.SqlValue::Text("job_a_pure")),
+        ("kind", @driver.SqlValue::Text("a_pure")),
+        ("status", @driver.SqlValue::Text("armed")),
+        ("due_at_ms", @driver.SqlValue::Int(5000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
 
   // Negative control: defer_scheduled_trigger(0L) rejects with InvalidPayload -> FailedRetry (not Rescheduled)
   a_pure_bad_defer = Some(0L)
@@ -339,16 +341,18 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     }
   })
 
-  let _ = ctrl.create_fact(
-    "DeferJob",
-    Map([
-      ("id", @driver.SqlValue::Text("job_a_combo")),
-      ("kind", @driver.SqlValue::Text("a_combo")),
-      ("status", @driver.SqlValue::Text("armed")),
-      ("due_at_ms", @driver.SqlValue::Int(50000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DeferJob",
+      Map([
+        ("id", @driver.SqlValue::Text("job_a_combo")),
+        ("kind", @driver.SqlValue::Text("a_combo")),
+        ("status", @driver.SqlValue::Text("armed")),
+        ("due_at_ms", @driver.SqlValue::Int(50000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let mut t_ac = 50000L
   for round = 0; round < total_defers; round = round + 1 {
     let out = trig_engine.drain_due_triggers(ctrl, now_ms=Some(t_ac))
@@ -422,16 +426,18 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
     }
   })
 
-  let _ = ctrl.create_fact(
-    "DeferJob",
-    Map([
-      ("id", @driver.SqlValue::Text("job_b_combo")),
-      ("kind", @driver.SqlValue::Text("b_combo")),
-      ("status", @driver.SqlValue::Text("armed")),
-      ("due_at_ms", @driver.SqlValue::Int(100000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DeferJob",
+      Map([
+        ("id", @driver.SqlValue::Text("job_b_combo")),
+        ("kind", @driver.SqlValue::Text("b_combo")),
+        ("status", @driver.SqlValue::Text("armed")),
+        ("due_at_ms", @driver.SqlValue::Int(100000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let es_count_before_b = ctrl.count("DeferAuditEvent")
   let mut t_bc = 100000L
   for round = 0; round < total_defers; round = round + 1 {
@@ -518,16 +524,18 @@ async fn run_v21_scheduled_trigger_defer_and_internal_suite(
       )
     }
   })
-  let _ = ctrl.create_fact(
-    "DeferJob",
-    Map([
-      ("id", @driver.SqlValue::Text("job_a2")),
-      ("kind", @driver.SqlValue::Text("a2_override")),
-      ("status", @driver.SqlValue::Text("armed")),
-      ("due_at_ms", @driver.SqlValue::Int(200000L)),
-      ("fence", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DeferJob",
+      Map([
+        ("id", @driver.SqlValue::Text("job_a2")),
+        ("kind", @driver.SqlValue::Text("a2_override")),
+        ("status", @driver.SqlValue::Text("armed")),
+        ("due_at_ms", @driver.SqlValue::Int(200000L)),
+        ("fence", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let es_before_a2 = ctrl.count("DeferAuditEvent")
   let a2_res1 = trig_engine.drain_due_triggers(ctrl, now_ms=Some(200000L))
   assert_eq(a2_res1.length(), 1)

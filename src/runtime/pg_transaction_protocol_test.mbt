@@ -590,22 +590,26 @@ async test "Controller.dispatch configurable isolation, conflict auto-retry with
     let rounds = 6
     let mut retried_rounds = 0
     for r = 1; r <= rounds; r = r + 1 {
-      let _ = ctrl.create_fact(
-        "Shift",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("doctor", @driver.SqlValue::Text("doc_a")),
-          ("on_call", @driver.SqlValue::Bool(true)),
-        ]),
-      )
-      let _ = ctrl.create_fact(
-        "Shift",
-        Map([
-          ("round_no", @driver.SqlValue::Int(r.to_int64())),
-          ("doctor", @driver.SqlValue::Text("doc_b")),
-          ("on_call", @driver.SqlValue::Bool(true)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Shift",
+          Map([
+            ("round_no", @driver.SqlValue::Int(r.to_int64())),
+            ("doctor", @driver.SqlValue::Text("doc_a")),
+            ("on_call", @driver.SqlValue::Bool(true)),
+          ]),
+        )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Shift",
+          Map([
+            ("round_no", @driver.SqlValue::Int(r.to_int64())),
+            ("doctor", @driver.SqlValue::Text("doc_b")),
+            ("on_call", @driver.SqlValue::Bool(true)),
+          ]),
+        )
       barrier_round.val = r
       barrier_arrived.val = 0
       round_action_calls.val = 0
@@ -907,13 +911,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   register_admission_handlers(s_ctrl, 0)
   s_ctrl.setup()
 
-  let item = s_ctrl.create_fact(
-    "Inventory",
-    Map([
-      ("sku", @driver.SqlValue::Text("SKU-1")),
-      ("stock", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let item = s_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Inventory",
+      Map([
+        ("sku", @driver.SqlValue::Text("SKU-1")),
+        ("stock", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let item_id = item.id().unwrap()
   let _ = s_ctrl.dispatch(
     "reserve_item",
@@ -944,13 +950,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
   assert_true(denied)
   assert_eq(s_ctrl.find_records("Reservation").length(), 1)
 
-  let _ = s_ctrl.create_fact(
-    "Voucher",
-    Map([
-      ("batch", @driver.SqlValue::Text("b1")),
-      ("status", @driver.SqlValue::Text("available")),
-    ]),
-  )
+  let _ = s_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Voucher",
+      Map([
+        ("batch", @driver.SqlValue::Text("b1")),
+        ("status", @driver.SqlValue::Text("available")),
+      ]),
+    )
   let _ = s_ctrl.dispatch(
     "claim_voucher",
     @runtime.InteractionContext::new(
@@ -990,13 +998,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
 
     // 6 concurrent RecordLock rounds under READ COMMITTED: never oversells stock=1
     for r = 1; r <= 6; r = r + 1 {
-      let inv = pg_ctrl.create_fact(
-        "Inventory",
-        Map([
-          ("sku", @driver.SqlValue::Text("PG-SKU-" + r.to_string())),
-          ("stock", @driver.SqlValue::Int(1L)),
-        ]),
-      )
+      let inv = pg_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Inventory",
+          Map([
+            ("sku", @driver.SqlValue::Text("PG-SKU-" + r.to_string())),
+            ("stock", @driver.SqlValue::Int(1L)),
+          ]),
+        )
       let iid = inv.id().unwrap()
       let mut ok_n = 0
       let mut denied_n = 0
@@ -1049,13 +1059,15 @@ async test "AdmissionSnapshot RecordLock & MatchLock (PostgreSQL FOR UPDATE) sta
 
     // 5 concurrent MatchLock rounds under READ COMMITTED: never double-claims single available voucher
     for r = 1; r <= 5; r = r + 1 {
-      let _ = pg_ctrl.create_fact(
-        "Voucher",
-        Map([
-          ("batch", @driver.SqlValue::Text("batch_" + r.to_string())),
-          ("status", @driver.SqlValue::Text("available")),
-        ]),
-      )
+      let _ = pg_ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "Voucher",
+          Map([
+            ("batch", @driver.SqlValue::Text("batch_" + r.to_string())),
+            ("status", @driver.SqlValue::Text("available")),
+          ]),
+        )
       let mut ok_n = 0
       let mut denied_n = 0
       let mut err_msg : String? = None

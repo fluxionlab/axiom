@@ -377,30 +377,38 @@ async fn run_record_reader_all_8_types_suite(
   rt.setup()
 
   // Seed initial 2 accounts + 1 tag + 1 relation
-  let _ = rt.create_fact(
-    "LedgerAccount",
-    Map([
-      ("id", @axiom.SqlValue::Text("acc_1")),
-      ("name", @axiom.SqlValue::Text("Alice")),
-      ("balance", @axiom.SqlValue::Int(100L)),
-    ]),
-  )
-  let _ = rt.create_fact(
-    "LedgerAccount",
-    Map([
-      ("id", @axiom.SqlValue::Text("acc_2")),
-      ("name", @axiom.SqlValue::Text("Bob")),
-      ("balance", @axiom.SqlValue::Int(200L)),
-    ]),
-  )
-  let _ = rt.create_fact(
-    "Tag",
-    Map([
-      ("id", @axiom.SqlValue::Text("tag_vip")),
-      ("label", @axiom.SqlValue::Text("VIP")),
-    ]),
-  )
-  let _ = ctrl.create_relation("AccountTag", "acc_1", "tag_vip")
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerAccount",
+      Map([
+        ("id", @axiom.SqlValue::Text("acc_1")),
+        ("name", @axiom.SqlValue::Text("Alice")),
+        ("balance", @axiom.SqlValue::Int(100L)),
+      ]),
+    )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "LedgerAccount",
+      Map([
+        ("id", @axiom.SqlValue::Text("acc_2")),
+        ("name", @axiom.SqlValue::Text("Bob")),
+        ("balance", @axiom.SqlValue::Int(200L)),
+      ]),
+    )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Tag",
+      Map([
+        ("id", @axiom.SqlValue::Text("tag_vip")),
+        ("label", @axiom.SqlValue::Text("VIP")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("AccountTag", "acc_1", "tag_vip")
 
   // 1 & 2. Probe Controller and ManagedRuntime before dispatch (2 accounts, sum 300)
   let pre_expected : RecordReaderProbeSummary = {
@@ -1030,16 +1038,18 @@ async fn run_policy_decision_and_action_rejected_suite(
   })
 
   rt.setup()
-  let _ = rt.create_fact(
-    "VaultWallet",
-    Map([
-      ("id", @axiom.SqlValue::Text("w1")),
-      ("owner_id", @axiom.SqlValue::Text("u1")),
-      ("balance", @axiom.SqlValue::Int(50L)),
-      ("api_token", @axiom.SqlValue::Text(secret_tok)),
-      ("national_id", @axiom.SqlValue::Text(secret_ssn)),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "VaultWallet",
+      Map([
+        ("id", @axiom.SqlValue::Text("w1")),
+        ("owner_id", @axiom.SqlValue::Text("u1")),
+        ("balance", @axiom.SqlValue::Int(50L)),
+        ("api_token", @axiom.SqlValue::Text(secret_tok)),
+        ("national_id", @axiom.SqlValue::Text(secret_ssn)),
+      ]),
+    )
 
   // 1. Declarative Condition.predicate carries Condition.violation_code
   let mut saw_pred_code = false

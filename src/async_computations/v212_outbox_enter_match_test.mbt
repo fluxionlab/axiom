@@ -73,93 +73,109 @@ async fn run_v212_direct_composite_enter_match_suite(
   controller.setup()
 
   // 1. Create non-matching row -> 0 entries in both
-  let _ = controller.create_fact(
-    "OrderTask",
-    Map([
-      ("id", @driver.SqlValue::Text("t1")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("tier", @driver.SqlValue::Text("pro")),
-      ("note", @driver.SqlValue::Text("n1")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "OrderTask",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("tier", @driver.SqlValue::Text("pro")),
+        ("note", @driver.SqlValue::Text("n1")),
+      ]),
+    )
   let entries_1 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_1, "ob_task_ready_edge"), 0)
   assert_eq(count_outbox_entries_for_spec(entries_1, "ob_task_ready_cdc"), 0)
 
   // 2. Create already-matching row -> 1 entry in both
-  let _ = controller.create_fact(
-    "OrderTask",
-    Map([
-      ("id", @driver.SqlValue::Text("t2")),
-      ("status", @driver.SqlValue::Text("ready")),
-      ("tier", @driver.SqlValue::Text("pro")),
-      ("note", @driver.SqlValue::Text("n2")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "OrderTask",
+      Map([
+        ("id", @driver.SqlValue::Text("t2")),
+        ("status", @driver.SqlValue::Text("ready")),
+        ("tier", @driver.SqlValue::Text("pro")),
+        ("note", @driver.SqlValue::Text("n2")),
+      ]),
+    )
   let entries_2 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_2, "ob_task_ready_edge"), 1)
   assert_eq(count_outbox_entries_for_spec(entries_2, "ob_task_ready_cdc"), 1)
 
   // 3. Update unrelated column on matching row `t2` (BlindSetUpdate under PlanDriven)
   //    -> rising-edge stays 1 (0 duplicate); default CDC increments to 2
-  let _ = controller.update_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t2")),
-    Map([("note", @driver.SqlValue::Text("n2-unrelated"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t2")),
+      Map([("note", @driver.SqlValue::Text("n2-unrelated"))]),
+    )
   let entries_3 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_3, "ob_task_ready_edge"), 1)
   assert_eq(count_outbox_entries_for_spec(entries_3, "ob_task_ready_cdc"), 2)
 
   // 4. Update ONLY `status` on `t1` (tier="pro" is untouched in patch -> MinimalColumnProjection
   //    must still load `tier` in old_record!) -> enters match set -> rising-edge +1 (total 2)
-  let _ = controller.update_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([("status", @driver.SqlValue::Text("ready"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([("status", @driver.SqlValue::Text("ready"))]),
+    )
   let entries_4 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_4, "ob_task_ready_edge"), 2)
   assert_eq(count_outbox_entries_for_spec(entries_4, "ob_task_ready_cdc"), 3)
 
   // 5. Self-write same matching state on `t1` (touches `status` -> MinimalColumnProjection loads old)
   //    -> old already matches -> rising-edge stays 2 (0 duplicate); CDC increments to 4
-  let _ = controller.update_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([
-      ("status", @driver.SqlValue::Text("ready")),
-      ("note", @driver.SqlValue::Text("n1-same")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([
+        ("status", @driver.SqlValue::Text("ready")),
+        ("note", @driver.SqlValue::Text("n1-same")),
+      ]),
+    )
   let entries_5 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_5, "ob_task_ready_edge"), 2)
   assert_eq(count_outbox_entries_for_spec(entries_5, "ob_task_ready_cdc"), 4)
 
   // 6. Leave match set (`status="paused"`) -> 0 new entries; re-enter (`status="ready"`) -> +1 rising-edge
-  let _ = controller.update_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([("status", @driver.SqlValue::Text("paused"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([("status", @driver.SqlValue::Text("paused"))]),
+    )
   let entries_6a = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_6a, "ob_task_ready_edge"), 2)
   assert_eq(count_outbox_entries_for_spec(entries_6a, "ob_task_ready_cdc"), 4)
 
-  let _ = controller.update_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
-    Map([("status", @driver.SqlValue::Text("ready"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t1")),
+      Map([("status", @driver.SqlValue::Text("ready"))]),
+    )
   let entries_6b = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_6b, "ob_task_ready_edge"), 3)
   assert_eq(count_outbox_entries_for_spec(entries_6b, "ob_task_ready_cdc"), 5)
 
   // 7. Delete matching row `t2` -> rising-edge skips Delete (stays 3); CDC enqueues Delete (6)
-  let _ = controller.delete_fact(
-    "OrderTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t2")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "OrderTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("t2")),
+    )
   let entries_7 = outbox.list_entries(driver)
   assert_eq(count_outbox_entries_for_spec(entries_7, "ob_task_ready_edge"), 3)
   assert_eq(count_outbox_entries_for_spec(entries_7, "ob_task_ready_cdc"), 6)
@@ -262,22 +278,26 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
   ep_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "Customer",
-    Map([
-      ("id", @driver.SqlValue::Text("cust_1")),
-      ("email", @driver.SqlValue::Text("alice@example.com")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "MediaTask",
-    Map([
-      ("id", @driver.SqlValue::Text("mt_1")),
-      ("customer_id", @driver.SqlValue::Text("cust_1")),
-      ("customer_email", @driver.SqlValue::Text("alice@example.com")),
-      ("note", @driver.SqlValue::Text("initial")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Customer",
+      Map([
+        ("id", @driver.SqlValue::Text("cust_1")),
+        ("email", @driver.SqlValue::Text("alice@example.com")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MediaTask",
+      Map([
+        ("id", @driver.SqlValue::Text("mt_1")),
+        ("customer_id", @driver.SqlValue::Text("cust_1")),
+        ("customer_email", @driver.SqlValue::Text("alice@example.com")),
+        ("note", @driver.SqlValue::Text("initial")),
+      ]),
+    )
 
   let created = controller
     .find_one(
@@ -332,11 +352,13 @@ async fn run_v212_ep_settle_and_pii_pseudonymize_suite(
 
   // 2. Subsequent update to unrelated non-status column `note` ->
   //    rising-edge stays strictly 1 (0 duplicates); default CDC increments to 2
-  let _ = controller.update_fact(
-    "MediaTask",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("mt_1")),
-    Map([("note", @driver.SqlValue::Text("post-settle-note"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "MediaTask",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("mt_1")),
+      Map([("note", @driver.SqlValue::Text("post-settle-note"))]),
+    )
   let after_note = outbox.list_entries(driver)
   assert_eq(
     count_outbox_entries_for_spec(after_note, "ob_media_settled_edge"),

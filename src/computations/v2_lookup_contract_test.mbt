@@ -300,70 +300,82 @@ async fn run_v2_lookup_spy_suite(
   let tag_trace = tracer.get_or_create("drive_node_tag_lookup")
 
   // Create versions & tags
-  let v1 = ctrl.create_fact(
-    "DriveVersion",
-    Map([
-      ("title", @driver.SqlValue::Text("Report v1")),
-      ("size_bytes", @driver.SqlValue::Int(1024L)),
-      ("cost_usd", lk_dec_sql("123456789012.345678")),
-      ("encrypted", @driver.SqlValue::Bool(true)),
-      ("internal_memo", @driver.SqlValue::Text("memo-1")),
-    ]),
-  )
+  let v1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveVersion",
+      Map([
+        ("title", @driver.SqlValue::Text("Report v1")),
+        ("size_bytes", @driver.SqlValue::Int(1024L)),
+        ("cost_usd", lk_dec_sql("123456789012.345678")),
+        ("encrypted", @driver.SqlValue::Bool(true)),
+        ("internal_memo", @driver.SqlValue::Text("memo-1")),
+      ]),
+    )
   let v1_id = v1.id().unwrap()
   // v2 deliberately has NULL title & NULL cost_usd to verify zero stale V1 bleed!
-  let v2 = ctrl.create_fact(
-    "DriveVersion",
-    Map([
-      ("title", @driver.SqlValue::Null),
-      ("size_bytes", @driver.SqlValue::Int(2048L)),
-      ("cost_usd", @driver.SqlValue::Null),
-      ("encrypted", @driver.SqlValue::Bool(false)),
-      ("internal_memo", @driver.SqlValue::Text("memo-2")),
-    ]),
-  )
+  let v2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveVersion",
+      Map([
+        ("title", @driver.SqlValue::Null),
+        ("size_bytes", @driver.SqlValue::Int(2048L)),
+        ("cost_usd", @driver.SqlValue::Null),
+        ("encrypted", @driver.SqlValue::Bool(false)),
+        ("internal_memo", @driver.SqlValue::Text("memo-2")),
+      ]),
+    )
   let v2_id = v2.id().unwrap()
-  let v3 = ctrl.create_fact(
-    "DriveVersion",
-    Map([
-      ("title", @driver.SqlValue::Text("Spec v3")),
-      ("size_bytes", @driver.SqlValue::Int(4096L)),
-      ("cost_usd", lk_dec_sql("99.125000")),
-      ("encrypted", @driver.SqlValue::Null),
-      ("internal_memo", @driver.SqlValue::Text("memo-3")),
-    ]),
-  )
+  let v3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveVersion",
+      Map([
+        ("title", @driver.SqlValue::Text("Spec v3")),
+        ("size_bytes", @driver.SqlValue::Int(4096L)),
+        ("cost_usd", lk_dec_sql("99.125000")),
+        ("encrypted", @driver.SqlValue::Null),
+        ("internal_memo", @driver.SqlValue::Text("memo-3")),
+      ]),
+    )
   let v3_id = v3.id().unwrap()
 
-  let t1 = ctrl.create_fact(
-    "TagDef",
-    Map([
-      ("label", @driver.SqlValue::Text("URGENT")),
-      ("notes", @driver.SqlValue::Text("n1")),
-    ]),
-  )
+  let t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TagDef",
+      Map([
+        ("label", @driver.SqlValue::Text("URGENT")),
+        ("notes", @driver.SqlValue::Text("n1")),
+      ]),
+    )
   let t1_id = t1.id().unwrap()
-  let t2 = ctrl.create_fact(
-    "TagDef",
-    Map([
-      ("label", @driver.SqlValue::Text("ARCHIVE")),
-      ("notes", @driver.SqlValue::Text("n2")),
-    ]),
-  )
+  let t2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TagDef",
+      Map([
+        ("label", @driver.SqlValue::Text("ARCHIVE")),
+        ("notes", @driver.SqlValue::Text("n2")),
+      ]),
+    )
   let t2_id = t2.id().unwrap()
 
   // 1. Phase A Create: pointing to existing v1 + t1 -> exact high-precision Decimal & all cols projected
   spy.reset()
   ver_trace.reset()
   tag_trace.reset()
-  let n1 = ctrl.create_fact(
-    "DriveNode",
-    Map([
-      ("current_version_id", @driver.SqlValue::Text(v1_id)),
-      ("tag_id", @driver.SqlValue::Text(t1_id)),
-      ("display_order", @driver.SqlValue::Int(1L)),
-    ]),
-  )
+  let n1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([
+        ("current_version_id", @driver.SqlValue::Text(v1_id)),
+        ("tag_id", @driver.SqlValue::Text(t1_id)),
+        ("display_order", @driver.SqlValue::Int(1L)),
+      ]),
+    )
   let n1_id = n1.id().unwrap()
   if is_pg {
     assert_true(spy.count_for_update_on("DriveNode") >= 1)
@@ -396,14 +408,16 @@ async fn run_v2_lookup_spy_suite(
 
   // 2. Phase A Create: NULL pointer -> default_value / Null, 0 DriveVersion SELECTs
   spy.reset()
-  let n_null = ctrl.create_fact(
-    "DriveNode",
-    Map([
-      ("current_version_id", @driver.SqlValue::Null),
-      ("tag_id", @driver.SqlValue::Null),
-      ("display_order", @driver.SqlValue::Int(2L)),
-    ]),
-  )
+  let n_null = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([
+        ("current_version_id", @driver.SqlValue::Null),
+        ("tag_id", @driver.SqlValue::Null),
+        ("display_order", @driver.SqlValue::Int(2L)),
+      ]),
+    )
   let n_null_id = n_null.id().unwrap()
   assert_eq(spy.count_selects_on("DriveVersion"), 0)
   assert_eq(spy.count_selects_on("TagDef"), 0)
@@ -429,13 +443,15 @@ async fn run_v2_lookup_spy_suite(
   )
 
   // 3. Phase A Create: dangling pointer to not-yet-created target -> defaults, then late target Create populates!
-  let n_late = ctrl.create_fact(
-    "DriveNode",
-    Map([
-      ("current_version_id", @driver.SqlValue::Text("ver_late_1")),
-      ("tag_id", @driver.SqlValue::Text("tag_missing")),
-    ]),
-  )
+  let n_late = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([
+        ("current_version_id", @driver.SqlValue::Text("ver_late_1")),
+        ("tag_id", @driver.SqlValue::Text("tag_missing")),
+      ]),
+    )
   let n_late_id = n_late.id().unwrap()
   let n_late_before = ctrl
     .find_one(
@@ -452,16 +468,18 @@ async fn run_v2_lookup_spy_suite(
     n_late_before.get("resolved_tag_label"),
     Some(@driver.SqlValue::Text("NO_TAG")),
   )
-  let _ = ctrl.create_fact(
-    "DriveVersion",
-    Map([
-      ("id", @driver.SqlValue::Text("ver_late_1")),
-      ("title", @driver.SqlValue::Text("Late Arrival")),
-      ("size_bytes", @driver.SqlValue::Int(777L)),
-      ("cost_usd", lk_dec_sql("12.500000")),
-      ("encrypted", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveVersion",
+      Map([
+        ("id", @driver.SqlValue::Text("ver_late_1")),
+        ("title", @driver.SqlValue::Text("Late Arrival")),
+        ("size_bytes", @driver.SqlValue::Int(777L)),
+        ("cost_usd", lk_dec_sql("12.500000")),
+        ("encrypted", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let n_late_after = ctrl
     .find_one(
       "DriveNode",
@@ -487,11 +505,13 @@ async fn run_v2_lookup_spy_suite(
   //    and acquire FOR UPDATE (DriveNode) -> FOR SHARE (DriveVersion) -> UPDATE (DriveNode) on PostgreSQL!
   spy.reset()
   ver_trace.reset()
-  let _ = ctrl.update_fact(
-    "DriveNode",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
-    Map([("current_version_id", @driver.SqlValue::Text(v2_id))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveNode",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
+      Map([("current_version_id", @driver.SqlValue::Text(v2_id))]),
+    )
   // Exactly 2 UPDATEs on DriveNode: 1 user pointer update + 1 atomic multi-column RecordPatch
   assert_eq(spy.count_updates_on("DriveNode"), 2)
   assert_eq(ver_trace.incremental_count(), 1)
@@ -545,14 +565,16 @@ async fn run_v2_lookup_spy_suite(
   //    White-box assertion: STRICTLY 0 DriveNode UPDATEs and 0 DriveNode FOR UPDATE locks!
   spy.reset()
   ver_trace.reset()
-  let _ = ctrl.update_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
-    Map([
-      ("title", @driver.SqlValue::Text("Historical Mutated v1")),
-      ("size_bytes", @driver.SqlValue::Int(9999L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
+      Map([
+        ("title", @driver.SqlValue::Text("Historical Mutated v1")),
+        ("size_bytes", @driver.SqlValue::Int(9999L)),
+      ]),
+    )
   assert_eq(spy.count_updates_on("DriveNode"), 0)
   assert_eq(spy.count_for_update_on("DriveNode"), 0)
   assert_eq(ver_trace.incremental_count(), 0)
@@ -560,10 +582,12 @@ async fn run_v2_lookup_spy_suite(
   // 6. Reverse leg: delete HISTORICAL UNREFERENCED v1 -> STRICTLY 0 DriveNode UPDATEs & 0 FOR UPDATE locks!
   spy.reset()
   ver_trace.reset()
-  let _ = ctrl.delete_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
+    )
   assert_eq(spy.count_updates_on("DriveNode"), 0)
   assert_eq(spy.count_for_update_on("DriveNode"), 0)
   assert_eq(ver_trace.incremental_count(), 0)
@@ -572,11 +596,13 @@ async fn run_v2_lookup_spy_suite(
   //    MUST prune before resolve_target_ids: 0 DriveNode SELECTs, 0 FOR UPDATEs, 0 UPDATEs!
   spy.reset()
   ver_trace.reset()
-  let _ = ctrl.update_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
-    Map([("internal_memo", @driver.SqlValue::Text("memo-2-edited"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
+      Map([("internal_memo", @driver.SqlValue::Text("memo-2-edited"))]),
+    )
   assert_eq(spy.count_selects_on("DriveNode"), 0)
   assert_eq(spy.count_for_update_on("DriveNode"), 0)
   assert_eq(spy.count_updates_on("DriveNode"), 0)
@@ -587,11 +613,13 @@ async fn run_v2_lookup_spy_suite(
   spy.reset()
   ver_trace.reset()
   tag_trace.reset()
-  let _ = ctrl.update_fact(
-    "DriveNode",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
-    Map([("display_order", @driver.SqlValue::Int(99L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveNode",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n1_id)),
+      Map([("display_order", @driver.SqlValue::Int(99L))]),
+    )
   assert_eq(spy.count_selects_on("DriveVersion"), 0)
   assert_eq(spy.count_selects_on("TagDef"), 0)
   assert_eq(spy.count_updates_on("DriveNode"), 1)
@@ -599,35 +627,41 @@ async fn run_v2_lookup_spy_suite(
   assert_eq(tag_trace.incremental_count(), 0)
 
   // 9. Reverse leg: active target v2 shared by 2 hosts (n1 & n2), while n3 points to v3
-  let n2 = ctrl.create_fact(
-    "DriveNode",
-    Map([
-      ("current_version_id", @driver.SqlValue::Text(v2_id)),
-      ("tag_id", @driver.SqlValue::Text(t2_id)),
-    ]),
-  )
+  let n2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([
+        ("current_version_id", @driver.SqlValue::Text(v2_id)),
+        ("tag_id", @driver.SqlValue::Text(t2_id)),
+      ]),
+    )
   let n2_id = n2.id().unwrap()
-  let n3 = ctrl.create_fact(
-    "DriveNode",
-    Map([
-      ("current_version_id", @driver.SqlValue::Text(v3_id)),
-      ("tag_id", @driver.SqlValue::Text(t2_id)),
-    ]),
-  )
+  let n3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([
+        ("current_version_id", @driver.SqlValue::Text(v3_id)),
+        ("tag_id", @driver.SqlValue::Text(t2_id)),
+      ]),
+    )
   let n3_id = n3.id().unwrap()
 
   spy.reset()
   ver_trace.reset()
-  let _ = ctrl.update_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
-    Map([
-      ("title", @driver.SqlValue::Text("Published v2")),
-      ("size_bytes", @driver.SqlValue::Int(3072L)),
-      ("cost_usd", lk_dec_sql("500.000001")),
-      ("encrypted", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
+      Map([
+        ("title", @driver.SqlValue::Text("Published v2")),
+        ("size_bytes", @driver.SqlValue::Int(3072L)),
+        ("cost_usd", lk_dec_sql("500.000001")),
+        ("encrypted", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   // Only n1 and n2 updated (exact 2 atomic UPDATEs); n3 untouched!
   assert_eq(spy.count_updates_on("DriveNode"), 2)
   assert_eq(ver_trace.incremental_count(), 2)
@@ -695,14 +729,16 @@ async fn run_v2_lookup_spy_suite(
   )
 
   // 10. Reverse leg: set active target v2's `size_bytes` and `title` to NULL -> host resets cleanly
-  let _ = ctrl.update_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
-    Map([
-      ("title", @driver.SqlValue::Null),
-      ("size_bytes", @driver.SqlValue::Null),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
+      Map([
+        ("title", @driver.SqlValue::Null),
+        ("size_bytes", @driver.SqlValue::Null),
+      ]),
+    )
   let n1_partial_null = ctrl
     .find_one(
       "DriveNode",
@@ -720,10 +756,12 @@ async fn run_v2_lookup_spy_suite(
   )
 
   // 11. Reverse leg: delete active target v2 -> both n1 & n2 reset all 4 columns to defaults/Null!
-  let _ = ctrl.delete_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
+    )
   for nid in [n1_id, n2_id] {
     let row = ctrl
       .find_one(
@@ -745,11 +783,13 @@ async fn run_v2_lookup_spy_suite(
 
   // 12. Forward leg: pointer reset to NULL on n3 -> resets all 4 columns with 0 DriveVersion SELECTs!
   spy.reset()
-  let _ = ctrl.update_fact(
-    "DriveNode",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n3_id)),
-    Map([("current_version_id", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveNode",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(n3_id)),
+      Map([("current_version_id", @driver.SqlValue::Null)]),
+    )
   assert_eq(spy.count_selects_on("DriveVersion"), 0)
   let n3_cleared = ctrl
     .find_one(
@@ -772,20 +812,24 @@ async fn run_v2_lookup_spy_suite(
   //     unrelated TagDef.notes update pruned; active label update propagates; delete resets to "NO_TAG"
   spy.reset()
   tag_trace.reset()
-  let _ = ctrl.update_fact(
-    "TagDef",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("notes", @driver.SqlValue::Text("n1-edited"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "TagDef",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("notes", @driver.SqlValue::Text("n1-edited"))]),
+    )
   assert_eq(spy.count_selects_on("DriveNode"), 0)
   assert_eq(spy.count_updates_on("DriveNode"), 0)
   assert_eq(tag_trace.incremental_count(), 0)
 
-  let _ = ctrl.update_fact(
-    "TagDef",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-    Map([("label", @driver.SqlValue::Text("CRITICAL"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "TagDef",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+      Map([("label", @driver.SqlValue::Text("CRITICAL"))]),
+    )
   let n1_tag_upd = ctrl
     .find_one(
       "DriveNode",
@@ -796,10 +840,12 @@ async fn run_v2_lookup_spy_suite(
     n1_tag_upd.get("resolved_tag_label"),
     Some(@driver.SqlValue::Text("CRITICAL")),
   )
-  let _ = ctrl.delete_fact(
-    "TagDef",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "TagDef",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(t1_id)),
+    )
   let n1_tag_del = ctrl
     .find_one(
       "DriveNode",
@@ -816,17 +862,21 @@ async fn run_v2_lookup_spy_suite(
   let def_ctrl = @runtime.Controller::new(def_schema, drv)
   @computations.register_builtin_computations_on_controller(def_ctrl)
   def_ctrl.setup()
-  let prof = def_ctrl.create_fact(
-    "Profile",
-    Map([
-      ("display_name", @driver.SqlValue::Text("Ada Lovelace")),
-      ("tier", @driver.SqlValue::Int(5L)),
-    ]),
-  )
-  let acc = def_ctrl.create_fact(
-    "Account",
-    Map([("profile_id", @driver.SqlValue::Text(prof.id().unwrap()))]),
-  )
+  let prof = def_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Profile",
+      Map([
+        ("display_name", @driver.SqlValue::Text("Ada Lovelace")),
+        ("tier", @driver.SqlValue::Int(5L)),
+      ]),
+    )
+  let acc = def_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([("profile_id", @driver.SqlValue::Text(prof.id().unwrap()))]),
+    )
   let acc_row = def_ctrl
     .find_one(
       "Account",
@@ -838,10 +888,9 @@ async fn run_v2_lookup_spy_suite(
     Some(@driver.SqlValue::Text("Ada Lovelace")),
   )
   assert_eq(acc_row.get("cached_tier"), Some(@driver.SqlValue::Int(5L)))
-  let acc_missing = def_ctrl.create_fact(
-    "Account",
-    Map([("profile_id", @driver.SqlValue::Null)]),
-  )
+  let acc_missing = def_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Account", Map([("profile_id", @driver.SqlValue::Null)]))
   let acc_m_row = def_ctrl
     .find_one(
       "Account",
@@ -1183,47 +1232,57 @@ async fn run_v2_lookup_topology_matrix(
   ctrl.setup()
 
   // --- 1 & 2: Non-PK target_key migration + duplicate key fallback + composite KeyEquiJoin ---
-  let _ = ctrl.create_fact(
-    "CatalogItem",
-    Map([
-      ("id", @driver.SqlValue::Text("cat_1")),
-      ("tenant_id", @driver.SqlValue::Text("T1")),
-      ("sku", @driver.SqlValue::Text("SKU-A")),
-      ("name", @driver.SqlValue::Text("T1 Alpha")),
-      ("unit_price", lk_dec_sql("10.250000")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "CatalogItem",
-    Map([
-      ("id", @driver.SqlValue::Text("cat_2")),
-      ("tenant_id", @driver.SqlValue::Text("T2")),
-      ("sku", @driver.SqlValue::Text("SKU-A")),
-      ("name", @driver.SqlValue::Text("T2 Alpha")),
-      ("unit_price", lk_dec_sql("20.500000")),
-    ]),
-  )
-  let line_t1 = ctrl.create_fact(
-    "CartLine",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("T1")),
-      ("item_sku", @driver.SqlValue::Text("SKU-A")),
-    ]),
-  )
-  let line_t2 = ctrl.create_fact(
-    "CartLine",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("T2")),
-      ("item_sku", @driver.SqlValue::Text("SKU-A")),
-    ]),
-  )
-  let line_b = ctrl.create_fact(
-    "CartLine",
-    Map([
-      ("tenant_id", @driver.SqlValue::Text("T1")),
-      ("item_sku", @driver.SqlValue::Text("SKU-B")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("id", @driver.SqlValue::Text("cat_1")),
+        ("tenant_id", @driver.SqlValue::Text("T1")),
+        ("sku", @driver.SqlValue::Text("SKU-A")),
+        ("name", @driver.SqlValue::Text("T1 Alpha")),
+        ("unit_price", lk_dec_sql("10.250000")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CatalogItem",
+      Map([
+        ("id", @driver.SqlValue::Text("cat_2")),
+        ("tenant_id", @driver.SqlValue::Text("T2")),
+        ("sku", @driver.SqlValue::Text("SKU-A")),
+        ("name", @driver.SqlValue::Text("T2 Alpha")),
+        ("unit_price", lk_dec_sql("20.500000")),
+      ]),
+    )
+  let line_t1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CartLine",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("T1")),
+        ("item_sku", @driver.SqlValue::Text("SKU-A")),
+      ]),
+    )
+  let line_t2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CartLine",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("T2")),
+        ("item_sku", @driver.SqlValue::Text("SKU-A")),
+      ]),
+    )
+  let line_b = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "CartLine",
+      Map([
+        ("tenant_id", @driver.SqlValue::Text("T1")),
+        ("item_sku", @driver.SqlValue::Text("SKU-B")),
+      ]),
+    )
   let lt1_id = line_t1.id().unwrap()
   let lt2_id = line_t2.id().unwrap()
   let lb_id = line_b.id().unwrap()
@@ -1252,11 +1311,13 @@ async fn run_v2_lookup_topology_matrix(
   // - line_t1 (T1, SKU-A) loses scoped target -> resets to UNSCOPED/0.000000, while `any_item_name` falls back to cat_2 ("T2 Alpha")!
   // - line_b (T1, SKU-B) gains cat_1 ("T1 Alpha", 10.250000)!
   // - line_t2 (T2, SKU-A) keeps its scoped T2 Alpha!
-  let _ = ctrl.update_fact(
-    "CatalogItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat_1")),
-    Map([("sku", @driver.SqlValue::Text("SKU-B"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CatalogItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat_1")),
+      Map([("sku", @driver.SqlValue::Text("SKU-B"))]),
+    )
   let r_t1_after = ctrl
     .find_one(
       "CartLine",
@@ -1299,11 +1360,13 @@ async fn run_v2_lookup_topology_matrix(
   )
 
   // Host tenant_id switch on line_t1: T1 -> T2 (still SKU-A) -> picks up cat_2!
-  let _ = ctrl.update_fact(
-    "CartLine",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lt1_id)),
-    Map([("tenant_id", @driver.SqlValue::Text("T2"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CartLine",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(lt1_id)),
+      Map([("tenant_id", @driver.SqlValue::Text("T2"))]),
+    )
   let r_t1_sw = ctrl
     .find_one(
       "CartLine",
@@ -1317,11 +1380,13 @@ async fn run_v2_lookup_topology_matrix(
   assert_eq(r_t1_sw.get("scoped_price"), Some(lk_dec_sql("20.500000")))
 
   // Target key set to NULL on cat_1 -> line_b resets cleanly
-  let _ = ctrl.update_fact(
-    "CatalogItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat_1")),
-    Map([("sku", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "CatalogItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("cat_1")),
+      Map([("sku", @driver.SqlValue::Null)]),
+    )
   let r_b_null = ctrl
     .find_one(
       "CartLine",
@@ -1338,17 +1403,20 @@ async fn run_v2_lookup_topology_matrix(
   )
 
   // --- 3: RelationPath (inline FK ManyToOne & JoinTable ManyToMany) ---
-  let ow1 = ctrl.create_fact(
-    "Owner",
-    Map([("full_name", @driver.SqlValue::Text("Grace Hopper"))]),
-  )
+  let ow1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Owner",
+      Map([("full_name", @driver.SqlValue::Text("Grace Hopper"))]),
+    )
   let ow1_id = ow1.id().unwrap()
-  let bg1 = ctrl.create_fact(
-    "Badge",
-    Map([("code", @driver.SqlValue::Text("GOLD"))]),
-  )
+  let bg1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Badge", Map([("code", @driver.SqlValue::Text("GOLD"))]))
   let bg1_id = bg1.id().unwrap()
-  let proj = ctrl.create_fact("Project", Map([]))
+  let proj = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Project", Map([]))
   let proj_id = proj.id().unwrap()
   let p_init = ctrl
     .find_one(
@@ -1360,8 +1428,12 @@ async fn run_v2_lookup_topology_matrix(
   assert_eq(p_init.get("badge_code"), Some(@driver.SqlValue::Text("NO_BADGE")))
 
   // Link inline FK relation & join-table relation
-  let _ = ctrl.create_relation("ProjectOwner", proj_id, ow1_id)
-  let _ = ctrl.create_relation("ProjectBadge", proj_id, bg1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ProjectOwner", proj_id, ow1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("ProjectBadge", proj_id, bg1_id)
   let p_linked = ctrl
     .find_one(
       "Project",
@@ -1374,16 +1446,20 @@ async fn run_v2_lookup_topology_matrix(
   )
   assert_eq(p_linked.get("badge_code"), Some(@driver.SqlValue::Text("GOLD")))
   // Reverse update on Owner and Badge propagates
-  let _ = ctrl.update_fact(
-    "Owner",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ow1_id)),
-    Map([("full_name", @driver.SqlValue::Text("Rear Admiral Hopper"))]),
-  )
-  let _ = ctrl.update_fact(
-    "Badge",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bg1_id)),
-    Map([("code", @driver.SqlValue::Text("PLATINUM"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Owner",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(ow1_id)),
+      Map([("full_name", @driver.SqlValue::Text("Rear Admiral Hopper"))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Badge",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(bg1_id)),
+      Map([("code", @driver.SqlValue::Text("PLATINUM"))]),
+    )
   let p_rev = ctrl
     .find_one(
       "Project",
@@ -1396,8 +1472,12 @@ async fn run_v2_lookup_topology_matrix(
   )
   assert_eq(p_rev.get("badge_code"), Some(@driver.SqlValue::Text("PLATINUM")))
   // Unlink both -> reset to defaults
-  let _ = ctrl.delete_relation("ProjectOwner", proj_id, ow1_id)
-  let _ = ctrl.delete_relation("ProjectBadge", proj_id, bg1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("ProjectOwner", proj_id, ow1_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_relation("ProjectBadge", proj_id, bg1_id)
   let p_unlinked = ctrl
     .find_one(
       "Project",
@@ -1414,25 +1494,29 @@ async fn run_v2_lookup_topology_matrix(
   )
 
   // --- 4: Self-Lookup (Employee.manager_id -> Employee.id) ---
-  let ceo = ctrl.create_fact(
-    "Employee",
-    Map([
-      ("id", @driver.SqlValue::Text("emp_ceo")),
-      ("name", @driver.SqlValue::Text("Alice CEO")),
-      ("department", @driver.SqlValue::Text("Exec")),
-      ("manager_id", @driver.SqlValue::Text("emp_ceo")),
-    ]),
-  )
+  let ceo = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Employee",
+      Map([
+        ("id", @driver.SqlValue::Text("emp_ceo")),
+        ("name", @driver.SqlValue::Text("Alice CEO")),
+        ("department", @driver.SqlValue::Text("Exec")),
+        ("manager_id", @driver.SqlValue::Text("emp_ceo")),
+      ]),
+    )
   ignore(ceo)
-  let dev = ctrl.create_fact(
-    "Employee",
-    Map([
-      ("id", @driver.SqlValue::Text("emp_dev")),
-      ("name", @driver.SqlValue::Text("Bob Dev")),
-      ("department", @driver.SqlValue::Text("Eng")),
-      ("manager_id", @driver.SqlValue::Text("emp_ceo")),
-    ]),
-  )
+  let dev = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Employee",
+      Map([
+        ("id", @driver.SqlValue::Text("emp_dev")),
+        ("name", @driver.SqlValue::Text("Bob Dev")),
+        ("department", @driver.SqlValue::Text("Eng")),
+        ("manager_id", @driver.SqlValue::Text("emp_ceo")),
+      ]),
+    )
   ignore(dev)
   let ceo_row = ctrl
     .find_one(
@@ -1456,18 +1540,22 @@ async fn run_v2_lookup_topology_matrix(
   )
   // Unrelated field `department` update -> 0 extra UPDATEs
   spy.reset()
-  let _ = ctrl.update_fact(
-    "Employee",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
-    Map([("department", @driver.SqlValue::Text("Board"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
+      Map([("department", @driver.SqlValue::Text("Board"))]),
+    )
   assert_eq(spy.count_updates_on("Employee"), 1)
   // Rename CEO -> updates BOTH CEO (self-pointed) and Bob!
-  let _ = ctrl.update_fact(
-    "Employee",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
-    Map([("name", @driver.SqlValue::Text("Alice Chair"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
+      Map([("name", @driver.SqlValue::Text("Alice Chair"))]),
+    )
   let ceo_upd = ctrl
     .find_one(
       "Employee",
@@ -1489,10 +1577,12 @@ async fn run_v2_lookup_topology_matrix(
     Some(@driver.SqlValue::Text("Alice Chair")),
   )
   // Delete CEO -> Bob's manager_name resets to "TOP"
-  let _ = ctrl.delete_fact(
-    "Employee",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Employee",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("emp_ceo")),
+    )
   let dev_after_del = ctrl
     .find_one(
       "Employee",
@@ -1505,28 +1595,33 @@ async fn run_v2_lookup_topology_matrix(
   )
 
   // --- 5: Relation Host Lookup (OrderLine -> Promo.code) ---
-  let o1 = ctrl.create_fact(
-    "OrderDoc",
-    Map([("ref_no", @driver.SqlValue::Text("ORD-1"))]),
-  )
-  let pr1 = ctrl.create_fact(
-    "ProductDoc",
-    Map([("title", @driver.SqlValue::Text("Widget"))]),
-  )
-  let promo1 = ctrl.create_fact(
-    "Promo",
-    Map([
-      ("code", @driver.SqlValue::Text("SAVE20")),
-      ("discount_pct", @driver.SqlValue::Int(20L)),
-      ("promo_label", @driver.SqlValue::Text("Spring Sale")),
-    ]),
-  )
-  let ol = ctrl.create_relation(
-    "OrderLine",
-    o1.id().unwrap(),
-    pr1.id().unwrap(),
-    properties=Map([("promo_code", @driver.SqlValue::Text("SAVE20"))]),
-  )
+  let o1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("OrderDoc", Map([("ref_no", @driver.SqlValue::Text("ORD-1"))]))
+  let pr1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ProductDoc",
+      Map([("title", @driver.SqlValue::Text("Widget"))]),
+    )
+  let promo1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Promo",
+      Map([
+        ("code", @driver.SqlValue::Text("SAVE20")),
+        ("discount_pct", @driver.SqlValue::Int(20L)),
+        ("promo_label", @driver.SqlValue::Text("Spring Sale")),
+      ]),
+    )
+  let ol = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "OrderLine",
+      o1.id().unwrap(),
+      pr1.id().unwrap(),
+      properties=Map([("promo_code", @driver.SqlValue::Text("SAVE20"))]),
+    )
   let ol_id = ol.id().unwrap()
   let ol_row = ctrl.find_relations("OrderLine")[0]
   assert_eq(ol_row.get("resolved_discount"), Some(@driver.SqlValue::Int(20L)))
@@ -1534,27 +1629,33 @@ async fn run_v2_lookup_topology_matrix(
     ol_row.get("resolved_promo_label"),
     Some(@driver.SqlValue::Text("Spring Sale")),
   )
-  let _ = ctrl.update_fact(
-    "Promo",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(promo1.id().unwrap())),
-    Map([("discount_pct", @driver.SqlValue::Int(35L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Promo",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(promo1.id().unwrap())),
+      Map([("discount_pct", @driver.SqlValue::Int(35L))]),
+    )
   let ol_row2 = ctrl.find_relations("OrderLine")[0]
   assert_eq(ol_row2.get("resolved_discount"), Some(@driver.SqlValue::Int(35L)))
-  let promo2 = ctrl.create_fact(
-    "Promo",
-    Map([
-      ("code", @driver.SqlValue::Text("SAVE50")),
-      ("discount_pct", @driver.SqlValue::Int(50L)),
-      ("promo_label", @driver.SqlValue::Text("VIP Half Off")),
-    ]),
-  )
+  let promo2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Promo",
+      Map([
+        ("code", @driver.SqlValue::Text("SAVE50")),
+        ("discount_pct", @driver.SqlValue::Int(50L)),
+        ("promo_label", @driver.SqlValue::Text("VIP Half Off")),
+      ]),
+    )
   ignore(promo2)
-  let _ = ctrl.update_relation(
-    "OrderLine",
-    ol_id,
-    Map([("promo_code", @driver.SqlValue::Text("SAVE50"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "OrderLine",
+      ol_id,
+      Map([("promo_code", @driver.SqlValue::Text("SAVE50"))]),
+    )
   let ol_row_sw = ctrl.find_relations("OrderLine")[0]
   assert_eq(
     ol_row_sw.get("resolved_discount"),
@@ -1564,11 +1665,13 @@ async fn run_v2_lookup_topology_matrix(
     ol_row_sw.get("resolved_promo_label"),
     Some(@driver.SqlValue::Text("VIP Half Off")),
   )
-  let _ = ctrl.update_relation(
-    "OrderLine",
-    ol_id,
-    Map([("promo_code", @driver.SqlValue::Null)]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "OrderLine",
+      ol_id,
+      Map([("promo_code", @driver.SqlValue::Null)]),
+    )
   let ol_row_clr = ctrl.find_relations("OrderLine")[0]
   assert_eq(
     ol_row_clr.get("resolved_discount"),
@@ -1578,15 +1681,19 @@ async fn run_v2_lookup_topology_matrix(
     ol_row_clr.get("resolved_promo_label"),
     Some(@driver.SqlValue::Text("NONE")),
   )
-  let _ = ctrl.update_relation(
-    "OrderLine",
-    ol_id,
-    Map([("promo_code", @driver.SqlValue::Text("SAVE20"))]),
-  )
-  let _ = ctrl.delete_fact(
-    "Promo",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(promo1.id().unwrap())),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation(
+      "OrderLine",
+      ol_id,
+      Map([("promo_code", @driver.SqlValue::Text("SAVE20"))]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Promo",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(promo1.id().unwrap())),
+    )
   let ol_row3 = ctrl.find_relations("OrderLine")[0]
   assert_eq(ol_row3.get("resolved_discount"), Some(@driver.SqlValue::Int(0L)))
   assert_eq(
@@ -1595,18 +1702,19 @@ async fn run_v2_lookup_topology_matrix(
   )
 
   // --- 6: FilteredEntity Target View (ActiveCoupon) ---
-  let c1 = ctrl.create_fact(
-    "Coupon",
-    Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("bonus_pts", @driver.SqlValue::Int(250L)),
-    ]),
-  )
+  let c1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Coupon",
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("bonus_pts", @driver.SqlValue::Int(250L)),
+      ]),
+    )
   let c1_id = c1.id().unwrap()
-  let w1 = ctrl.create_fact(
-    "Wallet",
-    Map([("coupon_id", @driver.SqlValue::Text(c1_id))]),
-  )
+  let w1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Wallet", Map([("coupon_id", @driver.SqlValue::Text(c1_id))]))
   let w1_id = w1.id().unwrap()
   let w1_r1 = ctrl
     .find_one(
@@ -1616,11 +1724,13 @@ async fn run_v2_lookup_topology_matrix(
     .unwrap()
   assert_eq(w1_r1.get("active_bonus"), Some(@driver.SqlValue::Int(250L)))
   // Deactivate coupon -> exits ActiveCoupon view -> Wallet.active_bonus resets to 0!
-  let _ = ctrl.update_fact(
-    "Coupon",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-    Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Coupon",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   let w1_r2 = ctrl
     .find_one(
       "Wallet",
@@ -1629,14 +1739,16 @@ async fn run_v2_lookup_topology_matrix(
     .unwrap()
   assert_eq(w1_r2.get("active_bonus"), Some(@driver.SqlValue::Int(0L)))
   // Reactivate coupon with new bonus -> re-enters ActiveCoupon view -> Wallet refreshes!
-  let _ = ctrl.update_fact(
-    "Coupon",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
-    Map([
-      ("active", @driver.SqlValue::Bool(true)),
-      ("bonus_pts", @driver.SqlValue::Int(600L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Coupon",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(c1_id)),
+      Map([
+        ("active", @driver.SqlValue::Bool(true)),
+        ("bonus_pts", @driver.SqlValue::Int(600L)),
+      ]),
+    )
   let w1_r3 = ctrl
     .find_one(
       "Wallet",
@@ -1795,41 +1907,51 @@ async fn run_v2_lookup_cascade_suite(
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
 
-  let f1 = ctrl.create_fact("Folder", Map([]))
+  let f1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Folder", Map([]))
   let f1_id = f1.id().unwrap()
-  let n1 = ctrl.create_fact(
-    "FileNode",
-    Map([("folder_id", @driver.SqlValue::Text(f1_id))]),
-  )
+  let n1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileNode",
+      Map([("folder_id", @driver.SqlValue::Text(f1_id))]),
+    )
   let n1_id = n1.id().unwrap()
-  let n2 = ctrl.create_fact(
-    "FileNode",
-    Map([("folder_id", @driver.SqlValue::Text(f1_id))]),
-  )
+  let n2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileNode",
+      Map([("folder_id", @driver.SqlValue::Text(f1_id))]),
+    )
   let n2_id = n2.id().unwrap()
 
   // Add v1 for n1 and v1 for n2 -> cascades LatestBy -> Lookup -> Folder(total_price, max_file_size)
-  let v1 = ctrl.create_fact(
-    "FileVersion",
-    Map([
-      ("node_id", @driver.SqlValue::Text(n1_id)),
-      ("ver_no", @driver.SqlValue::Int(1L)),
-      ("title", @driver.SqlValue::Text("A-v1")),
-      ("size_bytes", @driver.SqlValue::Int(100L)),
-      ("price", lk_dec_sql("10.111111")),
-    ]),
-  )
+  let v1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileVersion",
+      Map([
+        ("node_id", @driver.SqlValue::Text(n1_id)),
+        ("ver_no", @driver.SqlValue::Int(1L)),
+        ("title", @driver.SqlValue::Text("A-v1")),
+        ("size_bytes", @driver.SqlValue::Int(100L)),
+        ("price", lk_dec_sql("10.111111")),
+      ]),
+    )
   let v1_id = v1.id().unwrap()
-  let _ = ctrl.create_fact(
-    "FileVersion",
-    Map([
-      ("node_id", @driver.SqlValue::Text(n2_id)),
-      ("ver_no", @driver.SqlValue::Int(1L)),
-      ("title", @driver.SqlValue::Text("B-v1")),
-      ("size_bytes", @driver.SqlValue::Int(500L)),
-      ("price", lk_dec_sql("20.222222")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileVersion",
+      Map([
+        ("node_id", @driver.SqlValue::Text(n2_id)),
+        ("ver_no", @driver.SqlValue::Int(1L)),
+        ("title", @driver.SqlValue::Text("B-v1")),
+        ("size_bytes", @driver.SqlValue::Int(500L)),
+        ("price", lk_dec_sql("20.222222")),
+      ]),
+    )
   let f1_r1 = ctrl
     .find_one(
       "Folder",
@@ -1841,16 +1963,18 @@ async fn run_v2_lookup_cascade_suite(
   assert_eq(f1_r1.get("file_count"), Some(@driver.SqlValue::Int(2L)))
 
   // Add v2 for n1 (higher ver_no) -> LatestBy switches pointer -> Lookup refreshes -> Folder updates!
-  let v2 = ctrl.create_fact(
-    "FileVersion",
-    Map([
-      ("node_id", @driver.SqlValue::Text(n1_id)),
-      ("ver_no", @driver.SqlValue::Int(2L)),
-      ("title", @driver.SqlValue::Text("A-v2")),
-      ("size_bytes", @driver.SqlValue::Int(900L)),
-      ("price", lk_dec_sql("100.000001")),
-    ]),
-  )
+  let v2 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FileVersion",
+      Map([
+        ("node_id", @driver.SqlValue::Text(n1_id)),
+        ("ver_no", @driver.SqlValue::Int(2L)),
+        ("title", @driver.SqlValue::Text("A-v2")),
+        ("size_bytes", @driver.SqlValue::Int(900L)),
+        ("price", lk_dec_sql("100.000001")),
+      ]),
+    )
   let v2_id = v2.id().unwrap()
   let f1_r2 = ctrl
     .find_one(
@@ -1862,14 +1986,16 @@ async fn run_v2_lookup_cascade_suite(
   assert_eq(f1_r2.get("max_file_size"), Some(@driver.SqlValue::Int(900L)))
 
   // Edit historical v1 (no longer latest!) -> ZERO change on n1 or Folder!
-  let _ = ctrl.update_fact(
-    "FileVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
-    Map([
-      ("size_bytes", @driver.SqlValue::Int(99999L)),
-      ("price", lk_dec_sql("99999.000000")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "FileVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v1_id)),
+      Map([
+        ("size_bytes", @driver.SqlValue::Int(99999L)),
+        ("price", lk_dec_sql("99999.000000")),
+      ]),
+    )
   let f1_r3 = ctrl
     .find_one(
       "Folder",
@@ -1880,10 +2006,12 @@ async fn run_v2_lookup_cascade_suite(
   assert_eq(f1_r3.get("max_file_size"), Some(@driver.SqlValue::Int(900L)))
 
   // Delete v2 -> LatestBy falls back to v1 (which now has 99999) -> Lookup refreshes -> Folder updates!
-  let _ = ctrl.delete_fact(
-    "FileVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "FileVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v2_id)),
+    )
   let f1_r4 = ctrl
     .find_one(
       "Folder",
@@ -2468,10 +2596,9 @@ async fn run_v2_lookup_oracle_seed(
   // Seed 2 folders
   for i = 1; i <= 2; i = i + 1 {
     let fid = "f" + i.to_string()
-    let _ = ctrl.create_fact(
-      "OrFolder",
-      Map([("id", @driver.SqlValue::Text(fid))]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact("OrFolder", Map([("id", @driver.SqlValue::Text(fid))]))
     folders.push({ id: fid, })
   }
 
@@ -2487,18 +2614,20 @@ async fn run_v2_lookup_oracle_seed(
       let size_bytes = pick_opt_size(rng)
       let price = pick_opt_price(rng)
       let memo = Some("m-" + step.to_string())
-      let _ = ctrl.create_fact(
-        "OrVersion",
-        Map([
-          ("id", @driver.SqlValue::Text(vid)),
-          ("tenant_id", opt_text_sql(tenant_id)),
-          ("sku", opt_text_sql(sku)),
-          ("title", opt_text_sql(title)),
-          ("size_bytes", opt_int_sql(size_bytes)),
-          ("price", opt_dec_sql(price)),
-          ("memo", opt_text_sql(memo)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "OrVersion",
+          Map([
+            ("id", @driver.SqlValue::Text(vid)),
+            ("tenant_id", opt_text_sql(tenant_id)),
+            ("sku", opt_text_sql(sku)),
+            ("title", opt_text_sql(title)),
+            ("size_bytes", opt_int_sql(size_bytes)),
+            ("price", opt_dec_sql(price)),
+            ("memo", opt_text_sql(memo)),
+          ]),
+        )
       versions.push({ id: vid, tenant_id, sku, title, size_bytes, price, memo, })
     } else if op < 44 || nodes.length() == 0 {
       // Create OrNode (pointing to existing version, missing version, or Null)
@@ -2520,17 +2649,19 @@ async fn run_v2_lookup_oracle_seed(
       }
       let sku_ptr = pick_opt_sku(rng)
       let note = Some("note-" + step.to_string())
-      let _ = ctrl.create_fact(
-        "OrNode",
-        Map([
-          ("id", @driver.SqlValue::Text(nid)),
-          ("folder_id", opt_text_sql(folder_id)),
-          ("tenant_id", opt_text_sql(tenant_id)),
-          ("version_id", opt_text_sql(version_id)),
-          ("sku_ptr", opt_text_sql(sku_ptr)),
-          ("note", opt_text_sql(note)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "OrNode",
+          Map([
+            ("id", @driver.SqlValue::Text(nid)),
+            ("folder_id", opt_text_sql(folder_id)),
+            ("tenant_id", opt_text_sql(tenant_id)),
+            ("version_id", opt_text_sql(version_id)),
+            ("sku_ptr", opt_text_sql(sku_ptr)),
+            ("note", opt_text_sql(note)),
+          ]),
+        )
       nodes.push({ id: nid, folder_id, tenant_id, version_id, sku_ptr, note, })
     } else if op < 66 {
       // Update OrVersion (projected cols, target_key sku/tenant_id, or unrelated memo)
@@ -2540,39 +2671,45 @@ async fn run_v2_lookup_oracle_seed(
       if sub == 0 {
         // Unrelated memo update
         let new_memo = Some("memo-u-" + step.to_string())
-        let _ = ctrl.update_fact(
-          "OrVersion",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([("memo", opt_text_sql(new_memo))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrVersion",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([("memo", opt_text_sql(new_memo))]),
+          )
         versions[idx] = { ..cur, memo: new_memo, }
       } else if sub == 1 {
         // Migrate sku & tenant_id
         let new_sku = pick_opt_sku(rng)
         let new_tid = pick_opt_tenant(rng)
-        let _ = ctrl.update_fact(
-          "OrVersion",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([
-            ("sku", opt_text_sql(new_sku)),
-            ("tenant_id", opt_text_sql(new_tid)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrVersion",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([
+              ("sku", opt_text_sql(new_sku)),
+              ("tenant_id", opt_text_sql(new_tid)),
+            ]),
+          )
         versions[idx] = { ..cur, sku: new_sku, tenant_id: new_tid, }
       } else {
         // Update projected fields (including setting some to Null)
         let new_title = pick_opt_title(rng, step)
         let new_size = pick_opt_size(rng)
         let new_price = pick_opt_price(rng)
-        let _ = ctrl.update_fact(
-          "OrVersion",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([
-            ("title", opt_text_sql(new_title)),
-            ("size_bytes", opt_int_sql(new_size)),
-            ("price", opt_dec_sql(new_price)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrVersion",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([
+              ("title", opt_text_sql(new_title)),
+              ("size_bytes", opt_int_sql(new_size)),
+              ("price", opt_dec_sql(new_price)),
+            ]),
+          )
         versions[idx] = {
           ..cur,
           title: new_title,
@@ -2587,11 +2724,13 @@ async fn run_v2_lookup_oracle_seed(
       let sub = rng.next_int(4)
       if sub == 0 {
         let new_note = Some("note-u-" + step.to_string())
-        let _ = ctrl.update_fact(
-          "OrNode",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([("note", opt_text_sql(new_note))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrNode",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([("note", opt_text_sql(new_note))]),
+          )
         nodes[idx] = { ..cur, note: new_note, }
       } else if sub == 1 {
         let vc = rng.next_int(4)
@@ -2602,23 +2741,27 @@ async fn run_v2_lookup_oracle_seed(
         } else {
           Some(versions[rng.next_int(versions.length())].id)
         }
-        let _ = ctrl.update_fact(
-          "OrNode",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([("version_id", opt_text_sql(new_vid))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrNode",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([("version_id", opt_text_sql(new_vid))]),
+          )
         nodes[idx] = { ..cur, version_id: new_vid, }
       } else if sub == 2 {
         let new_sku = pick_opt_sku(rng)
         let new_tid = pick_opt_tenant(rng)
-        let _ = ctrl.update_fact(
-          "OrNode",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([
-            ("sku_ptr", opt_text_sql(new_sku)),
-            ("tenant_id", opt_text_sql(new_tid)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrNode",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([
+              ("sku_ptr", opt_text_sql(new_sku)),
+              ("tenant_id", opt_text_sql(new_tid)),
+            ]),
+          )
         nodes[idx] = { ..cur, sku_ptr: new_sku, tenant_id: new_tid, }
       } else {
         let new_fid : String? = if rng.next_int(3) == 0 {
@@ -2626,29 +2769,35 @@ async fn run_v2_lookup_oracle_seed(
         } else {
           Some(folders[rng.next_int(folders.length())].id)
         }
-        let _ = ctrl.update_fact(
-          "OrNode",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
-          Map([("folder_id", opt_text_sql(new_fid))]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "OrNode",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(cur.id)),
+            Map([("folder_id", opt_text_sql(new_fid))]),
+          )
         nodes[idx] = { ..cur, folder_id: new_fid, }
       }
     } else if op < 94 {
       // Delete OrVersion
       let idx = rng.next_int(versions.length())
       let victim = versions.remove(idx)
-      let _ = ctrl.delete_fact(
-        "OrVersion",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(victim.id)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "OrVersion",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(victim.id)),
+        )
     } else {
       // Delete OrNode
       let idx = rng.next_int(nodes.length())
       let victim = nodes.remove(idx)
-      let _ = ctrl.delete_fact(
-        "OrNode",
-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(victim.id)),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .delete_fact(
+          "OrNode",
+          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(victim.id)),
+        )
     }
 
     let (node_exp, folder_exp) = eval_v2_lookup_oracle(folders, versions, nodes)
@@ -2835,24 +2984,26 @@ async test "v2 Lookup: bad-truth injection self-check (stale field bleed, histor
   let ctrl = @runtime.Controller::new(schema, drv)
   @computations.register_builtin_computations_on_controller(ctrl)
   ctrl.setup()
-  let v_hist = ctrl.create_fact(
-    "DriveVersion",
-    Map([("title", @driver.SqlValue::Text("V1"))]),
-  )
-  let v_curr = ctrl.create_fact(
-    "DriveVersion",
-    Map([("title", @driver.SqlValue::Text("V2"))]),
-  )
-  let _ = ctrl.create_fact(
-    "DriveNode",
-    Map([("current_version_id", @driver.SqlValue::Text(v_curr.id().unwrap()))]),
-  )
+  let v_hist = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DriveVersion", Map([("title", @driver.SqlValue::Text("V1"))]))
+  let v_curr = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("DriveVersion", Map([("title", @driver.SqlValue::Text("V2"))]))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "DriveNode",
+      Map([("current_version_id", @driver.SqlValue::Text(v_curr.id().unwrap()))]),
+    )
   spy.reset()
-  let _ = ctrl.update_fact(
-    "DriveVersion",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v_hist.id().unwrap())),
-    Map([("title", @driver.SqlValue::Text("V1-edited"))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DriveVersion",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(v_hist.id().unwrap())),
+      Map([("title", @driver.SqlValue::Text("V1-edited"))]),
+    )
   // Real LookupHandle: strictly 0 DriveNode UPDATEs
   assert_eq(spy.count_updates_on("DriveNode"), 0)
   // Inject spurious host UPDATE (simulating naive scan/write on historical target)
@@ -2996,28 +3147,34 @@ async test "v2 Lookup: Controller::dispatch consolidated single RecordPatch even
         Map([("ver_id", vid)]),
       )
     })
-    let v1 = ctrl.create_fact(
-      "DispVer",
-      Map([
-        ("title", @driver.SqlValue::Text("V1")),
-        ("size_bytes", @driver.SqlValue::Int(10L)),
-        ("cost_usd", lk_dec_sql("1.111111")),
-        ("encrypted", @driver.SqlValue::Bool(true)),
-      ]),
-    )
-    let v2 = ctrl.create_fact(
-      "DispVer",
-      Map([
-        ("title", @driver.SqlValue::Null),
-        ("size_bytes", @driver.SqlValue::Int(20L)),
-        ("cost_usd", lk_dec_sql("2.222222")),
-        ("encrypted", @driver.SqlValue::Bool(false)),
-      ]),
-    )
-    let n = ctrl.create_fact(
-      "DispNode",
-      Map([("ver_id", @driver.SqlValue::Text(v1.id().unwrap()))]),
-    )
+    let v1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "DispVer",
+        Map([
+          ("title", @driver.SqlValue::Text("V1")),
+          ("size_bytes", @driver.SqlValue::Int(10L)),
+          ("cost_usd", lk_dec_sql("1.111111")),
+          ("encrypted", @driver.SqlValue::Bool(true)),
+        ]),
+      )
+    let v2 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "DispVer",
+        Map([
+          ("title", @driver.SqlValue::Null),
+          ("size_bytes", @driver.SqlValue::Int(20L)),
+          ("cost_usd", lk_dec_sql("2.222222")),
+          ("encrypted", @driver.SqlValue::Bool(false)),
+        ]),
+      )
+    let n = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "DispNode",
+        Map([("ver_id", @driver.SqlValue::Text(v1.id().unwrap()))]),
+      )
     let nid = n.id().unwrap()
     let res = ctrl.dispatch(
       "switch_node_version",

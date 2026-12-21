@@ -770,50 +770,58 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   ctrl.setup()
 
   // Seed 4 docs (3 published, 1 draft) with @secret and internal_note fields
-  let d1 = ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("Alpha")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text("alice")),
-      ("rank", @driver.SqlValue::Int(1L)),
-      ("secret_token", @driver.SqlValue::Text("sk_secret_1")),
-      ("internal_note", @driver.SqlValue::Text("private_1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("Beta")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text("bob")),
-      ("rank", @driver.SqlValue::Int(2L)),
-      ("secret_token", @driver.SqlValue::Text("sk_secret_2")),
-      ("internal_note", @driver.SqlValue::Text("private_2")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("Gamma")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text("alice")),
-      ("rank", @driver.SqlValue::Int(3L)),
-      ("secret_token", @driver.SqlValue::Text("sk_secret_3")),
-      ("internal_note", @driver.SqlValue::Text("private_3")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("DraftSecret")),
-      ("status", @driver.SqlValue::Text("draft")),
-      ("author", @driver.SqlValue::Text("alice")),
-      ("rank", @driver.SqlValue::Int(0L)),
-      ("secret_token", @driver.SqlValue::Text("sk_secret_draft")),
-      ("internal_note", @driver.SqlValue::Text("private_draft")),
-    ]),
-  )
+  let d1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("Alpha")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text("alice")),
+        ("rank", @driver.SqlValue::Int(1L)),
+        ("secret_token", @driver.SqlValue::Text("sk_secret_1")),
+        ("internal_note", @driver.SqlValue::Text("private_1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("Beta")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text("bob")),
+        ("rank", @driver.SqlValue::Int(2L)),
+        ("secret_token", @driver.SqlValue::Text("sk_secret_2")),
+        ("internal_note", @driver.SqlValue::Text("private_2")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("Gamma")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text("alice")),
+        ("rank", @driver.SqlValue::Int(3L)),
+        ("secret_token", @driver.SqlValue::Text("sk_secret_3")),
+        ("internal_note", @driver.SqlValue::Text("private_3")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("DraftSecret")),
+        ("status", @driver.SqlValue::Text("draft")),
+        ("author", @driver.SqlValue::Text("alice")),
+        ("rank", @driver.SqlValue::Int(0L)),
+        ("secret_token", @driver.SqlValue::Text("sk_secret_draft")),
+        ("internal_note", @driver.SqlValue::Text("private_draft")),
+      ]),
+    )
 
   // Reset spy counters right before ReadOnlyQuery dispatch
   spy_driver.reset_counts()
@@ -991,17 +999,19 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   register_v2_test_count_factory(sub_ctrl)
   sub_ctrl.register_condition("allow_reader", fn(_cctx) { true })
   sub_ctrl.setup()
-  let _ = sub_ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("PromotedDoc")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text("carol")),
-      ("rank", @driver.SqlValue::Int(1L)),
-      ("secret_token", @driver.SqlValue::Text("sk_hidden")),
-      ("internal_note", @driver.SqlValue::Text("note")),
-    ]),
-  )
+  let _ = sub_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("PromotedDoc")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text("carol")),
+        ("rank", @driver.SqlValue::Int(1L)),
+        ("secret_token", @driver.SqlValue::Text("sk_hidden")),
+        ("internal_note", @driver.SqlValue::Text("note")),
+      ]),
+    )
   assert_eq(
     sub_ctrl.get_global_value("doc_get_reads"),
     Some(@driver.SqlValue::Int(0L)),
@@ -1049,17 +1059,19 @@ async test "ActionKind::Get zero-write ReadOnlyQuery, DataPolicy tightening, @se
   let aud_ctrl = @runtime.Controller::new(aud_schema, raw_aud)
   aud_ctrl.register_condition("allow_reader", fn(_cctx) { true })
   aud_ctrl.setup()
-  let _ = aud_ctrl.create_fact(
-    "Doc",
-    Map([
-      ("title", @driver.SqlValue::Text("AuditedDoc")),
-      ("status", @driver.SqlValue::Text("published")),
-      ("author", @driver.SqlValue::Text("dave")),
-      ("rank", @driver.SqlValue::Int(1L)),
-      ("secret_token", @driver.SqlValue::Text("sk_aud")),
-      ("internal_note", @driver.SqlValue::Text("note")),
-    ]),
-  )
+  let _ = aud_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Doc",
+      Map([
+        ("title", @driver.SqlValue::Text("AuditedDoc")),
+        ("status", @driver.SqlValue::Text("published")),
+        ("author", @driver.SqlValue::Text("dave")),
+        ("rank", @driver.SqlValue::Int(1L)),
+        ("secret_token", @driver.SqlValue::Text("sk_aud")),
+        ("internal_note", @driver.SqlValue::Text("note")),
+      ]),
+    )
   let aud_res = aud_ctrl.dispatch("GetDocs", @runtime.InteractionContext::new())
   assert_false(aud_res.read_only)
   assert_true(aud_res.event_id.length() > 0)
@@ -2012,54 +2024,72 @@ async test "ActionKind::Get AttributeQuery::Tree recursively redacts @secret acr
   let ctrl = @runtime.Controller::new(schema, driver)
   ctrl.setup()
 
-  let org_rec = ctrl.create_fact(
-    "SecOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("AcmeCorp")),
-      ("billing_secret", @driver.SqlValue::Text("card_4242_secret")),
-    ]),
-  )
+  let org_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("AcmeCorp")),
+        ("billing_secret", @driver.SqlValue::Text("card_4242_secret")),
+      ]),
+    )
   let org_id = org_rec.id().unwrap()
 
-  let author_rec = ctrl.create_fact(
-    "SecMember",
-    Map([
-      ("username", @driver.SqlValue::Text("alice")),
-      ("password_hash", @driver.SqlValue::Text("bcrypt_alice_xyz")),
-    ]),
-  )
+  let author_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecMember",
+      Map([
+        ("username", @driver.SqlValue::Text("alice")),
+        ("password_hash", @driver.SqlValue::Text("bcrypt_alice_xyz")),
+      ]),
+    )
   let author_id = author_rec.id().unwrap()
 
-  let peer_rec = ctrl.create_fact(
-    "SecMember",
-    Map([
-      ("username", @driver.SqlValue::Text("bob")),
-      ("password_hash", @driver.SqlValue::Text("bcrypt_bob_secret")),
-    ]),
-  )
+  let peer_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecMember",
+      Map([
+        ("username", @driver.SqlValue::Text("bob")),
+        ("password_hash", @driver.SqlValue::Text("bcrypt_bob_secret")),
+      ]),
+    )
   let peer_id = peer_rec.id().unwrap()
 
-  let _ = ctrl.create_relation("SecMemberOrg", author_id, org_id)
-  let _ = ctrl.create_relation("SecMemberOrg", peer_id, org_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SecMemberOrg", author_id, org_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("SecMemberOrg", peer_id, org_id)
 
-  let post_rec = ctrl.create_fact(
-    "PublicPost",
-    Map([
-      ("title", @driver.SqlValue::Text("Hello Tree")),
-      ("internal_flag", @driver.SqlValue::Text("flag_internal")),
-    ]),
-  )
+  let post_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "PublicPost",
+      Map([
+        ("title", @driver.SqlValue::Text("Hello Tree")),
+        ("internal_flag", @driver.SqlValue::Text("flag_internal")),
+      ]),
+    )
   let post_id = post_rec.id().unwrap()
-  let _ = ctrl.create_relation("PublicPostAuthor", post_id, author_id)
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("PublicPostAuthor", post_id, author_id)
 
-  let tag_rec = ctrl.create_fact(
-    "SecTag",
-    Map([
-      ("label", @driver.SqlValue::Text("security")),
-      ("tag_secret", @driver.SqlValue::Text("tag_tok_999")),
-    ]),
-  )
-  let _ = ctrl.create_relation("PublicPostTags", post_id, tag_rec.id().unwrap())
+  let tag_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecTag",
+      Map([
+        ("label", @driver.SqlValue::Text("security")),
+        ("tag_secret", @driver.SqlValue::Text("tag_tok_999")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("PublicPostTags", post_id, tag_rec.id().unwrap())
 
   // Build 3-hop AttributeQuery::Tree:
   //   PublicPost -> author (One: SecMember) -> org (One: SecOrg) -> members (Many: SecMember)

@@ -168,91 +168,107 @@ async fn verify_multi_subject_bucketing_isolation(
   ctrl.setup()
 
   for uid in ["u_alice", "u_bob", "u_carol", "u_dave"] {
-    let _ = ctrl.create_fact(
-      "MsUser",
-      Map([
-        ("id", @driver.SqlValue::Text(uid)),
-        ("display_name", @driver.SqlValue::Text("Name-" + uid)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MsUser",
+        Map([
+          ("id", @driver.SqlValue::Text(uid)),
+          ("display_name", @driver.SqlValue::Text("Name-" + uid)),
+        ]),
+      )
   }
 
-  let _ = ctrl.create_fact(
-    "MsTransfer",
-    Map([
-      ("id", @driver.SqlValue::Text("t_a_to_b")),
-      ("sender_id", @driver.SqlValue::Text("u_alice")),
-      ("sender_email", @driver.SqlValue::Text("alice@example.com")),
-      ("sender_tax_id", @driver.SqlValue::Text("TAX-ALICE-1")),
-      ("receiver_id", @driver.SqlValue::Text("u_bob")),
-      ("receiver_email", @driver.SqlValue::Text("bob@example.com")),
-      ("receiver_tax_id", @driver.SqlValue::Text("TAX-BOB-1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MsTransfer",
-    Map([
-      ("id", @driver.SqlValue::Text("t_b_to_a")),
-      ("sender_id", @driver.SqlValue::Text("u_bob")),
-      ("sender_email", @driver.SqlValue::Text("bob@example.com")),
-      ("sender_tax_id", @driver.SqlValue::Text("TAX-BOB-2")),
-      ("receiver_id", @driver.SqlValue::Text("u_alice")),
-      ("receiver_email", @driver.SqlValue::Text("alice@example.com")),
-      ("receiver_tax_id", @driver.SqlValue::Text("TAX-ALICE-2")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MsTransfer",
-    Map([
-      ("id", @driver.SqlValue::Text("t_a_to_a")),
-      ("sender_id", @driver.SqlValue::Text("u_alice")),
-      ("sender_email", @driver.SqlValue::Text("alice-self@example.com")),
-      ("sender_tax_id", @driver.SqlValue::Text("TAX-ALICE-SELF-S")),
-      ("receiver_id", @driver.SqlValue::Text("u_alice")),
-      ("receiver_email", @driver.SqlValue::Text("alice-self-r@example.com")),
-      ("receiver_tax_id", @driver.SqlValue::Text("TAX-ALICE-SELF-R")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MsTransfer",
-    Map([
-      ("id", @driver.SqlValue::Text("t_c_to_d")),
-      ("sender_id", @driver.SqlValue::Text("u_carol")),
-      ("sender_email", @driver.SqlValue::Text("carol@example.com")),
-      ("sender_tax_id", @driver.SqlValue::Text("TAX-CAROL")),
-      ("receiver_id", @driver.SqlValue::Text("u_dave")),
-      ("receiver_email", @driver.SqlValue::Text("dave@example.com")),
-      ("receiver_tax_id", @driver.SqlValue::Text("TAX-DAVE")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MsTransfer",
+      Map([
+        ("id", @driver.SqlValue::Text("t_a_to_b")),
+        ("sender_id", @driver.SqlValue::Text("u_alice")),
+        ("sender_email", @driver.SqlValue::Text("alice@example.com")),
+        ("sender_tax_id", @driver.SqlValue::Text("TAX-ALICE-1")),
+        ("receiver_id", @driver.SqlValue::Text("u_bob")),
+        ("receiver_email", @driver.SqlValue::Text("bob@example.com")),
+        ("receiver_tax_id", @driver.SqlValue::Text("TAX-BOB-1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MsTransfer",
+      Map([
+        ("id", @driver.SqlValue::Text("t_b_to_a")),
+        ("sender_id", @driver.SqlValue::Text("u_bob")),
+        ("sender_email", @driver.SqlValue::Text("bob@example.com")),
+        ("sender_tax_id", @driver.SqlValue::Text("TAX-BOB-2")),
+        ("receiver_id", @driver.SqlValue::Text("u_alice")),
+        ("receiver_email", @driver.SqlValue::Text("alice@example.com")),
+        ("receiver_tax_id", @driver.SqlValue::Text("TAX-ALICE-2")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MsTransfer",
+      Map([
+        ("id", @driver.SqlValue::Text("t_a_to_a")),
+        ("sender_id", @driver.SqlValue::Text("u_alice")),
+        ("sender_email", @driver.SqlValue::Text("alice-self@example.com")),
+        ("sender_tax_id", @driver.SqlValue::Text("TAX-ALICE-SELF-S")),
+        ("receiver_id", @driver.SqlValue::Text("u_alice")),
+        ("receiver_email", @driver.SqlValue::Text("alice-self-r@example.com")),
+        ("receiver_tax_id", @driver.SqlValue::Text("TAX-ALICE-SELF-R")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MsTransfer",
+      Map([
+        ("id", @driver.SqlValue::Text("t_c_to_d")),
+        ("sender_id", @driver.SqlValue::Text("u_carol")),
+        ("sender_email", @driver.SqlValue::Text("carol@example.com")),
+        ("sender_tax_id", @driver.SqlValue::Text("TAX-CAROL")),
+        ("receiver_id", @driver.SqlValue::Text("u_dave")),
+        ("receiver_email", @driver.SqlValue::Text("dave@example.com")),
+        ("receiver_tax_id", @driver.SqlValue::Text("TAX-DAVE")),
+      ]),
+    )
 
-  let _ = ctrl.create_relation(
-    "MsPeerMessage",
-    "u_alice",
-    "u_bob",
-    properties=Map([
-      ("sender_note", @driver.SqlValue::Text("alice-private-msg")),
-      ("receiver_note", @driver.SqlValue::Text("bob-private-reply")),
-    ]),
-  )
-  let _ = ctrl.create_relation(
-    "MsPeerMessage",
-    "u_bob",
-    "u_alice",
-    properties=Map([
-      ("sender_note", @driver.SqlValue::Text("bob-private-msg")),
-      ("receiver_note", @driver.SqlValue::Text("alice-private-reply")),
-    ]),
-  )
-  let _ = ctrl.create_relation(
-    "MsPeerMessage",
-    "u_alice",
-    "u_alice",
-    properties=Map([
-      ("sender_note", @driver.SqlValue::Text("alice-self-send")),
-      ("receiver_note", @driver.SqlValue::Text("alice-self-recv")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MsPeerMessage",
+      "u_alice",
+      "u_bob",
+      properties=Map([
+        ("sender_note", @driver.SqlValue::Text("alice-private-msg")),
+        ("receiver_note", @driver.SqlValue::Text("bob-private-reply")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MsPeerMessage",
+      "u_bob",
+      "u_alice",
+      properties=Map([
+        ("sender_note", @driver.SqlValue::Text("bob-private-msg")),
+        ("receiver_note", @driver.SqlValue::Text("alice-private-reply")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "MsPeerMessage",
+      "u_alice",
+      "u_alice",
+      properties=Map([
+        ("sender_note", @driver.SqlValue::Text("alice-self-send")),
+        ("receiver_note", @driver.SqlValue::Text("alice-self-recv")),
+      ]),
+    )
 
   let rep = ctrl.erase_subject(
     "MsUser",
@@ -585,13 +601,15 @@ async fn verify_pseudonymize_rsm_and_external_process_columns(
   let ctrl = @runtime.Controller::new(schema, driver)
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "GovUser",
-    Map([
-      ("id", @driver.SqlValue::Text("u_gov")),
-      ("name", @driver.SqlValue::Text("Gov Owner")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "GovUser",
+      Map([
+        ("id", @driver.SqlValue::Text("u_gov")),
+        ("name", @driver.SqlValue::Text("Gov Owner")),
+      ]),
+    )
   let seed_events : Array[@storage.RecordMutationEvent] = []
   let _ = @driver.with_transaction(
     @kernel.Cap::mint(),
@@ -743,77 +761,85 @@ async fn verify_external_blob_and_context_hook_contract(
   ctrl.setup()
 
   for uid in ["u_b1", "u_b2", "u_b3"] {
-    let _ = ctrl.create_fact(
-      "BlobUser",
-      Map([
-        ("id", @driver.SqlValue::Text(uid)),
-        ("name", @driver.SqlValue::Text("User-" + uid)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "BlobUser",
+        Map([
+          ("id", @driver.SqlValue::Text(uid)),
+          ("name", @driver.SqlValue::Text("User-" + uid)),
+        ]),
+      )
   }
 
   let secret_bytes = @storage.utf8_encode_string(
     "PRIVATE_KEY_MATERIAL_FOR_U_B1_STRICTLY_SECRET_AND_OVER_16_BYTES",
   )
-  let d1 = ctrl.create_fact(
-    "BlobDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("doc_1")),
-      ("owner_id", @driver.SqlValue::Text("u_b1")),
-      ("title", @driver.SqlValue::Text("ID Scan B1")),
-      ("owner_secret_ssn", @driver.SqlValue::Text("SSN-B1-999-888")),
-      (
-        "passport_scan",
-        @driver.SqlValue::Text(
-          "CONFIDENTIAL_PASSPORT_PAYLOAD_FOR_USER_B1_OVER_16_BYTES",
+  let d1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BlobDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_1")),
+        ("owner_id", @driver.SqlValue::Text("u_b1")),
+        ("title", @driver.SqlValue::Text("ID Scan B1")),
+        ("owner_secret_ssn", @driver.SqlValue::Text("SSN-B1-999-888")),
+        (
+          "passport_scan",
+          @driver.SqlValue::Text(
+            "CONFIDENTIAL_PASSPORT_PAYLOAD_FOR_USER_B1_OVER_16_BYTES",
+          ),
         ),
-      ),
-      ("secret_key_file", @driver.SqlValue::Bytes(secret_bytes)),
-      ("counterparty_id", @driver.SqlValue::Text("u_b2")),
-      (
-        "counterparty_scan",
-        @driver.SqlValue::Text(
-          "CONFIDENTIAL_COUNTERPARTY_PAYLOAD_FOR_USER_B2_OVER_16_BYTES",
+        ("secret_key_file", @driver.SqlValue::Bytes(secret_bytes)),
+        ("counterparty_id", @driver.SqlValue::Text("u_b2")),
+        (
+          "counterparty_scan",
+          @driver.SqlValue::Text(
+            "CONFIDENTIAL_COUNTERPARTY_PAYLOAD_FOR_USER_B2_OVER_16_BYTES",
+          ),
         ),
-      ),
-    ]),
-  )
-  let rel1 = ctrl.create_relation(
-    "BlobSharedAttachment",
-    "u_b1",
-    "u_b2",
-    properties=Map([
-      (
-        "owner_blob",
-        @driver.SqlValue::Text(
-          "RELATION_ATTACHMENT_PAYLOAD_FOR_USER_B1_OVER_16_BYTES",
+      ]),
+    )
+  let rel1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "BlobSharedAttachment",
+      "u_b1",
+      "u_b2",
+      properties=Map([
+        (
+          "owner_blob",
+          @driver.SqlValue::Text(
+            "RELATION_ATTACHMENT_PAYLOAD_FOR_USER_B1_OVER_16_BYTES",
+          ),
         ),
-      ),
-    ]),
-  )
-  let d3 = ctrl.create_fact(
-    "BlobDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("doc_3")),
-      ("owner_id", @driver.SqlValue::Text("u_b3")),
-      ("title", @driver.SqlValue::Text("ID Scan B3")),
-      ("owner_secret_ssn", @driver.SqlValue::Text("SSN-B3-111-222")),
-      (
-        "passport_scan",
-        @driver.SqlValue::Text(
-          "CONFIDENTIAL_PASSPORT_PAYLOAD_FOR_USER_B3_FOR_ERASE_MODE",
+      ]),
+    )
+  let d3 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BlobDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_3")),
+        ("owner_id", @driver.SqlValue::Text("u_b3")),
+        ("title", @driver.SqlValue::Text("ID Scan B3")),
+        ("owner_secret_ssn", @driver.SqlValue::Text("SSN-B3-111-222")),
+        (
+          "passport_scan",
+          @driver.SqlValue::Text(
+            "CONFIDENTIAL_PASSPORT_PAYLOAD_FOR_USER_B3_FOR_ERASE_MODE",
+          ),
         ),
-      ),
-      ("secret_key_file", @driver.SqlValue::Null),
-      ("counterparty_id", @driver.SqlValue::Text("u_b2")),
-      (
-        "counterparty_scan",
-        @driver.SqlValue::Text(
-          "CONFIDENTIAL_COUNTERPARTY_PAYLOAD_FOR_USER_B2_DOC3_OVER_16",
+        ("secret_key_file", @driver.SqlValue::Null),
+        ("counterparty_id", @driver.SqlValue::Text("u_b2")),
+        (
+          "counterparty_scan",
+          @driver.SqlValue::Text(
+            "CONFIDENTIAL_COUNTERPARTY_PAYLOAD_FOR_USER_B2_DOC3_OVER_16",
+          ),
         ),
-      ),
-    ]),
-  )
+      ]),
+    )
 
   let u1_passport_desc = @storage.ExternalBlobDescriptor::parse(
     d1.get("passport_scan").unwrap().as_text().unwrap(),
@@ -1021,24 +1047,28 @@ async fn verify_external_blob_delete_error_propagates(
     blob_store=Some(failing_store),
   )
   ctrl.setup()
-  let _ = ctrl.create_fact(
-    "BlobErrUser",
-    Map([
-      ("id", @driver.SqlValue::Text("u_err")),
-      ("name", @driver.SqlValue::Text("Err User")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "BlobErrDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("doc_err")),
-      ("owner_id", @driver.SqlValue::Text("u_err")),
-      (
-        "scan",
-        @driver.SqlValue::Text("PAYLOAD_EXCEEDING_8_BYTES_FOR_DELETE_ERROR"),
-      ),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BlobErrUser",
+      Map([
+        ("id", @driver.SqlValue::Text("u_err")),
+        ("name", @driver.SqlValue::Text("Err User")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "BlobErrDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_err")),
+        ("owner_id", @driver.SqlValue::Text("u_err")),
+        (
+          "scan",
+          @driver.SqlValue::Text("PAYLOAD_EXCEEDING_8_BYTES_FOR_DELETE_ERROR"),
+        ),
+      ]),
+    )
   let mut caught_storage_err = false
   try {
     let _ = ctrl.erase_subject(
@@ -1108,20 +1138,24 @@ async fn verify_action_relation_write_secret_sanitization(
     )
   })
   ctrl.setup()
-  let _ = ctrl.create_fact(
-    "SecRelNode",
-    Map([
-      ("id", @driver.SqlValue::Text("n1")),
-      ("label", @driver.SqlValue::Text("N1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "SecRelNode",
-    Map([
-      ("id", @driver.SqlValue::Text("n2")),
-      ("label", @driver.SqlValue::Text("N2")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecRelNode",
+      Map([
+        ("id", @driver.SqlValue::Text("n1")),
+        ("label", @driver.SqlValue::Text("N1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "SecRelNode",
+      Map([
+        ("id", @driver.SqlValue::Text("n2")),
+        ("label", @driver.SqlValue::Text("N2")),
+      ]),
+    )
   let mut caught_sanitized = false
   try {
     let _ = ctrl.dispatch(

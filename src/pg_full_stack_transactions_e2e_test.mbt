@@ -236,13 +236,15 @@ async fn run_full_stack_tx_e2e(
 
   ctrl.setup()
 
-  let acc_rec = ctrl.create_fact(
-    "Account",
-    Map([
-      ("name", @driver.SqlValue::Text("Alice")),
-      ("balance", @driver.SqlValue::Int(100L)),
-    ]),
-  )
+  let acc_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Account",
+      Map([
+        ("name", @driver.SqlValue::Text("Alice")),
+        ("balance", @driver.SqlValue::Int(100L)),
+      ]),
+    )
   let acc_id = acc_rec.id().unwrap()
 
   // Scenario A: Dispatch with AdmissionSnapshot + Idempotency + builtin Count convergence

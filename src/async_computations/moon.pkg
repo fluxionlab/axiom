@@ -10,10 +10,12 @@ import {
 
 import {
   "moonbitlang/core/async",
+  "fluxionlab/axiom/internal/test_support",
 } for "test"
 
 import {
   "moonbitlang/core/async",
+  "fluxionlab/axiom/internal/test_support",
 } for "wbtest"
 
 supported_targets = "native+js"

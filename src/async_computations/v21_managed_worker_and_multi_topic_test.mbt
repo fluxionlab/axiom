@@ -430,13 +430,15 @@ async fn run_multi_topic_sql_interception_suite(
   // Seed 4 outbox entries across 4 topics
   for ch in ["alpha", "beta", "gamma", "delta"] {
     clock.advance(10L)
-    let _ = ctrl.create_fact(
-      "MwMessage",
-      Map([
-        ("channel", @driver.SqlValue::Text(ch)),
-        ("body", @driver.SqlValue::Text("msg-" + ch)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MwMessage",
+        Map([
+          ("channel", @driver.SqlValue::Text(ch)),
+          ("body", @driver.SqlValue::Text("msg-" + ch)),
+        ]),
+      )
   }
 
   // 1. Negative control: empty topics array issues ZERO SQL statements & ZERO transactions
@@ -530,13 +532,15 @@ async fn run_multi_topic_sql_interception_suite(
       Map([("status", @driver.SqlValue::Text("queued"))]),
     )
   })
-  let big_job = ctrl.create_fact(
-    "MwRenderJob",
-    Map([
-      ("id", @driver.SqlValue::Text("big_fence_job")),
-      ("prompt", @driver.SqlValue::Text("hi-res")),
-    ]),
-  )
+  let big_job = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MwRenderJob",
+      Map([
+        ("id", @driver.SqlValue::Text("big_fence_job")),
+        ("prompt", @driver.SqlValue::Text("hi-res")),
+      ]),
+    )
   // Fast-forward persisted attempt_fence to 2^53 (9007199254740992L) in DB to test > 2^53-1 increment
   let d = raw_driver.dialect()
   let phys_tbl = ctrl.storage(@kernel.Cap::mint()).table_map
@@ -727,27 +731,33 @@ async fn run_managed_worker_closure_and_ep_suite(
       ]),
     )
   })
-  let _ = ctrl.create_fact(
-    "MwMessage",
-    Map([
-      ("channel", @driver.SqlValue::Text("alpha")),
-      ("body", @driver.SqlValue::Text("hello-alpha")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MwMessage",
-    Map([
-      ("channel", @driver.SqlValue::Text("beta")),
-      ("body", @driver.SqlValue::Text("hello-beta")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "MwMessage",
-    Map([
-      ("channel", @driver.SqlValue::Text("gamma")),
-      ("body", @driver.SqlValue::Text("ignored-gamma")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MwMessage",
+      Map([
+        ("channel", @driver.SqlValue::Text("alpha")),
+        ("body", @driver.SqlValue::Text("hello-alpha")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MwMessage",
+      Map([
+        ("channel", @driver.SqlValue::Text("beta")),
+        ("body", @driver.SqlValue::Text("hello-beta")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MwMessage",
+      Map([
+        ("channel", @driver.SqlValue::Text("gamma")),
+        ("body", @driver.SqlValue::Text("ignored-gamma")),
+      ]),
+    )
   for jid in ["job_ok", "job_skipped", "job_already", "job_stale"] {
     let _ = ctrl.dispatch(
       "QueueMwRenderJob",
@@ -757,11 +767,13 @@ async fn run_managed_worker_closure_and_ep_suite(
     )
   }
   // Flip locked_by_admin=true on job_skipped -> HostConditionUnsatisfied
-  let _ = ctrl.update_fact(
-    "MwRenderJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_skipped")),
-    Map([("locked_by_admin", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "MwRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("job_skipped")),
+      Map([("locked_by_admin", @driver.SqlValue::Bool(true))]),
+    )
   // Settle job_already out-of-band before worker polls -> AlreadySettled
   let _ = @async_computations.settle_external_process(
     ctrl,
@@ -963,15 +975,17 @@ async test "ManagedWorker poll_triggers_once deterministic mutex and error lock 
     )
   })
 
-  let _ = ctrl.create_fact(
-    "MwTimerTask",
-    Map([
-      ("id", @driver.SqlValue::Text("t1")),
-      ("status", @driver.SqlValue::Text("pending")),
-      ("due_at", @driver.SqlValue::Int(10000L)),
-      ("runs", @driver.SqlValue::Int(0L)),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MwTimerTask",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("status", @driver.SqlValue::Text("pending")),
+        ("due_at", @driver.SqlValue::Int(10000L)),
+        ("runs", @driver.SqlValue::Int(0L)),
+      ]),
+    )
 
   let w1 = @async_computations.ManagedWorker::new(
     ctrl,
@@ -1094,15 +1108,17 @@ async test "ManagedWorker poll_triggers_once PG Advisory Lock dual-pool determin
       exec_count.val = exec_count.val + 100
     })
 
-    let _ = ctrl_a.create_fact(
-      "MwTimerTask",
-      Map([
-        ("id", @driver.SqlValue::Text("pg_t1")),
-        ("status", @driver.SqlValue::Text("pending")),
-        ("due_at", @driver.SqlValue::Int(20000L)),
-        ("runs", @driver.SqlValue::Int(0L)),
-      ]),
-    )
+    let _ = ctrl_a
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "MwTimerTask",
+        Map([
+          ("id", @driver.SqlValue::Text("pg_t1")),
+          ("status", @driver.SqlValue::Text("pending")),
+          ("due_at", @driver.SqlValue::Int(20000L)),
+          ("runs", @driver.SqlValue::Int(0L)),
+        ]),
+      )
 
     let worker_a = @async_computations.ManagedWorker::new(
       ctrl_a,

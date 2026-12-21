@@ -687,7 +687,9 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   let u1_fields : Map[String, @driver.SqlValue] = Map([])
   u1_fields.set("url", @driver.SqlValue::Text("https://not.exist.com"))
   u1_fields.set("note", @driver.SqlValue::Text("v1"))
-  let u1 = controller.create_fact("URL", u1_fields)
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("URL", u1_fields)
   let u1_id = u1.id().unwrap()
 
   let tasks1 = engine.list_tasks(driver, "URL.content")
@@ -700,18 +702,22 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // 2. Unchanged-value update & unrelated-field update MUST NOT schedule duplicate tasks
   let same_url : Map[String, @driver.SqlValue] = Map([])
   same_url.set("url", @driver.SqlValue::Text("https://not.exist.com"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    same_url,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      same_url,
+    )
   let unrelated_note : Map[String, @driver.SqlValue] = Map([])
   unrelated_note.set("note", @driver.SqlValue::Text("v2"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    unrelated_note,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      unrelated_note,
+    )
   assert_eq(engine.list_tasks(driver, "URL.content").length(), 1)
 
   // 3. External worker completes task 1 -> handle_async_return applies + propagates downstream
@@ -742,11 +748,13 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // 4. Monotonic numeric ID non-reuse after physical invalidation delete (1, 2 -> DEL 2 -> 3)
   let u1_upd2 : Map[String, @driver.SqlValue] = Map([])
   u1_upd2.set("url", @driver.SqlValue::Text("https://second.example"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    u1_upd2,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      u1_upd2,
+    )
   let tasks_after_2 = engine.list_tasks(driver, "URL.content")
   assert_eq(tasks_after_2.length(), 2)
   assert_eq(tasks_after_2[1].id, 2L)
@@ -754,11 +762,13 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // Switch to SyncValue -> physically deletes pending task 2 and updates content + downstream
   let u1_sync : Map[String, @driver.SqlValue] = Map([])
   u1_sync.set("url", @driver.SqlValue::Text("sync://fast"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    u1_sync,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      u1_sync,
+    )
   assert_eq(engine.find_task(driver, "URL.content", 2L), None)
   let u1_after_sync = controller
     .find_one("URL", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)))
@@ -775,11 +785,13 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // Schedule another Async -> ID MUST be 3 (strictly monotonic, never reusing deleted 2)
   let u1_upd3 : Map[String, @driver.SqlValue] = Map([])
   u1_upd3.set("url", @driver.SqlValue::Text("https://third.example"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
-    u1_upd3,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u1_id)),
+      u1_upd3,
+    )
   let tasks_after_3 = engine.list_tasks(driver, "URL.content")
   assert_eq(tasks_after_3.length(), 2)
   assert_eq(tasks_after_3[1].id, 3L)
@@ -787,7 +799,9 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // 5. Resolved & Skip interleaving on new record u2
   let u2_fields : Map[String, @driver.SqlValue] = Map([])
   u2_fields.set("url", @driver.SqlValue::Text("https://www.interaqt.dev"))
-  let u2 = controller.create_fact("URL", u2_fields)
+  let u2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("URL", u2_fields)
   let u2_id = u2.id().unwrap()
   let u2_after = controller
     .find_one("URL", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u2_id)))
@@ -804,11 +818,13 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   let task_count_before_skip = engine.list_tasks(driver, "URL.content").length()
   let u2_skip : Map[String, @driver.SqlValue] = Map([])
   u2_skip.set("url", @driver.SqlValue::Text("skip://ignored"))
-  let _ = controller.update_fact(
-    "URL",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u2_id)),
-    u2_skip,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "URL",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(u2_id)),
+      u2_skip,
+    )
   assert_eq(
     engine.list_tasks(driver, "URL.content").length(),
     task_count_before_skip,
@@ -824,20 +840,26 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // 6. Relation-hosted property async lifecycle (Membership.badge -> Membership.badge_tag)
   let user_fields : Map[String, @driver.SqlValue] = Map([])
   user_fields.set("name", @driver.SqlValue::Text("alice"))
-  let user = controller.create_fact("User", user_fields)
+  let user = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", user_fields)
   let group_fields : Map[String, @driver.SqlValue] = Map([])
   group_fields.set("title", @driver.SqlValue::Text("core"))
-  let group = controller.create_fact("Group", group_fields)
+  let group = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Group", group_fields)
 
   let rel_props : Map[String, @driver.SqlValue] = Map([])
   rel_props.set("role", @driver.SqlValue::Text("admin"))
   rel_props.set("memo", @driver.SqlValue::Text("m1"))
-  let link = controller.create_relation(
-    "Membership",
-    user.id().unwrap(),
-    group.id().unwrap(),
-    properties=rel_props,
-  )
+  let link = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "Membership",
+      user.id().unwrap(),
+      group.id().unwrap(),
+      properties=rel_props,
+    )
   let link_id = link.id().unwrap()
 
   let rel_tasks1 = engine.list_tasks(driver, "Membership.badge")
@@ -848,10 +870,14 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // Same role or unrelated memo update on relation must not schedule duplicate task
   let same_role : Map[String, @driver.SqlValue] = Map([])
   same_role.set("role", @driver.SqlValue::Text("admin"))
-  let _ = controller.update_relation("Membership", link_id, same_role)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("Membership", link_id, same_role)
   let only_memo : Map[String, @driver.SqlValue] = Map([])
   only_memo.set("memo", @driver.SqlValue::Text("m2"))
-  let _ = controller.update_relation("Membership", link_id, only_memo)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("Membership", link_id, only_memo)
   assert_eq(engine.list_tasks(driver, "Membership.badge").length(), 1)
 
   // Complete relation task and deliver -> updates Membership.badge + Membership.badge_tag
@@ -882,7 +908,9 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
   // Relation Resolved -> SyncValue -> Skip interleaving
   let preset_role : Map[String, @driver.SqlValue] = Map([])
   preset_role.set("role", @driver.SqlValue::Text("preset"))
-  let _ = controller.update_relation("Membership", link_id, preset_role)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("Membership", link_id, preset_role)
   assert_eq(
     controller.find_relations("Membership")[0].get("badge"),
     Some(@driver.SqlValue::Text("GOLD:preset")),
@@ -894,7 +922,9 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
 
   let sync_role : Map[String, @driver.SqlValue] = Map([])
   sync_role.set("role", @driver.SqlValue::Text("sync_role"))
-  let _ = controller.update_relation("Membership", link_id, sync_role)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("Membership", link_id, sync_role)
   assert_eq(
     controller.find_relations("Membership")[0].get("badge"),
     Some(@driver.SqlValue::Text("DIRECT_SYNC")),
@@ -902,7 +932,9 @@ async fn run_c1_s1_property_lifecycle(driver : &@driver.DatabaseDriver) -> Unit 
 
   let skip_role : Map[String, @driver.SqlValue] = Map([])
   skip_role.set("role", @driver.SqlValue::Text("skip_role"))
-  let _ = controller.update_relation("Membership", link_id, skip_role)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_relation("Membership", link_id, skip_role)
   assert_eq(
     controller.find_relations("Membership")[0].get("badge"),
     Some(@driver.SqlValue::Text("DIRECT_SYNC")),
@@ -1072,7 +1104,9 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   p1_fields.set("name", @driver.SqlValue::Text("ItemA"))
   p1_fields.set("price", @driver.SqlValue::Int(100L))
   p1_fields.set("tag", @driver.SqlValue::Text("t1"))
-  let p1 = controller.create_fact("Product", p1_fields)
+  let p1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p1_fields)
   let p1_id = p1.id().unwrap()
 
   let tasks1 = engine.list_tasks(driver, "global:productStats")
@@ -1086,18 +1120,22 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   // Unrelated field or same-value update does NOT schedule duplicate global task
   let same_price : Map[String, @driver.SqlValue] = Map([])
   same_price.set("price", @driver.SqlValue::Int(100L))
-  let _ = controller.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    same_price,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      same_price,
+    )
   let tag_only : Map[String, @driver.SqlValue] = Map([])
   tag_only.set("tag", @driver.SqlValue::Text("t2"))
-  let _ = controller.update_fact(
-    "Product",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
-    tag_only,
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "Product",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(p1_id)),
+      tag_only,
+    )
   assert_eq(engine.list_tasks(driver, "global:productStats").length(), 1)
 
   // Worker completes task 1 -> handle_async_return updates global + propagates downstream global
@@ -1127,12 +1165,16 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let p2 : Map[String, @driver.SqlValue] = Map([])
   p2.set("name", @driver.SqlValue::Text("CUSTOM_LANE_A"))
   p2.set("price", @driver.SqlValue::Int(50L))
-  let _ = controller.create_fact("Product", p2)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p2)
 
   let p3 : Map[String, @driver.SqlValue] = Map([])
   p3.set("name", @driver.SqlValue::Text("CUSTOM_LANE_B"))
   p3.set("price", @driver.SqlValue::Int(25L))
-  let _ = controller.create_fact("Product", p3)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p3)
 
   // Complete task 2 (success) while task 3 stays pending; both have distinct custom freshnessKeys
   assert_eq(
@@ -1150,7 +1192,9 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let p_sync : Map[String, @driver.SqlValue] = Map([])
   p_sync.set("name", @driver.SqlValue::Text("SYNC"))
   p_sync.set("price", @driver.SqlValue::Int(0L))
-  let _ = controller.create_fact("Product", p_sync)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p_sync)
 
   let after_sync_tasks = engine.list_tasks(driver, "global:productStats")
   assert_eq(after_sync_tasks.length(), 1)
@@ -1189,7 +1233,9 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let p4 : Map[String, @driver.SqlValue] = Map([])
   p4.set("name", @driver.SqlValue::Text("ItemD"))
   p4.set("price", @driver.SqlValue::Int(25L))
-  let _ = controller.create_fact("Product", p4)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p4)
   let tasks_before_resolved = engine.list_tasks(driver, "global:productStats")
   assert_eq(tasks_before_resolved.length(), 2)
   assert_eq(tasks_before_resolved[1].id, 4L)
@@ -1197,7 +1243,9 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let p_resolved : Map[String, @driver.SqlValue] = Map([])
   p_resolved.set("name", @driver.SqlValue::Text("RESOLVED"))
   p_resolved.set("price", @driver.SqlValue::Int(10L))
-  let _ = controller.create_fact("Product", p_resolved)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p_resolved)
   assert_eq(engine.list_tasks(driver, "global:productStats").length(), 1)
   assert_eq(
     controller.get_global_value("productStats"),
@@ -1211,7 +1259,9 @@ async fn run_c1_s2_global_lifecycle(driver : &@driver.DatabaseDriver) -> Unit {
   let p_skip : Map[String, @driver.SqlValue] = Map([])
   p_skip.set("name", @driver.SqlValue::Text("SKIP"))
   p_skip.set("price", @driver.SqlValue::Int(5L))
-  let _ = controller.create_fact("Product", p_skip)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", p_skip)
   assert_eq(engine.list_tasks(driver, "global:productStats").length(), 1)
   assert_eq(
     controller.get_global_value("productStats"),
@@ -1558,12 +1608,16 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod1 : Map[String, @driver.SqlValue] = Map([])
   prod1.set("name", @driver.SqlValue::Text("Laptop"))
   prod1.set("category", @driver.SqlValue::Text("electronics"))
-  let _ = controller.create_fact("Product", prod1)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod1)
 
   let prod2 : Map[String, @driver.SqlValue] = Map([])
   prod2.set("name", @driver.SqlValue::Text("Phone"))
   prod2.set("category", @driver.SqlValue::Text("electronics"))
-  let _ = controller.create_fact("Product", prod2)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod2)
 
   let ent_tasks = engine.list_tasks(driver, "entity:Recommendation")
   assert_eq(ent_tasks.length(), 2)
@@ -1600,7 +1654,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod3 : Map[String, @driver.SqlValue] = Map([])
   prod3.set("name", @driver.SqlValue::Text("Book"))
   prod3.set("category", @driver.SqlValue::Text("books"))
-  let _ = controller.create_fact("Product", prod3)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod3)
   assert_eq(
     engine.complete_task_as_worker(
       driver,
@@ -1624,7 +1680,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod4 : Map[String, @driver.SqlValue] = Map([])
   prod4.set("name", @driver.SqlValue::Text("Extra"))
   prod4.set("category", @driver.SqlValue::Text("electronics"))
-  let _ = controller.create_fact("Product", prod4)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod4)
   assert_eq(
     engine.find_task(driver, "entity:Recommendation", 4L).unwrap().status,
     @async_computations.AsyncTaskStatus::Pending,
@@ -1633,7 +1691,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod_sync : Map[String, @driver.SqlValue] = Map([])
   prod_sync.set("name", @driver.SqlValue::Text("SyncTrigger"))
   prod_sync.set("category", @driver.SqlValue::Text("sync_override"))
-  let _ = controller.create_fact("Product", prod_sync)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod_sync)
   assert_eq(engine.find_task(driver, "entity:Recommendation", 4L), None)
   let recs_sync = controller.find_records("Recommendation")
   assert_eq(recs_sync.length(), 1)
@@ -1650,7 +1710,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod_resolved : Map[String, @driver.SqlValue] = Map([])
   prod_resolved.set("name", @driver.SqlValue::Text("ResolvedTrigger"))
   prod_resolved.set("category", @driver.SqlValue::Text("resolved_override"))
-  let _ = controller.create_fact("Product", prod_resolved)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod_resolved)
   let recs_res = controller.find_records("Recommendation")
   assert_eq(recs_res.length(), 3)
   assert_eq(
@@ -1665,31 +1727,43 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   let prod_skip : Map[String, @driver.SqlValue] = Map([])
   prod_skip.set("name", @driver.SqlValue::Text("SkipTrigger"))
   prod_skip.set("category", @driver.SqlValue::Text("skip_override"))
-  let _ = controller.create_fact("Product", prod_skip)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Product", prod_skip)
   assert_eq(controller.find_records("Recommendation").length(), 3)
 
   // 3. Relation-scope async lifecycle: Signal drives derived UserItem links + downstream
   let u1_f : Map[String, @driver.SqlValue] = Map([])
   u1_f.set("username", @driver.SqlValue::Text("alice"))
-  let u1 = controller.create_fact("User", u1_f)
+  let u1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", u1_f)
   let i1_f : Map[String, @driver.SqlValue] = Map([])
   i1_f.set("title", @driver.SqlValue::Text("BookA"))
-  let i1 = controller.create_fact("Item", i1_f)
+  let i1 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", i1_f)
   let i2_f : Map[String, @driver.SqlValue] = Map([])
   i2_f.set("title", @driver.SqlValue::Text("BookB"))
-  let i2 = controller.create_fact("Item", i2_f)
+  let i2 = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Item", i2_f)
 
   let sig1 : Map[String, @driver.SqlValue] = Map([])
   sig1.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig1.set("item_id", @driver.SqlValue::Text(i1.id().unwrap()))
   sig1.set("mode", @driver.SqlValue::Text("async"))
-  let _ = controller.create_fact("Signal", sig1)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig1)
 
   let sig2 : Map[String, @driver.SqlValue] = Map([])
   sig2.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig2.set("item_id", @driver.SqlValue::Text(i2.id().unwrap()))
   sig2.set("mode", @driver.SqlValue::Text("async"))
-  let _ = controller.create_fact("Signal", sig2)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig2)
 
   let rel_tasks = engine.list_tasks(driver, "relation:UserItem")
   assert_eq(rel_tasks.length(), 2)
@@ -1730,7 +1804,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   sig3.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig3.set("item_id", @driver.SqlValue::Text(i1.id().unwrap()))
   sig3.set("mode", @driver.SqlValue::Text("async"))
-  let _ = controller.create_fact("Signal", sig3)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig3)
   assert_eq(
     engine.find_task(driver, "relation:UserItem", 3L).unwrap().status,
     @async_computations.AsyncTaskStatus::Pending,
@@ -1740,7 +1816,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   sig_sync.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig_sync.set("item_id", @driver.SqlValue::Text(i2.id().unwrap()))
   sig_sync.set("mode", @driver.SqlValue::Text("sync"))
-  let _ = controller.create_fact("Signal", sig_sync)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig_sync)
   assert_eq(engine.find_task(driver, "relation:UserItem", 3L), None)
   let links_sync = controller.find_relations("UserItem")
   assert_eq(links_sync.length(), 1)
@@ -1758,7 +1836,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   sig_res.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig_res.set("item_id", @driver.SqlValue::Text(i1.id().unwrap()))
   sig_res.set("mode", @driver.SqlValue::Text("resolved"))
-  let _ = controller.create_fact("Signal", sig_res)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig_res)
   let links_res = controller.find_relations("UserItem")
   assert_eq(links_res.length(), 1)
   assert_eq(
@@ -1770,7 +1850,9 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
   sig_skip.set("user_id", @driver.SqlValue::Text(u1.id().unwrap()))
   sig_skip.set("item_id", @driver.SqlValue::Text(i2.id().unwrap()))
   sig_skip.set("mode", @driver.SqlValue::Text("skip"))
-  let _ = controller.create_fact("Signal", sig_skip)
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Signal", sig_skip)
   assert_eq(
     controller.find_relations("UserItem")[0].get("display_score"),
     Some(@driver.SqlValue::Text("SCORE:RES_SCORE_0")),

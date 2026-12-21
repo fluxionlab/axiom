@@ -790,13 +790,15 @@ async fn verify_secret_full_channel_redaction(
     org_secret, pw_v1, tok_v1, pw_v2, tok_v2, pw_deny, pw_boom, tok_forbidden,
   ]
 
-  let org_rec = ctrl.create_fact(
-    "VaultOrg",
-    Map([
-      ("name", @driver.SqlValue::Text("AcmeVault")),
-      ("org_api_secret", @driver.SqlValue::Text(org_secret)),
-    ]),
-  )
+  let org_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "VaultOrg",
+      Map([
+        ("name", @driver.SqlValue::Text("AcmeVault")),
+        ("org_api_secret", @driver.SqlValue::Text(org_secret)),
+      ]),
+    )
   let org_id = org_rec.id().unwrap()
 
   // 1. Create account via dispatch (including SqlValue::Null for max_inline_bytes=0 opt_blob)
@@ -1916,10 +1918,9 @@ async fn verify_erase_subject_end_to_end(
     [],
   )
 
-  let tag_rec = ctrl.create_fact(
-    "PiiTag",
-    Map([("label", @driver.SqlValue::Text("vip"))]),
-  )
+  let tag_rec = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("PiiTag", Map([("label", @driver.SqlValue::Text("vip"))]))
   let tag_id = tag_rec.id().unwrap()
 
   let seed_subject = async fn(

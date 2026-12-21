@@ -1,0 +1,31 @@
+# rev 652d219, target js
+=== A1 import internal/test_support, mint, write (expect rejected) exit=255 errors outsider=0 axiom=0 -> OK
+    | Error: failed to run check for target Js
+    | Caused by:
+    |     0: Failed to calculate build plan
+    |     1: Failed to solve package relationship
+    |     2: Multiple errors occurred during package solving:
+    |        Error 1: Cannot import internal package fluxionlab/axiom/internal/test_support@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== A2 no internal import, name the capability (expect rejected) exit=1 errors outsider=1 axiom=0 -> OK
+    | Error: [4037]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c39a-acceptor/ots-js/outsider/src/x/main.mbt:4:28 ]
+    |    │
+    |  4 │   let w = ctrl.test_writer(@test_support.TestCap::mint())
+    |    │                            ──────────┬──────────  
+    |    │                                      ╰──────────── Cannot use `@test_support`: package test_support is not imported.
+=== C1 dispatch only (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+    | Warning: [0029]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c39a-acceptor/ots-js/outsider/src/x/moon.pkg:2:3 ]
+    |    │
+    |  2 │   "fluxionlab/axiom/storage",
+    |    │   ─────────────┬────────────  
+    |    │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/storage'
+=== C2 panic() in the capability slot (type-only) (expect compiles) exit=0 errors outsider=0 axiom=0 -> OK
+    | Warning: [0029]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c39a-acceptor/ots-js/outsider/src/x/moon.pkg:2:3 ]
+    |    │
+    |  2 │   "fluxionlab/axiom/storage",
+    |    │   ─────────────┬────────────  
+    |    │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/storage'
+# summary: 4/4 as expected
+exit=0

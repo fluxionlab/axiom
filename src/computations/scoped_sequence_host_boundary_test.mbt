@@ -1003,13 +1003,15 @@ async fn verify_r1_allowed_host_topologies(
 
   // Runtime creates across all 9 allowed host types
   // (a) Ordinary Entity + match_exp skip (does NOT burn counter) + Transform-derived Entity
-  let ord_skip = ctrl1.create_fact(
-    "R1OrdItem",
-    Map([
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("eligible", @driver.SqlValue::Bool(false)),
-    ]),
-  )
+  let ord_skip = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1OrdItem",
+      Map([
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("eligible", @driver.SqlValue::Bool(false)),
+      ]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1023,14 +1025,16 @@ async fn verify_r1_allowed_host_topologies(
     .get("seq_strict"),
     Some(@driver.SqlValue::Null),
   )
-  let ord2 = ctrl1.create_fact(
-    "R1OrdItem",
-    Map([
-      ("id", @driver.SqlValue::Text("ord_2")),
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("eligible", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let ord2 = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1OrdItem",
+      Map([
+        ("id", @driver.SqlValue::Text("ord_2")),
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("eligible", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1050,12 +1054,14 @@ async fn verify_r1_allowed_host_topologies(
   assert_eq(tf_ents[0].get("tf_seq"), Some(@driver.SqlValue::Int(1L)))
 
   // (b) Ordinary JoinTable Relation + Transform-derived Relation
-  let _ = ctrl1.create_relation(
-    "R1OrdLink",
-    o1_id,
-    t2_id,
-    properties=Map([("active", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "R1OrdLink",
+      o1_id,
+      t2_id,
+      properties=Map([("active", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     ctrl1.find_relations(
       "R1OrdLink",
@@ -1064,12 +1070,14 @@ async fn verify_r1_allowed_host_topologies(
     )[0].get("link_seq"),
     Some(@driver.SqlValue::Null),
   )
-  let _ = ctrl1.create_relation(
-    "R1OrdLink",
-    o1_id,
-    t3_id,
-    properties=Map([("active", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "R1OrdLink",
+      o1_id,
+      t3_id,
+      properties=Map([("active", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     ctrl1.find_relations(
       "R1OrdLink",
@@ -1088,13 +1096,15 @@ async fn verify_r1_allowed_host_topologies(
 
   // (c) Concrete input of mixed MergedEntity + nested pure MergedEntity (`R1PureMid`)
   //     + non-member sibling `R1MixConC` must NOT increment `R1PureMid` or `R1MixConA`!
-  let mix_b1 = ctrl1.create_fact(
-    "R1MixConB",
-    Map([
-      ("id", @driver.SqlValue::Text("mix_b_1")),
-      ("tenant", @driver.SqlValue::Text("m")),
-    ]),
-  )
+  let mix_b1 = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1MixConB",
+      Map([
+        ("id", @driver.SqlValue::Text("mix_b_1")),
+        ("tenant", @driver.SqlValue::Text("m")),
+      ]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1105,20 +1115,24 @@ async fn verify_r1_allowed_host_topologies(
     .get("mid_seq"),
     Some(@driver.SqlValue::Int(2L)),
   )
-  let _ = ctrl1.create_fact(
-    "R1MixConC",
-    Map([
-      ("tenant", @driver.SqlValue::Text("m")),
-      ("flag", @driver.SqlValue::Bool(true)),
-    ]),
-  )
-  let mix_a2 = ctrl1.create_fact(
-    "R1MixConA",
-    Map([
-      ("id", @driver.SqlValue::Text("mix_a_2")),
-      ("tenant", @driver.SqlValue::Text("m")),
-    ]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1MixConC",
+      Map([
+        ("tenant", @driver.SqlValue::Text("m")),
+        ("flag", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  let mix_a2 = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1MixConA",
+      Map([
+        ("id", @driver.SqlValue::Text("mix_a_2")),
+        ("tenant", @driver.SqlValue::Text("m")),
+      ]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1141,13 +1155,15 @@ async fn verify_r1_allowed_host_topologies(
   )
 
   // (d) Top-level pure MergedEntity (`R1TopPureAll`)
-  let pure_a1 = ctrl1.create_fact(
-    "R1PureA",
-    Map([
-      ("id", @driver.SqlValue::Text("pa_1")),
-      ("tenant", @driver.SqlValue::Text("p")),
-    ]),
-  )
+  let pure_a1 = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1PureA",
+      Map([
+        ("id", @driver.SqlValue::Text("pa_1")),
+        ("tenant", @driver.SqlValue::Text("p")),
+      ]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1160,14 +1176,20 @@ async fn verify_r1_allowed_host_topologies(
   )
 
   // (e) Mixed MergedRelation concrete input + nested pure MergedRelation + top-level pure MergedRelation
-  let _ = ctrl1.create_relation("R1MixRelB", o1_id, t2_id)
-  let _ = ctrl1.create_relation(
-    "R1MixRelC",
-    o1_id,
-    t2_id,
-    properties=Map([("flag", @driver.SqlValue::Bool(true))]),
-  )
-  let _ = ctrl1.create_relation("R1MixRelA", o1_id, t3_id)
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("R1MixRelB", o1_id, t2_id)
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "R1MixRelC",
+      o1_id,
+      t2_id,
+      properties=Map([("flag", @driver.SqlValue::Bool(true))]),
+    )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("R1MixRelA", o1_id, t3_id)
   assert_eq(
     ctrl1.find_relations(
       "R1MixRelA",
@@ -1192,7 +1214,9 @@ async fn verify_r1_allowed_host_topologies(
     )[0].get("mid_rel_seq"),
     Some(@driver.SqlValue::Int(3L)),
   )
-  let _ = ctrl1.create_relation("R1PureRelY", o1_id, t2_id)
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation("R1PureRelY", o1_id, t2_id)
   assert_eq(
     ctrl1.find_relations(
       "R1TopPureRel",
@@ -1222,47 +1246,55 @@ async fn verify_r1_allowed_host_topologies(
   }
   assert_guard_blocks(
     async fn() {
-      let _ = ctrl1.create_fact(
-        "R1MixConA",
-        Map([
-          ("tenant", @driver.SqlValue::Text("m")),
-          ("mid_seq", @driver.SqlValue::Int(999L)),
-        ]),
-      )
+      let _ = ctrl1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "R1MixConA",
+          Map([
+            ("tenant", @driver.SqlValue::Text("m")),
+            ("mid_seq", @driver.SqlValue::Int(999L)),
+          ]),
+        )
     },
     "R1MixConA.mid_seq (from nested R1PureMid)",
   )
   assert_guard_blocks(
     async fn() {
-      let _ = ctrl1.create_fact(
-        "R1PureW",
-        Map([
-          ("tenant", @driver.SqlValue::Text("p")),
-          ("top_seq", @driver.SqlValue::Int(999L)),
-        ]),
-      )
+      let _ = ctrl1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "R1PureW",
+          Map([
+            ("tenant", @driver.SqlValue::Text("p")),
+            ("top_seq", @driver.SqlValue::Int(999L)),
+          ]),
+        )
     },
     "R1PureW.top_seq (from R1TopPureAll)",
   )
   assert_guard_blocks(
     async fn() {
-      let _ = ctrl1.create_relation(
-        "R1MixRelB",
-        o1_id,
-        t3_id,
-        properties=Map([("mid_rel_seq", @driver.SqlValue::Int(999L))]),
-      )
+      let _ = ctrl1
+        .test_writer(@test_support.TestCap::mint())
+        .create_relation(
+          "R1MixRelB",
+          o1_id,
+          t3_id,
+          properties=Map([("mid_rel_seq", @driver.SqlValue::Int(999L))]),
+        )
     },
     "R1MixRelB.mid_rel_seq (from nested R1PureMidRel)",
   )
   assert_guard_blocks(
     async fn() {
-      let _ = ctrl1.create_relation(
-        "R1PureRelX",
-        o1_id,
-        t3_id,
-        properties=Map([("top_rel_seq", @driver.SqlValue::Int(999L))]),
-      )
+      let _ = ctrl1
+        .test_writer(@test_support.TestCap::mint())
+        .create_relation(
+          "R1PureRelX",
+          o1_id,
+          t3_id,
+          properties=Map([("top_rel_seq", @driver.SqlValue::Int(999L))]),
+        )
     },
     "R1PureRelX.top_rel_seq (from R1TopPureRel)",
   )
@@ -1292,11 +1324,13 @@ async fn verify_r1_allowed_host_topologies(
     Some(@driver.SqlValue::Int(26L)),
   )
   // Follow-up update after Case X1 MUST succeed and preserve seq_strict=26L
-  let _ = ctrl1.update_fact(
-    "R1OrdItem",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ord_2")),
-    Map([("eligible", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = ctrl1
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "R1OrdItem",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("ord_2")),
+      Map([("eligible", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     ctrl1
     .find_one(
@@ -1741,14 +1775,16 @@ async fn verify_r1_allowed_host_topologies(
   register_actions(ctrl2)
   ctrl2.setup()
 
-  let post_ord = ctrl2.create_fact(
-    "R1OrdItem",
-    Map([
-      ("id", @driver.SqlValue::Text("post_restart_ord")),
-      ("tenant", @driver.SqlValue::Text("acme")),
-      ("eligible", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let post_ord = ctrl2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1OrdItem",
+      Map([
+        ("id", @driver.SqlValue::Text("post_restart_ord")),
+        ("tenant", @driver.SqlValue::Text("acme")),
+        ("eligible", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   assert_eq(
     ctrl2
     .find_one(
@@ -1762,13 +1798,15 @@ async fn verify_r1_allowed_host_topologies(
     .get("seq_strict"),
     Some(@driver.SqlValue::Int(30L)),
   )
-  let post_mix = ctrl2.create_fact(
-    "R1MixConA",
-    Map([
-      ("id", @driver.SqlValue::Text("post_restart_mix")),
-      ("tenant", @driver.SqlValue::Text("m")),
-    ]),
-  )
+  let post_mix = ctrl2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1MixConA",
+      Map([
+        ("id", @driver.SqlValue::Text("post_restart_mix")),
+        ("tenant", @driver.SqlValue::Text("m")),
+      ]),
+    )
   assert_eq(
     ctrl2
     .find_one(
@@ -1795,13 +1833,15 @@ async fn verify_r1_allowed_host_topologies(
     .get("mid_seq"),
     Some(@driver.SqlValue::Int(7L)),
   )
-  let post_top = ctrl2.create_fact(
-    "R1PureA",
-    Map([
-      ("id", @driver.SqlValue::Text("post_restart_top")),
-      ("tenant", @driver.SqlValue::Text("p")),
-    ]),
-  )
+  let post_top = ctrl2
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "R1PureA",
+      Map([
+        ("id", @driver.SqlValue::Text("post_restart_top")),
+        ("tenant", @driver.SqlValue::Text("p")),
+      ]),
+    )
   assert_eq(
     ctrl2
     .find_one(
@@ -2960,14 +3000,16 @@ async fn verify_r1_allowed_host_reference_sweeper(
         let rid = "o_" + next_id_num.to_string()
         next_id_num = next_id_num + 1
         let elig = r1_rand_int(rng, 2) == 1
-        let _ = ctrl.create_fact(
-          "SwOrd",
-          Map([
-            ("id", @driver.SqlValue::Text(rid)),
-            ("tenant", @driver.SqlValue::Text(t)),
-            ("elig", @driver.SqlValue::Bool(elig)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "SwOrd",
+            Map([
+              ("id", @driver.SqlValue::Text(rid)),
+              ("tenant", @driver.SqlValue::Text(t)),
+              ("elig", @driver.SqlValue::Bool(elig)),
+            ]),
+          )
         let s_val = if elig {
           Some(next_counter(ord_strict_cnt, t))
         } else {
@@ -2986,13 +3028,15 @@ async fn verify_r1_allowed_host_reference_sweeper(
         next_id_num = next_id_num + 1
         let is_a = r1_rand_int(rng, 2) == 0
         let ent = if is_a { "SwConA" } else { "SwConB" }
-        let _ = ctrl.create_fact(
-          ent,
-          Map([
-            ("id", @driver.SqlValue::Text(rid)),
-            ("tenant", @driver.SqlValue::Text(t)),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            ent,
+            Map([
+              ("id", @driver.SqlValue::Text(rid)),
+              ("tenant", @driver.SqlValue::Text(t)),
+            ]),
+          )
         let s_val = if is_a {
           Some(next_counter(cona_strict_cnt, t))
         } else {
@@ -3020,11 +3064,13 @@ async fn verify_r1_allowed_host_reference_sweeper(
           if cur.strict_seq is Some(_) {
             upd.set("elig", @driver.SqlValue::Bool(r1_rand_int(rng, 2) == 1))
           }
-          let _ = ctrl.update_fact(
-            "SwOrd",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-            upd,
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "SwOrd",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+              upd,
+            )
         }
       } else if op == 3 {
         // Case X1: single-Action delete + same-ID recreate on existing SwOrd or SwConA/SwConB
@@ -3210,10 +3256,12 @@ async fn verify_r1_allowed_host_reference_sweeper(
         if keys.length() > 0 {
           let rid = keys[r1_rand_int(rng, keys.length())]
           let old = mid_rows.get(rid).unwrap()
-          let _ = ctrl.delete_fact(
-            old.entity,
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-          )
+          let _ = ctrl
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              old.entity,
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+            )
           mid_rows.remove(rid)
         }
       } else {

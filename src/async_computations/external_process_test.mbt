@@ -1128,26 +1128,30 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   controller.setup()
 
-  let _ = controller.create_fact(
-    "MediaAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_1")),
-      ("name", @driver.SqlValue::Text("Studio Alpha")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MediaAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_1")),
+        ("name", @driver.SqlValue::Text("Studio Alpha")),
+      ]),
+    )
 
   // 1. Verify `DerivedFieldGuard` rejects direct user writes to `attempt_fence` and co-owned `status`
   let mut guard_rejected_fence = false
   try {
-    let _ = controller.create_fact(
-      "RenderJob",
-      Map([
-        ("id", @driver.SqlValue::Text("bad_fence")),
-        ("account_id", @driver.SqlValue::Text("acc_1")),
-        ("prompt", @driver.SqlValue::Text("x")),
-        ("attempt_fence", @driver.SqlValue::Int(5L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RenderJob",
+        Map([
+          ("id", @driver.SqlValue::Text("bad_fence")),
+          ("account_id", @driver.SqlValue::Text("acc_1")),
+          ("prompt", @driver.SqlValue::Text("x")),
+          ("attempt_fence", @driver.SqlValue::Int(5L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(field="attempt_fence", ..) =>
       guard_rejected_fence = true
@@ -1160,15 +1164,17 @@ async fn run_c03_full_lifecycle_suite(driver : &@driver.DatabaseDriver) -> Unit 
 
   let mut guard_rejected_status = false
   try {
-    let _ = controller.create_fact(
-      "RenderJob",
-      Map([
-        ("id", @driver.SqlValue::Text("bad_status")),
-        ("account_id", @driver.SqlValue::Text("acc_1")),
-        ("prompt", @driver.SqlValue::Text("x")),
-        ("status", @driver.SqlValue::Text("queued")),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "RenderJob",
+        Map([
+          ("id", @driver.SqlValue::Text("bad_status")),
+          ("account_id", @driver.SqlValue::Text("acc_1")),
+          ("prompt", @driver.SqlValue::Text("x")),
+          ("status", @driver.SqlValue::Text("queued")),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(field="status", ..) =>
       guard_rejected_status = true
@@ -1991,33 +1997,39 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
   ep_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u_pro")),
-      ("email", @driver.SqlValue::Text("pro@example.com")),
-      ("tier", @driver.SqlValue::Text("pro")),
-    ]),
-  )
-  let _ = controller.create_fact(
-    "User",
-    Map([
-      ("id", @driver.SqlValue::Text("u_free")),
-      ("email", @driver.SqlValue::Text("free@example.com")),
-      ("tier", @driver.SqlValue::Text("free")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u_pro")),
+        ("email", @driver.SqlValue::Text("pro@example.com")),
+        ("tier", @driver.SqlValue::Text("pro")),
+      ]),
+    )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "User",
+      Map([
+        ("id", @driver.SqlValue::Text("u_free")),
+        ("email", @driver.SqlValue::Text("free@example.com")),
+        ("tier", @driver.SqlValue::Text("free")),
+      ]),
+    )
 
   // Non-matching owner (`tier = free`) does NOT trigger ExternalProcess
-  let _ = controller.create_fact(
-    "WebhookJob",
-    Map([
-      ("id", @driver.SqlValue::Text("wh_free")),
-      ("endpoint", @driver.SqlValue::Text("https://free.hook")),
-      ("contact_email", @driver.SqlValue::Text("free@example.com")),
-      ("owner", @driver.SqlValue::Text("u_free")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WebhookJob",
+      Map([
+        ("id", @driver.SqlValue::Text("wh_free")),
+        ("endpoint", @driver.SqlValue::Text("https://free.hook")),
+        ("contact_email", @driver.SqlValue::Text("free@example.com")),
+        ("owner", @driver.SqlValue::Text("u_free")),
+      ]),
+    )
   let wh_free_rec = controller
     .storage(@kernel.Cap::mint())
     .find_one(
@@ -2033,15 +2045,17 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
   )
 
   // Matching owner (`tier = pro`) triggers attempt_fence = 1 + Outbox + Timeout
-  let _ = controller.create_fact(
-    "WebhookJob",
-    Map([
-      ("id", @driver.SqlValue::Text("wh_pro")),
-      ("endpoint", @driver.SqlValue::Text("https://pro.hook")),
-      ("contact_email", @driver.SqlValue::Text("pro@example.com")),
-      ("owner", @driver.SqlValue::Text("u_pro")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WebhookJob",
+      Map([
+        ("id", @driver.SqlValue::Text("wh_pro")),
+        ("endpoint", @driver.SqlValue::Text("https://pro.hook")),
+        ("contact_email", @driver.SqlValue::Text("pro@example.com")),
+        ("owner", @driver.SqlValue::Text("u_pro")),
+      ]),
+    )
   let wh_pro_1 = controller
     .storage(@kernel.Cap::mint())
     .find_one(
@@ -2058,11 +2072,13 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
 
   // `PlanDriven` blind update on unrelated `memo` column: 0 pre-update SELECTs & fence stays 1!
   spy_driver.select_sqls.clear()
-  let _ = controller.update_fact(
-    "WebhookJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
-    Map([("memo", @driver.SqlValue::Text("just-a-note"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WebhookJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
+      Map([("memo", @driver.SqlValue::Text("just-a-note"))]),
+    )
   assert_eq(spy_driver.select_sqls.length(), 0)
   let wh_pro_after_memo = controller
     .storage(@kernel.Cap::mint())
@@ -2217,11 +2233,13 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Pending,
   )
-  let _ = controller.update_fact(
-    "WebhookJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
-    Map([("enabled", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WebhookJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
+      Map([("enabled", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:deliver_webhook:wh_pro:3")
@@ -2231,11 +2249,13 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
 
   // Re-enable -> enters trigger_match -> attempt 4 + active timeout, then test `Controller::erase_subject`
   // pseudonymizes all `_Outbox_` commands for `u_pro` AND `delete_fact` cancels pending timeout!
-  let _ = controller.update_fact(
-    "WebhookJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
-    Map([("enabled", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WebhookJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
+      Map([("enabled", @driver.SqlValue::Bool(true))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:deliver_webhook:wh_pro:4")
@@ -2263,10 +2283,12 @@ async fn run_c03_no_state_empty_patch_plan_and_pii_suite(
   }
 
   // Delete `wh_pro`: pending attempt 4 timeout is cancelled atomically!
-  let _ = controller.delete_fact(
-    "WebhookJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "WebhookJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("wh_pro")),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:deliver_webhook:wh_pro:4")
@@ -2344,13 +2366,15 @@ async fn run_c03_rollback_and_savepoint_suite(
   ep_engine.attach(controller)
   controller.setup()
 
-  let _ = controller.create_fact(
-    "MediaAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_rb")),
-      ("name", @driver.SqlValue::Text("RB Account")),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MediaAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_rb")),
+        ("name", @driver.SqlValue::Text("RB Account")),
+      ]),
+    )
 
   // 1. Mid-flight `after_dispatch` failure in standalone dispatch rolls back EVERYTHING
   let mut boom_caught = false
@@ -2603,14 +2627,16 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
   )
 
   // Creating doc with both flags true triggers BOTH independent ExternalProcesses in one tx
-  let _ = controller.create_fact(
-    "MediaDoc",
-    Map([
-      ("id", @driver.SqlValue::Text("doc_1")),
-      ("need_ocr", @driver.SqlValue::Bool(true)),
-      ("need_thumb", @driver.SqlValue::Bool(true)),
-    ]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "MediaDoc",
+      Map([
+        ("id", @driver.SqlValue::Text("doc_1")),
+        ("need_ocr", @driver.SqlValue::Bool(true)),
+        ("need_thumb", @driver.SqlValue::Bool(true)),
+      ]),
+    )
   let d1 = controller
     .storage(@kernel.Cap::mint())
     .find_one(
@@ -2641,11 +2667,13 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
   )
 
   // Turning off `need_ocr` cancels ONLY `doc_ocr`'s timeout while preserving `doc_thumb`'s timeout!
-  let _ = controller.update_fact(
-    "MediaDoc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
-    Map([("need_ocr", @driver.SqlValue::Bool(false))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "MediaDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
+      Map([("need_ocr", @driver.SqlValue::Bool(false))]),
+    )
   assert_eq(
     trig_reader.find_trigger_by_key(driver, "extproc:doc_ocr:doc_1:1").unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
@@ -2658,11 +2686,13 @@ async fn run_c03_multi_proc_and_edge_cases_suite(
   )
 
   // Re-enabling `need_ocr` advances ONLY `ocr_fence: 1 -> 2` (`thumb_fence` stays 1!)
-  let _ = controller.update_fact(
-    "MediaDoc",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
-    Map([("need_ocr", @driver.SqlValue::Bool(true))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "MediaDoc",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("doc_1")),
+      Map([("need_ocr", @driver.SqlValue::Bool(true))]),
+    )
   let d1_re = controller
     .storage(@kernel.Cap::mint())
     .find_one(
@@ -3363,19 +3393,23 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
   )
   // Unrelated column update keeps `PlanDriven` 0 pre-update SELECTs
   spy_driver.select_sqls.clear()
-  let _ = controller.update_fact(
-    "DynRenderJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
-    Map([("memo", @driver.SqlValue::Text("blind-note"))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
+      Map([("memo", @driver.SqlValue::Text("blind-note"))]),
+    )
   assert_eq(spy_driver.select_sqls.length(), 0)
 
   // Updating control column `priority_score: 10 -> 20` (trigger_match still true!) MUST NOT cancel timeout
-  let _ = controller.update_fact(
-    "DynRenderJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
-    Map([("priority_score", @driver.SqlValue::Int(20L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_2")),
+      Map([("priority_score", @driver.SqlValue::Int(20L))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:dyn_render:dj_2:1")
@@ -3530,11 +3564,13 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     1L,
     @async_computations.ExternalProcessOutcome::Started,
   )
-  let _ = controller.update_fact(
-    "DynRenderJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_4")),
-    Map([("priority_score", @driver.SqlValue::Int(25L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_4")),
+      Map([("priority_score", @driver.SqlValue::Int(25L))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:dyn_render:dj_4:1")
@@ -3605,11 +3641,13 @@ async fn run_c03_bug_m03_01_dynamic_on_started_suite(
     1L,
     @async_computations.ExternalProcessOutcome::Started,
   )
-  let _ = controller.update_fact(
-    "DynRenderJob",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_5")),
-    Map([("priority_score", @driver.SqlValue::Int(0L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "DynRenderJob",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("dj_5")),
+      Map([("priority_score", @driver.SqlValue::Int(0L))]),
+    )
   assert_eq(
     trig_engine
     .find_trigger_by_key(driver, "extproc:dyn_render:dj_5:1")

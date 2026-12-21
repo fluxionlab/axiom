@@ -393,13 +393,15 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   }
   assert_true(user_id.length() > 0)
 
-  let ver = ctrl.create_fact(
-    "AssetVersion",
-    Map([
-      ("label", @axiom.SqlValue::Text("v-\{iter}")),
-      ("duration_ms", @axiom.SqlValue::Int(4200L)),
-    ]),
-  )
+  let ver = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AssetVersion",
+      Map([
+        ("label", @axiom.SqlValue::Text("v-\{iter}")),
+        ("duration_ms", @axiom.SqlValue::Int(4200L)),
+      ]),
+    )
   let ver_id = ver.id().unwrap()
 
   let node_res = ctrl.dispatch(
@@ -464,10 +466,12 @@ async fn run_perceus_v2_lifecycle_iteration(iter : Int32) -> Int32 {
   assert_eq(get_res.data.length(), 1)
 
   // 5. RecordStateMachine + ExternalProcess + OutboxEngine + ScheduledTriggerEngine
-  let job = ctrl.create_fact(
-    "RenderJob",
-    Map([("prompt", @axiom.SqlValue::Text("frame-\{iter}"))]),
-  )
+  let job = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "RenderJob",
+      Map([("prompt", @axiom.SqlValue::Text("frame-\{iter}"))]),
+    )
   let job_id = job.id().unwrap()
   let _ = ctrl.dispatch(
     "SubmitRenderJob",

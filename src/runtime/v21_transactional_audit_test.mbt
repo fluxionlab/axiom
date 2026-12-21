@@ -182,33 +182,39 @@ async fn run_tx_audit_single_dispatch_suite(
   ctrl.setup()
 
   // Seed existing accounts C (for Update+Update), D (for Update+Delete), and a Tag
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_c")),
-      ("name", @driver.SqlValue::Text("orig_c")),
-      ("balance", @driver.SqlValue::Int(100L)),
-      ("api_key", @driver.SqlValue::Text("SEC_ORIG_C")),
-      ("tax_id", @driver.SqlValue::Text("TAX_ORIG_C")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("acc_d")),
-      ("name", @driver.SqlValue::Text("orig_d")),
-      ("balance", @driver.SqlValue::Int(50L)),
-      ("api_key", @driver.SqlValue::Text("SEC_ORIG_D")),
-      ("tax_id", @driver.SqlValue::Text("TAX_ORIG_D")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AuditTag",
-    Map([
-      ("id", @driver.SqlValue::Text("tag_1")),
-      ("label", @driver.SqlValue::Text("vip")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_c")),
+        ("name", @driver.SqlValue::Text("orig_c")),
+        ("balance", @driver.SqlValue::Int(100L)),
+        ("api_key", @driver.SqlValue::Text("SEC_ORIG_C")),
+        ("tax_id", @driver.SqlValue::Text("TAX_ORIG_C")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("acc_d")),
+        ("name", @driver.SqlValue::Text("orig_d")),
+        ("balance", @driver.SqlValue::Int(50L)),
+        ("api_key", @driver.SqlValue::Text("SEC_ORIG_D")),
+        ("tax_id", @driver.SqlValue::Text("TAX_ORIG_D")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditTag",
+      Map([
+        ("id", @driver.SqlValue::Text("tag_1")),
+        ("label", @driver.SqlValue::Text("vip")),
+      ]),
+    )
 
   ctrl.register_action("AuditedMultiFrame", async fn(wctx, _ictx) {
     // 1. Create + Update -> Create(None, final)
@@ -428,11 +434,13 @@ async fn run_tx_audit_single_dispatch_suite(
   assert_eq(captured_calls.val, 0)
 
   // Reset acc_c balance back to 100L before the multi-frame dispatch
-  let _ = ctrl.update_fact(
-    "AuditAccount",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
-    Map([("balance", @driver.SqlValue::Int(100L))]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "AuditAccount",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("acc_c")),
+      Map([("balance", @driver.SqlValue::Int(100L))]),
+    )
 
   // Dispatch AuditedMultiFrame with idempotency key and secret payload
   let ictx = @runtime.InteractionContext::new(
@@ -581,15 +589,17 @@ async fn run_tx_audit_business_tx_suite(
   let ctrl = @runtime.Controller::new(schema, driver, clock~)
   ctrl.setup()
 
-  let _ = ctrl.create_fact(
-    "AuditAccount",
-    Map([
-      ("id", @driver.SqlValue::Text("bt_x")),
-      ("name", @driver.SqlValue::Text("v1")),
-      ("balance", @driver.SqlValue::Int(10L)),
-      ("api_key", @driver.SqlValue::Text("BT_SECRET_1")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AuditAccount",
+      Map([
+        ("id", @driver.SqlValue::Text("bt_x")),
+        ("name", @driver.SqlValue::Text("v1")),
+        ("balance", @driver.SqlValue::Int(10L)),
+        ("api_key", @driver.SqlValue::Text("BT_SECRET_1")),
+      ]),
+    )
 
   ctrl.register_action("AutoUpdate", async fn(wctx, _ictx) {
     let _ = wctx.update_fact(

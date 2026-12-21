@@ -69,8 +69,12 @@ async fn mdp_entity_case(
   let clock = @runtime.ManualClock::new(initial_ms=mdp_clock_ms)
   let ctrl = @runtime.Controller::new(schema, drv, clock~)
   ctrl.setup()
-  let _ = ctrl.create_fact(own_name, nmd_fields("own", "default"))
-  let _ = ctrl.create_fact(plain_name, nmd_fields("plain", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(own_name, nmd_fields("own", "default"))
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(plain_name, nmd_fields("plain", "default"))
   nmd_rows(ctrl, own_name) + "|" + nmd_rows(ctrl, plain_name)
 }
 
@@ -132,23 +136,28 @@ async fn mdp_relation_case(
   for i in 0..<3 {
     ids.push(
       ctrl
+      .test_writer(@test_support.TestCap::mint())
       .create_fact(node_name, Map([("label", nmd_text("n-" + i.to_string()))]))
       .id()
       .unwrap(),
     )
   }
-  let _ = ctrl.create_relation(
-    own_name,
-    ids[0],
-    ids[1],
-    properties=nmd_fields("own", "default"),
-  )
-  let _ = ctrl.create_relation(
-    plain_name,
-    ids[0],
-    ids[2],
-    properties=nmd_fields("plain", "default"),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      own_name,
+      ids[0],
+      ids[1],
+      properties=nmd_fields("own", "default"),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      plain_name,
+      ids[0],
+      ids[2],
+      properties=nmd_fields("plain", "default"),
+    )
   nmd_rows(ctrl, own_name, relation=true) +
   "|" +
   nmd_rows(ctrl, plain_name, relation=true)

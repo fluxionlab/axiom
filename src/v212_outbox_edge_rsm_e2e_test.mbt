@@ -208,25 +208,29 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
   rt.controller.register_action("ReopenWorkItem", fn(_wctx, _ictx) { () })
   rt.setup()
 
-  let _ = rt.controller.create_fact(
-    "Subscriber",
-    Map([
-      ("id", @axiom.SqlValue::Text("sub_1")),
-      ("email", @axiom.SqlValue::Text("bob@example.com")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Subscriber",
+      Map([
+        ("id", @axiom.SqlValue::Text("sub_1")),
+        ("email", @axiom.SqlValue::Text("bob@example.com")),
+      ]),
+    )
 
   // Path A: RecordStateMachine transition `draft -> approved`, unrelated column update,
   //         `approved -> reopened -> approved` re-entry.
-  let _ = rt.controller.create_fact(
-    "WorkItem",
-    Map([
-      ("id", @axiom.SqlValue::Text("wi_rsm")),
-      ("subscriber_id", @axiom.SqlValue::Text("sub_1")),
-      ("subscriber_email", @axiom.SqlValue::Text("bob@example.com")),
-      ("note", @axiom.SqlValue::Text("rsm-init")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WorkItem",
+      Map([
+        ("id", @axiom.SqlValue::Text("wi_rsm")),
+        ("subscriber_id", @axiom.SqlValue::Text("sub_1")),
+        ("subscriber_email", @axiom.SqlValue::Text("bob@example.com")),
+        ("note", @axiom.SqlValue::Text("rsm-init")),
+      ]),
+    )
   let _ = rt.controller.dispatch(
     "ApproveWorkItem",
     @axiom.InteractionContext::new(
@@ -238,11 +242,13 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
   assert_eq(count_entries_by_outbox(e1, "ob_work_approved_cdc"), 1)
 
   // Unrelated column update on RSM-approved row -> 0 duplicate rising-edge
-  let _ = rt.controller.update_fact(
-    "WorkItem",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("wi_rsm")),
-    Map([("note", @axiom.SqlValue::Text("rsm-note-2"))]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WorkItem",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("wi_rsm")),
+      Map([("note", @axiom.SqlValue::Text("rsm-note-2"))]),
+    )
   let e2 = outbox.list_entries(drv)
   assert_eq(count_entries_by_outbox(e2, "ob_work_approved_edge"), 1)
   assert_eq(count_entries_by_outbox(e2, "ob_work_approved_cdc"), 2)
@@ -267,15 +273,17 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
   // Path B: RSM `draft -> queued` triggers ExternalProcess -> `settle_external_process`
   //         transitions `queued -> approved` -> +1 rising-edge (total 3), then unrelated
   //         update + `erase_subject(Pseudonymize("ANON"))` -> strictly 0 duplicate rising-edge
-  let _ = rt.controller.create_fact(
-    "WorkItem",
-    Map([
-      ("id", @axiom.SqlValue::Text("wi_ep")),
-      ("subscriber_id", @axiom.SqlValue::Text("sub_1")),
-      ("subscriber_email", @axiom.SqlValue::Text("bob@example.com")),
-      ("note", @axiom.SqlValue::Text("ep-init")),
-    ]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "WorkItem",
+      Map([
+        ("id", @axiom.SqlValue::Text("wi_ep")),
+        ("subscriber_id", @axiom.SqlValue::Text("sub_1")),
+        ("subscriber_email", @axiom.SqlValue::Text("bob@example.com")),
+        ("note", @axiom.SqlValue::Text("ep-init")),
+      ]),
+    )
   let _ = rt.controller.dispatch(
     "QueueWorkItem",
     @axiom.InteractionContext::new(
@@ -316,11 +324,13 @@ async fn run_v212_rsm_and_ep_outbox_edge_e2e(
   assert_eq(count_entries_by_outbox(e4, "ob_work_approved_cdc"), 4)
 
   // Unrelated column update on EP-settled row -> 0 duplicate rising-edge
-  let _ = rt.controller.update_fact(
-    "WorkItem",
-    @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("wi_ep")),
-    Map([("note", @axiom.SqlValue::Text("ep-post-settle"))]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .update_fact(
+      "WorkItem",
+      @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text("wi_ep")),
+      Map([("note", @axiom.SqlValue::Text("ep-post-settle"))]),
+    )
   let e5 = outbox.list_entries(drv)
   assert_eq(count_entries_by_outbox(e5, "ob_work_approved_edge"), 3)
   assert_eq(count_entries_by_outbox(e5, "ob_work_approved_cdc"), 5)

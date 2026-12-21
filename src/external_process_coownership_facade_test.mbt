@@ -179,10 +179,12 @@ async fn run_external_process_coownership_facade_case(
     assert_eq(updated.length(), 1)
   })
 
-  let _ = rt.create_fact(
-    "FacBucketStats",
-    Map([("bucket", @axiom.SqlValue::Text("b1"))]),
-  )
+  let _ = rt.controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "FacBucketStats",
+      Map([("bucket", @axiom.SqlValue::Text("b1"))]),
+    )
   let _ = rt.dispatch(
     "FacCreateJob",
     @axiom.InteractionContext::new(

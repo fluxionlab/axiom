@@ -436,42 +436,50 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
   let sq_schema = build_subtree_schema("root_a")
   let sq_ctrl = @runtime.Controller::new(sq_schema, sqlite_drv)
   sq_ctrl.setup()
-  let _ = sq_ctrl.create_fact(
-    "TreeFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("root_a")),
-      ("name", @driver.SqlValue::Text("RootA")),
-      ("parent_id", @driver.SqlValue::Null),
-      ("touches", @driver.SqlValue::Int(0L)),
-    ]),
-  )
-  let _ = sq_ctrl.create_fact(
-    "TreeFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("a_child")),
-      ("name", @driver.SqlValue::Text("ChildA")),
-      ("parent_id", @driver.SqlValue::Text("root_a")),
-      ("touches", @driver.SqlValue::Int(0L)),
-    ]),
-  )
-  let _ = sq_ctrl.create_fact(
-    "TreeFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("a_leaf")),
-      ("name", @driver.SqlValue::Text("LeafA")),
-      ("parent_id", @driver.SqlValue::Text("a_child")),
-      ("touches", @driver.SqlValue::Int(0L)),
-    ]),
-  )
-  let _ = sq_ctrl.create_fact(
-    "TreeFolder",
-    Map([
-      ("id", @driver.SqlValue::Text("sibling_b")),
-      ("name", @driver.SqlValue::Text("SiblingB")),
-      ("parent_id", @driver.SqlValue::Null),
-      ("touches", @driver.SqlValue::Int(0L)),
-    ]),
-  )
+  let _ = sq_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TreeFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("root_a")),
+        ("name", @driver.SqlValue::Text("RootA")),
+        ("parent_id", @driver.SqlValue::Null),
+        ("touches", @driver.SqlValue::Int(0L)),
+      ]),
+    )
+  let _ = sq_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TreeFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("a_child")),
+        ("name", @driver.SqlValue::Text("ChildA")),
+        ("parent_id", @driver.SqlValue::Text("root_a")),
+        ("touches", @driver.SqlValue::Int(0L)),
+      ]),
+    )
+  let _ = sq_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TreeFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("a_leaf")),
+        ("name", @driver.SqlValue::Text("LeafA")),
+        ("parent_id", @driver.SqlValue::Text("a_child")),
+        ("touches", @driver.SqlValue::Int(0L)),
+      ]),
+    )
+  let _ = sq_ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "TreeFolder",
+      Map([
+        ("id", @driver.SqlValue::Text("sibling_b")),
+        ("name", @driver.SqlValue::Text("SiblingB")),
+        ("parent_id", @driver.SqlValue::Null),
+        ("touches", @driver.SqlValue::Int(0L)),
+      ]),
+    )
 
   let locked_ids : Array[String] = []
   sq_ctrl.register_condition("check_subtree_snapshot", cctx => {
@@ -500,42 +508,50 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
     let ctrl1 = @runtime.Controller::new(pg_schema, pg_drv)
     ctrl1.setup()
 
-    let _ = ctrl1.create_fact(
-      "TreeFolder",
-      Map([
-        ("id", @driver.SqlValue::Text("root_a")),
-        ("name", @driver.SqlValue::Text("RootA")),
-        ("parent_id", @driver.SqlValue::Null),
-        ("touches", @driver.SqlValue::Int(0L)),
-      ]),
-    )
-    let _ = ctrl1.create_fact(
-      "TreeFolder",
-      Map([
-        ("id", @driver.SqlValue::Text("a_mid")),
-        ("name", @driver.SqlValue::Text("MidA")),
-        ("parent_id", @driver.SqlValue::Text("root_a")),
-        ("touches", @driver.SqlValue::Int(0L)),
-      ]),
-    )
-    let _ = ctrl1.create_fact(
-      "TreeFolder",
-      Map([
-        ("id", @driver.SqlValue::Text("a_leaf")),
-        ("name", @driver.SqlValue::Text("LeafA")),
-        ("parent_id", @driver.SqlValue::Text("a_mid")),
-        ("touches", @driver.SqlValue::Int(0L)),
-      ]),
-    )
-    let _ = ctrl1.create_fact(
-      "TreeFolder",
-      Map([
-        ("id", @driver.SqlValue::Text("sibling_b")),
-        ("name", @driver.SqlValue::Text("SiblingB")),
-        ("parent_id", @driver.SqlValue::Null),
-        ("touches", @driver.SqlValue::Int(0L)),
-      ]),
-    )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "TreeFolder",
+        Map([
+          ("id", @driver.SqlValue::Text("root_a")),
+          ("name", @driver.SqlValue::Text("RootA")),
+          ("parent_id", @driver.SqlValue::Null),
+          ("touches", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "TreeFolder",
+        Map([
+          ("id", @driver.SqlValue::Text("a_mid")),
+          ("name", @driver.SqlValue::Text("MidA")),
+          ("parent_id", @driver.SqlValue::Text("root_a")),
+          ("touches", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "TreeFolder",
+        Map([
+          ("id", @driver.SqlValue::Text("a_leaf")),
+          ("name", @driver.SqlValue::Text("LeafA")),
+          ("parent_id", @driver.SqlValue::Text("a_mid")),
+          ("touches", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    let _ = ctrl1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "TreeFolder",
+        Map([
+          ("id", @driver.SqlValue::Text("sibling_b")),
+          ("name", @driver.SqlValue::Text("SiblingB")),
+          ("parent_id", @driver.SqlValue::Null),
+          ("touches", @driver.SqlValue::Int(0L)),
+        ]),
+      )
 
     let timeline : Array[String] = []
     let mut tx1_locked_leaf = false
@@ -590,11 +606,13 @@ async test "AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 1
         while !tx1_lock_acquired {
           @async.sleep(5)
         }
-        let _ = ctrl1.update_fact(
-          "TreeFolder",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sibling_b")),
-          Map([("touches", @driver.SqlValue::Int(77L))]),
-        )
+        let _ = ctrl1
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "TreeFolder",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("sibling_b")),
+            Map([("touches", @driver.SqlValue::Int(77L))]),
+          )
         timeline.push("sibling_updated_unblocked")
         sibling_done = true
       })
@@ -753,31 +771,37 @@ async test "Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0
     let tenants = ["t1", "t2", "t3"]
     for t in tenants {
       for s = 1; s <= 10; s = s + 1 {
-        let _ = ctrl.create_fact(
-          "UnsubCapLog",
-          Map([
-            ("id", @driver.SqlValue::Text("u_" + t + "_" + s.to_string())),
-            ("tenant", @driver.SqlValue::Text(t)),
-            ("seq", @driver.SqlValue::Int(s.to_int64())),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "SubCapLog",
-          Map([
-            ("id", @driver.SqlValue::Text("s_" + t + "_" + s.to_string())),
-            ("tenant", @driver.SqlValue::Text(t)),
-            ("seq", @driver.SqlValue::Int(s.to_int64())),
-          ]),
-        )
-        let _ = ctrl.create_fact(
-          "FieldSubCapLog",
-          Map([
-            ("id", @driver.SqlValue::Text("f_" + t + "_" + s.to_string())),
-            ("tenant", @driver.SqlValue::Text(t)),
-            ("seq", @driver.SqlValue::Int(s.to_int64())),
-            ("amount", @driver.SqlValue::Int((s * 10).to_int64())),
-          ]),
-        )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "UnsubCapLog",
+            Map([
+              ("id", @driver.SqlValue::Text("u_" + t + "_" + s.to_string())),
+              ("tenant", @driver.SqlValue::Text(t)),
+              ("seq", @driver.SqlValue::Int(s.to_int64())),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "SubCapLog",
+            Map([
+              ("id", @driver.SqlValue::Text("s_" + t + "_" + s.to_string())),
+              ("tenant", @driver.SqlValue::Text(t)),
+              ("seq", @driver.SqlValue::Int(s.to_int64())),
+            ]),
+          )
+        let _ = ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "FieldSubCapLog",
+            Map([
+              ("id", @driver.SqlValue::Text("f_" + t + "_" + s.to_string())),
+              ("tenant", @driver.SqlValue::Text(t)),
+              ("seq", @driver.SqlValue::Int(s.to_int64())),
+              ("amount", @driver.SqlValue::Int((s * 10).to_int64())),
+            ]),
+          )
       }
     }
     assert_eq(
@@ -949,36 +973,42 @@ async test "Controller/ReadOnlyQuery rich queries + _InteractionEvent_.result_id
     let ctrl = @runtime.Controller::new(schema, spy, clock~)
     ctrl.setup()
 
-    let _ = ctrl.create_fact(
-      "AuditDoc",
-      Map([
-        ("id", @driver.SqlValue::Text("d1")),
-        ("title", @driver.SqlValue::Text("First")),
-        ("group_key", @driver.SqlValue::Text("gA")),
-        ("price", rt22_dec("9.500000")),
-        ("rank", @driver.SqlValue::Int(10L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "AuditDoc",
-      Map([
-        ("id", @driver.SqlValue::Text("d2")),
-        ("title", @driver.SqlValue::Text("Second")),
-        ("group_key", @driver.SqlValue::Text("gA")),
-        ("price", rt22_dec("10.500000")),
-        ("rank", @driver.SqlValue::Int(20L)),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "AuditDoc",
-      Map([
-        ("id", @driver.SqlValue::Text("d3")),
-        ("title", @driver.SqlValue::Text("Third")),
-        ("group_key", @driver.SqlValue::Text("gB")),
-        ("price", rt22_dec("50.000000")),
-        ("rank", @driver.SqlValue::Int(30L)),
-      ]),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditDoc",
+        Map([
+          ("id", @driver.SqlValue::Text("d1")),
+          ("title", @driver.SqlValue::Text("First")),
+          ("group_key", @driver.SqlValue::Text("gA")),
+          ("price", rt22_dec("9.500000")),
+          ("rank", @driver.SqlValue::Int(10L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditDoc",
+        Map([
+          ("id", @driver.SqlValue::Text("d2")),
+          ("title", @driver.SqlValue::Text("Second")),
+          ("group_key", @driver.SqlValue::Text("gA")),
+          ("price", rt22_dec("10.500000")),
+          ("rank", @driver.SqlValue::Int(20L)),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditDoc",
+        Map([
+          ("id", @driver.SqlValue::Text("d3")),
+          ("title", @driver.SqlValue::Text("Third")),
+          ("group_key", @driver.SqlValue::Text("gB")),
+          ("price", rt22_dec("50.000000")),
+          ("rank", @driver.SqlValue::Int(30L)),
+        ]),
+      )
 
     // 1. Controller & ReadOnlyQuery ConditionCheckContext rich queries (count, aggregate, find_page) with 0 tx begins!
     let mut cond_saw_count = 0L
@@ -1255,36 +1285,44 @@ async test "regression: TransactionalAudit(capture_result_ids=true) captures ord
     let ctrl = @runtime.Controller::new(schema, raw_driver)
     ctrl.setup()
 
-    let _ = ctrl.create_fact(
-      "SecretAuditDoc",
-      Map([
-        ("id", @driver.SqlValue::Text("doc_1")),
-        ("title", @driver.SqlValue::Text("Alpha")),
-        ("rank", @driver.SqlValue::Int(10L)),
-        ("secret_code", @driver.SqlValue::Text("top_secret_1")),
-      ]),
-    )
-    let _ = ctrl.create_fact(
-      "SecretAuditDoc",
-      Map([
-        ("id", @driver.SqlValue::Text("doc_2")),
-        ("title", @driver.SqlValue::Text("Beta")),
-        ("rank", @driver.SqlValue::Int(20L)),
-        ("secret_code", @driver.SqlValue::Text("top_secret_2")),
-      ]),
-    )
-    let n1 = ctrl.create_fact(
-      "SecretAuditNote",
-      Map([
-        ("body", @driver.SqlValue::Text("Note for doc_2")),
-        ("note_secret", @driver.SqlValue::Text("hidden_note_secret")),
-      ]),
-    )
-    let _ = ctrl.create_relation(
-      "SecretAuditDoc_notes_doc_SecretAuditNote",
-      "doc_2",
-      n1.id().unwrap(),
-    )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SecretAuditDoc",
+        Map([
+          ("id", @driver.SqlValue::Text("doc_1")),
+          ("title", @driver.SqlValue::Text("Alpha")),
+          ("rank", @driver.SqlValue::Int(10L)),
+          ("secret_code", @driver.SqlValue::Text("top_secret_1")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SecretAuditDoc",
+        Map([
+          ("id", @driver.SqlValue::Text("doc_2")),
+          ("title", @driver.SqlValue::Text("Beta")),
+          ("rank", @driver.SqlValue::Int(20L)),
+          ("secret_code", @driver.SqlValue::Text("top_secret_2")),
+        ]),
+      )
+    let n1 = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "SecretAuditNote",
+        Map([
+          ("body", @driver.SqlValue::Text("Note for doc_2")),
+          ("note_secret", @driver.SqlValue::Text("hidden_note_secret")),
+        ]),
+      )
+    let _ = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "SecretAuditDoc_notes_doc_SecretAuditNote",
+        "doc_2",
+        n1.id().unwrap(),
+      )
 
     // Case A: DataPolicy.attribute_query = ["title"] omits "id"
     let res_pol = ctrl.dispatch(
@@ -1566,15 +1604,17 @@ async test "dynamic_hierarchy_lock_pg_concurrency" {
     ]
     for r in rows {
       let (id, name, parent_id) = r
-      let _ = ctrl.create_fact(
-        "DynTreeFolder",
-        Map([
-          ("id", @driver.SqlValue::Text(id)),
-          ("name", @driver.SqlValue::Text(name)),
-          ("parent_id", parent_id),
-          ("touches", @driver.SqlValue::Int(0L)),
-        ]),
-      )
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "DynTreeFolder",
+          Map([
+            ("id", @driver.SqlValue::Text(id)),
+            ("name", @driver.SqlValue::Text(name)),
+            ("parent_id", parent_id),
+            ("touches", @driver.SqlValue::Int(0L)),
+          ]),
+        )
     }
   }
 

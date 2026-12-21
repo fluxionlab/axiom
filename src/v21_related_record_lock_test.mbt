@@ -439,38 +439,44 @@ async fn run_related_lock_functional_parity(
   let ctrl = @axiom.Controller::new(schema, tracing_drv)
   ctrl.setup()
 
-  let p1 = ctrl.create_fact(
-    "ZParent",
-    Map([
-      ("id", @driver.SqlValue::Text("p1")),
-      ("quota", @driver.SqlValue::Int(50L)),
-      ("counter", @driver.SqlValue::Int(7L)),
-      ("secret_token", @driver.SqlValue::Text("SUPER_SECRET_PARENT_991")),
-    ]),
-  )
+  let p1 = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZParent",
+      Map([
+        ("id", @driver.SqlValue::Text("p1")),
+        ("quota", @driver.SqlValue::Int(50L)),
+        ("counter", @driver.SqlValue::Int(7L)),
+        ("secret_token", @driver.SqlValue::Text("SUPER_SECRET_PARENT_991")),
+      ]),
+    )
   assert_eq(p1.id(), Some("p1"))
-  let _ = ctrl.create_fact(
-    "AChild",
-    Map([
-      ("id", @driver.SqlValue::Text("c1")),
-      ("title", @driver.SqlValue::Text("doc_alpha")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("counter", @driver.SqlValue::Int(3L)),
-      ("parent", @driver.SqlValue::Text("p1")),
-      ("alt_parent_id", @driver.SqlValue::Text("p1")),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AChild",
-    Map([
-      ("id", @driver.SqlValue::Text("c_null_fk")),
-      ("title", @driver.SqlValue::Text("orphan")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("counter", @driver.SqlValue::Int(0L)),
-      ("parent", @driver.SqlValue::Null),
-      ("alt_parent_id", @driver.SqlValue::Text("missing_parent_id")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AChild",
+      Map([
+        ("id", @driver.SqlValue::Text("c1")),
+        ("title", @driver.SqlValue::Text("doc_alpha")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("counter", @driver.SqlValue::Int(3L)),
+        ("parent", @driver.SqlValue::Text("p1")),
+        ("alt_parent_id", @driver.SqlValue::Text("p1")),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AChild",
+      Map([
+        ("id", @driver.SqlValue::Text("c_null_fk")),
+        ("title", @driver.SqlValue::Text("orphan")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("counter", @driver.SqlValue::Int(0L)),
+        ("parent", @driver.SqlValue::Null),
+        ("alt_parent_id", @driver.SqlValue::Text("missing_parent_id")),
+      ]),
+    )
 
   // Track observed snapshots inside condition handlers
   let mut observed_child : @storage.Record? = None
@@ -712,24 +718,28 @@ async fn run_related_lock_functional_parity(
 
   // 8. PolicyBinding dual RelatedRecordLock in reverse ID order (c2->p2, c1->p1)
   //    must lock ZParent(p1), ZParent(p2), AChild(c1), AChild(c2) in exact global topological + id ASC order
-  let _ = ctrl.create_fact(
-    "ZParent",
-    Map([
-      ("id", @driver.SqlValue::Text("p2")),
-      ("quota", @driver.SqlValue::Int(80L)),
-      ("counter", @driver.SqlValue::Int(2L)),
-    ]),
-  )
-  let _ = ctrl.create_fact(
-    "AChild",
-    Map([
-      ("id", @driver.SqlValue::Text("c2")),
-      ("title", @driver.SqlValue::Text("doc_beta")),
-      ("status", @driver.SqlValue::Text("active")),
-      ("counter", @driver.SqlValue::Int(4L)),
-      ("parent", @driver.SqlValue::Text("p2")),
-    ]),
-  )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "ZParent",
+      Map([
+        ("id", @driver.SqlValue::Text("p2")),
+        ("quota", @driver.SqlValue::Int(80L)),
+        ("counter", @driver.SqlValue::Int(2L)),
+      ]),
+    )
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "AChild",
+      Map([
+        ("id", @driver.SqlValue::Text("c2")),
+        ("title", @driver.SqlValue::Text("doc_beta")),
+        ("status", @driver.SqlValue::Text("active")),
+        ("counter", @driver.SqlValue::Int(4L)),
+        ("parent", @driver.SqlValue::Text("p2")),
+      ]),
+    )
   let mut dual_parent_ids : Array[String] = []
   let mut dual_child_ids : Array[String] = []
   ctrl.register_condition("check_dual_related_policy", fn(cctx) raise {
@@ -795,32 +805,38 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
       .get_entity("ZParent")
       .unwrap().table_name
 
-    let _ = ctrl_plain.create_fact(
-      "ZParent",
-      Map([
-        ("id", @driver.SqlValue::Text("p1")),
-        ("quota", @driver.SqlValue::Int(10L)),
-        ("counter", @driver.SqlValue::Int(0L)),
-      ]),
-    )
-    let _ = ctrl_plain.create_fact(
-      "ZParent",
-      Map([
-        ("id", @driver.SqlValue::Text("p2")),
-        ("quota", @driver.SqlValue::Int(99L)),
-        ("counter", @driver.SqlValue::Int(0L)),
-      ]),
-    )
-    let _ = ctrl_plain.create_fact(
-      "AChild",
-      Map([
-        ("id", @driver.SqlValue::Text("c1")),
-        ("title", @driver.SqlValue::Text("doc1")),
-        ("status", @driver.SqlValue::Text("active")),
-        ("counter", @driver.SqlValue::Int(0L)),
-        ("parent", @driver.SqlValue::Text("p1")),
-      ]),
-    )
+    let _ = ctrl_plain
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ZParent",
+        Map([
+          ("id", @driver.SqlValue::Text("p1")),
+          ("quota", @driver.SqlValue::Int(10L)),
+          ("counter", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    let _ = ctrl_plain
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "ZParent",
+        Map([
+          ("id", @driver.SqlValue::Text("p2")),
+          ("quota", @driver.SqlValue::Int(99L)),
+          ("counter", @driver.SqlValue::Int(0L)),
+        ]),
+      )
+    let _ = ctrl_plain
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AChild",
+        Map([
+          ("id", @driver.SqlValue::Text("c1")),
+          ("title", @driver.SqlValue::Text("doc1")),
+          ("status", @driver.SqlValue::Text("active")),
+          ("counter", @driver.SqlValue::Int(0L)),
+          ("parent", @driver.SqlValue::Text("p1")),
+        ]),
+      )
 
     // =========================================================================
     // Part A: Deterministic two-way Mutex handshake proving RelatedRecordLock
@@ -1138,17 +1154,19 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
       if !drift_injected_c1 && sql.contains(child_table) {
         drift_injected_c1 = true
         // Mutate AChild("c1").parent from "p1" to "p2" on a separate real PG connection before FOR UPDATE
-        let _ = ctrl_plain.update_fact(
-          "AChild",
-          @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
-          Map([("parent", @driver.SqlValue::Text("p2"))]),
-        ) catch {
-          err =>
-            raise @driver.DriverError::QueryFailed(
-              sqlstate=None,
-              message="concurrent fk update failed: " + @debug.to_string(err),
-            )
-        }
+        let _ = ctrl_plain
+          .test_writer(@test_support.TestCap::mint())
+          .update_fact(
+            "AChild",
+            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+            Map([("parent", @driver.SqlValue::Text("p2"))]),
+          ) catch {
+            err =>
+              raise @driver.DriverError::QueryFailed(
+                sqlstate=None,
+                message="concurrent fk update failed: " + @debug.to_string(err),
+              )
+          }
       }
     })
     let mut got_toctou_conflict = false
@@ -1188,11 +1206,13 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
 
     // C2 Automatic retry convergence: reset c1.parent = "p1", inject drift once on attempt 1,
     // verify attempt 2 automatically locks ZParent("p2") and converges cleanly!
-    let _ = ctrl_plain.update_fact(
-      "AChild",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
-      Map([("parent", @driver.SqlValue::Text("p1"))]),
-    )
+    let _ = ctrl_plain
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "AChild",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+        Map([("parent", @driver.SqlValue::Text("p1"))]),
+      )
     let mut preread_count = 0
     let mut drift_injected_c2 = false
     toctou_trace.after_preread_hook = Some(async fn(sql) {
@@ -1200,17 +1220,20 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
         preread_count = preread_count + 1
         if !drift_injected_c2 {
           drift_injected_c2 = true
-          let _ = ctrl_plain.update_fact(
-            "AChild",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
-            Map([("parent", @driver.SqlValue::Text("p2"))]),
-          ) catch {
-            err =>
-              raise @driver.DriverError::QueryFailed(
-                sqlstate=None,
-                message="concurrent fk update failed: " + @debug.to_string(err),
-              )
-          }
+          let _ = ctrl_plain
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact(
+              "AChild",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+              Map([("parent", @driver.SqlValue::Text("p2"))]),
+            ) catch {
+              err =>
+                raise @driver.DriverError::QueryFailed(
+                  sqlstate=None,
+                  message="concurrent fk update failed: " +
+                    @debug.to_string(err),
+                )
+            }
         }
       }
     })
@@ -1258,17 +1281,19 @@ async test "PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and F
         del_prereads = del_prereads + 1
         if !del_injected {
           del_injected = true
-          let _ = ctrl_plain.delete_fact(
-            "AChild",
-            @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
-          ) catch {
-            err =>
-              raise @driver.DriverError::QueryFailed(
-                sqlstate=None,
-                message="concurrent child delete failed: " +
-                  @debug.to_string(err),
-              )
-          }
+          let _ = ctrl_plain
+            .test_writer(@test_support.TestCap::mint())
+            .delete_fact(
+              "AChild",
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text("c1")),
+            ) catch {
+              err =>
+                raise @driver.DriverError::QueryFailed(
+                  sqlstate=None,
+                  message="concurrent child delete failed: " +
+                    @debug.to_string(err),
+                )
+            }
         }
       }
     })

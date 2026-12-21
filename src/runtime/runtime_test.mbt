@@ -1002,27 +1002,27 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   controller.setup()
 
   // Seed legitimate Post & Tag
-  let p_rec = controller.create_fact(
-    "Post",
-    Map([("title", @driver.SqlValue::Text("Legit"))]),
-  )
-  let t_rec = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("moonbit"))]),
-  )
+  let p_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Post", Map([("title", @driver.SqlValue::Text("Legit"))]))
+  let t_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("moonbit"))]))
   let pid = p_rec.id().unwrap()
   let tid = t_rec.id().unwrap()
 
   // 1. Direct create_fact on derived property -> forbidden
   let mut err1 = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("Bad")),
-        ("review_count", @driver.SqlValue::Int(99L)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("Bad")),
+          ("review_count", @driver.SqlValue::Int(99L)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1035,11 +1035,13 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 2. Direct update_fact on derived property -> forbidden
   let mut err2 = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("review_count", @driver.SqlValue::Int(123L))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("review_count", @driver.SqlValue::Int(123L))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1052,10 +1054,12 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 3. Direct create_fact and delete_fact on derived entity -> forbidden
   let mut err3a = false
   try {
-    let _ = controller.create_fact(
-      "AuditLog",
-      Map([("note", @driver.SqlValue::Text("forged"))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "AuditLog",
+        Map([("note", @driver.SqlValue::Text("forged"))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="AuditLog",
@@ -1067,7 +1071,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
 
   let mut err3b = false
   try {
-    let _ = controller.delete_fact("AuditLog", @storage.MatchExp::All)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_fact("AuditLog", @storage.MatchExp::All)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="AuditLog",
@@ -1080,12 +1086,14 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 4. Direct create_relation with derived relation property -> forbidden
   let mut err4 = false
   try {
-    let _ = controller.create_relation(
-      "PostTags",
-      pid,
-      tid,
-      properties=Map([("score", @driver.SqlValue::Int(10L))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation(
+        "PostTags",
+        pid,
+        tid,
+        properties=Map([("score", @driver.SqlValue::Int(10L))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="PostTags",
@@ -1098,7 +1106,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   // 5. Direct create_relation and delete_relation on derived relation -> forbidden
   let mut err5a = false
   try {
-    let _ = controller.create_relation("FeaturedTags", pid, tid)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_relation("FeaturedTags", pid, tid)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="FeaturedTags",
@@ -1110,7 +1120,9 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
 
   let mut err5b = false
   try {
-    let _ = controller.delete_relation("FeaturedTags", pid, tid)
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .delete_relation("FeaturedTags", pid, tid)
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="FeaturedTags",
@@ -1154,12 +1166,14 @@ async test "DerivedFieldGuard blocks all external entity/property/relation tampe
   )
 
   // 7. Legitimate fact relation link with non-derived property succeeds
-  let _ = controller.create_relation(
-    "PostTags",
-    pid,
-    tid,
-    properties=Map([("weight", @driver.SqlValue::Int(9L))]),
-  )
+  let _ = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_relation(
+      "PostTags",
+      pid,
+      tid,
+      properties=Map([("weight", @driver.SqlValue::Int(9L))]),
+    )
   assert_eq(
     controller.find_relations("PostTags", source_id=Some(pid)).length(),
     1,
@@ -1462,10 +1476,12 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   )
 
   // Direct delete_fact propagates reactive updates downstream through Scheduler
-  let deleted = controller.delete_fact(
-    "Post",
-    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-  )
+  let deleted = controller
+    .test_writer(@test_support.TestCap::mint())
+    .delete_fact(
+      "Post",
+      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+    )
   assert_eq(deleted.length(), 1)
   assert_eq(
     controller.get_global_value("published_total"),
@@ -1873,38 +1889,40 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   )
   assert_false(controller.derived_guard.is_derived_field("Post", "author"))
 
-  let u_rec = controller.create_fact(
-    "User",
-    Map([("name", @driver.SqlValue::Text("Alice"))]),
-  )
+  let u_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("User", Map([("name", @driver.SqlValue::Text("Alice"))]))
   let uid = u_rec.id().unwrap()
-  let prof_rec = controller.create_fact(
-    "Profile",
-    Map([("bio", @driver.SqlValue::Text("Engineer"))]),
-  )
+  let prof_rec = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Profile", Map([("bio", @driver.SqlValue::Text("Engineer"))]))
   let prof_id = prof_rec.id().unwrap()
 
   // Ordinary fact inline FK write succeeds
-  let ok_post = controller.create_fact(
-    "Post",
-    Map([
-      ("title", @driver.SqlValue::Text("Legit Post")),
-      ("author", @driver.SqlValue::Text(uid)),
-    ]),
-  )
+  let ok_post = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Post",
+      Map([
+        ("title", @driver.SqlValue::Text("Legit Post")),
+        ("author", @driver.SqlValue::Text(uid)),
+      ]),
+    )
   let pid = ok_post.id().unwrap()
   assert_eq(ok_post.get("author"), Some(@driver.SqlValue::Text(uid)))
 
   // 1. ManyToOne derived inline FK blocked on create_fact and update_fact
   let mut blocked_m2o_create = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("P_M2O")),
-        ("primary_reviewer", @driver.SqlValue::Text(uid)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("P_M2O")),
+          ("primary_reviewer", @driver.SqlValue::Text(uid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1916,11 +1934,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_m2o_update = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("primary_reviewer", @driver.SqlValue::Text(uid))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("primary_reviewer", @driver.SqlValue::Text(uid))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1933,13 +1953,15 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   // 2. OneToMany derived inline FK (on target entity) blocked on create_fact and update_fact
   let mut blocked_o2m_create = false
   try {
-    let _ = controller.create_fact(
-      "Post",
-      Map([
-        ("title", @driver.SqlValue::Text("P_O2M")),
-        ("featured_owner", @driver.SqlValue::Text(uid)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Post",
+        Map([
+          ("title", @driver.SqlValue::Text("P_O2M")),
+          ("featured_owner", @driver.SqlValue::Text(uid)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1951,11 +1973,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_o2m_update = false
   try {
-    let _ = controller.update_fact(
-      "Post",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
-      Map([("featured_owner", @driver.SqlValue::Text(uid))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "Post",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(pid)),
+        Map([("featured_owner", @driver.SqlValue::Text(uid))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="Post",
@@ -1968,13 +1992,15 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
   // 3. OneToOne derived inline FK blocked on create_fact and update_fact
   let mut blocked_o2o_create = false
   try {
-    let _ = controller.create_fact(
-      "User",
-      Map([
-        ("name", @driver.SqlValue::Text("Bob")),
-        ("primary_profile", @driver.SqlValue::Text(prof_id)),
-      ]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "User",
+        Map([
+          ("name", @driver.SqlValue::Text("Bob")),
+          ("primary_profile", @driver.SqlValue::Text(prof_id)),
+        ]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="User",
@@ -1986,11 +2012,13 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
   let mut blocked_o2o_update = false
   try {
-    let _ = controller.update_fact(
-      "User",
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(uid)),
-      Map([("primary_profile", @driver.SqlValue::Text(prof_id))]),
-    )
+    let _ = controller
+      .test_writer(@test_support.TestCap::mint())
+      .update_fact(
+        "User",
+        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(uid)),
+        Map([("primary_profile", @driver.SqlValue::Text(prof_id))]),
+      )
   } catch {
     @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity="User",
@@ -2638,10 +2666,9 @@ async test "Entity and Relation computation handles propagate Mutations downstre
   controller.setup()
 
   // Seed default tag for Relation computation
-  let default_tag = controller.create_fact(
-    "Tag",
-    Map([("label", @driver.SqlValue::Text("auto"))]),
-  )
+  let default_tag = controller
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Tag", Map([("label", @driver.SqlValue::Text("auto"))]))
   let default_tag_id = default_tag.id().unwrap()
 
   // Register handles deliberately in REVERSE topological order
