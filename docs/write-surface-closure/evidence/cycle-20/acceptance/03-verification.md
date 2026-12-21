@@ -1,6 +1,6 @@
 # 第 20 圈验收：核对记录
 
-运行的树：本分支 `4f1c6fa` 的干净克隆（验收者会话的临时目录，用完删除）。`4f1c6fa` 与步提交 `d15ff32` 之间只有主 agent 与工作者的记录提交（`1ae152d`、`6ec7dd3`、`4f1c6fa`），`population.md` 与 `evidence/cycle-6/` 在其间没有变化。验收期间主 agent 另提交了 `dac8b70`（任务文件 P-17、账本 N-28），不涉及本步的文件。
+运行的树：本分支 `4f1c6fa` 的干净克隆（验收者会话的临时目录，用完删除）。步提交 `d15ff32` 之后只有两个记录提交（`6ec7dd3` 工作者、`4f1c6fa` 主 agent；`1ae152d` 在 `d15ff32` 之前），`population.md` 与 `evidence/cycle-6/` 在其间没有变化。验收期间主 agent 另提交了 `dac8b70`（任务文件 P-17、账本 N-28），不涉及本步的文件。
 
 ## 1. 交接与独立性
 
@@ -44,10 +44,16 @@
 - **关系作端点。** `Schema::compile` 接受关系名作另一条关系的端点（`src/core/schema.mbt:3809`–`:3824`）。若这样的关系能存连接，连接行就会成为外键目标或连接表端点，SW-029、K2、K10/K11 都要补。
   - 探针（`04-relation-endpoint-probe.mbt`，SQLite、native，输出 `04-relation-endpoint-probe-output-native.txt`）：R2 的端点是 R1。编译与 `setup` 都通过，两条关系都是连接表；建 R2 的连接失败（`no such table: main.R1`）。原因是连接表的外键引用关系名而不是物理表名（`table_map.mbt:2507`–`:2516` 取 `entities.get` 失败时退回逻辑名）。
   - 删除 R1 端点实体后，R1、R2 都是 0 行。
-  - 内联外键布局下宿主是关系时，`entities.get` 为 `None`，不登记外键列（`:2502`）。
-  - 结论：这种关系存不了连接，所以不产生新的对象种类，角色轴不缺这一维。PostgreSQL 上没有运行；按 DDL 读码，`setup` 就会失败，结论相同。存储层接受、却存不了连接的 schema，是范围外的发现，交复评登记。
+  - 第二个探针（`05-relation-endpoint-probe2.mbt`，输出 `05-relation-endpoint-probe2-output-native.txt`）跑了另两种布局：
+    - R3：实体到关系的 n:1，外键放在实体 DE 上、引用 R1。`setup` 通过，但 DE 连一行都建不了（不带外键值也报 `no such table: main.R1`）。
+    - R4：实体到关系的 n:n，关系作连接表的目标（2b 只含 R1、R4）。建连接失败，报同样的错。
+    - 2b 的「create DE with link field」一行在去掉 R3 后只带 `label`，与外键无关。
+  - 宿主是关系的内联外键：`entities.get` 为 `None`，不登记外键列（`:2502`），读码，未执行。
+  - 结论：在 SQLite 上，三种布局都存不了以关系为端点的连接，所以不产生新的对象种类，角色轴不缺这一维。PostgreSQL 上没有运行；按 DDL 读码，`setup` 就会失败，结论相同。存储层接受、却存不了连接的 schema，是范围外的发现，交复评登记。
 - **对称关系。** 存储层非测试源码里 `is_symmetric` 只用于建连接前的重复检查与两个方向的匹配（`er_storage.mbt:4323`、`:4565`、`:1892`、`:4738`，`relation_writes.mbt:207`、`:1256`），不写镜像连接。判「无」。
-- **另外核对的一处。** `update_in_tx_with_ledger` 里的 `collect_inline_fk_transition_checks_in_tx`、`settle_*`（`filtered_views.mbt`）不在 DML 种子 `storage-seeds.tsv` 中，`storage-seeds-identical` 已复跑。它们只采集检查、发事件，不写。
+- **另外核对的一处。** `update_in_tx_with_ledger` 调用 `collect_inline_fk_transition_checks_in_tx`、`settle_*`（`filtered_views.mbt`）。它们不另写的依据：
+  - 附录 F 第 4 栏 SW-036 `update_in_tx` 的可达集只有 `offload_external_blob_fields`、`update_in_tx_with_ledger`，不含别的写种子；
+  - 可达集复算 `49 rows 0 mismatches` 已重跑。
 
 ## 4. 「无」格背后的全称检索（工作者所引，复跑）
 
@@ -65,10 +71,36 @@
   - (xiii)-3 只插入 K13 一行，K1–K12 不变。
   - 第 6 节改一条、加一条，都是判断数的记账。
 - **SW-027、SW-025** 与 `01` 第 2 节一致；SW-025 的合并表一支见第 3 节。
-- **附录 G 的归属是手写映射**（`writeset.py` 的 `SITE`、`CTX`），复算只核对覆盖与编号存在。归属对不对，由我逐条核：
-  - 41 个调用点的 `SITE` 值：打印各行源码对照，全局值表、幂等表、id 序列、实体行的插入与更新、删除的五处、连接操作三处，归属都与语句的目标表相符；
-  - `CTX` 的 14 条（如经 `delete_in_tx` 到达的三处 `UPDATE` 归 K3，经 `create_relation_in_tx` 到达的归点名加 K7）与调用路径相符；
-  - `er_storage.mbt:621` 在 `ERStorage::setup` 里，确实没有附录 F 的行到达。
+- **附录 G 的归属是手写映射**（`writeset.py` 的 `SITE`、`CTX`），复算只核对覆盖与编号存在。归属对不对，我按下面的深度核了：
+  - **`SITE` 的 41 个调用点。** 打印了各调用点所在的源码行，其中多数只显示 `tx.query(sql, params)` 或 `tx.execute(...)`。归属按所在函数与第 3 节读过的方法体判断：
+    - 全局值表与幂等表的写在 `global_state.mbt`、`idempotency.mbt`、`atomic.mbt` 的 `GlobalKey` 分支；
+    - id 序列在 `allocate_*`、`observe_explicit_id_in_tx`；
+    - 实体行的插入与更新，删除的五处，连接操作三处。
+    
+    另对其中 27 个调用点向上 45 行取最近的 SQL 构造与所引表名做了一次性扫描：
+    - 实体或连接的写取 `mapping.table_name` 或 `rel_mapping.table_name`；
+    - 全局值取 `real_dictionary_table_name`；
+    - 幂等表取 `dispatch_idempotency_table_name`；
+    - id 序列是 `nextval`；
+    - `atomic.mbt:303`、`:343`、`:383`、`:667` 与 `global_state.mbt:351`、`:366` 落在 `GlobalKey` 或全局值的共用语句上。
+    
+    都与归属相符。`er_storage.mbt:868`、`:929`、`:2900`、`:3084`、`:3117`、删除的五处、`:4461`、`:4695` 在第 3 节读过方法体。
+  - **`CTX` 的 14 条**（复审时补追，结论不变）。沿调用路径追过：
+    - 经 `delete_in_tx` 到达的三处 `UPDATE` 是阶段 2a 的置空（`er_storage.mbt:3798`），归 K3。
+    - 经 `create_relation_in_tx` 到达的三处 `UPDATE` 是内联外键布局下改写宿主行（`:4268`–`:4280`），归点名加 K7。
+    - 嵌套写一组按 `relation_writes.mbt` 的调用关系追过：
+      - `create_nested_node_in_tx` 在 `:1401` 建行，是根行或 K8；
+      - 在 `:1359`、`:1501` 解除冲突，即 `unbind_exclusive_conflicts_for_link_in_tx`：`:1122` 置空外键，`:1146`、`:1163` 删连接，是 K10；
+      - 在 `:1510` 建连接，是 K9：内联外键经 `UPDATE` 加 K7，连接表经 `:4461`；
+      - `update_with_relations_in_tx_inner` 在 `:1715` 改根行，是点名加 K4；
+      - 在 `:1785` 修剪，即 `prune_existing_links_for_owner_in_tx`：`:1208`、`:1244` 置空外键，`:1305` 删连接，是 K11；
+      - 在 `:1796` 改保留连接的属性，经 `relation_writes.mbt:649`，是 K9；
+      - 在 `:1680`、`:1810` 解除冲突，是 K10；
+      - 在 `:1819` 建连接，是 K9。
+      - `create_with_relations_in_tx` 不修剪，所以它的 `:4695` 只有 K10。
+      
+      这些与 `CTX` 的 14 条逐条相符。
+  - **`er_storage.mbt:621`** 在 `ERStorage::setup` 里，确实没有附录 F 的行到达。
 
 ## 6. TR-154、TR-164
 
