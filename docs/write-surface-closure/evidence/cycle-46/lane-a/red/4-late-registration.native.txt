@@ -1,0 +1,85 @@
+escape-proof: package src, target native, pre-fix ref 04e0447 (04e0447), filter 'async task table late registration*'
+escape-proof: overlaid 46 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        -"accepted" +"declared differently",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", -"pending"],
+      ),
+    ),
+  ],
+  [
+    (
+      "registered after setup",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine first attached to a controller of another schema",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        -"accepted" +"not declared",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        -"accepted" +"declared differently",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", -"pending"],
+      ),
+    ),
+  ],
+)
+Total tests: 8, passed: 6, failed: 2.
+ESCAPE-PROOF: red [test-failure]

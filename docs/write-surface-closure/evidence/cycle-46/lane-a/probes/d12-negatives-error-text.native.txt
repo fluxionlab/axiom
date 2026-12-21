@@ -1,0 +1,6 @@
+self_chosen_async via_context=true attach: returned
+self_chosen_async via_context=true setup: raised RuntimeError::Unsupported: asynchronous computation 'self_chosen_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct'
+self_chosen_async via_context=false attach: returned
+self_chosen_async via_context=false setup: raised RuntimeError::Unsupported: asynchronous computation 'self_chosen_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct'
+shadow_async on Acct, never attached, handle_async_return: raised AsyncError::InvalidConfiguration: async task table '_AsyncTask_shared' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow'
+Total tests: 1, passed: 1, failed: 0.

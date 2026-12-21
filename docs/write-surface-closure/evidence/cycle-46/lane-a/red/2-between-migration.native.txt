@@ -1,0 +1,85 @@
+escape-proof: package src/migration, target native, pre-fix ref 04e0447 (04e0447), filter 'async task table between*'
+escape-proof: overlaid 29 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+    ("accepted", ["done", "pending", "success"]),
+  ),
+  (
+    ("accepted", ["done", "pending", "success"]),
+    ("accepted", ["done", "pending", "success"]),
+  ),
+  (
+    ("accepted", ["done", "pending", "success"]),
+    (
+      "other error: Storage(InvalidQuery(\"async task table identifier 'Taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_one' exceeds dialect max length 63 bytes\"))",
+      ["done", "pending", "success"],
+    ),
+  ),
+] != [
+  (
+    ("rejected", ["done", "pending", "success"]),
+    ("rejected", ["done", "pending", "success"]),
+  ),
+  (
+    ("rejected", ["done", "pending", "success"]),
+    ("rejected", ["done", "pending", "success"]),
+  ),
+  (
+    ("rejected", ["done", "pending", "success"]),
+    ("rejected", ["done", "pending", "success"]),
+  ),
+]`
+diff:
+[
+  (
+    (-"accepted" +"rejected", ["done", "pending", "success"]),
+    (-"accepted" +"rejected", ["done", "pending", "success"]),
+  ),
+  (
+    (-"accepted" +"rejected", ["done", "pending", "success"]),
+    (-"accepted" +"rejected", ["done", "pending", "success"]),
+  ),
+  (
+    (-"accepted" +"rejected", ["done", "pending", "success"]),
+    (
+      -"other error: Storage(InvalidQuery(\"async task table identifier 'Taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_one' exceeds dialect max length 63 bytes\"))"
+      +"rejected",
+      ["done", "pending", "success"],
+    ),
+  ),
+]
+[fluxionlab/axiom] test migration/async_task_table_between_migration_wbtest.mbt:345 ("async task table between: migrating to a schema that gives the previous manifest's task table to the computation on another target is refused on SQLite and PostgreSQL and the table's rows stay") failed: src/migration/async_task_table_between_migration_wbtest.mbt:347:3-366:4@fluxionlab/axiom FAILED: `[
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+  (("accepted", ["failed"]), ("accepted", ["failed"])),
+] != [
+  (
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+  ),
+  (
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+  ),
+  (
+    ("rejected", ["failed", "pending", "success"]),
+    ("rejected", ["failed", "pending", "success"]),
+  ),
+]`
+diff:
+[
+  (
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+  ),
+  (
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+  ),
+  (
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+    (-"accepted" +"rejected", ["failed", +"pending", +"success"]),
+  ),
+]
+Total tests: 6, passed: 2, failed: 4.
+ESCAPE-PROOF: red [test-failure]
