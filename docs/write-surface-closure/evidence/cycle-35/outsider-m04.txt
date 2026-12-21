@@ -1,0 +1,92 @@
+# python3 -B docs/write-surface-closure/evidence/cycle-35/outsider-m04.py 777da16 native base
+# rev 777da16, target native (base expectations)
+=== S1-self-built-Scheduler-runs-own-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S1-run-on-base (expect: the attack writes 1 row) moon test exit=0 -> OK
+    | rows of E after the self-built Scheduler ran: 1
+    | Total tests: 1, passed: 1, failed: 0.
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 5 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-35/outsider-m04.py 777da16 js base
+# rev 777da16, target js (base expectations)
+=== S1-self-built-Scheduler-runs-own-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S1-run-on-base (expect: the attack writes 1 row) moon test exit=0 -> OK
+    | rows of E after the self-built Scheduler ran: 1
+    | Total tests: 1, passed: 1, failed: 0.
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 5 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-35/outsider-m04.py 6d24f13 native
+# rev 6d24f13, target native
+=== S1-self-built-Scheduler-runs-own-handle (expect: rejected in attacker code) moon check exit=1; errors in attacker file 13, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [60, 62, 63]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle], @fluxionlab/axiom/core.Schema) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError
+    | This function has type async (@fluxionlab/axiom/runtime.Scheduler, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.ERStorage, &@fluxionlab/axiom/driver.TransactionConn, Int64, Array[&@fluxionlab/axiom/runtime.Runt
+    // CTOR line [60]: error
+    // INIT line [62]: error
+    // PROP line [63]: error
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 25, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [9, 10, 11, 12, 13, 14]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle]) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError, which requires 2 arguments, b
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle], @fluxionlab/axiom/core.Schema) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError
+    // NEW line [9]: error
+    // NEWS line [10]: error
+    // IA line [11]: error
+    // IAA line [12]: error
+    // PR line [13]: error
+    // PRA line [14]: error
+=== S2-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 18, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [3, 4, 5, 6, 7, 8]
+    | This function has type async (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, Array[@fluxionlab/axiom/storage.RecordMutationEvent]) -> Unit raise @fluxionlab/
+    // RR line [3]: error
+    // PM line [4]: error
+    // PM1 line [5]: error
+    // NB line [6]: error
+    // CI line [7]: error
+    // FI line [8]: error
+=== S3-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 6 failures 0
+[exit 0]
+
+# python3 -B docs/write-surface-closure/evidence/cycle-35/outsider-m04.py 6d24f13 js
+# rev 6d24f13, target js
+=== S1-self-built-Scheduler-runs-own-handle (expect: rejected in attacker code) moon check exit=1; errors in attacker file 13, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [60, 62, 63]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle], @fluxionlab/axiom/core.Schema) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError
+    | This function has type async (@fluxionlab/axiom/runtime.Scheduler, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.ERStorage, &@fluxionlab/axiom/driver.TransactionConn, Int64, Array[&@fluxionlab/axiom/runtime.Runt
+    // CTOR line [60]: error
+    // INIT line [62]: error
+    // PROP line [63]: error
+=== S2-each-gated-Scheduler-symbol (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 25, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [9, 10, 11, 12, 13, 14]
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle]) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError, which requires 2 arguments, b
+    | This function has type (@fluxionlab/axiom/internal/kernel.Cap, Array[&@fluxionlab/axiom/runtime.ComputationHandle], @fluxionlab/axiom/core.Schema) -> @fluxionlab/axiom/runtime.Scheduler raise @fluxionlab/axiom/runtime.RuntimeError
+    // NEW line [9]: error
+    // NEWS line [10]: error
+    // IA line [11]: error
+    // IAA line [12]: error
+    // PR line [13]: error
+    // PRA line [14]: error
+=== S2-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== S3-each-gated-Controller-pipeline-method (capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 18, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [3, 4, 5, 6, 7, 8]
+    | This function has type async (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, Array[@fluxionlab/axiom/storage.RecordMutationEvent]) -> Unit raise @fluxionlab/
+    // RR line [3]: error
+    // PM line [4]: error
+    // PM1 line [5]: error
+    // NB line [6]: error
+    // CI line [7]: error
+    // FI line [8]: error
+=== S3-ctl-same-six-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 6 failures 0
+[exit 0]
+

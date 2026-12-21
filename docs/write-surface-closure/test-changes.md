@@ -32,6 +32,12 @@
 - **唯一的记号。** `.blob_store()` 的调用处多一个 `@kernel.Cap::mint()` 实参（设计契约 3 B 类第 2 条）。`ensure_blob_store` 在测试与可执行文档里没有调用；两个 `set_blob_store` 在测试与可执行文档里没有调用，删除它们不改任何测试。
 - **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`，比对输出在 `evidence/cycle-28/lane-a/05-reverse-compare.txt`。
 
+### M-04 第 (1) 步：六个管道函数与 `Scheduler` 的两个构造函数、四个运行方法加闸
+
+- **文件名单。** `git diff --name-only 777da16 6d24f13 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'`，共 7 个既有文件：`src/async_computations/async_hygiene_compat_test.mbt`（3 处）、`src/computations/computation_generative_fuzz_test.mbt`（3 处）、`src/computations/scoped_sequence_contract_test.mbt`（12 处）、`src/computations/scoped_sequence_host_boundary_test.mbt`（13 处）、`src/computations/state_machine_contract_test.mbt`（4 处）、`src/runtime/pg_transaction_protocol_test.mbt`（3 处）、`src/runtime/v2_replica_telemetry_blob_test.mbt`（1 处）。处数是该文件中 `@kernel.Cap::mint()` 在两个提交间的增量，合计 39。可执行文档与 `src/write_model_prototype/` 没有调用这 12 个符号，未改。
+- **唯一的记号。** 12 个加闸符号（`Controller::run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx`、`notify_before_commit_in_tx`、`claim_idempotency_in_tx`、`finish_idempotency_in_tx`，`Scheduler::new`、`new_with_schema`、`initialize_all_with_async_hooks`、`initialize_all`、`propagate_with_async_hooks`、`propagate`）的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`（设计契约 3 B 类第 2 条）。
+- **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`；在 `6d24f13` 上的比对输出除提交号外与 `evidence/cycle-28/lane-a/05-reverse-compare.txt` 逐字节相同（`evidence/cycle-35/gates.txt`「contract 3 class B」一节）。7 个文件都在「与基线逐字节相同」的 92 个之中。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法

@@ -1,0 +1,377 @@
+## commit
+$ git rev-parse --short HEAD; git rev-parse --short 6d24f13; git diff --stat 6d24f13 HEAD -- src README.mbt.md; echo src-and-readme-diff-vs-step-done
+6d24f13
+6d24f13
+src-and-readme-diff-vs-step-done
+[exit 0]
+
+$ git diff --stat 777da16 6d24f13 -- src README.mbt.md | tail -1
+ 18 files changed, 220 insertions(+), 44 deletions(-)
+[exit 0]
+
+## interface hygiene: moon info && moon fmt leave the tree unchanged
+$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+moon-exit=0
+status-done
+[exit 0]
+
+## the twelve symbols of this step: every signature line in the nine non-internal .mbti carries @kernel.Cap (contract 1 B (3))
+$ grep -hnE '^pub (async )?fn(\[[^]]*\])? (Controller::(run_in_retryable_framework_transaction|propagate_mutations_in_tx|propagate_mutations_with_phase1_in_tx|notify_before_commit_in_tx|claim_idempotency_in_tx|finish_idempotency_in_tx)|Scheduler::(new|new_with_schema|initialize_all_with_async_hooks|initialize_all|propagate_with_async_hooks|propagate))\(' src/pkg.generated.mbti src/*/pkg.generated.mbti | tee $S/g/twelve.txt; echo lines=$(wc -l < $S/g/twelve.txt); echo without-cap=$(grep -vc '@kernel\.Cap' $S/g/twelve.txt)
+367:pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
+389:pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
+400:pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+405:pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+406:pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+433:pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+705:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+706:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+709:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+710:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+711:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+712:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+lines= 12
+without-cap=0
+[exit 0]
+
+$ git diff 777da16 6d24f13 -- 'src/*pkg.generated.mbti' 'src/pkg.generated.mbti' | grep -E '^[-+][^-+]' | sed -E 's/\(.*//' | sort | uniq -c
+   1 +pub async fn Controller::claim_idempotency_in_tx
+   1 +pub async fn Controller::finish_idempotency_in_tx
+   1 +pub async fn Controller::notify_before_commit_in_tx
+   1 +pub async fn Controller::propagate_mutations_in_tx
+   1 +pub async fn Controller::propagate_mutations_with_phase1_in_tx
+   1 +pub async fn Scheduler::initialize_all
+   1 +pub async fn Scheduler::initialize_all_with_async_hooks
+   1 +pub async fn Scheduler::propagate
+   1 +pub async fn Scheduler::propagate_with_async_hooks
+   1 +pub async fn[T] Controller::run_in_retryable_framework_transaction
+   1 +pub fn Scheduler::new
+   1 +pub fn Scheduler::new_with_schema
+   1 -pub async fn Controller::claim_idempotency_in_tx
+   1 -pub async fn Controller::finish_idempotency_in_tx
+   1 -pub async fn Controller::notify_before_commit_in_tx
+   1 -pub async fn Controller::propagate_mutations_in_tx
+   1 -pub async fn Controller::propagate_mutations_with_phase1_in_tx
+   1 -pub async fn Scheduler::initialize_all
+   1 -pub async fn Scheduler::initialize_all_with_async_hooks
+   1 -pub async fn Scheduler::propagate
+   1 -pub async fn Scheduler::propagate_with_async_hooks
+   1 -pub async fn[T] Controller::run_in_retryable_framework_transaction
+   1 -pub fn Scheduler::new
+   1 -pub fn Scheduler::new_with_schema
+[exit 0]
+
+## progress measure ungated-plumbing (5 expected; trial run with M03_EXCLUDE=none: the Type::name M-03 symbols print gated)
+$ bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): ungated
+ComputationContext::set_internal_state (TR-147): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::claim_idempotency_in_tx (TR-140): gated
+Controller::finish_idempotency_in_tx (TR-141): gated
+Controller::notify_before_commit_in_tx (TR-126): gated
+Controller::propagate_mutations_in_tx (TR-124): gated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): gated
+Controller::register_computation (SC-031): ungated
+Controller::run_in_retryable_framework_transaction (HX-059): gated
+Scheduler::initialize_all (TR-166): gated
+Scheduler::initialize_all_with_async_hooks (TR-165): gated
+Scheduler::new (SC-037): gated
+Scheduler::new_with_schema (SC-038): gated
+Scheduler::propagate (TR-168): gated
+Scheduler::propagate_with_async_hooks (TR-167): gated
+distinct symbols 17; ungated 5
+[exit 0]
+
+$ M03_EXCLUDE=none bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh | grep -cE ': gated$'; M03_EXCLUDE=none bash docs/write-surface-closure/evidence/cycle-34/acceptor/m04-initial.sh | tail -1
+61
+distinct symbols 67; ungated 5
+[exit 0]
+
+## .mbti: Controller::atomic_*, BusinessTransactionScope::atomic_*, set_blob_store (0 expected)
+$ grep -nE 'Controller::atomic_|BusinessTransactionScope::atomic_|set_blob_store' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+       0
+[exit 0]
+
+## src/internal/kernel public face (only Cap and Cap::mint)
+$ cat src/internal/kernel/pkg.generated.mbti
+// Generated using `moon info`, DON'T EDIT IT
+package "fluxionlab/axiom/internal/kernel"
+
+// Values
+
+// Errors
+
+// Types and methods
+type Cap
+pub fn Cap::mint() -> Self
+
+// Type aliases
+
+// Traits
+[exit 0]
+
+## D-02 leak forms and Cap shapes (contract 1 B (4))
+$ bash docs/write-surface-closure/evidence/cycle-27/acceptance/mbti_checks.sh $PWD 6d24f13
+non-internal mbti at 6d24f13:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 63
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+  … plus 46 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 44
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+357:pub struct Controller {
+358-  schema : @core.Schema
+359-  derived_guard : DerivedFieldGuard
+360-  config : ControllerConfig
+361-  // private fields
+362-}
+381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
+# HEAD 6d24f13 (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      63
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  53 Self, @kernel.Cap, 
+   1 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+   1 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+   1 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+
+## M-03 progress measure: ungated storage symbols (0 expected)
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh 6d24f13
+# rev 6d24f13
+storage write methods ungated: 0 of       44
+absent Controller.storage (public field of Controller)
+gated Controller::driver
+gated Controller::read_replica_driver
+gated @driver.with_transaction
+gated Controller::blob_store
+gated ERStorage::blob_store
+gated ERStorage::ensure_blob_store
+other storage-side symbols ungated: 0
+ungated-storage-symbols: 0
+[exit 0]
+
+## D-20 (i): the read-only entry and its error type
+$ grep -nE 'read_external_blob|suberror ExternalBlobReadError|type ExternalBlobReadError' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+[exit 0]
+
+## contract 1 B (5): every pub line added since e225a67 has a population row
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | grep -cE ' MISSING$'; bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | sed -n '1,4p'
+0
+# rev 6d24f13
+non-internal .mbti files: 9
+added lines: 76
+## added lines that are not pub lines (printed for inspection)
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | grep -E '^[^#].*(Scheduler::|_in_tx|run_in_retryable)'
+Controller::claim_idempotency_in_tx TR-140
+Controller::finish_idempotency_in_tx TR-141
+Controller::notify_before_commit_in_tx TR-126
+Controller::propagate_mutations_in_tx TR-124
+Controller::propagate_mutations_with_phase1_in_tx TR-125
+Controller::run_in_retryable_framework_transaction HX-059
+ERStorage::atomic_compare_and_set_global_in_tx SW-003
+ERStorage::atomic_compare_and_set_in_tx SW-004
+ERStorage::atomic_delta_in_tx SW-006
+ERStorage::atomic_increment_global_in_tx SW-009
+ERStorage::atomic_increment_in_tx SW-010
+ERStorage::claim_dispatch_idempotency_in_tx SW-011
+ERStorage::compare_and_set_record_in_tx SW-013
+ERStorage::compare_and_set_relation_in_tx SW-015
+ERStorage::create_batch_in_tx SW-018
+ERStorage::create_in_tx SW-019
+ERStorage::create_relation_in_tx SW-021
+ERStorage::create_with_relations_in_tx SW-023
+ERStorage::delete_beyond_cap_window_in_tx SW-025
+ERStorage::delete_dispatch_idempotency_entries_in_tx SW-026
+ERStorage::delete_in_tx SW-027
+ERStorage::delete_relation_in_tx SW-029
+ERStorage::ensure_record_by_key_in_tx SW-030
+ERStorage::finish_dispatch_idempotency_in_tx SW-031
+ERStorage::lock_global_key_in_tx SW-032
+ERStorage::set_global_value_in_tx SW-034
+ERStorage::update_in_tx SW-036
+ERStorage::update_relation_by_id_in_tx SW-039
+ERStorage::update_relation_in_tx SW-040
+ERStorage::update_with_relations_in_tx SW-042
+ERStorage::upsert_by_key_in_tx SW-044
+[exit 0]
+
+## contract 1 B (7), third clause: kernel.Cap in non-test, non-internal source is a parameter declaration or a call argument
+$ bash $S/g/capforms.sh $S/g/cap-lines.txt
+total:      413
+parameter declarations '_cap : @kernel.Cap,' : 63
+call arguments '@kernel.Cap::mint()' : 350
+neither (must be 0): 0
+mint not directly a call argument (must be 0): 0
+mint sites by package:
+  71 async_computations
+   2 computations
+ 148 migration
+   1 root
+  88 runtime
+  40 storage
+[exit 0]
+
+$ git stash list >/dev/null; git show 777da16:src/runtime/scheduler.mbt >/dev/null && echo base-readable
+base-readable
+[exit 0]
+
+## contract 3 class B: reverse compare of the tests and executable documents changed since e225a67
+$ bash docs/write-surface-closure/evidence/cycle-27/gate/05-reverse-compare.sh 6d24f13 $S/g/rev > $S/g/rev.txt 2>&1; echo script-exit=$?; grep -E '^(# rev|occurrences|files changed|moon fmt|identical|DIFFERS|NEW|same|DIFFERENT)' $S/g/rev.txt
+script-exit=0
+# rev 6d24f13 exported to scratch
+occurrences: 0
+files changed or added since e225a67: 98
+moon fmt exit=0
+DIFFERS README.mbt.md
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+identical: 92; differ: 3; new: 3
+same src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+same src/pg_retention_and_atomic_test.mbt
+[exit 0]
+
+$ diff <(sed 's/[0-9a-f]\{7\}/REV/g' $S/g/rev.txt) <(sed 's/[0-9a-f]\{7\}/REV/g' docs/write-surface-closure/evidence/cycle-28/lane-a/05-reverse-compare.txt); echo whole-output-compared-with-cycle-28-lane-a-a23bfa2
+whole-output-compared-with-cycle-28-lane-a-a23bfa2
+[exit 0]
+
+$ git diff --name-only 777da16 6d24f13 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'
+src/async_computations/async_hygiene_compat_test.mbt
+src/computations/computation_generative_fuzz_test.mbt
+src/computations/scoped_sequence_contract_test.mbt
+src/computations/scoped_sequence_host_boundary_test.mbt
+src/computations/state_machine_contract_test.mbt
+src/runtime/pg_transaction_protocol_test.mbt
+src/runtime/v2_replica_telemetry_blob_test.mbt
+[exit 0]
+
+## population.md only through the generator (unchanged by this step)
+$ git diff --stat 777da16 HEAD -- docs/write-surface-closure/population.md docs/write-surface-closure/population-additions.md docs/write-surface-closure/evidence/cycle-6; echo population-diff-done
+population-diff-done
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-30/regen.sh 6d24f13 $S/g/regen; cat $S/g/regen/check.txt | head -4
+population.md: identical to 6d24f13
+violations 0
+rows 416 appendix-H 416 locked 145 unlocked 271
+missing disposition 0 missing step 0
+by disposition: {'不关闭': 63, '删除': 24, '暂定': 255, '加闸': 68, '保留': 4, '改为私有': 1, '不适用': 1}
+by step: {'不再裁定': 126, 'M-04 末': 281, 'M-06 末': 9}
+[exit 0]
+
+## contract 1 B (2)(3)(3a) on the rows landed at M-03 (b23.py over a fresh carry run against the step commit)
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 6d24f13:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 6d24f13 --work $S/g/cb/work --out $S/g/cb/out > /dev/null; sed -n 13,14p $S/g/cb/out/summary.txt
+target: 6d24f13; default base: 0a81e35; --bases entries: 42; normalisation: full; bare-line reading: all
+rows 416: 沿用 57, 重裁 359
+[exit 0]
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-34/b23.py $S/g/cb/out/rows.tsv > $S/g/b23.txt; echo b23-exit=$?; grep -cE '	OK$' $S/g/b23.txt; grep -E 'FAIL' $S/g/b23.txt | head; tail -12 $S/g/b23.txt
+b23-exit=0
+54
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: TR-098 TR-099
+    member present and without @kernel.Cap: True (src/runtime/pkg.generated.mbti:427 `pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditCo`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-080	ERStorage::new	M-04 末	premise text: HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04，M-04
+    premise rows landed in M-03 (checked above, failures 0): 0; premise rows landing later: HX-052 TR-165 TR-166 TR-167 TR-168 TR-071
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:299 `pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistr`)
+    OK  (no premise row lands in M-03: B (3a) for this row falls to its own milestone; member checked only)
+HX-081	ERStorage::with_blob_store	M-04 末	premise text: SW-001–SW-044 加闸，M-03
+    premise rows landed in M-03 (checked above, failures 0): 44 (SW-001–SW-044); premise rows landing later: none
+    member present and without @kernel.Cap: True (src/storage/pkg.generated.mbti:314 `pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, prope`)
+    OK
+B (3a) rows 4 ; failures 0
+[exit 0]
+

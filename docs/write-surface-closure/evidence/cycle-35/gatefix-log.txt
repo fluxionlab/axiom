@@ -1,0 +1,5 @@
+# python3 -I docs/write-surface-closure/evidence/cycle-35/gatefix.py native (run once on the working tree after add_cap_param.py; then moon check --deny-warn on native and js: 0 errors)
+iteration 1: 148 error locations, patched 23, unmatched 0 []
+iteration 2: 118 error locations, patched 24, unmatched 17 [('src/async_computations/scheduled_trigger.mbt', 4689, 60), ('src/async_computations/scheduled_trigger.mbt', 4686, 13), ('src/async_computations/scheduled_trigger.mbt', 4684, 16), ('src/async_computations/scheduled_trigger.mbt', 4678, 14), ('src/async_computations/scheduled_trigger.mbt', 4594, 23), ('src/async_computations/scheduled_trigger.mbt', 4193, 23)]
+iteration 3: 157 error locations, patched 35, unmatched 0 []
+iteration 4: 0 errors (exit 0); done; 82 call sites patched; 2s
