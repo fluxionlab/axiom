@@ -1,0 +1,217 @@
+$ git diff --quiet 5031a92 -- src
+exit=0
+## gate: stale_check on the tables P1 reads, at the working tree's src
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/sink-encl.tsv 5031a92
+5031a92	rows=140	resolve=140	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv 5031a92
+5031a92	rows=203	resolve=203	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv 5031a92
+5031a92	rows=230	resolve=230	stale=0
+exit=0
+## p1x.py without options is byte-identical to p1.py
+$ cmp <(python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned) <(python3 -I docs/write-surface-closure/evidence/cycle-40/lane-b/p1/p1x.py docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned) && echo identical
+identical
+exit=0
+## the union without exclusions equals the first batch's (cycle 40) step-8 list, line numbers dropped
+$ diff <(python3 -I docs/write-surface-closure/evidence/cycle-40/lane-b/p1/p1x.py docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned | sed -n '/^== union/,$p' | grep -E '^(REPORT|GUARDED)' | cut -f1,2,3 | sed 's/:[0-9]*\t/\t/' | sort) <(sed 's/:[0-9]*\t/\t/' docs/write-surface-closure/evidence/cycle-40/lane-b/p1/step8-list.tsv | sort) && echo same-44
+same-44
+exit=0
+## P1 with the exclusion table and the nineteen rows as focus
+$ python3 -I docs/write-surface-closure/evidence/cycle-40/lane-b/p1/p1x.py --exclude docs/write-surface-closure/evidence/cycle-41/lane-b/p1/exclusion.tsv --focus docs/write-surface-closure/evidence/cycle-41/lane-b/p1/nineteen.txt docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+checks: require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned
+== group base
+entries 43 reached 118 guarded-stops 12 unguarded write declarations 9 excluded 0
+GUARDED	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:643	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:668	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:735	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:865	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:890	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:921	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+REPORT	src/runtime/protocol.mbt:541	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:568	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:590	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1513	apply_computation_output
+== group async
+ENTRY	src/async_computations/engine.mbt:625	AsyncComputationEngine::handle_async_return	node
+entries 1 reached 19 guarded-stops 6 unguarded write declarations 3 excluded 1
+GUARDED	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	require_property_owner
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1513	apply_computation_output
+EXCLUDED	src/async_computations/engine.mbt:586	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
+== group migration
+ENTRY	src/migration/keyset_batch.mbt:495	run_batched_short_tx_phase2	node
+ENTRY	src/migration/recompute_executor.mbt:3595	run_migration_recomputations_in_tx	node
+entries 2 reached 30 guarded-stops 0 unguarded write declarations 21 excluded 0
+REPORT	src/migration/ddl_executor.mbt:1538	apply_pre_recompute_constraint_cleanup_in_tx
+REPORT	src/migration/ddl_executor.mbt:1598	ensure_entity_identity_index_for_entity_in_tx
+REPORT	src/migration/ddl_executor.mbt:1629	ensure_entity_identity_indexes_in_tx
+REPORT	src/migration/lock.mbt:391	MigrationLockGuard::heartbeat
+REPORT	src/migration/recompute_executor.mbt:1636	invalidate_async_task_table_by_name_in_tx
+REPORT	src/migration/recompute_executor.mbt:174	apply_fact_backfill_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:1745	clear_computation_internal_cache_in_tx
+REPORT	src/migration/recompute_executor.mbt:2626	write_migration_scalar_value_in_tx
+REPORT	src/migration/recompute_executor.mbt:2784	apply_migration_computation_output_in_tx
+REPORT	src/migration/recompute_executor.mbt:3407	apply_event_rebuild_properties_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:3595	run_migration_recomputations_in_tx
+REPORT	src/migration/recompute_executor.mbt:4797	seed_scoped_sequences_in_tx
+REPORT	src/migration/run_state.mbt:653	mark_migration_op_complete_in_tx
+REPORT	src/migration/run_state.mbt:925	update_migration_run_phase_in_tx
+REPORT	src/migration/run_state.mbt:968	update_migration_run_checkpoint_in_tx
+REPORT	src/migration/set_backfill.mbt:1760	try_recompute_lookup_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2004	try_recompute_abelian_agg_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2719	try_recompute_extremum_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx
+REPORT	src/migration/state_machine_migration.mbt:420	apply_rsm_state_graph_mapping_in_tx
+REPORT	src/migration/state_machine_migration.mbt:44	write_persisted_sm_state_in_tx
+== group fence
+ENTRY	src/async_computations/external_process.mbt:1057	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	node
+entries 1 reached 2 guarded-stops 0 unguarded write declarations 1 excluded 0
+REPORT	src/runtime/protocol.mbt:951	ComputationContext::advance_external_process_fence
+== group app
+ENTRY	src/runtime/protocol.mbt:951	ComputationContext::advance_external_process_fence	node
+ENTRY	src/runtime/protocol.mbt:1008	ComputationContext::aggregate	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:568	ComputationContext::atomic_compare_and_set_internal_state	node
+ENTRY	src/runtime/protocol.mbt:865	ComputationContext::atomic_delta_owned	node
+ENTRY	src/runtime/protocol.mbt:590	ComputationContext::atomic_increment_internal_state	node
+ENTRY	src/runtime/protocol.mbt:890	ComputationContext::compare_and_set_owned	node
+ENTRY	src/runtime/protocol.mbt:921	ComputationContext::compare_and_set_relation_owned	node
+ENTRY	src/runtime/protocol.mbt:996	ComputationContext::count	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	node
+ENTRY	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	node
+ENTRY	src/runtime/protocol.mbt:317	ComputationContext::dialect	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key	node
+ENTRY	src/runtime/protocol.mbt:425	ComputationContext::find_first_relation_by_fields_for_update	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:370	ComputationContext::find_one	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:1020	ComputationContext::find_page	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:356	ComputationContext::find_records	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:412	ComputationContext::find_relation_by_id	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:394	ComputationContext::find_relations	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:345	ComputationContext::get_global_value	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:541	ComputationContext::lock_internal_state	node
+ENTRY	src/runtime/protocol.mbt:138	ComputationContext::new	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:306	ComputationContext::schedule_timer	node
+ENTRY	src/runtime/protocol.mbt:331	ComputationContext::schema	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state	node
+ENTRY	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	node
+ENTRY	src/runtime/protocol.mbt:337	ComputationContext::table_map	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:325	ComputationContext::tx_id	not-a-node (reaches no write sink along call edges)
+ENTRY	src/runtime/protocol.mbt:643	ComputationContext::update_owned_entity	node
+ENTRY	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	node
+ENTRY	src/runtime/protocol.mbt:735	ComputationContext::update_owned_relation_by_id	node
+ENTRY	src/runtime/protocol.mbt:668	ComputationContext::upsert_owned_entity_by_key	node
+entries 33 reached 34 guarded-stops 12 unguarded write declarations 7 excluded 0
+GUARDED	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:643	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:668	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:735	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:865	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:890	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:921	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+REPORT	src/runtime/protocol.mbt:541	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:568	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:590	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/protocol.mbt:951	ComputationContext::advance_external_process_fence
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+== union of the groups base,async,migration,fence,app
+entries 80 reached 171 guarded-stops 12 unguarded write declarations 31 excluded 1
+GUARDED	src/runtime/protocol.mbt:609	ComputationContext::set_owned_global_value	require_global_owner
+GUARDED	src/runtime/protocol.mbt:623	ComputationContext::create_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:643	ComputationContext::update_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:668	ComputationContext::upsert_owned_entity_by_key	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:690	ComputationContext::delete_owned_entity	require_entity_owner
+GUARDED	src/runtime/protocol.mbt:711	ComputationContext::create_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:735	ComputationContext::update_owned_relation_by_id	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:758	ComputationContext::delete_owned_relation	require_relation_owner
+GUARDED	src/runtime/protocol.mbt:826	ComputationContext::update_owned_property	require_property_owner
+GUARDED	src/runtime/protocol.mbt:865	ComputationContext::atomic_delta_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:890	ComputationContext::compare_and_set_owned	require_patch_properties_owned
+GUARDED	src/runtime/protocol.mbt:921	ComputationContext::compare_and_set_relation_owned	require_patch_properties_owned
+REPORT	src/migration/ddl_executor.mbt:1538	apply_pre_recompute_constraint_cleanup_in_tx
+REPORT	src/migration/ddl_executor.mbt:1598	ensure_entity_identity_index_for_entity_in_tx
+REPORT	src/migration/ddl_executor.mbt:1629	ensure_entity_identity_indexes_in_tx
+REPORT	src/migration/lock.mbt:391	MigrationLockGuard::heartbeat
+REPORT	src/migration/recompute_executor.mbt:1636	invalidate_async_task_table_by_name_in_tx
+REPORT	src/migration/recompute_executor.mbt:174	apply_fact_backfill_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:1745	clear_computation_internal_cache_in_tx
+REPORT	src/migration/recompute_executor.mbt:2626	write_migration_scalar_value_in_tx
+REPORT	src/migration/recompute_executor.mbt:2784	apply_migration_computation_output_in_tx
+REPORT	src/migration/recompute_executor.mbt:3407	apply_event_rebuild_properties_row_in_tx
+REPORT	src/migration/recompute_executor.mbt:3595	run_migration_recomputations_in_tx
+REPORT	src/migration/recompute_executor.mbt:4797	seed_scoped_sequences_in_tx
+REPORT	src/migration/run_state.mbt:653	mark_migration_op_complete_in_tx
+REPORT	src/migration/run_state.mbt:925	update_migration_run_phase_in_tx
+REPORT	src/migration/run_state.mbt:968	update_migration_run_checkpoint_in_tx
+REPORT	src/migration/set_backfill.mbt:1760	try_recompute_lookup_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2004	try_recompute_abelian_agg_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:2719	try_recompute_extremum_set_sql_in_tx
+REPORT	src/migration/set_backfill.mbt:847	try_backfill_fact_property_set_sql_in_tx
+REPORT	src/migration/state_machine_migration.mbt:420	apply_rsm_state_graph_mapping_in_tx
+REPORT	src/migration/state_machine_migration.mbt:44	write_persisted_sm_state_in_tx
+REPORT	src/runtime/protocol.mbt:541	ComputationContext::lock_internal_state
+REPORT	src/runtime/protocol.mbt:554	ComputationContext::set_internal_state
+REPORT	src/runtime/protocol.mbt:568	ComputationContext::atomic_compare_and_set_internal_state
+REPORT	src/runtime/protocol.mbt:590	ComputationContext::atomic_increment_internal_state
+REPORT	src/runtime/protocol.mbt:784	ComputationContext::ensure_group_host_by_key
+REPORT	src/runtime/protocol.mbt:951	ComputationContext::advance_external_process_fence
+REPORT	src/runtime/row_insert.mbt:155	ensure_entity_row_by_key_in_tx
+REPORT	src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx
+REPORT	src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx
+REPORT	src/runtime/scheduler.mbt:1513	apply_computation_output
+EXCLUDED	src/async_computations/engine.mbt:586	mark_task_status_in_tx	evidence/cycle-41/lane-b/facts.md section 3
+== exclusion table docs/write-surface-closure/evidence/cycle-41/lane-b/p1/exclusion.tsv (1 rows)
+== focus
+FOCUS	ComputationContext::set_owned_global_value	base=GUARDED@src/runtime/protocol.mbt:609	async=GUARDED@src/runtime/protocol.mbt:609	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:609	union=GUARDED@src/runtime/protocol.mbt:609
+FOCUS	ComputationContext::update_owned_entity	base=GUARDED@src/runtime/protocol.mbt:643	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:643	union=GUARDED@src/runtime/protocol.mbt:643
+FOCUS	ComputationContext::upsert_owned_entity_by_key	base=GUARDED@src/runtime/protocol.mbt:668	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:668	union=GUARDED@src/runtime/protocol.mbt:668
+FOCUS	ComputationContext::delete_owned_entity	base=GUARDED@src/runtime/protocol.mbt:690	async=GUARDED@src/runtime/protocol.mbt:690	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:690	union=GUARDED@src/runtime/protocol.mbt:690
+FOCUS	ComputationContext::create_owned_relation	base=GUARDED@src/runtime/protocol.mbt:711	async=GUARDED@src/runtime/protocol.mbt:711	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:711	union=GUARDED@src/runtime/protocol.mbt:711
+FOCUS	ComputationContext::update_owned_relation_by_id	base=GUARDED@src/runtime/protocol.mbt:735	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:735	union=GUARDED@src/runtime/protocol.mbt:735
+FOCUS	ComputationContext::delete_owned_relation	base=GUARDED@src/runtime/protocol.mbt:758	async=GUARDED@src/runtime/protocol.mbt:758	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:758	union=GUARDED@src/runtime/protocol.mbt:758
+FOCUS	ComputationContext::update_owned_property	base=GUARDED@src/runtime/protocol.mbt:826	async=GUARDED@src/runtime/protocol.mbt:826	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:826	union=GUARDED@src/runtime/protocol.mbt:826
+FOCUS	ComputationContext::atomic_delta_owned	base=GUARDED@src/runtime/protocol.mbt:865	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:865	union=GUARDED@src/runtime/protocol.mbt:865
+FOCUS	ComputationContext::compare_and_set_owned	base=GUARDED@src/runtime/protocol.mbt:890	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:890	union=GUARDED@src/runtime/protocol.mbt:890
+FOCUS	ComputationContext::compare_and_set_relation_owned	base=GUARDED@src/runtime/protocol.mbt:921	async=not-reached	migration=not-reached	fence=not-reached	app=GUARDED@src/runtime/protocol.mbt:921	union=GUARDED@src/runtime/protocol.mbt:921
+FOCUS	ComputationContext::lock_internal_state	base=REPORT@src/runtime/protocol.mbt:541	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:541	union=REPORT@src/runtime/protocol.mbt:541
+FOCUS	ComputationContext::atomic_compare_and_set_internal_state	base=REPORT@src/runtime/protocol.mbt:568	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:568	union=REPORT@src/runtime/protocol.mbt:568
+FOCUS	ComputationContext::atomic_increment_internal_state	base=REPORT@src/runtime/protocol.mbt:590	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/protocol.mbt:590	union=REPORT@src/runtime/protocol.mbt:590
+FOCUS	ComputationContext::advance_external_process_fence	base=not-reached	async=not-reached	migration=not-reached	fence=REPORT@src/runtime/protocol.mbt:951	app=REPORT@src/runtime/protocol.mbt:951	union=REPORT@src/runtime/protocol.mbt:951
+FOCUS	ensure_entity_row_by_key_in_tx	base=REPORT@src/runtime/row_insert.mbt:155	async=not-reached	migration=not-reached	fence=not-reached	app=REPORT@src/runtime/row_insert.mbt:155	union=REPORT@src/runtime/row_insert.mbt:155
+FOCUS	apply_computation_output	base=REPORT@src/runtime/scheduler.mbt:1513	async=REPORT@src/runtime/scheduler.mbt:1513	migration=not-reached	fence=not-reached	app=not-reached	union=REPORT@src/runtime/scheduler.mbt:1513
+FOCUS	mark_task_status_in_tx	base=not-reached	async=EXCLUDED@src/async_computations/engine.mbt:586	migration=not-reached	fence=not-reached	app=not-reached	union=EXCLUDED@src/async_computations/engine.mbt:586
+FOCUS	ComputationContext::schedule_timer	base=reached-not-a-sink@src/runtime/protocol.mbt:306	async=not-reached	migration=not-reached	fence=not-reached	app=reached-not-a-sink@src/runtime/protocol.mbt:306	union=reached-not-a-sink@src/runtime/protocol.mbt:306
+exit=0
+## outgoing call edges of schedule_timer and of apply_computation_output in the edge table
+$ awk -F'\t' '$3=="src/runtime/protocol.mbt:306" || $3=="src/runtime/scheduler.mbt:1513"' docs/write-surface-closure/evidence/cycle-41/lane-b/out/chain-step/tables/all-edges2.tsv
+src/runtime/scheduler.mbt:1336	hard_delete_host_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1622:17
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1548:11
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1552:11
+src/runtime/scheduler.mbt:1399	apply_record_patch_in_tx	src/runtime/scheduler.mbt:1513	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:1685:13
+exit=0

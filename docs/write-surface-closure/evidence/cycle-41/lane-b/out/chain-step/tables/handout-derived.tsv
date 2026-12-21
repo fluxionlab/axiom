@@ -1,0 +1,153 @@
+src/pkg.generated.mbti:24	build_computation_handle	returns
+src/pkg.generated.mbti:26	build_computation_handle_from_binding	returns
+src/pkg.generated.mbti:148	new_managed_controller	returns
+src/pkg.generated.mbti:216	with_isolated_pg_db	callback-param
+src/pkg.generated.mbti:223	ManagedRuntime.outbox	public-field
+src/pkg.generated.mbti:224	ManagedRuntime.triggers	public-field
+src/pkg.generated.mbti:225	ManagedRuntime.external_processes	public-field
+src/pkg.generated.mbti:242	ManagedRuntime::new_worker	returns
+src/pkg.generated.mbti:451	type CustomEventFn	callback-type-param
+src/pkg.generated.mbti:453	type CustomFullFn	callback-type-param
+src/pkg.generated.mbti:457	type CustomIncrementalFn	callback-type-param
+src/pkg.generated.mbti:465	type CustomTargetFn	callback-type-param
+src/pkg.generated.mbti:495	type DictionaryComputeFn	callback-type-param
+src/pkg.generated.mbti:497	type DictionaryIncrementalFn	callback-type-param
+src/pkg.generated.mbti:665	type KeyedProjectionFn	callback-type-param
+src/pkg.generated.mbti:877	type RealTimeNextFn	callback-type-param
+src/pkg.generated.mbti:881	type RealTimeValueFn	callback-type-param
+src/pkg.generated.mbti:903	type RecordStatePatchFn	callback-type-param
+src/pkg.generated.mbti:1023	type StateMutationFn	callback-type-param
+src/pkg.generated.mbti:1027	type StateTargetFn	callback-type-param
+src/pkg.generated.mbti:1075	type TransformDataFn	callback-type-param
+src/pkg.generated.mbti:1077	type TransformEventFn	callback-type-param
+src/pkg.generated.mbti:1079	type TransformEventPropertyFn	callback-type-param
+src/pkg.generated.mbti:1081	type TransformEventTargetFn	callback-type-param
+src/pkg.generated.mbti:1085	type TransformPropertyFn	callback-type-param
+src/async_computations/pkg.generated.mbti:54	AsyncCleanupHookContext.storage	public-field
+src/async_computations/pkg.generated.mbti:55	AsyncCleanupHookContext.tx	public-field
+src/async_computations/pkg.generated.mbti:77	AsyncComputationDef.resolve_target_ids	field-callback-param
+src/async_computations/pkg.generated.mbti:78	AsyncComputationDef.compute	field-callback-param
+src/async_computations/pkg.generated.mbti:79	AsyncComputationDef.async_return	field-callback-param
+src/async_computations/pkg.generated.mbti:81	AsyncComputationDef::new	callback-param,callback-param,callback-param
+src/async_computations/pkg.generated.mbti:87	AsyncComputationEngine::cleanup_async_tasks	callback-param
+src/async_computations/pkg.generated.mbti:93	AsyncComputationEngine::new	returns
+src/async_computations/pkg.generated.mbti:102	AsyncComputationHandle::new	returns
+src/async_computations/pkg.generated.mbti:140	AsyncReturnContext.comp_ctx	public-field
+src/async_computations/pkg.generated.mbti:212	ExternalProcessEngine::new	returns
+src/async_computations/pkg.generated.mbti:232	ManagedWorker::new	returns
+src/async_computations/pkg.generated.mbti:282	OutboxEngine::new	returns
+src/async_computations/pkg.generated.mbti:349	ScheduledTriggerEngine::new	returns
+src/computations/pkg.generated.mbti:13	build_computation_handle	returns
+src/computations/pkg.generated.mbti:15	build_computation_handle_from_binding	returns
+src/computations/pkg.generated.mbti:34	AnyHandle::new	returns
+src/computations/pkg.generated.mbti:41	AverageHandle::new	returns
+src/computations/pkg.generated.mbti:52	ComputationCallbacks::register_dictionary_compute	callback-param
+src/computations/pkg.generated.mbti:53	ComputationCallbacks::register_dictionary_incremental	callback-param
+src/computations/pkg.generated.mbti:55	ComputationCallbacks::register_keyed_projection	callback-param
+src/computations/pkg.generated.mbti:56	ComputationCallbacks::register_realtime_next	callback-param
+src/computations/pkg.generated.mbti:57	ComputationCallbacks::register_realtime_value	callback-param
+src/computations/pkg.generated.mbti:58	ComputationCallbacks::register_record_state_patch	callback-param
+src/computations/pkg.generated.mbti:59	ComputationCallbacks::register_state_mutation	callback-param
+src/computations/pkg.generated.mbti:60	ComputationCallbacks::register_state_target	callback-param
+src/computations/pkg.generated.mbti:63	ComputationCallbacks::register_transform_data	callback-param
+src/computations/pkg.generated.mbti:64	ComputationCallbacks::register_transform_event	callback-param
+src/computations/pkg.generated.mbti:65	ComputationCallbacks::register_transform_event_property	callback-param
+src/computations/pkg.generated.mbti:66	ComputationCallbacks::register_transform_event_target	callback-param
+src/computations/pkg.generated.mbti:67	ComputationCallbacks::register_transform_property	callback-param
+src/computations/pkg.generated.mbti:74	CountHandle::new	returns
+src/computations/pkg.generated.mbti:79	CustomComputationHandlers.compute_full	field-callback-param
+src/computations/pkg.generated.mbti:80	CustomComputationHandlers.compute_incremental	field-callback-param
+src/computations/pkg.generated.mbti:81	CustomComputationHandlers.apply_event	field-callback-param
+src/computations/pkg.generated.mbti:82	CustomComputationHandlers.resolve_target_ids	field-callback-param
+src/computations/pkg.generated.mbti:84	CustomComputationHandlers::new	callback-param,callback-param,callback-param,callback-param
+src/computations/pkg.generated.mbti:90	CustomHandle::new	returns
+src/computations/pkg.generated.mbti:97	EveryHandle::new	returns
+src/computations/pkg.generated.mbti:125	KeyedProjectionHandle::new	returns
+src/computations/pkg.generated.mbti:132	LatestByHandle::new	returns
+src/computations/pkg.generated.mbti:144	LookupHandle::new	returns
+src/computations/pkg.generated.mbti:151	MaxHandle::new	returns
+src/computations/pkg.generated.mbti:158	MinHandle::new	returns
+src/computations/pkg.generated.mbti:165	RealDictionaryHandle::new	returns
+src/computations/pkg.generated.mbti:172	RealTimeHandle::new	returns
+src/computations/pkg.generated.mbti:180	RecordStateMachineHandle::from_table_map	returns
+src/computations/pkg.generated.mbti:182	RecordStateMachineHandle::new	returns
+src/computations/pkg.generated.mbti:221	ScopedSequenceHandle::new	returns
+src/computations/pkg.generated.mbti:231	StateMachineHandle::new	returns
+src/computations/pkg.generated.mbti:238	SummationHandle::new	returns
+src/computations/pkg.generated.mbti:245	TransformHandle::new	returns
+src/computations/pkg.generated.mbti:260	WeightedSummationHandle::new	returns
+src/computations/pkg.generated.mbti:268	type CustomEventFn	callback-type-param
+src/computations/pkg.generated.mbti:270	type CustomFullFn	callback-type-param
+src/computations/pkg.generated.mbti:272	type CustomIncrementalFn	callback-type-param
+src/computations/pkg.generated.mbti:276	type CustomTargetFn	callback-type-param
+src/computations/pkg.generated.mbti:278	type DictionaryComputeFn	callback-type-param
+src/computations/pkg.generated.mbti:280	type DictionaryIncrementalFn	callback-type-param
+src/computations/pkg.generated.mbti:284	type KeyedProjectionFn	callback-type-param
+src/computations/pkg.generated.mbti:286	type RealTimeNextFn	callback-type-param
+src/computations/pkg.generated.mbti:288	type RealTimeValueFn	callback-type-param
+src/computations/pkg.generated.mbti:290	type RecordStatePatchFn	callback-type-param
+src/computations/pkg.generated.mbti:292	type StateMutationFn	callback-type-param
+src/computations/pkg.generated.mbti:294	type StateTargetFn	callback-type-param
+src/computations/pkg.generated.mbti:298	type TransformDataFn	callback-type-param
+src/computations/pkg.generated.mbti:300	type TransformEventFn	callback-type-param
+src/computations/pkg.generated.mbti:302	type TransformEventPropertyFn	callback-type-param
+src/computations/pkg.generated.mbti:304	type TransformEventTargetFn	callback-type-param
+src/computations/pkg.generated.mbti:306	type TransformPropertyFn	callback-type-param
+src/driver/pkg.generated.mbti:21	with_isolated_pg_db	callback-param
+src/driver/pkg.generated.mbti:23	with_transaction	callback-param
+src/driver/pkg.generated.mbti:94	PostgresDriver::open	returns
+src/driver/pkg.generated.mbti:130	SqliteDriver::open	returns
+src/driver/pkg.generated.mbti:131	SqliteDriver::open_memory	returns
+src/driver/pkg.generated.mbti:148	trait DatabaseDriver::begin_transaction	returns
+src/driver/pkg.generated.mbti:149	trait DatabaseDriver::commit	open-trait-method-param
+src/driver/pkg.generated.mbti:150	trait DatabaseDriver::rollback	open-trait-method-param
+src/migration/pkg.generated.mbti:359	FaultInjectingDriver::inner	returns
+src/migration/pkg.generated.mbti:363	FaultInjectingDriver::wrap	returns
+src/migration/pkg.generated.mbti:539	MigrationEngine::as_setup_hook	returns
+src/migration/pkg.generated.mbti:544	MigrationEngine::new	returns
+src/runtime/pkg.generated.mbti:205	BusinessTransactionScope::run_in_business_transaction	callback-param
+src/runtime/pkg.generated.mbti:208	BusinessTransactionScope::with_savepoint	callback-param
+src/runtime/pkg.generated.mbti:237	ComputationContext::new	returns
+src/runtime/pkg.generated.mbti:278	ComputationRegistry::build_handle	returns
+src/runtime/pkg.generated.mbti:279	ComputationRegistry::build_handle_from_binding	returns
+src/runtime/pkg.generated.mbti:287	ComputationRegistry::registered_handles	returns
+src/runtime/pkg.generated.mbti:288	ComputationRegistry::resolve_schema_handles	returns
+src/runtime/pkg.generated.mbti:365	Controller::blob_store	returns
+src/runtime/pkg.generated.mbti:377	Controller::driver	returns
+src/runtime/pkg.generated.mbti:389	Controller::initialize_scheduler_only	returns
+src/runtime/pkg.generated.mbti:404	Controller::read_replica_driver	returns
+src/runtime/pkg.generated.mbti:407	Controller::register_action	callback-param
+src/runtime/pkg.generated.mbti:419	Controller::register_post_commit	callback-param
+src/runtime/pkg.generated.mbti:423	Controller::register_transactional_audit_callback	callback-param
+src/runtime/pkg.generated.mbti:427	Controller::resolved_handles	returns
+src/runtime/pkg.generated.mbti:428	Controller::run_in_business_transaction	callback-param
+src/runtime/pkg.generated.mbti:429	Controller::run_in_retryable_framework_transaction	callback-param
+src/runtime/pkg.generated.mbti:430	Controller::run_in_storage_transaction	callback-param
+src/runtime/pkg.generated.mbti:435	Controller::storage	returns
+src/runtime/pkg.generated.mbti:436	Controller::test_writer	returns
+src/runtime/pkg.generated.mbti:704	Scheduler::new	returns
+src/runtime/pkg.generated.mbti:705	Scheduler::new_with_schema	returns
+src/runtime/pkg.generated.mbti:767	StorageTransactionScope::run_in_business_transaction	callback-param
+src/runtime/pkg.generated.mbti:866	trait AsyncTaskLifecycleHook::on_setup	open-trait-method-param
+src/runtime/pkg.generated.mbti:868	trait AsyncTaskLifecycleHook::on_sync_output_produced	open-trait-method-param
+src/runtime/pkg.generated.mbti:869	trait AsyncTaskLifecycleHook::on_async_scheduled	open-trait-method-param
+src/runtime/pkg.generated.mbti:870	trait AsyncTaskLifecycleHook::on_mutations_propagated	open-trait-method-param
+src/runtime/pkg.generated.mbti:886	trait ComputationHandle::resolve_target_ids	open-trait-method-param
+src/runtime/pkg.generated.mbti:887	trait ComputationHandle::compute_full	open-trait-method-param
+src/runtime/pkg.generated.mbti:888	trait ComputationHandle::compute_incremental	open-trait-method-param
+src/runtime/pkg.generated.mbti:889	trait ComputationHandle::compute_batch_incremental	open-trait-method-param
+src/runtime/pkg.generated.mbti:890	trait ComputationHandle::apply_event	open-trait-method-param
+src/runtime/pkg.generated.mbti:894	trait PiiErasureHook::on_erase_subject	open-trait-method-param
+src/runtime/pkg.generated.mbti:895	trait PiiErasureHook::on_erase_subject_with_context	open-trait-method-param
+src/runtime/pkg.generated.mbti:910	trait RuntimeHook::on_setup	open-trait-method-param
+src/runtime/pkg.generated.mbti:911	trait RuntimeHook::after_propagation_before_finalize	open-trait-method-param
+src/runtime/pkg.generated.mbti:912	trait RuntimeHook::before_commit	open-trait-method-param
+src/runtime/pkg.generated.mbti:914	trait RuntimeHook::on_async_scheduled	open-trait-method-param
+src/runtime/pkg.generated.mbti:915	trait RuntimeHook::on_schedule_timer	open-trait-method-param
+src/runtime/pkg.generated.mbti:921	trait SetupAcceptanceHook::before_setup	open-trait-method-param
+src/runtime/pkg.generated.mbti:922	trait SetupAcceptanceHook::after_setup	open-trait-method-param
+src/storage/pkg.generated.mbti:252	ERStorage::blob_store	returns
+src/storage/pkg.generated.mbti:275	ERStorage::ensure_blob_store	returns
+src/storage/pkg.generated.mbti:299	ERStorage::new	returns
+src/storage/pkg.generated.mbti:314	ERStorage::with_blob_store	returns
+src/storage/pkg.generated.mbti:462	InMemoryBlobStore::new	returns

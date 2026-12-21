@@ -1,0 +1,54 @@
+# src/ of 5031a92 (git diff --quiet 5031a92 5031a92 -- src: exit=0)
+$ moon test --target native src/wsc_c41b_probes_test.mbt
+N5-control sqlite before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5-control sqlite after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5-control sqlite second ASrc (v=4): accepted
+N5-control sqlite AHost avg_decl=Some(Float(3))
+N5 sqlite before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5 sqlite lock_internal_state returned None
+N5 sqlite create NTrig mode=lock: accepted
+N5 sqlite atomic_increment_internal_state returned Int(5)
+N5 sqlite create NTrig mode=inc: accepted
+N5 sqlite read __axiom_avg__:decl_avg:rec_1 = Some(Text("{\"sum\":2,\"count\":1}"))
+N5 sqlite atomic_compare_and_set_internal_state returned true
+N5 sqlite create NTrig mode=cas: accepted
+N5 sqlite after: Some(Text("__axiom_app_counter_probe")) (value_type Some(Text("int")))
+N5 sqlite after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5 sqlite second ASrc (v=4): accepted
+N5 sqlite AHost avg_decl=Some(Float(502))
+N6 control, after creating the task: 1 trigger rows
+N6 control, after creating the task: key=Some(Text("spec:due_spec:rec_1")) kind=Some(Text("spec")) status=Some(Text("pending")) host=Some(Text("TTask")) record_is_task=true
+N6 create NTrig mode=cancel: accepted
+N6 create NTrig mode=forge: accepted
+N6 after the application's calls: 2 trigger rows
+N6 after the application's calls: key=Some(Text("app:forged:rec_1")) kind=Some(Text("realtime")) status=Some(Text("pending")) host=Some(Text("TTask")) record_is_task=true
+N6 after the application's calls: key=Some(Text("spec:due_spec:rec_1")) kind=Some(Text("spec")) status=Some(Text("cancelled")) host=Some(Text("TTask")) record_is_task=true
+N7 Job attempt_fence before: ["Some(Null)"]
+N7 control (from a computation handle): raised: DerivedFieldWriteForbidden(entity="job_ep", field="attempt_fence")
+N7 create NTrig mode=handle: accepted
+N7 Job attempt_fence after mode=handle: ["Some(Null)"]
+N7 create NTrig mode=fence: accepted
+N7 Job attempt_fence after mode=fence: ["Some(Int(999))"]
+E3uk mode=seed: accepted; OwnW links=0 Own rows=1
+E3uk mode=update-none: accepted; OwnW links=0 Own rows=1
+E3uk mode=update-fk: accepted; OwnW links=1 Own rows=1
+E3uk mode=upsert-none: accepted; OwnW links=1 Own rows=2
+E3uk mode=upsert-fk: accepted; OwnW links=2 Own rows=3
+N5-control postgres before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5-control postgres after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5-control postgres second ASrc (v=4): accepted
+N5-control postgres AHost avg_decl=Some(Float(3))
+N5 postgres before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5 postgres lock_internal_state returned Some(Null)
+N5 postgres create NTrig mode=lock: accepted
+N5 postgres atomic_increment_internal_state returned Int(5)
+N5 postgres create NTrig mode=inc: accepted
+N5 postgres read __axiom_avg__:decl_avg:rec_1 = Some(Text("{\"sum\":2,\"count\":1}"))
+N5 postgres atomic_compare_and_set_internal_state returned true
+N5 postgres create NTrig mode=cas: accepted
+N5 postgres after: Some(Text("__axiom_app_counter_probe")) (value_type Some(Text("int")))
+N5 postgres after: Some(Text("__axiom_app_lock_probe")) (value_type Some(Text("null")))
+N5 postgres after: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))
+N5 postgres second ASrc (v=4): accepted
+N5 postgres AHost avg_decl=Some(Float(502))
+Total tests: 4, passed: 4, failed: 0.

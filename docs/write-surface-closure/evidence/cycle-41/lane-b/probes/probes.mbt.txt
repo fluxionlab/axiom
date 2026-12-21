@@ -1,0 +1,555 @@
+// M-04 step (2a) second batch, lane B: probes for the facts of this batch that were only read so far. One-off; not
+// part of src/. run.sh copies this file to src/wsc_c41b_probes_test.mbt of a copy of the tree and runs the root
+// package's tests filtered to it, SQLite, --target native. Each probe prints what happened; nothing asserts, so a run
+// shows the outcome on the tree it ran on.
+
+///|
+async fn c41b_dict(drv : &@axiom.DatabaseDriver) -> Array[String] {
+  let rows = drv.query(
+    "SELECT \"key\", \"value_type\" FROM \"" + @axiom.real_dictionary_table_name + "\" ORDER BY \"key\"",
+    [],
+  )
+  rows.map(fn(r) {
+    @debug.to_string(r.get("key")) + " (value_type " + @debug.to_string(r.get("value_type")) + ")"
+  })
+}
+
+///|
+fn c41b_text(ev : @axiom.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@axiom.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+/// The application computation used by N5 and N6: a Custom computation declared on the entity `NLog`, triggered by
+/// creating `NTrig`. Its apply_event runs `act` with the context and the trigger row, and returns Skip.
+fn c41b_app_binding() -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(
+    id=Some("app_log"),
+    target=@axiom.BindingTarget::Entity("NLog"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="app_log_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "ntrig_create",
+          "NTrig",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+fn c41b_app_callbacks(
+  act : async (@axiom.ComputationContext, @axiom.RecordMutationEvent) -> Unit raise @axiom.RuntimeError,
+) -> @axiom.ComputationCallbacks {
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "app_log_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        act(ctx, ev)
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs
+}
+
+///|
+fn c41b_trig_and_log() -> (@axiom.Entity, @axiom.Entity) {
+  (
+    @axiom.Entity::new("NTrig", properties=[
+      @axiom.Property::string("mode"),
+      @axiom.Property::string("rid", nullable=true),
+    ]),
+    @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)]),
+  )
+}
+
+///|
+/// N5 (lock_internal_state, atomic_increment_internal_state, atomic_compare_and_set_internal_state): an application
+/// Custom computation declared on the entity `NLog` calls the three methods on keys it chooses: two keys of its own
+/// invention under the `__axiom_` prefix, and the internal state key of the declared built-in Average `decl_avg`
+/// (`__axiom_avg__:decl_avg:<host id>`, the key N3 of cycle 40 observed). Then one more source row is created and the
+/// Average's value is read. Control (label N5-control): the same schema and rows without the application's calls.
+/// Runs on SQLite and on PostgreSQL (isolated database on 127.0.0.1:55439): lock_internal_state writes only on
+/// PostgreSQL (`src/storage/global_state.mbt:285`).
+async test "c41b probe N5: an application handle writes internal state keys it chooses" {
+  let sd1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = sd1
+  c41b_n5("N5-control sqlite", false, d1)
+  d1.close()
+  let sd2 = @axiom.SqliteDriver::open_memory()
+  let d2 : &@axiom.DatabaseDriver = sd2
+  c41b_n5("N5 sqlite", true, d2)
+  d2.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c41b_n5c", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c41b_n5("N5-control postgres", false, db)
+  })
+  let _ : Unit = @axiom.with_isolated_pg_db("c41b_n5", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c41b_n5("N5 postgres", true, db)
+  })
+}
+
+///|
+async fn c41b_n5(label : String, attack : Bool, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let host = @axiom.Entity::new("AHost", properties=[
+    @axiom.Property::string("k"),
+    @axiom.Property::float("avg_decl", nullable=true),
+  ])
+  let src = @axiom.Entity::new("ASrc", properties=[
+    @axiom.Property::string("hk"),
+    @axiom.Property::float("v"),
+  ])
+  let (trig, log) = c41b_trig_and_log()
+  let declared_avg = @axiom.ComputationBinding::new(
+    id=Some("decl_avg"),
+    target=@axiom.BindingTarget::Property(record="AHost", property="avg_decl"),
+    spec=@axiom.ComputationSpec::Average(
+      @axiom.AverageSpec::new(record_name="ASrc", value_field="v"),
+    ),
+    join_key=Some(
+      @axiom.JoinKeySpec::equi_join([
+        @axiom.KeyEquiJoinPair::new(host_property="k", source_property="hk"),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "n5",
+      entities=[host, src, trig, log],
+      computation_bindings=[declared_avg, c41b_app_binding()],
+    ),
+  ])
+  let cbs = c41b_app_callbacks(async fn(ctx, ev) raise @axiom.RuntimeError {
+    let mode = c41b_text(ev, "mode")
+    if mode == "lock" {
+      let v = ctx.lock_internal_state("__axiom_app_lock_probe")
+      println(label + " lock_internal_state returned " + @debug.to_string(v))
+    } else if mode == "inc" {
+      let v = ctx.atomic_increment_internal_state(
+        "__axiom_app_counter_probe",
+        @axiom.SqlValue::Int(5L),
+      )
+      println(label + " atomic_increment_internal_state returned " + @debug.to_string(v))
+    } else if mode == "cas" {
+      let key = "__axiom_avg__:decl_avg:" + c41b_text(ev, "rid")
+      let cur = ctx.get_global_value(key)
+      println(label + " read " + key + " = " + @debug.to_string(cur))
+      let ok = ctx.atomic_compare_and_set_internal_state(
+        key,
+        cur.unwrap_or(@axiom.SqlValue::Null),
+        @axiom.SqlValue::Text("{\"sum\":1000.0,\"count\":1}"),
+      )
+      println(label + " atomic_compare_and_set_internal_state returned " + ok.to_string())
+    }
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("AHost", Map([("k", @axiom.SqlValue::Text("h1"))]))
+  let hid = h.id().unwrap_or("")
+  let _ = tw.create_fact(
+    "ASrc",
+    Map([("hk", @axiom.SqlValue::Text("h1")), ("v", @axiom.SqlValue::Float(2.0))]),
+  )
+  for line in c41b_dict(driver) {
+    println(label + " before: " + line)
+  }
+  if attack {
+    for mode in ["lock", "inc", "cas"] {
+      let res = try {
+        let _ = tw.create_fact(
+          "NTrig",
+          Map([("mode", @axiom.SqlValue::Text(mode)), ("rid", @axiom.SqlValue::Text(hid))]),
+        )
+        "accepted"
+      } catch {
+        err => "raised: " + @debug.to_string(err)
+      }
+      println(label + " create NTrig mode=" + mode + ": " + res)
+    }
+  }
+  for line in c41b_dict(driver) {
+    println(label + " after: " + line)
+  }
+  let res = try {
+    let _ = tw.create_fact(
+      "ASrc",
+      Map([("hk", @axiom.SqlValue::Text("h1")), ("v", @axiom.SqlValue::Float(4.0))]),
+    )
+    "accepted"
+  } catch {
+    err => "raised: " + @debug.to_string(err)
+  }
+  println(label + " second ASrc (v=4): " + res)
+  for r in ctrl.find_records("AHost") {
+    println(label + " AHost avg_decl=" + @debug.to_string(r.get("avg_decl")))
+  }
+}
+
+///|
+/// N6 (schedule_timer): the schema declares a ScheduledTriggerSpec `due_spec` on `TTask`; creating a task row makes
+/// the trigger engine persist the trigger `spec:due_spec:<id>`. An application Custom computation declared on the
+/// entity `NLog` then calls ComputationContext::schedule_timer twice: once with `cancel=true` and the declared
+/// trigger's key, once to create a trigger of its own invention on the task row. Control: the declared trigger's
+/// row before the application's calls.
+async test "c41b probe N6: an application handle schedules and cancels triggers it chooses" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let task = @axiom.Entity::new("TTask", properties=[
+    @axiom.Property::string("label"),
+    @axiom.Property::string("state", nullable=true),
+    @axiom.Property::int("due_at", nullable=true),
+  ])
+  let (trig, log) = c41b_trig_and_log()
+  let spec = @axiom.ScheduledTriggerSpec::new(
+    name="due_spec",
+    host_entity="TTask",
+    due_at_property="due_at",
+    on_due_patches=[
+      @axiom.FieldPatchSpec::new(property="state", expr=@axiom.FieldPatchExpr::Literal(Json::string("due"))),
+    ],
+  )
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new(
+        "n6",
+        entities=[task, trig, log],
+        computation_bindings=[c41b_app_binding()],
+        scheduled_triggers=[spec],
+      ),
+    ])
+  } catch {
+    err => {
+      println("N6 Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  let cbs = c41b_app_callbacks(async fn(ctx, ev) raise @axiom.RuntimeError {
+    let mode = c41b_text(ev, "mode")
+    let rid = c41b_text(ev, "rid")
+    if mode == "cancel" {
+      ctx.schedule_timer(
+        @axiom.TimerScheduleRequest::new(
+          trigger_key="spec:due_spec:" + rid,
+          record_name="TTask",
+          record_id=rid,
+          due_at_ms=0L,
+          cancel=true,
+        ),
+      )
+    } else if mode == "forge" {
+      ctx.schedule_timer(
+        @axiom.TimerScheduleRequest::new(
+          trigger_key="app:forged:" + rid,
+          record_name="TTask",
+          record_id=rid,
+          due_at_ms=1L,
+        ),
+      )
+    }
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let eng = @axiom.ScheduledTriggerEngine::new(schema)
+  eng.attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let t = tw.create_fact(
+    "TTask",
+    Map([("label", @axiom.SqlValue::Text("t1")), ("due_at", @axiom.SqlValue::Int(4102444800000L))]),
+  )
+  let tid = t.id().unwrap_or("")
+  let show = async fn(tag : String) raise Error {
+    let rows = driver.query(
+      "SELECT \"trigger_key\", \"trigger_kind\", \"status\", \"host_entity\", \"record_id\" FROM \"_ScheduledTrigger_\" ORDER BY \"trigger_key\"",
+      [],
+    )
+    println("N6 " + tag + ": " + rows.length().to_string() + " trigger rows")
+    for r in rows {
+      println(
+        "N6 " + tag + ": key=" + @debug.to_string(r.get("trigger_key")) + " kind=" +
+        @debug.to_string(r.get("trigger_kind")) + " status=" + @debug.to_string(r.get("status")) +
+        " host=" + @debug.to_string(r.get("host_entity")) + " record_is_task=" +
+        (r.get("record_id") == Some(@axiom.SqlValue::Text(tid))).to_string(),
+      )
+    }
+  }
+  show("control, after creating the task")
+  for mode in ["cancel", "forge"] {
+    let res = try {
+      let _ = tw.create_fact(
+        "NTrig",
+        Map([("mode", @axiom.SqlValue::Text(mode)), ("rid", @axiom.SqlValue::Text(tid))]),
+      )
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println("N6 create NTrig mode=" + mode + ": " + res)
+  }
+  show("after the application's calls")
+  driver.close()
+}
+
+///|
+priv struct C41bFenceHook {
+  process : String
+  next_fence : Int64
+}
+
+///|
+impl @axiom.RuntimeHook for C41bFenceHook with fn on_setup(_self, _storage, _driver) {
+  ()
+}
+
+///|
+impl @axiom.RuntimeHook for C41bFenceHook with fn before_commit(_self, _tx, _events) {
+  ()
+}
+
+///|
+impl @axiom.RuntimeHook for C41bFenceHook with fn after_commit(_self, _op, _events) {
+  ()
+}
+
+///|
+impl @axiom.RuntimeHook for C41bFenceHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @axiom.RuntimeHook for C41bFenceHook with fn after_propagation_before_finalize(
+  self,
+  ctx,
+  events,
+) {
+  let out : Array[@axiom.RecordMutationEvent] = []
+  for ev in events {
+    if ev.record_name == "NTrig" && ev.kind == @axiom.MutationEventKind::Create &&
+      c41b_text(ev, "mode") == "fence" {
+      let _ = ctx.advance_external_process_fence(
+        self.process,
+        c41b_text(ev, "rid"),
+        self.next_fence,
+        out,
+      )
+    }
+  }
+  out
+}
+
+///|
+/// N7 (advance_external_process_fence): the schema declares an ExternalProcessSpec `job_ep` on `Job` with the fence
+/// property `attempt_fence`. An application RuntimeHook registered with Controller::register_hook calls
+/// ComputationContext::advance_external_process_fence from after_propagation_before_finalize with a record id and a
+/// fence value it chooses. Control: the same call from an application computation handle (Custom on `NLog`).
+async test "c41b probe N7: an application runtime hook advances an external process fence" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let job = @axiom.Entity::new("Job", properties=[
+    @axiom.Property::string("label"),
+    @axiom.Property::int("attempt_fence", nullable=true),
+  ])
+  let (trig, log) = c41b_trig_and_log()
+  let ep = @axiom.ExternalProcessSpec::new(
+    name="job_ep",
+    host_entity="Job",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="job.ep",
+  )
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new(
+        "n7",
+        entities=[job, trig, log],
+        computation_bindings=[c41b_app_binding()],
+        external_processes=[ep],
+      ),
+    ])
+  } catch {
+    err => {
+      println("N7 Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  let cbs = c41b_app_callbacks(async fn(ctx, ev) raise @axiom.RuntimeError {
+    if c41b_text(ev, "mode") == "handle" {
+      let out : Array[@axiom.RecordMutationEvent] = []
+      let res = try {
+        let _ = ctx.advance_external_process_fence("job_ep", c41b_text(ev, "rid"), 777L, out)
+        "accepted"
+      } catch {
+        err => "raised: " + @debug.to_string(err)
+      }
+      println("N7 control (from a computation handle): " + res)
+    }
+  })
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.register_hook(C41bFenceHook::{ process: "job_ep", next_fence: 999L })
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let j = tw.create_fact("Job", Map([("label", @axiom.SqlValue::Text("j1"))]))
+  let jid = j.id().unwrap_or("")
+  let fence = async fn() raise Error {
+    ctrl.find_records("Job").map(fn(r) { @debug.to_string(r.get("attempt_fence")) })
+  }
+  println("N7 Job attempt_fence before: " + @debug.to_string(fence()))
+  for mode in ["handle", "fence"] {
+    let res = try {
+      let _ = tw.create_fact(
+        "NTrig",
+        Map([("mode", @axiom.SqlValue::Text(mode)), ("rid", @axiom.SqlValue::Text(jid))]),
+      )
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println("N7 create NTrig mode=" + mode + ": " + res)
+    println("N7 Job attempt_fence after mode=" + mode + ": " + @debug.to_string(fence()))
+  }
+  driver.close()
+}
+
+///|
+/// E3u, E3k (update_owned_entity, upsert_owned_entity_by_key): the creation case of E3 (cycle 17) was executed in
+/// cycle 40; D-13 (iv) names the update and the upsert by key as the same request. An `Entity(Own)` owner writes the
+/// inline foreign key `w` of the relation `OwnW` (no binding targets it) through each of the two methods. Control
+/// (mode `none`): the same two calls without the foreign key.
+async test "c41b probe E3u/E3k: Entity owner writes an inline foreign key by update and by upsert" {
+  let sd = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = sd
+  let trig = @axiom.Entity::new("Trig3", properties=[
+    @axiom.Property::string("mode"),
+    @axiom.Property::string("wid", nullable=true),
+  ])
+  let own = @axiom.Entity::new(
+    "Own",
+    properties=[@axiom.Property::string("code"), @axiom.Property::string("note", nullable=true)],
+    constraints=[@axiom.UniqueConstraint::new("uq_own_code", ["code"])],
+  )
+  let w = @axiom.Entity::new("W", properties=[@axiom.Property::string("label")])
+  let own_w = @axiom.Relation::new(
+    name=Some("OwnW"),
+    source="Own",
+    source_property="w",
+    target="W",
+    target_property="owns",
+    cardinality=@axiom.Cardinality::ManyToOne,
+  )
+  let own_binding = @axiom.ComputationBinding::new(
+    id=Some("own_comp"),
+    target=@axiom.BindingTarget::Entity("Own"),
+    spec=@axiom.ComputationSpec::Custom(
+      @axiom.CustomComputationSpec::new(name="own_cb", event_deps=[
+        @axiom.EventDepSpec::new(
+          "trig3_create",
+          "Trig3",
+          mutation_type=@axiom.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "e3uk",
+      entities=[trig, own, w],
+      relations=[own_w],
+      computation_bindings=[own_binding],
+    ),
+  ])
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "own_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let mode = c41b_text(ev, "mode")
+        let wid = c41b_text(ev, "wid")
+        let emitted : Array[@axiom.RecordMutationEvent] = []
+        if mode == "seed" {
+          let _ = ctx.create_owned_entity("Own", Map([("code", @axiom.SqlValue::Text("u1"))]), emitted)
+        } else if mode == "update-none" {
+          let _ = ctx.update_owned_entity(
+            "Own",
+            @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("u1")),
+            Map([("note", @axiom.SqlValue::Text("n"))]),
+            emitted,
+          )
+        } else if mode == "update-fk" {
+          let _ = ctx.update_owned_entity(
+            "Own",
+            @axiom.MatchExp::Eq("code", @axiom.SqlValue::Text("u1")),
+            Map([("w", @axiom.SqlValue::Text(wid))]),
+            emitted,
+          )
+        } else if mode == "upsert-none" {
+          let _ = ctx.upsert_owned_entity_by_key(
+            "Own",
+            ["code"],
+            Map([("code", @axiom.SqlValue::Text("k1")), ("note", @axiom.SqlValue::Text("n"))]),
+            emitted,
+          )
+        } else if mode == "upsert-fk" {
+          let _ = ctx.upsert_owned_entity_by_key(
+            "Own",
+            ["code"],
+            Map([("code", @axiom.SqlValue::Text("k2")), ("w", @axiom.SqlValue::Text(wid))]),
+            emitted,
+          )
+        }
+        @axiom.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let wrec = tw.create_fact("W", Map([("label", @axiom.SqlValue::Text("w1"))]))
+  let wid = wrec.id().unwrap_or("")
+  for mode in ["seed", "update-none", "update-fk", "upsert-none", "upsert-fk"] {
+    let res = try {
+      let _ = tw.create_fact(
+        "Trig3",
+        Map([("mode", @axiom.SqlValue::Text(mode)), ("wid", @axiom.SqlValue::Text(wid))]),
+      )
+      "accepted"
+    } catch {
+      err => "raised: " + @debug.to_string(err)
+    }
+    println(
+      "E3uk mode=" + mode + ": " + res + "; OwnW links=" + ctrl.find_relations("OwnW").length().to_string() +
+      " Own rows=" + ctrl.find_records("Own").length().to_string(),
+    )
+  }
+  driver.close()
+}
