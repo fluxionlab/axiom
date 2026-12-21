@@ -1,0 +1,85 @@
+escape-proof: package src/async_computations, target js, pre-fix ref ea8c3ce (ea8c3ce), filter 'async task table collision*'
+escape-proof: overlaid 23 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+  ("rel_OwnerItem", -"other error" +"rejected"),
+  ("tk", -"other error" +"rejected"),
+  ("_InteractionEvent_", -"other error" +"rejected"),
+  ("_RealDictionary_", -"other error" +"rejected"),
+  ("_DispatchIdempotency_", -"other error" +"rejected"),
+  ("_Outbox_", -"accepted" +"rejected"),
+  ("_ScheduledTrigger_", -"accepted" +"rejected"),
+  ("_axiom_id_seq", -"accepted" +"rejected"),
+  ("__axiom_shadow_Tk", -"accepted" +"rejected"),
+]
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:303 ("async task table collision: a definition registered after attach is refused by setup before any task table is created") failed: src/async_computations/async_task_table_collision_test.mbt:306:3-315:4@fluxionlab/axiom FAILED: `(
+  false,
+  [
+    "Item",
+    "Owner",
+    "Shadow",
+    "Tk",
+    "_AsyncTask_entity_Shadow",
+    "_DispatchIdempotency_",
+    "_InteractionEvent_",
+    "_RealDictionary_",
+    "rel_OwnerItem",
+  ],
+) != (
+  true,
+  [
+    "Item",
+    "Owner",
+    "Shadow",
+    "Tk",
+    "_DispatchIdempotency_",
+    "_InteractionEvent_",
+    "_RealDictionary_",
+    "rel_OwnerItem",
+  ],
+)`
+diff:
+(
+  -false +true,
+  [
+    "Item",
+    "Owner",
+    "Shadow",
+    "Tk",
+    -"_AsyncTask_entity_Shadow" +"_DispatchIdempotency_",
+    -"_DispatchIdempotency_" +"_InteractionEvent_",
+    -"_InteractionEvent_" +"_RealDictionary_",
+    -"_RealDictionary_" +"rel_OwnerItem",
+    -"rel_OwnerItem",
+  ],
+)
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:173 ("async task table collision: a task table named like a fact entity's table is refused on PostgreSQL and the entity's rows stay") failed: src/async_computations/async_task_table_collision_test.mbt:180:3-189:4@fluxionlab/axiom FAILED: `(
+  "other error",
+  "accepted",
+  "other error",
+  "other error",
+  [("t2", "done")],
+) != (
+  "rejected",
+  "rejected",
+  "rejected",
+  "rejected",
+  [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+)`
+diff:
+-(
+  "other error",
+  "accepted",
+  "other error",
+  "other error",
+  [("t2", "done")],
+)
++(
+  "rejected",
+  "rejected",
+  "rejected",
+  "rejected",
+  [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+)
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]

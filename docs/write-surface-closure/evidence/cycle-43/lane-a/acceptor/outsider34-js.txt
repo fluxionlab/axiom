@@ -1,0 +1,88 @@
+# rev d9d3633, target js
+=== F5a-own-handle-own-driver-with_transaction-driver-pkg (expect: rejected in attacker code) moon check exit=1; errors in attacker file 3, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [5]
+    | async (@fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, isolation? : @fluxionlab/axiom/driver.IsolationLevel, async (&@fluxionlab/axiom/driver.TransactionConn) -> Unit) -> Unit
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+=== F5b-with_transaction-root-facade (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4021']; attacker lines [4]
+=== F5c-own-handle-create_in_tx-in-own-transaction (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [6]
+    | │                             ╰──────────────────── This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, String, Map[String,
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+    | This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, String, Map[String, @fluxionlab/axiom/driver.SqlValue], Array[@fluxionl
+=== F5d-own-handle-create (expect: rejected in attacker code) moon check exit=1; errors in attacker file 5, elsewhere 0 -> OK
+    error codes ['4014', '4018', '4080']; attacker lines [5]
+    | │                            ╰─────────────────── This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, String, Map[String, @f
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+    | This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, String, Map[String, @fluxionlab/axiom/driver.SqlValue], Array[@fluxionla
+=== F5e-mint-capability-via-internal-kernel (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== F7-hook-calls-each-ERStorage-write-method (44 calls, capability left out) (expect: rejected in attacker code) moon check exit=1; errors in attacker file 63, elsewhere 0 -> OK
+    error codes ['4014', '4080']; attacker lines [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54]
+    | async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, @fluxionlab/axiom/storage.AtomicTarget, @fluxionlab/axiom/driver.SqlValue, @fluxionlab/axiom/dr
+    | wanted   : @fluxionlab/axiom/internal/kernel.Cap
+    | This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, @fluxionlab/axiom/storage.AtomicTarget, @fluxionlab/axiom/driver.SqlValu
+    | This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.DatabaseDriver, String, @fluxionlab/axiom/driver.SqlValue) -> @fluxionlab/axiom/driver.S
+    one error line per call: True (44 distinct lines; calls on lines 11..54)
+    SW-001 atomic_compare_and_set line 11: error
+    SW-002 atomic_compare_and_set_global line 12: error
+    SW-003 atomic_compare_and_set_global_in_tx line 13: error
+    SW-004 atomic_compare_and_set_in_tx line 14: error
+    SW-005 atomic_delta line 15: error
+    SW-006 atomic_delta_in_tx line 16: error
+    SW-007 atomic_increment line 17: error
+    SW-008 atomic_increment_global line 18: error
+    SW-009 atomic_increment_global_in_tx line 19: error
+    SW-010 atomic_increment_in_tx line 20: error
+    SW-011 claim_dispatch_idempotency_in_tx line 21: error
+    SW-012 compare_and_set_record line 22: error
+    SW-013 compare_and_set_record_in_tx line 23: error
+    SW-014 compare_and_set_relation line 24: error
+    SW-015 compare_and_set_relation_in_tx line 25: error
+    SW-016 create line 26: error
+    SW-017 create_batch line 27: error
+    SW-018 create_batch_in_tx line 28: error
+    SW-019 create_in_tx line 29: error
+    SW-020 create_relation line 30: error
+    SW-021 create_relation_in_tx line 31: error
+    SW-022 create_with_relations line 32: error
+    SW-023 create_with_relations_in_tx line 33: error
+    SW-024 delete line 34: error
+    SW-025 delete_beyond_cap_window_in_tx line 35: error
+    SW-026 delete_dispatch_idempotency_entries_in_tx line 36: error
+    SW-027 delete_in_tx line 37: error
+    SW-028 delete_relation line 38: error
+    SW-029 delete_relation_in_tx line 39: error
+    SW-030 ensure_record_by_key_in_tx line 40: error
+    SW-031 finish_dispatch_idempotency_in_tx line 41: error
+    SW-032 lock_global_key_in_tx line 42: error
+    SW-033 set_global_value line 43: error
+    SW-034 set_global_value_in_tx line 44: error
+    SW-035 update line 45: error
+    SW-036 update_in_tx line 46: error
+    SW-037 update_relation line 47: error
+    SW-038 update_relation_by_id line 48: error
+    SW-039 update_relation_by_id_in_tx line 49: error
+    SW-040 update_relation_in_tx line 50: error
+    SW-041 update_with_relations line 51: error
+    SW-042 update_with_relations_in_tx line 52: error
+    SW-043 upsert_by_key line 53: error
+    SW-044 upsert_by_key_in_tx line 54: error
+=== F7-ctl-same-44-calls-with-panic()-in-the-capability-position (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== Y1-field-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4091']; attacker lines [3]
+=== Y2-accessor-storage (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [3]
+    | │               ╰─────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.ERStorage, which requires 2 arguments, but is given 1 arguments.
+    | This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> @fluxionlab/axiom/storage.ERStorage, which requires 2 arguments, but is given 1 arguments.
+=== Y3-accessor-driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [3]
+    | │               ╰────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/driver.DatabaseDriver, which requires 2 arguments, but is given 1 argumen
+    | This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/driver.DatabaseDriver, which requires 2 arguments, but is given 1 arguments.
+=== Y4-accessor-read_replica_driver (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [3]
+    | │                     ╰───────────── This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/driver.DatabaseDriver?, which requires 2 arguments, but is g
+    | This function has type (@fluxionlab/axiom/runtime.Controller, @fluxionlab/axiom/internal/kernel.Cap) -> &@fluxionlab/axiom/driver.DatabaseDriver?, which requires 2 arguments, but is given 1 arguments.
+=== P1-write-only-through-dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2-hook-reads-through-the-handle (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+cases 13 failures 0

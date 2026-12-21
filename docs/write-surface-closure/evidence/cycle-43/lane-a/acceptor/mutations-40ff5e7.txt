@@ -1,0 +1,40 @@
+# mutations on 40ff5e7
+D1 restore the _isDeleted_ exemption in the key check | fluxionlab/axiom/runtime | Total tests: 109, passed: 107, failed: 2.
+    failed: record_patch_hard_deletion_declared_test.mbt :: record patch hard deletion: a computation declared on another property cannot hard-delete 
+    failed: record_patch_hard_deletion_declared_test.mbt :: record patch hard deletion: a computation declared on another relation property cannot har
+A1 attach does not check | fluxionlab/axiom/async_computations | Total tests: 72, passed: 69, failed: 3.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on Po
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on SQ
+    failed: async_task_table_collision_test.mbt :: async task table collision: names of a relation's join table, of framework tables, of the 
+A2 on_setup does not check | fluxionlab/axiom/async_computations | Total tests: 72, passed: 71, failed: 1.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a definition registered after attach is refused by setup befor
+A3 invalidate uses require_entry | fluxionlab/axiom/async_computations | Total tests: 72, passed: 70, failed: 2.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on Po
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on SQ
+A4 handle_async_return uses require_entry | fluxionlab/axiom/async_computations | Total tests: 72, passed: 70, failed: 2.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on Po
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on SQ
+A5 cleanup does not check | fluxionlab/axiom/async_computations | Total tests: 72, passed: 70, failed: 2.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on Po
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on SQ
+A6 case-sensitive comparison | fluxionlab/axiom/async_computations | Total tests: 72, passed: 68, failed: 4.
+    failed: async_task_table_collision_test.mbt :: async task table collision: a definition registered after attach is refused by setup befor
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on Po
+    failed: async_task_table_collision_test.mbt :: async task table collision: a task table named like a fact entity's table is refused on SQ
+    failed: async_task_table_collision_test.mbt :: async task table collision: names of a relation's join table, of framework tables, of the 
+A7 relations not compared | fluxionlab/axiom/async_computations | no total (build error?)
+    build: Error: [4028]
+A8 framework tables not compared | fluxionlab/axiom/async_computations | Total tests: 72, passed: 71, failed: 1.
+    failed: async_task_table_collision_test.mbt :: async task table collision: names of a relation's join table, of framework tables, of the 
+A9 shadow prefix not compared | fluxionlab/axiom/async_computations | Total tests: 72, passed: 71, failed: 1.
+    failed: async_task_table_collision_test.mbt :: async task table collision: names of a relation's join table, of framework tables, of the 
+A10 _MigrationLock_ missing from the framework list | fluxionlab/axiom/async_computations | Total tests: 72, passed: 72, failed: 0.
+A10 _MigrationLock_ missing from the framework list | fluxionlab/axiom/migration | Total tests: 68, passed: 67, failed: 1.
+    failed: async_task_table_migration_names_wbtest.mbt :: async task table collision: the migration engine's table names are refused as async task t
+A11 migrate does not check | fluxionlab/axiom/migration | Total tests: 68, passed: 67, failed: 1.
+    failed: async_task_table_collision_migration_wbtest.mbt :: async task table collision: migrating to a task table named like an entity's table is refu
+A12 setup / baseline do not check | fluxionlab/axiom/migration | Total tests: 68, passed: 67, failed: 1.
+    failed: async_task_table_collision_migration_wbtest.mbt :: async task table collision: installing or baselining a schema whose task table is named li
+A7 relations not compared (rerun: join-table arm returns nothing)
+    [fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:232 ("async task table collision: names of a relation's join table, of framework tables, of the id sequence, of a migrati
+    Total tests: 72, passed: 71, failed: 1.
