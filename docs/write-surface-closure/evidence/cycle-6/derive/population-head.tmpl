@@ -377,6 +377,57 @@
      - SN-007 不到达任何 DML 种子与 (xiii)-1 的标记。
 4. 第二次返工的定向扫查（M-02 第 7 步第二次返工；验收记录「下一步要达成的结果」第 3 条）：附录 F 本轮改动 SW-021、SW-025、SW-027（SW-024 经「同」继承）。SW-021 只补编号，对象不变，不另扫。行集是第 1 条的 20 行里、调用图上可达 `ERStorage::delete_in_tx`、`ERStorage::delete`、`ERStorage::delete_beyond_cap_window_in_tx` 调用点（`$D/sites-s12.tsv`）的行，可达按 `$D/all-edges2.tsv` 从行的位置向下求（`evidence/cycle-6/01-rerun.sh` 的第 7 步第二次返工段）→ **2** 行：TR-154（SW-027）、TR-164（SW-025、SW-027）。这条命令量的是：从行的位置沿调用图向下，能否到达这三个方法的调用点；其余 18 行都不能。其中 HX-001、HX-052、HX-058、HX-059、HX-080、HX-081 是交出句柄的行，交出的句柄能调到全部 SW 方法，它们的依据已整体覆盖附录 F（见第 3 条），不受本轮改动影响；TR-150–TR-153、TR-155–TR-157、TR-159–TR-162、SN-007 不到达这三个方法，按第 6 条的决策表 K13 只出自删行与窗口删两格，所以也不受影响。两行都按「下一步要达成的结果」第 2 条改写写集一句，扫查没有重开别的行。
 
+### (xv) 处置清单（M-02 第 8 步，设计契约 1 C 类「裁定时点与处置清单」；附录 H）
+
+附录 H 给第 3 节的每一行写一条处置与一个裁定步。它由本文件的生成命令一并生成：`gen_population.py` 末段调用 `$D/disposition.py` 的规则，输入只有第 3 节各行（编号、符号、位置、`.mbti` 行、已锁定行的归类栏与依据栏）与设计的决定原文。无归类视图（`--view`）不含附录 H，与 `299e127` 上的输出逐字节相同。附录 H 的编号写在反引号里，第 3 节行表的检索式 `^\| [A-Z]{{2}}-[0-9]+ ` 不匹配它，本文件其余各条命令的条数不变。
+
+1. **提取与计数**（不经脚本）：
+   - 行数：`` grep -cE '^\| `[A-Z]{{2}}-[0-9]+` \|' docs/write-surface-closure/population.md `` → **416**。
+   - 按处置：`` grep -E '^\| `[A-Z]{{2}}-[0-9]+` \|' docs/write-surface-closure/population.md | awk -F'|' '{{gsub(/ /,"",$4); print $4}}' | sort | uniq -c `` → 暂定 283、加闸 68、不改 36、删除 24、保留 4、改为私有 1。
+   - 按裁定步：同上，把 `$4` 换成 `$7`（并把 `gsub(/ /,"",…)` 改为去首尾空格）→ 不再裁定 98、M-03 末 36、M-04 末 273、M-06 末 9。
+   - 空的处置或裁定步：两条命令的输出里没有空值，各合计 416。
+2. **核对**：`python3 -B $D/disposition.py check docs/write-surface-closure/write-surface-closure.md docs/write-surface-closure/population.md` → `violations 0`。它从第 3 节与设计原文重算全表并与附录 H 逐行比对，检查：行数 416；处置取值在 {{删除、改为私有、加闸、保留、不改、暂定}} 之内、裁定步取值在 {{不再裁定、M-03 末、M-04 末、M-06 末}} 之内；未锁定的行没有「不再裁定」；「暂定」的行的暂定类别是 REQ-01 五类之一；**未锁定、处置为删除、改为私有或加闸的行，都在它所引决定条款的点名集合里**（第 3 条）。
+3. **决定点名的集合**：`python3 -B $D/disposition.py named docs/write-surface-closure/write-surface-closure.md docs/write-surface-closure/population.md` 打印每个条款截取的原文、其中的每个记号与它匹配的行。
+   - 条款与截取：D-03「P-4 (a) 点名的另外三个符号」一句，加 (vi)-4 的派生名单（即 3.6 的 44 行）；D-04「立项时已知的成员」一句；D-04「本提交上已知的有」一句到「；」为止（即「由本条加闸」的部分，后半句「由 D-11、D-12 钉住」不算）；D-11 的 (i) 一段；D-11 (iv)「TR-158 的处置」一条；D-15 的标题句；D-16 的 (ii) 一句；D-17 的 (i) 一句到「删除」为止（其后列举的构造函数是保留的）。D-06 从「`Controller` 的九个方法」起到其后第一个「。」为止（其后各句写的是保留的符号）。
+   - D-06 有两处按计数写成员：「`T` 的同名九个」取前面列出的九个方法名放到接收者 `T` 上；「`T` 的两个」取 `T` 上与这九个同名的方法，命令断言匹配到的行数等于所写的数。
+   - 匹配规则：带接收者的记号（`T::m`、`T.f`）只匹配同名符号；`` `T` 的 `m` `` 写法把 `m` 绑定到接收者 `T`；不带接收者的记号匹配方法名相同的符号或同名函数；通配只在绑定了接收者时展开（否则命令报错）；人口编号直接匹配该行；位置行（符号栏是「X 内的调用」「定属主位置（…）」一类）不被符号记号匹配，只被直接写出的编号匹配。
+   - 读法（续答 · 运行期复评 c20，评审账本；设计契约 1 C 类「『点名』的读法」）：脚本参数 `READINGS` 取 `Q1_d04_sentences=both`（两句都算）与 `Q1_position_rows=id-only`（位置行只按编号点名）。另一种读法分别是 `first`（只算「立项时已知的成员」一句）与 `by-enclosing`（位置行按它所在的符号点名）；评审续答取前者。
+   - 结果：未锁定的行中被点名并按决定处置的 16 行，D-04「立项时已知的成员」10 行（其中通配 `Scheduler` 的 `propagate*`、`initialize_all*` 展开为 TR-165–TR-168），D-04「本提交上已知的有」3 行（`Scheduler::new*` 展开为 SC-037、SC-038，另有直接写出的 SC-010），D-11 (i) 2 行，D-11 (iv) 1 行；处置都是加闸。D-03、D-06、D-15、D-16、D-17 点名的行都已锁定，`named` 的输出与它们照抄的处置一致。
+4. **处置的规则**：
+   - 已锁定的 117 行照抄。归类栏写了「处置：…」的取该值；归类为「内核跨包管道」、依据栏写了「处置：…加能力参数」的取「加闸」（HX-052、HX-059）；其余取「不改」，即本任务不改动该符号，归类见归类栏。
+   - 未锁定的行：在第 3 条的点名集合里的，取该条款的处置，「处置出处」栏写条款名；其余写「暂定」与暂定类别。暂定类别按下列规则依次取第一条成立的，「处置出处」栏只写规则号，不写依据：C1 符号是开放 trait 的方法→范围外并已登记；C2 符号是 `ActionWriteContext` 的方法、名为 `dispatch` / `dispatch_internal` 或 `run_in_business_transaction`→交互之内的写；C3 交出句柄的行（3.2）经回调参数交出→范围外并已登记；C4 P-4 (d) 的两个字段→本项关闭；C5 应用自带的 driver 包装与大对象存储的构造→范围外并已登记；C6 `Controller` 的 `*_in_tx` 方法与 `ComputationContext` 的方法→内核跨包管道；C7 其余→由声明驱动的框架写。暂定类别是计划，不约束任何角色，裁定步上照常独立裁定。
+5. **裁定步的规则**（依次取第一条成立的）：
+   - 已锁定的行：L3 显式清单（HX-078：依据栏而非归类栏带「D-03 落地后」的前提）；L1 归类栏不带前提→不再裁定；L2 归类栏带前提→前提写出的里程碑，没写里程碑的按前提所引决定落地的里程碑（D-04、D-11、D-12→M-04）。依据带前提的 19 行由 L2、L3 给出：M-03 末 4 行，M-04 末 12 行，M-06 末 3 行。
+   - 未锁定的行：U1 显式清单（命令无法判定的行，附录 H 的规则栏写出各自的理由）；U2 处置所依的决定在 M-04 落地；U3 3.3–3.5 的行；U4 暂定为内核跨包管道；U5 `.mbti` 上的行，该 `.mbti` 行出现 `ComputationContext`、`ComputationHandle`、`Scheduler` 或 `AsyncReturnContext`；U6 位置在 `src/computations`、`src/async_computations`、`src/migration` 包（含其 `.mbti`），或 `src/runtime/protocol.mbt`、`src/runtime/scheduler.mbt`；U2–U6 都取 M-04 末；U7 其余取 M-03 末。
+   - U1 的清单是 `disposition.py` 的 `STEP_OVERRIDE`：TR-100、TR-101、TR-111、HX-082、HX-083 取 M-06 末（续答 · 运行期复评 c20 的 Q2）；HX-087 取 M-06 末；TR-006、HX-088–HX-091 取 M-04 末。
+   - 未锁定的 299 行：M-03 末 32，M-04 末 261，M-06 末 6。
+
+### (xvi) D-19 P1 在本提交上的输出（M-02 第 8 步；设计 D-19 P1，续答 · 运行期复评 c20 的 Q3）
+
+1. 命令（以 bash 运行；zsh 不切分 `$C`，检查名会变成一个参数）：`` C="require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned"; python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $D all $C `` → `evidence/cycle-22/p1-output.txt`。下降、停止与报出的规则与 `evidence/cycle-21/review-c20/p1_backtest.py` 相同；检查名仍是现有的 5 个属主检查。
+2. **回测**：把 `all` 换成 `base`（只取 F-18 的 43 个入口），输出与 `evidence/cycle-21/review-c20/p1-backtest-output.txt` 逐行相同（`diff` 为空；输出存为 `evidence/cycle-22/p1-base-output.txt`）；复评的原脚本在本提交上同样逐行相同。
+3. **入口组**（每个补进的入口由脚本按声明行检索取得并断言唯一）：
+   - base：42 个内建 handle 实现与 `apply_computation_output`，43 个；
+   - async：`AsyncComputationEngine::handle_async_return`，`src/async_computations/engine.mbt:624`（SC-006 在其内）；
+   - migration：`run_batched_short_tx_phase2`，`src/migration/keyset_batch.mbt:491`（SC-007、SC-008 在其内）；`run_migration_recomputations_in_tx`，`src/migration/recompute_executor.mbt:3541`（SC-009 在其内）；
+   - fence：`ExternalProcessEngine` 的 `RuntimeHook::after_propagation_before_finalize`，`src/async_computations/external_process.mbt:1057`（第 1220 行调用 `advance_external_process_fence`）；
+   - app：应用的 handle，即 `src/runtime/pkg.generated.mbti` 中 `ComputationContext` 的全部公开方法，33 个，按方法名解析到 `src/runtime/protocol.mbt` 的声明行。
+4. **结果**（各组分段，最后一段是五组的并）：
+
+   | 组 | 入口 | 可达 | 停止点 | 报出 |
+   |---|---|---|---|---|
+   | base | 43 | 118 | 12 | 9 |
+   | async | 1 | 19 | 6 | 4 |
+   | migration | 2 | 30 | 0 | 21 |
+   | fence | 1 | 2 | 0 | 1 |
+   | app | 33 | 34 | 12 | 7 |
+   | 并 | 80 | 171 | 12 | 32 |
+
+   - 并集的报出包含回测的 9 个；另 23 个：`mark_task_status_in_tx`（async），`src/migration` 的 21 个声明（migration），`ComputationContext::advance_external_process_fence`（fence 与 app）。
+   - 停止点在各组都是同一批 12 个带属主检查的 `ComputationContext` 写方法。
+   - **第 9 步的写声明清单**是并集的停止点加报出，共 44 个声明，即输出最后一段的 `GUARDED` 与 `REPORT` 行。
+5. **边界**：边取自 `$D/all-edges2.tsv`，它是从每个含写汇点的声明向上求的闭包，所以经静态调用到达写汇点的声明都是它的节点；app 组 33 个入口里 14 个不是节点（读方法、`new` 等），输出标为 `not-a-node`，它们不经调用边到达任何写汇点。边表里没有从 trait 方法的调用点到各实现的边（实现只作为种子），所以入口只沿静态调用向下：例如 `ComputationContext::schedule_timer` 是节点，但它经 `RuntimeHook::on_schedule_timer` 的派发到达定时触发引擎的写，这一段不在 P1 的边上，属第 10 步 R-10 的读清（续答 c20 Q3「两点边界」）。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**

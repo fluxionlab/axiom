@@ -603,7 +603,7 @@ ws_keys = [(r['sym'], r['id'], r['loc']) for r in sw_rows] + [(n_, 'S2', l_) for
 assert sorted(k for k, _, _ in ws_keys) == sorted(writeset.W), sorted(set(writeset.W) ^ set(k for k, _, _ in ws_keys))
 sw_loc = {r['sym']: r['loc'] for r in sw_rows}
 print(f'\n## 附录 F. 写集表（契约 1 C 类，M-02 第 7 步返工）\n')
-print(f'人口 3.6 的 {len(sw_rows)} 个存储写方法与 S2 的 {len(writeset.S2)} 个助手各一行，共 {len(ws_keys)} 行。派生方法与对象种类 K1–K12 见第 1 节 (xiii)。'
+print(f'人口 3.6 的 {len(sw_rows)} 个存储写方法与 S2 的 {len(writeset.S2)} 个助手各一行，共 {len(ws_keys)} 行。派生方法与对象种类 K1–K13 见第 1 节 (xiii)。'
       '「到达的写声明」一栏由生成脚本从 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 算出：DML 种子（(vi)-3）与 (xiii)-1 的四个非 DML 标记中，本方法经 storage 包内调用可达的那些；S2 助手取它所调用的存储方法的可达集。'
       '其余各栏写自源码。本表是派生，不是归类。\n')
 print('| 方法 | 行 | 位置 | 到达的写声明（派生） | 点名的记录 | 除点名记录之外还写的对象 | 由谁决定 | 出处 |')
@@ -667,3 +667,16 @@ print('| 方法 | 行 | 可达的调用点与归属 | 未归到 |')
 print('|---|---|---|---|')
 for k_, i_, cells, missing_ in ws_g_rows:
     print(f"| `{esc(k_)}` | {i_} | {esc('；'.join(cells))} | {esc('；'.join(missing_)) or '无'} |")
+
+# appendix H: disposition list (M-02 step 8, contract 1 C 「裁定时点与处置清单」); rules in disposition.py
+import disposition
+dp_out, dp_lines = disposition.table(rows, 'docs/write-surface-closure/write-surface-closure.md')
+dp_c = collections.Counter(o['disp'] for o in dp_out)
+dp_s = collections.Counter(o['step'] for o in dp_out)
+print(f'\n## 附录 H. 处置清单（M-02 第 8 步）\n')
+print(f'第 3 节 {len(dp_out)} 行各一行，由 `$D/disposition.py` 的规则从第 3 节与设计的决定原文派生，规则、读法与核对命令见第 1 节 (xv)。'
+      '本表是计划，不是归类：「暂定类别」不约束任何角色，裁定步上照常独立裁定（设计契约 1 C 类）。已锁定的行照抄归类栏。'
+      '编号写在反引号里，第 3 节行表的检索式 `^\\| [A-Z]{2}-[0-9]+ ` 不会匹配本表。\n')
+print('处置：' + '，'.join(f'{k} {dp_c[k]}' for k in disposition.DISPS if dp_c[k]) + f'，合计 {sum(dp_c.values())}。'
+      '裁定步：' + '，'.join(f'{k} {dp_s[k]}' for k in disposition.STEPS if dp_s[k]) + f'，合计 {sum(dp_s.values())}。\n')
+print('\n'.join(dp_lines))
