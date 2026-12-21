@@ -229,7 +229,7 @@ async fn attach_with_task_table(task_table : String) -> String raise Error {
 }
 
 ///|
-async test "async task table collision: names of a relation's join table, of framework tables and a case variant of an entity's table are refused" {
+async test "async task table collision: names of a relation's join table, of framework tables, of the id sequence, of a migration's transient table and a case variant of an entity's table are refused" {
   let join_table = match
     @storage.EntityToTableMap::from_schema(collision_schema(""))
     .get_relation("OwnerItem")
@@ -240,7 +240,8 @@ async test "async task table collision: names of a relation's join table, of fra
   let names = [
     join_table, "tk", @core.interaction_event_entity_name, @storage.real_dictionary_table_name,
     @storage.dispatch_idempotency_table_name, @async_computations.outbox_table_name,
-    @async_computations.scheduled_trigger_table_name,
+    @async_computations.scheduled_trigger_table_name, @storage.postgres_id_sequence_name,
+    "__axiom_shadow_Tk",
   ]
   let outcomes : Array[(String, String)] = []
   for name in names {
@@ -250,8 +251,10 @@ async test "async task table collision: names of a relation's join table, of fra
 }
 
 ///|
-/// A definition registered after `attach` was not checked there; `setup` must
-/// refuse its task table before creating any task table. The engine is attached
+/// A definition registered after `attach` was not checked there and is not
+/// offered to the controller as a handle (`attach` registers the definitions it
+/// has at that time); `setup` must refuse its task table before creating any
+/// task table. By then `setup` has created the entity and framework tables. The engine is attached
 /// with a definition whose task table does not collide, then gets a second
 /// definition on the same target whose task table is `Tk`. Returns whether
 /// setup was refused for that name, and the tables present afterwards.
@@ -288,7 +291,7 @@ async fn register_after_attach_outcome() -> (Bool, Array[String]) raise Error {
   }
   let tables = driver
     .query(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '\\_AsyncTask\\_%' ESCAPE '\\' ORDER BY name",
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
       [],
     )
     .map(fn(r) { r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("?") })
@@ -298,5 +301,16 @@ async fn register_after_attach_outcome() -> (Bool, Array[String]) raise Error {
 
 ///|
 async test "async task table collision: a definition registered after attach is refused by setup before any task table is created" {
-  assert_eq(register_after_attach_outcome(), (true, []))
+  // The entity and framework tables are created before the setup hooks run;
+  // no task table is.
+  assert_eq(
+    register_after_attach_outcome(),
+    (
+      true,
+      [
+        "Item", "Owner", "Shadow", "Tk", "_DispatchIdempotency_", "_InteractionEvent_",
+        "_RealDictionary_", "rel_OwnerItem",
+      ],
+    ),
+  )
 }
