@@ -1,6 +1,6 @@
 ## commit
 $ git rev-parse --short HEAD; git rev-parse --short 6d24f13; git diff --stat 6d24f13 HEAD -- src README.mbt.md; echo src-and-readme-diff-vs-step-done
-6d24f13
+6cae520
 6d24f13
 src-and-readme-diff-vs-step-done
 [exit 0]
@@ -188,7 +188,7 @@ baseline e225a67:
 [exit 0]
 
 $ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
-# HEAD 6d24f13 (working tree)
+# HEAD 6cae520 (working tree)
 files:        9
 ## lines mentioning @kernel.Cap
       63
@@ -252,38 +252,20 @@ added lines: 76
 ## added lines that are not pub lines (printed for inspection)
 [exit 0]
 
-$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | grep -E '^[^#].*(Scheduler::|_in_tx|run_in_retryable)'
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | grep -E '^(Scheduler::|Controller::(run_in_retryable|[a-z0-9_]*_in_tx))'; echo rows=$(bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh 6d24f13 | grep -cE '^(Scheduler::|Controller::(run_in_retryable|[a-z0-9_]*_in_tx))')
 Controller::claim_idempotency_in_tx TR-140
 Controller::finish_idempotency_in_tx TR-141
 Controller::notify_before_commit_in_tx TR-126
 Controller::propagate_mutations_in_tx TR-124
 Controller::propagate_mutations_with_phase1_in_tx TR-125
 Controller::run_in_retryable_framework_transaction HX-059
-ERStorage::atomic_compare_and_set_global_in_tx SW-003
-ERStorage::atomic_compare_and_set_in_tx SW-004
-ERStorage::atomic_delta_in_tx SW-006
-ERStorage::atomic_increment_global_in_tx SW-009
-ERStorage::atomic_increment_in_tx SW-010
-ERStorage::claim_dispatch_idempotency_in_tx SW-011
-ERStorage::compare_and_set_record_in_tx SW-013
-ERStorage::compare_and_set_relation_in_tx SW-015
-ERStorage::create_batch_in_tx SW-018
-ERStorage::create_in_tx SW-019
-ERStorage::create_relation_in_tx SW-021
-ERStorage::create_with_relations_in_tx SW-023
-ERStorage::delete_beyond_cap_window_in_tx SW-025
-ERStorage::delete_dispatch_idempotency_entries_in_tx SW-026
-ERStorage::delete_in_tx SW-027
-ERStorage::delete_relation_in_tx SW-029
-ERStorage::ensure_record_by_key_in_tx SW-030
-ERStorage::finish_dispatch_idempotency_in_tx SW-031
-ERStorage::lock_global_key_in_tx SW-032
-ERStorage::set_global_value_in_tx SW-034
-ERStorage::update_in_tx SW-036
-ERStorage::update_relation_by_id_in_tx SW-039
-ERStorage::update_relation_in_tx SW-040
-ERStorage::update_with_relations_in_tx SW-042
-ERStorage::upsert_by_key_in_tx SW-044
+Scheduler::initialize_all TR-166
+Scheduler::initialize_all_with_async_hooks TR-165
+Scheduler::new SC-037
+Scheduler::new_with_schema SC-038
+Scheduler::propagate TR-168
+Scheduler::propagate_with_async_hooks TR-167
+rows=12
 [exit 0]
 
 ## contract 1 B (7), third clause: kernel.Cap in non-test, non-internal source is a parameter declaration or a call argument
@@ -353,7 +335,7 @@ by step: {'不再裁定': 126, 'M-04 末': 281, 'M-06 末': 9}
 [exit 0]
 
 ## contract 1 B (2)(3)(3a) on the rows landed at M-03 (b23.py over a fresh carry run against the step commit)
-$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 6d24f13:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 6d24f13 --work $S/g/cb/work --out $S/g/cb/out > /dev/null; sed -n 13,14p $S/g/cb/out/summary.txt
+$ rm -rf $S/g/cb; python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 6d24f13:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 6d24f13 --work $S/g/cb/work --out $S/g/cb/out > /dev/null; grep -E '^(target:|rows 416:)' $S/g/cb/out/summary.txt
 target: 6d24f13; default base: 0a81e35; --bases entries: 42; normalisation: full; bare-line reading: all
 rows 416: 沿用 57, 重裁 359
 [exit 0]

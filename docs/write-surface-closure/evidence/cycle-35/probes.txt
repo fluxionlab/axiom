@@ -1,0 +1,51 @@
+# evidence/cycle-27/gate/10-probes.sh 6d24f13, run from a copy whose scratch workspace path is replaced by this role's scratch subdirectory (only edit, diff below). The 'exit=' value is that of the sed pipeline, as in cycle 27/28; the error counts and line lists are the result.
+4c4
+< S=<scratchpad>/probe27; R=${1:-HEAD}; W=$PWD
+---
+> S=<scratchpad>/c35-worker/probes; R=${1:-HEAD}; W=$PWD
+
+## output on 6d24f13
+== atomic_write_owned_target_holder_probe_test exit=0
+      4 Error: [4015]
+   1 209    1 214    1 219    1 234    1 235    1 240    1 245 
+== atomic_write_downstream_holder_probe_test exit=0
+      4 Error: [4015]
+   1 208    1 213    1 218    1 232    1 238    1 243 
+== atomic_write_unowned_global_key_downstream_probe_test exit=0
+      2 Error: [4014]
+      4 Error: [4015]
+      1 Error: [4018]
+      2 Error: [4080]
+      2 Error: [4091]
+   4 183    1 185    1 186    1 188    1 189    2 206    3 260    1 265    3 273    1 278 
+== audit_callback_write_propagation_probe_test exit=0
+
+== bt_dispatch_planned_isolation_probe_test exit=0
+
+== action_context_atomic_write_owned_target_probe_test exit=0
+
+== action_context_atomic_write_downstream_probe_test exit=0
+
+
+## diff against evidence/cycle-28/lane-a/10-probes.txt (a23bfa2), commit ids masked: '<' this run, '>' cycle 28
+8d7
+<       2 Error: [4014]
+10,11d8
+<       1 Error: [4018]
+<       2 Error: [4080]
+13c10
+<    4 183    1 185    1 186    1 188    1 189    2 206    3 260    1 265    3 273    1 278 
+---
+>    1 188    1 189    3 260    1 265    3 273    1 278 
+[diff exit 1]
+
+## the added errors of atomic_write_unowned_global_key_downstream_probe_test (moon check --target native with that probe alone, error headers and positions)
+Error: [4080]	zz_p_test.mbt:183:11
+Error: [4014]	zz_p_test.mbt:183:55
+Error: [4014]	zz_p_test.mbt:183:78
+Error: [4080]	zz_p_test.mbt:206:5
+Error: [4018]	zz_p_test.mbt:206:40
+
+## the probe's lines 183 and 206 (calls of two of this step's twelve symbols)
+  let _ = ctrl.run_in_retryable_framework_transaction("gk_positive_control", async fn(
+    ctrl.propagate_mutations_in_tx(tx, [
