@@ -1,0 +1,60 @@
+# moon test --target native on 37dce36 (src = 04e0447) + 03-pin-instrumentation-all-paths.diff; AXIOM_PG_URL = isolated 127.0.0.1:55439
+# wall 1:23.44, exit 0
+Total tests: 880, passed: 880, failed: 0.
+# PIN2 = comparison of the definition's config with the schema's async binding on the same target, at every admission point that has a schema:
+#   attach, on_setup, three lifecycle hooks (ControllerBoundHook given the schema), per-controller methods, cleanup. Driver-only methods not instrumented (no schema).
+# verdicts: EQUAL; OTHER-FIELD (same task table name, another field differs); NAME-DIFFERS; NO-BINDING
+# by path and verdict
+1611 path=hook_sync_output EQUAL
+1382 path=per_controller EQUAL
+1136 path=hook_async_scheduled EQUAL
+ 494 path=cleanup EQUAL
+ 427 path=hook_mutations_propagated EQUAL
+ 295 path=attach EQUAL
+ 283 path=on_setup EQUAL
+  22 path=hook_mutations_propagated NO-BINDING
+   8 path=hook_async_scheduled OTHER-FIELD
+   4 path=on_setup OTHER-FIELD
+   4 path=hook_sync_output NO-BINDING
+   4 path=hook_async_scheduled NAME-DIFFERS
+   4 path=attach OTHER-FIELD
+   2 path=on_setup NO-BINDING
+   2 path=attach NO-BINDING
+   1 path=per_controller NO-BINDING
+   1 path=on_setup NAME-DIFFERS
+   1 path=cleanup NO-BINDING
+# every non-EQUAL line
+  12 PIN2 path=hook_mutations_propagated id=late target=property:Hst.name task=Tk NO-BINDING n=0
+  10 PIN2 path=hook_mutations_propagated id=late target=property:Hst.name task=TkTasks NO-BINDING n=0
+   8 PIN2 path=hook_async_scheduled id=prop:Hst.summary target=property:Hst.summary task=_AsyncTask_Hst_summary OTHER-FIELD n=1
+   4 PIN2 path=on_setup id=prop:Hst.summary target=property:Hst.summary task=_AsyncTask_Hst_summary OTHER-FIELD n=1
+   4 PIN2 path=attach id=prop:Hst.summary target=property:Hst.summary task=_AsyncTask_Hst_summary OTHER-FIELD n=1
+   2 PIN2 path=on_setup id=self_chosen_async target=entity:Acct task=_AsyncTask_entity_Acct NO-BINDING n=0
+   2 PIN2 path=hook_sync_output id=hst_count target=global:hst_count task=TkTasks NO-BINDING n=0
+   2 PIN2 path=hook_sync_output id=hst_count target=global:hst_count task=Tk NO-BINDING n=0
+   2 PIN2 path=hook_async_scheduled id=prop:Hst.summary target=property:Hst.summary task=TkTasks NAME-DIFFERS bind_task=_AsyncTask_Hst_summary n=1
+   2 PIN2 path=hook_async_scheduled id=prop:Hst.summary target=property:Hst.summary task=Tk NAME-DIFFERS bind_task=_AsyncTask_Hst_summary n=1
+   2 PIN2 path=attach id=self_chosen_async target=entity:Acct task=_AsyncTask_entity_Acct NO-BINDING n=0
+   1 PIN2 path=per_controller id=shadow_async target=entity:Acct task=_AsyncTask_shared NO-BINDING n=0
+   1 PIN2 path=on_setup id=shadow_async_late target=entity:Shadow task=Tk NAME-DIFFERS bind_task=_AsyncTask_entity_Shadow n=1
+   1 PIN2 path=cleanup id=late target=property:Hst.name task=Tk NO-BINDING n=0
+# test files of the non-EQUAL ids (git grep); new in step (5a) = added in 6ccb8df..04e0447
+  "late": src/async_computations/async_lifecycle_test.mbt src/async_task_table_late_registration_test.mbt src/event_folded_async_retention_test.mbt 
+  "hst_count": src/async_task_table_late_registration_test.mbt 
+  TkTasks: src/async_task_table_late_registration_test.mbt 
+  shadow_async_late: src/async_computations/async_task_table_collision_test.mbt 
+  _AsyncTask_shared: src/async_computations/async_declared_target_test.mbt 
+  self_chosen_async: src/async_computations/async_declared_target_test.mbt 
+  entity Hst (all Hst.* targets): src/async_task_table_late_registration_test.mbt  (only file using "Hst")
+  test files added in step (5a):
+    src/async_computations/async_task_table_collision_test.mbt
+    src/async_task_table_late_registration_test.mbt
+    src/migration/async_task_table_collision_migration_wbtest.mbt
+    src/migration/async_task_table_migration_names_wbtest.mbt
+    src/migration/async_task_table_retired_name_migration_wbtest.mbt
+    src/runtime/record_patch_hard_deletion_declared_test.mbt
+# classification
+#   new in step (5a), locked: async_task_table_late_registration_test.mbt (late, hst_count, prop:Hst.summary), async_task_table_collision_test.mbt (shadow_async_late)
+#   before step (5a): async_declared_target_test.mbt (self_chosen_async, shadow_async) = the two D-12 negative tests; both assert refusal and 0 rows
+# views created by non-test src
+  0 files

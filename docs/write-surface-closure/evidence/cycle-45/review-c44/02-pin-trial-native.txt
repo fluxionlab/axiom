@@ -1,0 +1,15 @@
+# moon test --target native on 37dce36 (src = 04e0447) + 01-pin-instrumentation.diff; AXIOM_PG_URL = isolated 127.0.0.1:55439
+# wall: 1:27.65, exit 0
+Total tests: 880, passed: 880, failed: 0.
+# counts
+   2 PIN-BINDINGS
+ 311 PIN-EQUAL
+   4 PIN-MISMATCH
+# non-equal lines
+   2 PIN-BINDINGS id=self_chosen_async n=0
+   4 PIN-MISMATCH id=prop:Hst.summary def_task=_AsyncTask_Hst_summary bind_task=_AsyncTask_Hst_summary same_task=true fresh_eq=true retries_eq=true timeout_eq=true orphan_eq=false retention_eq=true
+# where the mismatching config is written
+39:            async_config: Some(@core.AsyncConfig::new()),
+93:      orphan_policy=@core.OrphanTaskPolicy::DeleteOnHostDelete,
+# which test files declare id self_chosen_async
+src/async_computations/async_declared_target_test.mbt

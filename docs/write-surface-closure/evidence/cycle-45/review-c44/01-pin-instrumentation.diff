@@ -1,0 +1,51 @@
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index 3ed1d25..f6a88ea 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -121,6 +121,46 @@ pub fn AsyncComputationEngine::attach(
+   controller : @runtime.Controller,
+ ) -> Unit raise AsyncError {
+   let tables = controller_tables(controller)
++  for pin_entry in self.entries {
++    let pin_key = pin_entry.def.target.source_key()
++    let mut pin_found = 0
++    for pin_binding in controller.schema.resolved_bindings() {
++      if pin_binding.target.canonical_key() == pin_key {
++        match pin_binding.spec.async_config() {
++          Some(ac) => {
++            pin_found = pin_found + 1
++            let same_task = resolve_task_table_name(pin_entry.def.target, ac) ==
++              pin_entry.task_table_name
++            if ac != pin_entry.def.config {
++              println(
++                "PIN-MISMATCH id=" +
++                pin_entry.def.id +
++                " def_task=" +
++                pin_entry.task_table_name +
++                " bind_task=" +
++                resolve_task_table_name(pin_entry.def.target, ac) +
++                " same_task=" +
++                same_task.to_string() +
++                " fresh_eq=" + (ac.freshness_strategy == pin_entry.def.config.freshness_strategy).to_string() +
++                " retries_eq=" + (ac.max_retries == pin_entry.def.config.max_retries).to_string() +
++                " timeout_eq=" + (ac.timeout_ms == pin_entry.def.config.timeout_ms).to_string() +
++                " orphan_eq=" + (ac.orphan_policy == pin_entry.def.config.orphan_policy).to_string() +
++                " retention_eq=" + (ac.retention_ms == pin_entry.def.config.retention_ms).to_string(),
++              )
++            } else {
++              println("PIN-EQUAL id=" + pin_entry.def.id)
++            }
++          }
++          None => ()
++        }
++      }
++    }
++    if pin_found != 1 {
++      println(
++        "PIN-BINDINGS id=" + pin_entry.def.id + " n=" + pin_found.to_string(),
++      )
++    }
++  }
+   self.admit_all(Some(tables))
+   controller.register_async_hook(ControllerBoundHook::{ engine: self, tables, })
+   for key, description in tables {
