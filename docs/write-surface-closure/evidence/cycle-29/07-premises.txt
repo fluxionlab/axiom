@@ -1,0 +1,76 @@
+# premises of 01-carry/summary.txt whose state is not same, and the rows they reach
+premises: on; command premises 52, file premises 4 (full text and outputs in premises.txt)
+  C22	differs	quoted in (viii)-4	awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; 
+  C24	differs	quoted in (viii)-2	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+  C45	differs	quoted in (viii)-7	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+  F02	differs	quoted in (viii)-2	src/driver/moon.pkg
+  F03	differs	quoted in (viii)-2	src/driver/pkg.generated.mbti
+  F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
+command premises whose raw standard output differs between the trees but is the same after masking line numbers (positions moved): 14: C01 C02 C03 C04 C05 C06 C23 C28 C29 C32 C33 C34 C35 C43
+rows with a premise that is not same: 61
+  HX-001	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
+  HX-002	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
+  HX-042	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-043	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: target-missing:src/pkg.generated.mbti[fn with_transaction] ; target-missing:src{using @driver :: with_transaction}
+  HX-044	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-045	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-046	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-047	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-048	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-049	premise-differs:C24[(viii)-2] ; premise-differs:F02[(viii)-2] ; premise-differs:F03[(viii)-2]	other reasons: none (沿用 without condition (5))
+  HX-050	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
+  HX-051	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
+  HX-053	premise-differs:C22[(viii)-4]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  HX-054	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
+  HX-055	premise-differs:C22[(viii)-4]	other reasons: none (沿用 without condition (5))
+  HX-080	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
+  HX-081	premise-differs:C22[(viii)-4]	other reasons: premise:M-03 末
+  SW-001	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-002	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-003	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-004	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-005	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-006	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-007	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-008	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-009	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-010	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-011	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-012	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-013	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-014	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-015	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-016	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-017	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-018	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-019	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-020	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-021	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-022	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-023	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-024	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-025	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-026	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-027	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-028	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-029	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-030	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-031	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-032	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-033	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-034	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-035	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-036	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-037	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-038	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-039	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-040	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-041	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-042	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-043	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+  SW-044	premise-differs:C45[(viii)-7] ; premise-differs:F04[(viii)-7]	other reasons: differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+沿用 rows whose 依据 names a src/ directory without a line (not compared): 2: HX-052 HX-059
+  src/async_computations: HX-052 HX-059 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+  src/computations: HX-052 HX-059 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+  src/driver: HX-001 HX-002 HX-050 HX-051 HX-053 HX-054 HX-055 HX-080 HX-081
+  src/runtime: HX-052

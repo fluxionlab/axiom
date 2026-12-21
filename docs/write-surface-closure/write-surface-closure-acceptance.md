@@ -504,3 +504,117 @@ M-03 第 (3b) 步，第 28 圈 B 路。工作者 Claude Opus 5.5 high，新起�
 11. **进度量**：本路没有自己的进度量。比对在本步的实测值是沿用 48、重裁 368，来源是 `01-carry/summary.txt`。
 12. **下一步**：按状态头，A 路第 (3) 步验收之后，进行 M-03 第 (4) 步起的裁定。本步不请求复评，也不请求换量。
 <!-- lane-b end -->
+
+# 工作者提案（第 29 圈，比对命令补定义）
+
+比对命令补定义，即 M-03 第 (3b) 步的后续，第 28 圈 B 路卡片 1 的补救。工作者 Claude Opus 5.5 high，新起，单路，在任务分支 `claude/charming-noyce-71b73c` 上，起点 `da991a5`。下文的 `01`–`09` 指 `evidence/cycle-29/` 下的文件。
+
+范围：
+- 不改 `src/`、`README.mbt.md`。
+- 不改 `population.md`、`test-changes.md`、状态头与账本。
+- 写了三处：`evidence/cycle-29/`、本段、`retro.md` 的一条。
+
+1. **交付的文件**（都在 `evidence/cycle-29/` 下）：
+
+   | 文件 | 内容 |
+   |---|---|
+   | `carry.py` | 比对命令。由第 28 圈 B 路的同名文件改出，新增条件 (5)；定义写在文件头注释的 (5) 与「Premises」一段 |
+   | `premise_controls.py` | 条件 (5) 的正反对照，预期由它从人口文本独立算出 |
+   | `controls.py` | 第 28 圈的声明对照，逐字节未改，对本圈的主运行重跑 |
+   | `run.sh <目标提交> <草稿目录>` | 依次运行下面的全部步骤 |
+   | `01-carry/rows.tsv`、`summary.txt`、`premises.txt` | 主运行；`premises.txt` 是新增的 |
+   | `02-rerun.txt` | 重跑核对 |
+   | `03-controls.txt` | 第 28 圈的十一段对照，对本圈的主运行 |
+   | `04-bases.txt` | `--bases` 检查 |
+   | `05-bare-reading.txt` | `:行` 两种读法对比 |
+   | `06-normalised-diff.txt` | 两棵归一化树的 `diff -r` |
+   | `07-premises.txt` | 状态不是 same 的前提，以及它们到达的行 |
+   | `08-premise-controls.txt` | 条件 (5) 的正反对照 |
+   | `09-against-cycle-28.txt` | 与第 28 圈运行逐行对照 |
+
+   第 28 圈的 `07-controller-rows.txt` 是那一圈的一次性核对，本圈不再生成。
+
+2. **新的沿用条件 (5)**，原文见 `carry.py` 头注释。一行沿用，还要求它依据里的每个前提在目标上读到的 `src/` 内容不变。比对的范围是本行的依据格，以及依据引用的 `(viii)-N` 段落，只展开一层。前提分两类。
+   - **命令前提**：单反引号或双反引号括起、以命令词加参数开头的文本。表格格内的 `\|` 按 Markdown 转义还原为 `|`。本人口共 52 条。
+     - 两棵前提树都由归一化树建成，外加人口修订版的 `population.md` 与 `$D`，再提交进一个新的 git 仓库，使 `git grep … HEAD` 能读。
+     - 目标树一侧还要搬位置：`population.md` 与 `$D` 中的每个 `src/<文件>:<行>`，以及命令文本里 `sed -n` 对 `src/` 文件的字面行号，都按该文件的行映射搬到目标上。行映射取基准与目标归一化文本之间相等的连续段（difflib）。不在相等段里的行没有像，换成 `LINE_GONE`，读它的命令就读不到内容。
+     - 每条命令在两棵树上各运行一次：bash，120 秒超时，`stdin` 接 `/dev/null`，`LC_ALL=C`。
+     - 比对标准输出与退出码。比对前把行号遮蔽（`<路径>:<n>[-<m>]`、`@<n>`、`NO-MATCH line <n>`），其余字符照比，计数也在内。
+     - 判未知的三种情形：任一侧超时；退出码 ≥ 126；标准错误里有 `handout.py` 总数行以外的内容。
+   - **整文件前提**：不带行号的 `src/` 文件路径，比对归一化后的全文。本人口共 4 条。
+     - 不带行号的 `src/` 目录是包名，不比对。`summary.txt` 列出引用目录的沿用行，即 HX-052、HX-059。
+   - 前提不是 same 的行判重裁，原因写 `premise-<状态>:<编号>[<出处>]`。`premises.txt` 列出每条前提的编号、原文、状态、出处与到达的行；有差异的，附两侧的原始输出和遮蔽后的差异。
+   - **为什么用 `LC_ALL=C`**：在 UTF-8 locale 下，`(viii)-4` (a) 等命令里的 `grep -E "…|（…）"` 报 `illegal byte sequence`，查号全部变成 `MISSING`，而且两侧一样，比对看不出来。改为 C 之后查号正常；这也是判未知规则中标准错误一条的来由。
+
+3. **在 `d8989bb` 上的运行**：
+   - 命令 `bash docs/write-surface-closure/evidence/cycle-29/run.sh d8989bb <草稿目录>`，退出码 0，墙钟 247 秒；主运行本身约 10 秒。
+   - 结果：沿用 36，重裁 380。
+   - 按原因的组合分：
+
+     | 原因组合 | 行数 |
+     |---|---|
+     | 无（沿用） | 36 |
+     | differs | 4 |
+     | differs, premise-differs | 45 |
+     | no-adjudication | 299 |
+     | premise | 16 |
+     | premise, premise-differs | 3 |
+     | premise-differs | 12 |
+     | premise-differs, target-missing | 1 |
+
+   - 附录 H 裁定步为「不再裁定」的 98 行：沿用 36，重裁 62。
+   - 52 条命令前提中 3 条 differs，即 C22、C24、C45；4 条整文件前提中 3 条 differs，即 F02、F03、F04。没有 unknown。
+   - 14 条命令的原始输出在两树之间不同，遮蔽之后相同，都是位置移动（`summary.txt`）。
+
+4. **与第 28 圈运行的对照**（`09`）：
+   - `--premises off` 的第 1–11 列与第 28 圈的 `rows.tsv` 逐字节相同。
+   - 本圈运行中，除判定与原因两列外，第 1–11 列也与第 28 圈相同。
+   - 判定不同的 12 行，逐行如下：
+
+     | 行 | 判定 | 前提 | 依据 |
+     |---|---|---|---|
+     | HX-042、HX-044–HX-049 | 沿用 → 重裁 | C24、F02、F03，都在 `(viii)-2` | C24 即 `sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti`，F02 即 `src/driver/moon.pkg`，F03 即 `src/driver/pkg.generated.mbti` 全文。三者的差异都只有导入块多出的一行 `"fluxionlab/axiom/internal/kernel",`（`premises.txt` 的 C24、F02、F03） |
+     | HX-002、HX-050、HX-051、HX-054、HX-055 | 沿用 → 重裁 | C22，在 `(viii)-4` (a) | 见下文 |
+
+   - **C22 的差异。** 11 行输出中有 10 行在搬位置之后相同。不同的一行是 HX-053：
+     - 基准上它读 `src/runtime/pkg.generated.mbti:358`，即 `pub struct Controller` 的字段行 `storage : @storage.ERStorage`。
+     - 在 `d8989bb` 上，这个字段自 M-03 第 (2) 步起改为私有，不再出现在 `.mbti` 里，所以该行没有像。
+     - 输出因此由 `hands-out: @storage.ERStorage` 变成 `hands-out: `（空）。
+     - 这五行都引用 `(viii)-4` 的共用条件，而该条件的成员名单写着 HX-053。
+     - 命令不把输出行分配到各行，所以引用该段的行一律判重裁。
+     - 第 28 圈验收的 `07` 把 viii-4-0 的差异判为读固定行号的产物；搬位置之后，余下的这一处是内容变化。
+   - **已经是重裁、新增 premise 原因的行。** HX-001、HX-080、HX-081 引用 `(viii)-4`，加 C22；HX-043 加 C24、F02、F03；HX-053 加 C22；SW-001–SW-044 引用 `(viii)-7`，加 C45、F04。C45 与 F04 的差异都是 storage 包导入块多出的 kernel 一行。
+   - **`04-bases.txt`。** 给 HX-001 指定正确的裁定步之后，`premise:M-03 末` 照旧消失，但该行仍因 C22 判重裁。第 28 圈在这里是沿用。
+   - **`summary.txt` 中一项诊断的计数变化。** 「backticked paths outside src/」由 115 变为 36：第 28 圈把不带行号的 `src/` 路径也计在里面，本圈把它们分到整文件前提与目录两项。
+
+5. **正反对照。**
+   - **`08`，条件 (5)**，预期由 `premise_controls.py` 从人口文本算出：
+
+     | 对照 | 树 | 改动 | 结果 |
+     |---|---|---|---|
+     | pc-positions（正） | 目标 | 120 个非测试源文件各在第一个声明前插一个填充声明；7 份 `.mbti` 各插两行注释；整文件前提的 4 个文件不动 | 判定与主运行相同，56 条前提的状态全部相同。其中 38 条命令的原始输出因位置移动而不同 |
+     | pc-positions-uncarried（反衬） | 同上 | 加 `--carry-positions off` | 4 条前提由 same 变为 differs，6 行翻转。这说明正对照不是自然成立的：拿掉搬位置，它就失败 |
+     | pc-import-line（反） | 基准 | 在 `src/driver/pkg.generated.mbti` 与 `src/driver/moon.pkg` 的导入块各加一行 | 对照基准自比（沿用 98），翻转 HX-042–HX-049 共 8 行，与预期相同 |
+     | pc-grep-line（反） | 基准 | 在 `src/storage/er_storage.mbt` 的一个新填充声明里加一行注释，含 `hnsw_iterative_scan_sql` | 翻转 SN-001–SN-007 共 7 行，与预期相同 |
+
+   - **`03`，第 28 圈的声明对照。** 用本圈的主运行（沿用 36）重跑，十段有预期的都是 `as expected`；n7 照旧没有独立预期。
+
+6. **命令仍不比对的部分**，都写在 `carry.py` 头注释或 `summary.txt` 里：
+   - 不展开的节与附录：沿用行中仍有 8 行引用，名单在 `summary.txt`。
+   - 只写名字、不写位置的标识符：与第 28 圈相同。
+   - `src/` 目录：沿用行中有 HX-052、HX-059 两行引用。
+   - 把文件写在正文、命令里不带文件的片段：C36、C37，只在 HX-124 的依据格里，在 `stdin` 为空时运行；它们在正文中所指的文件是已锁定的 `$D` 文件。HX-124 本来就判重裁。
+   - 整文件前提不区分注释与空行：文件里加一行注释也算变化。
+
+7. **验证命令与退出码**：
+   - `run.sh d8989bb` 退出码 0。
+   - `02`：`rows.tsv`、`summary.txt`、`premises.txt` 三个文件重跑后逐字节相同。
+   - `git diff --name-only da991a5 HEAD` 只有 `evidence/cycle-29/` 下的文件、本文件与 `retro.md`。
+8. **实际投入**：约 15:15 起，到提交约 15:45。其中 `run.sh` 运行约 4 分钟。
+9. **进度量**：本步不动 M-03 的进度量。比对的本步实测值是沿用 36、重裁 380，来源是 `01-carry/summary.txt`。
+10. **向主 agent 的提问**：无。
+11. **下一步**：按状态头，第 30 圈做 M-03 第 (4) 步首批校准，共 6 行。与之相关的两点：
+    - 首批中的 HX-080 依据引用 `(viii)-4`，本运行在它上面报出 C22，即 HX-053 不再是公开字段。
+    - 第 28 圈验收写给第 (4) 步的比对预期是「补定义之后 `d8989bb` 上沿用名单的子集」。那个名单现在是本运行的 36 行。
+    
+    本步不请求复评，也不请求换量。

@@ -1,0 +1,425 @@
+# every premise of condition (5): id, kind (C command, F whole file), state, where it is quoted, rows that
+# cite it; for a command whose state is not same, both runs (exit status, standard output, standard error)
+# and the masked standard-output difference
+
+## C01 same
+quoted in: (viii)-1
+rows: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+text: python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo "$f:$n $k"; fi; done | sort
+base: exit 0, 7 stdout lines; same on target
+
+## C02 same
+quoted in: (viii)-1
+rows: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+text: git grep -n -E 'action_handlers\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C03 same
+quoted in: (viii)-1
+rows: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+text: grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti
+base: exit 0, 27 stdout lines; same on target
+
+## C04 same
+quoted in: (viii)-1
+rows: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+text: grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti
+base: exit 0, 9 stdout lines; same on target
+
+## C05 same
+quoted in: (viii)-1
+rows: HX-056 TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-133 TR-134 TR-136 TR-137 TR-138 TR-139
+text: bash $D/g1_bodies.sh
+base: exit 0, 76 stdout lines; same on target
+
+## C06 same
+quoted in: TR-098 cell, TR-099 cell, HX-058 cell
+rows: HX-058 TR-098 TR-099
+text: git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 3 stdout lines; same on target
+
+## C07 same
+quoted in: TR-150 cell
+rows: TR-150
+text: git grep -n -E '\.set_owned_global_value\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C08 same
+quoted in: TR-150 cell, TR-152 cell, TR-153 cell, TR-154 cell, TR-155 cell, TR-156 cell, TR-157 cell, TR-159 cell, TR-160 cell, TR-161 cell, TR-162 cell
+rows: TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+text: git grep -n -E 'with_owner_scope\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 4 stdout lines; same on target
+
+## C09 same
+quoted in: (viii)-9
+rows: HX-052 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+text: grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`ComputationContext::/ {gsub(/[ `]/,"",$2); gsub(/[ `]/,"",$5); print $2, $5}' | while read id loc; do f=${loc%:*}; n=${loc#*:}; awk -v s=$n -v id=$id -v f=$f 'NR>=s { if (NR>s && /^\/\/\/\|/) {exit} if (!g && match($0, /require_(entity|relation|global|property)_owner|require_patch_properties_owned|self\.active_owner|require_internal_state_key|allow_external_process_fence/)) {g=substr($0,RSTART,RLENGTH)" @"NR} if (!k && match($0, /(self\.storage\.[a-z_]+_in_tx|[a-z_]+_row(s)?(_by_key)?_in_tx|insert_relation_link_in_tx|hook\.on_schedule_timer)\(/)) {k=substr($0,RSTART,RLENGTH-1)" @"NR} e=NR } END {printf "%s %s:%d-%d guard=%s first-write=%s\n", id, f, s, e, (g?g:"NONE"), (k?k:"NONE")}' "$f"; done
+base: exit 0, 19 stdout lines; same on target
+
+## C10 same
+quoted in: (viii)-9
+rows: HX-052 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+text: sed -n '453,533p' src/runtime/protocol.mbt
+base: exit 0, 81 stdout lines; same on target
+
+## C11 same
+quoted in: (viii)-9
+rows: HX-052 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+text: for m in set_owned_global_value update_owned_entity upsert_owned_entity_by_key delete_owned_entity create_owned_relation update_owned_relation_by_id delete_owned_relation update_owned_property atomic_delta_owned compare_and_set_owned compare_and_set_relation_owned; do echo "$m: $(git grep -n -E "\.$m\(" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | paste -sd' ' -)"; done
+base: exit 0, 11 stdout lines; same on target
+
+## C12 same
+quoted in: TR-152 cell
+rows: TR-152
+text: git grep -n -E '\.update_owned_entity\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 2 stdout lines; same on target
+
+## C13 same
+quoted in: TR-153 cell
+rows: TR-153
+text: git grep -n -E '\.upsert_owned_entity_by_key\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C14 same
+quoted in: TR-154 cell
+rows: TR-154
+text: git grep -n -E '\.delete_owned_entity\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 5 stdout lines; same on target
+
+## C15 same
+quoted in: TR-155 cell
+rows: TR-155
+text: git grep -n -E '\.create_owned_relation\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 7 stdout lines; same on target
+
+## C16 same
+quoted in: TR-156 cell
+rows: TR-156
+text: git grep -n -E '\.update_owned_relation_by_id\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 2 stdout lines; same on target
+
+## C17 same
+quoted in: TR-157 cell
+rows: TR-157
+text: git grep -n -E '\.delete_owned_relation\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 6 stdout lines; same on target
+
+## C18 same
+quoted in: TR-159 cell
+rows: TR-159
+text: git grep -n -E '\.update_owned_property\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 2 stdout lines; same on target
+
+## C19 same
+quoted in: TR-160 cell
+rows: TR-160
+text: git grep -n -E '\.atomic_delta_owned\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C20 same
+quoted in: TR-161 cell
+rows: TR-161
+text: git grep -n -E '\.compare_and_set_owned\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C21 same
+quoted in: TR-162 cell
+rows: TR-162
+text: git grep -n -E '\.compare_and_set_relation_owned\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C22 differs
+quoted in: (viii)-4
+rows: HX-001 HX-002 HX-050 HX-051 HX-053 HX-054 HX-055 HX-080 HX-081
+text: awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; do t=$(sed -n "${n}p" "$f" | sed -E 's/^pub (async )?fn(\[[^]]*\])? ([[:alnum:]_]+)(::.*-> )Self/pub fn \3\4\3/; s/ raise .*$//; s/^.*(-> |: )//'); r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING} hands-out: $t"; done
+--- base: exit 0
+src/async_computations/pkg.generated.mbti:54 HX-001 hands-out: @storage.ERStorage
+src/async_computations/pkg.generated.mbti:55 HX-002 hands-out: &@driver.TransactionConn
+src/async_computations/pkg.generated.mbti:140 HX-006 hands-out: @runtime.ComputationContext
+src/migration/pkg.generated.mbti:359 HX-050 hands-out: &@driver.DatabaseDriver
+src/migration/pkg.generated.mbti:363 HX-051 hands-out: FaultInjectingDriver
+src/runtime/pkg.generated.mbti:235 HX-052 hands-out: ComputationContext
+src/runtime/pkg.generated.mbti:358 HX-053 hands-out: @storage.ERStorage
+src/runtime/pkg.generated.mbti:381 HX-054 hands-out: &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:407 HX-055 hands-out: &@driver.DatabaseDriver?
+src/storage/pkg.generated.mbti:292 HX-080 hands-out: ERStorage
+src/storage/pkg.generated.mbti:307 HX-081 hands-out: ERStorage
+--- target: exit 0
+src/async_computations/pkg.generated.mbti:54 HX-001 hands-out: @storage.ERStorage
+src/async_computations/pkg.generated.mbti:55 HX-002 hands-out: &@driver.TransactionConn
+src/async_computations/pkg.generated.mbti:140 HX-006 hands-out: @runtime.ComputationContext
+src/migration/pkg.generated.mbti:359 HX-050 hands-out: &@driver.DatabaseDriver
+src/migration/pkg.generated.mbti:363 HX-051 hands-out: FaultInjectingDriver
+src/runtime/pkg.generated.mbti:236 HX-052 hands-out: ComputationContext
+src/runtime/pkg.generated.mbti:99999999 HX-053 hands-out: 
+src/runtime/pkg.generated.mbti:381 HX-054 hands-out: &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:407 HX-055 hands-out: &@driver.DatabaseDriver?
+src/storage/pkg.generated.mbti:293 HX-080 hands-out: ERStorage
+src/storage/pkg.generated.mbti:308 HX-081 hands-out: ERStorage
+--- masked stdout difference
+--- base (masked)
++++ target (masked)
+@@ -6,3 +6,3 @@
+ src/runtime/pkg.generated.mbti:# HX-052 hands-out: ComputationContext
+-src/runtime/pkg.generated.mbti:# HX-053 hands-out: @storage.ERStorage
++src/runtime/pkg.generated.mbti:# HX-053 hands-out: 
+ src/runtime/pkg.generated.mbti:# HX-054 hands-out: &@driver.DatabaseDriver
+
+## C23 same
+quoted in: (viii)-2
+rows: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+text: awk -F'\t' '$1 ~ /^src\/driver\//' $D/handout.tsv
+base: exit 0, 8 stdout lines; same on target
+
+## C24 differs
+quoted in: (viii)-2
+rows: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+text: sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+--- base: exit 0
+import {
+  "fluxionlab/axiom/core",
+  "moonbitlang/core/debug",
+}
+--- target: exit 0
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+}
+--- masked stdout difference
+--- base (masked)
++++ target (masked)
+@@ -2,2 +2,3 @@
+   "fluxionlab/axiom/core",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/debug",
+
+## C25 same
+quoted in: HX-050 cell
+rows: HX-050
+text: git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 1 stdout lines; same on target
+
+## C26 same
+quoted in: HX-052 cell, (viii)-10
+rows: HX-052
+text: git grep -n -E 'ComputationContext::new\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 8 stdout lines; same on target
+
+## C27 same
+quoted in: (viii)-10
+rows: HX-052
+text: grep -E '^\| HX-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -E '`(Controller::(run_in_retryable_framework_transaction|propagate_mutations_in_tx|propagate_mutations_with_phase1_in_tx|claim_idempotency_in_tx|finish_idempotency_in_tx|notify_before_commit_in_tx)|Scheduler::(propagate|propagate_with_async_hooks|initialize_all|initialize_all_with_async_hooks)|ComputationContext::(new|set_internal_state))`'
+base: exit 0, 2 stdout lines; same on target
+
+## C28 same
+quoted in: (viii)-3
+rows: HX-056 HX-058 HX-060 HX-061 HX-085 HX-086
+text: python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n $k ${r:-MISSING}"; fi; done | sort
+base: exit 0, 7 stdout lines; same on target
+
+## C29 same
+quoted in: (viii)-3
+rows: HX-056 HX-058 HX-060 HX-061 HX-085 HX-086
+text: grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/ {print $2"|"$4"|"$5"|"$7}'
+base: exit 0, 25 stdout lines; same on target
+
+## C30 same
+quoted in: HX-059 cell
+rows: HX-059
+text: git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' |cut -d: -f2 |sort |uniq -c
+base: exit 0, 4 stdout lines; same on target
+
+## C31 same
+quoted in: HX-116 cell, HX-118 cell
+rows: HX-116 HX-118
+text: git grep -n -E 'Controller::blob_store|\.blob_store\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 3 stdout lines; same on target
+
+## C32 same
+quoted in: (viii)-5
+rows: HX-116 HX-118 HX-119
+text: grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+base: exit 0, 3 stdout lines; same on target
+
+## C33 same
+quoted in: HX-119 cell
+rows: HX-119
+text: git grep -n -E 'ensure_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 6 stdout lines; same on target
+
+## C34 same
+quoted in: HX-124 cell
+rows: HX-124
+text: git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 13 stdout lines; same on target
+
+## C35 same
+quoted in: HX-124 cell
+rows: HX-124
+text: git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 6 stdout lines; same on target
+
+## C36 same
+quoted in: HX-124 cell
+rows: HX-124
+text: grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor'
+base: exit 1, 1 stdout lines; same on target
+
+## C37 same
+quoted in: HX-124 cell
+rows: HX-124
+text: grep -c 'src/runtime/read_query.mbt'
+base: exit 1, 1 stdout lines; same on target
+
+## C38 same
+quoted in: (viii)-6
+rows: HX-124 HX-125 HX-126
+text: grep -E '^\| [A-Z]{2}-[0-9]+ \| \(xii\) ' docs/write-surface-closure/population.md | cut -d'|' -f2,4,5
+base: exit 0, 3 stdout lines; same on target
+
+## C39 same
+quoted in: (viii)-6
+rows: HX-124 HX-125 HX-126
+text: awk -F'\t' '$2 ~ /^REBIND:/ {print $1"\t"$2}' $D/rebind-sites.tsv
+base: exit 0, 4 stdout lines; same on target
+
+## C40 same
+quoted in: (viii)-6
+rows: HX-124 HX-125 HX-126
+text: cat $D/rebind-edges.tsv
+base: exit 0, 1 stdout lines; same on target
+
+## C41 same
+quoted in: (viii)-6, HX-125 cell, HX-126 cell
+rows: HX-124 HX-125 HX-126
+text: git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 3 stdout lines; same on target
+
+## C42 same
+quoted in: HX-125 cell, HX-126 cell
+rows: HX-125 HX-126
+text: git grep -n -E 'set_blob_store\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'
+base: exit 1, 0 stdout lines; same on target
+
+## C43 same
+quoted in: (viii)-7
+rows: SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+text: { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do l=$(grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1); [ -n "$l" ] || continue; r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "src/storage/pkg.generated.mbti:$l $n ${r:-MISSING}"; done
+base: exit 0, 44 stdout lines; same on target
+
+## C44 same
+quoted in: (viii)-7
+rows: SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+text: git grep -n -E 'DerivedFieldGuard|derived_guard' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+base: exit 0, 1 stdout lines; same on target
+
+## C45 differs
+quoted in: (viii)-7
+rows: SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+text: sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+--- base: exit 0
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+--- target: exit 0
+import {
+  "fluxionlab/axiom/core",
+  "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+--- masked stdout difference
+--- base (masked)
++++ target (masked)
+@@ -3,2 +3,3 @@
+   "fluxionlab/axiom/driver",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/debug",
+
+## C46 same
+quoted in: (viii)-7
+rows: SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+text: { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1 || true; done | while read l; do sed -n "${l}p" src/storage/pkg.generated.mbti | grep -oE '\(Self, &@driver\.(DatabaseDriver|TransactionConn), (String|AtomicTarget|Array\[\(String, String\)\])' || echo "NO-MATCH line $l"; done | sed -E 's/^\(Self, //' | sort | uniq -c
+base: exit 0, 5 stdout lines; same on target
+
+## C47 same
+quoted in: SN-001 cell, SN-002 cell, SN-003 cell, SN-004 cell, SN-005 cell, SN-006 cell
+rows: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+text: grep -cE $'\tERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query_fn|find_page_with_query_fn|setup)\t' $D/storage-edges.tsv
+base: exit 1, 1 stdout lines; same on target
+
+## C48 same
+quoted in: SN-001 cell, (viii)-8, SN-002 cell, SN-003 cell, SN-004 cell, SN-005 cell, SN-006 cell
+rows: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+text: git grep -n 'hnsw_iterative_scan_sql' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+base: exit 0, 3 stdout lines; same on target
+
+## C49 same
+quoted in: (viii)-8
+rows: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+text: D=docs/write-surface-closure/evidence/cycle-6/derive; pubm() { while read n; do grep -qE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti && echo "$n"; done | sort -u; }; comm -23 <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-nondml-edges.tsv; cut -f3 $D/storage-nondml-seeds.tsv; } | sort -u | pubm) <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | pubm) | while read n; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "$n ${r:-MISSING}"; done
+base: exit 0, 7 stdout lines; same on target
+
+## C50 same
+quoted in: (viii)-8
+rows: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+text: grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话|序列/ {print $2"|"$3"|"$4"|"$5}'
+base: exit 0, 13 stdout lines; same on target
+
+## C51 same
+quoted in: (viii)-8
+rows: SN-001 SN-002 SN-003 SN-004 SN-005 SN-006 SN-007
+text: git grep -n -E 'allocate_id_in_tx\(|allocate_ids_batch_in_tx\(|observe_explicit_id_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B $D/wsc_pop.py enclose . | cut -f2 | sort -u
+base: exit 0, 8 stdout lines; same on target
+
+## C52 same
+quoted in: SN-007 cell
+rows: SN-007
+text: git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' |grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*//'
+base: exit 0, 1 stdout lines; same on target
+
+## F01 same
+quoted in: (viii)-9
+rows: HX-052 TR-150 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162
+text: src/runtime/row_insert.mbt
+
+## F02 differs
+quoted in: (viii)-2
+rows: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+text: src/driver/moon.pkg
+--- normalised file difference (norm-full-0a81e35 -> norm-full-d8989bb)
+--- base
++++ target
+@@ -4,2 +4,3 @@
+   "moonbitlang/core/encoding/utf8",
++  "fluxionlab/axiom/internal/kernel",
+ }
+
+## F03 differs
+quoted in: (viii)-2
+rows: HX-042 HX-043 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049
+text: src/driver/pkg.generated.mbti
+--- normalised file difference (norm-full-0a81e35 -> norm-full-d8989bb)
+--- base
++++ target
+@@ -5,2 +5,3 @@
+   "fluxionlab/axiom/core",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/debug",
+
+## F04 differs
+quoted in: (viii)-7
+rows: SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+text: src/storage/pkg.generated.mbti
+--- normalised file difference (norm-full-0a81e35 -> norm-full-d8989bb)
+--- base
++++ target
+@@ -6,2 +6,3 @@
+   "fluxionlab/axiom/driver",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/debug",
