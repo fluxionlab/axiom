@@ -95,10 +95,23 @@ async test "readme: open schema modules, decimal check constraint, and relationa
     data=Some(@axiom.Data::new("Asset")),
     visibility=@axiom.InteractionVisibility::Protected,
   )
+  let create_workspace = @axiom.Interaction::public(
+    name="CreateWorkspace",
+    action=@axiom.Action::new("CreateWorkspace", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("Workspace")),
+  )
+  let create_version = @axiom.Interaction::public(
+    name="CreateAssetVersion",
+    action=@axiom.Action::new(
+      "CreateAssetVersion",
+      kind=@axiom.ActionKind::Create,
+    ),
+    data=Some(@axiom.Data::new("AssetVersion")),
+  )
   let base_mod = @axiom.SchemaModule::new(
     "drive_base_mod",
     entities=[workspace, version, asset],
-    interactions=[add_asset],
+    interactions=[add_asset, create_workspace, create_version],
   )
 
   // Module 2: external PolicyBinding + keyless KeyEquiJoin Summation + Lookup + KeyedProjection
@@ -225,38 +238,61 @@ async test "readme: open schema modules, decimal check constraint, and relationa
       ]),
     )
   })
+  // Seeding interactions: each handler writes its payload as one new record
+  ctrl.register_action("CreateWorkspace", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("Workspace", ictx.payload)
+  })
+  ctrl.register_action("CreateAssetVersion", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("AssetVersion", ictx.payload)
+  })
   ctrl.setup()
 
   // Entity.identity converges duplicate natural-key inserts; CheckConstraint rejects negative Decimal
   let dec_100 = @axiom.DecimalValue::from_string("100.2500")
-  let ws1 = ctrl.create_fact(
-    "Workspace",
-    Map([
-      ("slug", @axiom.SqlValue::Text("studio-alpha")),
-      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
-    ]),
+  let ws1 = ctrl
+    .dispatch(
+      "CreateWorkspace",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("slug", @axiom.SqlValue::Text("studio-alpha")),
+          ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+        ]),
+      ),
+    )
+    .latest_record("Workspace")
+    .unwrap()
+  let _ = ctrl.dispatch(
+    "CreateWorkspace",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("slug", @axiom.SqlValue::Text("studio-alpha")),
+        ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
+      ]),
+    ),
   )
-  let ws2 = ctrl.create_fact(
+  let alpha = ctrl.find_records(
     "Workspace",
-    Map([
-      ("slug", @axiom.SqlValue::Text("studio-alpha")),
-      ("credit_balance", @axiom.SqlValue::Decimal(dec_100)),
-    ]),
+    match_exp=@axiom.MatchExp::Eq("slug", @axiom.SqlValue::Text("studio-alpha")),
   )
-  assert_eq(ws1.id(), ws2.id())
+  assert_eq(alpha.length(), 1)
+  assert_eq(alpha[0].id(), ws1.id())
   let ws_id = ws1.id().unwrap()
 
   let mut check_failed = false
   try {
-    let _ = ctrl.create_fact(
-      "Workspace",
-      Map([
-        ("slug", @axiom.SqlValue::Text("studio-negative")),
-        (
-          "credit_balance",
-          @axiom.SqlValue::Decimal(@axiom.DecimalValue::from_string("-1.0000")),
-        ),
-      ]),
+    let _ = ctrl.dispatch(
+      "CreateWorkspace",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("slug", @axiom.SqlValue::Text("studio-negative")),
+          (
+            "credit_balance",
+            @axiom.SqlValue::Decimal(
+              @axiom.DecimalValue::from_string("-1.0000"),
+            ),
+          ),
+        ]),
+      ),
     )
   } catch {
     _ => check_failed = true
@@ -284,13 +320,18 @@ async test "readme: open schema modules, decimal check constraint, and relationa
   assert_true(denied)
 
   // Valid dispatch converges keyless Summation, multi-column Lookup & KeyedProjection atomically
-  let ver = ctrl.create_fact(
-    "AssetVersion",
-    Map([
-      ("tag", @axiom.SqlValue::Text("v2-4k")),
-      ("duration_ms", @axiom.SqlValue::Int(12500L)),
-    ]),
-  )
+  let ver = ctrl
+    .dispatch(
+      "CreateAssetVersion",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("tag", @axiom.SqlValue::Text("v2-4k")),
+          ("duration_ms", @axiom.SqlValue::Int(12500L)),
+        ]),
+      ),
+    )
+    .latest_record("AssetVersion")
+    .unwrap()
   let res = ctrl.dispatch(
     "AddAsset",
     @axiom.InteractionContext::new(
@@ -372,6 +413,11 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
       ]),
     ),
   )
+  let create_doc = @axiom.Interaction::public(
+    name="CreateCanvasDoc",
+    action=@axiom.Action::new("CreateCanvasDoc", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("CanvasDoc")),
+  )
   let get_doc = @axiom.Interaction::public(
     name="GetCanvasDoc",
     action=@axiom.Action::new("GetCanvasDoc", kind=@axiom.ActionKind::Get),
@@ -384,7 +430,7 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
 
   let schema = @axiom.Schema::compile([
     @axiom.SchemaModule::new("annotations_mod", entities=[user, doc], interactions=[
-      create_user, get_doc,
+      create_user, create_doc, get_doc,
     ]),
   ])
   let plan = schema.plan()
@@ -418,15 +464,23 @@ async test "readme: backward inference, replica routing, secret redaction, blob 
     replica_db,
     blob_store=Some(blob_store),
   )
+  replica_ctrl.register_action("CreateCanvasDoc", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("CanvasDoc", ictx.payload)
+  })
   replica_ctrl.setup()
   let large_payload = "0123456789abcdef0123456789abcdef0123456789abcdef-large-doc"
-  let seeded_doc = replica_ctrl.create_fact(
-    "CanvasDoc",
-    Map([
-      ("title", @axiom.SqlValue::Text("Storyboard v1")),
-      ("snapshot_json", @axiom.SqlValue::Text(large_payload)),
-    ]),
-  )
+  let seeded_doc = replica_ctrl
+    .dispatch(
+      "CreateCanvasDoc",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("title", @axiom.SqlValue::Text("Storyboard v1")),
+          ("snapshot_json", @axiom.SqlValue::Text(large_payload)),
+        ]),
+      ),
+    )
+    .latest_record("CanvasDoc")
+    .unwrap()
   assert_true(blob_store.len() >= 1)
 
   // Unsubscribed Auto GetCanvasDoc routes to replica with zero _InteractionEvent_ writes
@@ -515,6 +569,11 @@ async test "readme: record state machine, fenced external process, outbox, and s
       kind=@axiom.ActionKind::Custom("submitJob"),
     ),
   )
+  let create_job = @axiom.Interaction::public(
+    name="createJob",
+    action=@axiom.Action::new("createJob", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("RenderJob")),
+  )
   let rsm = @axiom.RecordStateMachineSpec::new(
     state_property="status",
     owned_properties=["reviewer", "output_url"],
@@ -575,7 +634,7 @@ async test "readme: record state machine, fenced external process, outbox, and s
   )
 
   let domain_mod = @axiom.SchemaModule::new("media_domain", entities=[job], interactions=[
-    submit_job,
+    create_job, submit_job,
   ])
   let workflow_mod = @axiom.SchemaModule::new(
     "media_workflow",
@@ -598,20 +657,33 @@ async test "readme: record state machine, fenced external process, outbox, and s
   let rt = @axiom.new_managed_controller(schema, db, clock~)
   let ctrl = rt.controller
   let outbox = rt.outbox.unwrap()
+  ctrl.register_action("createJob", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("RenderJob", ictx.payload)
+  })
   // No handler for `submitJob`: the RSM transfer consumes its event by name.
   ctrl.verify_handler_closure()
   assert_eq(ctrl.handler_closure_violations(), [])
   rt.setup()
 
-  let j1 = ctrl.create_fact(
-    "RenderJob",
-    Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
-  )
+  let j1 = ctrl
+    .dispatch(
+      "createJob",
+      @axiom.InteractionContext::new(
+        payload=Map([("prompt", @axiom.SqlValue::Text("cinematic sunset"))]),
+      ),
+    )
+    .latest_record("RenderJob")
+    .unwrap()
   let job1_id = j1.id().unwrap()
-  let j2 = ctrl.create_fact(
-    "RenderJob",
-    Map([("prompt", @axiom.SqlValue::Text("stalled scene"))]),
-  )
+  let j2 = ctrl
+    .dispatch(
+      "createJob",
+      @axiom.InteractionContext::new(
+        payload=Map([("prompt", @axiom.SqlValue::Text("stalled scene"))]),
+      ),
+    )
+    .latest_record("RenderJob")
+    .unwrap()
   let job2_id = j2.id().unwrap()
 
   // Atomic transition draft -> queued increments attempt_fence=1 and writes transactional _Outbox_
@@ -715,9 +787,33 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
     @axiom.Property::string("project_id"),
     @axiom.Property::string("label"),
   ])
+  let create_project = @axiom.Interaction::public(
+    name="CreateProject",
+    action=@axiom.Action::new("CreateProject", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("Project")),
+  )
+  let add_clip = @axiom.Interaction::public(
+    name="AddClip",
+    action=@axiom.Action::new("AddClip", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("Clip")),
+  )
+  let studio_interactions = [create_project, add_clip]
   let schema_v1 = @axiom.Schema::compile([
-    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
+    @axiom.SchemaModule::new(
+      "studio_v1",
+      entities=[project_v1, clip_v1],
+      interactions=studio_interactions,
+    ),
   ])
+  // Each handler writes its payload as one new record
+  let register_studio_actions = fn(ctrl : @axiom.Controller) raise {
+    ctrl.register_action("CreateProject", async fn(wctx, ictx) {
+      let _ = wctx.create_fact("Project", ictx.payload)
+    })
+    ctrl.register_action("AddClip", async fn(wctx, ictx) {
+      let _ = wctx.create_fact("Clip", ictx.payload)
+    })
+  }
 
   let db = @axiom.SqliteDriver::open_memory()
   let engine = @axiom.MigrationEngine::new()
@@ -726,28 +822,38 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
     db,
     registry=@axiom.builtin_computation_registry(schema_v1),
   )
+  register_studio_actions(ctrl_v1)
   assert_true(
     engine.setup(ctrl_v1, options=@axiom.SetupMigrationOptions::install()).installed,
   )
 
-  let p1 = ctrl_v1.create_fact(
-    "Project",
-    Map([("title", @axiom.SqlValue::Text("Trailer"))]),
-  )
+  let p1 = ctrl_v1
+    .dispatch(
+      "CreateProject",
+      @axiom.InteractionContext::new(
+        payload=Map([("title", @axiom.SqlValue::Text("Trailer"))]),
+      ),
+    )
+    .latest_record("Project")
+    .unwrap()
   let p1_id = p1.id().unwrap()
-  let _ = ctrl_v1.create_fact(
-    "Clip",
-    Map([
-      ("project_id", @axiom.SqlValue::Text(p1_id)),
-      ("label", @axiom.SqlValue::Text("intro")),
-    ]),
+  let _ = ctrl_v1.dispatch(
+    "AddClip",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("project_id", @axiom.SqlValue::Text(p1_id)),
+        ("label", @axiom.SqlValue::Text("intro")),
+      ]),
+    ),
   )
-  let _ = ctrl_v1.create_fact(
-    "Clip",
-    Map([
-      ("project_id", @axiom.SqlValue::Text(p1_id)),
-      ("label", @axiom.SqlValue::Text("outro")),
-    ]),
+  let _ = ctrl_v1.dispatch(
+    "AddClip",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("project_id", @axiom.SqlValue::Text(p1_id)),
+        ("label", @axiom.SqlValue::Text("outro")),
+      ]),
+    ),
   )
 
   // V2: attach external keyless CountSpec ComputationBinding taking over Project.clip_count
@@ -772,7 +878,11 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
     ),
   ])
   let schema_v2 = @axiom.Schema::compile([
-    @axiom.SchemaModule::new("studio_v1", entities=[project_v1, clip_v1]),
+    @axiom.SchemaModule::new(
+      "studio_v1",
+      entities=[project_v1, clip_v1],
+      interactions=studio_interactions,
+    ),
     binding_mod,
   ])
   assert_true(schema_v2.plan().inferred_indexes.length() >= 1)
@@ -782,6 +892,7 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
     db,
     registry=@axiom.builtin_computation_registry(schema_v2),
   )
+  register_studio_actions(ctrl_v2)
   let diff = engine.generate_migration_diff(ctrl_v2)
   let decisions : Array[@axiom.MigrationDecision] = []
   for req in diff.required_decisions {
@@ -842,12 +953,14 @@ async test "readme: modular V1 to V2 online migration with Keyset takeover" {
   assert_eq(p1_after.get("clip_count"), Some(@axiom.SqlValue::Int(2L)))
 
   // Post-migration incremental updates keep converging live
-  let _ = ctrl_v2.create_fact(
-    "Clip",
-    Map([
-      ("project_id", @axiom.SqlValue::Text(p1_id)),
-      ("label", @axiom.SqlValue::Text("credits")),
-    ]),
+  let _ = ctrl_v2.dispatch(
+    "AddClip",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("project_id", @axiom.SqlValue::Text(p1_id)),
+        ("label", @axiom.SqlValue::Text("credits")),
+      ]),
+    ),
   )
   let p1_live = ctrl_v2
     .find_one(
@@ -975,12 +1088,38 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
       kind=@axiom.ActionKind::Custom("CompleteMediaTask"),
     ),
   )
+  let create_owner = @axiom.Interaction::public(
+    name="CreateStudioOwner",
+    action=@axiom.Action::new(
+      "CreateStudioOwner",
+      kind=@axiom.ActionKind::Create,
+    ),
+    data=Some(@axiom.Data::new("StudioOwner")),
+    payload=Some(
+      @axiom.Payload::new([
+        @axiom.PayloadItem::new(
+          "display_name",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+        ),
+        @axiom.PayloadItem::new(
+          "signing_key",
+          @axiom.PayloadItemType::Scalar(@axiom.ScalarType::String),
+          sensitivity=@axiom.FieldSensitivity::Secret,
+        ),
+      ]),
+    ),
+  )
+  let add_badge = @axiom.Interaction::public(
+    name="AddTaskBadge",
+    action=@axiom.Action::new("AddTaskBadge", kind=@axiom.ActionKind::Create),
+    data=Some(@axiom.Data::new("TaskBadge")),
+  )
 
   let schema = @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "v21_showcase",
       entities=[owner, task, badge],
-      interactions=[create_task, complete_task],
+      interactions=[create_task, complete_task, create_owner, add_badge],
       policy_bindings=[
         @axiom.PolicyBinding::new(
           interaction_name="CreateMediaTask",
@@ -1039,15 +1178,27 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
       ]),
     )
   })
+  // Seeding interactions: each handler writes its payload as one new record
+  rt.controller.register_action("CreateStudioOwner", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("StudioOwner", ictx.payload)
+  })
+  rt.controller.register_action("AddTaskBadge", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("TaskBadge", ictx.payload)
+  })
   rt.setup()
 
-  let studio = rt.create_fact(
-    "StudioOwner",
-    Map([
-      ("display_name", @axiom.SqlValue::Text("Northlight Studio")),
-      ("signing_key", @axiom.SqlValue::Text("sk-owner-private")),
-    ]),
-  )
+  let studio = rt
+    .dispatch(
+      "CreateStudioOwner",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("display_name", @axiom.SqlValue::Text("Northlight Studio")),
+          ("signing_key", @axiom.SqlValue::Text("sk-owner-private")),
+        ]),
+      ),
+    )
+    .latest_record("StudioOwner")
+    .unwrap()
   let studio_id = studio.id().unwrap()
 
   // 1. PolicyDecision::deny surfaces structured error code & HTTP status hint
@@ -1122,12 +1273,14 @@ async test "readme: v2.1 schema codec, idempotent replay, exists semi-join, and 
   assert_true(task_id.length() > 0)
 
   // 3. Cross-entity Exists / NotExists semi-join pushdown (without declaring a physical Relation)
-  let _ = rt.create_fact(
-    "TaskBadge",
-    Map([
-      ("task_id", @axiom.SqlValue::Text(task_id)),
-      ("kind", @axiom.SqlValue::Text("hdr")),
-    ]),
+  let _ = rt.dispatch(
+    "AddTaskBadge",
+    @axiom.InteractionContext::new(
+      payload=Map([
+        ("task_id", @axiom.SqlValue::Text(task_id)),
+        ("kind", @axiom.SqlValue::Text("hdr")),
+      ]),
+    ),
   )
   let has_hdr = @axiom.MatchExp::exists(
     target_entity="TaskBadge",
@@ -1214,25 +1367,52 @@ For IDs that must not be guessable (for example IDs exposed in URLs), put a non-
 ```mbt check
 ///|
 async test "readme: application-supplied record ids" {
-  let schema = @axiom.Schema::new(entities=[
-    @axiom.Entity::new("Invoice", properties=[@axiom.Property::string("no")]),
-  ])
+  let schema = @axiom.Schema::new(
+    entities=[
+      @axiom.Entity::new("Invoice", properties=[@axiom.Property::string("no")]),
+    ],
+    interactions=[
+      @axiom.Interaction::public(
+        name="CreateInvoice",
+        action=@axiom.Action::new(
+          "CreateInvoice",
+          kind=@axiom.ActionKind::Create,
+        ),
+        data=Some(@axiom.Data::new("Invoice")),
+      ),
+    ],
+  )
   let drv : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
   let ctrl = @axiom.Controller::new(schema, drv)
+  // The handler passes the payload, including an optional `id`, as the create data
+  ctrl.register_action("CreateInvoice", async fn(wctx, ictx) {
+    let _ = wctx.create_fact("Invoice", ictx.payload)
+  })
   ctrl.setup()
-  let explicit = ctrl.create_fact(
-    "Invoice",
-    Map([
-      ("id", @axiom.SqlValue::Text("inv_9f2c1b7e4d6a")),
-      ("no", @axiom.SqlValue::Text("A-1")),
-    ]),
-  )
+  let explicit = ctrl
+    .dispatch(
+      "CreateInvoice",
+      @axiom.InteractionContext::new(
+        payload=Map([
+          ("id", @axiom.SqlValue::Text("inv_9f2c1b7e4d6a")),
+          ("no", @axiom.SqlValue::Text("A-1")),
+        ]),
+      ),
+    )
+    .latest_record("Invoice")
+    .unwrap()
   inspect(explicit.id().unwrap(), content="inv_9f2c1b7e4d6a")
-  let automatic = ctrl.create_fact(
-    "Invoice",
-    Map([("no", @axiom.SqlValue::Text("A-2"))]),
-  )
-  inspect(automatic.id().unwrap(), content="rec_1")
+  let automatic = ctrl
+    .dispatch(
+      "CreateInvoice",
+      @axiom.InteractionContext::new(
+        payload=Map([("no", @axiom.SqlValue::Text("A-2"))]),
+      ),
+    )
+    .latest_record("Invoice")
+    .unwrap()
+  // The two `_InteractionEvent_` rows drew `rec_1` and `rec_2` from the same sequence
+  inspect(automatic.id().unwrap(), content="rec_3")
 }
 ```
 
