@@ -1,0 +1,19 @@
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): gated
+ComputationContext::set_internal_state (TR-147): gated
+ComputationRegistry::register_handle (SC-026): gated
+Controller::claim_idempotency_in_tx (TR-140): gated
+Controller::finish_idempotency_in_tx (TR-141): gated
+Controller::notify_before_commit_in_tx (TR-126): gated
+Controller::propagate_mutations_in_tx (TR-124): gated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): gated
+Controller::register_computation (SC-031): gated
+Controller::run_in_retryable_framework_transaction (HX-059): gated
+Scheduler::initialize_all (TR-166): gated
+Scheduler::initialize_all_with_async_hooks (TR-165): gated
+Scheduler::new (SC-037): gated
+Scheduler::new_with_schema (SC-038): gated
+Scheduler::propagate (TR-168): gated
+Scheduler::propagate_with_async_hooks (TR-167): gated
+distinct symbols 17; ungated 1
+exit=0
