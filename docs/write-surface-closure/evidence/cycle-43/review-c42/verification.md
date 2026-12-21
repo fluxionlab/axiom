@@ -8,6 +8,7 @@
 | `02-hook-channel.txt` | `RuntimeHook` 的签名（第一阶段返回事件；`before_commit` 拿到 `&TransactionConn`）、注册入口、返回值并入传播的位置、OOS-03 与 OOS-18、测试与内核里的实现 | 命令输出与读码 |
 | `03-n4-derived-set.txt` | `binding_owned_property_pairs` 与已编译派生列集的差别（外部过程与定时触发的列）、N4 普查的动态核对用的谓词、外部过程宿主校验 | 命令输出与读码 |
 | `04-residual-reading.txt` | 7 条残差的读码线索：SmAlert 是建行后抛错的回调；MigDrv、MigMir 在注入故障的迁移模糊测试里 | 读码，未运行 |
+| `05-post-advisor-reading.txt` | 顾问之后补的读码：30 处 `Mutations(` 的逐处分类、事件数组的其它写入处、计算调用处的抛错处理、钩子第一阶段的上下文、12 个写方法出参的调用处计数、人口里与五处载荷对应的行 | 命令输出与读码 |
 
 ## (A) 的关键事实与出处
 
@@ -22,9 +23,9 @@
 |---|---|---|---|---|---|---|
 | 40 A | M-05 (5) 代码步，README 6 个单元 | 11 组 | 否 | 是（`573fc85`） | 提交标题、文件名、`population-additions.md` 的差异 | 否 |
 | 40 B | (2a) 首批（校准） | 6 | 否 | 是（`01-independent.md` 第 0 节） | 标题、文件名、A 路 `src/` 统计 | 否 |
-| 41 A | M-04 (3) 代码步 | 6 | 否 | — | 标题、文件名 | 否 |
+| 41 A | M-04 (3) 代码步，第二类 3 个单元 | 3 | 否 | 是（`4cc1472`，`acceptance.md` 第 23–27 行） | 标题、文件名 | 否 |
 | 41 B | (2a) 第二批 | 14 | 是 | 是（`01-independent.md` 第 0 节：`P`=`b767073`） | 标题；`population.md` 中 TR-145–TR-168 已锁定的行（`Q..P` 之间未改） | 否：已锁定行是读入步骤第 3 步许读的内容 |
 | 42 B | (2b) | 13 | 是 | 是（`P`=`51a4b9b`，事实取 `view.md`） | 标题、工作者证据的文件名 | 否 |
 | 43 B | R-10 判据试跑 | 不是裁定步 | 否 | 是（`5801a18`） | 文件名、`population.md` 的 `grep`、主 agent 的补量消息 | 否（不在适用范围）；主 agent 的消息另判，见结论 |
 
-计数仍为 1。依据是 `write-surface-closure.md` 契约 1 C 类「独立性的可核对条件」与第 6 节「判断上限 20」(iii)；本次在这两处写明了用词。
+计数仍为 1。判时用的是改写之前的条文（快照 `evidence/snapshots/review-c42/write-surface-closure.md`），依据是 `write-surface-closure.md` 契约 1 C 类「独立性的可核对条件」与第 6 节「判断上限 20」(iii)；本次在这两处写明了用词。
