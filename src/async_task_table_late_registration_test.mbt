@@ -17,10 +17,22 @@
 //
 // Fact entity `Tk` has the columns of a task table. `Hst` is a host entity;
 // `hst_count` is a synchronous `Count` over `Hst`.
+//
+// A definition is also refused on every one of these paths when the schema of
+// the database does not declare it: no asynchronous computation binding on its
+// target, or a binding whose `async_config` is not the definition's `config`.
+// The late definitions of this file target `Hst.name`, a plain column the
+// operations write, or carry the id of another computation; where the schema
+// declares no equal binding for them and their task table is no other table,
+// the statement is refused for that reason (`ltr_outcome` tells the two
+// refusals apart by the error's text) and neither `Tk` nor the task table
+// changes. The same paths with a late definition the schema declares are in
+// `async_task_table_declared_late_registration_test.mbt`.
 
 ///|
 fn ltr_schema(
   with_async_summary : Bool,
+  late_task_table? : String,
 ) -> @core.Schema raise @core.SchemaError {
   let hst_props = [@core.Property::string("name")]
   if with_async_summary {
@@ -36,11 +48,25 @@ fn ltr_schema(
             attribute_query: [],
             use_last_value: false,
             config: None,
-            async_config: Some(@core.AsyncConfig::new()),
+            async_config: Some(
+              @core.AsyncConfig::new(
+                orphan_policy=@core.OrphanTaskPolicy::DeleteOnHostDelete,
+              ),
+            ),
           }),
         ),
       ),
     )
+  }
+  let computation_bindings = [
+    @core.ComputationBinding::new(
+      id=Some("hst_count"),
+      target=@core.BindingTarget::Global("hst_count"),
+      spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Hst")),
+    ),
+  ]
+  if late_task_table is Some(task_table) {
+    computation_bindings.push(ltr_late_binding(task_table))
   }
   @core.Schema::compile([
     @core.SchemaModule::new(
@@ -59,17 +85,34 @@ fn ltr_schema(
       dictionaries=[
         @core.RealDictionary::new("hst_count", @core.ScalarType::Int),
       ],
-      computation_bindings=[
-        @core.ComputationBinding::new(
-          id=Some("hst_count"),
-          target=@core.BindingTarget::Global("hst_count"),
-          spec=@core.ComputationSpec::Count(
-            @core.CountSpec::new(record_name="Hst"),
-          ),
-        ),
-      ],
+      computation_bindings~,
     ),
   ])
+}
+
+///|
+/// The asynchronous computation binding on `Hst.name` that declares the late
+/// definition `late` (`ltr_late_def`) with task table `task_table`: its
+/// `async_config` is the configuration `ltr_def` gives the definition.
+fn ltr_late_binding(task_table : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some("late"),
+    target=@core.BindingTarget::Property(record="Hst", property="name"),
+    spec=@core.ComputationSpec::Custom({
+      name: "late_async",
+      data_deps: [],
+      event_deps: [],
+      attribute_query: [],
+      use_last_value: false,
+      config: None,
+      async_config: Some(
+        @core.AsyncConfig::new(
+          task_record_name=task_table,
+          orphan_policy=@core.OrphanTaskPolicy::DeleteOnHostDelete,
+        ),
+      ),
+    }),
+  )
 }
 
 ///|
@@ -209,7 +252,11 @@ async fn ltr_tk_rows(
 
 ///|
 /// "refused" when `f` raised an error naming the task table `task_table`,
-/// "accepted" when it returned, "other error" otherwise.
+/// "accepted" when it returned. When `f` raised an error that does not name the
+/// task table: "not declared" when the error says the schema declares no
+/// asynchronous computation binding on the definition's target, "declared
+/// differently" when it says the binding's `async_config` differs from the
+/// definition's configuration, "other error" otherwise.
 async fn ltr_outcome(
   task_table : String,
   f : async () -> Unit raise Error,
@@ -218,12 +265,22 @@ async fn ltr_outcome(
     f()
     "accepted"
   } catch {
-    err =>
-      if @debug.to_string(err).contains("async task table '" + task_table + "'") {
+    err => {
+      let text = @debug.to_string(err)
+      if text.contains("async task table '" + task_table + "'") {
         "refused"
+      } else if text.contains(
+          "the schema declares no asynchronous computation binding on its target",
+        ) {
+        "not declared"
+      } else if text.contains(
+          "its configuration differs from the async_config of the asynchronous computation binding the schema declares on its target",
+        ) {
+        "declared differently"
       } else {
         "other error"
       }
+    }
   }
 }
 
@@ -421,15 +478,17 @@ async test "async task table late registration: a definition reaching its task t
 }
 
 ///|
-/// Control: the same paths with the task table `TkTasks`, which is no other
-/// table. The engine's statement acts on `TkTasks` (the pending task on the
-/// deleted host goes, or a new task is added), never on `Tk`.
-async test "async task table late registration control: a task table that is no other table is used on SQLite and PostgreSQL and no entity row changes" {
+/// The same paths with the task table `TkTasks`, which is no other table. The
+/// schema does not declare these late definitions: `Hst.name` and `hst_count`
+/// have no asynchronous computation binding, and the binding on `Hst.summary`
+/// names another task table. The statement is refused for that reason on every
+/// path, and neither `Tk` nor `TkTasks` (one pending task on `h1`) changes.
+async test "async task table late registration: a late definition the schema does not declare is refused on SQLite and PostgreSQL though its task table is no other table, and no row changes" {
   let expected = ltr_paths.map(fn(p) {
     let r = match p {
       "async scheduled, id of an asynchronous computation" =>
-        ("accepted", ltr_tk_untouched, ["pending", "pending"])
-      _ => ("accepted", ltr_tk_untouched, [])
+        ("declared differently", ltr_tk_untouched, ["pending"])
+      _ => ("not declared", ltr_tk_untouched, ["pending"])
     }
     (p, r)
   })
@@ -441,12 +500,13 @@ async test "async task table late registration control: a task table that is no 
 ///|
 /// The driver-only methods after a late registration: the engine is attached
 /// and set up, then gets the late definition, then is asked to list, find and
-/// complete task 1 of it on `driver`.
+/// complete task 1 of it on `driver`. The schema declares the late definition
+/// (`ltr_late_binding`); no `Hst` row is written here.
 async fn ltr_driver_only(
   driver : &@driver.DatabaseDriver,
   task_table : String,
 ) -> (String, String, String, Array[(String, String)], Array[String]) raise Error {
-  let schema = ltr_schema(false)
+  let schema = ltr_schema(false, late_task_table=task_table)
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -547,8 +607,9 @@ async test "async task table late registration control: the driver-only methods 
 ///|
 /// The methods that take a controller check against that controller's tables,
 /// whatever the engine was attached to. On database A (whose schema has no
-/// `Tk` entity) the engine is attached and set up, then gets the late
-/// definition with task table `Tk`, which exists there as a task table. Then it
+/// `Tk` entity and declares the late definition, `ltr_late_binding`) the engine
+/// is attached and set up, then gets the late definition with task table `Tk`,
+/// which exists there as a task table. Then it
 /// is asked to act for a controller on database B, whose schema has the entity
 /// `Tk` and to which it was never attached: `operation` names the method.
 /// Returns the outcome of listing on A, of the operation for B, of listing on A
@@ -559,9 +620,13 @@ async fn ltr_second_schema(
   let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let schema_a = @core.Schema::compile([
-    @core.SchemaModule::new("ltr_second_schema_a", entities=[
-      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
-    ]),
+    @core.SchemaModule::new(
+      "ltr_second_schema_a",
+      entities=[
+        @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+      ],
+      computation_bindings=[ltr_late_binding("Tk")],
+    ),
   ])
   let ctrl_a = @runtime.Controller::new(schema_a, a)
   let engine = @async_computations.AsyncComputationEngine::new()
@@ -642,9 +707,11 @@ async test "async task table late registration: a definition admitted for one sc
 /// `Tk` entity) `Tk` is the late definition's task table, on database B it is
 /// an entity's table. Both controllers are set up, then the engine gets the
 /// late definition, and a host is deleted in A and in B. Each lifecycle hook
-/// checks against the tables of its own controller: in A the pending task on
-/// the deleted host goes, in B the delete is refused. Returns both outcomes,
-/// the statuses left in A's task table `Tk`, and B's `Tk` rows.
+/// checks against the declarations of its own controller's schema: A's schema
+/// does not declare the late definition (`Hst.name` is a plain column the test
+/// writes), so in A the delete is refused for that reason and the pending task
+/// stays; in B the delete is refused because `Tk` is an entity's table. Returns
+/// both outcomes, the statuses left in A's task table `Tk`, and B's `Tk` rows.
 async fn ltr_two_controllers() -> (
   String,
   String,
@@ -733,7 +800,7 @@ async fn ltr_two_controllers() -> (
 async test "async task table late registration: an engine attached to two controllers checks each hook against its own controller's tables" {
   assert_eq(
     ltr_two_controllers(),
-    ("accepted", "refused", [], ltr_tk_untouched),
+    ("not declared", "refused", ["pending"], ltr_tk_untouched),
   )
 }
 
