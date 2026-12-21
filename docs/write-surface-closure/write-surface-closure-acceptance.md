@@ -142,7 +142,12 @@
 
 ## 工作者提案
 
-M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：`a54b1dd`（收口复跑的证据）、`254b1e4`（步提交，改 `src/`）、`9754745`（本步证据），本段与 `retro.md` 工作者条目在其后单独的最后一个提交里，只改这两个文件。
+M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：
+- `a54b1dd`：收口复跑的证据；
+- `254b1e4`：步提交，改 `src/`；
+- `9754745`、`5528013`：本步证据；
+- `c049245`：允许变更清单；
+- `c0cce4b` 与其后单独的最后一个提交：本段与 `retro.md` 工作者条目。这两个提交只改这两个文件，最后一个提交是对前一个的更新。
 
 **M-02：标 `待审`。**
 
@@ -159,7 +164,7 @@ M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claud
    - 新增 `src/internal/kernel/`，含 `kernel.mbt`（抽象类型 `Cap` 与 `Cap::mint()`）、`moon.pkg`（`native+js`）与 `pkg.generated.mbti`。
    - `src/storage` 有 7 个源文件，44 个方法定义各在 `self : ERStorage,` 之后加一行 `_cap : @kernel.Cap,`。`pkg.generated.mbti` 的变化是 44 行签名与一行导入。
    - 内核非测试代码中的调用点：storage 包 4 个文件，runtime 8 个，async_computations 2 个，migration 2 个。
-   - 测试文件 59 个。
+   - 测试文件 59 个。它们作为第一类写进 `test-changes.md`，在「M-03 第 (1) 步」一小节，提交是 `c049245`。该节写明取数命令、唯一的记号与证据位置。
    - 6 份 `moon.pkg`：storage、runtime、async_computations、migration 在主导入块导入 `internal/kernel`；computations 与根包在 `for "test"` 块导入。
    - 两份 `README.mbt.md` 与 `src/write_model_prototype/` 不调用这 44 个方法，没有改动。
 4. **做法。**
@@ -181,7 +186,12 @@ M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claud
      只因本步而与基线不同的测试文件为 0 个（R-09 的阈值是 10）。
    - 九份 `.mbti` 中检索 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*`，结果为 0。
 6. **进度量。** `ungated-storage-symbols`：`a54b1dd` 上为 51（44 + 7），`254b1e4` 上为 7。命令是 `bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh [rev]`，输出在 `07-ungated-storage-symbols.txt`。剩下的 7 个是 `Controller.storage`、`driver()`、`read_replica_driver`、`with_transaction`，以及 D-16 的三个访问器，属第 (2)(3) 步。
-7. **未执行。** 验收记录「当前应红」写了加闸后 `evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 会在 HEAD 上编译失败。本步没有拷入复跑。
+7. **第 3 圈的全局键探针在 HEAD 上的预期变化。** 把 `evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 拷入 HEAD 的草稿副本，执行 `moon check`，结果是 8 个错误：
+   - 4 个 `[4015]`，在第 260、265、273、278 行，与第 5–23 圈相同；
+   - 4 个在第 189 行，即正对照 `ctrl.storage.set_global_value_in_tx`，现在要求 5 个实参。
+
+   输出在 `gate/08-cycle3-probe-at-head.txt`。基线上的复跑没有执行。
+   - 未创建 `moon.mod.json` / `moon.pkg.json`：`git ls-files | grep -E 'moon\.(mod|pkg)\.json'` 为空。
 8. **偏离某项做法：** 无。
 9. **向主 agent 的提问：** 无。
 10. **实际投入：** 约 60 分钟（自估），其中派生复跑约 3 分钟、门禁约 3 分钟，都在后台运行。
