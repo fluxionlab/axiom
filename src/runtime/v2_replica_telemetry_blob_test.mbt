@@ -849,7 +849,7 @@ async fn verify_controller_blob_offloading(
 
   // 1. Default auto-provisioned InMemoryBlobStore when blob_store is omitted
   let default_ctrl = @runtime.Controller::new(schema, driver)
-  assert_true(default_ctrl.blob_store() is Some(_))
+  assert_true(default_ctrl.blob_store(@kernel.Cap::mint()) is Some(_))
 
   // 2. Explicit InMemoryBlobStore wired through Controller::new
   let store = @storage.InMemoryBlobStore::new()

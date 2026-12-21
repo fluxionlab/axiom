@@ -1,0 +1,27 @@
+# rev d8989bb target native
+=== X1-ctrl-blob_store-put (expect: compile error in main.mbt) exit=0
+    | Finished. moon: ran 39 tasks, now up to date (4 warnings, 0 errors)
+=== X2-ctrl-blob_store-minted (expect: rejected: internal import) exit=255
+    | Error: failed to run check for target Native
+    |        Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== X3-hook-storage-blob_store-put (expect: compile error in main.mbt) exit=0
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:3:3 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:7:49 ]
+    | Finished. moon: ran 2 tasks, now up to date (7 warnings, 0 errors)
+=== X4-hook-storage-ensure_blob_store-minted (expect: rejected: internal import) exit=255
+    | Error: failed to run check for target Native
+    |        Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== X5-erstorage-new-then-ensure_blob_store (expect: compile error in main.mbt) exit=0
+    | Finished. moon: ran 2 tasks, now up to date (2 warnings, 0 errors)
+=== X6-set_blob_store-both (expect: compile error in main.mbt) exit=0
+    | Finished. moon: ran 2 tasks, now up to date (3 warnings, 0 errors)
+=== X7-facade-names (expect: compile error in main.mbt) exit=0
+    | Finished. moon: ran 2 tasks, now up to date (4 warnings, 0 errors)
+=== OK1-read-entry-ctrl-and-hook (expect: compiles) exit=1
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:2:13 ]
+    |    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:7:49 ]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:13:20 ]
+    | Error: [4015]
+    |     ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c28a/acc/ws-d8989bb-native/outsider/src/x/main.mbt:13:23 ]
+    | Error: [4024]

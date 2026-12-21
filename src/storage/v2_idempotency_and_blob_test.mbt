@@ -382,7 +382,7 @@ async fn verify_external_blob_storage_contract(
 
   // 1. Default auto-bound InMemoryBlobStore when blob_store is omitted
   let default_storage = @storage.ERStorage::new(schema, d)
-  assert_true(default_storage.blob_store() is Some(_))
+  assert_true(default_storage.blob_store(@kernel.Cap::mint()) is Some(_))
   default_storage.setup(driver)
 
   let big_default = make_uncompressible_random_key(0xB101U, 120)
@@ -404,7 +404,7 @@ async fn verify_external_blob_storage_contract(
   }
   let def_desc = @storage.ExternalBlobDescriptor::parse(def_body_text).unwrap()
   assert_true(def_desc.uri.has_prefix(@storage.external_blob_uri_prefix))
-  let def_store = default_storage.blob_store().unwrap()
+  let def_store = default_storage.blob_store(@kernel.Cap::mint()).unwrap()
   let def_loaded = def_store.get(def_desc.uri)
   assert_blob_offload_oracle(def_body_text, big_default, 64, def_loaded)
 

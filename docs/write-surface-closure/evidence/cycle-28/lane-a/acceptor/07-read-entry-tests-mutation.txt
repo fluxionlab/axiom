@@ -1,0 +1,24 @@
+# Acceptor's own mutation of the read entry, clean clone of 410201a, both targets (NODE_PATH=$PWD/node_modules for js).
+# Commands: moon test --target <t> src/storage/external_blob_read_test.mbt ; moon test --target <t> src/runtime/external_blob_read_test.mbt
+# Mutant (not one of the worker's three): in ERStorage::read_external_blob, `Some(bytes) => bytes` replaced by
+# `Some(_) => raise ExternalBlobReadError::NotFound(uri=descriptor.uri)`. File restored with `git checkout` afterwards; `git status --short` empty.
+== clean src/storage/external_blob_read_test.mbt native
+Total tests: 1, passed: 1, failed: 0.
+== clean src/runtime/external_blob_read_test.mbt native
+Total tests: 1, passed: 1, failed: 0.
+== clean src/storage/external_blob_read_test.mbt js
+Total tests: 1, passed: 1, failed: 0.
+== clean src/runtime/external_blob_read_test.mbt js
+Total tests: 1, passed: 1, failed: 0.
+== mutated src/storage/external_blob_read_test.mbt native
+[fluxionlab/axiom] test storage/external_blob_read_test.mbt:175 ("ERStorage::read_external_blob reads kernel-offloaded payloads by descriptor with typed errors (SQLite + PostgreSQL)") failed: fluxionlab/axiom/storage.ExternalBlobReadError.NotFound
+Total tests: 1, passed: 0, failed: 1.
+== mutated src/runtime/external_blob_read_test.mbt native
+[fluxionlab/axiom] test runtime/external_blob_read_test.mbt:151 ("Controller::read_external_blob reads kernel-offloaded payloads by descriptor (SQLite + PostgreSQL)") failed: fluxionlab/axiom/storage.ExternalBlobReadError.NotFound
+Total tests: 1, passed: 0, failed: 1.
+== mutated src/storage/external_blob_read_test.mbt js
+[fluxionlab/axiom] test storage/external_blob_read_test.mbt:175 ("ERStorage::read_external_blob reads kernel-offloaded payloads by descriptor with typed errors (SQLite + PostgreSQL)") failed: fluxionlab/axiom/storage.ExternalBlobReadError.NotFound
+Total tests: 1, passed: 0, failed: 1.
+== mutated src/runtime/external_blob_read_test.mbt js
+[fluxionlab/axiom] test runtime/external_blob_read_test.mbt:151 ("Controller::read_external_blob reads kernel-offloaded payloads by descriptor (SQLite + PostgreSQL)") failed: fluxionlab/axiom/storage.ExternalBlobReadError.NotFound
+Total tests: 1, passed: 0, failed: 1.

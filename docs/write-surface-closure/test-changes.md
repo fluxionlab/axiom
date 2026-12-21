@@ -26,6 +26,12 @@
 - **证据。** 反向替换脚本是 `evidence/cycle-27/gate/05-reverse.py`（设计契约 3 B 类第 1–3 条，按此顺序；访问器名是脚本里的常量），比对脚本与输出是 `05-reverse-compare.sh`、`05-reverse-compare.txt`。基线测试与可执行文档中 `.storage(` 出现 0 次，在同一输出的开头。
 - **与 M-01 第二类重叠的文件。** M-01 改过的两个文件（W2-A/B、W2-C）本步也有改动；它们按上面三条还原后，与第 (1) 步提交 `254b1e4` 按第 (1) 步的规则还原的结果逐字节相同（同一输出末段）。
 
+### M-03 第 (3) 步：三个大对象存储访问器加闸
+
+- **文件名单。** `git diff --name-only d8989bb a23bfa2 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'` 中的既有文件，共 2 个：`src/runtime/v2_replica_telemetry_blob_test.mbt`（1 处）、`src/storage/v2_idempotency_and_blob_test.mbt`（2 处）。同一命令列出的另两个文件是新增的，见「新增测试文件」。
+- **唯一的记号。** `.blob_store()` 的调用处多一个 `@kernel.Cap::mint()` 实参（设计契约 3 B 类第 2 条）。`ensure_blob_store` 在测试与可执行文档里没有调用；两个 `set_blob_store` 在测试与可执行文档里没有调用，删除它们不改任何测试。
+- **证据。** 反向替换沿用 `evidence/cycle-27/gate/05-reverse.py`，比对输出在 `evidence/cycle-28/lane-a/05-reverse-compare.txt`。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
@@ -111,3 +117,5 @@
 | 文件 | 服务的对象 | 内容 |
 |---|---|---|
 | `src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt` | 契约 3 的 C 类（W2-A 的 A1–A5 迁入处）；台账 `docs/escaped-defects/2026-12-20-atomic-writes-outside-interactions-skip-derived-guard.md` 与 `…-skip-downstream-propagation.md` 的删除型修复不再留下以被删写面为对象的测试 | 一个测试块，在 SQLite 与 PostgreSQL（`@driver.with_isolated_pg_db`）上各运行一次。判别对照：临时去掉 `ActionWriteContext::update_fact` 里把原子写基线并入更新事件的调用，该测试在 native 与 js 上都失败于第 277 行（`Some(275) != Some(200)`），还原后通过（`evidence/cycle-5/03-new-test-discrimination.txt`） |
+| `src/storage/external_blob_read_test.mbt` | 设计 D-16「签名」第 1、2、5 条与 D-20 (ii) 的语义；台账 `docs/escaped-defects/2026-12-21-read-external-blob-by-descriptor.md`（`tier: capability`） | 一个测试块，在 SQLite 与 PostgreSQL（`@driver.with_isolated_pg_db`）上各运行一次：存储引擎自建存储、创建时自己卸载的文本列与字节列载荷，经 `ERStorage::read_external_blob` 读回的字节等于原值，也等于所持存储对同一 URI 的 `get`；存储里没有的 URI 报 `NotFound(uri)`；未绑定存储报 `NotFound` 且读取后仍未绑定；存储的 `get` 报错时包成 `Store`，错误原样带出。判别对照：读入口少返回一个字节、读取时绑定存储、把存储错误报成 `NotFound` 三个变体，各在本测试的对应断言上失败，还原后通过（`evidence/cycle-28/lane-a/03-read-entry-test-discrimination.txt`） |
+| `src/runtime/external_blob_read_test.mbt` | 设计 D-16「签名」第 4、5 条与 D-20 (iii)；台账同上 | 一个测试块，在 SQLite 与 PostgreSQL 上各运行一次：控制器不传存储（由内核自建、应用不持有引用），派发的交互建行时卸载载荷，`Controller::read_external_blob` 读回的字节等于原值，也等于内核所持存储对同一 URI 的 `get`；setup 钩子参数里拿到的 `ERStorage` 读到同样的字节；存储里没有的 URI 报 `NotFound(uri)`。判别对照：同上文件中「少返回一个字节」的变体使本测试在第 124 行失败（同一证据文件） |

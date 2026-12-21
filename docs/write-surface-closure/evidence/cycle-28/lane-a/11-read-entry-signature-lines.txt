@@ -1,0 +1,15 @@
+# D-16 signature condition 2 on the .mbti lines added by the step (d8989bb..a23bfa2), non-internal .mbti files
+## added lines
+src/pkg.generated.mbti: pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/runtime/pkg.generated.mbti: pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti: #derive(@debug.Debug)
+src/storage/pkg.generated.mbti: pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:   NotFound(uri~ : String)
+src/storage/pkg.generated.mbti:   Store(StorageError)
+src/storage/pkg.generated.mbti: }
+src/storage/pkg.generated.mbti: pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti: pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/storage/pkg.generated.mbti: pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+## added lines naming ExternalBlobReadError or read_external_blob: 6
+## of those, lines containing ExternalBlobStore, put, delete or kernel: 0

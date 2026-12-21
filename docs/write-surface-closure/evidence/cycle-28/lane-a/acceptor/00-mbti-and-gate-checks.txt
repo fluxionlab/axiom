@@ -1,0 +1,72 @@
+# acceptor, clean clone of 410201a, nine non-internal .mbti
+## item 1: three accessors
+src/runtime/pkg.generated.mbti:364:pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:252:pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275:pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+## item 2: set_blob_store per file
+src/async_computations/pkg.generated.mbti:0
+src/computations/pkg.generated.mbti:0
+src/core/pkg.generated.mbti:0
+src/driver/pkg.generated.mbti:0
+src/migration/pkg.generated.mbti:0
+src/pkg.generated.mbti:0
+src/runtime/pkg.generated.mbti:0
+src/storage/pkg.generated.mbti:0
+src/write_model_prototype/pkg.generated.mbti:0
+## Controller::atomic_* / BusinessTransactionScope::atomic_*: 0
+## read entry lines
+src/pkg.generated.mbti:575:pub using @storage {type ExternalBlobReadError}
+src/runtime/pkg.generated.mbti:407:pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+src/storage/pkg.generated.mbti:83:pub(all) suberror ExternalBlobReadError {
+src/storage/pkg.generated.mbti:300:pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+## every ExternalBlobStore occurrence
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, tracer? : @computations.ExecutionTraceBook?, config? : @runtime.ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &@runtime.TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> ManagedRuntime
+src/pkg.generated.mbti:1129:pub using @storage {trait ExternalBlobStore}
+src/runtime/pkg.generated.mbti:364:pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/runtime/pkg.generated.mbti:398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_replica_driver? : &@driver.DatabaseDriver?, telemetry_sink? : &TelemetrySink?, blob_store? : &@storage.ExternalBlobStore?) -> Self
+src/storage/pkg.generated.mbti:252:pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275:pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/storage/pkg.generated.mbti:299:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
+src/storage/pkg.generated.mbti:314:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index_methods? : Bool) -> Self
+src/storage/pkg.generated.mbti:464:pub impl ExternalBlobStore for InMemoryBlobStore
+src/storage/pkg.generated.mbti:889:pub(open) trait ExternalBlobStore {
+## D-02: kernel.Cap occurrences 51, lines 51; lines where Cap is not the first parameter after Self (or first parameter of a free fn):
+## Cap in Traits sections:
+## pub using of kernel:
+src/driver/pkg.generated.mbti:6:  "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:7:  "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:7:  "fluxionlab/axiom/internal/kernel",
+## Controller public field storage:
+## four step-2 signatures
+src/driver/pkg.generated.mbti:23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+src/runtime/pkg.generated.mbti:381:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:408:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+src/runtime/pkg.generated.mbti:439:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+## internal/kernel surface
+package "fluxionlab/axiom/internal/kernel"
+type Cap
+pub fn Cap::mint() -> Self
+## step-only .mbti diff d8989bb..410201a
++pub using @storage {type ExternalBlobReadError}
+-pub fn Controller::blob_store(Self) -> &@storage.ExternalBlobStore?
++pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
++pub async fn Controller::read_external_blob(Self, @storage.ExternalBlobDescriptor) -> Bytes raise @storage.ExternalBlobReadError
+-pub fn Controller::set_blob_store(Self, &@storage.ExternalBlobStore?) -> Unit
++#derive(@debug.Debug)
++pub(all) suberror ExternalBlobReadError {
++  NotFound(uri~ : String)
++  Store(StorageError)
++}
+-pub fn ERStorage::blob_store(Self) -> &ExternalBlobStore?
++pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+-pub fn ERStorage::ensure_blob_store(Self) -> &ExternalBlobStore
++pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+-pub fn ERStorage::set_blob_store(Self, &ExternalBlobStore?) -> Unit
++pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+## after ci.sh, then moon info && moon fmt: git status --short
+## moon.mod.json / moon.pkg.json:
+## src/write_model_prototype diff vs e225a67:
+## protected files changed d8989bb..HEAD (population.md, evidence/cycle-6, acceptance record, retro.md, design, review ledger):
+## last worker commit 410201a touches:
+docs/write-surface-closure/evidence/cycle-28/lane-a/acceptance.md
+docs/write-surface-closure/evidence/cycle-28/lane-a/retro-entry.md

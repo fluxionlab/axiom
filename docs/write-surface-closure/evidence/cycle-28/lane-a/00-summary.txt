@@ -1,0 +1,43 @@
+M-03 step 3, lane A (cycle 28, worker). Step commit: a23bfa2 (parent d8989bb). All commands run from the repository root of
+the lane-A worktree, bash unless noted.
+
+01-gate-checks.txt                  ci.sh on a23bfa2 (exit 0, 82 / 842 / 809), git status after ci.sh and after
+                                    moon info && moon fmt, set_blob_store / atomic_* / public storage field / facade
+                                    with_transaction counts, json files, prototype, kernel interface, core import,
+                                    step-commit file list. The two counts first printed under zsh are void; the bash rerun
+                                    is appended at the end of the file.
+03-read-entry-test-discrimination.txt  self-check of the two new tests: three mutants of ERStorage::read_external_blob
+                                    (one byte short; binds a store on read; store error reported as NotFound), each fails
+                                    on its assertion, restored source passes. Rerun on a23bfa2 after review (the first run
+                                    preceded the final moon fmt, so its storage-test line numbers were stale): storage test
+                                    fails at lines 116 / 155 / 165, runtime test at line 124.
+04-outsider.sh                      contract 1 A (3) supplement (design D-08): outsider module in a scratch workspace with
+                                    the axiom tree of <rev>; A1-A3 take the store through the three accessors and delete a
+                                    payload (A2, A3 inside a SetupAcceptanceHook, i.e. through the hook parameter); A4, A5
+                                    rebind through the removed set_blob_store; P1 reads through the read-only entries and
+                                    matches ExternalBlobReadError by its root-facade name.
+04-outsider-step.txt                on a23bfa2, native and js: A1-A5 rejected (errors located in the outsider's main.mbt),
+                                    P1 compiles.
+04-outsider-base.txt                the same script on d8989bb (before the step), native: A1-A5 compile, P1 does not
+                                    (the entry does not exist yet). The "expect" labels printed in this file are the ones
+                                    for the step commit. Runtime success of the deletion on the baseline is review c10's
+                                    probe (evidence/cycle-11/review-c10/verification.txt section 6).
+05-reverse-compare.txt              evidence/cycle-27/gate/05-reverse-compare.sh a23bfa2 (contract 3 class B rules 1-3 in
+                                    order): 98 files changed or added since e225a67, identical 92, differ 3 (README lines
+                                    314/322 only; the two M-01 class-2 files equal the step-1 reverse of 254b1e4), new 3.
+06-new-pub-lines.sh / .txt          contract 1 B (5) with widened extraction (pub(all) lines, pub using {type N}): 55 added
+                                    pub lines, MISSING 0.
+06-new-pub-lines-cycle27-command.txt  the cycle-27 command unchanged on a23bfa2: it counts 54 pub lines (it does not count
+                                    the `pub(all) suberror` line) and reports the root-facade line
+                                    `pub using @storage {type ExternalBlobReadError}` as MISSING, because it takes the whole
+                                    line as the name.
+07-mbti-leak-checks.txt             evidence/cycle-25/gate/02-mbti-leak-checks.sh on the working tree (= a23bfa2): D-02 five
+                                    forms 0; 51 lines with @kernel.Cap (44 SW methods + 7 accessors / with_transaction).
+08-cap-positions-and-mint-sites.txt evidence/cycle-25/gate/04-cap-positions-and-mint-sites.sh: 358 lines, 51 parameter
+                                    declarations, 307 call arguments, neither 0; mint sites runtime 65 (was 60), storage 40
+                                    (was 38).
+09-ungated-storage-symbols*.txt     evidence/cycle-25/gate/07-ungated-storage-symbols.sh on d8989bb (3) and a23bfa2 (0).
+10-probes.txt                       evidence/cycle-27/gate/10-probes.sh a23bfa2: identical to cycle 27's output apart from
+                                    short shas.
+11-read-entry-signature-lines.txt  D-16 signature condition 2: the .mbti lines added by the step; the 6 lines of the read
+                                    entry and its error type contain none of ExternalBlobStore, put, delete, kernel.
