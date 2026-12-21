@@ -5,9 +5,9 @@ cycle: 22/83
 current-milestone: M-02
 milestones: 1/7
 risks: 3/11
-progress: m02-fact-rows-open(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 2 || 56
+progress: m02-open-steps(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3
 reentries: 0
-next-step: M-02 第 9 步之一：写声明的请求种类（读码档，首批校准 6 个：TR-158、TR-151、apply_record_patch_in_tx、hard_delete_host_in_tx、TR-147、apply_migration_computation_output_in_tx），E1、E3、E4、F-16 须被报出；并闭合第 22 圈卡片 1（附录 H「不改」的释义）。不改 src/。要求见验收记录「下一步要达成的结果」。
+next-step: M-02 第 8 步返工（派生档）：只闭合第 22 圈卡片 1——附录 H 与第 1 节 (xv)-4 中处置为「不改」的 36 行不再陈述「本任务不改动该符号」；其余 380 行的处置与裁定步、第 1 节 (xvi) 与附录 F 逐字不变，disposition.py check 仍为 violations 0。不改 src/。要求见验收记录「下一步要达成的结果」。
 ```
 
 # 关闭交互之外的不透明写面：设计
