@@ -31,7 +31,19 @@
 - 插桩：`01-pin-instrumentation.diff`，在 `attach` 处把每个定义的 `config` 与 schema 同一目标上的异步绑定的 `async_config` 比较，打印结果。
 - 命令：`moon test --target native`（`AXIOM_PG_URL` 指隔离容器 `127.0.0.1:55439`），墙钟 1 分 28 秒，880/880 通过。
 - 结果：`02-pin-trial-native.txt`。比较 315 次，相等 311 次；不等 4 次，都在 `async_task_table_late_registration_test.mbt`（第 (5a) 步新加，已锁定）：绑定用默认配置（第 39 行），定义用 `DeleteOnHostDelete`（第 93 行），任务表名相同；无绑定 2 次，是 D-12 的反例 `self_chosen_async`。
-- 没覆盖的：晚注册之后的路径没有插桩；js 没有跑。
+- 这一次没覆盖的：晚注册之后的路径；js。
+
+## 3b. 运行：钉住的试跑，全部有 schema 的准入点（顾问之后补做）
+
+- 插桩：`03-pin-instrumentation-all-paths.diff`。`ControllerBoundHook` 带上 schema，在以下各点比较：`attach`、`on_setup`、三个生命周期钩子、按控制器的方法、`cleanup_async_tasks`。只取 driver 的方法没有 schema，未插桩。
+- 命令同上，墙钟 1 分 23 秒，880/880 通过。
+- 结果：`04-pin-trial-all-paths-native.txt`。比较 5,681 次，相等 5,628 次，不相等 53 次。
+- 不相等的出处：
+  - 第 (5a) 步新加、已锁定的 `async_task_table_late_registration_test.mbt`：无绑定 27 次，任务表名不同 4 次，只有别的字段不同 16 次；
+  - 同样新加、已锁定的 `async_task_table_collision_test.mbt`：任务表名不同 1 次；
+  - 第 (5a) 步之前的 `async_declared_target_test.mbt`：无绑定 5 次，是 D-12 的两个反例。
+- 由 `04-*` 的逐行清单按 id 与任务表名归到文件，归法写在该文件末节。
+- 读码补充：`collect_schema_async_task_targets` 的 `seen` 首先是为同一个计算被遍历两次而设，先经 `resolved_bindings`，再经内联计算（`ddl_executor.mbt:772-830`）。非测试 `src/` 不建视图，`git grep` 0 个文件。
 
 ## 4. 读序的两处自裁定（N-60 (6) 留给复评的一项，与第 43 圈验收记录读序第 5、6 条）
 

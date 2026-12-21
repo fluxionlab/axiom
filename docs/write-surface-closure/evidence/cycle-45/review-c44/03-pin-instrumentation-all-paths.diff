@@ -1,0 +1,140 @@
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index 3ed1d25..2015fd8 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -25,6 +25,28 @@ priv struct BoundTables {
+ priv struct ControllerBoundHook {
+   engine : AsyncComputationEngine
+   tables : Map[String, String]
++  pin_schema : @core.Schema
++}
++
++///|
++fn pin_probe(path : String, entry : AsyncComputationEntry, schema : @core.Schema) -> Unit {
++  let key = entry.def.target.source_key()
++  let mut n = 0
++  let mut verdict = ""
++  for b in schema.resolved_bindings() {
++    if b.target.canonical_key() == key {
++      match b.spec.async_config() {
++        Some(ac) => {
++          n = n + 1
++          let bt = resolve_task_table_name(entry.def.target, ac)
++          verdict = if ac == entry.def.config { "EQUAL" } else if bt != entry.task_table_name { "NAME-DIFFERS bind_task=" + bt } else { "OTHER-FIELD" }
++        }
++        None => ()
++      }
++    }
++  }
++  if n == 0 { verdict = "NO-BINDING" }
++  println("PIN2 path=" + path + " id=" + entry.def.id + " target=" + key + " task=" + entry.task_table_name + " " + verdict + " n=" + n.to_string())
+ }
+ 
+ ///|
+@@ -121,8 +143,49 @@ pub fn AsyncComputationEngine::attach(
+   controller : @runtime.Controller,
+ ) -> Unit raise AsyncError {
+   let tables = controller_tables(controller)
++  for pin_entry in self.entries {
++    let pin_key = pin_entry.def.target.source_key()
++    let mut pin_found = 0
++    for pin_binding in controller.schema.resolved_bindings() {
++      if pin_binding.target.canonical_key() == pin_key {
++        match pin_binding.spec.async_config() {
++          Some(ac) => {
++            pin_found = pin_found + 1
++            let same_task = resolve_task_table_name(pin_entry.def.target, ac) ==
++              pin_entry.task_table_name
++            if ac != pin_entry.def.config {
++              println(
++                "PIN-MISMATCH id=" +
++                pin_entry.def.id +
++                " def_task=" +
++                pin_entry.task_table_name +
++                " bind_task=" +
++                resolve_task_table_name(pin_entry.def.target, ac) +
++                " same_task=" +
++                same_task.to_string() +
++                " fresh_eq=" + (ac.freshness_strategy == pin_entry.def.config.freshness_strategy).to_string() +
++                " retries_eq=" + (ac.max_retries == pin_entry.def.config.max_retries).to_string() +
++                " timeout_eq=" + (ac.timeout_ms == pin_entry.def.config.timeout_ms).to_string() +
++                " orphan_eq=" + (ac.orphan_policy == pin_entry.def.config.orphan_policy).to_string() +
++                " retention_eq=" + (ac.retention_ms == pin_entry.def.config.retention_ms).to_string(),
++              )
++            } else {
++              println("PIN-EQUAL id=" + pin_entry.def.id)
++            }
++          }
++          None => ()
++        }
++      }
++    }
++    if pin_found != 1 {
++      println(
++        "PIN-BINDINGS id=" + pin_entry.def.id + " n=" + pin_found.to_string(),
++      )
++    }
++  }
+   self.admit_all(Some(tables))
+-  controller.register_async_hook(ControllerBoundHook::{ engine: self, tables, })
++  for e in self.entries { pin_probe("attach", e, controller.schema) }
++  controller.register_async_hook(ControllerBoundHook::{ engine: self, tables, pin_schema: controller.schema })
+   for key, description in tables {
+     if !self.bound.names.contains(key) {
+       self.bound.names.set(key, description)
+@@ -506,6 +569,7 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
+ ) {
+   let self = hook.engine
+   for entry in self.entries {
++    pin_probe("on_setup", entry, hook.pin_schema)
+     admit_for_hook(entry, hook.tables)
+   }
+   for entry in self.entries {
+@@ -544,6 +608,7 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_sync_out
+     None => ()
+     Some(idx) => {
+       let entry = self.entries[idx]
++      pin_probe("hook_sync_output", entry, hook.pin_schema)
+       admit_for_hook(entry, hook.tables)
+       let scope = match entry.def.target {
+         @runtime.ComputationTarget::Property(..)
+@@ -575,6 +640,7 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_async_sc
+     None => ()
+     Some(idx) => {
+       let entry = self.entries[idx]
++      pin_probe("hook_async_scheduled", entry, hook.pin_schema)
+       admit_for_hook(entry, hook.tables)
+       let (args, freshness_key) = decode_async_schedule_envelope(
+         payload,
+@@ -607,6 +673,7 @@ impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_mutation
+     match self.property_entries_by_host.get(ev.record_name) {
+       Some(entry_indices) => {
+         for idx in entry_indices {
++          pin_probe("hook_mutations_propagated", self.entries[idx], hook.pin_schema)
+           admit_for_hook(self.entries[idx], hook.tables)
+         }
+         for idx in entry_indices {
+@@ -745,6 +812,7 @@ pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
+     computation_id,
+     Some(controller_tables(controller)),
+   )
++  pin_probe("per_controller", entry, controller.schema)
+   let (removed, _attempts, _iso) = controller.run_in_retryable_framework_transaction(
+     @kernel.Cap::mint(),
+     "invalidateAsyncTasks:" + entry.task_table_name,
+@@ -812,6 +880,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
+     computation_id,
+     Some(controller_tables(controller)),
+   )
++  pin_probe("per_controller", entry, controller.schema)
+   // The result is applied under this definition's target. An engine can be
+   // asked to apply a result without ever having been attached, so the target is
+   // checked against the schema here as well.
+@@ -1458,6 +1527,7 @@ pub async fn AsyncComputationEngine::cleanup_async_tasks(
+     raise AsyncError::InvalidCleanupStatus(illegal)
+   }
+ 
++  for e in self.entries { pin_probe("cleanup", e, controller.schema) }
+   self.admit_all(Some(controller_tables(controller)))
+   let use_for_update = controller.capabilities().supports_for_update
+   let reports : Array[AsyncCleanupTableReport] = []
