@@ -711,6 +711,34 @@ fn assert_dialect_capabilities_for_schema_plan(
 }
 
 ///|
+/// Raises when an asynchronous task table the migration engine would create or
+/// clear for `schema` is also the physical name of another table of `schema`'s
+/// database (`@async_computations.task_table_collision`). Called by the engine's
+/// entry points that write, before any DDL.
+fn require_distinct_async_task_tables(
+  schema : @core.Schema,
+) -> Unit raise MigrationError {
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  for pair in collect_schema_async_task_targets(schema) {
+    let (target, task_table) = pair
+    match @async_computations.task_table_collision(table_map, task_table) {
+      Some(other) =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            "async task table '" +
+            task_table +
+            "' of the asynchronous computation on '" +
+            target.source_key() +
+            "' is also the physical name of " +
+            other,
+          ),
+        )
+      None => ()
+    }
+  }
+}
+
+///|
 fn collect_schema_async_task_targets(
   schema : @core.Schema,
 ) -> Array[(@runtime.ComputationTarget, String)] {

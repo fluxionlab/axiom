@@ -29,6 +29,8 @@ pub let scheduled_trigger_table_name : String
 
 pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> SettleOutcome raise AsyncError
 
+pub fn task_table_collision(@storage.EntityToTableMap, String) -> String?
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror AsyncError {

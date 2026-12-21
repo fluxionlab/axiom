@@ -102,11 +102,12 @@ pub fn AsyncComputationEngine::attach(
 }
 
 ///|
-/// The table map of `controller`'s storage: the physical names its schema uses.
+/// The physical table names `controller`'s schema uses, mapped as its storage
+/// maps them.
 fn controller_table_map(
   controller : @runtime.Controller,
 ) -> @storage.EntityToTableMap {
-  controller.storage(@kernel.Cap::mint()).table_map
+  @storage.EntityToTableMap::from_schema(controller.schema)
 }
 
 ///|

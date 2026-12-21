@@ -34,9 +34,11 @@ let framework_table_names : Array[String] = [
 ///|
 /// Describes the table whose physical name `task_table` would also be: the table
 /// of an entity, the join table of a relation (both from `table_map`), or a
-/// framework table. Names are compared ignoring ASCII case, because SQLite does
-/// so for table names; the same name is then refused on PostgreSQL too.
-fn task_table_collision(
+/// framework table; `None` when it is none of them. Names are compared ignoring
+/// ASCII case, because SQLite does so for table names; the same name is then
+/// refused on PostgreSQL too. The engine and the migration engine refuse an
+/// asynchronous task table for which this is `Some`, before any DDL.
+pub fn task_table_collision(
   table_map : @storage.EntityToTableMap,
   task_table : String,
 ) -> String? {
