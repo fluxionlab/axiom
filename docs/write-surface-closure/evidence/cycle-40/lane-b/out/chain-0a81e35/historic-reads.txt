@@ -1,0 +1,9 @@
+segments reading earlier commits (git show / git archive / git diff <rev>):
+8
+lines 'invalid object name|bad revision|bad object|fatal:' in rerun.log:
+0
+segments ending exit=128:
+0
+exit-status histogram:
+ 145 exit=0
+  17 exit=1

@@ -1,0 +1,9 @@
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/sink-encl.tsv 25f63cc
+25f63cc	rows=140	resolve=140	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/all-edges2.tsv 25f63cc
+25f63cc	rows=205	resolve=205	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/all-edges2.tsv 25f63cc
+25f63cc	rows=232	resolve=232	stale=0
+exit=0

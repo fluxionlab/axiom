@@ -1,0 +1,7 @@
+# the six write declarations of the M-04 step (2a) first batch, as P1 prints their names
+ComputationContext::ensure_group_host_by_key
+ComputationContext::create_owned_entity
+apply_record_patch_in_tx
+hard_delete_host_in_tx
+ComputationContext::set_internal_state
+apply_migration_computation_output_in_tx

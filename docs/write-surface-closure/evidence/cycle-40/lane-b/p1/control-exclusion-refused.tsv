@@ -1,0 +1,4 @@
+# control for the --exclude option only (not the exclusion table): a guarded stop (not reported) and a name that
+# is no declaration; both must be refused with exit 3
+ComputationContext::create_owned_entity	control row, not a real exclusion
+src/migration/	control row, not a real exclusion
