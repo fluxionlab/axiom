@@ -465,7 +465,7 @@
   2. 24 格结论都在台账逐格表里、验收者复跑一致、`h-cells-open` 为 0：前半命中（两条台账共四张表）；复跑一致与实测 0 待第 4 圈验收。
   3. 全局键每格两方言结论相同：命中。
 - **本轮写下的预期与预计投入**：见验收记录「工作者提案」。
-- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。正对照按改写后的第 3 条注入；复评方法实验的输出未作为证据引用。注入事件的辅助函数沿用该实验的 `rv_push_global`（改名为 `gk_push_global`），事件形态已对照 `scheduler.mbt` 核实；schema、逐格测试、夹具断言与判别开关是本步写的，schema 只含无主键与它的下游。
+- **偏离某项做法**：无。正对照按改写后的第 3 条注入；复评方法实验的输出未作为证据引用。注入事件的辅助函数沿用该实验的 `rv_push_global`（改名为 `gk_push_global`），事件形态已对照 `scheduler.mbt` 核实；schema、逐格测试、夹具断言与判别开关是本步写的，schema 只含无主键与它的下游。
 - **证据位置**：
   - `docs/write-surface-closure/evidence/cycle-3/`（`atomic_write_unowned_global_key_downstream_probe_test.mbt.txt`、`h2-{native,js}-atomic_write_unowned_global_key_downstream_probe_test.txt`、`h2-global-key-discrimination.txt`、`h2-global-key-rerun-from-evidence.txt`、`h2-global-key-moon-check.txt`）
   - 两条台账的「全局键」逐格表。
@@ -510,7 +510,7 @@
   - runner 把旧序列 `42, 36, 24, 0`（`h-cells-open`）保留在 `||` 之前。
   - 第二类单元的裁定由这个量反映不了，按设计第 6 节列为量反映不了的完成条件。
   - 这次换量是到达终点后的正常换量，不构成复评条件。
-- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。证据放在 `evidence/cycle-4/acceptance/`，按本圈编号存放；工作者本步的证据在 `evidence/cycle-3/`。
+- **偏离某项做法**：无。证据放在 `evidence/cycle-4/acceptance/`，按本圈编号存放；工作者本步的证据在 `evidence/cycle-3/`。
 - **缺陷检索行**（新增 2 条台账，同因，按处置拆分）：
 
   | 缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交 |
@@ -622,7 +622,7 @@
   1. 派生命令复跑条数相等：自测成立。`evidence/cycle-6/01-rerun.sh` 在步提交的树上运行，37 段输出见 `01-rerun-log.txt`，中间文件与复跑输出逐行相同。
   2. 校准行的独立裁定是否一致：待验收。
   3. 总行数 100–250：不成立（373），已在提案中提请复评。
-- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。
+- **偏离某项做法**：无。
   - 「全部公开符号」取字面：闭包穿过公开声明，跨包继续。
   - trait 派发的边另行补种子，做法写在 `population.md` 第 0、1 节。
 - **证据位置**：
@@ -752,7 +752,7 @@
   2. HX-059、TR-151 与源码相符：待验收。
   3. 派生命令重跑条数相同：见 `01-rerun-log.txt`。
   4. 无归类视图不含两栏、行与编号同 `population.md`：自测成立，见同一日志。
-- **偏离某项做法**：无。另记一条事实交验收者：`BusinessTransactionScope` 的 `run_in_business_transaction` 与 `with_savepoint`（`.mbti` `:203`、`:206`）把作用域交给回调，`handout.py` 不标为交出（提案第 5 条）。
+- **偏离某项做法**：无。
 - **证据位置**：
   - `docs/write-surface-closure/evidence/cycle-6/`：`derive/handle_types.py`、`derive/row-ids.tsv`、`01-rerun.sh`、`01-rerun-log.txt`；
   - `docs/write-surface-closure/population.md`。
@@ -2009,3 +2009,22 @@
 - **本轮用量**：无（执行环境未向验收者报告）。
 - **活动墙钟**：约 15 分钟（12:17 至约 12:32）。
 - **下一步**：主 agent 派发第 26 圈工作者（M-03 第 (2) 步，Opus 5.5 high）。
+
+## 派发 · 主 agent · 2026-12-21 · M-03 第 (2) 步
+
+- **模型与强度**：Claude Fable 5.2，会话默认。
+- **执行验收结论**：第 25 圈「接受」。M-02 标为已完成，R-05 退休；M-03 第 (1) 步通过。状态头 `cycle: 25/88`，`milestones: 2/7`，`current-milestone: M-03`，进度量 `ungated-storage-symbols` 51 → 7，`next-step` 是 M-03 第 (2) 步，与验收记录一致。
+- **验收者的用量**（执行环境报告）：260,095 token，80 次工具调用，墙钟约 12 分钟。
+- **角色结束后的范围核对**（自本次起每次都做，命令：`git diff --name-only <派发提交>..HEAD` 与 `git diff <派发提交>..HEAD -- docs/write-surface-closure/retro.md | grep '^-' | grep -v '^--- '`）：第 25 圈工作者在 `src/` 与 `evidence/cycle-25/` 之外只改了 `retro.md`、`test-changes.md` 与验收记录，`retro.md` 删去 0 行；验收者只改了 `retro.md`、验收记录、设计与 `evidence/cycle-25/acceptance/`，`retro.md` 删去 0 行。
+- **恢复被覆盖的运行记录**：`f2f20de`（第 9 圈工作者，M-02 第 2 步）把更早四条条目的「偏离某项做法」一栏覆盖成了它自己的一句话（M-01 第 3 步续做的工作者、第 4 圈验收者、M-02 第 1 步及其返工的工作者）。本次按 `f2f20de^` 上的原文逐行恢复（第 468、513、625、755 行；核对命令 `git show f2f20de -- docs/write-surface-closure/retro.md`）。它自己条目里的两行不动。此事由 P-18 的复盘发现，此前 16 圈无人发现。
+- **进度量（任务文件 P-17；只用执行环境报告的实测墙钟）**：实现阶段约 13.6 小时、25 圈，每圈约 33 分钟（`git log -1 --format=%ad ec973ba` 至本条）。最近五圈（第 21–25 圈）：接受 2 步（M-02 第 8 步、M-03 第 (1) 步）并完成 M-02，复评 2 圈；自第 22 圈起首验接受 1/2。按实测速度的推算见账本 N-34：约 77 圈（估；区间 60–107），剩余预算 63 圈，比值约 1.2，连续第二次不低于 1.2，触发线已触。**主 agent 请求运行期复评**，时点排在本步验收之后（理由见 N-34）。
+- **复盘（P-18）第二份报告与顾问调用统计的处置**（报告已存入 `evidence/process-review-1/`）：
+  - 直接采用（只涉及主 agent 自己的做法）：每个角色结束后核对改动范围；报出的每个数附生成它的命令或证据路径，给不出的写「估」；只请在途的评审续答，已返回的评审不再续用，步中触及冻结项的问题在没有在途评审时，或隔离出本步、或并入下一次复评；派发前预判本步必然的范围与口径问题，属 P-15 范围的先定下来。
+  - 写入任务文件：P-15 的适用范围（「不计工作量」不是推进方式低效的理由）。
+  - 登记账本交下一次复评：N-32（新定义先在全体对象上试跑）、N-33（事前验尸的九项）。
+  - 报告负责人并请示：顾问调用每个子 agent 只留结束前一次（71 次调用中，动手前的 19 次之后看不到可归因的改动，结束前的 52 次中 30 次之后有实质修改；`evidence/process-review-1/advisor-effect.md`）、两路并行、验收与下一步重叠、验收者 brief 的读序——都要改固定约束 9 或 7。未获授权前不改。
+  - 不采用：「续用已返回的评审会话更快」不能成为继续这样做的理由，按任务文件原文执行。
+- **已派出的只读取数**（不占圈，不写任务目录）：M-04 第 (8) 步的分组与孪生抽查；M-05、M-06 的编译器普查与断言组抽样；M-03 第 (2)(3) 步的事实。
+- **对本步的预判**：验收记录「下一步要达成的结果」第 7 条已写明两份 README 的处理与反向替换的范围，本步不另加口径。
+- **派发**：工作者（新起），M-03 第 (2) 步，Claude Opus 5.5 high。
+- **下一步**：工作者结束后做范围核对，起第 26 圈验收者；验收之后起运行期复评（N-32、N-33、N-34）。
