@@ -1,0 +1,23 @@
+# git grep -nE 'hard_delete_host_in_tx\(' 321fac5 -- src (non-test files)
+321fac5:src/runtime/scheduler.mbt:1336:async fn hard_delete_host_in_tx(
+321fac5:src/runtime/scheduler.mbt:1431:      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+321fac5:src/runtime/scheduler.mbt:1617:                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
+
+# same on the dispatch commit ea8c3ce
+ea8c3ce:src/runtime/scheduler.mbt:1336:async fn hard_delete_host_in_tx(
+ea8c3ce:src/runtime/scheduler.mbt:1428:      hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+ea8c3ce:src/runtime/scheduler.mbt:1622:                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
+
+# the hard-deletion property in non-test runtime/computations/async_computations code that writes on a computation's behalf (context for the two callers)
+321fac5:src/runtime/scheduler.mbt:90:      if p == @core.hard_deletion_property_name &&
+321fac5:src/runtime/scheduler.mbt:108:      if ps.contains(@core.hard_deletion_property_name) &&
+321fac5:src/runtime/scheduler.mbt:174:          if !is_same_node && pp == @core.hard_deletion_property_name {
+321fac5:src/runtime/scheduler.mbt:184:          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+321fac5:src/runtime/scheduler.mbt:204:          if !is_same_node && pp == @core.hard_deletion_property_name {
+321fac5:src/runtime/scheduler.mbt:214:          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+321fac5:src/runtime/scheduler.mbt:248:          if !is_same_node && pp == @core.hard_deletion_property_name {
+321fac5:src/runtime/scheduler.mbt:278:          if !is_same_node && ps.contains(@core.hard_deletion_property_name) {
+321fac5:src/runtime/scheduler.mbt:437:        @core.hard_deletion_property_name => Some(pe)
+321fac5:src/runtime/scheduler.mbt:439:          @core.hard_deletion_property_name,
+321fac5:src/runtime/scheduler.mbt:1429:  match patch.get(@core.hard_deletion_property_name) {
+321fac5:src/runtime/scheduler.mbt:1615:              if property == @core.hard_deletion_property_name &&

@@ -1,0 +1,3 @@
+$ bash scripts/escape-proof.sh --target js src/migration HEAD 'async task table collision*'   # HEAD = 52e6566
+Total tests: 4, passed: 4, failed: 0.
+ESCAPE-PROOF: green

@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target js src/migration 321fac5 async task table collision*
+# working tree: red-test commit 5fabe8c plus the uncommitted migration fix (test files identical)
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:141 ("async task table collision: installing or baselining a schema whose task table is named like an entity's table is refused before any table is created") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:171:3-174:5@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:125 ("async task table collision: migrating to a task table named like an entity's table is refused on SQLite and PostgreSQL and the entity's rows stay") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:137:3-137:60@fluxionlab/axiom FAILED: `(
+Total tests: 4, passed: 2, failed: 2.
+ESCAPE-PROOF: red [test-failure]
