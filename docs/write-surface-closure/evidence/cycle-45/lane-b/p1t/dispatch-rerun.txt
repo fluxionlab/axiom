@@ -1,6 +1,6 @@
 # dispatch_probe.py rerun on 6ccb8df (cycle 45 lane B), outside p1t/run.sh because it runs moon check in rounds
 $ python3 -B docs/write-surface-closure/evidence/cycle-44/lane-b/p1t/dispatch_probe.py 6ccb8df <scratch>/dprobe <scratch>/dispatch
-exit=0
+exit=0   (transcribed from the last line of <scratch>/dprobe.out, the wrapped run's log; wall 4.975 s per `time` in the same log)
 round 1 target js: errors 0 renamed 0 other 0 exit 0
 target js: moon check clean after round 1
 sites 405 (src 205), impls 1022 (src 349), traits 10, methods 46
