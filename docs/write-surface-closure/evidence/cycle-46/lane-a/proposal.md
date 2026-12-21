@@ -3,7 +3,7 @@
 本文件只是改动与验证的索引。判据：
 
 - 设计 D-12 A1 与第 6 节 M-04「(5a) 第三次提交要成立的结果」（复评 c44）；验收记录末尾「运行期复评 c44 · A 路『下一步要达成的结果』的修订」。
-- 主 agent 在本步中的两次答复：账本 N-67（晚注册文件的两个块）、N-69（`attach` 不钉住）。
+- 主 agent 在本步中的三次答复：账本 N-67（晚注册文件的两个块）、N-69（`attach` 不钉住）、N-71（`table_name_key` 的放置）。
 
 「已核验并锁定保留的条目」里，本步只动了设计列出的解除锁定的条目；`async_task_table_collision_test.mbt`、`async_task_table_collision_migration_wbtest.mbt`、`async_task_table_retired_name_migration_wbtest.mbt`、`async_task_table_migration_names_wbtest.mbt`、`async_declared_target_test.mbt` 都没有改（`git diff --stat 04e0447 da4a842 -- src` 只有下面列出的 9 个文件）。
 
@@ -14,7 +14,8 @@
 | `dc56e22` | 三组红测试（四个新测试文件）与锁定的晚注册文件的改动 |
 | `da4a842` | 修复（台账的 `fix-commit`）。`src/` 在此定稿 |
 | `20af374` | 台账、`test-changes.md`、`population-additions.md`、红绿与变体证据 |
-| 其后的提交 | 门禁输出、本文件与 `retro-entry.md` |
+| `9f68015` | 门禁输出、本文件与 `retro-entry.md` |
+| 最后一个提交 | 顾问之后：准入结构的变体 S-1–S-19、普查逐处比较、N-71 的写明与记录的改正。不改 `src/` |
 
 ## 1. 修改的文件与条目
 
@@ -30,7 +31,8 @@
   - 迁移的 `require_distinct_async_task_tables` 两处。
 - 这三个文件的非测试代码里不再有 `.to_lower()`。
 - 多拒的情形（失败关闭，设计允许）：PostgreSQL 上只差大小写的两个名字；SQLite 上只有前 63 字节相同的两个超长名字。两种都有测试断言被拒。
-- `.mbti` 只多一行 `pub fn table_name_key(String) -> String`。公开的原因：迁移包要用同一个键，迁移包依赖异步包、反过来不行（与 HX-144 同一理由）。`population-additions.md` 新增 HX-147（契约 1 B (5)）。设计写明「比较键只有一处，引擎与迁移都用它」，没有写它在哪个包、是否公开；这是本步取的做法，没有另问主 agent。
+- `.mbti` 只多一行 `pub fn table_name_key(String) -> String`。公开的原因：迁移包要用同一个键，迁移包依赖异步包、反过来不行（与 HX-144 同一理由）。`population-additions.md` 新增 HX-147（契约 1 B (5)）。设计写明「比较键只有一处，引擎与迁移都用它」，没有写它在哪个包、是否公开。我在顾问之后向主 agent 提了三个选项（维持公开在异步包；挪进 `internal/kernel`；新建内部包），主 agent 答复 N-71：维持现状，本步不再改 `src/`；它与 HX-144 是同一对，是否收进内部包由第 (8) 步对 HX-144、HX-147 两行一起裁定。
+- 多拒还有一种来自默认名（读码，未运行）：默认任务表名 `_AsyncTask_<实体>_<属性>` 不截断，实体名不短于 52 字节时，它上面两个属性的异步计算的默认名前 63 字节相同，现在两库都被拒。修复前 SQLite 上是两张表，PostgreSQL 上 `on_setup` 按标识符长度报错。
 
 **(B) 任务表与任务表。**
 
@@ -110,7 +112,9 @@
 | `red.sh`、`red/*.txt` | 三组与晚注册文件对 `04e0447` 的 escape-proof，native 与 js；`1a`–`1c`、`2a`–`2d` 是单个测试 |
 | `green.sh`、`green/*.txt` | 同样各组对 `da4a842`，加异步包全部测试 |
 | `mutations.py`、`mutations.txt` | 31 个变体加 T-3a，在 `da4a842` 上 |
+| `mutations-structure.txt` | 同一脚本的 S-1–S-19（准入结构），在 `da4a842` 上 |
 | `census.sh`、`census.txt` | 同类普查，在 `da4a842` 上；第 (0) 节 29 处语句位置，第 (6) 节比较键的使用处 |
+| `census-compare.sh`、`census-compare.txt` | 29 处与第 45 圈验收者的普查逐处比较 |
 | `probes/d12-negatives-error-text_test.mbt.txt`、`.native.txt`、`.js.txt` | D-12 三个反例现在的拒绝点与报错文本 |
 | `cycle42-n-variants-on-da4a842.txt`、`cycle42-n8-on-da4a842.py` | 第 42 圈验收者的变体 N1–N8 在 `da4a842` 上 |
 | `run-gates.sh`、`gates/` | 「不得退化」各条与第 45 圈验收者的三个探针 |
@@ -171,6 +175,21 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 | O-2 | 准入不查撞名 | 晚注册、N-67 的正对照文件、锁定的 collision、name key |
 
 - 没有 `attach` 的钉住变体，见第 1 节 (D)。
+- **准入结构的变体**（顾问之后补；`python3 -I …/mutations.py da4a842 <暂存目录> S-`，输出 `mutations-structure.txt`，退出码 0，19 个都被抓到）。第 45 圈的 17 个变体是按旧名字写的，锚点在本步的代码上已不匹配，所以按新名字重写了一遍（B-a 即上表的 O-2）：
+
+  | 变体 | 内容 | 抓到它的测试组 |
+  |---|---|---|
+  | S-1 | 从未挂接的引擎准入只取 driver 的方法 | 晚注册 1/8 |
+  | S-2 | 钩子按第一个挂接的控制器的声明准入，而不是自己的控制器 | 晚注册 3/8；N-67 的正对照文件 3/3 |
+  | S-3、S-4、S-5 | 三个钩子各自完全不准入 | 晚注册；pin |
+  | S-6 | `on_setup` 完全不准入 | 锁定的 collision；pin |
+  | S-7、S-8、S-9 | 只取 driver 的三个方法各自完全不准入 | 晚注册；pin |
+  | S-10 | `attach` 不记下控制器的声明 | 晚注册；pin |
+  | S-11 | `attach` 不查撞名 | 锁定的 collision 3/5；name key |
+  | S-12、S-13、S-14 | 按控制器的三个方法改按挂接过的控制器准入，而不是传入的控制器 | 晚注册（第二个库一块） |
+  | S-15、S-16、S-17 | 按控制器的三个方法各自完全不准入 | 锁定的 collision；pin |
+  | S-18 | 迁移不查上一份清单的任务表名 | 迁移 3/13 |
+  | S-19 | `plan_migration_schema` 不检查 | 迁移 3/13 |
 - O-1 被锁定的测试抓到，说明期望被拒的锁定块是因撞名、不是因钉住被拒：把次序对调，它们就失败。
 
 **D-12 的三个反例**（`async_declared_target_test.mbt` 未改；探针 `probes/d12-negatives-error-text_test.mbt.txt` 把同样的构造放进异步包运行，native 与 js 输出相同）：
@@ -188,20 +207,21 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 | N4、N5、N6、N7 | 2、2、1、1 个失败 | 同 | 不涉及本步 |
 | N8 `handle_async_return` 的核对用常量键 | 1 个失败 | 不被抓到 | 同 N2：该核对在钉住之后才到达，对它的改动不再可见；写入的属主作用域仍取 `entry.def.target`（`engine.mbt:1211`），没有变 |
 
-**普查**（`bash …/census.sh da4a842`）：对任务表名执行语句的位置 29 处（第 (0) 节），与第 45 圈验收者的 `acceptor/census-statements-04e0447.txt` 逐处对应；每处所在函数的准入调用见第 (3) 节。
+**普查**（`bash …/census.sh da4a842`）：对任务表名执行语句的位置 29 处（第 (0) 节）。与第 45 圈验收者的 `acceptor/census-statements-04e0447.txt` 逐处比较（`census-compare.sh`，输出 `census-compare.txt`）：29 处的文件、所在函数与语句文本都相同，只差行号。每处所在函数的准入调用见第 (3) 节。
 
 **门禁**（都在 `da4a842` 上；`bash …/run-gates.sh da4a842 <暂存目录>`，输出在 `gates/`，对照的是第 45 圈验收者 `acceptor/` 里 `04e0447` 上的同名输出）：
 
+- 「A1 与卡片 1 的 20 个测试块照旧通过」一条：20 个块都通过；其中 18 个的断言没有改，2 个（晚注册文件第三、第七块）按 N-67 改了期望，见第 1 节 (E)。D-11 (ii)(iii) 的六个、D-12 的八个、D-13 (i) 的三个测试没有改，照旧通过（`ci.sh`）。
 - `bash scripts/ci.sh`：退出码 0，82 / 903 / 870（`ci-da4a842.txt`）。`04e0447` 上是 82 / 880 / 847，native 与 js 各加 23，等于本步新增的测试块数（7 + 7 + 3 + 6）；没有减少的。
 - `moon info && moon fmt` 之后 `src/` 无差异（`gates38-on-da4a842.txt:160`–`:163`）。
-- 第 38 圈 `gates.sh`：26 条命令，25 条退出码 0，退出码 1 的一条与此前各圈相同（已删的七个 `Controller` 方法的比较）。与验收者的 `gates38-on-04e0447.txt` 相比（暂存路径除外）只差：提交号；本步改动文件的行数；四个新测试文件（改动文件 143 → 147，反向比对 new 14 → 18，identical 35、differ 107 不变）；`.mbti` 差异多出 `+pub fn table_name_key(String) -> String` 一行；新增 pub 行 99 → 101。
+- 第 38 圈 `gates.sh`：26 条命令，25 条退出码 0，退出码 1 的一条与此前各圈相同（已删的七个 `Controller` 方法的比较）。与验收者的 `gates38-on-04e0447.txt` 相比（暂存路径除外）只差：提交号；本步改动文件的行数；四个新测试文件（改动文件 143 → 147，反向比对 new 14 → 18，identical 35、differ 107 不变）；`.mbti` 差异多出 `+pub fn table_name_key(String) -> String` 一行；非内部 `.mbti` 的新增行 99 → 101（这一行与它后面的一个空行）。
 - 第 40 圈 `gates.sh`：31 条命令退出码都是 0。
 - `outsider_ts.py` 两个目标 4/4；第 34 圈 `outsider.py` 两个目标 13 例失败 0；`outsider41.py` 两个目标 4/4；`outsider43.py` 两个目标与验收者的输出逐字相同（提交号除外）。
 - `outsider42.py`：x 包 4/4、y 包 2/2，两个目标。与验收者的输出相比有三行报错文本不同，即 D-12 三个反例的拒绝点（上文）：两处 `setup error` 由 `… reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it` 变为钉住的 `… is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct'`；`handle_async_return error` 变为任务表之间的撞名文本。行数的断言都不变（`Acct rows … 0`）。
 - `body_cmp.py aefaae5 da4a842`：除首行外与验收者的 `body-cmp-04e0447.txt` 逐字相同，末行 `methods differing or unknown: 1`。
 - `07-ungated-storage-symbols.sh da4a842`：`storage write methods ungated: 0 of 44`。
 - B (7) 上溯 `trace.sh da4a842 … HEAD`：退出码 0，`gates/b7-da4a842/summary.txt` 与验收者的 `b7-04e0447/summary.txt` 逐字相同。本步没有新增铸造点：`table_name_key`、`DeclaredTables`、`controller_tables` 与迁移的检查都只读 schema 与名字。
-- `06-new-pub-lines.sh da4a842`：新增 pub 行 101，缺失 0；`table_name_key` 找到 HX-147。`population.md` 没有改。
+- `06-new-pub-lines.sh da4a842`：新增行 101，其中 pub 行 86（`04e0447` 上是 99 与 85），缺失 0；与验收者的 `new-pub-lines-04e0447.txt` 相比只多 `table_name_key HX-147` 一行与一个空行。`population.md` 没有改。
 - `m04-initial.sh`：`distinct symbols 17; ungated 1`，未加闸的仍只有 TR-158。
 - `acc45_compile_probe_test.mbt`（`run-probes.sh`）：照旧编译失败，`Error: [4018]`，`exit=1`。
 - 「当前应红」的卡片 2 探针 `acc45_longname_probe_test.mbt`：两库 `[delete host] raised Unsupported("async task table '…_late' … is also the physical name of the table of entity …")`，`[after] entity rows` 三行都在（`gates/acc45_longname_probe-da4a842.txt`）。
@@ -234,14 +254,14 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 
 - 派发（合并提交 `7c9e4b7`）05:34:26；红测试 `dc56e22` 与修复 `da4a842` 06:14:06；文档与证据 `20af374`；其后是门禁、本文件与运行记录。时刻以 `git log --format=%ci` 为准。
 - 复评 c44 预计工作者 75–120 分钟。
-- 向主 agent 报告两次并各等到答复（N-67、N-69）；等待期间继续做不依赖答复的部分。
-- 机器时间：native 全量两次；escape-proof 红 24 次、钉住组重跑 2 次、绿 12 次；变体两轮（第一轮 T-3 的写法编译不过，改写后整轮重跑）；N1–N8 一轮；`ci.sh` 一次；门禁一轮。
+- 向主 agent 报告三次并各等到答复（N-67、N-69，以及顾问之后的 N-71）；等待期间继续做不依赖答复的部分。
+- 机器时间：native 全量两次；escape-proof 红 24 次、钉住组重跑 2 次、绿 12 次；变体两轮（第一轮 T-3 的写法编译不过，改写后整轮重跑），顾问之后另跑 S-1–S-19；N1–N8 一轮；`ci.sh` 一次；门禁一轮。
 
 ## 5. 下一步与请求
 
 - **交验收**：M-04 第 (5a) 步第三次提交。M-04 保持 `开放`；进度量 `ungated-plumbing` 仍为 1（TR-158）。
 - **请验收者判定**：
-  1. `table_name_key` 公开（第 1 节 (A)）是否合设计「比较键只有一处」；
+  1. `table_name_key` 的放置已由主 agent 定（N-71），不必再判；
   2. 只取 driver 的三个方法「每个挂接过的控制器都要声明」的收紧（第 3 节）；
   3. `handle_async_return` 里 D-12 原有的核对现在被钉住蕴含、保留未删（第 2 节 N2、N8）。
 - **没有未答复的问题。**
