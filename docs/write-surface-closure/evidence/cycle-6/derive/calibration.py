@@ -13,7 +13,13 @@ CAL = {
         '形态不在本项改动（P-14 (i)，设计说明第 8 节把交互写集与决策钩子分给第 2、3 项）。'),
     'ComputationContext::create_owned_entity': (
         '由声明驱动的框架写（前提：3.3 的全部定属主来源加闸或钉住，D-04、D-11、D-12）',
-        '声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。写集：该实体的新行；行内取值来自计算。'
+        '声明：计算绑定的目标实体（`ComputationBinding` 的 `BindingTarget::Entity`）。'
+        '写集（M-02 第 7 步返工按附录 F 写集表 `insert_entity_row_in_tx`、`ERStorage::create_in_tx` 两行改写；分法按设计 D-04「所写对象与写集」）：'
+        '所写对象是该实体的一行新行，列与取值来自计算；行入口按声明补上时钟默认列与状态机的初始状态、初始版本列（K12，`src/runtime/row_insert.mbt:167`–`:190`）；'
+        '声明为 `ExternalBlobRef` 的列的载荷写入大对象存储，是该列取值的一部分（K5，设计 D-16 (i)）。没有生命周期后果。'
+        '调用方选定、落在属主目标之外的对象：字段里的外键属性（K4）——外键放在该实体上的关系的外键列登记为该实体的列（`src/storage/table_map.mbt:2470`–`:2486`），'
+        '`create_in_tx` 原样写入（`src/storage/er_storage.mbt:812`–`:841`），建出该关系的连接，写哪条关系、连到哪一行都由计算选定，'
+        '没有绑定的关系与另一条计算的声明目标都被接受（设计 F-17 的 E3，已执行）。这部分越出属主目标，是缺陷；本行的保留另以设计 D-13 (iv) 的修复为前提（M-04 第 (6) 步，先红后绿）。'
         '`src/runtime/protocol.mbt:615` 方法体首句 `require_entity_owner(entity_name)`（`:453`）要求 `active_owner == Some(Entity(entity_name))`。'
         '前提（设计 D-04、契约 1「资格化方式」）：3.3 的每个定属主位置 SC-006–SC-017（出处：1 节 (iii)-4 的命令，14 行），以及向它们提供 handle 或属主的每条公开路径，都已加闸或钉住。逐行：'
         '(1) SC-010 `ComputationContext::new` 公开并接收 `active_owner~`（`src/runtime/pkg.generated.mbti:235`），`ComputationTarget` 是 `pub(all)`（同文件 `:320`），模块之外可以自造属主任意的上下文；'
@@ -32,8 +38,15 @@ CAL = {
     'Controller::maintain_entity_retention': (
         '由声明驱动的框架写',
         '声明：实体上的 `Entity.retention`（`Ttl`、`Cap`）与交互的 `EventPersistence::TransactionalAudit(retention_ttl_ms)`。'
-        '写集：只删除声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None | Forever` 跳过，'
-        '`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`），以及声明了 `audit_retention_ttl_ms` 的交互的事件行（同文件 `:526` 起遍历 `interaction_plans`，走 `delete_expired_audit_for_interaction`）；三条删除路径都在同一事务里调 `Scheduler::propagate_with_async_hooks`（同文件 `:198`、`:284`、`:369`）驱动下游派生计算。调用方给的 `now_ms`、`batch_size` 是取值，'
+        '写集（M-02 第 7 步返工按附录 F 写集表改写；分法按设计 D-04「所写对象与写集」）：所写对象是声明了留存策略的实体的行（`src/runtime/retention.mbt:461` 起遍历 `self.schema.entities`，`None | Forever` 跳过，'
+        '`Ttl` 走 `delete_expired_by_ttl`，`Cap` 走 `delete_beyond_cap`），以及声明了 `audit_retention_ttl_ms` 的交互的事件行（同文件 `:526` 起遍历 `interaction_plans`，走 `delete_expired_audit_for_interaction`）；三条删除路径都在同一事务里调 `Scheduler::propagate_with_async_hooks`（同文件 `:198`、`:284`、`:369`）驱动下游派生计算。变更种类是删除。'
+        '生命周期后果（附录 F `ERStorage::delete_in_tx` 一行）：`Ttl` 一路、`Cap` 的逐行一路与审计一路都调 `delete_in_tx`（同文件 `:190`、`:276`、`:361`），'
+        '删除随之带来 K1 沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳删除依赖方实体的行、K2 以被删行为端点的连接表关系的连接、'
+        'K3 外键放在别的实体上、指向被删行的关系的宿主行外键置空（`src/storage/er_storage.mbt:3261`–`:3420`、`:3604`–`:3720`、`:3743`–`:3805`、`:3856`–`:3884`）；'
+        '这些对象与变更种类由关系声明（reliance、基数与布局）确定，留存只选根行。依赖方与引用方可以是没有留存策略的普通事实实体，所以「只删除声明了留存策略的实体的行」不成立。'
+        '`Cap` 的窗口直删一路（同文件 `:244`，`ERStorage::delete_beyond_cap_window_in_tx`，附录 F 该行无其它对象）只在实体不做任何关系端点、没有指向它的外键时才走（同文件 `:121`–`:142`），不级联。'
+        '没有调用方选定、落在声明之外的对象（外键置空的补丁由内核构造，只含 `NULL`）。编译器不对级联建模，登记为 OOS-06。'
+        '调用方给的 `now_ms`、`batch_size` 是取值，'
         '`entity_names` 只能在 schema 已有的实体里收窄范围（同文件 `:437` 起校验）。按 P-1 口径 (a) 保留。'),
     'Controller::run_in_retryable_framework_transaction': (
         '内核跨包管道',

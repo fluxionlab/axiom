@@ -577,3 +577,38 @@ for k, n, i in rb_xref:
     print(f'| `{k}` | `{esc(n)}` | 已是 {i}，不改该行 |')
 for k, n, i in rb_rows:
     print(f'| `{k}` | `{esc(n)}` | 新行 {i} |')
+# appendix F: write-set table (M-02 step 7 rework, contract 1 C). The reach column is derived from
+# storage-edges.tsv and writeset-edges.tsv; the object columns come from writeset.py.
+import writeset
+ws_down = collections.defaultdict(set)
+for fn_ in ('storage-edges.tsv', 'writeset-edges.tsv'):
+    for f_ in rd(fn_):
+        if f_[2].startswith('src/storage/'):
+            ws_down[f_[2]].add(f_[0])
+ws_seed = {}
+for fn_ in ('storage-seeds.tsv', 'writeset-seeds.tsv'):
+    for p_, l_, n_ in (x[:3] for x in rd(fn_)):
+        ws_seed[f'{p_}:{l_}'] = n_.replace('ERStorage::', '')
+def ws_reach(loc):
+    st, seen = [loc], {loc}
+    while st:
+        x = st.pop()
+        for y in ws_down.get(x, ()):
+            if y not in seen:
+                seen.add(y)
+                st.append(y)
+    return sorted(ws_seed[s] for s in seen if s in ws_seed)
+sw_rows = [r for r in rows if r['id'].startswith('SW-')]
+ws_keys = [(r['sym'], r['id'], r['loc']) for r in sw_rows] + [(n_, 'S2', l_) for l_, n_ in writeset.S2]
+assert sorted(k for k, _, _ in ws_keys) == sorted(writeset.W), sorted(set(writeset.W) ^ set(k for k, _, _ in ws_keys))
+sw_loc = {r['sym']: r['loc'] for r in sw_rows}
+print(f'\n## 附录 F. 写集表（契约 1 C 类，M-02 第 7 步返工）\n')
+print(f'人口 3.6 的 {len(sw_rows)} 个存储写方法与 S2 的 {len(writeset.S2)} 个助手各一行，共 {len(ws_keys)} 行。派生方法与对象种类 K1–K12 见第 1 节 (xiii)。'
+      '「到达的写声明」一栏由生成脚本从 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 算出：DML 种子（(vi)-3）与 (xiii)-1 的四个非 DML 标记中，本方法经 storage 包内调用可达的那些；S2 助手取它所调用的存储方法的可达集。'
+      '其余各栏写自源码。本表是派生，不是归类。\n')
+print('| 方法 | 行 | 位置 | 到达的写声明（派生） | 点名的记录 | 除点名记录之外还写的对象 | 由谁决定 | 出处 |')
+print('|---|---|---|---|---|---|---|---|')
+for k_, i_, l_ in ws_keys:
+    reach_ = ws_reach(sw_loc[writeset.S2_CALLS[k_]] if i_ == 'S2' else l_)
+    named_, other_, by_, src_ = writeset.W[k_]
+    print(f"| `{esc(k_)}` | {i_} | `{l_}` | {esc(', '.join(reach_))} | {esc(named_)} | {esc(other_)} | {esc(by_)} | {esc(src_)} |")

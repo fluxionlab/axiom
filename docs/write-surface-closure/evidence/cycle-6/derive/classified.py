@@ -611,25 +611,25 @@ ROWS.update({
     'TR-152': ('ComputationContext 属主守卫写方法', 'ComputationContext::update_owned_entity', _CC_LABEL,
         _cc(('635', '655'),
             _ENT + '随后 `self.storage.update_in_tx`（`:644`）按调用方给的 `match_exp` 与 `patch` 更新该实体的行；`old_record_policy` 只决定是否取完整旧记录快照（`effective_old_record_policy`，`:286` 起），不改写集。'
-            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（更新），列取自补丁，都在该实体之内；哪些行、什么值来自计算。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集（M-02 第 7 步返工按附录 F 写集表 `ERStorage::update_in_tx` 一行 改写；分法按设计 D-04「所写对象与写集」）：所写对象是该实体里 `match_exp` 选中的行（更新），列取自补丁，哪些行、什么值来自计算；声明为 `ExternalBlobRef` 的列的载荷写入大对象存储，是该列取值的一部分（K5，设计 D-16 (i)）。没有生命周期后果。调用方选定、落在属主目标之外的对象：补丁里的外键属性（K4）——外键放在该实体上的关系的外键列登记为该实体的列（`src/storage/table_map.mbt:2470`–`:2486`），`update_in_tx` 按补丁新建、改连或解除该关系的连接（`src/storage/er_storage.mbt:2992`，`src/storage/filtered_views.mbt:1962` 起），写哪条关系、连到哪一行都由计算选定（设计 F-17 的 E3；更新一种是读码推断，未执行）。这部分越出属主目标，是缺陷；本行的保留另以设计 D-13 (iv) 的修复为前提（M-04 第 (6) 步，先红后绿）。'
             "非测试调用点 2 处：`src/computations/keyed_projection.mbt:1220`、`src/computations/transform.mbt:439`（`git grep -n -E '\\.update_owned_entity\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
         + _CC_PREMISE),
     'TR-153': ('ComputationContext 属主守卫写方法', 'ComputationContext::upsert_owned_entity_by_key', _CC_LABEL,
         _cc(('659', '677'),
             _ENT + '随后 `upsert_entity_row_by_key_in_tx`（`:667`；定义 `src/runtime/row_insert.mbt:114`，汇点 S2）按调用方给的自然键列 `key_properties` 与 `fields` 在该实体里新建或更新一行。'
-            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（按自然键新建或更新）；键与取值来自计算。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集（M-02 第 7 步返工按附录 F 写集表 `upsert_entity_row_by_key_in_tx`、`ERStorage::upsert_by_key_in_tx` 两行 改写；分法按设计 D-04「所写对象与写集」）：所写对象是该实体里按自然键的一行：不存在时新建（`src/storage/concurrency_primitives.mbt:1060`，`ON CONFLICT DO NOTHING`），存在时按字段更新（`:1153`），键列与取值来自计算；新建时行入口按声明补上时钟默认列与状态机的初始状态、初始版本列，只作插入专用列（K12，`src/runtime/row_insert.mbt:123`–`:130`）；`ExternalBlobRef` 列的载荷是该列取值的一部分（K5，设计 D-16 (i)）。没有生命周期后果。调用方选定、落在属主目标之外的对象：字段里的外键属性（K4）——外键放在该实体上的关系的外键列登记为该实体的列（`src/storage/table_map.mbt:2470`–`:2486`），新建时原样写入（`src/storage/concurrency_primitives.mbt:1018`–`:1030`）、更新时经 `update_in_tx_with_ledger` 写入，建出或改连该关系的连接，写哪条关系、连到哪一行都由计算选定（设计 F-17 的 E3；按键 upsert 一种是读码推断，未执行）。这部分越出属主目标，是缺陷；本行的保留另以设计 D-13 (iv) 的修复为前提（M-04 第 (6) 步，先红后绿）。'
             "非测试调用点 1 处：`src/computations/keyed_projection.mbt:1246`（`git grep -n -E '\\.upsert_owned_entity_by_key\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
         + _CC_PREMISE),
     'TR-154': ('ComputationContext 属主守卫写方法', 'ComputationContext::delete_owned_entity', _CC_LABEL,
         _cc(('681', '692'),
             _ENT + '随后 `self.storage.delete_in_tx`（`:688`）按调用方给的 `match_exp` 删除该实体的行。'
-            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集：该实体的行（删除）；删哪些行由计算给出。'
+            '声明：计算绑定的 `BindingTarget::Entity(entity_name)`。写集（M-02 第 7 步返工按附录 F 写集表 `ERStorage::delete_in_tx` 一行 改写；分法按设计 D-04「所写对象与写集」）：所写对象是该实体里 `match_exp` 选中的行（删除），删哪些行由计算给出。生命周期后果，对象与变更种类由 schema 的关系声明确定，计算只选根行：K1 沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳删除依赖方实体的行（`src/storage/er_storage.mbt:3261`–`:3420` 发现，`:3943`–`:4026` 删除）；K2 以被删行为端点的连接表关系的连接（删除，`:3604`–`:3720`；连接表布局用于多对多或带属性的关系，`src/storage/table_map.mbt:2419`–`:2427`）；K3 外键放在别的实体上、指向被删行的关系：存活宿主行的外键置空（更新，`src/storage/er_storage.mbt:3743`–`:3805`，发 `Update` 事件），被删集合内的宿主行外键静默置空（`:3856`–`:3884`）。依赖方与引用方可以是普通事实实体：设计 F-17 的 E2 已执行，派生实体做 reliance 源端时，删除它的行删掉了依赖方普通事实实体的行与连接，并把引用方的外键置空。这些对象属于本行的写集，按 P-1 口径 (a) 由声明决定，与经交互删除同一行的效果相同；编译器不对级联建模，登记为 OOS-06。没有调用方选定、落在属主目标之外的对象（外键置空的补丁由内核构造，只含 `NULL`）。'
             "非测试调用点 5 处：`src/async_computations/handle.mbt:132`、`src/computations/keyed_projection.mbt:1556`、`:2561`、`:2579`、`src/computations/transform.mbt:470`（`git grep -n -E '\\.delete_owned_entity\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
         + _CC_PREMISE),
     'TR-155': ('ComputationContext 属主守卫写方法', 'ComputationContext::create_owned_relation', _CC_LABEL,
         _cc(('696', '716'),
             _REL + '随后 `insert_relation_link_in_tx`（`:705`；定义 `src/runtime/row_insert.mbt:78`，汇点 S2）在该关系里新建一条连接，端点 `source_id`、`target_id` 与 `properties` 由调用方给。'
-            '声明：计算绑定的 `BindingTarget::Relation(relation_name)`。写集：该关系的连接（新建）；端点与属性值来自计算。'
+            '声明：计算绑定的 `BindingTarget::Relation(relation_name)`。写集（M-02 第 7 步返工按附录 F 写集表 `insert_relation_link_in_tx`、`ERStorage::create_relation_in_tx` 两行；定向扫查重开，1 节 (xiv) 改写；分法按设计 D-04「所写对象与写集」）：所写对象是该关系的一条新连接，端点与属性值来自计算：连接表布局插入一行，行入口按声明补上的列（K12）与 `ExternalBlobRef` 属性的载荷（K5，设计 D-16 (i)）都在这一行上；内联外键布局改写宿主行的外键列（`src/storage/er_storage.mbt:4254`–`:4281`）。生命周期后果：内联外键布局下，宿主在该关系里原有的连接随之被替换（K7），由关系的基数与布局决定，仍在该关系之内。没有调用方选定、落在属主目标之外的对象。'
             "非测试调用点 7 处：`src/async_computations/handle.mbt:161`、`src/computations/keyed_projection.mbt:1828`、`:1838`、`src/computations/transform.mbt:600`、`:639`、`:656`、`:1307`（`git grep -n -E '\\.create_owned_relation\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'`）。")
         + _CC_PREMISE),
     'TR-156': ('ComputationContext 属主守卫写方法', 'ComputationContext::update_owned_relation_by_id', _CC_LABEL,

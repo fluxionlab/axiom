@@ -237,3 +237,51 @@ CMD
 run "git grep -n -E 'ComputationContext::new\\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3"
 # Guard: the 416 rows of the step-7 dispatch commit 13c249f keep their ids and first five columns
 run "diff <(git show 13c249f:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-13c249f"
+# M-02 step 7 rework: write-set table derivation (section 1 (xiii), appendix F) and directed sweep row set (xiv); none of these prints the 归类 / 依据 columns
+run "grep -n -E 'fn ERStorage::(offload_external_blob_fields|allocate_id_in_tx|allocate_ids_batch_in_tx|observe_explicit_id_in_tx)\\(' src/storage/blob_store.mbt src/storage/er_storage.mbt; cat $D/writeset-seeds.tsv"
+run "python3 -B $D/closure.py HEAD $D/writeset-seeds.tsv all src/storage/ | sort | diff - <(sort $D/writeset-edges.tsv) && wc -l < $D/writeset-edges.tsv && echo writeset-edges-identical"
+run "$(cat <<'CMD'
+python3 -B - <<'PY'
+import collections, re
+D = 'docs/write-surface-closure/evidence/cycle-6/derive'
+down = collections.defaultdict(set)
+for fn in ('storage-edges.tsv', 'writeset-edges.tsv'):
+    for l in open(f'{D}/{fn}'):
+        f = l.rstrip('\n').split('\t')
+        if len(f) > 2 and f[2].startswith('src/storage/'):
+            down[f[2]].add(f[0])
+seeds = {}
+for fn in ('storage-seeds.tsv', 'writeset-seeds.tsv'):
+    for l in open(f'{D}/{fn}'):
+        p, n, name = l.rstrip('\n').split('\t')[:3]
+        seeds[f'{p}:{n}'] = name.replace('ERStorage::', '')
+def reach(loc):
+    st, seen = [loc], {loc}
+    while st:
+        for y in down.get(st.pop(), ()):
+            if y not in seen:
+                seen.add(y); st.append(y)
+    return ', '.join(sorted(seeds[s] for s in seen if s in seeds))
+calls = {'insert_entity_row_in_tx': 'ERStorage::create_in_tx', 'insert_entity_rows_in_tx': 'ERStorage::create_batch_in_tx',
+         'insert_relation_link_in_tx': 'ERStorage::create_relation_in_tx', 'upsert_entity_row_by_key_in_tx': 'ERStorage::upsert_by_key_in_tx',
+         'ensure_entity_row_by_key_in_tx': 'ERStorage::ensure_record_by_key_in_tx'}
+pop = open('docs/write-surface-closure/population.md').read()
+sw = {m.group(2): m.group(3) for m in re.finditer(r'^\| (SW-\d+) \|[^|]*\| `([^`]*)` \| `([^`]*)` \|', pop, re.M)}
+tab = pop.split('## 附录 F.')[1]
+n = bad = 0
+for m in re.finditer(r'^\| `([^`]*)` \| (SW-\d+|S2) \| `([^`]*)` \| ([^|]*) \|', tab, re.M):
+    sym, rid, loc, col = m.groups()
+    want = reach(sw[calls[sym]] if rid == 'S2' else loc)
+    n += 1
+    if col.strip() != want:
+        bad += 1; print('MISMATCH', sym, col.strip(), '|', want)
+    print(rid, sym, '->', want)
+print(n, 'rows', bad, 'mismatches')
+PY
+CMD
+)"
+run "grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | awk -F'|' '\$7 ~ /由声明驱动的框架写|内核跨包管道|处置：保留/ {print \$2}' | tr -d ' ' | paste -sd' ' -"
+run "git grep -n -E 'fk_property|offload_external_blob_fields\\(|is_target_reliance|patch_touches_inline_fk' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l"
+run "sed -n '121,142p;190p;244p;276p;361p' src/runtime/retention.mbt"
+# Guard: the 416 rows of the rework dispatch commit 27c1cc6 keep their ids and first five columns
+run "diff <(git show 27c1cc6:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-27c1cc6"

@@ -323,6 +323,39 @@
    - `python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv` → `(none)`：`rebind-edges.tsv` 唯一的一条边上没有 impl 方法节点。
    - 种子与闭包里的公开声明或 impl 方法：已是行的 {n_rb_xref} 个（{rb_xref}），标在附录 E，不改那些行；其余 **{n_rb_rows}** 个成为 3.2 的新行：{rb_rows}，来源栏写 `(xii)`，归类栏为「未归类」。
 
+### (xiii) 写集表的派生（M-02 第 7 步返工，契约 1 C 类「保留行的写集按存储方法实际写入的对象写」）
+
+1. 非 DML 标记的闭包：种子是四个本身不发 DML、却写别的对象的声明（`$D/writeset-seeds.tsv`）：`ERStorage::offload_external_blob_fields`（`src/storage/blob_store.mbt:490`，向大对象存储 `put`）、`ERStorage::allocate_id_in_tx`（`src/storage/er_storage.mbt:261`）、`ERStorage::allocate_ids_batch_in_tx`（`:306`）、`ERStorage::observe_explicit_id_in_tx`（`:366`，三者推进 id 序列）。`python3 -B $D/closure.py HEAD $D/writeset-seeds.tsv all src/storage/ > $D/writeset-edges.tsv` → **137** 条边。
+2. 每个方法的可达集：附录 F「到达的写声明」一栏。复跑：`` python3 -B - <<'PY' `` 段（`evidence/cycle-6/01-rerun.sh` 的 M-02 第 7 步返工段），以 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 为 storage 包内的调用边，从 3.6 每一行的位置向下求可达的种子；与附录 F 那一栏逐行相同。S2 的五个助手各只调用一个存储写方法（`src/runtime/row_insert.mbt:50`、`:68`、`:98`、`:131`、`:157`），取该方法的可达集。
+3. 对象的种类（附录 F 各行按编号引用）。分法按设计 D-04「所写对象与写集」：生命周期后果由 schema 声明确定、调用方只选根记录；调用方选定的值落在属主目标之外的，是缺陷。
+   - **K1 reliance 级联**：删除时沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳找出依赖方实体的行并删除（`src/storage/er_storage.mbt:3261`–`:3420` 发现，`:3943`–`:4026` 删除）。生命周期后果。
+   - **K2 连接表的连接**：删除时，以被删行为端点的连接表关系的连接（`:3604`–`:3720`）。连接表布局用于多对多或带属性的关系（`src/storage/table_map.mbt:2419`–`:2427`）。生命周期后果。
+   - **K3 引用方的内联外键**：外键放在别的实体上、指向被删行的关系，存活宿主行的外键置空（`:3743`–`:3805`，经 `update_in_tx_with_ledger`，发 `Update` 事件）；被删集合内的宿主行静默置空（`:3856`–`:3884`）。生命周期后果。
+   - **K4 字段或补丁里的内联外键属性**：外键放在本实体上的关系（`src/storage/table_map.mbt:2428`–`:2446` 定布局，`:2470`–`:2486` 把外键列登记为宿主实体的列），按调用方给的值新建、改连或解除连接。由调用方选定；所写关系不在实体属主的目标里（设计 D-13 (iv)，F-17 的 E3）。`atomic_delta_in_tx` 拒绝它（`src/storage/concurrency_primitives.mbt:1672`）。
+   - **K5 大对象存储的载荷**：声明为 `ExternalBlobRef` 的列（`src/storage/blob_store.mbt:490` 起，`put` 于 `:530`、`:553`）。列由声明，载荷是该列取值的一部分（设计 D-16 (i)）。
+   - **K6 id 序列**：内核的计数器，不是基础事实。
+   - **K7 同一内联外键关系里宿主原有的连接**：建连接时改写宿主行的外键，宿主原有的连接随之被替换（`src/storage/er_storage.mbt:4254`–`:4281`）。由基数与布局决定，仍在该关系之内。
+   - **K8–K11**：`create_with_relations*`、`update_with_relations*` 按输入建别的实体里的嵌套行（K8）、建或更新输入点名关系的连接（K9）、解除独占一侧的冲突连接（K10，由基数决定、因新连接触发）、解除根在该关系上不在保留集里的连接（K11）。K8、K9、K11 由调用方的输入结构选定。
+   - **K12 行入口补上的列**：S2 助手在新行上按声明补时钟默认列与状态机的初始状态、初始版本列（`src/runtime/row_insert.mbt:167`–`:190`）。由声明决定。
+4. 一次性核对线索（不是派生的一部分）：`` git grep -n -E 'fk_property|offload_external_blob_fields\(|is_target_reliance|patch_touches_inline_fk' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' `` 列出 K1、K4、K5 的全部出处。
+
+### (xiv) 定向扫查（M-02 第 7 步返工，契约 1 C 类「对已锁定行的定向扫查」）
+
+1. 行集：`` grep -E '^\| [A-Z]{{2}}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /由声明驱动的框架写|内核跨包管道|处置：保留/ {{print $2}}' `` → **20** 行：TR-150–TR-157、TR-159–TR-162、TR-164、HX-001、HX-052、HX-058、HX-059、HX-080、HX-081、SN-007。
+2. 核对口径：每行依据里的写集或剩余写能力枚举，对照它所到达的存储写方法在附录 F 的行。K5 算作所写列的取值（设计 D-16 (i)），K6 不是基础事实，二者不单独要求写出；其余对象漏写、或变更种类写错，即为不符。
+3. 结果：
+   - TR-151、TR-152、TR-153、TR-154、TR-164 按返工的规定改写写集一句（验收记录「下一步要达成的结果」第 2 条）。
+   - **TR-155 不符，重开写集一句**：依据写「该关系的连接（新建）」，而内联外键布局下 `create_relation_in_tx` 改写宿主行的外键，宿主在该关系里原有的连接被替换（K7）。
+   - 其余 14 行一致：
+     - TR-150 只到 `set_global_value_in_tx`，附录 F 该行无其它对象；
+     - TR-156、TR-162 到 `update_relation_*`、`compare_and_set_relation_in_tx`，只改附带属性，只有 K5；
+     - TR-157 到 `delete_relation_in_tx`，无其它对象；
+     - TR-159、TR-160、TR-161 的补丁键由守卫限在绑定声明的属性之内（声明的属性须在记录上存在：`src/core/compile.mbt:684`–`:701`；关系的外键属性名不能与标量属性同名：`src/core/schema.mbt:3826`–`:3842`），所以碰不到 K4；TR-160 的 `atomic_delta_in_tx` 另拒绝内联外键；
+     - HX-001、HX-080、HX-081 的剩余写枚举以「SW-001–SW-044 加闸」为前提，附录 F 的全部对象都只经这 44 个方法写出，结论不受影响；
+     - HX-058 交出的上下文只经 TR-098、TR-099 写，附录 F 不改变这一点；
+     - HX-052、HX-059 的依据写的是「调用方选定的任何对象」或「任意 SQL」，已覆盖附录 F 的全部对象；
+     - SN-007 不到达任何 DML 种子与 (xiii)-1 的标记。
+
 ## 2. 计数、两路对照与进度量初值
 
 - **行数：**
