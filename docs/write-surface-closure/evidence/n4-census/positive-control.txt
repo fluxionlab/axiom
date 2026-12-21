@@ -1,0 +1,27 @@
+# instrumented clone (instrumentation.diff) + positive controls
+$ moon test --target native src/zz_c40b_probes_test.mbt | grep N4OWNED|N4 
+N4 Schema::compile accepted
+N4 setup: ok
+N4OWNED|create_owned_entity|rec=Der|col=score|null=false|owner=Entity(Der)
+N4 create NTrig: ok
+N4 Der code=Some(Text("d1")) score=Some(Text("set-by-entity-owner"))
+$ moon test --target native src/n4c_probes_test.mbt | grep N4OWNED|N4 
+N4OWNED|create_owned_entity|rec=Bucket|col=item_count|null=false|owner=Entity(Bucket)
+N4OWNED|create_owned_entity|rec=Bucket|col=avg_amount|null=false|owner=Entity(Bucket)
+N4OWNED|create_owned_entity|rec=Bucket|col=tag|null=false|owner=Entity(Bucket)
+A src g1 create (owner puts 99 / 123.0 / owner): ok
+N4OWNED|update_owned_entity|rec=Bucket|col=item_count|null=false|owner=Entity(Bucket)
+N4OWNED|update_owned_entity|rec=Bucket|col=avg_amount|null=false|owner=Entity(Bucket)
+N4OWNED|update_owned_entity|rec=Bucket|col=tag|null=false|owner=Entity(Bucket)
+A src g1 update (owner puts 99 / 123.0 / owner-upd): ok
+A src g2 create-plain: ok
+N4OWNED|create_owned_entity|rec=Box|col=sm|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=status|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=version|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=seq|null=false|owner=Entity(Box)
+B1 src k own (sm=s1 seq=2 status=sealed version=5): raised ComputationFailed(
+N4OWNED|create_owned_entity|rec=Box|col=sm|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=status|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=version|null=false|owner=Entity(Box)
+N4OWNED|create_owned_entity|rec=Box|col=seq|null=false|owner=Entity(Box)
+B2 src k own (sm=s1 seq=2 status=sealed version=5): ok

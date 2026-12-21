@@ -1,0 +1,552 @@
+// N4 census probes (scratch only; copied into a clean clone as src/n4c_probes_test.mbt). SQLite in memory,
+// --target native. Each probe prints what happened; nothing asserts.
+//
+// Q3 of the census: an Entity(X) owner writes a column of X that another binding declares as its target. What value
+// stays, and whether the property computation's own state still agrees with the column afterwards.
+
+///|
+async fn n4c_dict(drv : &@driver.DatabaseDriver, label : String) -> Unit {
+  let rows = drv.query(
+    "SELECT \"key\", \"value_int\", \"value_float\", \"value_text\" FROM \"" +
+    @runtime.real_dictionary_table_name +
+    "\" WHERE \"key\" LIKE '__axiom_%' ORDER BY \"key\"",
+    [],
+  )
+  for r in rows {
+    println(
+      label + " dict " + @debug.to_string(r.get("key")) + " int=" +
+      @debug.to_string(r.get("value_int")) + " float=" +
+      @debug.to_string(r.get("value_float")) + " text=" +
+      @debug.to_string(r.get("value_text")),
+    )
+  }
+}
+
+///|
+fn n4c_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn n4c_ev_text(ev : @storage.RecordMutationEvent, k : String) -> String {
+  match ev.record {
+    Some(r) =>
+      match r.get(k) {
+        Some(@driver.SqlValue::Text(s)) => s
+        _ => ""
+      }
+    None => ""
+  }
+}
+
+///|
+/// A: Entity(Bucket) owned by a Custom computation (event dep: Src create). Property bindings on Bucket:
+/// item_count = Count(Item) and avg_amount = Average(Item.amount), both joined code = group_code (DataBased);
+/// tag = Custom event-based (returns Skip, as in N4).
+/// Src.mode "create": the owner creates Bucket(code) and puts item_count=99, avg_amount=123.0, tag="owner" in it.
+/// Src.mode "update": the owner updates Bucket(code) with item_count=99, avg_amount=123.0, tag="owner-upd".
+/// Src.mode "create-plain": the owner creates Bucket(code) with code only (control).
+async test "n4c probe A: entity owner writes Count / Average / event-based Custom columns" {
+  let sd = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = sd
+  let src = @core.Entity::new("Src", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("mode"),
+  ])
+  let item = @core.Entity::new("Item", properties=[
+    @core.Property::string("group_code"),
+    @core.Property::int("amount"),
+  ])
+  let bucket = @core.Entity::new("Bucket", properties=[
+    @core.Property::string("code"),
+    @core.Property::int("item_count", nullable=true),
+    @core.Property::float("avg_amount", nullable=true),
+    @core.Property::string("tag", nullable=true),
+  ])
+  let jk = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property="code", source_property="group_code"),
+  ])
+  let bindings = [
+    @core.ComputationBinding::new(
+      id=Some("bk_rows"),
+      target=@core.BindingTarget::Entity("Bucket"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="bk_rows_cb", event_deps=[
+          @core.EventDepSpec::new(
+            "src_create",
+            "Src",
+            mutation_type=@core.MutationEventKind::Create,
+          ),
+        ]),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("bk_count"),
+      target=@core.BindingTarget::Property(record="Bucket", property="item_count"),
+      spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Item")),
+      join_key=Some(jk),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("bk_avg"),
+      target=@core.BindingTarget::Property(record="Bucket", property="avg_amount"),
+      spec=@core.ComputationSpec::Average(
+        @core.AverageSpec::new(record_name="Item", value_field="amount"),
+      ),
+      join_key=Some(jk),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("bk_tag"),
+      target=@core.BindingTarget::Property(record="Bucket", property="tag"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="bk_tag_cb", event_deps=[
+          @core.EventDepSpec::new(
+            "bucket_create",
+            "Bucket",
+            mutation_type=@core.MutationEventKind::Create,
+          ),
+        ]),
+      ),
+    ),
+  ]
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "n4c_a",
+      entities=[src, item, bucket],
+      computation_bindings=bindings,
+    ),
+  ]) catch {
+    err => {
+      println("A Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  println("A Schema::compile accepted")
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "bk_tag_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(_ctx, _ev, _h, _c) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "bk_rows_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        let code = n4c_ev_text(ev, "code")
+        match n4c_ev_text(ev, "mode") {
+          "create" => {
+            let _ = ctx.create_owned_entity(
+              "Bucket",
+              Map([
+                ("code", n4c_text(code)),
+                ("item_count", @driver.SqlValue::Int(99L)),
+                ("avg_amount", @driver.SqlValue::Float(123.0)),
+                ("tag", n4c_text("owner")),
+              ]),
+              emitted,
+            )
+          }
+          "create-plain" => {
+            let _ = ctx.create_owned_entity(
+              "Bucket",
+              Map([("code", n4c_text(code))]),
+              emitted,
+            )
+          }
+          "update" => {
+            let _ = ctx.update_owned_entity(
+              "Bucket",
+              @storage.MatchExp::Eq("code", n4c_text(code)),
+              Map([
+                ("item_count", @driver.SqlValue::Int(99L)),
+                ("avg_amount", @driver.SqlValue::Float(123.0)),
+                ("tag", n4c_text("owner-upd")),
+              ]),
+              emitted,
+            )
+          }
+          _ => ()
+        }
+        @runtime.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.setup()
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(label : String) -> Unit raise {
+    for r in ctrl.find_records("Bucket") {
+      println(
+        "A " + label + " Bucket code=" + @debug.to_string(r.get("code")) +
+        " item_count=" + @debug.to_string(r.get("item_count")) +
+        " avg_amount=" + @debug.to_string(r.get("avg_amount")) +
+        " tag=" + @debug.to_string(r.get("tag")),
+      )
+    }
+  }
+  let step = async fn(label : String, f : async () -> Unit raise) -> Unit {
+    try {
+      f()
+      println("A " + label + ": ok")
+    } catch {
+      err => println("A " + label + ": raised " + @debug.to_string(err))
+    }
+  }
+  // g1: one item exists before the owner creates the host with its own values.
+  step("item g1 amount=10", async fn() {
+    let _ = w.create_fact("Item", Map([("group_code", n4c_text("g1")), ("amount", @driver.SqlValue::Int(10L))]))
+  })
+  step("src g1 create (owner puts 99 / 123.0 / owner)", async fn() {
+    let _ = w.create_fact("Src", Map([("code", n4c_text("g1")), ("mode", n4c_text("create"))]))
+  })
+  show("after owner create")
+  n4c_dict(driver, "A after owner create")
+  step("src g1 update (owner puts 99 / 123.0 / owner-upd)", async fn() {
+    let _ = w.create_fact("Src", Map([("code", n4c_text("g1")), ("mode", n4c_text("update"))]))
+  })
+  show("after owner update")
+  step("item g1 amount=20 (truth: count=2 avg=15)", async fn() {
+    let _ = w.create_fact("Item", Map([("group_code", n4c_text("g1")), ("amount", @driver.SqlValue::Int(20L))]))
+  })
+  show("after 2nd item")
+  n4c_dict(driver, "A after 2nd item")
+  // Control g2: the owner creates the host with code only.
+  step("item g2 amount=7", async fn() {
+    let _ = w.create_fact("Item", Map([("group_code", n4c_text("g2")), ("amount", @driver.SqlValue::Int(7L))]))
+  })
+  step("src g2 create-plain", async fn() {
+    let _ = w.create_fact("Src", Map([("code", n4c_text("g2")), ("mode", n4c_text("create-plain"))]))
+  })
+  show("after control create")
+  driver.close()
+}
+
+///|
+/// B: Entity(Box) owned by a Custom computation; property bindings on Box: a StateMachine on `sm` (states s0 initial,
+/// s1, s2; s0->s1 and s1->s2 on Ping create, target_id_path box_id), a ScopedSequence on `seq` (scope: code;
+/// allow_manual_value as given), and a RecordStateMachine on `status`/`version` (initial draft; no transfers).
+/// Src.mode "own": the owner puts sm="s1", seq=<manual>, status="sealed", version=5 in the created row.
+/// Src.mode "plain": the owner puts only code.
+async fn n4c_probe_b(allow_manual : Bool, label : String) -> Unit {
+  let sd = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = sd
+  let src = @core.Entity::new("Src", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("mode"),
+    @core.Property::int("manual", nullable=true),
+  ])
+  let ping = @core.Entity::new("Ping", properties=[@core.Property::string("box_id")])
+  let box = @core.Entity::new("Box", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("sm", nullable=true),
+    @core.Property::int("seq", nullable=true),
+    @core.Property::string("status", nullable=true),
+    @core.Property::int("version", nullable=true),
+  ])
+  let bindings = [
+    @core.ComputationBinding::new(
+      id=Some("box_rows"),
+      target=@core.BindingTarget::Entity("Box"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="box_rows_cb", event_deps=[
+          @core.EventDepSpec::new(
+            "src_create",
+            "Src",
+            mutation_type=@core.MutationEventKind::Create,
+          ),
+        ]),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("box_sm"),
+      target=@core.BindingTarget::Property(record="Box", property="sm"),
+      spec=@core.ComputationSpec::StateMachine(
+        @core.StateMachineSpec::new(
+          states=[
+            @core.StateNodeSpec::new("s0"),
+            @core.StateNodeSpec::new("s1"),
+            @core.StateNodeSpec::new("s2"),
+          ],
+          initial_state="s0",
+          transfers=[
+            @core.StateTransferSpec::new(
+              current="s0",
+              next="s1",
+              trigger_record="Ping",
+              target_id_path="box_id",
+              trigger_mutation=@core.MutationEventKind::Create,
+            ),
+            @core.StateTransferSpec::new(
+              current="s1",
+              next="s2",
+              trigger_record="Ping",
+              target_id_path="box_id",
+              trigger_mutation=@core.MutationEventKind::Create,
+            ),
+          ],
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("box_seq"),
+      target=@core.BindingTarget::Property(record="Box", property="seq"),
+      spec=@core.ComputationSpec::ScopedSequence(
+        @core.ScopedSequenceSpec::new(
+          name="box_seq",
+          scope=[
+            @core.ScopedSequenceScopeItem::ScalarScope(
+              name="code",
+              scalar_type=@core.ScalarType::String,
+              path="code",
+            ),
+          ],
+          allow_manual_value=allow_manual,
+        ),
+      ),
+    ),
+    @core.ComputationBinding::new(
+      id=Some("box_rsm"),
+      target=@core.BindingTarget::Properties(record="Box", properties=[
+        "status", "version",
+      ]),
+      spec=@core.ComputationSpec::RecordStateMachine(
+        @core.RecordStateMachineSpec::new(
+          state_property="status",
+          version_property=Some("version"),
+          states=[@core.StateNodeSpec::new("draft"), @core.StateNodeSpec::new("sealed")],
+          initial_state="draft",
+          transfers=[],
+        ),
+      ),
+    ),
+  ]
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "n4c_b",
+      entities=[src, ping, box],
+      computation_bindings=bindings,
+    ),
+  ]) catch {
+    err => {
+      println(label + " Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  println(label + " Schema::compile accepted")
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "box_rows_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        let code = n4c_ev_text(ev, "code")
+        let fields : Map[String, @driver.SqlValue] = Map([("code", n4c_text(code))])
+        if n4c_ev_text(ev, "mode") == "own" {
+          fields.set("sm", n4c_text("s1"))
+          fields.set("status", n4c_text("sealed"))
+          fields.set("version", @driver.SqlValue::Int(5L))
+          match ev.record {
+            Some(r) =>
+              match r.get("manual") {
+                Some(@driver.SqlValue::Int(m)) => fields.set("seq", @driver.SqlValue::Int(m))
+                _ => ()
+              }
+            None => ()
+          }
+        }
+        let _ = ctx.create_owned_entity("Box", fields, emitted)
+        @runtime.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.setup()
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(tag : String) -> Unit raise {
+    for r in ctrl.find_records("Box") {
+      println(
+        label + " " + tag + " Box code=" + @debug.to_string(r.get("code")) +
+        " sm=" + @debug.to_string(r.get("sm")) +
+        " seq=" + @debug.to_string(r.get("seq")) +
+        " status=" + @debug.to_string(r.get("status")) +
+        " version=" + @debug.to_string(r.get("version")),
+      )
+    }
+  }
+  let step = async fn(tag : String, f : async () -> Unit raise) -> Unit {
+    try {
+      f()
+      println(label + " " + tag + ": ok")
+    } catch {
+      err => println(label + " " + tag + ": raised " + @debug.to_string(err))
+    }
+  }
+  step("src k plain #1", async fn() {
+    let _ = w.create_fact("Src", Map([("code", n4c_text("k")), ("mode", n4c_text("plain"))]))
+  })
+  step("src k own (sm=s1 seq=2 status=sealed version=5)", async fn() {
+    let _ = w.create_fact("Src", Map([
+      ("code", n4c_text("k")),
+      ("mode", n4c_text("own")),
+      ("manual", @driver.SqlValue::Int(2L)),
+    ]))
+  })
+  step("src k plain #3", async fn() {
+    let _ = w.create_fact("Src", Map([("code", n4c_text("k")), ("mode", n4c_text("plain"))]))
+  })
+  show("after creates")
+  n4c_dict(driver, label + " after creates")
+  // One Ping for every Box: s0 -> s1, s1 -> s2.
+  for r in ctrl.find_records("Box") {
+    let id = r.id().unwrap_or("")
+    step("ping " + id, async fn() {
+      let _ = w.create_fact("Ping", Map([("box_id", n4c_text(id))]))
+    })
+  }
+  show("after one ping each")
+  n4c_dict(driver, label + " after one ping each")
+  driver.close()
+}
+
+///|
+async test "n4c probe B1: entity owner writes StateMachine / ScopedSequence(manual=false) / RSM columns" {
+  n4c_probe_b(false, "B1")
+}
+
+///|
+async test "n4c probe B2: entity owner writes StateMachine / ScopedSequence(manual=true) / RSM columns" {
+  n4c_probe_b(true, "B2")
+}
+
+///|
+/// C: Entity(Box) owner; property binding StateMachine on `sm` (s0 initial; s0->s1, s1->s2 on Ping create). The owner
+/// creates Box with code only (Phase A persists s0), then on Src.mode "update" writes sm="s2" via update_owned_entity.
+/// One Ping follows.
+async test "n4c probe C: entity owner updates a StateMachine column after Phase A" {
+  let sd = @driver.SqliteDriver::open_memory()
+  let driver : &@driver.DatabaseDriver = sd
+  let src = @core.Entity::new("Src", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("mode"),
+  ])
+  let ping = @core.Entity::new("Ping", properties=[@core.Property::string("box_id")])
+  let box = @core.Entity::new("Box", properties=[
+    @core.Property::string("code"),
+    @core.Property::string("sm", nullable=true),
+  ])
+  let tr = fn(c : String, n : String) {
+    @core.StateTransferSpec::new(
+      current=c,
+      next=n,
+      trigger_record="Ping",
+      target_id_path="box_id",
+      trigger_mutation=@core.MutationEventKind::Create,
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("n4c_c", entities=[src, ping, box], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("box_rows"),
+        target=@core.BindingTarget::Entity("Box"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="box_rows_cb", event_deps=[
+            @core.EventDepSpec::new(
+              "src_create",
+              "Src",
+              mutation_type=@core.MutationEventKind::Create,
+            ),
+          ]),
+        ),
+      ),
+      @core.ComputationBinding::new(
+        id=Some("box_sm"),
+        target=@core.BindingTarget::Property(record="Box", property="sm"),
+        spec=@core.ComputationSpec::StateMachine(
+          @core.StateMachineSpec::new(
+            states=[
+              @core.StateNodeSpec::new("s0"),
+              @core.StateNodeSpec::new("s1"),
+              @core.StateNodeSpec::new("s2"),
+            ],
+            initial_state="s0",
+            transfers=[tr("s0", "s1"), tr("s1", "s2")],
+          ),
+        ),
+      ),
+    ]),
+  ]) catch {
+    err => {
+      println("C Schema::compile rejected: " + @debug.to_string(err))
+      return
+    }
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "box_rows_cb",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @runtime.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let emitted : Array[@storage.RecordMutationEvent] = []
+        let code = n4c_ev_text(ev, "code")
+        if n4c_ev_text(ev, "mode") == "update" {
+          let _ = ctx.update_owned_entity(
+            "Box",
+            @storage.MatchExp::Eq("code", n4c_text(code)),
+            Map([("sm", n4c_text("s2"))]),
+            emitted,
+          )
+        } else {
+          let _ = ctx.create_owned_entity("Box", Map([("code", n4c_text(code))]), emitted)
+        }
+        @runtime.ComputationOutput::Mutations(emitted)
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let w = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(tag : String) -> Unit raise {
+    for r in ctrl.find_records("Box") {
+      println("C " + tag + " Box sm=" + @debug.to_string(r.get("sm")))
+    }
+    n4c_dict(driver, "C " + tag)
+  }
+  let _ = w.create_fact("Src", Map([("code", n4c_text("k")), ("mode", n4c_text("plain"))]))
+  show("after plain create")
+  let _ = w.create_fact("Src", Map([("code", n4c_text("k")), ("mode", n4c_text("update"))]))
+  show("after owner update sm=s2")
+  let id = ctrl.find_records("Box")[0].id().unwrap_or("")
+  let _ = w.create_fact("Ping", Map([("box_id", n4c_text(id))]))
+  show("after one ping")
+  driver.close()
+}

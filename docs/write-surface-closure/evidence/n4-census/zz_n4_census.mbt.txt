@@ -1,0 +1,97 @@
+///|
+/// N4 census instrumentation (scratch clone only, never committed).
+/// Prints one `N4CENSUS|...` line per (whole-record owner, property owner on that record) pair found in a schema.
+/// phase=pre: after module assembly + inline desugar (before any validation);
+/// phase=post: the schema compiled successfully (printed right before Schema::compile returns).
+fn n4c_spec_kind(s : ComputationSpec) -> String {
+  match s {
+    Count(_) => "Count"
+    Summation(_) => "Summation"
+    WeightedSummation(_) => "WeightedSummation"
+    Average(_) => "Average"
+    Every(_) => "Every"
+    Any(_) => "Any"
+    Transform(t) =>
+      match t.track {
+        EventTrack(_) => "Transform(event)"
+        DataTrack(_) => "Transform(data)"
+      }
+    StateMachine(_) => "StateMachine"
+    RealTime(_) => "RealTime"
+    ScopedSequence(_) => "ScopedSequence"
+    RealDictionary(_) => "RealDictionary"
+    Custom(c) => "Custom(" + c.name + ")"
+    Min(_) => "Min"
+    Max(_) => "Max"
+    LatestBy(_) => "LatestBy"
+    Lookup(_) => "Lookup"
+    KeyedProjection(_) => "KeyedProjection"
+    RecordStateMachine(_) => "RecordStateMachine"
+  }
+}
+
+///|
+fn n4c_report(
+  phase : String,
+  modules : Array[SchemaModule],
+  entities : Array[Entity],
+  relations : Array[Relation],
+  bindings : Array[ComputationBinding],
+  eps : Array[ExternalProcessSpec],
+) -> Unit {
+  let mods = modules.map(fn(m) { m.name }).join(",")
+  // whole-record owners: record -> list of (kind, label)
+  let whole : Array[(String, String, String)] = []
+  for b in bindings {
+    match b.target {
+      BindingTarget::Entity(e) =>
+        whole.push((e, "Entity", b.id + ":" + n4c_spec_kind(b.spec)))
+      BindingTarget::Relation(r) =>
+        whole.push((r, "Relation", b.id + ":" + n4c_spec_kind(b.spec)))
+      _ => ()
+    }
+  }
+  for e in entities {
+    if e.filtered is Some(_) {
+      whole.push((e.name, "FilteredEntityView", "filtered:" + e.name))
+    } else if e.merged is Some(_) {
+      whole.push((e.name, "MergedEntityView", "merged:" + e.name))
+    }
+  }
+  for r in relations {
+    if r.filtered is Some(_) {
+      whole.push((r.name, "FilteredRelationView", "filtered:" + r.name))
+    } else if r.merged is Some(_) {
+      whole.push((r.name, "MergedRelationView", "merged:" + r.name))
+    }
+  }
+  for w in whole {
+    let (rec, kind, label) = w
+    for b in bindings {
+      let pairs = binding_owned_property_pairs(b)
+      let props : Array[String] = []
+      for p in pairs {
+        let (r, prop) = p
+        if r == rec {
+          props.push(prop)
+        }
+      }
+      if props.length() > 0 {
+        println(
+          "N4CENSUS|" + phase + "|mods=" + mods + "|rec=" + rec + "|whole=" +
+          kind + ":" + label + "|prop_binding=" + b.id + ":" + n4c_spec_kind(
+            b.spec,
+          ) + "|props=" + props.join(","),
+        )
+      }
+    }
+    for ep in eps {
+      if ep.host_entity == rec {
+        println(
+          "N4CENSUS|" + phase + "|mods=" + mods + "|rec=" + rec + "|whole=" +
+          kind + ":" + label + "|external_process=" + ep.name,
+        )
+      }
+    }
+  }
+}
