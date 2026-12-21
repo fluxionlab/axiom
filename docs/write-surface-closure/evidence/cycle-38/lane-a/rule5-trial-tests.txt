@@ -1,8 +1,11 @@
-RESULT lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read] | A=SER B=RC | freeze||withdraw_partial | both decide; B commits first | A: committed:frozen attempts=2 decision_runs=2 savepoint_rollbacks=0 statements=6 | B: committed:withdrawn attempts=1 decision_runs=1 savepoint_rollbacks=0 statements=8 | lock-wait=false | order-as-written-reachable=true | invariants=OK | equals-serial=B,A | outcome-changing-reruns=0
-SUMMARY lifecycle/return-rows [births-only, fenced-row lock from the declaration] [no copied columns, rejection confirmed by a rule, fenced reads lock when first read]: cases=448 invariant-violations=0 not-equal-to-any-serial-order=0 failed=0 cases-with-lock-wait=232 transaction-retries=168 in-place-decision-reruns-or-savepoint-reruns=0 savepoint-rollbacks=0
+# Full native and js test runs in the trial tree of rule5-controls.sh (scratch export of 296daad; every M-05 call site
+# outside README.mbt.md rewritten by trial_rewrite.py to the step (1b) forms, test_support added to the test import
+# blocks, moon fmt). Command, from the trial tree: `moon test --target native 2>&1 | tail -3`, then the same with
+# `--target js` (NODE_PATH pointed at the lane worktree's node_modules). Last three lines of each run below.
+# The "exit=" values are empty because ${PIPESTATUS[0]} was read inside a subshell after the pipeline: a recording
+# fault of the command, not a test result; the totals lines are the result.
 Total tests: 843, passed: 843, failed: 0.
 native-exit=
-[fuzz-seeds] suite=driver_differential_fuzz backend=sqlite-vs-postgres seeds=40
-[fuzz-seeds] suite=write_path_structural_fuzz backend=postgres seeds=40
 Total tests: 810, passed: 810, failed: 0.
 js-exit=
+# (two lines of fuzz/scenario progress output preceding each total were dropped from this file)
