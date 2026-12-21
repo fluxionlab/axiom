@@ -1,0 +1,28 @@
+## (a) contract 3 B rule 1 then rule 2, then drop _cap parameter lines
+non-test non-internal files changed or added since e225a67: 35
+moon fmt exit=0
+DIFFERS src/facade.mbt (1 changed lines)
+DIFFERS src/runtime/business_transaction.mbt (69 changed lines)
+DIFFERS src/runtime/controller.mbt (39 changed lines)
+identical: 32; differ: 3; new: 0
+
+## (b) as written in M-07 (2) before review c25: drop capability arguments and parameters only
+non-test non-internal files changed or added since e225a67: 35
+moon fmt exit=0
+DIFFERS src/async_computations/engine.mbt (12 changed lines)
+DIFFERS src/async_computations/external_process.mbt (71 changed lines)
+DIFFERS src/async_computations/scheduled_trigger.mbt (287 changed lines)
+DIFFERS src/computations/scoped_sequence.mbt (2 changed lines)
+DIFFERS src/facade.mbt (1 changed lines)
+DIFFERS src/migration/destructive_audit.mbt (4 changed lines)
+DIFFERS src/migration/diff.mbt (2 changed lines)
+DIFFERS src/migration/diff_validation.mbt (4 changed lines)
+DIFFERS src/migration/keyset_batch.mbt (42 changed lines)
+DIFFERS src/migration/migrate.mbt (14 changed lines)
+DIFFERS src/migration/recompute_executor.mbt (193 changed lines)
+DIFFERS src/migration/set_backfill.mbt (8 changed lines)
+DIFFERS src/migration/setup_acceptance.mbt (8 changed lines)
+DIFFERS src/migration/state_machine_migration.mbt (8 changed lines)
+DIFFERS src/runtime/business_transaction.mbt (69 changed lines)
+DIFFERS src/runtime/controller.mbt (39 changed lines)
+identical: 19; differ: 16; new: 0
