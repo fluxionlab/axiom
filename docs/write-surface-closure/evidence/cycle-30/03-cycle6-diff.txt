@@ -1,0 +1,147 @@
+# Files changed under evidence/cycle-6/ (the generator inputs), against 7a7b9b8
+$ git diff --stat 7a7b9b8 -- docs/write-surface-closure/evidence/cycle-6/
+ .../evidence/cycle-6/derive/calibration.py         | 13 +++-
+ .../evidence/cycle-6/derive/classified.py          | 90 ++++++++++++++++++++++
+ .../evidence/cycle-6/derive/disposition.py         |  3 +-
+ 3 files changed, 104 insertions(+), 2 deletions(-)
+
+$ git diff 7a7b9b8 -- docs/write-surface-closure/evidence/cycle-6/
+diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/calibration.py b/docs/write-surface-closure/evidence/cycle-6/derive/calibration.py
+index 2945abb..4ad8610 100644
+--- a/docs/write-surface-closure/evidence/cycle-6/derive/calibration.py
++++ b/docs/write-surface-closure/evidence/cycle-6/derive/calibration.py
+@@ -62,7 +62,18 @@ CAL = {
+         '其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，'
+         '所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）；经参数 `ERStorage` 另可到达 HX-126 `ERStorage::set_blob_store`'
+         '（改绑，第 1 节 (xii)，本步未归类）。复核（M-02 第 5 步）：HX-126 归本项关闭、处置删除（设计 D-17 (i)），HX-118、HX-119 归本项关闭、处置加闸（设计 D-16 (ii)），'
+-        '都在 M-03；经参数里的 `ERStorage` 对大对象存储的写与改绑随之消除，参数里的 `&DatabaseDriver` 可执行原始 SQL 一侧不变，仍按 OOS-03 另立任务；结论不变，条件锁定解除。'),
++        '都在 M-03；经参数里的 `ERStorage` 对大对象存储的写与改绑随之消除，参数里的 `&DatabaseDriver` 可执行原始 SQL 一侧不变，仍按 OOS-03 另立任务；结论不变，条件锁定解除。'
++        # M-03 step (4), first calibration batch (cycle 30): re-adjudicated in place; positions on the adjudication commit.
++        '复核（M-03 第 (4) 步首批校准，第 30 圈；本段的位置取自裁定提交，其 `src/` 与 `7a7b9b8` 相同，见 `evidence/cycle-30/premises.txt` 开头）：'
++        'D-03 已落地：SW-001–SW-044 的签名都带 `@kernel.Cap`，HX-118、HX-119 带 `@kernel.Cap`（`src/storage/pkg.generated.mbti:252`、`:275`），'
++        '`set_blob_store` 在九份 `.mbti` 中 0 处（premises.txt 第 (1)(2) 节）。trait 在 `src/runtime/pkg.generated.mbti:916`–`:919`，'
++        '`before_setup` 的参数仍是内核的 `ERStorage` 与 `&DatabaseDriver`（`:917`），由 `Controller::setup_with_mode` 交出（`src/runtime/controller.mbt:2091`）。'
++        '参数里的 `&DatabaseDriver` 可执行原始 SQL，属 OOS-03，结论不变：范围外并已登记。'
++        '上文「D-03 落地后经这个句柄只剩读与建表」只看了句柄自己的方法：参数里的 `ERStorage` 还可交给不带能力参数的 HX-052、TR-165–TR-168、TR-071'
++        '（`src/runtime/pkg.generated.mbti:236`、`:705`、`:706`、`:711`、`:712`，`src/computations/pkg.generated.mbti:222`；premises.txt 第 (2) 节末条），'
++        '经 HX-052 造出属主任意的上下文就写调用方选定的对象（同 HX-080 一行的裁定）。这些行在 M-04 关闭（D-04；TR-071 在 M-04 末裁定）。'
++        '它们与上文的 SW-001–SW-044 同形，上文把那一条作为本行的前提（「D-03 落地后」），这一条按同一口径补为前提；归类不因它改变。'
++        '前提在裁定提交上不成立，本行的裁定步是 M-04 末（`disposition.py` 的显式清单相应改写）。'),
+ }
+ 
+ def apply(rows):
+diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+index c4febf6..675d0f3 100644
+--- a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
++++ b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+@@ -680,6 +680,96 @@ ROWS.update({
+         '同一函数作为定属主位置另成 SC-010 一行，本行只管它交出上下文这一面。'),
+ })
+ 
++# ================================================================ M-03 step (4), first calibration batch (cycle 30)
++# Row-by-row semantic adjudication on the adjudication commit (its src/ is that of 7a7b9b8). Positions in the
++# texts below are on that commit, not on 0a81e35 (the tree of the position column). The command outputs cited
++# as premises.txt are evidence/cycle-30/premises.txt (script evidence/cycle-30/premises.sh).
++# HX-080 (group 存储与 driver 直接交出) and HX-078 (calibration.py) are re-adjudicated in place.
++GROUPS += [
++    ('M-03 第 (4) 步', '首批校准',
++     '`evidence/cycle-30/premises.sh` 的输出 `evidence/cycle-30/premises.txt`（逐行语义裁定，不按共用条件成组）',
++     '无：校准批逐行裁定（设计第 6 节「派发的补充」）。同批另有已锁定的 HX-080、HX-078 两行就地复核，归类与依据仍在各自原处（第 6 节「存储与 driver 直接交出」组、第 5 节）',
++     6),
++]
++
++_M034 = '（M-03 第 (4) 步首批校准，第 30 圈；本段的位置取自裁定提交，其 `src/` 与 `7a7b9b8` 相同，见 `evidence/cycle-30/premises.txt` 开头）'
++_D04_ROUTE = ('把 `ERStorage` 作参数交出去，裁定提交上还有 6 个不带能力参数、接收 `@storage.ERStorage` 的跨包公开函数（premises.txt 第 (2) 节末条）：'
++              'HX-052 `ComputationContext::new`（`src/runtime/pkg.generated.mbti:236`，`active_owner~` 由调用方给），'
++              'TR-165–TR-168 `Scheduler` 的四个运行方法（同文件 `:705`、`:706`、`:711`、`:712`，handle 由调用方经 `Scheduler::new`（`:709`）给），'
++              'TR-071 `ScopedSequenceHandle::reserve_sequence_range`（`src/computations/pkg.generated.mbti:222`）。'
++              '经 HX-052 造出属主任意的上下文，再调它的属主写方法（TR-150–TR-162），就写调用方选定的实体与关系，不经声明。'
++              '这些行的关闭都在 M-04：HX-052 已锁定为加能力参数（设计 D-04），TR-165–TR-168 在 D-04 的已知成员名单上（附录 H 处置加闸），TR-071 未归类、M-04 末裁定。')
++
++ROWS.update({
++    'TR-001': ('首批校准', 'ManagedRuntime::setup', _CC_LABEL,
++        '本行' + _M034 + '：`src/facade.mbt:699`–`:709` 的方法体只有一个分支：`mode` 为 `Default` 且不忽略不支持的索引方法时调 `self.controller.setup()`（`:705`，TR-129），'
++        '否则调 `self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)`（`:707`，TR-128），自身没有别的写。'
++        '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类，取两者中较晚的裁定步；被转发的两行在裁定提交上未归类，下面按它们的方法体写。'
++        '它们的写（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`）有四种：'
++        '(1) `ERStorage::setup`（`:2101`、`:2138`，SN-007）按 schema 声明建表、约束与索引；'
++        '(2) 已注册的 `RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup`（`:2105`、`:2108`、`:2142`、`:2145`），参数交出内核的 `ERStorage` 与 driver，是 HX-073、HX-062 两行，钩子自己的写由这两行与实现它们的引擎行（如 TR-015、TR-035）裁定；'
++        '(3) 设置钩子的 `before_setup`、`after_setup`（`:2091`、`:2125`，HX-078、HX-079）；'
++        '(4) 在框架事务里调 `Scheduler::initialize_all_with_async_hooks`（`:2113`、`:2150`，TR-165）为调度器的每个 handle 写初值，调度器由 `ensure_scheduler`（`:1812`–`:1825`）经 `resolve_schema_handles` 建出。'
++        '(1) 由声明静态确定；(4) 是被转发行里由内核选定写哪个对象的写。'
++        '所凭的声明：handle 对应的计算绑定的目标（属主取 handle 的 `target()`，3.3 的 SC-015）。'
++        '写集：每个 handle 的属主目标上的初值，所写对象经 `ComputationContext` 的属主写方法写出，按 TR-150–TR-162 各行依据中按附录 F 写的写集一句'
++        '（附录 F 的 `insert_entity_row_in_tx`、`ERStorage::create_in_tx`、`ERStorage::update_in_tx`、`ERStorage::delete_in_tx`、`ERStorage::update_relation_by_id_in_tx` 等行；第 3 节本行「到达的汇点」一栏列出同一组存储方法）。'
++        '前提（同 TR-150–TR-162 的「3.3 的全部定属主来源加闸或钉住」）：调度器的 handle 只来自 schema 声明。'
++        '在裁定提交上不成立：`resolve_schema_handles` 先收直接注册的 handle（`src/runtime/protocol.mbt:1357`–`:1360`，SC-002），'
++        '它们经不带能力参数的 `Controller::register_computation`（`src/runtime/pkg.generated.mbti:414`，SC-031；方法体 `src/runtime/controller.mbt:1241`–`:1247`）进入，'
++        '而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以应用可以在 setup 之前注册目标任意的 handle，setup 为它写初值（设计 F-10）；'
++        'D-11 (i) 给直接注册加闸、D-11 (ii) 钉住工厂一路（SC-003），其余属主来源按 D-04、D-12，都在 M-04（premises.txt 第 (7) 节）。'
++        '按「每行取它的前提全部成立的最早一个裁定步」与转发行一条，本行的裁定步是 M-04 末。TR-128、TR-129 尚未归类，归类它们的一步须与本行一致，不一致时本行随之改判。'
++        '暂定类别（规则 C7）与本归类相同，不同的是裁定步：规则 U7 给的 M-03 末没有看前提。'),
++    'TR-113': ('首批校准', 'ActionWriteContext::create_fact', '交互之内的写（属第 2、3 项）',
++        '本行' + _M034 + '：与已锁定的 TR-115（`ActionWriteContext::update_fact`，第 5 节校准行）同一接收者、同一途径。'
++        '`ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`，`src/runtime/controller.mbt:469`–`:485`），模块之外造不出；'
++        '全仓唯一的构造点是 `src/runtime/controller.mbt:3422`（premises.txt 第 (5) 节），在派发事务里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造并交给处理器。'
++        '处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`；`Get` 交互被拒，`src/runtime/controller.mbt:1223`–`:1238`）注册；'
++        '派发只在 schema 里查到交互名之后进行（`:3875`–`:3878`），并经内部可见性闸与载荷校验（`:3879`、`:3880`）。'
++        '方法体 `:500`–`:527`：收集该实体字段里的密值（`:505`–`:513`），调 `derived_guard.check_action_create`（`:514`–`:518`；守卫在 `src/runtime/protocol.mbt:1904`–`:1938`，'
++        '非 `Protected` 交互按 `check_write` 拒派生字段，`Protected` 交互只多放行登记的共有属性守卫列），然后在派发事务 `self.tx` 上调 `insert_entity_row_in_tx`（`src/runtime/controller.mbt:519`–`:526`），事件追加进派发的事件数组。'
++        '写集（附录 F `insert_entity_row_in_tx` 一行与它所引的 `ERStorage::create_in_tx` 一行）：处理器给的实体里的一行新行；K12 声明的新行列（时钟默认列、状态机的初始状态与版本列）；'
++        'K4 字段里的外键属性建出的关系连接；K5 `ExternalBlobRef` 列的载荷；K6 内核的 id 序列。'
++        '写哪个实体、哪些字段由处理器选定；形态不在本项改动，交互的写集与决策钩子分给第 2、3 项（P-14 (i)，设计说明第 8 节）。不带前提。与暂定类别（规则 C2）相同。'),
++    'TR-142': ('首批校准', 'PostCommitContext::dispatch', '交互之内的写（属第 2、3 项）',
++        '本行' + _M034 + '：接收者 `PostCommitContext` 是带私有字段的公开结构（`src/runtime/pkg.generated.mbti:626` 起；`driver`、`storage`、`controller` 私有，`src/runtime/post_commit.mbt:233`–`:237`），'
++        '全仓唯一的构造点是 `src/runtime/post_commit.mbt:687`（premises.txt 第 (6) 节），在外层事务提交之后交给经 HX-057 `Controller::register_post_commit`（`src/runtime/pkg.generated.mbti:423`）注册的回调。'
++        '方法体 `src/runtime/post_commit.mbt:370`–`:394`：深度到 `max_post_commit_dispatch_depth`（16）即报错（`:376`–`:387`），否则以深度加一调私有的 `Controller::dispatch_with_post_commit_depth`（`:388`–`:393`）。'
++        'TR-131 `Controller::dispatch` 也只以深度 0 调这个函数（`src/runtime/controller.mbt:3847`–`:3859`），所以两者是同一条派发路：'
++        '按名字在 schema 里查交互、查不到报 `UnknownInteraction`（`:3875`–`:3878`），经内部可见性闸与载荷校验（`:3879`、`:3880`），再按该交互的执行计划派发。'
++        '本行写什么由被派发交互的声明决定；它在 TR-131 之上只多一个深度上限。'
++        '它不是转发行（被调的是私有函数，不是人口里的另一行），有自己的写，按 C 类「裁定步」一条留在 M-03 末。'
++        '派发之内由计算产生的写（调度器传播）由计算族的行在 M-04 末裁定，不是本行归类的前提：本类按入口是交互派发来定。不带前提。与暂定类别（规则 C2）相同。'),
++    'HX-120': ('首批校准', 'InMemoryBlobStore::new', '范围外并已登记',
++        '本行' + _M034 + '：`src/storage/pkg.generated.mbti:462` `InMemoryBlobStore::new() -> Self`，方法体 `src/storage/blob_store.mbt:379`–`:381` 返回一个空的新存储'
++        '（私有字段 `blobs`、`puts`，`:373`–`:376`），不读、不改任何内核对象。交出的存储由调用者新建、由调用者持有，对它 `put`（`:402`）、`delete`（`:416`）只改这个新存储。'
++        '新存储进入内核对象只经构造时的绑定：`ERStorage::new(blob_store~)`、`ERStorage::with_blob_store`（`src/storage/pkg.generated.mbti:299`、`:314`）、'
++        '`Controller::new(blob_store~)`（`src/runtime/pkg.generated.mbti:398`）、`new_managed_controller(blob_store~)`（`src/pkg.generated.mbti:148`）；'
++        '绑定之后应用手里仍有引用，可以直接 `put`、`delete` 载荷，这是评审账本 OOS-12 登记的残余（`docs/write-surface-closure/write-surface-closure-review.md` 第 36 行，设计 D-16 (iv)）。'
++        '内核自建的同类存储（`src/storage/er_storage.mbt:39`、`src/storage/blob_store.mbt:481`）不经本行交出，只经加闸的 HX-116、HX-118、HX-119 交出'
++        '（`src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:252`、`:275`）。类型由根门面重导出（`src/pkg.generated.mbti:631`）。'
++        '不带前提。与暂定类别（规则 C5）相同。'),
++})
++
++# HX-080: re-adjudicated in place; the class keeps 保留 and its premise becomes the part not yet met.
++_HX080_OLD_CLS = '本项关闭（处置：保留；前提：SW-001–SW-044 加闸，M-03）'
++_HX080_NEW_CLS = '本项关闭（处置：保留；前提：HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04，M-04）'
++assert ROWS['HX-080'][2] == _HX080_OLD_CLS
++ROWS['HX-080'] = (ROWS['HX-080'][0], ROWS['HX-080'][1], _HX080_NEW_CLS, ROWS['HX-080'][3] +
++    '裁定' + _M034 + '：'
++    '(1) 上文所列的前提在裁定提交上成立：SW-001–SW-044 在 `src/storage/pkg.generated.mbti` 的签名都带 `@kernel.Cap`（premises.txt 第 (1) 节，44 行）；'
++    'HX-118、HX-119 带 `@kernel.Cap`（同文件 `:252`、`:275`）；HX-126 已删除，九份 `.mbti` 中 `set_blob_store` 0 处（第 (2) 节）。'
++    '本符号在 `:299`，方法体 `src/storage/er_storage.mbt:24`–`:55`；未传存储且 schema 声明了 `ExternalBlobRef` 列时自建 `InMemoryBlobStore`（`:35`–`:43`），这个存储只经加闸的 HX-118、HX-119 交出。'
++    '经句柄不带能力参数的公开方法只剩读、按描述符取载荷的只读入口 `read_external_blob`（`src/storage/pkg.generated.mbti:300`，D-20）、建表的 `setup`（`:303`，SN-007）与 SN-001–SN-006 的会话设置（OOS-14）（第 (2) 节第 5 条）。'
++    '(2) 上文「之后经这个句柄只剩读与 3.7 的 SN-001–SN-007」只看了句柄自己的方法。' + _D04_ROUTE +
++    '调用方另需一个事务，它可由调用方自己的 driver 的 `begin_transaction` 开出（`src/driver/pkg.generated.mbti:148`）。'
++    '这条路与上文的 SW-001–SW-044 同形——都是调用方的句柄加上调用方自己的 driver，经内核的公开函数写——上文把那一条算作要关闭的写，这一条按同一口径算。'
++    '(3) ' + _RULE + '全部关闭落地之后经本行的句柄不剩写，结论仍是本项关闭、处置保留。'
++    '写集：全部关闭落地之后，经本行的句柄只到达 SN-007 的建表（schema 声明的表、约束与索引），由声明静态确定。'
++    '归类栏的前提改写为未成立的一项（HX-052、TR-165–TR-168 加闸与 TR-071 的裁定，D-04）；已成立的 SW-001–SW-044、HX-118、HX-119、HX-126 一项移出归类栏。'
++    '前提在裁定提交上不成立，按「每行取它的前提全部成立的最早一个裁定步」，本行的裁定步是 M-04 末；归类 TR-071 的那一步须复核本行，不一致时随之改判。')
++
+ def ids():
+     return set(ROWS)
+ 
+diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py b/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py
+index c91d6ff..7add35b 100644
+--- a/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py
++++ b/docs/write-surface-closure/evidence/cycle-6/derive/disposition.py
+@@ -38,7 +38,8 @@ STEP_OVERRIDE = {
+     'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),
+     'HX-090': ('M-04 末', '交出 ExternalProcessEngine，其写方法（TR-015–TR-019）在 M-04 末裁定'),
+     'HX-091': ('M-04 末', '返回 ManagedWorker，其写方法（TR-022–TR-024）在 M-04 末裁定'),
+-    'HX-078': ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行'),
++    # M-03 step (4), cycle 30: was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行')
++    'HX-078': ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立'),
+ }
+ # milestone in which each decision lands (design section 6)
+ DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',

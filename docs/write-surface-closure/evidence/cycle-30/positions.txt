@@ -1,0 +1,120 @@
+## HX-080
+src/storage/pkg.generated.mbti:252	pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275	pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/storage/pkg.generated.mbti:299	pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_in
+src/storage/er_storage.mbt:24	pub fn ERStorage::new(
+src/storage/er_storage.mbt:55	}
+src/storage/er_storage.mbt:35	let resolved_blob_store : &ExternalBlobStore? = match blob_store {
+src/storage/er_storage.mbt:43	}
+src/storage/pkg.generated.mbti:300	pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
+src/storage/pkg.generated.mbti:303	pub async fn ERStorage::setup(Self, &@driver.DatabaseDriver, ignore_unsupported_index_methods? : Bool) -> Unit raise StorageError
+src/runtime/pkg.generated.mbti:236	pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_ow
+src/runtime/pkg.generated.mbti:705	pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:706	pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTa
+src/runtime/pkg.generated.mbti:711	pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook])
+src/runtime/pkg.generated.mbti:712	pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Arr
+src/runtime/pkg.generated.mbti:709	pub fn Scheduler::new(Array[&ComputationHandle]) -> Self raise RuntimeError
+src/computations/pkg.generated.mbti:222	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange r
+src/driver/pkg.generated.mbti:148	async fn begin_transaction(Self, IsolationLevel) -> &TransactionConn raise DriverError
+## HX-078
+src/storage/pkg.generated.mbti:252	pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275	pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/runtime/pkg.generated.mbti:916	pub(open) trait SetupAcceptanceHook {
+src/runtime/pkg.generated.mbti:919	}
+src/runtime/pkg.generated.mbti:917	async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/controller.mbt:2091	match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/pkg.generated.mbti:236	pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_ow
+src/runtime/pkg.generated.mbti:705	pub async fn Scheduler::initialize_all(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:706	pub async fn Scheduler::initialize_all_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTa
+src/runtime/pkg.generated.mbti:711	pub async fn Scheduler::propagate(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook])
+src/runtime/pkg.generated.mbti:712	pub async fn Scheduler::propagate_with_async_hooks(Self, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Arr
+src/computations/pkg.generated.mbti:222	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange r
+## HX-120
+src/storage/pkg.generated.mbti:462	pub fn InMemoryBlobStore::new() -> Self
+src/storage/blob_store.mbt:379	pub fn InMemoryBlobStore::new() -> InMemoryBlobStore {
+src/storage/blob_store.mbt:381	}
+src/storage/blob_store.mbt:373	pub struct InMemoryBlobStore {
+src/storage/blob_store.mbt:376	}
+src/storage/blob_store.mbt:402	pub impl ExternalBlobStore for InMemoryBlobStore with fn put(self, data) {
+src/storage/blob_store.mbt:416	pub impl ExternalBlobStore for InMemoryBlobStore with fn delete(self, uri) {
+src/storage/pkg.generated.mbti:299	pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_in
+src/storage/pkg.generated.mbti:314	pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?, ignore_unsupported_index
+src/runtime/pkg.generated.mbti:398	pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : ControllerConfig, read_repli
+src/pkg.generated.mbti:148	pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.ComputationCallbacks?, trace
+src/storage/er_storage.mbt:39	Some((InMemoryBlobStore::new() : &ExternalBlobStore))
+src/storage/blob_store.mbt:481	let s : &ExternalBlobStore = InMemoryBlobStore::new()
+src/runtime/pkg.generated.mbti:364	pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+src/storage/pkg.generated.mbti:252	pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+src/storage/pkg.generated.mbti:275	pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+src/pkg.generated.mbti:631	pub using @storage {type InMemoryBlobStore}
+## TR-001
+src/facade.mbt:699	pub async fn ManagedRuntime::setup(
+src/facade.mbt:709	}
+src/facade.mbt:705	self.controller.setup()
+src/facade.mbt:707	self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)
+src/runtime/controller.mbt:2079	pub async fn Controller::setup_with_mode(
+src/runtime/controller.mbt:2127	}
+src/runtime/controller.mbt:2133	pub async fn Controller::setup(self : Controller) -> Unit raise RuntimeError {
+src/runtime/controller.mbt:2160	}
+src/runtime/controller.mbt:2101	self.storage.setup(self.driver, ignore_unsupported_index_methods~) catch {
+src/runtime/controller.mbt:2138	self.storage.setup(self.driver) catch {
+src/runtime/controller.mbt:2105	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2108	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2142	hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2145	ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2091	match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:2125	shook.after_setup(self.schema, self.storage, self.driver, mode)
+src/runtime/controller.mbt:2113	sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:2150	sched.initialize_all_with_async_hooks(
+src/runtime/controller.mbt:1812	fn Controller::ensure_scheduler(
+src/runtime/controller.mbt:1825	}
+src/runtime/protocol.mbt:1357	for h in self.handles {
+src/runtime/protocol.mbt:1360	}
+src/runtime/pkg.generated.mbti:414	pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
+src/runtime/controller.mbt:1241	pub fn Controller::register_computation(
+src/runtime/controller.mbt:1247	}
+src/pkg.generated.mbti:222	controller : @runtime.Controller
+## TR-113
+src/runtime/pkg.generated.mbti:72	pub struct ActionWriteContext {
+src/runtime/pkg.generated.mbti:73	// private fields
+src/runtime/controller.mbt:469	pub struct ActionWriteContext {
+src/runtime/controller.mbt:485	}
+src/runtime/controller.mbt:3422	let write_ctx : ActionWriteContext = {
+src/runtime/controller.mbt:3419	if !is_get {
+src/runtime/controller.mbt:3421	Some(action_fn) => {
+src/runtime/pkg.generated.mbti:411	pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+src/runtime/controller.mbt:1223	pub fn Controller::register_action(
+src/runtime/controller.mbt:1238	}
+src/runtime/controller.mbt:3875	let interaction = match self.schema.find_interaction(interaction_name) {
+src/runtime/controller.mbt:3878	}
+src/runtime/controller.mbt:3879	enforce_internal_visibility_gate(interaction, options.internal_credential)
+src/runtime/controller.mbt:3880	validate_payload(interaction, ctx)
+src/runtime/controller.mbt:500	pub async fn ActionWriteContext::create_fact(
+src/runtime/controller.mbt:527	}
+src/runtime/controller.mbt:505	for
+src/runtime/controller.mbt:513	}
+src/runtime/controller.mbt:514	self.derived_guard.check_action_create(
+src/runtime/controller.mbt:518	)
+src/runtime/protocol.mbt:1904	pub fn DerivedFieldGuard::check_action_create(
+src/runtime/protocol.mbt:1938	}
+src/runtime/controller.mbt:519	insert_entity_row_in_tx(
+src/runtime/controller.mbt:526	)
+## TR-142
+src/runtime/pkg.generated.mbti:626	pub struct PostCommitContext {
+src/runtime/post_commit.mbt:233	pub struct PostCommitContext {
+src/runtime/post_commit.mbt:237	priv post_commit_depth : Int32
+src/runtime/post_commit.mbt:687	let pc_ctx : PostCommitContext = {
+src/runtime/pkg.generated.mbti:423	pub fn Controller::register_post_commit(Self, String, async (PostCommitContext) -> @json.Json?, name? : String) -> Unit
+src/runtime/post_commit.mbt:370	pub async fn PostCommitContext::dispatch(
+src/runtime/post_commit.mbt:394	}
+src/runtime/post_commit.mbt:376	if self.post_commit_depth >= max_post_commit_dispatch_depth {
+src/runtime/post_commit.mbt:387	}
+src/runtime/post_commit.mbt:388	self.controller.dispatch_with_post_commit_depth(
+src/runtime/post_commit.mbt:393	)
+src/runtime/controller.mbt:3847	pub async fn Controller::dispatch(
+src/runtime/controller.mbt:3859	}
+src/runtime/controller.mbt:3875	let interaction = match self.schema.find_interaction(interaction_name) {
+src/runtime/controller.mbt:3878	}
+src/runtime/controller.mbt:3879	enforce_internal_visibility_gate(interaction, options.internal_credential)
+src/runtime/controller.mbt:3880	validate_payload(interaction, ctx)
+errors 0

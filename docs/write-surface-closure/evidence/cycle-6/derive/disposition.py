@@ -38,7 +38,8 @@ STEP_OVERRIDE = {
     'HX-089': ('M-04 末', '交出 ScheduledTriggerEngine，其写方法（TR-035–TR-042）在 M-04 末裁定'),
     'HX-090': ('M-04 末', '交出 ExternalProcessEngine，其写方法（TR-015–TR-019）在 M-04 末裁定'),
     'HX-091': ('M-04 末', '返回 ManagedWorker，其写方法（TR-022–TR-024）在 M-04 末裁定'),
-    'HX-078': ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行'),
+    # M-03 step (4), cycle 30: was ('M-03 末', '已锁定；依据（不是归类栏）带前提「D-03 落地后」，复评 c20 计入 19 行')
+    'HX-078': ('M-04 末', '已锁定；依据（不是归类栏）带前提：「D-03 落地后」已成立，M-03 第 (4) 步补的 HX-052、TR-165–TR-168 加闸（D-04）未成立'),
 }
 # milestone in which each decision lands (design section 6)
 DEC_MS = {'D-03': 'M-03', 'D-15': 'M-03', 'D-16': 'M-03', 'D-17': 'M-03',

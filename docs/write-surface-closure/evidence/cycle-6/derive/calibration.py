@@ -62,7 +62,18 @@ CAL = {
         '其 `put`、`delete` 是汇点 S5（第 1 节 (ix)），设计 D-16 (ii) 已把这两个访问器定为本项关闭、处置加闸（M-03），参数里的 driver 一侧不变，'
         '所以结论不变，前提另含 HX-118、HX-119 加闸（这两行本步未归类）；经参数 `ERStorage` 另可到达 HX-126 `ERStorage::set_blob_store`'
         '（改绑，第 1 节 (xii)，本步未归类）。复核（M-02 第 5 步）：HX-126 归本项关闭、处置删除（设计 D-17 (i)），HX-118、HX-119 归本项关闭、处置加闸（设计 D-16 (ii)），'
-        '都在 M-03；经参数里的 `ERStorage` 对大对象存储的写与改绑随之消除，参数里的 `&DatabaseDriver` 可执行原始 SQL 一侧不变，仍按 OOS-03 另立任务；结论不变，条件锁定解除。'),
+        '都在 M-03；经参数里的 `ERStorage` 对大对象存储的写与改绑随之消除，参数里的 `&DatabaseDriver` 可执行原始 SQL 一侧不变，仍按 OOS-03 另立任务；结论不变，条件锁定解除。'
+        # M-03 step (4), first calibration batch (cycle 30): re-adjudicated in place; positions on the adjudication commit.
+        '复核（M-03 第 (4) 步首批校准，第 30 圈；本段的位置取自裁定提交，其 `src/` 与 `7a7b9b8` 相同，见 `evidence/cycle-30/premises.txt` 开头）：'
+        'D-03 已落地：SW-001–SW-044 的签名都带 `@kernel.Cap`，HX-118、HX-119 带 `@kernel.Cap`（`src/storage/pkg.generated.mbti:252`、`:275`），'
+        '`set_blob_store` 在九份 `.mbti` 中 0 处（premises.txt 第 (1)(2) 节）。trait 在 `src/runtime/pkg.generated.mbti:916`–`:919`，'
+        '`before_setup` 的参数仍是内核的 `ERStorage` 与 `&DatabaseDriver`（`:917`），由 `Controller::setup_with_mode` 交出（`src/runtime/controller.mbt:2091`）。'
+        '参数里的 `&DatabaseDriver` 可执行原始 SQL，属 OOS-03，结论不变：范围外并已登记。'
+        '上文「D-03 落地后经这个句柄只剩读与建表」只看了句柄自己的方法：参数里的 `ERStorage` 还可交给不带能力参数的 HX-052、TR-165–TR-168、TR-071'
+        '（`src/runtime/pkg.generated.mbti:236`、`:705`、`:706`、`:711`、`:712`，`src/computations/pkg.generated.mbti:222`；premises.txt 第 (2) 节末条），'
+        '经 HX-052 造出属主任意的上下文就写调用方选定的对象（同 HX-080 一行的裁定）。这些行在 M-04 关闭（D-04；TR-071 在 M-04 末裁定）。'
+        '它们与上文的 SW-001–SW-044 同形，上文把那一条作为本行的前提（「D-03 落地后」），这一条按同一口径补为前提；归类不因它改变。'
+        '前提在裁定提交上不成立，本行的裁定步是 M-04 末（`disposition.py` 的显式清单相应改写）。'),
 }
 
 def apply(rows):

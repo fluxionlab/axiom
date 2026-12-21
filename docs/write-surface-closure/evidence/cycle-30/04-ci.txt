@@ -1,0 +1,10 @@
+# bash scripts/ci.sh on the working tree of the step commit (src/ identical to 7a7b9b8; only docs changed). Summary lines of the full log:
+11:Total tests: 82, passed: 82, failed: 0.
+266369:Total tests: 842, passed: 842, failed: 0.
+266396:Total tests: 809, passed: 809, failed: 0.
+266397:==> All axiom CI gates passed.
+266398:exit 0
+
+$ moon info && moon fmt && git status --short -- src README.mbt.md
+[exit 0]
+(no output above = no diff)
