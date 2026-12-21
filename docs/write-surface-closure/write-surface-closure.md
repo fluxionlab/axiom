@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 35/104
+cycle: 36/104
 current-milestone: M-04
 milestones: 3/7
 risks: 5/11
-progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5
+progress: ungated-plumbing(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3, 0, 0 || 35, 29 || 36, 13, 0 || 17, 5, 3
 reentries: 0
-next-step: M-04 第 (2) 步（单路）：ComputationContext::new（SC-010，同符号 HX-052）与 ComputationContext::set_internal_state（TR-147）加 @kernel.Cap 参数，内核各包与测试相应改写，并写出 R-07 第一个分支对这两个符号的测试调用处的判定；进度量 ungated-plumbing 由 5 降到 3（evidence/cycle-34/acceptor/m04-initial.sh）。提案写在 evidence/cycle-36/proposal.md。要成立的结果与预期见验收记录「下一步要达成的结果」
+next-step: 复评：M-04 第 (2) 步的 R-07 第一个分支第一次触发（根包 run_computation_context_encapsulation_negative_suite，set_internal_state 只加闸未删除），契约 3 C 类的三种处置都对被删除的符号写成，处置标签与判据、裁定该单元的步、第 (3) 步两个符号在根包测试的 13 处调用照同一口径，以及 R-07「内核之外的包」的所指，都属改冻结项（任务文件「何时复评」情形③；工作者提案第 10 条同请）；可并入第 37 圈 N-50 的评审；证据见验收记录与 evidence/cycle-36/acceptor/。恢复点：M-04 开放，第 (1)(2) 步已成立，ungated-plumbing 3；按设计第 6 节下一步为第 (2a) 步首批
 ```
 
 # 关闭交互之外的不透明写面：设计
