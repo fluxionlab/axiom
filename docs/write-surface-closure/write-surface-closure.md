@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 26/130
+cycle: 27/130
 current-milestone: M-03
 milestones: 2/7
 risks: 4/11
-progress: ungated-storage-symbols(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7
+progress: ungated-storage-symbols(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 3, 2, 0 || 51, 7, 3
 reentries: 0
-next-step: M-03 第 (2) 步（第 27 圈）：Controller.storage 改为私有并另设带 @kernel.Cap 参数的访问器（HX-053，新访问器登记在 population-additions.md），Controller::driver()（HX-054）、Controller::read_replica_driver（HX-055，D-15）与 @driver.with_transaction（HX-043）加 @kernel.Cap 参数，with_transaction 撤出根门面；测试改经访问器、按契约 3 B 类第 1–3 条的顺序反向还原，README 两行按契约 3「可执行文档」改为 find_records。要成立的条件、预期与预计投入见验收记录「下一步要达成的结果」（复评 c25 重写）。brief 按设计第 6 节「派发的补充」加顾问那一句。Opus 5.5 high。
+next-step: M-03 第 (3) 步（第 28 圈）：D-16 的三个访问器（Controller::blob_store、ERStorage::blob_store、ERStorage::ensure_blob_store）加 @kernel.Cap 参数，D-17 (i) 删除两个 set_blob_store，新增按描述符取载荷的只读入口（签名由主 agent 依 P-15 在派发前选定并登记为一条 D-n，满足 D-16「签名」五条，按能力增强交付 tier: capability 台账条目），契约 1 A 类第 (3) 段对三个访问器各补一段模块之外的攻击并补一个经只读入口读载荷的对照；可与第 (3b) 步并行（设计第 6 节「派发的补充」）。要成立的条件、预期与预计投入见验收记录「下一步要达成的结果」（第 27 圈）。Opus 5.5 high。
 ```
 
 # 关闭交互之外的不透明写面：设计

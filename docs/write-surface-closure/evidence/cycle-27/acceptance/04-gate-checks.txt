@@ -1,0 +1,79 @@
+== moon info && moon fmt
+rc=0
+git status --short:
+(end)
+== moon.mod.json / moon.pkg.json:
+(end)
+== write_model_prototype diff vs e225a67:
+(end)
+== atomic grep in nine mbti:
+       0
+== src/core/moon.pkg kernel import:
+0
+== moon.pkg diffs since 808fc15:
+diff --git a/src/computations/moon.pkg b/src/computations/moon.pkg
+index 30a4403..0c1331b 100644
+--- a/src/computations/moon.pkg
++++ b/src/computations/moon.pkg
+@@ -3,12 +3,12 @@ import {
+   "fluxionlab/axiom/driver",
+   "fluxionlab/axiom/storage",
+   "fluxionlab/axiom/runtime",
++  "fluxionlab/axiom/internal/kernel",
+   "moonbitlang/core/json",
+ }
+ 
+ import {
+   "moonbitlang/core/async",
+-  "fluxionlab/axiom/internal/kernel",
+ } for "test"
+ 
+ supported_targets = "native+js"
+diff --git a/src/driver/moon.pkg b/src/driver/moon.pkg
+index 4c6431e..d69524e 100644
+--- a/src/driver/moon.pkg
++++ b/src/driver/moon.pkg
+@@ -2,6 +2,7 @@ import {
+   "fluxionlab/axiom/core",
+   "moonbitlang/core/async",
+   "moonbitlang/core/encoding/utf8",
++  "fluxionlab/axiom/internal/kernel",
+ }
+ 
+ #cfg(target="native")
+diff --git a/src/moon.pkg b/src/moon.pkg
+index da5220b..d0f117e 100644
+--- a/src/moon.pkg
++++ b/src/moon.pkg
+@@ -1,6 +1,7 @@
+ // Root package of fluxionlab/axiom — unified facade over all 7 active subpackages.
+ 
+ import {
++  "fluxionlab/axiom/internal/kernel",
+   "fluxionlab/axiom/core",
+   "fluxionlab/axiom/driver",
+   "fluxionlab/axiom/storage",
+@@ -19,7 +20,6 @@ import {
+   "fluxionlab/axiom/storage",
+   "fluxionlab/axiom/runtime",
+   "fluxionlab/axiom/computations",
+-  "fluxionlab/axiom/internal/kernel",
+ } for "test"
+ 
+ supported_targets = "native+js"
+
+== files changed 808fc15..b536eba outside src/, README.mbt.md and docs/write-surface-closure/:
+(none above = 0)
+== changes to src/internal, population.md, evidence/cycle-6, scripts/ in 808fc15..b536eba:
+(none above = 0)
+== src/internal/kernel public surface at b536eba:
+type Cap
+pub fn Cap::mint() -> Self
+
+== calls in tests and executable docs at b536eba (input to step (3) conditions):
+blob_store: 3 hits
+  src/runtime/v2_replica_telemetry_blob_test.mbt:852:  assert_true(default_ctrl.blob_store() is Some(_))
+  src/storage/v2_idempotency_and_blob_test.mbt:385:  assert_true(default_storage.blob_store() is Some(_))
+  src/storage/v2_idempotency_and_blob_test.mbt:407:  let def_store = default_storage.blob_store().unwrap()
+ensure_blob_store: 0 hits
+set_blob_store: 0 hits
