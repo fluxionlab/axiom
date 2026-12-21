@@ -1,0 +1,45 @@
+# acceptor's own discrimination for C2-59 G1 (clean clone of 894fca8; product code edited only in the scratch clone, restored after each run; native, only src/v21_batch_create_and_facade_test.mbt)
+# variant: the batch insert runs insert_entity_rows_in_tx twice, in ActionWriteContext::create_facts_batch (AWC) or in TestWriter::create_facts_batch (TW); script variant.py below
+# baseline run (no edit): 3/3 passed
+## AWC batch inserts twice (unit at 894fca8)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") failed: src/v21_batch_create_and_facade_test.mbt:221:3-221:71@fluxionlab/a
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:520 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 3, passed: 1, failed: 2.
+## TW batch inserts twice (unit at 894fca8)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 3, passed: 2, failed: 1.
+## AWC batch inserts twice (unit at 7b59fcc)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") failed: src/v21_batch_create_and_facade_test.mbt:221:3-221:71@fluxionlab/a
+Total tests: 3, passed: 2, failed: 1.
+## TW batch inserts twice (unit at 7b59fcc)
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:324 ("create_facts_batch end-to-end with IVM, Outbox, ExternalProcess, ScheduledTrigger, and SAVEPOINT (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test v21_batch_create_and_facade_test.mbt:478 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+Total tests: 3, passed: 1, failed: 2.
+
+--- variant.py
+import sys
+p, mode = sys.argv[1], sys.argv[2]
+s = open(p).read()
+if mode == 'awc':
+    old = """  insert_entity_rows_in_tx(
+    self.storage,
+    self.tx,
+    entity_name,
+    rows,
+    self.events,
+    self.current_ms,
+  )
+}"""
+    new = "  let _ = " + old.lstrip()[:-2] + "\n" + old
+else:
+    old = """    let recs = insert_entity_rows_in_tx(
+      self.storage,
+      tx,
+      entity_name,
+      rows,
+      events,
+      now_ms,
+    )"""
+    new = old.replace("let recs = ", "let _ = ") + "\n" + old
+assert s.count(old) == 1, mode
+open(p, 'w').write(s.replace(old, new))

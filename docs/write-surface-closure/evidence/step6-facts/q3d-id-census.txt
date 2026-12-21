@@ -1,0 +1,7 @@
+# explicit ComputationBinding ids (id=Some("...") within 600 chars after ComputationBinding::new), in git ls-files src/*.mbt at HEAD
+occurrences 438, distinct 427
+occurrences in *_test.mbt/*_wbtest.mbt 438
+ids containing ':' : distinct 0, occurrences 0
+ids equal to a default-id scheme word (global/entity/relation/property/properties): 0
+pairs (a,b) of explicit ids with b starting with a+':' (any files): 0
+of which in the same file: 0

@@ -1,0 +1,148 @@
+PERF_DERIVED_FIELDS_48_ENTITIES: iterations=10 total_ms=176 avg_ms=17 hash=a014ef76b4c9049ff07f804a492a023807081245b2fd4914673417f56b2fe1b3
+RT sqlite inTarget compile ACCEPTED
+RT sqlite inTarget setup: ok
+RT sqlite inTarget create h1: ok -> count=1 [[Text("h1"), Int(0)]]
+RT sqlite inTarget create born_dead (initial rule -> dead): ok -> count=1 [[Text("h1"), Int(0)]]
+RT sqlite inTarget transfer h1 alive->dead (kill event): ok -> count=1 [[Text("h1"), Int(1)]]
+RT pg inTarget compile ACCEPTED
+RT pg inTarget setup: ok
+RT pg inTarget create h1: ok -> count=1 [[Text("h1"), Bool(false)]]
+RT pg inTarget create born_dead (initial rule -> dead): ok -> count=1 [[Text("h1"), Bool(false)]]
+RT pg inTarget transfer h1 alive->dead (kill event): ok -> count=1 [[Text("h1"), Bool(true)]]
+MIG sqlite single inTarget v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG sqlite single inTarget other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG sqlite single inTarget decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[_isDeleted_,version] state_property=_isDeleted_ in_target=true align_output=true
+MIG sqlite single inTarget migrate: ok
+MIG sqlite single inTarget after migration: count=1 [[Text("h1"), Text("alive")]]
+MIG sqlite keyset inTarget v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG sqlite keyset inTarget other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG sqlite keyset inTarget decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[_isDeleted_,version] state_property=_isDeleted_ in_target=true align_output=true
+MIG sqlite keyset inTarget migrate: ok
+MIG sqlite keyset inTarget after migration: count=1 [[Text("h1"), Text("alive")]]
+MIG pg single inTarget v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG pg single inTarget other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG pg single inTarget decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[_isDeleted_,version] state_property=_isDeleted_ in_target=true align_output=true
+MIG pg single inTarget migrate: ok
+MIG pg single inTarget after migration: count=1 [[Text("h1"), Text("alive")]]
+MIG pg keyset inTarget v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG pg keyset inTarget other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG pg keyset inTarget decisions=2
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=false
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=false
+S6Q1 RSM_REMAP target=property:TeamMembership.role_state state_property=role_state in_target=true align_output=true
+S6Q1 RSM_REMAP target=property:TeamMembership.role_state state_property=role_state in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:S6Host.[_isDeleted_,version] state_property=_isDeleted_ in_target=true align_output=true
+MIG pg keyset inTarget migrate: ok
+MIG pg keyset inTarget after migration: count=1 [[Text("h1"), Text("alive")]]
+RT sqlite ownedOnly compile ACCEPTED
+RT sqlite ownedOnly setup: ok
+RT sqlite ownedOnly create h1: ok -> count=1 [[Text("h1"), Null]]
+RT sqlite ownedOnly create born_dead (initial rule -> dead): ok -> count=2 [[Text("born_dead"), Null], [Text("h1"), Null]]
+RT sqlite ownedOnly transfer h1 alive->dead (kill event): raised ComputationFailed(
+  computation="s6_rsm",
+  message="RecordStateMachine attempted to write unowned property '_isDeleted_' on 'S6Host'",
+) -> count=2 [[Text("born_dead"), Null], [Text("h1"), Null]]
+RT pg ownedOnly compile ACCEPTED
+RT pg ownedOnly setup: ok
+RT pg ownedOnly create h1: ok -> count=1 [[Text("h1"), Null]]
+RT pg ownedOnly create born_dead (initial rule -> dead): ok -> count=2 [[Text("born_dead"), Null], [Text("h1"), Null]]
+RT pg ownedOnly transfer h1 alive->dead (kill event): raised ComputationFailed(
+  computation="s6_rsm",
+  message="RecordStateMachine attempted to write unowned property '_isDeleted_' on 'S6Host'",
+) -> count=2 [[Text("born_dead"), Null], [Text("h1"), Null]]
+MIG sqlite single ownedOnly v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG sqlite single ownedOnly other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG sqlite single ownedOnly decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[version] state_property=_isDeleted_ in_target=false align_output=true
+MIG sqlite single ownedOnly migrate: ok
+MIG sqlite single ownedOnly after migration: count=1 [[Text("h1"), Text("alive")]]
+MIG sqlite keyset ownedOnly v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG sqlite keyset ownedOnly other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG sqlite keyset ownedOnly decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[version] state_property=_isDeleted_ in_target=false align_output=true
+MIG sqlite keyset ownedOnly migrate: ok
+MIG sqlite keyset ownedOnly after migration: count=1 [[Text("h1"), Text("alive")]]
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+MIG pg single ownedOnly v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG pg single ownedOnly other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG pg single ownedOnly decisions=2
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:S6Host.[version] state_property=_isDeleted_ in_target=false align_output=true
+MIG pg single ownedOnly migrate: ok
+MIG pg single ownedOnly after migration: count=1 [[Text("h1"), Text("alive")]]
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=false
+MIG pg keyset ownedOnly v1 seeded: count=3 [
+  [Text("h1"), Text("alive")],
+  [Text("h2"), Text("zombie")],
+  [Text("h3"), Text("zombie")],
+]
+MIG pg keyset ownedOnly other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG pg keyset ownedOnly decisions=2
+S6Q1 RSM_REMAP target=properties:S6Host.[version] state_property=_isDeleted_ in_target=false align_output=true
+MIG pg keyset ownedOnly migrate: ok
+MIG pg keyset ownedOnly after migration: count=1 [[Text("h1"), Text("alive")]]
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=true
+S6Q1 RSM_REMAP target=properties:RsmArticle.[note,status,version] state_property=status in_target=true align_output=false
+S6Q1 RSM_REMAP target=property:TeamMembership.role_state state_property=role_state in_target=true align_output=true
+Total tests: 65, passed: 65, failed: 0.
+moon test --target native -p fluxionlab/axiom/migration  34.64s user 7.77s system 85% cpu 49.491 total

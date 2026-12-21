@@ -1,0 +1,11 @@
+# working tree of 7b59fcc
+## variant: none
+Total tests: 4, passed: 4, failed: 0.
+
+## variant: TW-update-no-guard
+[fluxionlab/axiom] test runtime/external_process_coownership_guard_test.mbt:801 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite") failed: src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: SQLite: expected DerivedFieldWriteForbidden(result_url) for Controller::update_fact even with version predicate, got Ok(())
+[fluxionlab/axiom] test runtime/external_process_coownership_guard_test.mbt:1112 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on SQLite") failed: src/runtime/external_process_coownership_guard_test.mbt:1105:3-1108:4@fluxionlab/axiom FAILED: SQLite: bare Controller update on concrete member must fail
+[fluxionlab/axiom] test runtime/external_process_coownership_guard_test.mbt:1119 ("DerivedFieldGuard MergedEntity ExternalProcess with concrete member RSM version guard on PostgreSQL") failed: src/runtime/external_process_coownership_guard_test.mbt:1105:3-1108:4@fluxionlab/axiom FAILED: PostgreSQL: bare Controller update on concrete member must fail
+[fluxionlab/axiom] test runtime/external_process_coownership_guard_test.mbt:808 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL") failed: src/runtime/external_process_coownership_guard_test.mbt:538:9-546:10@fluxionlab/axiom FAILED: PostgreSQL: expected DerivedFieldWriteForbidden(result_url) for Controller::update_fact even with version predicate, got Ok(())
+Total tests: 4, passed: 0, failed: 4.
+

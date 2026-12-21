@@ -1,0 +1,6 @@
+# distinct handle-id sets seen by build_source_map_impl during `moon test --target native` (all packages) on 3ab3a2a + q3d-sourcemap-ids-instrument.patch
+distinct source maps: 759  distinct ids: 2500
+distinct ids containing ':' : 643
+  by part before first ':' : {'global': 540, 'entity': 52, 'relation': 25, 'prop': 9, 'sync': 6, 'async': 2, 'property': 2, 'legacy': 2, 'rt22_count': 1, 'rt22_sum': 1, 'relprop': 1, 'shared': 1, 'downstream': 1}
+source maps with an id pair (a, b) where b starts with a+':' : 0
+distinct such pairs: 0

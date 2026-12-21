@@ -1,0 +1,110 @@
+# 3ab3a2a
+SQLITE Schema::compile ids avg, avg:b, global, (default) global:dict_c: ACCEPTED
+SQLITE resolved handle ids: ["global:dict_c", "avg", "avg:b", "global"]
+SQLITE v1 values: dict_a=Some(Float(2)) dict_b=Some(Float(20)) dict_c=Some(Float(2)) dict_d=Some(Float(20))
+SQLITE v1 avg keys: [
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:avg:b:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:dict_c:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+]
+SQLITE rebuild requirement: id=avg ctx=global:dict_a
+SQLITE rebuild requirement: id=global ctx=global:dict_d
+SQLITE migrate: ok
+SQLITE after migration avg keys: [
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+]
+SQLITE after migration values: dict_a=Some(Float(20)) dict_b=Some(Float(20)) dict_c=Some(Float(2)) dict_d=Some(Float(2))
+SQLITE after one more item (expect a=30 b=30 c=3 d=3): dict_a=Some(Float(30)) dict_b=Some(Float(30)) dict_c=Some(Float(3)) dict_d=Some(Float(3))
+SQLITE after one more item avg keys: [
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":90,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:avg:b:__global__"),
+    Text("{\"sum\":90,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":9,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:global:dict_c:__global__"),
+    Text("{\"sum\":9,\"count\":3}"),
+  ],
+]
+PG Schema::compile ids avg, avg:b, global, (default) global:dict_c: ACCEPTED
+PG resolved handle ids: ["global:dict_c", "avg", "avg:b", "global"]
+PG v1 values: dict_a=Some(Float(2)) dict_b=Some(Float(20)) dict_c=Some(Float(2)) dict_d=Some(Float(20))
+PG v1 avg keys: [
+  [
+    Text("__axiom_avg__:avg:b:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:dict_c:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+]
+PG rebuild requirement: id=avg ctx=global:dict_a
+PG rebuild requirement: id=global ctx=global:dict_d
+PG migrate: ok
+PG after migration avg keys: [
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":40,\"count\":2}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":4,\"count\":2}"),
+  ],
+]
+PG after migration values: dict_a=Some(Float(20)) dict_b=Some(Float(20)) dict_c=Some(Float(2)) dict_d=Some(Float(2))
+PG after one more item (expect a=30 b=30 c=3 d=3): dict_a=Some(Float(30)) dict_b=Some(Float(30)) dict_c=Some(Float(3)) dict_d=Some(Float(3))
+PG after one more item avg keys: [
+  [
+    Text("__axiom_avg__:avg:b:__global__"),
+    Text("{\"sum\":90,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:avg:__global__"),
+    Text("{\"sum\":90,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:global:dict_c:__global__"),
+    Text("{\"sum\":9,\"count\":3}"),
+  ],
+  [
+    Text("__axiom_avg__:global:__global__"),
+    Text("{\"sum\":9,\"count\":3}"),
+  ],
+]
+Total tests: 1, passed: 1, failed: 0.

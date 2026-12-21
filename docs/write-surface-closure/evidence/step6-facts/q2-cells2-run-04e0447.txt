@@ -1,0 +1,38 @@
+# 04e0447
+RT-STR sqlite setup: ok
+RT-STR sqlite create h1: ok -> count=1 [[Text("h1"), Text("alive")]]
+RT-STR sqlite create born_dead (initial rule -> dead): raised ComputationFailed(
+  computation="s6_rsm",
+  message="property '_isDeleted_' expects Text, got true",
+) -> count=1 [[Text("h1"), Text("alive")]]
+RT-STR sqlite transfer h1 alive->dead (kill event): raised ComputationFailed(
+  computation="s6_rsm",
+  message="property '_isDeleted_' expects Text, got true",
+) -> count=1 [[Text("h1"), Text("alive")]]
+RT-STR pg setup: ok
+RT-STR pg create h1: ok -> count=1 [[Text("h1"), Text("alive")]]
+RT-STR pg create born_dead (initial rule -> dead): raised ComputationFailed(
+  computation="s6_rsm",
+  message="property '_isDeleted_' expects Text, got true",
+) -> count=1 [[Text("h1"), Text("alive")]]
+RT-STR pg transfer h1 alive->dead (kill event): raised ComputationFailed(
+  computation="s6_rsm",
+  message="property '_isDeleted_' expects Text, got true",
+) -> count=1 [[Text("h1"), Text("alive")]]
+MIG-BOOL sqlite v1 seeded: count=2 [[Text("h1"), Int(0)], [Text("h2"), Int(0)]]
+MIG-BOOL sqlite other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG-BOOL sqlite decisions=2
+MIG-BOOL sqlite migrate: ok
+MIG-BOOL sqlite after migration: count=2 [[Text("h1"), Int(0)], [Text("h2"), Int(0)]]
+MIG-BOOL pg v1 seeded: count=2 [[Text("h1"), Bool(false)], [Text("h2"), Bool(false)]]
+MIG-BOOL pg other requirement: EventRebuildHandler(
+  data_context="properties:S6Host:version,_isDeleted_",
+  reason="event-based computation needs an external migration rebuild handler",
+)
+MIG-BOOL pg decisions=2
+MIG-BOOL pg migrate: ok
+MIG-BOOL pg after migration: count=2 [[Text("h1"), Bool(false)], [Text("h2"), Bool(false)]]
+Total tests: 1, passed: 1, failed: 0.
