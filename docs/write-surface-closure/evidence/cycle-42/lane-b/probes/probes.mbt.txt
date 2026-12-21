@@ -176,10 +176,15 @@ async fn c42b_show(
 /// 3. OV-010: a real `AH` with k=sync; the async computation returns SyncMutations with one forged Create `Ord`.
 /// 4. OV-017: the task of a1 is completed by a worker with result "forge"; handle_async_return applies
 ///    AsyncReturnApplyResult::Mutations with a forged Create `Ord` and a forged Create `Job` for j1. Then (TR-011) the
-///    worker update runs again on the applied task with result "again", followed by handle_async_return.
+///    worker update runs again on the applied task with result "again", followed by handle_async_return (step 4b;
+///    the second return is AsyncReturnApplyResult::Value, so it is also the control for step 4).
 /// 5. OV-003: the application computation returns ComputationOutput::Mutations with four forged events: Create `Ord`
 ///    (no such row), Delete `Ord` o1 (the row stays), Create `Job` j1 with attempt_fence=500, Delete `AH` a2 (the
 ///    row stays).
+/// 6. OV-017 inside scheduler propagation: a real `AH` with k=resolved; compute returns Resolved and async_return
+///    returns AsyncReturnApplyResult::Mutations with a forged Create `Job` for j1 (attempt_fence=900).
+/// 7. OV-010 with `Job`: a real `AH` with k=syncjob; compute returns SyncMutations with a forged Create `Job` for j1
+///    (attempt_fence=1200).
 async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
   let schema = c42b_schema()
   let ids : C42bIds = { o1: "", j1: "", a1: "" }
@@ -235,7 +240,16 @@ async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Uni
           }
           None => ""
         }
-        if k == "sync" {
+        if k == "resolved" {
+          @axiom.AsyncComputeOutcome::Resolved(result=Json::string("forge-job"), args=Json::string(k))
+        } else if k == "syncjob" {
+          @axiom.AsyncComputeOutcome::SyncMutations([
+            c42b_forged(@axiom.MutationEventKind::Create, "Job", ids.j1, [
+              ("label", @axiom.SqlValue::Text("forged")),
+              ("attempt_fence", @axiom.SqlValue::Int(1200L)),
+            ]),
+          ])
+        } else if k == "sync" {
           @axiom.AsyncComputeOutcome::SyncMutations([
             c42b_forged(@axiom.MutationEventKind::Create, "Ord", "forged-ov010", [
               ("code", @axiom.SqlValue::Text("forged-ov010")),
@@ -259,6 +273,13 @@ async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Uni
               c42b_forged(@axiom.MutationEventKind::Create, "Job", ids.j1, [
                 ("label", @axiom.SqlValue::Text("forged")),
                 ("attempt_fence", @axiom.SqlValue::Int(700L)),
+              ]),
+            ])
+          Some(String("forge-job")) =>
+            @axiom.AsyncReturnApplyResult::Mutations([
+              c42b_forged(@axiom.MutationEventKind::Create, "Job", ids.j1, [
+                ("label", @axiom.SqlValue::Text("forged")),
+                ("attempt_fence", @axiom.SqlValue::Int(900L)),
               ]),
             ])
           _ => @axiom.AsyncReturnApplyResult::Value(@axiom.SqlValue::Text("returned"))
@@ -301,6 +322,7 @@ async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Uni
   step("3 OV-010 SyncMutations", async fn() raise Error {
     let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("sync"))]))
   })
+  let a1_task : Ref[Int64] = Ref::new(-1L)
   step("4 OV-017 AsyncReturnApplyResult::Mutations", async fn() raise Error {
     let tasks = eng.list_tasks(driver, "ah_score")
     let mut tid = -1L
@@ -313,19 +335,29 @@ async fn c42b_events_run(label : String, driver : &@axiom.DatabaseDriver) -> Uni
     println(label + " [4] complete_task_as_worker rows=" + n.to_string())
     let out = eng.handle_async_return(ctrl, "ah_score", tid)
     println(label + " [4] handle_async_return -> " + @debug.to_string(out))
+    a1_task.val = tid
+  })
+  step("4b TR-011 re-completion; control for OV-017 (Value)", async fn() raise Error {
     // TR-011: the worker update filters on the task id only; run it again on the applied task with another result.
+    let tid = a1_task.val
     let n2 = eng.complete_task_as_worker(driver, "ah_score", tid, Json::string("again"))
-    println(label + " [4] complete_task_as_worker on the applied task rows=" + n2.to_string())
+    println(label + " [4b] complete_task_as_worker on the applied task rows=" + n2.to_string())
     for t in eng.list_tasks(driver, "ah_score") {
       if t.id == tid {
-        println(label + " [4] that task now: status=" + @debug.to_string(t.status) + " result=" + @debug.to_string(t.result))
+        println(label + " [4b] that task now: status=" + @debug.to_string(t.status) + " result=" + @debug.to_string(t.result))
       }
     }
     let out2 = eng.handle_async_return(ctrl, "ah_score", tid)
-    println(label + " [4] handle_async_return again -> " + @debug.to_string(out2))
+    println(label + " [4b] handle_async_return again -> " + @debug.to_string(out2))
   })
   step("5 OV-003 ComputationOutput::Mutations", async fn() raise Error {
     let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("forge"))]))
+  })
+  step("6 OV-017 via Resolved (Job)", async fn() raise Error {
+    let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("resolved"))]))
+  })
+  step("7 OV-010 SyncMutations (Job)", async fn() raise Error {
+    let _ = tw.create_fact("AH", Map([("k", @axiom.SqlValue::Text("syncjob"))]))
   })
 }
 
