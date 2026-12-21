@@ -21,3 +21,5 @@ Forward rewrite (scripts copied unchanged from evidence/cycle-26/review-c25/, wh
                                  wrong order give 58 differing files
 09-gate-checks.txt               ci.sh summary on 7b20b6c (exit 0, 82/840/807), git status after ci.sh and after
                                  moon info && moon fmt, atomic_* grep, field / facade absence, json files, prototype, core import
+10-probes.sh / .txt              contract-2 probes copied one at a time into an export of 7b20b6c, moon check --target native
+                                 ("exit=" is the exit of the pipe; the error counts are the result)
