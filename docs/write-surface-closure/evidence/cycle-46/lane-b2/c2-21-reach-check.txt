@@ -1,0 +1,15 @@
+# tree: 56b22c8
+## variant control (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant reach-374 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+Total tests: 1, passed: 1, failed: 0.
+
+## variant reach-424 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+C2-21 variant: ctrl_bad write reached
+Error: failed to run test for target Native
+
+## variant reach-466 (src/computations/v2_keyed_projection_contract_test.mbt, block 0)
+C2-21 variant: ctrl_wrong write reached
+Error: failed to run test for target Native
+
