@@ -7,7 +7,14 @@
 **提交。**
 - `652d219`：步提交，只改测试文件与 4 个 `moon.pkg`。
 - `6b0345e`：`test-changes.md` 的两节与本目录的脚本和输出。
-- 其后的提交：`division/`（改写后的单元表），以及本文件与 `retro-entry.md`。
+- `effa479`：`division/`（改写后的单元表），以及本文件与 `retro-entry.md` 的初稿。
+- `14706d6`、`707aff6`：顾问意见之后的修正（见 `retro-entry.md`「顾问意见与处理」）：
+  - 筛选表各行首列改为「筛 C2-NN」，与划分表的行区分开；
+  - `rev_compare.py` 加「本步改动的文件与基线比较」一节；
+  - `gates.sh` 中 outsider 副本的工作目录改到 `<暂存目录>` 参数之下；
+  - `r04-runtime-first.sh` 文件头写出重建第一阶段工作树的命令；
+  - 新增 `gates-vs-c38.sh` 与其输出。
+- 最后一个提交只改本文件与 `retro-entry.md`。
 
 ## 1. 修改的文件与条目
 
@@ -54,7 +61,11 @@
 
 **契约 3 B 类（第 3 条）。** 命令：`python3 -I rev_compare.py 652d219 <暂存目录>`，退出码 0，输出 `rev-compare.txt`。
 - 对象：自 `e225a67` 起改动或新增的 145 个文件，按 `reverse.py` 第 1–5 条还原后 `moon fmt`，与基线比较。
-  - 逐字节相同 138 个。本步改的 106 个测试文件里，除 M-01 改过的 `v21_bt_hooks_and_atomic_baseline_test.mbt` 外，都在这 138 个之中。
+  - 逐字节相同 138 个。
+  - 本步改的 106 个测试文件，按同一比较分：逐字节相同 103、不同 2、新增 1（`rev-compare.txt`「files changed by d2fef42..652d219」一行，由命令给出）。
+    - 不同的 2 个是 M-01 改过的 `v21_bt_hooks_and_atomic_baseline_test.mbt` 与 `pg_retention_and_atomic_test.mbt`。
+    - 新增的 1 个是 M-01 新增的 `atomic_baseline_dispatch_in_business_transaction_test.mbt`（C1-013）。它没有基线，它的检查只有下面与 `d2fef42` 的比较。
+    - 这与第 (1a) 步试改写的 103 / 2 / 1 相同。
   - 不同 3 个：`README.mbt.md` 与 M-01 的两个文件。
     - 剩余差异块各自落在 `test-changes.md` 所列的范围内：README 的第 314、322 两行；W2-A、W2-B 与 C2-11、W2-C 的行范围。
     - 落在所列范围之外的块为 0。
@@ -81,13 +92,16 @@
 
 **门禁。** `bash gates.sh 652d219 <暂存目录>`，整体退出码 0。29 条命令中 28 条退出码 0；另 1 条退出码 1，是 `.mbti` 差异的 grep 没有匹配，即本步 `.mbti` 无改动。各节结果：
 - `moon info && moon fmt` 之后 `src/` 与 `README.mbt.md` 无差异。
-- 测试支撑边界 (i)–(vi) 与第 (1a) 步相同。(iii) 的主导入块仍只有 `src/runtime/moon.pkg`，另有 4 个包在 `for "test"` / `for "wbtest"` 块导入。
+- 测试支撑边界：(i)–(vi) 各节与第 38 圈 A 路验收者的 `acceptor/gates-own.txt` 用命令比对（`gates-vs-c38.sh`，输出 `gates-vs-c38.txt`）。
+  - 唯一的差别在 (iii)：多出 6 行，即 4 个包在 `for "test"` / `for "wbtest"` 块的导入。这是改写条件第 1 条要求的。
+  - 主导入块仍只有 `src/runtime/moon.pkg`。
 - `@kernel.Cap`：65 行，五种泄漏形态各为 0。
 - `06-new-pub-lines.sh`：缺失 0。
 - `07-ungated-storage-symbols.sh`：0。
 - `evidence/cycle-34/outsider.py`：两个目标各 13 例，失败 0。
 - `acceptor/outsider_ts.py`：两个目标都 4/4 符合预期。
 - `population.md`：未改。
+- 锁定的划分：`test-changes.md` 自 `d2fef42` 起删除的行为 0；以 `| C2-` 开头的行仍是 66 个，`| C1-` 仍是 273 个，筛选表 60 行以 `| 筛 C2-` 开头（`gates-vs-c38.txt` 末节）。
 
 ## 3. 进度量
 
@@ -101,15 +115,17 @@
 
 - **outsider.py 的工作目录。** `evidence/cycle-34/outsider.py` 把工作目录写死在暂存目录下另一个角色的子目录里。本步不读写别的子目录，所以 `gates.sh` 先复制一份，只把这个路径改到本角色的暂存子目录之下，再运行这份副本。`gates.txt` 里有两者的 `diff`：只差 2 行，即这一个路径的新旧两行。第 38 圈验收者的做法相同（`acceptor/02-checks.txt`「scratch path changed only」）。
 - **第一类表的 `296daad` 行一栏。** 本步之后，第 (1a) 步表中按 `296daad` 记的行号对 `652d219` 不再成立，因为 `moon fmt` 重排了换行。B 类判据与筛选表都只用基线行，那两张表锁定，本步未改。筛选表另给了还原后的行范围。
-- **`rev_compare.py` 读 `test-changes.md`。** 筛选表重复了 C2 编号，所以脚本对同一编号只读一次，并断言两处的文件、单元与基线范围一致。三份输出在加这一条前后逐字节相同。
+- **`rev_compare.py` 读 `test-changes.md`。** 它只读以 `| C1-`、`| C2-` 开头的行。筛选表各行以 `| 筛 C2-` 开头，不会被读入。第 38 圈验收者的 `acceptor/compare.py` 要求第 6 栏是数字，也不会读入这些行。
+- **R-04 的第一阶段工作树没有提交。** 重建它的三条命令写在 `r04-runtime-first.sh` 文件头，从 `d2fef42` 起做。
 - **README 的普查单元数** 由 `classify.py` 得出，它同时读 M-06 的普查表。这张 M-06 表只在 native 上取，只用来归单元。
 
 ## 6. 实际投入
 
 - 派发提交 `d2fef42` 在 22:47:56，本角色第一条带时刻的命令在 22:49。
-- 步提交 `652d219` 在 22:50，证据提交 `6b0345e` 在 22:55，提案约 22:58 写完。最后一个提交的时刻见 `git log`。
-- `ci.sh` 跑 1 次，156 秒。普查跑 3 次：m05 两个目标、m06 native。`rev_compare.py` 跑 3 次。`gates.sh` 跑 1 次。
-- 预计是 30–60 分钟。实际按时刻，从派发提交到写完提案约 11 分钟，读入在内。
+- 步提交 `652d219` 在 22:50，证据提交 `6b0345e` 在 22:55，提案初稿 `effa479` 约 22:58。
+- 顾问之后的修正 `14706d6`、`707aff6` 在 23:01；最后一个提交的时刻见 `git log`。
+- `ci.sh` 跑 1 次，156 秒。普查跑 3 次：m05 两个目标、m06 native。`rev_compare.py` 的三种运行各跑 3 遍。`gates.sh` 跑 2 次：修正前、修正后。
+- 预计是 30–60 分钟。实际按时刻，从派发提交到最后一个提交约 15 分钟，读入在内。
 
 ## 7. 下一步与请求
 
