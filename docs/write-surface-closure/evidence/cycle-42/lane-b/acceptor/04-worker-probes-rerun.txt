@@ -1,0 +1,17 @@
+# worker probes rerun: bash docs/write-surface-closure/evidence/cycle-42/lane-b/probes/run.sh 4128fcc <scratch> in a clean clone at 51a4b9b; exit=0; last line of rerun:
+Total tests: 3, passed: 3, failed: 0.
+# raw diff vs committed output (first line dropped):        8 lines, all from interleaving of PostgreSQL output across tests
+# per label, rerun vs committed (md5 of the label's lines in order):
+F sqlite: lines=144 identical=yes
+F postgres: lines=144 identical=yes
+N8 sqlite: lines=7 identical=yes
+N8 postgres: lines=7 identical=yes
+N8-control sqlite: lines=5 identical=yes
+N8-control postgres: lines=5 identical=yes
+N9 sqlite: lines=1 identical=yes
+N9 postgres: lines=1 identical=yes
+# sqlite vs postgres in the rerun, label prefix stripped:
+F: identical
+N8: identical
+N8-control: identical
+N9: identical
