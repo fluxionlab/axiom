@@ -1,0 +1,29 @@
+Warning: [0007]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/process-review-3/b/copy2/src/runtime/audit.mbt:32:8 ]
+    │
+ 32 │   priv tx : &@driver.TransactionConn
+    │        ─┬  
+    │         ╰── Warning (unused_field): Field 'tx' is never read
+────╯
+Warning: [0007]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/process-review-3/b/copy2/src/runtime/audit.mbt:35:8 ]
+    │
+ 35 │   priv derived_guard : DerivedFieldGuard
+    │        ──────┬──────  
+    │              ╰──────── Warning (unused_field): Field 'derived_guard' is never read
+────╯
+Warning: [0007]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/process-review-3/b/copy2/src/runtime/audit.mbt:36:8 ]
+    │
+ 36 │   priv touched_secret_values : Array[String]
+    │        ──────────┬──────────  
+    │                  ╰──────────── Warning (unused_field): Field 'touched_secret_values' is never read
+────╯
+Warning: [0007]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/process-review-3/b/copy2/src/runtime/audit.mbt:45:8 ]
+    │
+ 45 │   priv insert_clock_ms : Int64
+    │        ───────┬───────  
+    │               ╰───────── Warning (unused_field): Field 'insert_clock_ms' is never read
+────╯
+Finished. moon: ran 1 task, now up to date (4 warnings, 0 errors)

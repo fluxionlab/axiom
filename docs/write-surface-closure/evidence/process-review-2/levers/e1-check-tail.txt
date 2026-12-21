@@ -1,0 +1,5 @@
+      │                          ─────┬─────  
+      │                               ╰─────── Type @fluxionlab/axiom/runtime.Controller has no method create_fact.
+──────╯
+Failed with 218 warnings, 2569 errors.
+Error: failed when checking project
