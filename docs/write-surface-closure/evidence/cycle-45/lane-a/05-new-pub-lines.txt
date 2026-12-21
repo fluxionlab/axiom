@@ -1,4 +1,4 @@
-# rev e86b4ba
+# rev 04e0447
 non-internal .mbti files: 9
 added lines: 99
 ## added lines that are not pub lines (printed for inspection)
@@ -102,4 +102,3 @@ ERStorage::update_with_relations SW-041
 ERStorage::update_with_relations_in_tx SW-042
 ERStorage::upsert_by_key SW-043
 ERStorage::upsert_by_key_in_tx SW-044
-exit=0

@@ -1,4 +1,4 @@
-# 13: bash scripts/escape-proof.sh --target native src/migration e86b4ba 'async task table retired name*'  (tests of e550800)
+# 13: bash scripts/escape-proof.sh --target native src/migration e86b4ba 'async task table retired name*'  (tests of 9224431; escape-proof overlays the working-tree test files)
 escape-proof: package src/migration, target native, pre-fix ref e86b4ba (e86b4ba), filter 'async task table retired name*'
 escape-proof: overlaid 28 test file(s) from the working tree
 escape-proof: building tests...

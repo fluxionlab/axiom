@@ -17,4 +17,3 @@
 -
 
 methods differing or unknown: 1
-exit=0

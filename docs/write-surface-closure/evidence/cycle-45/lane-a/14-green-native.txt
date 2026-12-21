@@ -1,4 +1,4 @@
-# 14: green on e550800: moon test --target native (root late-registration tests; migration 'async task table*'; async_computations package)
-Total tests: 7, passed: 7, failed: 0.
+# 14: green on 9224431: moon test --target native (root late-registration tests; migration 'async task table*'; async_computations package)
+Total tests: 8, passed: 8, failed: 0.
 Total tests: 7, passed: 7, failed: 0.
 Total tests: 72, passed: 72, failed: 0.

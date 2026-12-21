@@ -1,4 +1,4 @@
-# 13: bash scripts/escape-proof.sh --target native src e86b4ba 'async task table late registration*'  (tests of e550800)
+# 13: bash scripts/escape-proof.sh --target native src e86b4ba 'async task table late registration*'  (tests of 9224431; escape-proof overlays the working-tree test files)
 escape-proof: package src, target native, pre-fix ref e86b4ba (e86b4ba), filter 'async task table late registration*'
 escape-proof: overlaid 43 test file(s) from the working tree
 escape-proof: building tests...
@@ -82,5 +82,5 @@ diff:
   -["pending"] +[],
   [("t1", "pending"), ("t2", "done"), ("t3", "success")],
 )
-Total tests: 7, passed: 5, failed: 2.
+Total tests: 8, passed: 6, failed: 2.
 ESCAPE-PROOF: red [test-failure]
