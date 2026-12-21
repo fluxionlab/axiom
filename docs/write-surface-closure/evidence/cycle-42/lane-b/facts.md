@@ -2,14 +2,14 @@
 
 本文件是 M-04 第 (2b) 步（事件通道与异步引擎，14 行）的事实表，供验收者在步提交上读。
 
-- **读的代码。** `src/` 与 `2ffeee0` 相同。探针在步提交上重跑过，`probes/probes-output-native.txt` 首行 `git diff --quiet 2ffeee0 <步提交> -- src` 退出码 0。下文 `文件:行` 都指这份 `src/`。
+- **读的代码。** `src/` 与 `2ffeee0` 相同。探针在第一个步提交 `3a3c22d` 上重跑过，`probes/probes-output-native.txt` 首行 `git diff --quiet 2ffeee0 3a3c22d -- src` 退出码 0。下文 `文件:行` 都指这份 `src/`。
 - **路径简写。** 不带路径的文件名指本目录 `docs/write-surface-closure/evidence/cycle-42/lane-b/` 下的文件；`evidence/…` 指 `docs/write-surface-closure/evidence/…`。`engine.mbt`、`handle.mbt`、`ddl.mbt`、`outbox.mbt`、`scheduled_trigger.mbt`、`external_process.mbt` 在 `src/async_computations/`；`scheduler.mbt`、`controller.mbt`、`protocol.mbt` 在 `src/runtime/`；`scoped_sequence.mbt` 在 `src/computations/`。
 - **栏的含义同 `evidence/cycle-40/lane-b/facts.md` 第 2 节。** 「对照」按「钉住之后」的口径：落在绑定声明的目标之外、又不是生命周期后果的，标**越出**；设计未定的，标**待定**并写出事实；没有绑定可对照的（调用方直接调用的入口、引擎自己的建表），写「无绑定」并写出由谁选定。
 - **「由谁选定」的写法。** 「handle」指该计算的代码（内建的或应用的回调）；「应用」指应用写的回调（Custom 的处理函数、异步定义的 `compute` 与 `async_return`）；「调用方」指不在计算上下文里的调用者；「引擎定义」指经 `AsyncComputationEngine::register`（`engine.mbt:33`，总体行 AD-002）登记的 `AsyncComputationDef`。
 - **探针。** 都是读码之后执行的：
   - 源文件 `probes/probes.mbt.txt`，入口 `probes/run.sh`，输出 `probes/probes-output-native.txt`；
   - 探针 F（F 的第 1–5 步，含两个对照）、N8（含对照）、N9；
-  - `--target native`；每个探针在 SQLite 与隔离的 PostgreSQL（`127.0.0.1:55439`，`with_isolated_pg_db`）上各跑一次，两库输出逐行相同（除库名前缀）；
+  - `--target native`；每个探针在 SQLite 与隔离的 PostgreSQL（`127.0.0.1:55439`，`with_isolated_pg_db`）上各跑一次，去掉标签前缀后，每个探针在两库上的输出逐行相同（PostgreSQL 上几个测试的输出相互交错，按标签分开比较）；
   - 放在仓库外的副本里跑，不改 `src/`。
 
 ## 1. 门禁
