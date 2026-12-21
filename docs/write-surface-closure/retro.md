@@ -2857,3 +2857,12 @@
   5. 墙钟：按提交时刻写出，注明它不是本角色的墙钟。
   6. 最后一个提交只改 `retro.md` 与 `evidence/cycle-35/proposal.md`。
 - **下一步**：主 agent 做范围核对并起第 35 圈验收者。
+
+## 派发 · 主 agent · 2026-12-21 · 第 35 圈验收
+
+- **模型与强度**：Claude Fable 5.2，会话默认。
+- **工作者的用量**（执行环境报告）：164,078 token，121 次工具调用，墙钟约 26 分钟。
+- **角色结束后的范围核对**（`git diff --name-only 777da16..HEAD`；`retro.md` 的删行检索）：`src/` 18 个文件；`src/` 与 `evidence/cycle-35/` 之外只改了 `test-changes.md` 与 `retro.md`；验收记录、设计、账本、`population.md` 未改；`retro.md` 删去 0 行；最后一个提交只改 `retro.md` 与 `evidence/cycle-35/proposal.md`。
+- **工作者没有提问。**
+- **派发**：验收者（新起），Claude Opus 5.5 high；brief 加顾问那一句，写明提案位置与本角色的暂存子目录。
+- **下一步**：验收者结束后做范围核对，按结论处理。
