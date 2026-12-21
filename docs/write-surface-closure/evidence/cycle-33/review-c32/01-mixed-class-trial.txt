@@ -1,0 +1,69 @@
+# tree: src/ of 0a81e35, docs/ of cf20b1c; run: python3 -B $D/handle_types.py --derived > types.txt; python3 -I mixed.py docs/write-surface-closure/population.md types.txt
+# types: 50
+
+## ComputationContext: write-reaching rows in 3.1 = 19; remaining classes = 2
+  内核跨包管道: TR-145, TR-146, TR-148, TR-149, TR-163
+  由声明驱动的框架写: TR-150, TR-151, TR-152, TR-153, TR-154, TR-155, TR-156, TR-157, TR-159, TR-160, TR-161, TR-162
+  closed by this item (not remaining): TR-147, TR-158
+  hand-out rows naming ComputationContext (.mbti position, 交出句柄):
+    HX-003 AsyncComputationDef.resolve_target_ids @ src/async_computations/pkg.generated.mbti:77 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-004 AsyncComputationDef.compute @ src/async_computations/pkg.generated.mbti:78 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-005 AsyncComputationDef::new @ src/async_computations/pkg.generated.mbti:81 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-006 AsyncReturnContext.comp_ctx @ src/async_computations/pkg.generated.mbti:140 | tentative: 由声明驱动的框架写 / disp 暂定 | step M-04 末
+    HX-007 ComputationCallbacks::register_dictionary_compute @ src/computations/pkg.generated.mbti:52 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-008 ComputationCallbacks::register_dictionary_incremental @ src/computations/pkg.generated.mbti:53 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-009 ComputationCallbacks::register_keyed_projection @ src/computations/pkg.generated.mbti:55 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-010 ComputationCallbacks::register_realtime_next @ src/computations/pkg.generated.mbti:56 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-011 ComputationCallbacks::register_realtime_value @ src/computations/pkg.generated.mbti:57 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-012 ComputationCallbacks::register_record_state_patch @ src/computations/pkg.generated.mbti:58 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-013 ComputationCallbacks::register_state_mutation @ src/computations/pkg.generated.mbti:59 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-014 ComputationCallbacks::register_state_target @ src/computations/pkg.generated.mbti:60 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-015 ComputationCallbacks::register_transform_data @ src/computations/pkg.generated.mbti:63 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-016 ComputationCallbacks::register_transform_event @ src/computations/pkg.generated.mbti:64 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-017 ComputationCallbacks::register_transform_event_property @ src/computations/pkg.generated.mbti:65 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-018 ComputationCallbacks::register_transform_event_target @ src/computations/pkg.generated.mbti:66 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-019 ComputationCallbacks::register_transform_property @ src/computations/pkg.generated.mbti:67 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-020 CustomComputationHandlers.compute_full @ src/computations/pkg.generated.mbti:79 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-021 CustomComputationHandlers.compute_incremental @ src/computations/pkg.generated.mbti:80 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-022 CustomComputationHandlers.apply_event @ src/computations/pkg.generated.mbti:81 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-023 CustomComputationHandlers.resolve_target_ids @ src/computations/pkg.generated.mbti:82 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-024 CustomComputationHandlers::new @ src/computations/pkg.generated.mbti:84 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-025 type CustomEventFn @ src/computations/pkg.generated.mbti:268 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-026 type CustomFullFn @ src/computations/pkg.generated.mbti:270 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-027 type CustomIncrementalFn @ src/computations/pkg.generated.mbti:272 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-028 type CustomTargetFn @ src/computations/pkg.generated.mbti:276 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-029 type DictionaryComputeFn @ src/computations/pkg.generated.mbti:278 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-030 type DictionaryIncrementalFn @ src/computations/pkg.generated.mbti:280 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-031 type KeyedProjectionFn @ src/computations/pkg.generated.mbti:284 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-032 type RealTimeNextFn @ src/computations/pkg.generated.mbti:286 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-033 type RealTimeValueFn @ src/computations/pkg.generated.mbti:288 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-034 type RecordStatePatchFn @ src/computations/pkg.generated.mbti:290 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-035 type StateMutationFn @ src/computations/pkg.generated.mbti:292 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-036 type StateTargetFn @ src/computations/pkg.generated.mbti:294 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-037 type TransformDataFn @ src/computations/pkg.generated.mbti:298 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-038 type TransformEventFn @ src/computations/pkg.generated.mbti:300 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-039 type TransformEventPropertyFn @ src/computations/pkg.generated.mbti:302 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-040 type TransformEventTargetFn @ src/computations/pkg.generated.mbti:304 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-041 type TransformPropertyFn @ src/computations/pkg.generated.mbti:306 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-066 trait ComputationHandle::resolve_target_ids @ src/runtime/pkg.generated.mbti:881 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-067 trait ComputationHandle::compute_full @ src/runtime/pkg.generated.mbti:882 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-068 trait ComputationHandle::compute_incremental @ src/runtime/pkg.generated.mbti:883 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-069 trait ComputationHandle::compute_batch_incremental @ src/runtime/pkg.generated.mbti:884 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-070 trait ComputationHandle::apply_event @ src/runtime/pkg.generated.mbti:885 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-074 trait RuntimeHook::after_propagation_before_finalize @ src/runtime/pkg.generated.mbti:906 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-076 trait RuntimeHook::on_async_scheduled @ src/runtime/pkg.generated.mbti:909 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+    HX-077 trait RuntimeHook::on_schedule_timer @ src/runtime/pkg.generated.mbti:910 | tentative: 范围外并已登记 / disp 暂定 | step M-04 末
+
+## ManagedRuntime: write-reaching rows in 3.1 = 6; remaining classes = 2
+  交互之内的写: TR-004, TR-005
+  由声明驱动的框架写: TR-001, TR-006
+  closed by this item (not remaining): TR-002, TR-003
+  hand-out rows naming ManagedRuntime (.mbti position, 交出句柄):
+    HX-087 new_managed_controller @ src/pkg.generated.mbti:148 | tentative: 由声明驱动的框架写 / disp 暂定 | step M-06 末
+
+## PostCommitContext: write-reaching rows in 3.1 = 3; remaining classes = 2
+  交互之内的写: TR-142
+  由声明驱动的框架写: TR-143, TR-144
+  closed by this item (not remaining): -
+  hand-out rows naming PostCommitContext (.mbti position, 交出句柄):
+    HX-057 Controller::register_post_commit @ src/runtime/pkg.generated.mbti:422 | tentative: 范围外并已登记 / disp 暂定 | step M-03 末

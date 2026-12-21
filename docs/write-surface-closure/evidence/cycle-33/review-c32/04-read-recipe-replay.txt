@@ -1,0 +1,15 @@
+# Replay of the acceptor read recipe (design contract 1 C 「验收者的读入步骤」) on cycle 32, with the placeholder written as a full path.
+$ P=$(git log --format=%h -n1 2e6a340 -- docs/write-surface-closure/write-surface-closure-acceptance.md)
+P=2e6a340
+$ Q=$(git log --format=%h -n2 2e6a340 -- docs/write-surface-closure/write-surface-closure-acceptance.md | sed -n 2p)
+Q=10391da
+$ git log --format=%h 10391da..2e6a340^ -- docs/write-surface-closure/population.md
+84f2d27
+8fc9285
+parent of the first step commit: de04ad1
+
+# Same replay in the form used from cycle 34 (proposal in its own file, so Q is the last commit touching the acceptance record before P): Q = git log -n1 P^ -- <acceptance record>
+Q=10391da
+84f2d27
+8fc9285
+Expected (cycle 32 acceptance record): step commits 8fc9285, 84f2d27; parent de04ad1.
