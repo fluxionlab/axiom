@@ -1,0 +1,10 @@
+### 1691678: probe only
+ 394 PROBE-IE clean
+   6 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-1","owner_note":"note-acc-1-j1","held_credits":"10.00","sla_fence":1,"sla_due_at":null};created_at=<non-text>;result_ids_json=<non-text>
+   4 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-10","owner_note":"note-acc-10-j1","held_credits":"5.25","sla_fence":1,"sla_due_at":100873};created_at=<non-text>;result_ids_json=<non-text>
+   2 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-10","owner_note":"note-acc-10-j1","held_credits":"5.25","sla_fence":1,"sla_due_at":100769};created_at=<non-text>;result_ids_json=<non-text>
+### 1691678: probe + V1
+ 394 PROBE-IE secret-in-event
+   2 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-10","owner_note":"note-acc-10-j1","secret_token":"tok-sec-8-j1-s1","held_credits":"5.25","sla_fence":1,"sla_due_at":100761};created_at=<non-text>;result_ids_json=<non-text>
+   2 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-10","owner_note":"note-acc-10-j1","secret_token":"tok-sec-7-j1-s1","held_credits":"10.00","sla_fence":1,"sla_due_at":100795};created_at=<non-text>;result_ids_json=<non-text>
+   2 PROBE-SAMPLE id=rec_3;interaction_name=CreateFuzzJobQueued;user_id=<non-text>;payload_json={"id":"j1","account_id":"acc-10","owner_note":"note-acc-10-j1","secret_token":"tok-sec-5-j1-s1","held_credits":"5.25","sla_fence":1,"sla_due_at":100696};created_at=<non-text>;result_ids_json=<non-text>

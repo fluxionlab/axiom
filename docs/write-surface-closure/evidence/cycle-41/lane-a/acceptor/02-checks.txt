@@ -64,3 +64,23 @@ I. 不得退化
    body-cmp.txt：第 40 圈 body_cmp.py aefaae5 ef32873 -> 末行「methods differing or unknown: 1」，唯一差异仍是
    delete_relation 块尾 `@@ -50 +49,0 @@` 一个空行，与 d9076f6 上的基准相同。
    population.md、population-additions.md、README.mbt.md 在 85b5b54..31c8276 未改（git diff --name-only）。
+   （以上 A–I 节随 4cc1472 提交，早于读提案；mutations-rerun.txt 是之后用 mutations.sh 复跑全部变体的输出，结论相同。）
+
+J. 读提案之后的核对
+   台账条目 docs/escaped-defects/2026-12-22-computation-owner-from-handle-self-report.md：
+   git cat-file -e 718642133fcb9db550d8cfcfe5eff71292c0c84c^{commit} -> 可解析；issue: #23 与本任务其余 7 条相同；
+   tier full、mechanism admission-policy、B1、普查表 covered/debt 各行、red-first 的复跑步骤读过
+   （.agents/skills/escaped-defect/SKILL.md 第 86、117–119 行对照）。
+   protocol.mbt:543/547、556/562、570/577、592/597：四个内部状态写方法的第一句都是 require_internal_state_key；
+   只有 set_internal_state 带 @kernel.Cap。模块之内的键函数：agg_common.mbt:2980、transform.mbt:51、state_machine.mbt:44
+   都带 __axiom_ 前缀。
+   工作者证据只读了 08-fuzz-secret-probes.txt、fuzz_secret_probes.py 与 b7/compare.txt；其余以本角色自跑的为准。
+
+K. 顾问之后补查
+   payload-channel.sh <mutate.py 所在目录> <基线夹具的树> <ef32873 的树> -> payload-channel.txt：
+   V1（serialize_interaction_payload_json 不去掉秘密列名的键）在 1691678（夹具同 85b5b54）与 ef32873 上，
+   原模糊测试都通过；对照也都通过。
+   ie-probe.sh <mutate.py 所在目录> <基线夹具的树> -> ie-probe.txt：基线夹具上每次建行后读 _InteractionEvent_，
+   不加 V1 时 394 次都 clean；加 V1 时 394 次都含明文秘密。即 V1 生效，而基线断言看不见这条通道。
+   f15-handle-lines.txt：非内部 .mbti 中含 &ComputationHandle 的行，85b5b54 与 ef32873 各 21 行，
+   去掉行号后只差两行签名的 @kernel.Cap；另附 gates38-on-ef32873.txt 的 moon-exit=0 一行。
