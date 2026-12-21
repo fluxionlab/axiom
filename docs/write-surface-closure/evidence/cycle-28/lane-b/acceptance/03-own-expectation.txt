@@ -1,0 +1,10 @@
+# a-expect.py: independent expectation of every verdict from the population text and the changed base ranges of 02 (struct Controller block 1045-1084, runtime .mbti item 356-362, root .mbti 218, facade.mbt 159); no line means every row agrees
+rows 416 expected Counter({'重裁': 368, '沿用': 48}) tool Counter({'重裁': 368, '沿用': 48})
+# premise rows in rows.tsv
+TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162 HX-001 HX-058 HX-078 HX-080 HX-081 HX-085 HX-086 
+# locked rows (不再裁定) judged 重裁, by disposition
+2	不关闭
+1	改为私有
+46	加闸
+1	删除
+non-closure: HX-124 SN-007

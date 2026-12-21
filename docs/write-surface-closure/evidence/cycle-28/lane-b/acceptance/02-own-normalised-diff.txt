@@ -1,0 +1,51 @@
+# acceptor's own normalisation (a-norm.py, not carry.py) of 0a81e35 and d8989bb, moon fmt, then diff -rq of src/ (tests, internal excluded)
+Files 0a81e35/src/README.mbt.md and d8989bb/src/README.mbt.md differ
+Files 0a81e35/src/async_computations/moon.pkg and d8989bb/src/async_computations/moon.pkg differ
+Files 0a81e35/src/computations/moon.pkg and d8989bb/src/computations/moon.pkg differ
+Files 0a81e35/src/driver/moon.pkg and d8989bb/src/driver/moon.pkg differ
+Files 0a81e35/src/driver/pkg.generated.mbti and d8989bb/src/driver/pkg.generated.mbti differ
+Files 0a81e35/src/facade.mbt and d8989bb/src/facade.mbt differ
+Files 0a81e35/src/migration/moon.pkg and d8989bb/src/migration/moon.pkg differ
+Files 0a81e35/src/moon.pkg and d8989bb/src/moon.pkg differ
+Files 0a81e35/src/pkg.generated.mbti and d8989bb/src/pkg.generated.mbti differ
+Files 0a81e35/src/runtime/controller.mbt and d8989bb/src/runtime/controller.mbt differ
+Files 0a81e35/src/runtime/moon.pkg and d8989bb/src/runtime/moon.pkg differ
+Files 0a81e35/src/runtime/pkg.generated.mbti and d8989bb/src/runtime/pkg.generated.mbti differ
+Files 0a81e35/src/storage/moon.pkg and d8989bb/src/storage/moon.pkg differ
+Files 0a81e35/src/storage/pkg.generated.mbti and d8989bb/src/storage/pkg.generated.mbti differ
+# content (moon.pkg and README excluded)
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/driver/pkg.generated.mbti d8989bb/src/driver/pkg.generated.mbti
+5a6
+>   "fluxionlab/axiom/internal/kernel",
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/facade.mbt d8989bb/src/facade.mbt
+159d158
+<   with_transaction,
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/pkg.generated.mbti d8989bb/src/pkg.generated.mbti
+218,219d217
+< pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+< 
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/runtime/controller.mbt d8989bb/src/runtime/controller.mbt
+1050c1050
+<   storage : @storage.ERStorage
+---
+>   priv storage : @storage.ERStorage
+1450a1451,1459
+> }
+> 
+> ///|
+> /// Returns the relational storage handle this controller built from its schema.
+> /// The kernel capability parameter keeps the handle inside this module: code
+> /// outside the module cannot mint the capability and therefore cannot reach the
+> /// storage handle through a controller.
+> pub fn Controller::storage(self : Controller) -> @storage.ERStorage {
+>   self.storage
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/runtime/pkg.generated.mbti d8989bb/src/runtime/pkg.generated.mbti
+6a7
+>   "fluxionlab/axiom/internal/kernel",
+358d358
+<   storage : @storage.ERStorage
+438a439
+> pub fn Controller::storage(Self) -> @storage.ERStorage
+diff --color -r -x *_test.mbt -x *_wbtest.mbt -x internal -x _build -x .mooncakes -x moon.pkg -x README.mbt.md 0a81e35/src/storage/pkg.generated.mbti d8989bb/src/storage/pkg.generated.mbti
+6a7
+>   "fluxionlab/axiom/internal/kernel",

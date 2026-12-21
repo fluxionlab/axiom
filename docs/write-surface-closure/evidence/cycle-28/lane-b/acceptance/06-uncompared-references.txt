@@ -1,0 +1,11 @@
+# (a) unexpanded sections cited by the 8 carried rows (TR-164 附录 F; HX-119 附录 E; SN-001..006 (vi)-4 (vi)-5 附录 A 附录 C)
+附录 A: chars 40389, cites into a changed range: 0, with_transaction: 0, HX-053/Controller.storage: 0
+附录 C: chars 11553, cites into a changed range: 0, with_transaction: 0, HX-053/Controller.storage: 0
+附录 E: chars 1975, cites into a changed range: 0, with_transaction: 0, HX-053/Controller.storage: 0
+附录 F: chars 20286, cites into a changed range: 0, with_transaction: 0, HX-053/Controller.storage: 0
+(vi): chars 1280, cites into a changed range: 0, with_transaction: 0, HX-053/Controller.storage: 0
+# (b) carried rows 48; distinct identifiers named without a location: 102
+  names a changed symbol: @driver.with_transaction in ['SN-001', 'SN-005']
+  names a changed symbol: storage in ['HX-052']
+  `@driver.with_transaction` is the driver function (identical after normalisation; only the root re-export is gone);
+  `storage` in HX-052 is the parameter of ComputationContext::new, not the Controller field.

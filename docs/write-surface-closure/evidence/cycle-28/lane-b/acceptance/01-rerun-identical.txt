@@ -1,0 +1,9 @@
+# acceptor rerun of run.sh d8989bb on a clean clone at 0f7ed65: outputs compared byte for byte with the committed ones
+same 01-carry/rows.tsv
+same 01-carry/summary.txt
+same 02-rerun.txt
+same 03-controls.txt
+same 04-bases.txt
+same 05-bare-reading.txt
+same 06-normalised-diff.txt
+same 07-controller-rows.txt
