@@ -32,3 +32,7 @@ moon.pkg changes: internal/kernel imported in the main block of storage, runtime
 README.mbt.md / src/README.mbt.md and src/write_model_prototype/ do not call any of the 44 methods and are unchanged.
 test-changes.md: the 59 test files changed by 254b1e4 are listed as class 1 under "M-03 第 (1) 步" (file-list command, the one notation, evidence).
 `git ls-files | grep -E 'moon\.(mod|pkg)\.json' | wc -l` -> 0 (no moon.mod.json / moon.pkg.json created).
+08-cycle3-probe-at-head.txt: the cycle-3 H-2 global-key probe copied into a scratch copy of HEAD fails `moon check`: 8 errors.
+  4 are [4015] at lines 260/265/273/278 (the deleted Controller / scope atomic methods, as in cycles 5-23).
+  4 are at line 189, its positive control `ctrl.storage.set_global_value_in_tx(tx, ...)`, now requiring 5 arguments with @kernel.Cap.
+  This is the expected change named in the acceptance record ("当前应红"). The baseline rerun of the probe is not affected; it was not rerun here.

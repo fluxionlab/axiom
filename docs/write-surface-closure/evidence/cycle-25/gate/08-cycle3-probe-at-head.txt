@@ -1,0 +1,97 @@
+# copy of the working tree of c049245 (src identical to 254b1e4); evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt copied to src/ as a root-package blackbox test; moon check --target native
+# error codes:
+   2 Error: [4014]
+   4 Error: [4015]
+   1 Error: [4018]
+   1 Error: [4080]
+# full output (ANSI stripped, scratch paths shortened):
+Error: [4080]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:189:5 ]
+     │
+ 189 │     ctrl.storage.set_global_value_in_tx(tx, key, @axiom.SqlValue::Int(v))
+     │     ──────────────────────────────────┬──────────────────────────────────  
+     │                                       ╰──────────────────────────────────── This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.TransactionConn, String, @fluxionlab/axiom/driver.SqlValue) -> Unit raise @fluxionlab/axiom/storage.StorageError, which requires 5 arguments, but is given 4 arguments.
+─────╯
+Error: [4014]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:189:41 ]
+     │
+ 189 │     ctrl.storage.set_global_value_in_tx(tx, key, @axiom.SqlValue::Int(v))
+     │                                         ─┬  
+     │                                          ╰── Expr Type Mismatch
+        has type : &@fluxionlab/axiom/driver.TransactionConn
+        wanted   : @fluxionlab/axiom/internal/kernel.Cap
+─────╯
+Error: [4018]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:189:45 ]
+     │
+ 189 │     ctrl.storage.set_global_value_in_tx(tx, key, @axiom.SqlValue::Int(v))
+     │                                             ─┬─  
+     │                                              ╰─── Type String does not implement trait @fluxionlab/axiom/driver.TransactionConn: no `impl` is defined
+─────╯
+Error: [4014]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:189:50 ]
+     │
+ 189 │     ctrl.storage.set_global_value_in_tx(tx, key, @axiom.SqlValue::Int(v))
+     │                                                  ───────────┬───────────  
+     │                                                             ╰───────────── Constr Type Mismatch(constructor Int)
+        has type : @fluxionlab/axiom/driver.SqlValue
+        wanted   : String
+─────╯
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:29 ]
+     │
+ 260 │       let o = gk_atomic(op, async fn(t, d) { ctrl.atomic_increment(t, d) }, async fn(
+     │                             ──┬──  
+     │                               ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:51 ]
+     │
+ 260 │       let o = gk_atomic(op, async fn(t, d) { ctrl.atomic_increment(t, d) }, async fn(
+     │                                                   ────────┬───────  
+     │                                                           ╰───────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_increment.
+─────╯
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:260:77 ]
+     │
+ 260 │       let o = gk_atomic(op, async fn(t, d) { ctrl.atomic_increment(t, d) }, async fn(
+     │                                                                             ──┬──  
+     │                                                                               ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:265:14 ]
+     │
+ 265 │         ctrl.atomic_compare_and_set(t, e, n)
+     │              ───────────┬──────────  
+     │                         ╰──────────── Type @fluxionlab/axiom/runtime.Controller has no method atomic_compare_and_set.
+─────╯
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:25 ]
+     │
+ 273 │           gk_atomic(op, async fn(t, d) { scope.atomic_increment(t, d) }, async fn(
+     │                         ──┬──  
+     │                           ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:48 ]
+     │
+ 273 │           gk_atomic(op, async fn(t, d) { scope.atomic_increment(t, d) }, async fn(
+     │                                                ────────┬───────  
+     │                                                        ╰───────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_increment.
+─────╯
+Warning: [0067]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:273:74 ]
+     │
+ 273 │           gk_atomic(op, async fn(t, d) { scope.atomic_increment(t, d) }, async fn(
+     │                                                                          ──┬──  
+     │                                                                            ╰──── Warning (unused_async): This `async` annotation is useless.
+─────╯
+Error: [4015]
+     ╭─[ src/atomic_write_unowned_global_key_downstream_probe_test.mbt:278:19 ]
+     │
+ 278 │             scope.atomic_compare_and_set(t, e, n)
+     │                   ───────────┬──────────  
+     │                              ╰──────────── Type @fluxionlab/axiom/runtime.BusinessTransactionScope has no method atomic_compare_and_set.
+─────╯
+Failed with 4 warnings, 8 errors.
+Error: failed when checking project
