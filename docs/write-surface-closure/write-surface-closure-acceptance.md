@@ -1,255 +1,506 @@
 # 验收记录
 
-本文件每圈由验收者覆盖写入，保留下面四个常设段落，末尾是提案段。本版由第 27 圈验收者写入（2026-12-21），验收 M-03 第 (2) 步。
+本文件每圈由验收者覆盖写入。本版是第 28 圈（2026-12-21），两路并行：按设计第 6 节「派发的补充」(2)「合并」一条，主 agent 把两路各自的 `acceptance.md` 原样按路序拼入，没有改动其中任何一行；两段各自含四个常设段落与提案段。
 
-**结论：`接受`。** M-03 保持 `开放`（第 (3) 步起未做）。
+- A 路：M-03 第 (3) 步，结论 `接受`。原文件 `evidence/cycle-28/lane-a/acceptance.md`。
+- B 路：M-03 第 (3b) 步，结论 `接受`，带 1 张不阻塞的卡片。原文件 `evidence/cycle-28/lane-b/acceptance.md`。
+- 下一圈做哪一步、按哪一段的「下一步要达成的结果」执行，见设计状态头的 `next-step`。
 
-- **核验环境。** 在 `b536eba` 的干净克隆上核验，该提交的 `src/` 与 `README.mbt.md` 与步提交 `7b20b6c` 相同。证据在 `docs/write-surface-closure/evidence/cycle-27/acceptance/`，下文按文件编号引用。脚本都是验收者自己写的，没有用工作者的脚本。
-- **「下一步要达成的结果」第 1–9 条逐条核对，全部成立。**
-  1. **`Controller.storage`（HX-053）。** `src/runtime/pkg.generated.mbti` 中检索不到这个字段：`Controller` 的公开字段只剩 `schema`、`derived_guard`、`config`。替代它的访问器是 `pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage`（`02`）。
-  2. **三个符号加闸。** `.mbti` 中的签名：
-     - `Controller::driver(Self, @kernel.Cap)`；
-     - `Controller::read_replica_driver(Self, @kernel.Cap)`；
-     - `with_transaction(@kernel.Cap, &DatabaseDriver, …)`。
-     
-     基线上三者都不带能力参数（`02`）。
-  3. **根门面。** `src/pkg.generated.mbti` 中检索 `with_transaction` 为 0；基线上是第 218 行（`02`）。
-  4. **泄漏与新增 `pub`。**
-     - 九份非内部 `.mbti` 中，D-02 的五种形态都是 0。开放 trait 共 12 个，方法签名里没有一处提到 `kernel`。含 `@kernel.Cap` 的 48 行都是普通函数，能力是它们的直接参数（`02`）。
-     - 回调形态与 trait 形态两项检查各用合成的一行做过正对照，都能检出（`02` 末尾）。
-     - 与 `e225a67` 相比，新增 51 行：48 行 `pub`，3 行导入。48 行 `pub` 由验收者的命令逐行取名字，再到 `population.md` 与 `population-additions.md` 的符号栏里找：
-       - 44 行对到 SW 行；
-       - `with_transaction` 对到 HX-043，这条命令能取出泛型自由函数的名字；
-       - `Controller::driver` 对到 HX-054，`Controller::read_replica_driver` 对到 HX-055；
-       - `Controller::storage` 对到 HX-127；
-       - `MISSING` 为 0。
-     - 反对照：只查 `population.md` 时，`Controller::storage` 报缺失；虚构的符号也报缺失（`03`）。
-     - HX-127 写明取代 HX-053，处置为加闸；`population.md` 未改。
-  5. **`@kernel.Cap` 的位置。** 在非测试、非内部源码中：
-     - 参数声明 48 行；
-     - `@kernel.Cap::mint()` 300 处，全部处在调用实参的位置，没有赋值或绑定；
-     - 两者之外只有 2 行文档注释，其中不含 `@kernel.Cap`。
-     
-     按包统计：migration 148、runtime 60、async_computations 52、storage 38、computations 1、根包 1。铸造点清单在 `05`。它与工作者的 `evidence/cycle-27/gate/04-cap-positions-and-mint-sites.txt` 各有 300 个 `文件:行`，两个集合的对称差为 0（`05` 末尾）。
-  6. **门禁。**
-     - `bash scripts/ci.sh` 退出码 0，测试 82 / 840 / 807 全部通过，与第 25 圈相同，墙钟 162 秒（`01`）；
-     - 跑完 `ci.sh` 与 `moon info && moon fmt` 后，`git status` 都为空；
-     - 没有 `moon.mod.json` / `moon.pkg.json`；
-     - `src/write_model_prototype/` 与 `e225a67` 无差异；
-     - 九份 `.mbti` 中检索 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 为 0；
-     - `src/core/moon.pkg` 不导入 `internal/kernel`。三份 `moon.pkg` 的改动与设计所列的三处一致：`driver` 的主导入加了一行；`computations` 与根包从 `for "test"` 移到主导入（`04`）。
-     - 第 25 圈门禁一节的两项不得退化，也已核对（`04` 末尾）：
-       - `src/internal/kernel` 的公开面仍只有 `type Cap` 与 `Cap::mint()`；
-       - `808fc15..b536eba` 没有改动 `src/internal`、`population.md`、`evidence/cycle-6/` 与 `scripts/`；
-       - `src/`、`README.mbt.md` 与任务目录之外，没有文件被改动。
-  7. **契约 3 B 类。** 验收者另写了一个反向替换 `revcmp27.sh`：按第 1、2、3 条的顺序处理，访问器名是脚本里的常量。
-     - **前提。** 基线的测试与可执行文档中 `.storage(` 出现 0 次。
-     - **范围与结果。** 自 `e225a67` 以来改动或新增的 96 个文件：
-       - 92 个与基线逐字节相同；
-       - 1 个是 M-01 新增的文件；
-       - 3 个不同：`README.mbt.md` 只差第 314、322 两行；M-01 的两个文件还原后与 `a54b1dd`（M-03 之前）上的版本逐字节相同，所以剩余的差异仍只是第 5 圈裁定过的第二类范围。
-       - 只因 M-03 而与基线不同的文件为 0（`06`）。
-     - **对照**（`07`）：
-       - 规则顺序颠倒时 58 个文件不同，与设计写的数一致；
-       - 在一个已还原为相同的测试文件里改一个断言字面量，能被检出。
-     - **记录。** `test-changes.md` 第一类「M-03 第 (2) 步」一节列 79 个文件，等于 `git diff --name-only 808fc15 7b20b6c` 的测试文件数。
-     - **测试改写方式。** 经 `Controller.storage` 的读写一律改走访问器；若改用了公开读方法，反向还原不回去，而这里还原后全部相同，所以没有这种改法。
-  8. **可执行文档。**
-     - 与基线的差异只有两行：`ctrl.storage.find(db, "Asset")`、`ctrl.storage.find(db, "CatalogEntry")` 改为 `ctrl.find_records(…)`。两行下面的断言行未变，也没有铸造。
-     - 方法体等价：
-       - `ctrl` 由 `Controller::new(schema, db, …)` 构造（`README.mbt.md:204`），而 `Controller::new` 把 `driver` 原样存入字段（`controller.mbt:1099`–`:1122`），所以控制器持有的 driver 就是 `db`；
-       - `Controller::find_records`（`controller.mbt:5090`）调 `self.storage.find(self.driver, entity_name, …)`，其余参数用默认值，只把错误包成 `RuntimeError::Storage`；
-       - 测试块里没有对错误类型的断言。
-     - `test-changes.md`「可执行文档」一节成对列出了这两行。
-  9. **进度量。** `ungated-storage-symbols` 由验收者自己的命令重算：`808fc15` 上为 7，`b536eba` 上为 3。余下的是 `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store`（`08`）。
-- **产品代码改动是机械的。** 本步改过的非测试、非内部源文件共 27 个。两侧（`808fc15` 与 `7b20b6c`）都做同样的归一：访问器调用还原成字段读，删能力实参，删能力参数行，再 `moon fmt`。之后 25 个相同。剩下 2 个：
-  - `facade.mbt` 少了 `with_transaction` 的重导出；
-  - `controller.mbt` 的字段加了 `priv`，并新增访问器（`11`）。
-- **不在本步完成条件之内的抽查**（`10`）：在 workspace 里放一个模块之外的模块，结果如下：
-  - 经 `ctrl.find_records` 读，编译通过；
-  - 读 `c.storage` 字段报 `[4091]`；
-  - 不带能力调 `c.storage()`、`c.driver()`、`c.read_replica_driver()`、`@driver.with_transaction(d, …)`，都报 `[4080]`；
-  - `@axiom.with_transaction` 已不存在；
-  - 导入 `internal/kernel` 报「Cannot import internal package」。
-  
-  以上错误都报在攻击者的代码处。契约 1 A 类第 (3) 段仍在 M-03 标 `待审` 时交出。
-- **探针**（`09`）：七份探针在 HEAD 上的 `moon check` 结果是：
-  - `[4015]` 共 12 处，与第 5–25 圈相同；
-  - 全局键探针第 188、189 行各有 1 个 `[4091]`，即经 `ctrl.storage` 取句柄处，这是门禁一节预期的变化；
-  - 另外四份编译无错。
-- **提交形态。**
-  - 提案段与工作者条目在单独的最后一个工作者提交 `9fd6625` 里，这个提交只改 `retro.md` 与本文件；
-  - 本文件自 `808fc15` 以来只有一个 hunk（`@@ -181,57 +181,45 @@`），改动从提案段开始。
-- **读序。** 验收者在建立判据之前读了全文，其中有提案段。本步是门禁主导档，独立性的结构条件不适用。上面每一条结论都来自验收者自己的命令。
+<!-- lane-a begin -->
+# 第 28 圈 A 路验收（M-03 第 (3) 步）
+
+第 28 圈 A 路验收者，Claude Opus 5.5 high（新起）。核验对象：分支 `claude/charming-noyce-71b73c-lane-a` 的 `410201a`（步提交 `a23bfa2`），在会话临时目录的干净克隆上。本路的输出在 `evidence/cycle-28/lane-a/acceptor/`，下文 `00`–`07` 指该目录的文件。
+
+**结论：接受。** M-03 保持 `开放`（第 (4) 步起未做）。
+
+**交给主 agent 合并时用的三项**（按设计第 6 节「派发的补充」(2)，状态头与 `retro.md` 由主 agent 写）：
+- `progress append 0`（`ungated-storage-symbols`，`04` 末段）。
+- `next-step`（A 路）：M-03 第 (4) 步首批校准，内容见下文「下一步要达成的结果」。设计第 6 节「派发的补充」(2) 把校准批列为不与别的步并行，所以这一步单路派发。
+- 本路写到的文件比「各路写哪些文件」多两个：`population-additions.md` 与 `docs/escaped-defects/2026-12-21-read-external-blob-by-descriptor.md`。两者都是契约要求的产物（契约 1 B (5)「新符号的行」、D-16「证明形态」）。合并前的交集核对里，请把这两个文件一并算进去；B 路若也改了它们，按冲突处理。
+
+## 判据与对上一圈预期的核对
+
+判据取自第 27 圈验收记录（`752f7cb`）「下一步要达成的结果」第 1–10 条，以及设计 D-16「签名」五条、D-20、契约 1 B (2)–(5)、A 类第 (3) 段与契约 3 B 类。
+
+**读序。** 读提案段与本路 `retro-entry.md` 之前，做完了以下几项：
+- 建立判据；
+- 读产品代码差异与两个新测试文件；
+- 启动干净克隆上的 `ci.sh`；
+- 第 1、2 条与 D-02 的 `.mbti` 核对；
+- 读 `test-changes.md`、`population-additions.md` 的差异。
+
+其余核对都在读提案之后，包括：B (5) 的比对、模块之外的攻击、`@kernel.Cap` 的位置、反向替换、变体、探针。写模块之外的攻击之前，读过工作者的 `04-outsider.sh`，以确定外部模块的搭法。各条结论都来自验收者自己的命令与输出。本步是门禁主导档，独立性的结构条件不适用。
+
+**上一圈的三条预期：**
+1. 第 1、2、10 条成立，进度量为 0。**命中**（`00`、`04`）。
+2. `ci.sh` 退出码 0；只读入口的测试在两种后端、两个目标上通过；模块之外的三段攻击编译失败，对照通过。**命中**（`01`、`07`、`02`）。
+3. 首验接受。**命中。**
+
+**预计投入：**
+- 工作者 30–60 分钟。三个提交时间：`d8989bb`（派发）13:58，`a23bfa2` 14:05，`410201a` 14:14。由此看，工作者在本路分支上的活动不超过约 16 分钟。工作者自估约 75 分钟，可能含开工时在别处的工作（提案第 5 条第 3 项）；分支上的活动以提交时间为上限。
+- 验收者 20–35 分钟。实际约 14:15–14:32。
+
+**逐条结果：**
+1. **三个访问器加闸。成立。** `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store` 的签名都是 `(Self, @kernel.Cap)`（`00`）。
+2. **两个改绑方法删除。成立。** 九份非内部 `.mbti` 中 `set_blob_store` 各为 0；`src/` 与 README 中也是 0。
+3. **只读入口：D-16「签名」五条逐条判定，签名与 D-20 (i) 一致。**
+   - 第 1 条成立。参数是描述符，返回 `Bytes` 或 `ExternalBlobReadError`。URI 不存在、未绑定存储时报 `NotFound(uri)`，存储报错时报 `Store`；两个测试文件分别覆盖。
+   - 第 2 条成立。新增的 `.mbti` 行（`00` 末段）里没有 `put`、`delete`、`ExternalBlobStore`、`kernel`。错误载荷 `StorageError` 的各变体只带字符串与 `DriverError`，后者也只带字符串（`.mbti` 原文）。九份 `.mbti` 中 `ExternalBlobStore` 的全部出现，除 trait 本身与 `InMemoryBlobStore` 的实现外，只剩三处：三个加闸的访问器；四个构造签名的参数，即 `Controller::new`、`new_managed_controller`、`ERStorage::new`、`ERStorage::with_blob_store`；根门面对该 trait 的重导出。构造参数是应用自己传入的存储，属 OOS-12。
+   - 第 3 条成立。两个入口都不带 `@kernel.Cap`。模块之外的 `OK1` 在 native 与 js 上都编译通过（`02`）。
+   - 第 4 条成立。运行时测试里，setup 钩子参数拿到的 `ERStorage` 读到与控制器相同的字节；`OK1` 在模块之外的钩子里按 `@storage` 名字匹配两个变体，也编译通过。
+   - 第 5 条成立。两个测试在 SQLite 与 PostgreSQL 上各运行一次。比较的是：内核在创建时自己卸载的载荷，经入口读回的字节，等于原值，也等于内核所持存储对同一 URI 的 `get`；文本列与字节列都覆盖。`ci.sh` 在 native 与 js 上都通过（`01`）；单独运行时两个文件在两个目标上各 1/1（`07`）。
+   - 判别力：另做了一个不在工作者三种之内的变体，让入口对存在的载荷也报 `NotFound`。两个测试在两个目标上都失败，还原后通过（`07`）。
+   - D-20 (ii) 的「不绑定存储」由存储测试中「读取后仍未绑定」一条断言覆盖。工作者的变体 M2 证明这条断言有判别力，本圈未复跑。
+4. **能力增强的交付。成立。**
+   - 台账条目有 `tier: capability`、`mechanism: capability-gap`，`fix-commit` 指向 `a23bfa2`，正文写了设计链接、新增接口与覆盖位置；`module`、`lanes` 取值在台账 README 的表内。
+   - 三个新符号的文档注释与实现一致：不绑定、不交出、不核对 `sha256` 与 `byte_length`，两种错误的条件与实现相符。
+   - 协议第 7 节第 6 项「文档」：该项由三个新符号的文档注释与设计 D-20 满足。该项写的是「同步 `README.mbt.md` 或相应的 `docs/` 文档」，D-20 是 `docs/` 下写明签名与语义的文档。README 不改也不留义务：契约 3「可执行文档」只允许改写被关闭符号的调用行；README 的大对象示例用的是应用自己的存储，不涉及被关闭符号。
+5. **泄漏与新增 `pub`。成立。**
+   - D-02：九份 `.mbti` 中 `@kernel.Cap` 出现 51 次、51 行，全部是 `Self` 之后或自由函数的第一个参数；trait 段 0，`pub using` 0（`00`）。
+   - B (5)：与 `e225a67` 相比，九份非内部 `.mbti` 新增 `pub` 行 55 行，全部在两份人口文件里有对应行（`03`）。`src/internal/kernel` 的 `Cap::mint` 一行不在人口里，与第 27 圈一致：契约 1 B (4) 与本文件「门禁」单独核对 kernel 的公开面。
+   - 工作者加宽了取数命令，使它也能取出 `pub(all) suberror` 与 `pub using` 两种行。验收者的命令是自己写的，结果相同。第 27 圈的命令确实漏这两种行。但在 `d8989bb` 上，非 `fn` 的新增 `pub` 行是 0 行（`03` 末尾），所以这个缺口没有掩盖当时树中的任何成员。
+6. **模块之外的对照。成立。** 攻击段是验收者自己写的，脚本在 `02-outsider.sh`。
+   - 在 `410201a` 上，native 与 js 结果相同：
+     - X1、X3、X5、X7 不带能力调用三个访问器，覆盖经 `Controller`、钩子参数、自建 `ERStorage`、根门面名字四种途径。都在攻击者的 `main.mbt` 处报 `[4080]`。
+     - X2、X4 导入 `internal/kernel` 并铸造能力，被 moon 以 internal visibility rules 拒绝。
+     - X6 的两个 `set_blob_store` 都在 `main.mbt` 处报 `[4015]`。
+     - OK1 是经只读入口读载荷的对照，编译通过。
+   - 在 `d8989bb` 上（native）：X1、X3、X5、X6、X7 编译通过，即攻击在基线上成立；OK1 编译失败；X2、X4 在基线上也被拒，因为 kernel 包已在 M-03 第 (1) 步落地。
+   - 「基线上删除载荷成功」沿用复评 c10 的运行输出（`evidence/cycle-11/review-c10/verification.txt` 第 6 节），本圈没有重跑。
+7. **`@kernel.Cap` 的位置。成立。** 非测试、非内部源码中共 358 行：调用实参 307 行，参数声明 51 行，其余 0；以赋值或绑定形式出现的铸造 0。铸造点 runtime 65、storage 40（`04`）。
+8. **门禁。成立。**
+   - `bash scripts/ci.sh` 退出码 0：wasm-gc 82、native 842、js 809。相对 82 / 840 / 807，native 与 js 各多 2 个，即两个新增测试文件，已写进 `test-changes.md`「新增测试文件」（`01`）。
+   - `ci.sh` 之后再跑 `moon info && moon fmt`，工作树无差异。
+   - 没有 `moon.mod.json` / `moon.pkg.json`；`src/write_model_prototype/` 与 `e225a67` 无差异。
+   - `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 为 0。
+   - 第 (1)(2) 步锁定的状态不变：`Controller` 没有公开字段 `storage`；四个签名含能力参数；根门面不导出 `with_transaction`；kernel 只公开 `type Cap` 与 `Cap::mint()`。
+   - 七份探针的 `moon check` 输出与第 27 圈逐行相同（`06`）。
+9. **契约 3 B 类。成立。**
+   - 用第 27 圈的脚本做反向替换并比对：98 个文件中 92 个与基线相同，3 个是新增文件，3 个不同。
+   - 不同的 3 个与第 27 圈相同：README 只差第 314、322 两行；M-01 的两个文件与 `254b1e4` 的还原结果逐字节相同（`05`）。
+   - 本步改动的两个既有测试文件还原后与基线逐字节相同。它们在 `test-changes.md` 第一类「M-03 第 (3) 步」一节有记录。
+10. **进度量。** `ungated-storage-symbols` 为 0：44 个 SW 方法全部带能力参数，另外 7 个带能力参数的符号正是 D-03、D-15、D-16 点名的那些（`04`）。
+
+**提交形态。** 最后一个工作者提交 `410201a` 只改本文件与本路 `retro-entry.md`（`00` 末尾）。
+
+**工作区边界。** 外层任务工作副本 `…/charming-noyce-71b73c/` 的 `git status` 为空，HEAD 仍是 `d8989bb`。工作者在提案第 5 条第 3 项说开工时先在别处改过文件，这些改动没有留在那里。
 
 ## 未闭合缺陷
 
-本圈没有新的实现缺陷，也没有未闭合的卡片。
+本圈没有实现缺陷，没有卡片。
 
 ### 已核验并锁定保留的条目
 
-- 第 25 圈及以前锁定的内容照旧，以第 25 圈的本文件（`aeb6e9c`）为准。
-  - M-02 的人口与派生输入按 `14e37d2` 锁定；
-  - M-03 第 (1) 步的签名形态与 `test-changes.md` 第一类「M-03 第 (1) 步」一节已锁定；
-  - 暂不锁定、带条件锁定的条目照旧：TR-127 的裁定步，HX-085、HX-086。
-- 本圈新锁定 M-03 第 (2) 步的结果：
-  - `Controller` 不再有公开字段 `storage`；
-  - 四个签名含 `@kernel.Cap`：`Controller::storage`、`Controller::driver`、`Controller::read_replica_driver`、`with_transaction`；
-  - 根门面不再重导出 `with_transaction`；
-  - `population-additions.md` 的 HX-127；
-  - `test-changes.md` 第一类「M-03 第 (2) 步」与「可执行文档」两节。
+- 第 27 圈及以前锁定的内容照旧，以第 27 圈的验收记录（`752f7cb`）为准；其中第 25 圈及以前的部分，那份记录又指向 `aeb6e9c`。
+- 本圈新锁定 M-03 第 (3) 步的结果：
+  - 三个访问器的签名含 `@kernel.Cap`；
+  - 两个 `set_blob_store` 不在任何 `.mbti` 中；
+  - `ExternalBlobReadError` 与两个 `read_external_blob` 的签名与 D-20 (i) 一致；
+  - `test-changes.md` 第一类「M-03 第 (3) 步」一节与「新增测试文件」两行；
+  - 台账条目 `2026-12-21-read-external-blob-by-descriptor.md`。
+- **不锁定：** `population-additions.md` 的 HX-128–HX-130 两栏，即归类栏的「未归类」与处置的缺省。它们在 M-07 第 (3)–(5) 步裁定，见下一节第 1 条。三行的「派生自」与「到达的汇点 / 交出的句柄」两栏已核对，与源码相符。
 
 ### 不阻塞的记录
 
-1. **`ManagedRuntime::close` 是根包唯一的铸造点**（`facade.mbt:1086`）：它关闭受管运行时的 driver，返回 `Unit`，不交出句柄，也不写数据。本提交上两份人口文件里都没有 `ManagedRuntime::close` 这一行。
-   - 本步不判 B (7)。
-   - 到 M-04 的 B (7) 时，它与其余铸造点一样，上溯到的公开函数要在人口文档里各有一行，所以届时要补这一行。
-2. **新访问器的文档注释写的是「经控制器拿不到存储句柄」。** 这与 F-7 不冲突：(c) 类钩子仍从参数拿到句柄，D-03 是按写方法加闸来关的。文档注释的整体核对属 M-07（REQ-08）。
-3. **R-09 留到 M-03 完成时退休。** 第 (1)(2) 两步都没有触发它的分支：只因本步而与基线不同的测试文件都是 0 个。
-4. **沿用的记录**照旧，内容以第 23、25 圈的本文件为准。它们留给 M-03 第 (4) 步起的裁定与 M-07 第 (2) 步。
+1. **新符号行的处置取值，记给下一次独立评审。**
+   - 验收者独立核对源码：
+     - HX-129 只调 `ExternalBlobStore::get`，不调 `put`、`delete`；
+     - HX-130 只转发 HX-129；
+     - HX-128 是错误类型，两个变体的载荷都不在句柄基础集里。
+   - 所以三者按契约 1 的派生都不成人口行：它们不到达汇点集，也不交出句柄基础集的类型。它们成行只是因为 B (5) 要求「每行新增 `pub` 都有一行说明」。
+   - 处置清单的取值表没有对应这种情况的值，工作者如实写了「未归类」，没有新造取值。
+   - 判断：这是契约定义上的缺口。它没有掩盖当前树中的任何成员——三行的派生事实都已写明，也可核对——所以不据此退回。建议下一次复评给「只因 B (5) 成行、不进入人口」定一个取值，或明确这类行在 M-07 第 (3)–(5) 步怎样裁定。
+2. **B (5) 取数命令的口径。** 本圈的取数要能识别 `pub(…)` 与 `pub using` 两种行。M-07 第 (2) 步与此后的 B (5) 取数沿用加宽后的口径：工作者的 `evidence/cycle-28/lane-a/06-new-pub-lines.sh`，或验收者的 `acceptor/03-new-pub-lines.py`。
+3. **`ManagedRuntime::close`、R-09 与第 27 圈（`752f7cb`）的其余不阻塞记录**照旧。R-09 留到 M-03 完成时退休：本步只因 M-03 而与基线不同的测试文件仍是 0 个。
 
 ## 根因与范围
 
-- **上一圈预期的核对**（复评 c25 写的三条）：
-  1. 第 1–3 条与第 9 条成立，进度量为 3。**命中**（`02`、`08`）。
-  2. `ci.sh` 退出码 0；反向还原后，只因 M-03 与基线不同的测试文件为 0；README 只差第 314、322 两行。**命中**（`01`、`06`）。
-  3. 首验接受。**命中。**
-  - **预计投入：**
-    - 工作者 20–40 分钟。执行环境实测约 16 分钟（主 agent 派发记录，13:29–13:45），低于预计，主要预期都命中。
-    - 验收者 15–30 分钟。实际约 14 分钟（约 13:45–13:59，自估）。干净克隆上的 `ci.sh` 与静态核对并行，约 3 分钟。
 - **逃逸与范围。** 本圈没有缺陷。对抗性核对的范围：
-  - 九份 `.mbti` 里，返回值或公开字段的位置不带能力就交出 `ERStorage`、driver 或事务连接的，只剩以下几处，都是此前已归类的（`12`）：
-    - `FaultInjectingDriver::inner`（HX-050），包装的是应用自带的 driver；
-    - `AsyncCleanupHookContext` 的 `storage`、`tx` 两个字段，属 (c) 类，OOS-03；
-    - `DatabaseDriver::begin_transaction`，是应用自带 driver 的 trait 方法，OOS-05。
-    
-    这条命令不覆盖开放 trait 的方法参数，即 F-7 所列的五处。按 D-03，它们只剩读与建表。
-  - 访问器本身不泄漏能力；
-  - 测试有没有改用公开读方法：用反向还原判定，见上文第 7 条；
-  - 非测试源码改动是机械的（`11`）；
-  - 模块之外的调用（`10`）。
+  - 模块之外：七段攻击，经四种途径取得存储，含铸造能力的尝试；外加一个对照（`02`）。
+  - 九份 `.mbti` 中 `ExternalBlobStore` 的全部出现（`00`）。
+  - 新入口：做了一个工作者没有做的变体（`07`）。
+  - 已删除的两个方法：在源码与 README 中的残留为 0。
+  - 是否还有其它改绑点：`ensure_blob_store` 只在未绑定时赋值，与契约 1「改绑」一条的除外项相同。删除 `set_blob_store` 之后，非测试源码对字段 `blob_store` 的赋值只剩这一处，在 `src/storage/blob_store.mbt` 的 `ensure_blob_store` 里。
 - **复现与结构。** 不涉及同因复发。
 
 ## 下一步要达成的结果
 
-下一步是 **M-03 第 (3) 步**（第 28 圈，门禁主导档）。
-- 依据：D-16 (ii)(iii)、D-17 (i)；契约 1 B (2)–(5)、A 类第 (3) 段；契约 3 B 类、「可执行文档」与「新增」两节。
-- 涉及的人口行：HX-116、HX-118、HX-119（三个访问器）；两个 `set_blob_store` 的行。
-- 按设计第 6 节「派发的补充」，本步可以与第 (3b) 步并行，(3b) 的要求见本段末。两路是否并行由主 agent 定。
-- **开始条件。** 只读入口的签名，由主 agent 依 P-15 在派发前选定，并在设计里登记为一条 D-n（设计 D-16「签名」一条）。没有登记就派发，本步按未完成处理。
+下一步是 **M-03 第 (4) 步的首批校准**（逐项语义裁定档）。
+- 依据：设计第 6 节 M-03 第 (4) 条；契约 1 C 类「裁定时点与处置清单」与「独立性的可核对条件」；任务文件 P-1、P-3、P-4 及其补充结论。
+- 在 M-03 实现完成后的提交上进行，即本路合并之后的任务分支提交。B 路第 (3b) 步不改 `src/`，不影响这一前提。
+- 范围：附录 H 标「M-03 末」的行共 36 行，TR-127 按复评 c23 移到 M-04 末，剩 35 行。首批取下面 6 行，覆盖两种已锁定带前提的行与四种暂定类别：
+  - HX-080 `ERStorage::new`：已锁定，依据带前提，前提照该行依据所列；
+  - HX-078 `trait SetupAcceptanceHook::before_setup`：已锁定，依据带前提，前提照该行依据所列；
+  - HX-120 `InMemoryBlobStore::new`：暂定范围外，与 D-16 及 OOS-12 相关；
+  - TR-001 `ManagedRuntime::setup`：暂定由声明驱动的框架写；
+  - TR-113 `ActionWriteContext::create_fact`：暂定交互之内的写；
+  - TR-142 `PostCommitContext::dispatch`：暂定交互之内的写，有自己的写的派发类行。
 
 要成立的是：
+1. 6 行各有一个归类，从五类中取一。保留类的行写明所凭的声明与写集来源，写集按存储方法实际写入的对象写。带前提的行写明前提，并说明前提在裁定提交上已成立（附 `.mbti` 行或命令输出）。
+2. 依据中的 `文件:行` 在裁定提交上有效。
+3. 独立性的结构条件成立：提案段与工作者条目放在单独的最后一个提交里；验收者的独立裁定只读 `<步提交>^`。
+4. 内容条件成立：工作者条目与提案段中，含人口编号的行不写归类、处置、依据或写集。
+5. 「暂定类别」不约束裁定；裁定结果与暂定不同的，写明理由。
 
-1. **三个访问器加闸（契约 1 B (3)）。** `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store` 在各自 `.mbti` 中的签名都含 `@kernel.Cap`。
-2. **两个改绑方法删除（契约 1 B (2)，D-17 (i)）。** `Controller::set_blob_store`、`ERStorage::set_blob_store` 在九份非内部 `.mbti` 中检索为 0。本提交上，测试与可执行文档对这两个方法的调用都是 0 处；对访问器 `blob_store` 的调用有 3 处，`ensure_blob_store` 0 处（`04` 末尾）。
-3. **只读入口。** 满足 D-16「签名」一条的五个条件，签名与新登记的 D-n 一致。五条由验收者逐条判定，条文以设计为准，不在此改写。
-4. **能力增强的交付**（D-16「证明形态」）。
-   - `docs/escaped-defects/` 里有一条 `tier: capability`、`mechanism: capability-gap` 的条目，写出设计链接、新增的公开接口、覆盖测试的位置；
-   - 新入口有文档注释，并与实际行为一致。
-5. **泄漏与新增 `pub`。**
-   - 九份非内部 `.mbti` 中，D-02 的五种形态为 0（契约 1 B (4)）；
-   - 与 `e225a67` 相比，新增的每行 `pub` 都对应两份人口文件中的一行（B (5)）。只读入口登记在 `population-additions.md`，写明它派生自哪一行、处置是什么。
-6. **模块之外的对照**（契约 1 A 类第 (3) 段的补充，D-08）。
-   - 三个访问器各补一段攻击，都在攻击者的代码处编译失败。
-   - 另写一段应当通过的对照：经只读入口读载荷。
-   - 基线上的对照沿用复评 c10 的探针输出，即删除载荷成功。
-   - 草稿模块与输出存进 `evidence/cycle-28/`。
-7. **`@kernel.Cap` 的位置。** 在非测试、非内部包里仍只作调用实参与函数参数声明出现；本步之后的铸造点清单存证据。
-8. **门禁：**
-   - `bash scripts/ci.sh` 退出码 0；测试数相对 82 / 840 / 807 的每一处变化，都对应 `test-changes.md` 的一条，新增的测试记在「新增测试文件」一节；
-   - `moon info && moon fmt` 后工作树无差异；
-   - 不创建 `moon.mod.json` / `moon.pkg.json`；
-   - `src/write_model_prototype/` 不改；
-   - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索保持 0；
-   - 第 (1)(2) 步锁定的签名与字段状态不变。
-9. **契约 3 B 类。**
-   - 按设计契约 3 B 类第 1–3 条的顺序，对自 `e225a67` 以来改动或新增的全部测试文件与可执行文档做反向替换。之后：只因 M-03 与基线不同的文件为 0；README 仍只剩第 314、322 两行，除非本步另有按「可执行文档」一条逐处列出的改写；M-01 的两个文件仍只剩第二类范围。
-   - 本步改动的既有测试作为第一类写进 `test-changes.md`；新增的测试文件写进「新增测试文件」一节，写明服务的台账条目或契约。
-10. **进度量。** `ungated-storage-symbols` 由 3 降为 0。
-
-**完成条件：** 第 1–10 条成立，检查点提交存在。提案段与本圈 `retro.md` 工作者条目放在最后一个单独的提交里。
-
-**并行的第 (3b) 步**（若主 agent 派发）：按设计第 6 节 M-03 第 (3b) 条执行。要成立的是：
-- 比对命令对 M-02 锁定的 416 行逐行输出「沿用」或「重裁」；
-- 正对照：只因第 (1)(2) 步记号而变的行判为沿用；
-- 反对照：人为改动一个被依据引用的声明体，相关行判为重裁；
-- 不改 `src/`；
-- 只写设计第 6 节「各路写哪些文件」所列的文件。
+**完成条件：** 第 1–5 条成立，检查点提交存在。
 
 **下一圈的预期：**
-1. 第 1、2、10 条成立，进度量为 0。
-2. `ci.sh` 退出码 0，只读入口的测试在两种后端、两个目标上通过；模块之外的三段攻击编译失败，对照通过。
+1. 6 行全部有归类，未知 0。
+2. 验收者的独立裁定与工作者至少 5 行一致。这是预测，不是通过门槛：按 P-6，裁定不一致的行按未知退回，残余为 0。
 3. 首验接受。
 
 **预计投入：**
-- 工作者 30–60 分钟。依据：第 (2) 步实测 16 分钟改了约 600 处。本步调用点少，但多一个新公开入口、两个后端的语义测试、一条台账条目和模块之外的对照。
-- 验收者 20–35 分钟。
+- 工作者 30–60 分钟。依据：按提交时间，第 (2)(3) 步各约 16 分钟。裁定步要读码，比门禁步慢；M-02 各裁定步工作者实测 5–46 分钟。
+- 验收者 30–45 分钟。独立裁定 6 行，加结构核对。
 
 ## 门禁
 
 - **不得退化**（在 M-03 的步提交上）：
-  - `bash scripts/ci.sh` 退出码 0，测试数相对 82 / 840 / 807 的每一处变化都对应 `test-changes.md` 的一条；
+  - `bash scripts/ci.sh` 退出码 0；测试数 82 / 842 / 809，每一处变化都对应 `test-changes.md` 的一条；
   - `moon info && moon fmt` 后工作树无差异；
-  - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索保持 0；
-  - 44 个 SW 方法的签名保持 `(Self, @kernel.Cap, …)`；
-  - `Controller` 没有公开字段 `storage`；`Controller::storage`、`Controller::driver`、`Controller::read_replica_driver`、`with_transaction` 的签名含 `@kernel.Cap`；
-  - 根门面不重导出 `with_transaction`；
+  - 九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*`、`set_blob_store` 的检索保持 0；
+  - 44 个 SW 方法、`Controller::storage`、`Controller::driver`、`Controller::read_replica_driver`、`with_transaction`，以及三个大对象存储访问器的签名，都含 `@kernel.Cap`；
+  - `Controller` 没有公开字段 `storage`；根门面不重导出 `with_transaction`；
   - `src/internal/kernel` 的公开面只有 `type Cap` 与 `Cap::mint()`；
+  - 两个 `read_external_blob` 与 `ExternalBlobReadError` 的签名按 D-20 (i)，不带能力参数；
   - 契约 1 B (2)–(5) 对已落地的行成立；
-  - `population.md` 与 `evidence/cycle-6/` 不改；新符号登记在 `population-additions.md`。
-  - **本文件：** 提案段之前的内容只由验收者或评审改，由 hunk 核对命令判定。
+  - `population.md` 与 `evidence/cycle-6/` 不改，新符号登记在 `population-additions.md`。
 - **当前应红：**
+  - 七份探针在 HEAD 上的 `moon check`：`[4015]` 12 处，全局键探针第 188、189 行各 1 个 `[4091]`，另外四份编译无错（`06`）。
   - 在 `e225a67` 的检出上拷入探针复跑：H-3 2/2（第 289 行）；H-4 4/4（第 216 行）；`ActionWriteContext` 的 H-1 4/4（第 422 行）与 H-2 4/4（第 319、327 行）。本圈没有重跑，沿用第 5 圈起的结果。
-  - 在 HEAD（`b536eba`）上，本圈重跑了七份探针的 `moon check`（`09`）：
-    - `[4015]` 共 12 处，两份持有者探针、全局键探针各 4 处；
-    - 全局键探针第 188、189 行各 1 个 `[4091]`；
-    - 另外四份编译无错。
-    - 第 (3) 步不应改变这些数。
 - **完成应绿：**
-  - M-03 第 (3) 步：上文第 1–10 条；
+  - M-03 第 (4) 步起：上文第 1–5 条；
   - M-03 至 M-07：照设计第 6 节。
 
 ## 工作者提案
 
-M-03 第 (2) 步（第 27 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：
-- `7b20b6c`：步提交，改 `src/` 与 `README.mbt.md`；
-- `e06e54e`：证据 `evidence/cycle-27/gate/`、`test-changes.md` 两节、新建 `population-additions.md`；
-- `372a7b0`：探针编译证据 `10-probes.*`；
-- 其后单独的最后一个提交：本段与 `retro.md` 工作者条目，只改这两个文件。
+M-03 第 (3) 步（第 28 圈 A 路工作者），Claude Opus 5.5 high（新起）。分支 `claude/charming-noyce-71b73c-lane-a`，起点 `d8989bb`。提交依次是：
+- `a23bfa2`：步提交，只改 `src/`；
+- `5f4bc44`：证据 `evidence/cycle-28/lane-a/`、`population-additions.md` 三行、`test-changes.md` 两处、台账条目；
+- `ea3cadd`：在步提交上重跑 `03`（第一次运行早于最后一次 `moon fmt`，存储测试的行号已过时），新增 `11`；
+- 其后单独的最后一个提交：本文件与本路 `retro-entry.md`，只改这两个文件。
 
-M-03 保持 `开放`（第 (3) 步起未做），不标 `待审`。
+本路写到的文件除设计第 6 节「各路写哪些文件」所列（产品文件、`evidence/cycle-28/lane-a/`、`test-changes.md`）之外，还有两处：`population-additions.md`（契约 1 B (5)「新符号的行」要求新符号登记在这里）与 `docs/escaped-defects/2026-12-21-read-external-blob-by-descriptor.md`（D-16「证明形态」要求的 `tier: capability` 条目）。B 路按设计不写这两处。
 
-1. **改动的文件**（`git diff --stat 808fc15 7b20b6c`：113 个文件）：
-   - `src/runtime/controller.mbt`：字段 `storage` 改为 `priv`；新增 `pub fn Controller::storage(self, _cap : @kernel.Cap) -> @storage.ERStorage`（带文档注释）；`Controller::driver`、`Controller::read_replica_driver` 加 `_cap : @kernel.Cap` 参数。
-   - `src/driver/traits.mbt`：`with_transaction` 加首个参数 `_cap : @kernel.Cap`。`src/facade.mbt`：删去 `with_transaction` 的重导出。
-   - 内核非测试代码的调用点铸造能力：runtime 3 个文件、async_computations 5 个、computations 1 个、migration 11 个、storage 5 个、根包 1 个（`facade.mbt`）。
-   - `moon.pkg` 3 份：`driver` 主导入块加 `internal/kernel`；`computations` 与根包把它从 `for "test"` 块移到主导入块（根门面 `facade.mbt` 调 `controller.driver(...)`，`scoped_sequence.mbt` 调访问器）。
-   - `.mbti` 3 份：`src/runtime`（删字段行，新增访问器行，两个 driver 访问器签名加 `@kernel.Cap`，导入块加一行）、`src/driver`（`with_transaction` 签名加 `@kernel.Cap`，导入块加一行）、`src/pkg.generated.mbti`（删 `with_transaction` 重导出）。
-   - 测试文件 79 个；`README.mbt.md` 两行。
-2. **做法。** 复评 c25 合跑用的三个脚本原样拷入 `evidence/cycle-27/gate/` 并在工作树上运行，输出 `01-forward-log.txt`：访问器 449 处、`with_transaction` 123 处、两个 driver 访问器 27 处，每个脚本最后一轮 0 个报错。README 的两处读在运行脚本之前先手改为 `ctrl.find_records(...)`，所以访问器比合跑少 2 处。之后 `moon fmt`、`moon info`，native 与 js 的 `moon check --deny-warn` 都是 0。
-3. **验证命令与结果**（`evidence/cycle-27/gate/`，索引见 `00-summary.txt`）：
-   - `bash scripts/ci.sh`（在 `7b20b6c` 上）：退出码 0，测试数 82 / 840 / 807 全部通过，墙钟 159 秒；之后与 `moon info && moon fmt` 之后，`git status --short -- src README.mbt.md` 都为空（`09-gate-checks.txt`）。
-   - `09-gate-checks.txt` 另含：九份 `.mbti` 对 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*` 的检索 0；`src/runtime/pkg.generated.mbti` 中字段行 `storage : @storage.ERStorage` 0 行；根门面 `.mbti` 中 `with_transaction` 0 行；没有 `moon.mod.json` / `moon.pkg.json`；`src/write_model_prototype/` 与 `e225a67` 无差异；`src/core/moon.pkg` 不导入 `internal/kernel`。
-   - `02-mbti-leak-checks.txt`（第 25 圈脚本）：D-02 五种形态各 0；含 `@kernel.Cap` 的 48 行，44 行是 `Self, @kernel.Cap, …`，另 4 行是 `with_transaction`、`Controller::driver`、`Controller::read_replica_driver`、`Controller::storage` 的签名。
-   - `03-new-pub-lines.sh`：与 `e225a67` 比，九份非内部 `.mbti` 新增 51 行，其中 `pub` 48 行，另 3 行是导入；48 行逐行对到 `population.md` 或 `population-additions.md` 的一行，`MISSING` 0。
-   - `04-cap-positions-and-mint-sites.txt`（第 25 圈脚本）：非测试、非内部源码中含 `kernel.Cap` 的 348 行，参数声明 48 行，调用实参 300 行，两者之外 0 行；按包为 migration 148、runtime 60、async_computations 52、storage 38、computations 1、根包 1。
-   - `05-reverse-compare.sh`：基线测试与可执行文档中 `.storage(` 出现 0 次；用 `@axiom.with_transaction(` 的基线文件恰为那 3 个，其中含 `@driver.with_transaction(` 的 0 个。对自 `e225a67` 以来改动或新增的 96 个文件按 `05-reverse.py` 还原并 `moon fmt` 后：相同 92，新增 1（M-01 的新文件），不同 3：
-     - `README.mbt.md`：只剩第 314、322 两行；
-     - M-01 的两个文件：与第 (1) 步提交 `254b1e4` 按第 (1) 步规则还原的结果逐字节相同。
-   - `06-source-normalise.sh`：`808fc15` 到 `7b20b6c` 改过的 27 个非测试、非内部源文件，按规则 1、2 还原并删去 `_cap : @kernel.Cap,` 行之后，25 个相同；剩下的是 `facade.mbt` 的一行重导出与 `controller.mbt` 的 `priv` 加访问器。
-   - 转出的一次性核对（未存文件）：`grep -nE -- '-> .*(DatabaseDriver|ERStorage)' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -v kernel.Cap` 只有 `FaultInjectingDriver::inner` 一行（人口已有，HX-050）。根包唯一的铸造点在 `ManagedRuntime::close`（`src/facade.mbt:1086`），关闭受管运行时的 driver，返回 `Unit`。
-   - `08-negative-controls.sh`：在一个改过的测试文件里多改一个字面量，不同文件由 3 变 4，多出的正是该文件；规则顺序颠倒时不同 58 个。
-4. **新访问器的登记。** `population-additions.md` 新建，表头同 `population.md` 第 3 节，一行 HX-127。`population.md` 未改。
-5. **允许变更清单。** `test-changes.md` 第一类新增「M-03 第 (2) 步」一小节（79 个文件、记号、证据）；新设「可执行文档」一节，成对列出 README 两行的旧、新表达式；文件开头的节数由三改为四。
-6. **进度量。** `ungated-storage-symbols`：`808fc15` 上 7，`7b20b6c` 上 3（`07-ungated-storage-symbols-before.txt`、`07-ungated-storage-symbols.txt`），余下 `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store`。
-7. **探针**（`10-probes.sh`，第 25 圈验收者的 `probes.sh` 改为导出 `7b20b6c` 后运行）：`[4015]` 共 12 处，与第 5–25 圈相同（两份持有者探针、全局键探针各 4 处）。全局键探针第 189 行原来的 4 个错误（`[4080]`、`[4014]` ×2、`[4018]`）变为第 188、189 行各 1 个 `[4091]`，即经 `ctrl.storage` 取句柄处的编译错误，门禁一节已预期。另外四份探针编译无错。
-8. **偏离某项做法：** 无。
-9. **向主 agent 的提问：** 无。
-10. **实际投入：** 约 30 分钟（自估）。`ci.sh` 运行三次：
-    - 第一次在步提交之前，`.mbti` 尚未提交，在第 2 道失败，不到 1 秒；
-    - 第二次在 amend 之前的步提交上，完整通过（2 分 36 秒）；
-    - 之后改了一次访问器的文档注释（去掉注释里的 `@kernel.Cap` 字样，免得落进 B (7) 第三句的「两者之外」），以 amend 并入步提交，得到 `7b20b6c`；
-    - 第三次在 `7b20b6c` 上，完整通过（2 分 39 秒），即 `09-gate-checks.txt` 所记。
+M-03 保持 `开放`（第 (4) 步起未做），不标 `待审`。
 
-    证据 `02`–`10` 都在 `7b20b6c` 上取得；`01-forward-log.txt` 是正向改写时的输出。
-11. **下一步：** 按设计第 6 节，M-03 第 (3) 步（D-16 三个访问器加闸、只读入口、D-17 (i) 删除两个 `set_blob_store`）。
+1. **改动的文件**（`git diff --stat d8989bb a23bfa2`：12 个文件）：
+   - `src/storage/er_storage.mbt`：删 `ERStorage::set_blob_store`；`ERStorage::blob_store` 加 `_cap : @kernel.Cap`。
+   - `src/storage/blob_store.mbt`：`ERStorage::ensure_blob_store` 加 `_cap : @kernel.Cap`，包内两处调用铸造能力；新增 `ExternalBlobReadError` 与 `ERStorage::read_external_blob`（签名、语义按设计 D-20 (i)(ii)，带文档注释）。
+   - `src/runtime/controller.mbt`：删 `Controller::set_blob_store`；`Controller::blob_store` 加 `_cap : @kernel.Cap`，转调时铸造；三处 `ensure_blob_store` 调用铸造；新增 `Controller::read_external_blob`（只转发，带文档注释）。
+   - `src/runtime/compliance.mbt`：一处 `blob_store` 调用铸造。
+   - `src/facade.mbt`：重导出 `ExternalBlobReadError`。
+   - `.mbti` 3 份（diff 见步提交）：`src/storage`（新增错误类型 6 行、`read_external_blob` 1 行；`blob_store`、`ensure_blob_store` 签名加 `@kernel.Cap`；删 `set_blob_store`）、`src/runtime`（`blob_store` 签名加 `@kernel.Cap`；新增 `read_external_blob`；删 `set_blob_store`）、`src/pkg.generated.mbti`（新增 `pub using @storage {type ExternalBlobReadError}`）。
+   - 既有测试 2 个文件 3 处：`.blob_store()` 加 `@kernel.Cap::mint()` 实参。新增测试文件 2 个：`src/storage/external_blob_read_test.mbt`、`src/runtime/external_blob_read_test.mbt`。
+   - `README.mbt.md` 未改。
+2. **文档与登记**（`5f4bc44`）：`population-additions.md` 新增 HX-128、HX-129、HX-130；`test-changes.md` 第一类加「M-03 第 (3) 步」一小节，「新增测试文件」加两行；台账 `docs/escaped-defects/2026-12-21-read-external-blob-by-descriptor.md`（`tier: capability`、`mechanism: capability-gap`、`fix-commit: a23bfa2…`）。
+3. **验证命令与结果**（`evidence/cycle-28/lane-a/`，索引 `00-summary.txt`）：
+   - `bash scripts/ci.sh`（`src/` 与 README 等于 `a23bfa2` 的工作树）：退出码 0，测试数 82 / 842 / 809（相对 82 / 840 / 807，native 与 js 各多 2 个，即两个新增测试块），墙钟 2 分 42 秒；之后与 `moon info && moon fmt` 之后，`git status --short -- src README.mbt.md` 都为空（`01`）。
+   - `01`：九份 `.mbti` 中 `set_blob_store` 0、`Controller::atomic_*` 与 `BusinessTransactionScope::atomic_*` 0（bash 重跑一段在文件末尾；前面 zsh 下的两个计数作废）；`src/` 与 README 中 `set_blob_store` 0；`Controller` 公开字段 `storage` 0；根门面 `with_transaction` 0；`moon.mod.json` / `moon.pkg.json` 0；`src/write_model_prototype/` 与 `e225a67` 无差异；`internal/kernel` 接口只有 `type Cap` 与 `Cap::mint()`；`src/core/moon.pkg` 不导入 kernel。
+   - `03`（在 `a23bfa2` 上重跑）：两个新测试的判别对照，三个变体各失败于对应断言（存储测试第 116、155、165 行，运行时测试第 124 行），还原后通过。
+   - `11`：步提交新增的 `.mbti` 行里，只读入口与其错误类型的 6 行不含 `ExternalBlobStore`、`put`、`delete`、`kernel`（D-16「签名」第 2 条）。
+   - `04-outsider-step.txt`（native、js）：A1–A5 在外部模块 `main.mbt` 处 `moon check` 失败（A1–A3 `[4080]`，A4、A5 `[4015]`）；P1 通过。`04-outsider-base.txt`（`d8989bb`，native）：A1–A5 通过，P1 失败。
+   - `05`：反向替换后 98 个文件，相同 92、不同 3、新增 3；不同的 3 个与第 27 圈相同（README 只剩第 314、322 两行；M-01 两个文件与 `254b1e4` 的第 (1) 步还原结果逐字节相同）。
+   - `06-new-pub-lines.txt`：与 `e225a67` 比新增 64 行，`pub` 行 55，`MISSING` 0（见下文偏离第 2 条）。`06-new-pub-lines-cycle27-command.txt`：第 27 圈原命令在同一提交上报 54 行、1 行 `MISSING`（根门面 `pub using` 行）。
+   - `07`：D-02 五种形态各 0；含 `@kernel.Cap` 的 51 行。
+   - `08`：非测试、非内部源码含 `kernel.Cap` 358 行，参数声明 51、调用实参 307、两者之外 0；铸造点 runtime 65（第 27 圈 60）、storage 40（38）。
+   - `10`：七份探针 `moon check` 输出与第 27 圈相同（除短提交号）。
+   - 新测试单独运行：两个文件在 native 与 js 上各 1/1 通过（SQLite 与 PostgreSQL 都在测试块内）。
+4. **进度量。** `ungated-storage-symbols`：`d8989bb` 上 3，`a23bfa2` 上 0（`09`）。
+5. **偏离某项做法：**
+   1. **HX-128–HX-130 的处置栏。** 主 agent 答复：裁定步按契约 1 B (5)「新符号的行」与 C 类「裁定时点」在 M-07 第 (3)–(5) 步；处置与归类只用现有取值，没有适用的不新造，记为偏离。所用：归类栏取「未归类」（`population.md` 第 3 节未裁定行所用的值）；处置栏没有取值。差在：取值表的「删除」「改为私有」「加闸」是关闭类；「保留」按契约 1 B (3a) 指符号保留、它交出的写由别的行的关闭消除；「暂定」要写暂定的五类之一；「不关闭」按 C 类定义只用于已锁定的行。这三行的派生事实是不到达汇点集、不交出句柄基础集的类型，取值表没有对应「不进入人口、只因 B (5) 成行」的值。留给验收者与下一次复评。
+   2. **B (5) 的取数命令。**
+      - 原命令（`evidence/cycle-27/gate/03-new-pub-lines.sh`）在 `a23bfa2` 上：新增 64 行，计为 `pub` 的 54 行，`MISSING` 1 行，即 `pub using @storage {type ExternalBlobReadError}`。原因：它把不是 `fn` 形态的整行当作名字，任何登记都对不上；它的过滤 `^pub ` 也不计 `pub(all) suberror ExternalBlobReadError {` 一行（`06-new-pub-lines-cycle27-command.txt`）。
+      - 加宽的两种提取：`pub using @pkg {type N}` → `N`；`pub(…) suberror|struct|enum|type|trait N` → `N`；过滤改为 `^pub[ (]`。加宽后 55 行，`MISSING` 0（`06-new-pub-lines.sh`、`06-new-pub-lines.txt`）。
+      - 依据的两处原文：`population.md` 第 1 节「根门面的 `pub using` 重导出不另成行，标在原符号的行上」，所以没有为重导出另开一行，重导出位置写在 HX-128 的位置栏；设计契约 1 B (5)「名字提取」一条（取数命令要能取出名字，复评 c25 把第 25 圈取不出 `with_transaction` 名字判为命令的问题）。
+      - 主 agent 的答复：先答「命令报出几行就登记几行」，我报告冲突后更正为维持本做法、作为偏离交验收者判定（见第 6 条）。加宽后的命令是否够宽、`pub(all) suberror` 一行算不算 B (5) 的「新增 `pub` 行」，由验收者判定。
+   3. **写文件的方式。** 开工时我先在任务分支副本的会话里用 Bash 中的 python 脚本逐处替换，改了 `src/` 下 4 个产品文件与 2 个测试文件；第一次用 Write 新建测试文件时被 PreToolUse 钩子拒绝（会话目录不是本路工作副本）。此后没有改用 Bash 代写该文件，而是用 EnterWorktree 把会话切进本路工作副本，Write 随即放行；两个新测试文件与本文件都用 Write 写成，之后的少量文本（`population-additions.md` 三行、证据脚本）用 Bash heredoc，当时会话已在本路工作副本内。已用 SendMessage 报告主 agent。
+   4. **能力增强协议第 7 节第 6 项（文档）。** 三个新符号有文档注释；`README.mbt.md` 本步不改。理由：契约 3「可执行文档」只允许改写被关闭符号的调用行，README 的大对象示例读的是应用自己传入的存储，不涉及被关闭符号；对外文档同步属 M-07（REQ-08）。台账条目「文档」一条写明了这一点。
+6. **向主 agent 的提问：** 两次。
+   - 第一次：HX-128–HX-130 的归类、处置与裁定步。回答（澄清）：裁定步按契约 1 B (5)「新符号的行」与 C 类「裁定时点」在 M-07 第 (3)–(5) 步，M-03 第 (4) 步的 35 行不变；依据栏只写派生事实；处置与归类只用现有取值，没有适用的不新造，记偏离；B (5) 只数 `pub` 行，重导出是否成行按取数命令的实际输出。
+   - 第二次：原命令报出重导出行 `MISSING`，与 `population.md` 第 1 节冲突。回答（澄清，并更正第一次答复的最后一句）：按 `population.md` 第 1 节不另开行；取数命令要满足契约 1 B (5)「名字提取」，加宽并同时保存两份输出与这一条一致；作为偏离交验收者判定。
+   - 另报告了写文件钩子的情况（第 5 条第 3 项）。
+7. **实际投入：** 约 75 分钟（自估）。`ci.sh` 运行一次（2 分 42 秒）。
+8. **下一步：** 按设计第 6 节，M-03 第 (4) 步（处置清单标「M-03 末」的行逐行裁定，首批校准）。
+<!-- lane-a end -->
+
+<!-- lane-b begin -->
+# B 路验收记录（第 28 圈，M-03 第 (3b) 步）
+
+本文件由第 28 圈 B 路验收者写入（2026-12-21），验收 M-03 第 (3b) 步。主 agent 合并时把本文件原样拼进验收记录（设计第 6 节「派发的补充」(2)）。
+
+**结论：`接受`。** 本路不改 `src/`，M-03 的状态与进度量由 A 路验收决定，本路不动。
+
+- **核验环境。** 在 `0f7ed65` 的干净克隆上核验（放在验收者自己的临时目录）。该提交与 `d8989bb` 的 `src/`、`README.mbt.md` 没有差异。本路的证据在 `evidence/cycle-28/lane-b/acceptance/`，下文按文件编号引用。核对脚本是验收者自己写的（`a-*.py`），只有 `a-lenient.py` 调用了 `carry.py` 的解析函数，用来列出它跳过的候选文件。
+- **判据先于读提案建立。** 判据取自三处：设计第 6 节 M-03 第 (3b) 条；M-07 第 (2) 步的沿用定义；第 27 圈验收记录中「并行的第 (3b) 步」的五个条件。
+  - 下面这些做完之后，才读本文件末尾的提案：`01`–`05`、`06` 的 (a) 与 `04` 的四段对照。
+  - `06` 的 (b)(c)、`07`、`08` 是读完提案之后补做的。
+- **控制树。** `04` 与 `08` 用到的控制树都由 `a-build-controls.py` 生成。重新生成的 `na`、`nb`、`nc`、`pa` 与当时用的逐文件相同。
+- **第 27 圈验收记录要求的五个条件，逐条成立。**
+  1. **比对命令对 416 行逐行输出「沿用」或「重裁」。**
+     - `run.sh d8989bb` 在干净克隆上退出码 0，约 80 秒。
+     - `01-carry/` 到 `07-*.txt` 共 8 个输出，与提交里的逐字节相同（`01`）。
+     - `rows.tsv` 有 416 行：沿用 48，重裁 368。
+     - 判定的独立核对（`02`、`03`），做法如下：
+       - 验收者用自己的归一化脚本 `a-norm.py` 处理 `0a81e35` 与 `d8989bb` 两棵树，规则是契约 3 B 类第 1、2 条加删去能力参数，再 `moon fmt`。
+       - 归一化之后，仍不同的非测试文件与工作者的 `06` 一致，共 14 个。其中有内容差异的声明只有三处：`struct Controller` 的字段 `storage` 改为 `priv`；新增的 `Controller::storage`；根门面去掉 `with_transaction` 条目及其 `.mbti` 行。另外几份 `.mbti` 的导入块各多一行。
+       - 再由 `a-expect.py` 只读人口文本，按这些变化在基准上的行范围推出每一行的预期判定，规则是：无裁定、前提、自身位置或引用落在变化范围内，即重裁。
+       - 推出的 416 个预期与 `rows.tsv` 逐行相同，不一致 0。
+       - 依据带前提的 19 行，与设计契约 1 C 类「N-27 的计数更正」列出的 19 行逐个相同（`03`）。
+  2. **正对照：只因第 (1)(2) 步的记号而变的行，判为沿用。**
+     - 工作者的 n6：不做归一化时有 35 行翻为重裁，与独立算出的 35 行相同。也就是说，这 35 行在归一化后判为沿用，靠的正是记号还原。
+     - 验收者另做的 `pa`（`04`）预先套用 A 路的记号：给 `ERStorage::blob_store` 加能力参数，在两个非测试调用点铸造能力，并改 `.mbti` 行。结果没有一行翻转，与预期一致。
+  3. **反对照：人为改动一个被依据引用的声明体，相关行判为重裁。**
+     - 工作者的 n1–n5、n8、n9：七段的翻转名单都等于 `controls.py` 独立算出的名单（`03-controls.txt`，验收者复跑后逐字节相同）。
+     - 验收者另做三段，引用方式与工作者的不同，预期由 `a-expect2.py` 独立算出（`04`）：
+       - `na`：只经裸范围 `` `src/storage/er_storage.mbt:35`–`:43` `` 引用的 `ERStorage::new` 方法体，翻转 HX-116、HX-119；
+       - `nb`：经行编号 HX-118 与裸行引用的 `ERStorage::blob_store` 方法体，翻转 HX-116、HX-119、HX-125；
+       - `nc`：只改 `.mbti` 中 `trait DatabaseDriver` 的条目、源码不动，翻转 HX-047–HX-049。
+       
+       三段都与预期逐行一致。
+  4. **不改 `src/`。** `git diff --name-only d8989bb 0f7ed65` 的文件都在 `evidence/cycle-28/lane-b/` 之下，没有 `src/` 与 `README.mbt.md`。
+  5. **只写本路允许的文件。** 状态头、验收记录、`retro.md`、账本、`population.md`、`test-changes.md` 都没有改。
+     - 提案段与工作者条目在单独的最后一个提交 `0f7ed65` 里，这个提交只改本文件与 `retro-entry.md`。
+     - 新增文件中没有下游业务词汇（REQ-11）。
+- **命令没有比对的部分。** 第一类在本提交上掩盖了 7 个沿用行，其余三类没有掩盖：
+  - **(viii)-N 段落里以命令输出写成的前提：掩盖 7 行。**
+    - 验收者把 (viii)-N 段落里引用的全部命令，在 `0a81e35` 与 `d8989bb` 两个检出上各运行一次，比对输出（`07`）。
+    - 真正变了的前提有两条。其余差异来自命令按锁定树的固定行号读文件，是命令本身的产物，不是前提变了。
+    - 第一条是 (viii)-2 (b)。它说 `src/driver/pkg.generated.mbti` 只导入 `core` 与 `debug`；在 `d8989bb` 上还导入了 `fluxionlab/axiom/internal/kernel`，`src/driver/moon.pkg` 也随之改了。引用 (viii)-2 的沿用行是 HX-042、HX-044–HX-049，共 7 行。
+    - `carry.py` 不比对导入块与 `moon.pkg`；验收者的 `a-expect.py` 对「引用」的定义相同，所以 416 行全部一致也看不出这一点。
+    - 第二条是 (viii)-7 (b)，storage 包的导入块同样多了这一行。引用它的只有 SW-001–SW-044，本来已判重裁。
+    - **裁定：** 这是契约定义缺陷（任务文件概念 2），静默放过，并掩盖了当前树中的 7 个成员，卡片见「未闭合缺陷」。
+    - 这 7 行的结论本身，验收者在本提交上复核过：`src/internal/kernel` 的公开面只有 `type Cap` 与 `Cap::mint()`，driver 包仍然看不到 storage、runtime 的任何值，(viii)-2 的共用条件要说明的事没有变。所以本圈不改这 7 行的处置。
+    - 命令要在下一步补上这一类，见「下一步要达成的结果」。
+  - **裸 `:行` 的候选文件：没有掩盖。** 有多个候选时，命令把无法归属的候选跳过。沿用行中，行号落在候选文件之内、却仍被跳过的候选，验收者逐类读过原文（`05`）。所指的文件都是能归属的那一个：(viii)-1 的 `:203` 等行号指 runtime 的 `.mbti`；`:656` 指 `audit.mbt`；HX-042 的 `:466` 指 `pg_common.mbt`。
+  - **不展开的节与附录：没有掩盖。** 8 个沿用行还引用不展开的节或附录（附录 A、C、E、F，(vi)-4、(vi)-5）。这些节里，落在上述三处变化范围内的引用为 0（`06` (a)）。
+  - **只写名字、不写位置的标识符：没有掩盖。** 沿用行的依据里有 102 个。与变化有关的有三种，读过之后都不依赖变化：
+    - SN-001、SN-005 的 `@driver.with_transaction`：driver 包的函数，归一化后不变；
+    - HX-052 的 `storage`：`ComputationContext::new` 的形参，不是 `Controller` 的字段（`06` (b)）；
+    - `Controller`：TR-133、TR-134、TR-136–TR-139、HX-054、HX-055、HX-116、HX-125 共 10 行提到这个名字。它们写的是接收者经 `Controller::new` 构造、持有者能调用某个公开方法，没有一句依赖 `Controller` 的公开字段（`06` (c)）。
+- **本提交上的事实，供后续步引用。**
+  - 「不再裁定」的已锁定行中有 50 行判重裁，按处置分：
+    - 加闸 46、删除 1、改为私有 1。这 48 行是关闭类，按契约 1 C 类「关闭类的行」由 B (2)(3) 核对。
+    - 不关闭 2：HX-124、SN-007。这 2 行要真正重新裁定（`03`）。
+  - 这 50 行都是因为引用了 `struct Controller`（49 行）或根门面的 `with_transaction`（HX-043）而判重裁；第 (2) 步之前，它们按 M-02 的计划不再裁定。
+
+## 未闭合缺陷
+
+本路没有实现缺陷。有一张验证缺口卡片，它是下一步的完成条件，不阻塞本步的接受。
+
+**卡片 1 · 比对命令看不到以命令输出写成的前提**（验证缺口，任务文件概念 5；契约定义缺陷，概念 2）。
+- **现象。** (viii)-2 (b) 说 driver 包的接口只导入 `core` 与 `debug`。这句在 `d8989bb` 上已经不成立，引用它的 HX-042、HX-044–HX-049 却判为沿用（`07`）。
+- **根因机制。** 证据归属或范围误差。M-07 第 (2) 步的定义要求比对「依据引用的每个声明」，而命令只把带 `文件:行` 的位置与行编号当作引用。下面两类不在它的范围内：
+  - 依据经命令写成的前提，例如 `sed -n '/^import {/,/^}/p' …`、`git grep … | wc -l` 的输出；
+  - 不带行号的文件，如 `src/driver/moon.pkg`。
+- **模块。** 本任务的证据工具 `evidence/cycle-28/lane-b/carry.py`，不是产品代码。
+- **能否在任务基线上复现。** 不适用：命令是本步新建的。
+- **逃逸证明。** 两边都看不到这个失败。
+  - 工作者的十一段对照，改的都是声明体或 `.mbti` 条目，没有一段改导入块或命令输出。
+  - 验收者的 `a-expect.py` 对「引用」的定义与命令相同，所以 416 行全部一致也发现不了。
+  - 是 `07` 把段落里的命令在两棵树上实际运行一遍，才看到。
+- **逃逸类别。** A，验证体系缺陷：判定器的定义缺了一部分。
+- **同类普查。** 范围是沿用行引用的全部 (viii)-N 段落中的全部命令（`07`），真实变化 2 条，其中掩盖沿用行的 1 条。不展开的节、裸 `:行`、只写名字的标识符三类也查过，没有掩盖（`05`、`06`）。
+- **补救。** 修判定器的定义，不只补这 7 行。要求写在「下一步要达成的结果」。
+- **阻塞判断。** 不阻塞本步的接受。依据：
+  - 第 27 圈给第 (3b) 步写的五个条件都成立。
+  - 这 7 行的结论，验收者已在本提交上复核过：kernel 只交出 `Cap`，driver 包仍看不到 storage、runtime 的值。
+  - 任务文件「验收者」第 2 步规定，静默放过并掩盖当前成员的定义缺陷，写进「下一步要达成的结果」，由下一步改定义并重跑。
+  
+  它是下一步的完成条件。
+
+### 已核验并锁定保留的条目
+
+- 第 27 圈及以前锁定的内容照旧，以第 27 圈的验收记录（`d8989bb`）为准。
+- 本圈新锁定：
+  - `evidence/cycle-28/lane-b/` 下的比对命令 `carry.py`、`run.sh`、`controls.py`；
+  - 它在 `d8989bb` 上的输出 `01`–`07`：沿用 48、重裁 368，两个名单以 `01-carry/summary.txt` 为准。
+  - 例外是卡片 1 的 7 行（HX-042、HX-044–HX-049）：它们的沿用判定，在补定义之后重新取得。
+
+### 不阻塞的记录
+
+1. **只写名字的引用与不展开的节不在比对之内。** 命令头注释与提案第 7 条已写明这一点。
+   - 不展开的节，`summary.txt` 会按行列出。只写名字的引用不列出，属于静默放过。
+   - 在本提交上，两者都没有掩盖任何一行（`06`）。按任务文件「验收者」第 2 步只记录，供下一次独立评审参考。
+   - M-07 第 (2) 步在最后一个提交上运行时，变化的声明会多得多，使用这条命令的角色要对沿用名单核对这两类引用。
+   - 以命令输出写成的前提不在此列：它在本提交上掩盖了 7 行，见卡片 1。
+2. **命令不输出新位置。** M-07 第 (2) 步「依据里的 `文件:行` 按新位置更新」，命令的输出只给声明身份与判定，没有新的行号。这不在第 (3b) 步的五个条件之内，留给 M-07 第 (2) 步。
+3. **HX-124、SN-007 的重裁时点。** 按设计契约 1 C 类，所在声明或被引声明有变化的行在 M-07 第 (3)–(5) 步裁定。这两行此前不在处置清单的「M-03 末」行里，本圈不改变它们的裁定步；是否并入 M-03 第 (4) 步，由主 agent 或下一次复评定。
+4. **工作者记录的墙钟。** 提案写「约 14:38」结束，但最后一个提交的时间是 14:30:16。按提交时刻，工作者用时约 32 分钟（13:58–14:30）。
+
+## 根因与范围
+
+- **上一圈预期的核对。**
+  - 第 27 圈写下的三条预期都针对 A 路第 (3) 步，本路无法判断，由 A 路验收者核对。
+  - 第 27 圈给第 (3b) 步写的五个条件全部成立，见上文。
+  - 预计投入只针对第 (3) 步，本路没有对应的数。工作者实际约 32 分钟（提交时刻）。验收者约 30 分钟（自估，14:31–约 15:00），其中顾问之后的补查约 12 分钟。
+- **逃逸与范围。** 本圈没有实现缺陷。验证缺口卡片 1 的逃逸证明、类别与同类普查写在卡片里。它不是同因复发：第 6、9 圈卡片与复评 c10 也出在「定义缺一部分」上，但那几次缺的是人口的汇点集与句柄集，这次缺的是比对命令对「引用」的定义，两者的具体前提不同。对抗性核对的范围：
+  - 用验收者自己的归一化与预期，覆盖全部 416 行（`02`、`03`）；
+  - 三段反对照与一段正对照，引用方式与工作者的不同（`04`）；
+  - 被跳过的候选文件（`05`）；
+  - 不比对的三类引用（`06`）；
+  - (viii)-N 段落里的全部命令，在两棵树上各运行一次（`07`）；
+  - 依据带前提的行；
+  - 本路改动的文件范围。
+- **试行对照量**（设计第 6 节「派发的补充」(2)）：本路第 (3b) 步首验接受，阻塞卡片 0，不阻塞的验证缺口卡片 1。
+
+## 下一步要达成的结果
+
+本路的第 (3b) 步已接受。本路接下来有两件事，按顺序：
+
+- **B 路下一步：比对命令补定义**（卡片 1 的补救）。
+  - 不改 `src/`，只写 `evidence/cycle-<c>/lane-b/`，属派生档。
+  - 不依赖 A 路，可以与 A 路的下一步并行，配对条件照设计第 6 节「派发的补充」(2)。
+- **之后：M-03 第 (4) 步的首批校准。**
+  - 在 A 路第 (3) 步验收并合并之后进行。设计第 6 节规定第 (4) 步「在 M-03 实现完成后的提交上进行」，校准批不与别的步并行。
+  - 要求照设计第 6 节 M-03 第 (4) 条，由那时的验收记录展开。
+
+**比对命令补定义，要成立的是：**
+
+1. **沿用的条件补上一类前提。** 依据（含展开的 (viii)-N 段落）里以命令写成的前提，所读的 `src/` 内容在目标上变了，该行判重裁，或列入一个单独的「前提待核对」名单，名单与原因写进 `summary.txt`。
+   - 这类前提包括 `.mbti` 的导入块、`moon.pkg`，以及对 `src/` 运行的检索命令的输出。
+   - 怎样判定「变了」由工作者定，但不能只靠固定行号读文件：`07` 显示，那样做在 `d8989bb` 上会把位置移动误报为变化。
+2. **重跑并对照。**
+   - 在 `d8989bb` 上重跑。HX-042、HX-044–HX-049 必须判重裁或进入待核对名单，原因指向 driver 包的导入块。
+   - 除这 7 行外，判定与本圈的 `01-carry/rows.tsv` 相同；有不同的，逐行写明原因。
+   - 加一段正对照与一段反对照：只移动位置、不改内容，不应报出；在某个前提所读的导入块或 `moon.pkg` 里加一行，相关行应当报出。
+3. **新定义先试跑。** 按设计第 6 节，新判据在全部 416 行上运行，输出存证据，正文引用的数与输出一致。
+
+**下一圈的预期（比对命令补定义）：**
+1. 在 `d8989bb` 上，HX-042、HX-044–HX-049 判重裁或进入待核对名单，其余 409 行的判定与本圈相同。
+2. 正反对照各一段，结果符合预期。
+3. 首验接受。
+
+**此后 M-03 第 (4) 步首批的预期**（供那一圈的验收者核对；判据已在 `08` 试跑）：在合并 A 路第 (3) 步之后的提交上重跑比对，沿用名单是补定义之后 `d8989bb` 上沿用名单的子集。减少的行包含 HX-125，原因都指向 A 路第 (3) 步改动的声明。`08` 在一棵代替 A 路改动的树上，只翻转了 HX-125。
+
+**预计投入（比对命令补定义）：**
+- 工作者 20–40 分钟。依据：本步实测约 32 分钟，其中改命令、重跑与对照约 15 分钟。
+- 验收者 15–30 分钟。
+
+## 门禁
+
+- **不得退化：**
+  - `run.sh d8989bb` 的输出与本圈锁定的逐字节相同；
+  - 本路不改 `src/`；
+  - 第 27 圈门禁一节的各项照旧，由 A 路核对。
+- **当前应红：** 无新增，照第 27 圈。
+- **完成应绿：**
+  - 比对命令补定义：上文第 1–3 条；
+  - M-03 第 (4) 步：照设计第 6 节，外加上文写给它的预期；
+  - M-03 至 M-07：照设计第 6 节。
+
+## 工作者提案
+
+M-03 第 (3b) 步，第 28 圈 B 路。工作者 Claude Opus 5.5 high，新起。分支 `claude/charming-noyce-71b73c-lane-b`，起点 `d8989bb`。
+
+提交：
+- `076a541`：第一个步提交，新增 `evidence/cycle-28/lane-b/` 下 8 个文件。
+- `d279638`：第二个步提交，按顾问意见修改比对命令与对照，重跑全部输出，新增 3 份核对输出。下文的数字都出自这个提交。
+- 其后单独的最后一个提交：只改本文件与 `retro-entry.md`。
+
+范围：
+- 不改 `src/`。
+- 本路没有裁定人口行，所以 `population.md` 与 `test-changes.md` 未改。
+- M-03 的状态与进度量属 A 路，本路不动。
+
+1. **交付的文件**（都在 `evidence/cycle-28/lane-b/` 下）：
+   - `carry.py`：比对命令。判据、比对对象、归一化与用法写在文件头注释里。
+   - `run.sh <目标提交> <草稿目录>`：依次运行比对、重跑、对照、`--bases`、`:行` 两种读法对比与两项独立核对，输出写到本目录。
+   - `controls.py`：正反对照。每个对照的预期由它从人口文本独立算出，不调用 `carry.py` 的解析。
+   - 输出文件：
+
+     | 文件 | 内容 |
+     |---|---|
+     | `01-carry/rows.tsv` | 每行一条 |
+     | `01-carry/summary.txt` | 计数与「沿用」「重裁」两个名单 |
+     | `02-rerun.txt` | 重跑核对 |
+     | `03-controls.txt` | 正反对照 |
+     | `04-bases.txt` | `--bases` 检查 |
+     | `05-bare-reading.txt` | `:行` 两种读法对比 |
+     | `06-normalised-diff.txt` | 两棵归一化树的 `diff -r` |
+     | `07-controller-rows.txt` | 引用 `struct Controller` 的行的独立计数 |
+
+2. **在本路起点提交上的运行**：
+   - 命令是 `bash docs/write-surface-closure/evidence/cycle-28/lane-b/run.sh d8989bb <草稿目录>`，退出码 0，墙钟约 85 秒。
+   - 人口取 `d8989bb` 上的 `population.md`，416 行，附录 H 416 条。默认基准是 `0a81e35`。
+   - 结果：沿用 48，重裁 368。
+   - 按原因分（见 `01-carry/summary.txt` 开头）：
+
+     | 原因 | 行数 |
+     |---|---|
+     | 没有裁定 | 299 |
+     | 依据带前提 | 19 |
+     | 声明有差异 | 49 |
+     | 目标上缺失 | 1 |
+     | 无法归属 | 0 |
+     | 没有原因（沿用） | 48 |
+
+   - 附录 H 裁定步为「不再裁定」的 98 行：沿用 48，重裁 50。
+     - 重裁的 50 行按附录 H 的处置分：加闸 46、删除 1、改为私有 1、不关闭 2。不关闭的两行是 HX-124 与 SN-007。
+     - 计数方法：`awk -F'\t' 'NR>1 && $4=="不再裁定"' 01-carry/rows.tsv`，按第 2、5 列计数。
+   - 原始文本不同、归一化后相同的声明有 157 个，列在 `summary.txt`。含这类声明、仍判沿用的行有 35 个。
+3. **`d279638` 相对 `076a541` 的改动**（都写进了 `carry.py` 头注释与 `cited_locations`、`resolve` 的说明）：
+   - **解析修正**：依据格内含 `|` 的 12 行，原先只读到第一个 `|` 之前。现在读整格；`controls.py` 同样改了。
+   - **展开 `(viii)-N`**：依据引用的 `(viii)-N` 共用条件段落现在展开一层。段落里带反引号的位置按同样规则比对，角色记为 `sec (viii)-N`。
+     - 段落里不写文件的命令输出行号，如 (viii)-3 (a) 的 `` `:203` HX-085 ``，不比对，共 42 处计入诊断。旁边的行编号就是成员行本身。
+   - **裸 `:行` 的候选文件**：候选为最近的前一个显式路径、本行「位置」的文件、本格其余显式路径，取它们的并集。
+     - 每个能归属到声明的候选都比对，是所指声明的超集。没有一个候选能归属时，判无法归属。
+     - 有多个候选时，范围里无法归属的条目跳过，不使整处无法归属。
+     - `--bare-reading preceding` 只取前一个显式路径，作为对比。
+   - **根门面重导出**：现在只比对 `pub using @包 {...}` 块里该名字自己的条目，不再比对整块。
+   - **新增对照与核对**：n8、n9 两个对照，以及 `05`、`06`、`07` 三份输出。
+   - **各行的变化**：
+     - 两次提交之间判定变化的只有 HX-042，从重裁变为沿用。它所在的声明 `with_isolated_pg_db` 及其根门面条目都没变；原先判重裁是因为同一块里另一个条目 `with_transaction` 被删除。
+     - SN-007 原先无法归属，现在可以归属，因引用 `struct Controller` 判重裁。
+4. **正反对照**（`03-controls.txt`，十一段）：
+   - 十段的预期由 `controls.py` 独立算出，结果都是 `as expected`：
+
+     | 对照 | 改动 | 翻转行数 |
+     |---|---|---|
+     | n1 | 改一个被依据引用、本身不是任何行所在声明的声明体 | 20 |
+     | n2 | 同上，换一个声明 | 26 |
+     | n3 | 改一行的所在声明 | 2 |
+     | n4 | 改一个只经编号被引用的行 | 2 |
+     | n5 | 改一个被引用的 `.mbti` 行 | 22 |
+     | n8 | 改 `DerivedFieldGuard::check_write`：没有任何行的依据格引用它，只有 (viii)-1 (c) 引用它 | 20 |
+     | n9 | 改私有函数 `hnsw_iterative_scan_sql`：(viii)-8 (b) 和 SN 行的依据格引用它，这些行的处置是不关闭 | 6（SN-001–SN-006） |
+     | p1 | 位置整体移动 | 0 |
+     | p2 | 改一个没有任何行比对的声明 | 0 |
+     | n6 | 不做归一化 | 35 |
+
+     - n6 翻转的 35 行恰是独立算出的那 35 行：所在声明或被引声明在 `git diff -U0 0a81e35 d8989bb` 中有改动的沿用行。
+   - n7：规则顺序颠倒，翻转 3 行（HX-002、HX-051、HX-052）。这一段没有独立预期。
+5. **其余核对**：
+   - `02-rerun.txt`：在新的工作目录上重跑，`rows.tsv` 与 `summary.txt` 逐字节相同。
+   - `04-bases.txt`：给 HX-001（依据带前提）指定基准并写上它在附录 H 的裁定步「M-03 末」，结果沿用；写成「M-04 末」时仍是重裁，原因是前提。
+   - `05-bare-reading.txt`：
+     - 两种读法下，判定不同的有 20 行：TR-002、TR-003、TR-098、TR-099、TR-102–TR-110、TR-133、TR-134、TR-136–TR-139、HX-056。
+     - 在 `preceding` 读法下，这 20 行都是无法归属，原因都是 (viii)-1 段开头的 `:203`、`:426`：前面没有路径，读到的是根 `.mbti`，那里没有条目。
+     - 没有一行的依据格本身因读法不同而改变判定。
+     - 有多个候选文件的裸 `:行` 共 799 处，其中 670 处有不止一个候选能归属到声明。
+   - `06-normalised-diff.txt`：两棵归一化树中，仍不同的非测试源文件只有 `src/runtime/controller.mbt` 与 `src/facade.mbt`。另有 README、`moon.pkg` 和四份 `.mbti` 不同。
+   - `07-controller-rows.txt`：从人口文本独立数出依据引用 HX-053 或 `struct Controller` 行范围（`0a81e35` 上第 1048–1084 行）的已裁定行，共 49 行。`rows.tsv` 中原因写 `type Controller` 的也正是这 49 行。
+6. **本步看到的事实**（供验收者核对，不是结论）：
+   - 归一化之后，`0a81e35` 与 `d8989bb` 之间仍不同的非测试声明有三处：
+     - `struct Controller`：字段 `storage` 改为私有；
+     - 新增的访问器 `Controller::storage`；
+     - 根门面 `pub using @driver {...}` 去掉了 `with_transaction` 条目。
+   - 「不再裁定」行里重裁的 50 行，原因只有两类：引用 `struct Controller` 的 49 行，以及 HX-043（目标上 `with_transaction` 的根门面重导出不存在）。
+7. **范围与边界**（写在 `carry.py` 头注释里）：
+   - 不展开的引用：依据里对 (viii) 以外派生节与附录的引用，如「(vi)-4」「附录 C」，是调用点表与命令输出。按行列在 `sections_not_expanded` 一栏。
+   - 仍依赖这类引用的沿用行有 8 行：TR-164、HX-119、SN-001–SN-006。名单在 `summary.txt`。
+   - 依据里只以名字、不以位置提到的函数，不在比对之内。
+   - `(viii)-N` 段落里引到的行编号不再展开。
+8. **验证命令与退出码**：
+   - `run.sh` 退出码 0。
+   - `git diff --name-only d8989bb d279638` 只列出 `evidence/cycle-28/lane-b/` 下的 11 个文件，没有 `src/`。
+9. **实际投入**：约 40 分钟，从 13:58（起点提交）到约 14:38。
+   - 其中约 5 分钟是等待：Write 工具被会话钩子拦在原工作副本之外，向主 agent 提问后，工作副本被移到新位置。
+   - 约 15 分钟是按顾问意见修改与重跑（14:14 到 14:28）。
+10. **向主 agent 的提问与回答**：
+    - 问：Write 工具被钩子拦住，不能写原 B 路工作副本；是否改用别的方式写入。
+    - 答：不要用 Bash 绕过钩子。B 路工作副本已移到 `…/charming-noyce-71b73c/prompt/output/lanes/lane-b`，分支与起点不变，只在该目录内读写。
+11. **进度量**：本路没有自己的进度量。比对在本步的实测值是沿用 48、重裁 368，来源是 `01-carry/summary.txt`。
+12. **下一步**：按状态头，A 路第 (3) 步验收之后，进行 M-03 第 (4) 步起的裁定。本步不请求复评，也不请求换量。
+<!-- lane-b end -->
