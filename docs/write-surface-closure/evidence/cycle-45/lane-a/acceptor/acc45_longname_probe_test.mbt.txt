@@ -1,0 +1,51 @@
+// Cycle 45 lane A acceptor (post-advisor): a late definition whose task table name is longer than 63 bytes and whose
+// first 63 bytes are an entity's physical name. PostgreSQL truncates identifiers to 63 bytes. P3 path (attach, setup,
+// late register, delete host). Prints what happened; SQLite run as a control.
+///|
+async fn acc_long(label : String, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let ent = "Tk" + "a".repeat(61) // 63 bytes
+  let task = ent + "_late" // 68 bytes; first 63 bytes = ent
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("acc45long", entities=[
+      @core.Entity::new(ent, properties=[@core.Property::string("status"), @core.Property::string("label"), @core.Property::string("host_record_id", nullable=true)]),
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ])
+  let phys = @storage.EntityToTableMap::from_schema(schema).entities.get(ent).map(fn(m) { m.table_name }).unwrap_or("?")
+  println(label + " entity physical name length " + phys.length().to_string() + ", equals entity name: " + (phys == ent).to_string())
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  eng.attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  let hid = h.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let _ = tw.create_fact(ent, Map([("label", @driver.SqlValue::Text(p.0)), ("status", @driver.SqlValue::Text(p.1)), ("host_record_id", @driver.SqlValue::Text(hid))]))
+  }
+  let show = async fn(tag : String) {
+    let rows = ctrl.find_records(ent).map(fn(r) { r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("?") + "/" + r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?") })
+    rows.sort()
+    println(label + " [" + tag + "] entity rows: " + @debug.to_string(rows))
+  }
+  show("before")
+  let r1 = try { eng.register(@async_computations.AsyncComputationDef::new("late", @runtime.ComputationTarget::Property(entity="Hst", property="name"),
+      config=@core.AsyncConfig::new(task_record_name=task, orphan_policy=@core.OrphanTaskPolicy::DeleteOnHostDelete), skip_setup_init=Some(true),
+      compute=fn(_c, _i) { @async_computations.AsyncComputeOutcome::Skip }, async_return=fn(_r, _a, _x) { @async_computations.AsyncReturnApplyResult::NoOp })); "accepted" } catch { e => "raised " + @debug.to_string(e) }
+  println(label + " [late register] " + r1)
+  let r2 = try { let _ = tw.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid))); "accepted" } catch { e => { let s = @debug.to_string(e); "raised " + (if s.length() > 200 { s.view(end_offset=200).to_string() } else { s }) } }
+  println(label + " [delete host] " + r2)
+  show("after")
+}
+
+///|
+async test "acc45 long task table name probe" {
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_long("LONG sqlite", d)
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_long", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_long("LONG postgres", db)
+  })
+}
