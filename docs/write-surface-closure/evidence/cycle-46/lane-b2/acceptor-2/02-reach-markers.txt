@@ -1,0 +1,9 @@
+# clean clone at d4654bd (= P^), patch 02-reach-markers.patch applied to the test copy only
+# command: moon test src/computations/v2_keyed_projection_contract_test.mbt --target native -F 'v2 KeyedProjection: factory registration*'
+REACH g2: before write at 426
+REACH g3: before write at 470
+g4: injected after setup = 0, remaining = 2, slot rows = 0
+REACH g4: before write at 552
+g4: injected after write = 2
+Total tests: 1, passed: 1, failed: 0.
+exit=0

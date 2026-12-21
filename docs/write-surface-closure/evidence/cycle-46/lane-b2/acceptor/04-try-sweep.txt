@@ -1,0 +1,243 @@
+# python3 -I 04-try-sweep.py <dir of baseline unit dumps>; units: this batch's 17 and the first batch's 5 (C2-22, C2-47, C2-52, C2-59, C2-60), baseline e225a67 text, ranges from the (1a) class-2 table at f8e47e5
+# for every deleted direct-write call inside a try, the statements from the try opener to the call (lines with let/try/setup/dispatch/migrate/a write/a call)
+## C2-07 call 697 (controller.create_fact) try@690
+    690: try {
+    691: let mut spins = 0
+    697: let _ = controller.create_fact(
+## C2-16 call 903 (wrong_ctrl.create_fact) try@902
+    902: try {
+    903: let _ = wrong_ctrl.create_fact(
+## C2-18 call 338 (ctrl.create_fact) try@337
+    337: try {
+    338: let _ = ctrl.create_fact(
+## C2-18 call 407 (ctrl.create_fact) try@406
+    406: try {
+    407: let _ = ctrl.create_fact(
+## C2-18 call 445 (ctrl.create_fact) try@444
+    444: try {
+    445: let _ = ctrl.create_fact(
+## C2-20 call 1516 (ctrl.create_fact) try@1515
+    1515: try {
+    1516: let _ = ctrl.create_fact(
+## C2-20 call 1551 (ctrl.create_fact) try@1550
+    1550: try {
+    1551: let _ = ctrl.create_fact(
+## C2-21 call 374 (ctrl_missing_cb.create_fact) try@372
+    372: let missing_err : @runtime.RuntimeError? = try {
+    373: ctrl_missing_cb.setup()
+    374: let _ = ctrl_missing_cb.create_fact(
+## C2-21 call 424 (ctrl_bad.create_fact) try@423
+    423: let null_key_err : @runtime.RuntimeError? = try {
+    424: let _ = ctrl_bad.create_fact(
+## C2-21 call 466 (ctrl_wrong.create_fact) try@465
+    465: let wrong_err : @runtime.RuntimeError? = try {
+    466: let _ = ctrl_wrong.create_fact(
+## C2-22 call 1639 (ctrl.create_fact) try@1637
+    1637: let outcome = try {
+    1638: ctrl.setup()
+    1639: let row = ctrl.create_fact(
+## C2-22 call 1647 (ctrl.update_fact) try@1637
+    1637: let outcome = try {
+    1638: ctrl.setup()
+    1639: let row = ctrl.create_fact(
+    1646: let rid = row.id().unwrap()
+    1647: let _ = ctrl.update_fact(
+## C2-23 call 3989 (ctrl.create_fact) try@3987
+    3987: let res : Result[Unit, String] = try {
+    3988: ctrl.setup()
+    3989: let _ = ctrl.create_fact(
+## C2-23 call 3997 (ctrl.create_fact) try@3987
+    3987: let res : Result[Unit, String] = try {
+    3988: ctrl.setup()
+    3989: let _ = ctrl.create_fact(
+    3997: let _ = ctrl.create_fact(
+## C2-23 call 4077 (ctrl.create_fact) try@4075
+    4075: let res : Result[Unit, String] = try {
+    4076: ctrl.setup()
+    4077: let created = ctrl.create_fact(
+## C2-23 call 4086 (ctrl.update_fact) try@4075
+    4075: let res : Result[Unit, String] = try {
+    4076: ctrl.setup()
+    4077: let created = ctrl.create_fact(
+    4084: let rid = created.id().unwrap()
+    4086: let _ = ctrl.update_fact(
+## C2-23 call 4101 (ctrl.update_fact) try@4075
+    4075: let res : Result[Unit, String] = try {
+    4076: ctrl.setup()
+    4077: let created = ctrl.create_fact(
+    4084: let rid = created.id().unwrap()
+    4086: let _ = ctrl.update_fact(
+    4091: let mid = ctrl
+    4096: .unwrap()
+    4101: let _ = ctrl.update_fact(
+## C2-23 call 4241 (ctrl.create_fact) try@4239
+    4239: let res : Result[Unit, String] = try {
+    4240: ctrl.setup()
+    4241: let rec = ctrl.create_fact(job_name, Map([]))
+## C2-23 call 4326 (ctrl.create_fact) try@4324
+    4324: let res : Result[Unit, String] = try {
+    4325: ctrl.setup()
+    4326: let first = ctrl.create_fact(
+## C2-23 call 4336 (ctrl.create_fact) try@4324
+    4324: let res : Result[Unit, String] = try {
+    4325: ctrl.setup()
+    4326: let first = ctrl.create_fact(
+    4336: let second = ctrl.create_fact(
+## C2-23 call 4352 (ctrl.create_fact) try@4351
+    4351: try {
+    4352: let _ = ctrl.create_fact(
+## C2-23 call 4418 (ctrl.create_fact) try@4416
+    4416: let res : Result[Unit, String] = try {
+    4417: ctrl.setup()
+    4418: let _ = ctrl.create_fact(
+## C2-23 call 4425 (ctrl.create_fact) try@4416
+    4416: let res : Result[Unit, String] = try {
+    4417: ctrl.setup()
+    4418: let _ = ctrl.create_fact(
+    4425: let r2 = ctrl.create_fact(
+## C2-23 call 4432 (ctrl.create_fact) try@4416
+    4416: let res : Result[Unit, String] = try {
+    4417: ctrl.setup()
+    4418: let _ = ctrl.create_fact(
+    4425: let r2 = ctrl.create_fact(
+    4432: let _ = ctrl.create_fact(
+## C2-23 call 4444 (ctrl.update_fact) try@4416
+    4416: let res : Result[Unit, String] = try {
+    4417: ctrl.setup()
+    4418: let _ = ctrl.create_fact(
+    4425: let r2 = ctrl.create_fact(
+    4432: let _ = ctrl.create_fact(
+    4439: let act_rows = ctrl.find_records(active.name)
+    4440: let vip_rows1 = ctrl.find_records(vip_active.name)
+    4441: if act_rows.length() != 2 || vip_rows1.length() != 1 {
+    4444: let _ = ctrl.update_fact(
+## C2-23 call 4578 (ctrl.create_fact) try@4576
+    4576: let res : Result[Unit, String] = try {
+    4577: ctrl.setup()
+    4578: let p = ctrl.create_fact(
+## C2-23 call 4792 (ctrl.create_fact) try@4787
+    4787: let res : Result[Unit, String] = try {
+    4788: ctrl.setup()
+    4789: let bal_ok = @axiom.DecimalValue::from_string("100.2500") catch {
+    4792: let ws_row = ctrl.create_fact(
+## C2-23 call 4800 (ctrl.create_fact) try@4787
+    4787: let res : Result[Unit, String] = try {
+    4788: ctrl.setup()
+    4789: let bal_ok = @axiom.DecimalValue::from_string("100.2500") catch {
+    4792: let ws_row = ctrl.create_fact(
+    4799: let wid = ws_row.id().unwrap()
+    4800: let _ = ctrl.create_fact(
+## C2-23 call 4823 (ctrl.create_fact) try@4822
+    4822: try {
+    4823: let _ = ctrl.create_fact(
+## C2-23 call 4989 (ctrl.create_fact) try@4987
+    4987: let res : Result[Unit, String] = try {
+    4988: ctrl.setup()
+    4989: let v1 = ctrl.create_fact(
+## C2-23 call 4997 (ctrl.create_fact) try@4987
+    4987: let res : Result[Unit, String] = try {
+    4988: ctrl.setup()
+    4989: let v1 = ctrl.create_fact(
+    4996: let vid = v1.id().unwrap()
+    4997: let d = ctrl.create_fact(
+## C2-27 call 395 (ctrl.create_fact) try@394
+    394: let blocked_abstract = try {
+    395: let _ = ctrl.create_fact(
+## C2-29 call 1037 (ctrl.create_fact) try@1036
+    1036: let blocked_person_derived = try {
+    1037: let _ = ctrl.create_fact(
+## C2-29 call 1055 (ctrl.create_fact) try@1054
+    1054: let blocked_abstract_rel = try {
+    1055: let p_tmp = ctrl.create_fact(
+## C2-29 call 1059 (ctrl.create_fact) try@1054
+    1054: let blocked_abstract_rel = try {
+    1055: let p_tmp = ctrl.create_fact(
+    1059: let b_tmp = ctrl.create_fact(
+## C2-29 call 1066 (ctrl.create_relation) try@1054
+    1054: let blocked_abstract_rel = try {
+    1055: let p_tmp = ctrl.create_fact(
+    1059: let b_tmp = ctrl.create_fact(
+    1066: let _ = ctrl.create_relation(
+## C2-30 call 1393 (ctrl_a.create_relation) try@1392
+    1392: let blocked_create_derived = try {
+    1393: let _ = ctrl_a.create_relation(
+## C2-30 call 1433 (ctrl_a.update_relation) try@1432
+    1432: let blocked_upd_derived = try {
+    1433: let _ = ctrl_a.update_relation(
+## C2-31 call 2722 (ctrl.update_fact) try@2721
+    2721: try {
+    2722: let _ = ctrl.update_fact(
+## C2-32 call 496 (ctrl_v1b.create_fact) try@495
+    495: try {
+    496: let _ = ctrl_v1b.create_fact(
+## C2-32 call 703 (ctrl_v2.create_fact) try@702
+    702: try {
+    703: let _ = ctrl_v2.create_fact(
+## C2-32 call 744 (ctrl_v2.create_fact) try@743
+    743: try {
+    744: let _ = ctrl_v2.create_fact(
+## C2-32 call 782 (ctrl_v2.create_fact) try@781
+    781: try {
+    782: let _ = ctrl_v2.create_fact(
+## C2-33 call 709 (ctrl_v1.create_relation) try@708
+    708: try {
+    709: let _ = ctrl_v1.create_relation("MigRelAB", aid, bid)
+## C2-33 call 721 (ctrl_v1.delete_relation) try@720
+    720: try {
+    721: let _ = ctrl_v1.delete_relation(
+## C2-33 call 788 (ctrl_v1.create_relation) try@787
+    787: try {
+    788: let _ = ctrl_v1.create_relation(
+## C2-34 call 644 (ctrl_v1.delete_fact) try@643
+    643: try {
+    644: let _ = ctrl_v1.delete_fact(
+## C2-34 call 673 (ctrl_v1.create_relation) try@672
+    672: try {
+    673: let _ = ctrl_v1.create_relation(
+## C2-34 call 694 (ctrl_v1.delete_relation) try@693
+    693: try {
+    694: let _ = ctrl_v1.delete_relation(rd.name, sid, tid)
+## C2-34 call 1346 (ctrl_v2.create_fact) try@1345
+    1345: try {
+    1346: let _ = ctrl_v2.create_fact(plan.constraint_case.entity_name, data)
+## C2-35 call 1140 (c2.create_fact) try@1139
+    1139: try {
+    1140: let _ = c2.create_fact(
+## C2-35 call 1164 (c2.create_fact) try@1163
+    1163: try {
+    1164: let _ = c2.create_fact(
+## C2-36 call 2284 (c2_res.create_fact) try@2283
+    2283: try {
+    2284: let _ = c2_res.create_fact(
+## C2-47 call 1082 (ctrl.update_fact) try@1081
+    1081: try {
+    1082: let _ = ctrl.update_fact(
+## C2-66 call 2291 (controller.create_fact) try@2290
+    2290: try {
+    2291: let _ = controller.create_fact(
+## C2-66 call 2308 (controller.update_fact) try@2307
+    2307: try {
+    2308: let _ = controller.update_fact(
+## C2-66 call 2322 (controller.update_fact) try@2321
+    2321: try {
+    2322: let _ = controller.update_fact(
+## C2-66 call 2354 (controller.create_fact) try@2353
+    2353: try {
+    2354: let _ = controller.create_fact(
+## C2-66 call 2367 (controller.delete_fact) try@2366
+    2366: try {
+    2367: let _ = controller.delete_fact("PublishedPost", @storage.MatchExp::All)
+## C2-66 call 2378 (controller.create_fact) try@2377
+    2377: try {
+    2378: let _ = controller.create_fact(
+## C2-66 call 2394 (controller.update_fact) try@2393
+    2393: try {
+    2394: let _ = controller.update_fact(
+## C2-66 call 2425 (controller.create_relation) try@2424
+    2424: try {
+    2425: let _ = controller.create_relation("PostFeaturedTag", p1_id, t1_id)
+## C2-66 call 2435 (controller.delete_relation) try@2434
+    2434: try {
+    2435: let _ = controller.delete_relation("PostFeaturedTag", p1_id, t1_id)
+
+# not covered by the walker: C2-15's assert_guard_blocks (the try is in the helper, 1193-1199; work() is its first statement and each closure body is only the deleted call); C2-52, C2-59, C2-60 have no deleted call inside a try.
