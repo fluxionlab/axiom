@@ -880,6 +880,12 @@ fn compile_sqlite_preserved_indexes_for_table(
 }
 
 ///|
+/// Prefix of the transient table a SQLite column rebuild copies a table into
+/// (`DROP TABLE IF EXISTS` first). The asynchronous package refuses task table
+/// names with this prefix and names it by value; a white-box test checks it.
+let migration_shadow_table_prefix : String = "__axiom_shadow_"
+
+///|
 /// Builds the SQLite shadow `CREATE TABLE`, row-copy `INSERT ... SELECT`, and post-rename
 /// index DDL statements for an existing retained entity or join table.
 fn compile_sqlite_shadow_rebuild_plan(
@@ -890,7 +896,7 @@ fn compile_sqlite_shadow_rebuild_plan(
   table_name : String,
   table_ops : Array[ColumnPromotionOp],
 ) -> (String, String, String, Array[String]) raise MigrationError {
-  let shadow_name = "__axiom_shadow_" + table_name
+  let shadow_name = migration_shadow_table_prefix + table_name
   let qtable = storage.dialect.quote_identifier(table_name)
   let qshadow = storage.dialect.quote_identifier(shadow_name)
 

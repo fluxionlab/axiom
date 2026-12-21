@@ -7,8 +7,11 @@
 ///|
 async test "async task table collision: the migration engine's table names are refused as async task tables" {
   let names = [
-    migration_lock_table_name, migration_manifest_table_name, migration_op_log_table_name,
+    migration_lock_table_name,
+    migration_manifest_table_name,
+    migration_op_log_table_name,
     migration_run_state_table_name,
+    migration_shadow_table_prefix + "Tk",
   ]
   let outcomes : Array[(String, String)] = []
   for name in names {

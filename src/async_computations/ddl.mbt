@@ -22,19 +22,23 @@ pub fn resolve_task_table_name(
 
 ///|
 /// Physical names of the framework tables that live in the same database as the
-/// asynchronous task tables. The four migration tables are named by value
-/// because the migration package depends on this one; a white-box test in the
-/// migration package checks them against that package's constants.
+/// asynchronous task tables, and the PostgreSQL id sequence (sequences share the
+/// table namespace there). Found with
+/// `git grep -nE 'CREATE (TABLE|VIEW|SEQUENCE)' -- 'src/*.mbt'`. The four
+/// migration tables are named by value because the migration package depends on
+/// this one; a white-box test in the migration package checks them against that
+/// package's constants.
 let framework_table_names : Array[String] = [
-  @core.interaction_event_entity_name, @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
-  outbox_table_name, scheduled_trigger_table_name, "_MigrationLock_", "_MigrationManifest_",
-  "_MigrationOpLog_", "_MigrationRunState_",
+  @storage.postgres_id_sequence_name, @core.interaction_event_entity_name, @storage.real_dictionary_table_name,
+  @storage.dispatch_idempotency_table_name, outbox_table_name, scheduled_trigger_table_name,
+  "_MigrationLock_", "_MigrationManifest_", "_MigrationOpLog_", "_MigrationRunState_",
 ]
 
 ///|
 /// Describes the table whose physical name `task_table` would also be: the table
-/// of an entity, the join table of a relation (both from `table_map`), or a
-/// framework table; `None` when it is none of them. Names are compared ignoring
+/// of an entity, the join table of a relation (both from `table_map`), a
+/// framework table, or a transient table of a migration; `None` when it is none
+/// of them. Names are compared ignoring
 /// ASCII case, because SQLite does so for table names; the same name is then
 /// refused on PostgreSQL too. The engine and the migration engine refuse an
 /// asynchronous task table for which this is `Some`, before any DDL.
@@ -60,8 +64,21 @@ pub fn task_table_collision(
       return Some("the framework table '" + name + "'")
     }
   }
+  if key.has_prefix(migration_shadow_table_prefix.to_lower()) {
+    return Some(
+      "a transient table of a migration's SQLite rebuild ('" +
+      migration_shadow_table_prefix +
+      "<table>')",
+    )
+  }
   None
 }
+
+///|
+/// Prefix of the transient tables of the migration engine's SQLite column
+/// rebuild, which drops such a table if it exists. Named by value for the same
+/// reason as the migration tables above.
+let migration_shadow_table_prefix : String = "__axiom_shadow_"
 
 ///|
 fn async_utf8_byte_length(s : String) -> Int32 {
