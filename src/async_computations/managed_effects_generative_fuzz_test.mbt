@@ -725,9 +725,11 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
         patch.set("held_credits", @driver.SqlValue::Decimal(mf_dec(hs)))
       _ => ()
     }
-    match payload_obj.get("secret_token") {
-      Some(Json::String(s)) =>
-        patch.set("secret_token", @driver.SqlValue::Text(s))
+    // The interaction event stores its payload with `@secret` columns removed, so the
+    // secret travels as a tag, as for `RetryFuzzJob` below.
+    match payload_obj.get("secret_tag") {
+      Some(Json::String(tag)) =>
+        patch.set("secret_token", @driver.SqlValue::Text("tok-sec-" + tag))
       _ => patch.set("secret_token", @driver.SqlValue::Text(""))
     }
     mf_patch_sla_from_payload(patch, payload_obj)
@@ -2980,12 +2982,8 @@ async fn run_managed_effects_fuzz_seed(
       let jid = "j" + next_job_seq.to_string()
       let aid = if rng.chance(1, 2) { "acc-1" } else { "acc-10" }
       let note = "note-" + aid + "-" + jid
-      let sec = "tok-sec-" +
-        seed.to_string() +
-        "-" +
-        jid +
-        "-s" +
-        step.to_string()
+      let sec_tag = seed.to_string() + "-" + jid + "-s" + step.to_string()
+      let sec = "tok-sec-" + sec_tag
       let is_queued = !has_jobs || rng.chance(3, 4)
       let status = if is_queued { "queued" } else { "draft" }
       let held_str = rng.pick(credit_choices)
@@ -2999,7 +2997,7 @@ async fn run_managed_effects_fuzz_seed(
         ("id", @driver.SqlValue::Text(jid)),
         ("account_id", @driver.SqlValue::Text(aid)),
         ("owner_note", @driver.SqlValue::Text(note)),
-        ("secret_token", @driver.SqlValue::Text(sec)),
+        ("secret_tag", @driver.SqlValue::Text(sec_tag)),
         ("held_credits", @driver.SqlValue::Text(held_str)),
         ("sla_fence", @driver.SqlValue::Int(sla_fence)),
       ])
