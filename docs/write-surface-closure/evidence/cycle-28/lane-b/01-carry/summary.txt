@@ -1,18 +1,16 @@
 population d8989bb:docs/write-surface-closure/population.md: 416 rows; 附录 H entries 416
 normalise norm-full-d8989bb: mode=full, files rewritten=131, moon fmt exit=0
 normalise norm-full-0a81e35: mode=full, files rewritten=0, moon fmt exit=0
-target: d8989bb; default base: 0a81e35; --bases entries: 0; normalisation: full
-rows 416: 沿用 47, 重裁 369
+target: d8989bb; default base: 0a81e35; --bases entries: 0; normalisation: full; bare-line reading: all
+rows 416: 沿用 48, 重裁 368
 rows by the set of reason kinds:
-  47	-
+  48	-
   49	differs
-  1	differs,target-missing
   299	no-adjudication
   19	premise
-  1	unresolved-cite
+  1	target-missing
 重裁 rows among the adjudicated rows whose 裁定步 is 不再裁定, with reasons:
-  HX-042	differs:src{using @driver}
-  HX-043	target-missing:src/pkg.generated.mbti[fn with_transaction] ; differs:src{using @driver}
+  HX-043	target-missing:src/pkg.generated.mbti[fn with_transaction] ; target-missing:src{using @driver :: with_transaction}
   HX-053	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   HX-118	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   HX-124	differs:src/runtime{type Controller}
@@ -61,8 +59,8 @@ rows by the set of reason kinds:
   SW-042	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-043	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
   SW-044	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
-  SN-007	unresolved-cite:no declaration block at src/storage/idempotency.mbt:612 ; unresolved-cite:no declaration block at src/storage/idempotency.mbt:621
-declarations whose raw text differs between base and target but whose normalised text is identical: 145
+  SN-007	differs:src/runtime/pkg.generated.mbti[type Controller] ; differs:src/runtime{type Controller}
+declarations whose raw text differs between base and target but whose normalised text is identical: 157
   src/async_computations{fn AsyncComputationEngine::handle_async_return}
   src/async_computations{fn ManagedWorker::poll_outbox_once}
   src/async_computations{fn ManagedWorker::poll_triggers_once}
@@ -77,10 +75,17 @@ declarations whose raw text differs between base and target but whose normalised
   src/migration{fn MigrationEngine::migrate}
   src/migration{fn MigrationEngine::setup}
   src/migration{fn MigrationEngine::validate_approved_diff}
+  src/migration{fn apply_fact_backfill_row_in_tx}
+  src/migration{fn apply_migration_computation_output_in_tx}
+  src/migration{fn backfill_new_fact_property_defaults_in_tx}
+  src/migration{fn build_old_filtered_eval_storage}
   src/migration{fn discard_unfinished_migration_run}
   src/migration{fn prepare_recompute_plan_metadata}
+  src/migration{fn recompute_filtered_memberships_in_tx}
   src/migration{fn run_batched_short_tx_phase2}
   src/migration{fn run_migration_recomputations_in_tx}
+  src/migration{fn validate_and_sync_takeover_preserve_existing_in_tx}
+  src/migration{fn validate_takeover_preserve_checks_before_phase1}
   src/runtime/pkg.generated.mbti[fn Controller::driver]
   src/runtime/pkg.generated.mbti[fn Controller::read_replica_driver]
   src/runtime{fn ActionWriteContext::atomic_compare_and_set}
@@ -108,6 +113,9 @@ declarations whose raw text differs between base and target but whose normalised
   src/runtime{fn ComputationContext::update_owned_property}
   src/runtime{fn ComputationContext::update_owned_relation_by_id}
   src/runtime{fn Controller::claim_idempotency_in_tx}
+  src/runtime{fn Controller::delete_beyond_cap}
+  src/runtime{fn Controller::delete_expired_audit_for_interaction}
+  src/runtime{fn Controller::delete_expired_by_ttl}
   src/runtime{fn Controller::delete_fact}
   src/runtime{fn Controller::delete_relation}
   src/runtime{fn Controller::driver}
@@ -116,6 +124,7 @@ declarations whose raw text differs between base and target but whose normalised
   src/runtime{fn Controller::read_replica_driver}
   src/runtime{fn Controller::update_fact}
   src/runtime{fn Controller::update_relation}
+  src/runtime{fn apply_computation_output}
   src/runtime{fn insert_relation_link_in_tx}
   src/runtime{fn upsert_entity_row_by_key_in_tx}
   src/storage/pkg.generated.mbti[fn ERStorage::atomic_compare_and_set]
@@ -208,8 +217,13 @@ declarations whose raw text differs between base and target but whose normalised
   src/storage{fn ERStorage::update}
   src/storage{fn ERStorage::upsert_by_key_in_tx}
   src/storage{fn ERStorage::upsert_by_key}
-沿用 rows with at least one such declaration: TR-098 TR-099 TR-104 TR-105 TR-107 TR-108 TR-115 TR-135 TR-136 TR-138 TR-139 HX-002 HX-047 HX-052 HX-054 HX-055 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
-backticked paths outside src/ (not declarations): 29
-declarations compared (sum over rows): 4757
-沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-002 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-052 HX-054 HX-055 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 HX-125 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
-重裁: TR-001 TR-004 TR-005 TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-013 TR-014 TR-015 TR-016 TR-017 TR-018 TR-019 TR-020 TR-021 TR-022 TR-023 TR-024 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-036 TR-037 TR-038 TR-039 TR-040 TR-041 TR-042 TR-043 TR-044 TR-045 TR-046 TR-047 TR-048 TR-049 TR-050 TR-051 TR-052 TR-053 TR-054 TR-055 TR-056 TR-057 TR-058 TR-059 TR-060 TR-061 TR-062 TR-063 TR-064 TR-065 TR-066 TR-067 TR-068 TR-069 TR-070 TR-071 TR-072 TR-073 TR-074 TR-075 TR-076 TR-077 TR-078 TR-079 TR-080 TR-081 TR-082 TR-083 TR-084 TR-085 TR-086 TR-087 TR-088 TR-089 TR-090 TR-091 TR-092 TR-093 TR-094 TR-095 TR-096 TR-097 TR-100 TR-101 TR-111 TR-112 TR-113 TR-114 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-128 TR-129 TR-130 TR-131 TR-132 TR-140 TR-141 TR-142 TR-143 TR-144 TR-145 TR-146 TR-147 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-158 TR-159 TR-160 TR-161 TR-162 TR-163 TR-165 TR-166 TR-167 TR-168 HX-001 HX-003 HX-004 HX-005 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-042 HX-043 HX-053 HX-057 HX-058 HX-062 HX-063 HX-064 HX-065 HX-066 HX-067 HX-068 HX-069 HX-070 HX-071 HX-072 HX-073 HX-074 HX-075 HX-076 HX-077 HX-078 HX-079 HX-080 HX-081 HX-082 HX-083 HX-084 HX-085 HX-086 HX-087 HX-088 HX-089 HX-090 HX-091 HX-092 HX-093 HX-094 HX-095 HX-096 HX-097 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-114 HX-115 HX-117 HX-118 HX-120 HX-121 HX-122 HX-123 HX-124 HX-126 SC-001 SC-002 SC-003 SC-004 SC-005 SC-006 SC-007 SC-008 SC-009 SC-010 SC-011 SC-012 SC-013 SC-014 SC-015 SC-016 SC-017 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-026 SC-027 SC-028 SC-029 SC-030 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 SC-037 SC-038 SC-039 SC-040 SC-041 SC-042 OV-001 OV-002 OV-003 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-010 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 OV-017 OV-018 AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 AD-008 AD-009 AD-010 AD-011 SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044 SN-007
+  src{fn ManagedRuntime::close}
+沿用 rows with at least one such declaration: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-002 HX-047 HX-051 HX-052 HX-054 HX-055 HX-056 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+沿用 rows whose 依据 also cites a derivation section or appendix that is not expanded: 8: TR-164 HX-119 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+  of which more than one names a declaration: 670
+backticked paths outside src/ (not declarations): 115
+bare `:line` in a section paragraph that names no file (not compared): 42
+bare `:line` with more than one candidate file: 799
+declarations compared (sum over rows): 7091
+沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-002 HX-042 HX-044 HX-045 HX-046 HX-047 HX-048 HX-049 HX-050 HX-051 HX-052 HX-054 HX-055 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 HX-125 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
+重裁: TR-001 TR-004 TR-005 TR-006 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-013 TR-014 TR-015 TR-016 TR-017 TR-018 TR-019 TR-020 TR-021 TR-022 TR-023 TR-024 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-032 TR-033 TR-034 TR-035 TR-036 TR-037 TR-038 TR-039 TR-040 TR-041 TR-042 TR-043 TR-044 TR-045 TR-046 TR-047 TR-048 TR-049 TR-050 TR-051 TR-052 TR-053 TR-054 TR-055 TR-056 TR-057 TR-058 TR-059 TR-060 TR-061 TR-062 TR-063 TR-064 TR-065 TR-066 TR-067 TR-068 TR-069 TR-070 TR-071 TR-072 TR-073 TR-074 TR-075 TR-076 TR-077 TR-078 TR-079 TR-080 TR-081 TR-082 TR-083 TR-084 TR-085 TR-086 TR-087 TR-088 TR-089 TR-090 TR-091 TR-092 TR-093 TR-094 TR-095 TR-096 TR-097 TR-100 TR-101 TR-111 TR-112 TR-113 TR-114 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 TR-122 TR-123 TR-124 TR-125 TR-126 TR-127 TR-128 TR-129 TR-130 TR-131 TR-132 TR-140 TR-141 TR-142 TR-143 TR-144 TR-145 TR-146 TR-147 TR-148 TR-149 TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-158 TR-159 TR-160 TR-161 TR-162 TR-163 TR-165 TR-166 TR-167 TR-168 HX-001 HX-003 HX-004 HX-005 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-043 HX-053 HX-057 HX-058 HX-062 HX-063 HX-064 HX-065 HX-066 HX-067 HX-068 HX-069 HX-070 HX-071 HX-072 HX-073 HX-074 HX-075 HX-076 HX-077 HX-078 HX-079 HX-080 HX-081 HX-082 HX-083 HX-084 HX-085 HX-086 HX-087 HX-088 HX-089 HX-090 HX-091 HX-092 HX-093 HX-094 HX-095 HX-096 HX-097 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-114 HX-115 HX-117 HX-118 HX-120 HX-121 HX-122 HX-123 HX-124 HX-126 SC-001 SC-002 SC-003 SC-004 SC-005 SC-006 SC-007 SC-008 SC-009 SC-010 SC-011 SC-012 SC-013 SC-014 SC-015 SC-016 SC-017 SC-018 SC-019 SC-020 SC-021 SC-022 SC-023 SC-024 SC-025 SC-026 SC-027 SC-028 SC-029 SC-030 SC-031 SC-032 SC-033 SC-034 SC-035 SC-036 SC-037 SC-038 SC-039 SC-040 SC-041 SC-042 OV-001 OV-002 OV-003 OV-004 OV-005 OV-006 OV-007 OV-008 OV-009 OV-010 OV-011 OV-012 OV-013 OV-014 OV-015 OV-016 OV-017 OV-018 AD-001 AD-002 AD-003 AD-004 AD-005 AD-006 AD-007 AD-008 AD-009 AD-010 AD-011 SW-001 SW-002 SW-003 SW-004 SW-005 SW-006 SW-007 SW-008 SW-009 SW-010 SW-011 SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-025 SW-026 SW-027 SW-028 SW-029 SW-030 SW-031 SW-032 SW-033 SW-034 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044 SN-007

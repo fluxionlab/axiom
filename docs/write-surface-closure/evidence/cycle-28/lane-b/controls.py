@@ -4,7 +4,8 @@
 # Each control copies the raw tree of the target revision, applies one edit, runs carry.py against the copy
 # (--target-dir) and compares the verdicts with the main run. The expected change is computed here
 # independently of carry.py: from the population text alone (the 位置 cell and the backticked `path:line`,
-# `:line` and `x`–`y` ranges of the 依据 cell, and cited row ids with their ranges), a row is expected to flip
+# `:line` and `x`–`y` ranges of the 依据 cell and of the cited `(viii)-N` paragraphs, and cited row ids with
+# their ranges), a row is expected to flip
 # from 沿用 to 重裁 iff it was 沿用 in the main run and it names a line inside the base range of an edited
 # declaration, directly or through a cited row's 位置. The base range of a declaration runs from its `///|`
 # marker to the line before the next marker (for an interface item: its own lines).
@@ -35,21 +36,23 @@ MAIN = verdicts(main_rows)
 CARRIED = {k for k, x in MAIN.items() if x == '沿用'}
 
 # ---- population, read independently of carry.py
+POPTEXT = git_show(poprev, POP)
 rows = {}
-for l in git_show(poprev, POP).split('\n'):
+for l in POPTEXT.split('\n'):
     if re.match(r'^\| [A-Z]{2}-[0-9]+ \|', l):
         c = [x.strip() for x in l.split('|')]
-        rows[c[1]] = (c[4].strip('`'), c[7])
+        rows[c[1]] = (c[4].strip('`'), '|'.join(c[7:-1]).strip())
+_sec = POPTEXT[POPTEXT.index('### (viii)'):]
+_sec = _sec[:_sec.index('\n### ', 1)]
+PARAS = dict(re.findall(r'\*\*(\(viii\)-\d+)(.*?)(?=\n\*\*\(viii\)-\d+|\Z)', _sec, flags=re.S))
 
 
-def named_lines(rid):
-    """(file, lo, hi) named by the row: its 位置 and the locations in its 依据."""
-    pos, basis = rows[rid]
-    f, n = pos.rsplit(':', 1)
-    out_ = [(f, int(n), int(n))]
-    toks = re.findall(r'`([^`]*)`|(–)', basis)
-    cur = None
-    seq = []
+def cell_lines(text, own):
+    """(file, lo, hi) named by one cell. carry.py's stated rule for a bare `:line`: every candidate among the
+    closest preceding explicit path, the row's own file and every explicit path of the cell (a superset)."""
+    explicit = sorted(set(re.findall(r'`(src/[^`\s]+?):\d+`', text)))
+    toks = re.findall(r'`([^`]*)`|(–)', text)
+    cur, seq = None, []
     for t, dash in toks:
         if dash:
             seq.append('DASH')
@@ -57,21 +60,31 @@ def named_lines(rid):
         m = re.match(r'^(src/\S+):(\d+)$', t)
         if m:
             cur = m.group(1)
-            seq.append((cur, int(m.group(2))))
+            seq.append(([cur], int(m.group(2))))
         elif re.match(r'^:(\d+)$', t):
-            seq.append((cur or f, int(t[1:])))
+            seq.append((sorted({x for x in [cur, own] + explicit if x}), int(t[1:])))
         else:
             seq.append(None)
-    i = 0
+    out_, i = [], 0
     while i < len(seq):
-        s = seq[i]
-        if isinstance(s, tuple):
-            hi = s[1]
-            if i + 2 < len(seq) and seq[i + 1] == 'DASH' and isinstance(seq[i + 2], tuple) and seq[i + 2][0] == s[0]:
+        x = seq[i]
+        if isinstance(x, tuple):
+            hi = x[1]
+            if i + 2 < len(seq) and seq[i + 1] == 'DASH' and isinstance(seq[i + 2], tuple):
                 hi = seq[i + 2][1]
                 i += 2
-            out_.append((s[0], s[1], hi))
+            out_ += [(f, x[1], hi) for f in x[0]]
         i += 1
+    return out_
+
+
+def named_lines(rid):
+    """(file, lo, hi) named by the row: its 位置, its 依据 cell, and every cited (viii)-N paragraph."""
+    pos, basis = rows[rid]
+    f, n = pos.rsplit(':', 1)
+    out_ = [(f, int(n), int(n))] + cell_lines(basis, f)
+    for sname in set(re.findall(r'\(viii\)-\d+', basis)):
+        out_ += cell_lines(PARAS.get(sname, ''), None)
     return out_
 
 
@@ -275,6 +288,20 @@ open(p, 'w', encoding='utf-8').write(s.replace('pub fn Controller::new(@core.Sch
 report.append(run('n5-cited-interface-item', t,
                   expected=expected_flips([base_range('src/runtime/pkg.generated.mbti', r'^pub fn Controller::new\(')]),
                   note='edit: one parameter added to the interface line of Controller::new'))
+# N8: a guard cited only through a shared-condition paragraph ((viii)-1 (c)), not by any row's own cell
+t = fresh('n8')
+H8 = r'^pub fn DerivedFieldGuard::check_write\('
+edit_body(t, 'src/runtime/protocol.mbt', H8)
+report.append(run('n8-guard-cited-by-section', t,
+                  expected=expected_flips(with_interface('src/runtime/protocol.mbt', H8, 'DerivedFieldGuard::check_write')),
+                  note='edit: one statement added to the body of DerivedFieldGuard::check_write, which no row cell cites; it is cited by (viii)-1 (c)'))
+# N9: a private helper cited by the SN rows and by (viii)-8 (b), on rows whose 处置 is 不关闭
+t = fresh('n9')
+H9 = r'^fn hnsw_iterative_scan_sql\('
+edit_body(t, 'src/storage/sql_compiler.mbt', H9)
+report.append(run('n9-helper-cited-by-section-and-cells', t,
+                  expected=expected_flips(with_interface('src/storage/sql_compiler.mbt', H9, 'hnsw_iterative_scan_sql')),
+                  note='edit: one statement added to the body of hnsw_iterative_scan_sql (private), cited by (viii)-8 (b) and by 依据 cells'))
 # P1: positions move, no declaration text changes
 t = fresh('p1')
 for f in ['src/runtime/controller.mbt', 'src/runtime/protocol.mbt', 'src/runtime/business_transaction.mbt',

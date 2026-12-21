@@ -20,16 +20,19 @@
 #   * A `.mbti` location is attributed to the interface item it falls in (a column-0 line, its indented body and
 #     closing brace) and also to that item's source declaration, found by name in the package of the interface
 #     file. A symbol of the root interface that the root package does not declare is a re-export: it is
-#     attributed to the declaration in the unique package that declares it and to the root package's
-#     `pub using @<package> {...}` block that names it.
+#     attributed to the declaration in the unique package that declares it and to its own entry in the root
+#     package's `pub using @<package> {...}` block (the entry line, not the whole block).
 #   * Own declaration: the 位置 column.
 #   * Cited declarations (the 依据 column): every backticked `path:line` and `path:line`–`:line` range under
-#     src/ (a bare `:line` takes the file of the closest preceding explicit path in the same cell; a range is
-#     attributed to every declaration it overlaps), and every cited population row id (TR/HX/SC/OV/AD/SW/SN-nnn,
-#     ranges such as SW-001–SW-044 expanded), which brings in that row's own declaration (one level).
-#   * Not expanded: citations of derivation sections and appendices (「(viii)-7 的共用条件」, 「(vi)-4」,
-#     「附录 C」 ...). They are command outputs; M-07 step (2) re-runs every derivation command of population.md
-#     and compares the outputs separately. They are listed per row in column `sections_not_expanded`.
+#     src/ (a range is attributed to every declaration it overlaps; for a bare `:line` see cited_locations: by
+#     default every plausible file is a candidate and every candidate that names a declaration is compared, a
+#     superset of the one meant), and every cited population row id (TR/HX/SC/OV/AD/SW/SN-nnn, ranges such as
+#     SW-001–SW-044 expanded), which brings in that row's own declaration (one level).
+#   * Cited shared-condition paragraphs (`(viii)-N` of section 1, e.g. 「(viii)-1 的共用条件」): the backticked
+#     locations of the paragraph are compared as above (role `sec (viii)-N`, one level).
+#   * Not expanded: citations of the other derivation sections and of the appendices (「(vi)-4」, 「附录 C」 ...).
+#     They are call-site tables and command outputs. They are listed per row in column `sections_not_expanded`;
+#     summary.txt lists the 沿用 rows that cite one.
 #   * Backticked paths outside src/ (evidence files, the review ledger) are not declarations; they are counted.
 #
 # Normalisation (design contract 3 class B rules 1 and 2 in this order, then dropping the capability
@@ -272,13 +275,13 @@ def read_pop(repo, spec):
         m = ROW_RE.match(l)
         if m:
             c = [x.strip() for x in l.split('|')]
-            rows[c[1]] = dict(id=c[1], sym=c[3], pos=c[4].strip('`'), cls=c[6], basis=c[7])
+            rows[c[1]] = dict(id=c[1], sym=c[3], pos=c[4].strip('`'), cls=c[6], basis='|'.join(c[7:-1]).strip())
             continue
         m = H_RE.match(l)
         if m:
             c = [x.strip() for x in l.split('|')]
             steps[m.group(1)] = dict(locked=c[2], disp=c[3], step=c[6])
-    return rows, steps
+    return rows, steps, section_paragraphs(text)
 
 
 def expand_ids(text):
@@ -294,9 +297,18 @@ def expand_ids(text):
     return out
 
 
-def cited_locations(text, fallback_file):
-    """([(path, lo, hi)] under src/, [other paths]) from backticked locations of one 依据 cell."""
+def cited_locations(text, own_file, reading='all'):
+    """([(candidate paths, lo, hi)], [other paths]) from the backticked locations of one cell.
+
+    An explicit `path:line` has one candidate. A bare `:line` means "same file as before", but the prose does not
+    always say which file that is (it can return to the row's own file after a parenthetical cite of another
+    file, or follow a command whose output lives in a third file). With reading='all' its candidates are the
+    closest preceding explicit path, the row's 位置 file (`own_file`; None for a section paragraph) and every
+    other explicit path of the cell; reading='preceding' takes the closest preceding explicit path only (for a
+    section paragraph without one: the closest following). A range `x`–`y` takes the candidates of `x`."""
     toks = list(re.finditer(r'`([^`]*)`', text))
+    explicit = [(t.start(), re.match(r'^((?:src|docs|scripts)/[^ :`]*):([0-9]+)$', t.group(1))) for t in toks]
+    explicit = [(pos, m.group(1)) for pos, m in explicit if m]
     locs, other, last = [], [], None
     i = 0
     while i < len(toks):
@@ -304,10 +316,15 @@ def cited_locations(text, fallback_file):
         m = re.match(r'^((?:src|docs|scripts)/[^ :`]*):([0-9]+)$', s)
         m2 = re.match(r'^:([0-9]+)$', s)
         if m:
-            path, lo = m.group(1), int(m.group(2))
-            last = path
+            cands, lo = [m.group(1)], int(m.group(2))
+            last = m.group(1)
         elif m2:
-            path, lo = (last or fallback_file), int(m2.group(1))
+            lo = int(m2.group(1))
+            if reading == 'all':
+                cands = [last, own_file] + [pth for pos, pth in explicit]
+            else:
+                cands = [last or next((pth for pos, pth in explicit if pos > toks[i].start()), None)]
+            cands = list(dict.fromkeys(c for c in cands if c))
         else:
             if re.match(r'^(src|docs|scripts)/', s):
                 other.append(s)
@@ -317,16 +334,30 @@ def cited_locations(text, fallback_file):
         if i + 1 < len(toks):
             between = text[toks[i].end():toks[i + 1].start()]
             nxt = toks[i + 1].group(1)
-            n = re.match(r'^:([0-9]+)$', nxt) or re.match('^' + re.escape(path) + r':([0-9]+)$', nxt)
+            n = re.match(r'^:([0-9]+)$', nxt) or (len(cands) == 1 and re.match('^' + re.escape(cands[0]) + r':([0-9]+)$', nxt))
             if between.strip() in ('–', '-', '—') and n:
                 hi = int(n.group(1))
                 i += 1
-        if path.startswith('src/'):
-            locs.append((path, lo, hi))
+        src = [c for c in cands if c.startswith('src/')]
+        if src:
+            locs.append((src, lo, hi))
+        elif cands:
+            other.append(f'{cands[0]}:{lo}')
         else:
-            other.append(f'{path}:{lo}')
+            locs.append(([], lo, hi))
         i += 1
     return locs, other
+
+
+def section_paragraphs(text):
+    """{'(viii)-N': paragraph text} of section 1 (viii) of population.md."""
+    try:
+        sec = text[text.index('### (viii)'):]
+        sec = sec[:sec.index('\n### ', 1)]
+    except ValueError:
+        return {}
+    parts = re.split(r'\n\*\*(\(viii\)-[0-9]+)', sec)
+    return {parts[i]: parts[i + 1] for i in range(1, len(parts), 2)}
 
 
 # ------------------------------------------------------------------------------------------- resolution
@@ -360,13 +391,24 @@ def reexport(tree, origin, key):
     name = key.split(' ', 1)[1]
     using = 'using @' + os.path.basename(origin)
     blocks = [b for _, b in tree.find_decl('src', using)]
-    if len(blocks) != 1 or not re.search(r'(?<![A-Za-z0-9_])' + re.escape(name) + r'(?![A-Za-z0-9_])', blocks[0][3]):
+    if len(blocks) != 1 or using_entry(blocks[0][3], name) is None:
         return None
-    return [('mbt', origin, key, False), ('mbt', 'src', using, False)]
+    return [('mbt', origin, key, False), ('using', 'src', using, name)]
 
 
-def resolve(tree, path, lo, hi):
-    """Identities of the declarations at path:lo..hi: [('mbti', path, key) | ('mbt', pkg, key, in_test)]."""
+def using_entry(block_text, name):
+    """The entry lines of `name` in a `pub using @pkg { ... }` block (e.g. `  type X,` or `  f,`), or None."""
+    hits = [l for l in block_text.split('\n')
+            if re.search(r'(?<![A-Za-z0-9_])' + re.escape(name) + r'(?![A-Za-z0-9_])', l) and not l.startswith('///')]
+    return '\n'.join(hits) if hits else None
+
+
+def resolve(tree, path, lo, hi, lenient=False):
+    """Identities of the declarations at path:lo..hi: [('mbti', path, key) | ('mbt', pkg, key, in_test)].
+    Strict: any item or block of the range that cannot be attributed makes the whole location unknown.
+    lenient (a candidate file of a bare `:line` that has other candidates): such items are skipped, and the
+    location is unknown only if nothing in it can be attributed."""
+    skip = []
     if tree.lines(path) is None:
         return None, f'no such file {path}'
     if path.endswith('.mbti'):
@@ -376,11 +418,15 @@ def resolve(tree, path, lo, hi):
         ids = []
         for it in hit:
             if not it[2]:
-                return None, f'unkeyed interface item at {path}:{it[0]}'
+                skip.append(f'unkeyed interface item at {path}:{it[0]}')
+                continue
             src = mbti_source(tree, path, it[2])
             if src is None:
-                return None, f'no unique source declaration for [{it[2]}] of {path}:{it[0]}'
+                skip.append(f'no unique source declaration for [{it[2]}] of {path}:{it[0]}')
+                continue
             ids += [('mbti', path, it[2])] + src
+        if skip and (not lenient or not ids):
+            return None, skip[0]
         return ids, None
     if not path.endswith('.mbt'):
         return None, f'not a MoonBit source file {path}'
@@ -390,15 +436,26 @@ def resolve(tree, path, lo, hi):
     ids = []
     for b in hit:
         if not b[2] or b[2].startswith('AMBIGUOUS'):
-            return None, f'block without exactly one declaration at {path}:{b[0]}'
+            skip.append(f'block without exactly one declaration at {path}:{b[0]}')
+            continue
         hits = tree.find_decl(pkg_of(path), b[2], tests=is_test(path))
         if len({f for f, _ in hits}) != len(hits):
-            return None, f'declaration key repeated within one file: {b[2]} ({path})'
+            skip.append(f'declaration key repeated within one file: {b[2]} ({path})')
+            continue
         ids.append(('mbt', pkg_of(path), b[2], is_test(path)))
+    if skip and (not lenient or not ids):
+        return None, skip[0]
     return ids, None
 
 
 def text_of(tree, ident):
+    if ident[0] == 'using':
+        # a re-export is compared by its own entry in the root `pub using` block, not by the whole block
+        h = tree.find_decl(ident[1], ident[2])
+        if len(h) != 1:
+            return None, 'missing' if not h else 'ambiguous'
+        e = using_entry(h[0][1][3], ident[3])
+        return (e, None) if e is not None else (None, 'missing')
     if ident[0] == 'mbti':
         h = tree.find_item(ident[1], ident[2])
         return (h[0][3], None) if len(h) == 1 else (None, 'missing' if not h else 'ambiguous')
@@ -413,6 +470,8 @@ def text_of(tree, ident):
 
 
 def show(ident):
+    if ident[0] == 'using':
+        return f'{ident[1]}{{{ident[2]} :: {ident[3]}}}'
     return f'{ident[1]}{{{ident[2]}}}' if ident[0] == 'mbt' else f'{ident[1]}[{ident[2]}]'
 
 
@@ -426,6 +485,7 @@ def main():
     ap.add_argument('--target')
     ap.add_argument('--target-dir')
     ap.add_argument('--norm', default='full', choices=['full', 'none', 'wrong-order'])
+    ap.add_argument('--bare-reading', default='all', choices=['all', 'preceding'])
     ap.add_argument('--work')
     ap.add_argument('--out', required=True)
     a = ap.parse_args()
@@ -436,7 +496,7 @@ def main():
     os.makedirs(work, exist_ok=True)
     os.makedirs(a.out, exist_ok=True)
     log = []
-    rows, steps = read_pop(repo, a.pop)
+    rows, steps, paras = read_pop(repo, a.pop)
     log.append(f'population {a.pop}: {len(rows)} rows; 附录 H entries {len(steps)}')
     if set(rows) != set(steps):
         sys.exit('population rows and 附录 H entries differ')
@@ -484,14 +544,35 @@ def main():
             reasons.append('unresolved-own:' + err)
         else:
             idents += [('own', x) for x in own]
-        locs, other = cited_locations(r['basis'], pf)
-        diag['backticked paths outside src/ (not declarations)'] += len(other)
-        for (p, lo, hi) in locs:
-            x, err = resolve(braw, p, lo, hi)
-            if err:
-                reasons.append('unresolved-cite:' + err)
-            else:
-                idents += [('cite', y) for y in x]
+        sections = sorted(set(SEC_RE.findall(r['basis'])))
+        cells = [('cite', r['basis'], pf)] + [('sec ' + sname, paras[sname], None)
+                                              for sname in sections if sname in paras]
+        for role, cell, ownf in cells:
+            locs, other = cited_locations(cell, ownf, a.bare_reading)
+            diag['backticked paths outside src/ (not declarations)'] += len(other)
+            for (cands, lo, hi) in locs:
+                # an explicit location has one candidate and any failure to attribute it is unknown; a bare
+                # `:line` with several candidate files compares every candidate that names a declaration (a
+                # superset of the meant one), and is unknown only when none does
+                kind = 'unresolved-' + role.split()[0]
+                if not cands:
+                    if role.startswith('sec'):
+                        # a command-output line of a section paragraph that names no file (e.g. (viii)-3 (a):
+                        # "`:203` HX-085"); the row id next to it identifies the member row
+                        diag['bare `:line` in a section paragraph that names no file (not compared)'] += 1
+                    else:
+                        reasons.append(f'{kind}:bare :{lo} with no path in the cell')
+                    continue
+                res = [(c,) + resolve(braw, c, lo, hi, lenient=len(cands) > 1) for c in cands]
+                ok = [x for c, x, err in res if not err]
+                if len(cands) > 1:
+                    diag['bare `:line` with more than one candidate file'] += 1
+                    diag['  of which more than one names a declaration'] += len(ok) > 1
+                if not ok:
+                    reasons += [f'{kind}:{err}' for c, x, err in res]
+                    continue
+                for x in ok:
+                    idents += [(role, y) for y in x]
         cited_ids = []
         for cid in expand_ids(r['basis']):
             if cid == rid or cid in cited_ids:
@@ -532,7 +613,7 @@ def main():
                 reasons.append(f'{st}:{show(ident)}')
         out_rows.append(dict(id=rid, verdict='沿用' if not reasons else '重裁', reasons=reasons, compared=compared,
                              step=step, disp=steps[rid]['disp'], base=bsha, cited_ids=cited_ids,
-                             sections=sorted(set(SEC_RE.findall(r['basis'])))))
+                             sections=[x for x in sections if x not in paras]))
         diag['declarations compared (sum over rows)'] += len(compared)
 
     with open(os.path.join(a.out, 'rows.tsv'), 'w', encoding='utf-8') as f:
@@ -548,7 +629,8 @@ def main():
     by_kind = collections.Counter(','.join(sorted({x.split(':')[0] for x in o['reasons']})) or '-' for o in out_rows)
     with open(os.path.join(a.out, 'summary.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(log) + '\n')
-        f.write(f'target: {tlabel}; default base: {a.base}; --bases entries: {len(bases)}; normalisation: {a.norm}\n')
+        f.write(f'target: {tlabel}; default base: {a.base}; --bases entries: {len(bases)}; normalisation: {a.norm}; '
+                f'bare-line reading: {a.bare_reading}\n')
         f.write(f'rows {len(out_rows)}: 沿用 {cnt["沿用"]}, 重裁 {cnt["重裁"]}\n')
         f.write('rows by the set of reason kinds:\n')
         for k, v in sorted(by_kind.items()):
@@ -564,6 +646,9 @@ def main():
         f.write('沿用 rows with at least one such declaration: '
                 + ' '.join(o['id'] for o in out_rows if o['verdict'] == '沿用'
                            and any(c[2] == 'same-after-normalisation' for c in o['compared'])) + '\n')
+        dep = [o['id'] for o in out_rows if o['verdict'] == '沿用' and o['sections']]
+        f.write(f'沿用 rows whose 依据 also cites a derivation section or appendix that is not expanded: {len(dep)}: '
+                + ' '.join(dep) + '\n')
         for k, v in sorted(diag.items()):
             f.write(f'{k}: {v}\n')
         f.write('沿用: ' + ' '.join(o['id'] for o in out_rows if o['verdict'] == '沿用') + '\n')
