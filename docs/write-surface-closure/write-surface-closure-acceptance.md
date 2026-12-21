@@ -22,10 +22,16 @@
 1. 「13 行全部有结论，未知 0，判断数 ≤ 20」：**命中。** 判断数 10（`population.md` 第 6 节第 975、976 行）。
 2. 「两侧的独立性结构条件都成立」：**命中。**
    - 工作者一侧：`git diff --name-only 36bbcc8^ 36bbcc8` 恰为 `retro.md` 与 `evidence/cycle-34/proposal.md`；三个步提交都不改本文件。
-   - 验收者一侧：`01` 第 0 节写明四步所用的提交号。`36d742e` 之前，没有打开 `proposal.md`、工作树的 `retro.md`、步提交的说明或 `evidence/cycle-34/` 的工作者文件。
+   - 验收者一侧：`01` 第 0 节写明四步所用的提交号。
+   - **读序。** 读入步骤的第 2 步先于第 1 步做了：取提交号之前，验收者先用读文件工具读了工作树里的验收记录全文。`01` 第 0 节把这一点记为「偏离」。
+   - **判成立，理由三条：**
+     - 第 2 步允许读工作树里的验收记录，条件是它与 `P^` 上的相同。经 `git diff --quiet 36bbcc8^ HEAD` 核对，相同。
+     - 按 P-21，这份记录里没有本圈工作者的材料。末尾的提案段是第 32 圈的。
+     - `36d742e` 之前，没有用被禁止的命令（`--oneline`、`--stat`、不带 `--format` 的 `git log`、`git show <提交>`）。也没有打开 `proposal.md`、工作树的 `retro.md`、步提交的说明或 `evidence/cycle-34/` 的工作者文件；逐提交只用了 `git diff --name-only`。
+   - 回退条件 (iii) 仍计 1 次。
 3. 「M-03 在第 34 圈或第 35 圈末标 `已完成`」：**命中**，第 34 圈。
 
-**预计投入**：工作者 45–65 分钟，实际按提交时刻约 33 分钟，另加提案与运行记录（`2997531` 18:49 到 `36bbcc8` 19:23）。验收者 40–60 分钟，实际约 25 分钟（派发 19:24 到本记录写完，含 `ci.sh` 2 分 34 秒、`evidence/cycle-29/run.sh` 4 分 26 秒）。
+**预计投入**：工作者 45–65 分钟，实际按提交时刻约 33 分钟，另加提案与运行记录（`2997531` 18:49 到 `36bbcc8` 19:23）。验收者 40–60 分钟，实际约 35 分钟（派发 19:24 到最后一次提交，含 `ci.sh` 2 分 34 秒、`evidence/cycle-29/run.sh` 4 分 26 秒）。
 
 ## 未闭合缺陷
 
@@ -51,12 +57,13 @@
 1. **工作者与验收者共用了同一个临时目录。**
    - 会话临时目录对子 agent 是同一个。本圈工作者与验收者都用了 `.../scratchpad/c34`：工作者的 `cb`、`cn`、`g`、`retro34.md` 等，与验收者在独立裁定之前写的 `clone`、`regen-Pp` 都在里面。
    - 验收者在独立裁定之前没有打开工作者的文件，第一次列出该目录在 `36d742e` 之后（`02` 第 0 节）。独立性没有受影响。
-   - 但这里有一条结构上的旁路：验收者在独立裁定之前，可以从这个目录读到工作者的输出，读入步骤管不到。`outsider.py` 还把 `.../scratchpad/c34-outsider` 写死在脚本里。
+   - 但这里有一条结构上的旁路：验收者在独立裁定之前，可以从这个目录读到工作者的输出，读入步骤管不到。`outsider.py` 与 `evidence/cycle-28/lane-a/04-outsider.sh` 也把工作区写死在这个目录下（`c34-outsider`、`c28a-outsider`）。
    - 供主 agent 与下次复评判断：派发时是否给各角色指定各自的子目录。
 2. **M-04 进度量初值中「加 2」的读法。**
    - 设计第 7 节 M-04 一行写「处置清单中处置为加闸的管道符号个数加 2」。「加 2」是立项第 2 轮与 D-11 (i) 同时加进来的，所指是两个无声明的注册入口；那时的名单只含「内核跨包管道」一类（快照 `design-d1`、`design-d2` 的同一行）。
    - 自复评 c23 改为按处置清单计数后，这两个入口已是附录 H 里处置为加闸的 SC-026、SC-031。
    - 本圈取不在 M-03 落地、处置为加闸的附录 H 行的不同符号：15 个管道符号，加 SC-026、SC-031 两个，共 17，不重复计（`m04-initial.sh`，`02` 第 10 节）。HX-052 与 SC-010 是同一个 `ComputationContext::new`，计 1 个。
+   - 试跑：解除 M-03 的排除后，已加闸的 49 个 `Type::name` 符号都报 `gated`。`with_transaction` 报 `absent`，因为脚本只查 `Type::name` 形的符号，脚本开头写明了这一限制；M-04 的 17 个都是这种形。
    - 按字面再加 2，就成了 19，两个入口会被计两次。这一条的措辞交下次复评顺手改。
 3. **`carry.py --bases` 对就地重裁的行的读法**（提案第 10 条）。依据里标记之前的位置与「位置」栏是 `0a81e35` 的行号，带 `--bases` 时却放到该行的基准提交上读，所以这些行报为 `unresolved-*`。
    - 本圈不受影响：带与不带 `--bases` 两次运行，判重裁的关闭类行是同一组 67 行；非关闭类的余数两次都是 0（`02` 第 5 节）。
@@ -92,12 +99,12 @@
    - `derive-changes.txt` 逐条引了设计条文：B (5) 第 245–246 行、C 类第 296、298、341 行、第 6 节第 661 行。
    - 生成器：
      - `check` 新增「非人口成员」与「不适用」一一对应的断言。
-     - 两个反例都报出违反：把 HX-057 的处置改成「暂定」，把 HX-042 的处置改成「不适用」，各报 1 个（`02` 第 3 节）。
+     - 两个反例都报出违反：把 HX-057 的处置改成「暂定」，把 HX-042 的处置改成「不适用」，各报 1 个（`02` 第 3 节）。两个都是经已有的「附录 H 与重算逐行比对」报出的；新加的配对断言作用于重算结果，这两个反例没有单独触发它。
      - 规则 L5 从 `.mbti` 行读出交出的类型，断言写方法各行都已锁定；它只作用于 HX-057。
    - HX-128–HX-130：`additions-facts.txt` 第 (0)–(2) 节由命令给出。验收者另读了 `src/storage/blob_store.mbt:511`–`:527` 与 `src/runtime/controller.mbt:1189`–`:1194`：方法体只调 `ExternalBlobStore::get`，不到达汇点集；返回值与参数的类型不在句柄基础集里。
    - HX-131：
      - 方法体只把参数原样转给 TR-019（`src/facade.mbt:1007`–`:1027`）。TR-019 在附录 H 暂定由声明驱动的框架写、M-04 末，所以 HX-131 取同样的暂定类别与裁定步，符合「转发行」。
-     - 契约 1 B (5) 的取数命令对到它：`additions-facts.txt` 第 (4) 节，`gates.txt` 的 B (5) 一节缺失 0。
+     - 契约 1 B (5) 的取数命令对到它：验收者复跑 `additions-facts.txt` 第 (4) 节的命令，得 HX-131；对一个不存在的名字得 `MISSING`；`2997531` 的 `population-additions.md` 里没有它（`02` 第 11 节）。`gates.txt` 的 B (5) 一节缺失 0。
      - 普查 `evidence/cycle-33/review-c32/03-using-call-census.txt` 第 70 行与它一致。
    - HX-087 仍为 M-06 末。
 4. **M-03 末的重裁。成立**（`02` 第 5 节，在干净克隆上复跑）。
@@ -110,7 +117,7 @@
    - `b23.txt` 与工作者的逐字节相同。
 5. **M-03 的全部验收命令。通过**（`02` 第 1、6、7、9 节）。
    - `ci.sh` 退出码 0，82 / 842 / 809；之后工作树无差异。
-   - `gates.sh 9043118` 退出码 0，与工作者的输出只差临时目录路径。它覆盖：
+   - `gates.sh 9043118` 的退出码不说明什么，因为它的 `run` 只回显各条命令的退出码。验收者逐节读了输出：各条命令都是 `[exit 0]`，各项的值如下；与工作者的输出只差临时目录路径。它覆盖：
      - `.mbti` 中 `atomic_*` 与 `set_blob_store` 为 0；
      - `internal/kernel` 的公开面；
      - 契约 1 B (4) 两份脚本，`07-ungated-storage-symbols.sh` 为 0；
@@ -121,7 +128,7 @@
    - 契约 1 A 类第 (1)(2)(3) 段：
      - `outsider.py` 在 native、js 上各 13 例全部符合预期，攻击的报错都在攻击者文件里；
      - 内部包导入被拒，报错是 internal visibility；
-     - `04-outsider.sh` 两个目标各 6 例与预期相同。
+     - `04-outsider.sh` 两个目标各 6 例：5 条攻击 `moon check` 失败，报错在攻击者文件里；只读入口的对照能编译。屏蔽临时目录路径后，与工作者的 `outsider-blob.txt` 相同。
    - `evidence/cycle-29/run.sh d8989bb` 退出码 0；它改写的 `evidence/cycle-29/` 文件与锁定的逐字节相同（`git diff --quiet`）。
    - `regen.sh 9043118`、`regen.sh e431114` 都逐字节相同，违反 0；无归类视图与 `2997531` 上的相同；附录 H「M-03 末」0 行（`02` 第 2 节）。
 6. **判断数与回退条件。**
@@ -141,10 +148,10 @@
    - 六个管道函数：`Controller::run_in_retryable_framework_transaction`（HX-059）、`propagate_mutations_in_tx`（TR-124）、`propagate_mutations_with_phase1_in_tx`（TR-125）、`notify_before_commit_in_tx`（TR-126）、`claim_idempotency_in_tx`（TR-140）、`finish_idempotency_in_tx`（TR-141）；
    - `Scheduler` 的两个构造函数与四个运行方法：`Scheduler::new`（SC-037）、`Scheduler::new_with_schema`（SC-038）、`initialize_all_with_async_hooks`、`initialize_all`、`propagate_with_async_hooks`、`propagate`（TR-165–TR-168）。
    - 内核各包与测试相应改写。
-2. 这些符号在 `.mbti` 中的每一行签名都含 `@kernel.Cap`。在模块之外的工作区里，不带能力参数调用它们 `moon check` 失败，报错在攻击者的代码里；只经 `Controller::dispatch` 写入的正对照能编译。
+2. 契约 1 B (3)：这些符号在 `.mbti` 中的每一行签名都含 `@kernel.Cap`。契约 1 A 类第 (5) 段中「自建 `Scheduler` 运行自带 handle」一条在 `moon check` 失败，报错在攻击者的代码里；只经 `Controller::dispatch` 写入的正对照能编译。该段的其余各条在第 (2)–(6) 步。
 3. 契约 1 B (4)(5) 照旧：新公开符号登记在 `population-additions.md`；契约 3 B 类的反向还原照第 28 圈 A 路的口径，与基线不同的文件逐个列出。
 4. 「门禁」一节的「不得退化」全部成立。
-5. 不改 `population.md` 的归类与依据。附录 H 只在生成器重新生成时随源码事实变化。
+5. 不改 `population.md`。
 
 **完成条件：** `m04-initial.sh` 在本步提交上输出 `ungated 5`。剩下的是 `ComputationContext::new`、`set_internal_state`、`ensure_group_host_by_key`、`ComputationRegistry::register_handle`、`Controller::register_computation`，分别在第 (2)(3)(6) 步。
 

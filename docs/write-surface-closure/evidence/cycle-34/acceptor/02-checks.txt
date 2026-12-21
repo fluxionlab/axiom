@@ -87,7 +87,10 @@ B (3a) rows 4 ; failures 0
   F04	differs	quoted in (viii)-7	src/storage/pkg.generated.mbti
 沿用: TR-002 TR-003 TR-098 TR-099 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-115 TR-133 TR-134 TR-135 TR-136 TR-137 TR-138 TR-139 TR-164 HX-052 HX-056 HX-059 HX-060 HX-061 HX-116 HX-119 SN-001 SN-002 SN-003 SN-004 SN-005 SN-006
 
-## 7. gates.sh 9043118 $A/g (in $C): exit 0; diff against the worker's gates.txt after masking commit ids and scratch paths:
+## 7. gates.sh 9043118 $A/g (in $C). Its exit code says nothing (run() only echoes each command's exit); read section by section:
+##    every command [exit 0]; moon info/fmt status empty; atomic_*/set_blob_store 0; F1-F5 and (1)-(5) leak forms 0;
+##    ungated-storage-symbols 0; B (5) MISSING 0; nothing printed by the final diff. Diff against the worker's gates.txt after
+##    masking commit ids and scratch paths:
 ##    only the two lines that name the scratch path differ (8 diff lines)
 ## commit
 $ git rev-parse --short HEAD; git rev-parse --short 9043118; git diff --stat 49bba66 9043118 -- src README.mbt.md; echo src-and-readme-diff-vs-49bba66-done
@@ -406,3 +409,42 @@ Scheduler::new_with_schema (SC-038): ungated
 Scheduler::propagate (TR-168): ungated
 Scheduler::propagate_with_async_hooks (TR-167): ungated
 distinct symbols 17; ungated 17
+
+## 9b. 04-outsider.sh output compared with the worker's outsider-blob.txt (scratch path masked as $S; the worker's file
+##     has an extra 'exit 0' line after each target): no other difference. Verdict lines, js:
+=== A1-controller-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A2-hook-storage-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A3-hook-storage-ensure-blob-store-delete (expect rejected in outsider code): moon check exit=1
+=== A4-rebind-through-controller (expect rejected in outsider code (method removed)): moon check exit=1
+=== A5-rebind-through-storage (expect rejected in outsider code (method removed)): moon check exit=1
+=== P1-read-through-read-only-entry (expect compiles): moon check exit=0
+
+## 10b. Trial run of m04-initial.sh with the M-03 exclusion lifted (M03_EXCLUDE=none), worktree:
+gated symbols: 49
+ComputationContext::ensure_group_host_by_key (TR-158): ungated
+ComputationContext::new (HX-052,SC-010): ungated
+ComputationContext::set_internal_state (TR-147): ungated
+ComputationRegistry::register_handle (SC-026): ungated
+Controller::claim_idempotency_in_tx (TR-140): ungated
+Controller::finish_idempotency_in_tx (TR-141): ungated
+Controller::notify_before_commit_in_tx (TR-126): ungated
+Controller::propagate_mutations_in_tx (TR-124): ungated
+Controller::propagate_mutations_with_phase1_in_tx (TR-125): ungated
+Controller::register_computation (SC-031): ungated
+Controller::run_in_retryable_framework_transaction (HX-059): ungated
+Scheduler::initialize_all (TR-166): ungated
+Scheduler::initialize_all_with_async_hooks (TR-165): ungated
+Scheduler::new (SC-037): ungated
+Scheduler::new_with_schema (SC-038): ungated
+Scheduler::propagate (TR-168): ungated
+Scheduler::propagate_with_async_hooks (TR-167): ungated
+with_transaction (HX-043): absent
+distinct symbols 67; ungated 17
+
+## 11. Contract 1 B (5) name lookup rerun by the acceptor (command of additions-facts.txt section (4)), worktree:
+ExternalBlobReadError HX-128
+ERStorage::read_external_blob HX-129
+Controller::read_external_blob HX-130
+ManagedRuntime::settle_external_process HX-131
+ManagedRuntime::no_such_method MISSING
+occurrences of settle_external_process in population-additions.md at 2997531: 0
