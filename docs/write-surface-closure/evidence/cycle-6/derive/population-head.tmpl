@@ -326,7 +326,7 @@
 ### (xiii) 写集表的派生（M-02 第 7 步返工，契约 1 C 类「保留行的写集按存储方法实际写入的对象写」）
 
 1. 非 DML 标记的闭包：种子是四个本身不发 DML、却写别的对象的声明（`$D/writeset-seeds.tsv`）：`ERStorage::offload_external_blob_fields`（`src/storage/blob_store.mbt:490`，向大对象存储 `put`）、`ERStorage::allocate_id_in_tx`（`src/storage/er_storage.mbt:261`）、`ERStorage::allocate_ids_batch_in_tx`（`:306`）、`ERStorage::observe_explicit_id_in_tx`（`:366`，三者推进 id 序列）。`python3 -B $D/closure.py HEAD $D/writeset-seeds.tsv all src/storage/ > $D/writeset-edges.tsv` → **137** 条边。
-2. 每个方法的可达集：附录 F「到达的写声明」一栏。复跑：`` python3 -B - <<'PY' `` 段（`evidence/cycle-6/01-rerun.sh` 的 M-02 第 7 步返工段），以 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 为 storage 包内的调用边，从 3.6 每一行的位置向下求可达的种子；与附录 F 那一栏逐行相同。S2 的五个助手各只调用一个存储写方法（`src/runtime/row_insert.mbt:50`、`:68`、`:98`、`:131`、`:157`），取该方法的可达集。
+2. 每个方法的可达集：附录 F「到达的写声明」一栏。复跑：`` python3 -B - <<'PY' `` 段（`evidence/cycle-6/01-rerun.sh` 的 M-02 第 7 步返工段），以 `$D/storage-edges.tsv` 与 `$D/writeset-edges.tsv` 为 storage 包内的调用边，从 3.6 每一行的位置向下求可达的种子；与附录 F 那一栏逐行相同。可达集是调用图上的可达，是上界：例如 `delete*`、`delete_relation*` 经外键置空到达 `offload_external_blob_fields`，但置空的补丁由内核构造、只含 `NULL`，不写大对象存储，所以附录 F 这几行的对象一栏不列 K5。S2 的五个助手各只调用一个存储写方法（`src/runtime/row_insert.mbt:50`、`:68`、`:98`、`:131`、`:157`），取该方法的可达集。
 3. 对象的种类（附录 F 各行按编号引用）。分法按设计 D-04「所写对象与写集」：生命周期后果由 schema 声明确定、调用方只选根记录；调用方选定的值落在属主目标之外的，是缺陷。
    - **K1 reliance 级联**：删除时沿 `Relation.is_target_reliance`（`src/core/relation.mbt:73`）多跳找出依赖方实体的行并删除（`src/storage/er_storage.mbt:3261`–`:3420` 发现，`:3943`–`:4026` 删除）。生命周期后果。
    - **K2 连接表的连接**：删除时，以被删行为端点的连接表关系的连接（`:3604`–`:3720`）。连接表布局用于多对多或带属性的关系（`src/storage/table_map.mbt:2419`–`:2427`）。生命周期后果。
@@ -350,7 +350,7 @@
      - TR-150 只到 `set_global_value_in_tx`，附录 F 该行无其它对象；
      - TR-156、TR-162 到 `update_relation_*`、`compare_and_set_relation_in_tx`，只改附带属性，只有 K5；
      - TR-157 到 `delete_relation_in_tx`，无其它对象；
-     - TR-159、TR-160、TR-161 的补丁键由守卫限在绑定声明的属性之内（声明的属性须在记录上存在：`src/core/compile.mbt:684`–`:701`；关系的外键属性名不能与标量属性同名：`src/core/schema.mbt:3826`–`:3842`），所以碰不到 K4；TR-160 的 `atomic_delta_in_tx` 另拒绝内联外键；
+     - TR-159、TR-160、TR-161 的补丁键由守卫限在绑定声明的属性之内，这些属性都须是记录上声明的标量属性（`find_declared_property_on_record`，`src/core/compile.mbt:66`–`:88`，只查实体或关系的 `find_property`）：`Property` 目标 `:684`–`:701`，`Properties` 目标 `:703`–`:735`，状态机的 `owned_properties` `:1105`–`:1114` 与 `version_property` `:1139`–`:1149`，查找投影的 `host_property`（`LookupSpec::owned_properties`，`src/core/computation.mbt:744`）在 `src/core/compile.mbt:997` 起；关系的外键属性名不能与标量属性同名（`src/core/schema.mbt:3826`–`:3842`），所以碰不到 K4；TR-160 的 `atomic_delta_in_tx` 另拒绝内联外键；
      - HX-001、HX-080、HX-081 的剩余写枚举以「SW-001–SW-044 加闸」为前提，附录 F 的全部对象都只经这 44 个方法写出，结论不受影响；
      - HX-058 交出的上下文只经 TR-098、TR-099 写，附录 F 不改变这一点；
      - HX-052、HX-059 的依据写的是「调用方选定的任何对象」或「任意 SQL」，已覆盖附录 F 的全部对象；
