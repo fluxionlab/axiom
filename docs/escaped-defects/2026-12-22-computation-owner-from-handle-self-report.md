@@ -46,7 +46,16 @@ fix-commit: 718642133fcb9db550d8cfcfe5eff71292c0c84c
   | `src/async_computations/engine.mbt:837` `handle_async_return` | 异步计算定义自带的目标（设计 F-15） | debt：该任务 M-04 第 (4) 步，决定 D-12（定义改经按 schema 对照的注册入口，`handle_async_return` 再对照一次）；在此之前 `attach` 以一处临时铸造调用加闸的注册入口（`src/async_computations/engine.mbt:85`） |
 
 - red-first 证明（修复后；命令与结果）：
-  - `bash scripts/escape-proof.sh --target native src/runtime 85b5b54 'computation owner pinning*'` → `Total tests: 6, passed: 1, failed: 5`，`ESCAPE-PROOF: red [test-failure]`；`--target js` 同（`docs/write-surface-closure/evidence/cycle-41/lane-a/01-red-native.txt`、`01-red-js.txt`，在只含红测试的工作区上运行，红测试单独提交为 `1691678`）。
+  - `bash scripts/escape-proof.sh --target native src/runtime 85b5b54 'computation owner pinning*'` → `Total tests: 6, passed: 1, failed: 5`，`ESCAPE-PROOF: red [test-failure]`；`--target js` 同（`docs/write-surface-closure/evidence/cycle-41/lane-a/01-red-native.txt`、`01-red-js.txt`）。
+  - 复跑红证明要在只含红测试的工作区上：脚本把工作区里该包的全部测试文件覆盖到修复前的检出上，而修复之后 runtime 包的其它测试给加闸的注册入口传能力实参，在 `85b5b54` 上编译不过，从修复后的树直接跑得到的是 `red [compile-failure]`。红测试单独提交为 `1691678`（= `85b5b54` 加两个新测试文件）。复跑步骤（从仓库根目录，`<scratch>` 是任一暂存目录的绝对路径）：
+
+    ```bash
+    git worktree add --detach <scratch>/red 1691678
+    cd <scratch>/red && TMPDIR=<scratch> bash scripts/escape-proof.sh --target native src/runtime 85b5b54 'computation owner pinning*'
+    cd - && git worktree remove --force <scratch>/red
+    ```
+
+    这 6 个测试只用 SQLite 内存库。`--target js` 用同样的步骤，检出里先要有 `node_modules`（在其中运行 `bash scripts/ensure-deps.sh`，或链接到已有的）。第 41 圈的红证明是在工作区处于 `1691678` 的状态时从本路的 worktree 直接运行的，与上面的步骤等价。
   - `bash scripts/escape-proof.sh --target native src/runtime HEAD 'computation owner pinning*'`（HEAD = `7186421`）→ `Total tests: 6, passed: 6`，`ESCAPE-PROOF: green`；`--target js` 同（`03-green-native.txt`、`03-green-js.txt`）。
   - 修复：`build_handle_from_binding` 在调用工厂之前取定声明（目标的副本，状态机还取 spec 的 `all_owned_properties()`），工厂收到另一份副本；随后读一次 handle 的 `target()`、复制，要求它等于声明的目标，或对状态机是同一记录上、每一列都属于绑定属性或 spec 声明拥有的属性的 `Properties`，否则报 `RuntimeError::Unsupported`，`setup` 失败关闭；返回模块私有的 `PinnedHandle`，它的 `target()` 每次返回所钉副本的新拷贝，`id()` 也在首次读取时钉住，其余方法转发。`ComputationContext::new` 与 `with_owner_scope` 保存属主的副本。
 - 最小 schema 复现（下游报告时必填）：不适用（读码与设计期实测发现，不来自下游报告）。最小 schema 在 `computation_owner_pinning_test.mbt`：两个实体 `Acct`、`Shadow`，一条绑定在 `Shadow` 上的 Custom 计算。

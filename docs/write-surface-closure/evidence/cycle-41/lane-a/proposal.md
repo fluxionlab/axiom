@@ -8,7 +8,10 @@
 - `1691678`：只含红测试（两个新测试文件）与红证明的输出 `01-red-*.txt`。修复前的检出加这个提交即「只用旧接口的回归测试」的状态（缺陷协议第 4 节）。
 - `7186421`：步提交（修复与夹具）。台账条目的 `fix-commit`。
 - `2561ba4`：台账条目、`test-changes.md` 三处、本目录的脚本与输出。
-- 之后的提交只改本文件与 `retro-entry.md`（顾问意见之后的修正若有，记在 `retro-entry.md`）。
+- `e53625d`：本文件与 `retro-entry.md` 的初稿。
+- `ef32873`（顾问之后）：夹具二的修正。`7186421` 上新建的 `FuzzJob` 行 `secret_token` 是空串（第 2 节第 3 条）；只改 `managed_effects_generative_fuzz_test.mbt`，附探针脚本与输出。
+- 最后一个提交：`test-changes.md` 与台账条目的相应修正、新的反向比对输出、CI 复跑记录、本文件与 `retro-entry.md`。
+- 门禁、上溯与模块之外的攻击在 `7186421` 上运行。`ef32873` 相对 `7186421` 只改一个测试文件（`git diff --stat 7186421 ef32873 -- src`：1 个文件，+8 −10），不涉及 `.mbti`、产品代码与铸造点。CI、反向比对与 `moon info && moon fmt` 在 `ef32873` 上重跑过。
 
 ## 1. 修改的文件与条目
 
@@ -30,7 +33,7 @@
 +pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
 ```
 
-- 测试文件：20 个文件 85 处调用加 `@kernel.Cap::mint()`（脚本 `gate_call_sites.py`，再 `moon fmt`）；两个 F-10 夹具；两个新测试文件。各测试包的 `moon.pkg` 已导入 `internal/kernel`，未改。逐项见 `test-changes.md`。
+- 测试文件：20 个文件 85 处调用加 `@kernel.Cap::mint()`（脚本 `gate_call_sites.py`，再 `moon fmt`）；两个 F-10 夹具（夹具二在 `ef32873` 又改一次）；两个新测试文件。各测试包的 `moon.pkg` 已导入 `internal/kernel`，未改。逐项见 `test-changes.md`。
 
 **文档（`2561ba4`）**
 - `docs/escaped-defects/2026-12-22-computation-owner-from-handle-self-report.md`：新条目，`issue: #23`、`tier: full`、`mechanism: admission-policy`、`module: runtime`、`lanes: contract, wbtest`、`status: closed`、`fix-commit: 718642133fcb…`（即 `7186421`）。按 P-13 不开 issue、不评论。同机制的既有条目 4 条（`grep -l 'mechanism: admission-policy'`），按缺陷协议第 5 节应在 PR 描述里点出。
@@ -57,9 +60,11 @@
 | `05-progress-and-body-cmp.txt` | 进度量 `m04-initial.sh`（步提交与 `85b5b54`）；`body_cmp.py` |
 | `07-owner-sites.txt` | 台账条目普查表的检索输出 |
 | `b7/` | 契约 1 B (7) 上溯命令（`evidence/cycle-38/lane-b/b7/trace.sh`）在 `85b5b54` 与 `7186421` 上的输出，`compare.txt` 是两者的比较 |
-| `rev-compare-7186421.txt`、`rev-compare-85b5b54.txt` | 契约 3 B 类与筛选表（`evidence/cycle-39/lane-a/rev_compare.py`） |
+| `rev-compare-ef32873.txt`、`rev-compare40-85b5b54.txt` | 契约 3 B 类与筛选表（第 40 圈的副本 `evidence/cycle-40/lane-a/rev_compare.py`，它接受 README 的第二类范围） |
+| `rev-compare-7186421.txt`、`rev-compare-85b5b54.txt` | 同上，早先用第 39 圈脚本的输出（多报 README 的 37 块） |
+| `fuzz_secret_probes.py`、`08-fuzz-secret-probes.txt` | 夹具二 `secret_token` 的两个探针（行值；Outbox 脱敏是否仍被走到），在 `85b5b54`、`7186421` 与 `ef32873` 的夹具上 |
 | `gates40-on-7186421.txt`、`gates38-on-7186421.txt` | 第 40 圈与第 38 圈 `gates.sh` 在步提交上的输出 |
-| `ci.txt` | CI 摘要 |
+| `ci.txt` | CI 摘要（`7186421` 与 `ef32873` 各一次） |
 
 ## 2. 验证命令与退出码
 
@@ -75,14 +80,25 @@
 
 **第 2 条（D-11 (ii)(iii)，先红后绿）。**
 - 红：`bash scripts/escape-proof.sh --target native src/runtime 85b5b54 'computation owner pinning*'` → `Total tests: 6, passed: 1, failed: 5`、`ESCAPE-PROOF: red [test-failure]`；js 相同。5 个失败都在目标断言上（`1 != 0` 两处、`[name,note]` 对 `[name]` 两处、`accepted with target properties:Acct.[name,note]` 对 `rejected`），对照通过。
+  - 这次运行时工作区处于 `1691678`（只含红测试）。从修复后的树直接运行同一命令得到的是 `red [compile-failure]`：脚本把该包的全部测试文件覆盖到修复前的检出上，而那些文件已经给加闸的入口传能力实参。复跑要先在暂存目录对 `1691678` 建临时检出，再在其中运行；步骤写在台账条目的红证明一行。
 - 绿：同命令以 `HEAD` 为参照 → `Total tests: 6, passed: 6`、`ESCAPE-PROOF: green`；js 相同。
 - 逃逸证明：在 `1691678` 的临时检出上，三条最近的现有测试对 `85b5b54` 都是 `ESCAPE-PROOF: green`（`06-escape-proof-nearest-tests.txt`）。临时检出在暂存目录，用完已 `git worktree remove`。
 - 台账条目见上。
 
 **第 3 条（夹具与第二类裁定）。**
 - 写在 `test-changes.md` 第二类「M-04 第 (3) 步」一节：C2-65 分 4 组（加闸的 1 组「留在加闸的入口」、直写的 3 组「留在测试支撑入口」），两个夹具各「迁到交互派发（在原单元内）」。判断数 6。
-- C2-65 的条件 (i)：`rev-compare-7186421.txt` 筛选表 C2-65 一行两栏 yes；条件 (ii) 的路径与读码限定写在该节。
-- 两个夹具的断言行未改：`git diff 85b5b54 7186421 -- <两个文件>` 中没有含 `assert`、`mf_fail`、`inspect`、`fail(` 的行（`git diff -U0 85b5b54 7186421 -- src/ | grep -E '^[-+]' | grep -iE 'assert|mf_fail|inspect'` 输出为空）。
+- C2-65 的条件 (i)：`rev-compare-ef32873.txt` 筛选表 C2-65 一行两栏 yes；条件 (ii) 的路径与读码限定写在该节。D2、D3 的理由按各自断言保护的东西重写过（顾问指出原先「迁走会破坏 G 的条件 (i)」是为了保住另一组而定处置）。
+- 两个夹具的断言未改，依据是反向比对的差异块位置：夹具一 1 块（基线 624），夹具二 13 块。基线上判定器 `ManagedEffectsOracle` 是 1161–2270、核对函数 `reconcile_all` 是 2551–2936，13 块都不在这两段里。`run_managed_effects_fuzz_seed` 里的块只在动作注册（基线 2373–2502）与驱动创建操作构造派发载荷处（2975–2994）。
+- 反向比对的两个计数不是 0：`hunks outside listed class-2 ranges: 14`、`differing files without any class-2 unit: 1`（`rev-compare-ef32873.txt`；在 `85b5b54` 上都是 0）。14 块就是上面两个夹具的块，那 1 个文件是夹具二所在文件（它没有 C2 行）。原因是脚本只读 C2 行与既有补充单元，不读 `test-changes.md` 新写的「M-04 第 (3) 步」一节。逐块到单元的对应写在该节。
+- 夹具二的 `secret_token`（顾问之后发现并修正）。
+  - 问题：`7186421` 上状态机从派发载荷读 `secret_token`，但交互事件保存的载荷去掉了 `@secret` 列，状态机给新建的行写了空串。判定器不比较这一列，所以测试通过。
+  - 探针 A（`fuzz_secret_probes.py`，`08-fuzz-secret-probes.txt`）：每次创建与重试之后读行、与判定器记下的值比较。
+    - `85b5b54`：创建 394 次、重试 316 次都相同；
+    - `7186421`：创建 394 次都不同（空串）；
+    - `ef32873`：都相同。
+  - 修正 `ef32873`：创建的载荷改带 `secret_tag`，状态机写 `tok-sec-<tag>`，与基线 `RetryFuzzJob` 的做法相同；交给判定器的值不变。
+  - 探针 B：让 Outbox 不去掉 `@secret` 列与密值明文（只对建行事件，或对全部事件）。模糊测试在 `85b5b54` 与 `ef32873` 上都失败（exit 2）；不加探针的对照都通过。说明密值脱敏在改写后仍被走到。
+  - 判定器与断言都没有改，所以本路认为设计 R-07「必须改断言才能通过→提请复评」的分支仍未触发。夹具二比原先多改了一处（驱动的创建载荷），交验收者判。
 - 修复提交上未改夹具时，native 全量 849 个测试失败 5 个，都属于这两个夹具（`external_process_test.mbt` 2、`v2_managed_effects_pg_concurrency_test.mbt` 1、`managed_effects_generative_fuzz_test.mbt` 2）；夹具一补一行声明后前 3 个通过；夹具二改为状态机独占写四列后后 2 个通过。这次全量运行的日志在暂存目录，没有存进证据。
 
 **第 4 条（B (7)）。**
@@ -92,12 +108,12 @@
 - 两次之间铸造点只多 `attach` 一处，到达的公开函数只多 `attach`（`b7/compare.txt`；比较时去掉了行号）。`@kernel.Cap` 的其它出现形式 0，参数声明 65 → 67（两个加闸签名）。
 
 **第 5 条（测试数）。**
-- `bash scripts/ci.sh` 在 `7186421` 的干净树上退出码 0：82 / 849 / 816（`ci.txt`）。相对上一圈 82 / 843 / 810 各加 6，即两个新文件的 6 个测试；没有减少。
+- `bash scripts/ci.sh` 在 `7186421` 与 `ef32873` 的干净树上各一次，退出码都是 0，都是 82 / 849 / 816（`ci.txt`）。相对上一圈 82 / 843 / 810 各加 6，即两个新文件的 6 个测试；没有减少。
 
 **进度量。** `bash evidence/cycle-34/acceptor/m04-initial.sh`：`85b5b54` 上 `ungated 3`，`7186421` 上 `ungated 1`，只剩 `ComputationContext::ensure_group_host_by_key (TR-158)`；SC-026、SC-031 两行 `gated`（`05-progress-and-body-cmp.txt`）。
 
 **不得回退的门禁**（第 40 圈 `gates.sh` 在 `7186421` 上，31 条命令退出码都是 0，`gates40-on-7186421.txt`；与第 40 圈的 `gates.txt` 逐行比较，差别只有提交号、暂存路径、`git diff --stat` 的范围、上面两行签名，以及随之变化的计数：带 `@kernel.Cap` 的行 65 → 67、`Self, @kernel.Cap,` 54 → 56、新增 pub 行 89 → 91）
-- `moon info && moon fmt`：工作树无改动。
+- `moon info && moon fmt`：工作树无改动（在 `ef32873` 上也一样）。
 - G1 的九个符号：`deleted-lines-left=0`；`TestWriter` 七行与 `652d219` 上被删的七行 `identical-7`。
 - `move_compare.py`：`OTHER 0`；`--mutate`：`OTHER 1`。`body_cmp.py aefaae5 7186421` 末行 `methods differing or unknown: 1`（与基准相同）。
 - `@kernel.Cap` 五种泄漏形式各 0（`mbti_checks.sh`、`02-mbti-leak-checks.sh`）。
@@ -109,7 +125,7 @@
 
 ## 3. 实际投入
 
-- 一次工作者运行，未计墙钟时间。机器时间较长的几项：`ci.sh` 一次；escape-proof 共 7 次（红 2、绿 2、逃逸证明 3）；`rev_compare.py` 2 次；B (7) 上溯 2 次；第 40、38 圈 `gates.sh` 各 1 次；模块之外的注册攻击 3 次（含一次因攻击者 handle 缺 trait 方法而重跑）。
+- 一次工作者运行，各提交的时刻见 `retro-entry.md`。机器时间较长的几项：`ci.sh` 两次；夹具二的探针 3 棵树共 7 次模糊测试运行；escape-proof 共 7 次（红 2、绿 2、逃逸证明 3）；`rev_compare.py` 4 次（第 39 圈脚本 2 次、第 40 圈副本 2 次）；B (7) 上溯 2 次；第 40、38 圈 `gates.sh` 各 1 次；模块之外的注册攻击 3 次（含一次因攻击者 handle 缺 trait 方法而重跑）。
 - 改动规模：产品代码 3 个文件（`git diff --numstat 85b5b54 7186421`：`protocol.mbt` +195 −3，`controller.mbt` +6 −1，`engine.mbt` +7 −1），`.mbti` 2 行，测试文件 24 个。
 
 ## 4. 下一步与请求
@@ -118,5 +134,11 @@
 - **观察（不是请求）。**
   - B (7) 上溯把 `AsyncComputationEngine::attach` 报为「两份人口文件里都没有的公开函数」。验收记录本步允许这一处临时铸造；本步没有给它补人口行，因为第 (4) 步就去掉这处铸造。是否需要临时补行，由验收者判。
   - 设计 F-10 写「86 处调用点由脚本改完」，本步测试里是 85 处，第 86 处是产品代码里的 `attach`。
-  - 夹具二的改法不只是补声明：三处别的写者改由同一次派发里的状态机 handle 写入。逐项的等价理由在 `test-changes.md`；断言与判定器未改，所以 R-07「必须改断言才能通过→提请复评」的分支没有触发。
+  - 夹具二的改法不只是补声明：别的写者改由同一次派发里的状态机 handle 写入，驱动的创建载荷改带密值标签。逐项的等价理由与探针在 `test-changes.md` 与第 2 节第 3 条。断言与判定器未改。
+  - 同一机制（`admission-policy`）在台账里已有 4 条。按缺陷协议第 5 节，合并时的 PR 描述应点出。
+- **请验收者判定的问题：C2-65 一个单元里两种处置并存。**
+  - 契约 3 C 类要 C2-65 在同一单元里，加闸的一组用「留在加闸的入口」，直写的各组用原有三种之一。
+  - 「留在加闸的入口」的条件 (i) 要整个单元还原后与基线逐字节相同；直写的各组若迁到交互派发，单元就会改变。
+  - 本路给 D2、D3 的处置（留在测试支撑入口）是按各自断言保护的东西定的，不是为了保住 (i)。但两者确实只能同时成立在「直写的各组不迁」这一边。
+  - D3 断言里「上下文属主校验拒绝越权写」那一半，经派发到达的现有覆盖本路没有找到（检索与读过的文件列在 `test-changes.md` 该行）。若验收者认为这一半应经派发覆盖，需要另加一个经派发的测试，不改 C2-65。这超出本步范围，本路没有加。
 - **向主 agent 提过的问题。** 无。
