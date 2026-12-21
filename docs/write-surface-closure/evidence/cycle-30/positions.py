@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # Lists every `file:line` written by the cycle 30 adjudication texts, with the line it names on the working tree.
 # A bare `:n` continues the last full path written before it (the convention of the basis texts).
-# Text scanned: in population.md, the part of each of the six rows' basis that the cycle 30 step wrote
-# (HX-080 and HX-078 from the marker 「M-03 第 (4) 步首批校准，第 30 圈」 on; the other four whole).
+# Text scanned: in population.md, the whole basis cell of each of the six rows (for HX-080 and HX-078 this
+# includes the text written at M-02, whose positions were taken on 0a81e35; the listing shows what they name on
+# the working tree).
 # usage (repo root): python3 -B docs/write-surface-closure/evidence/cycle-30/positions.py
 import re, sys
 POP = 'docs/write-surface-closure/population.md'
@@ -16,9 +17,7 @@ for line in open(POP, encoding='utf-8'):
 bad = 0
 for rid in IDS:
     text = rows[rid]
-    i = text.find(MARK)
-    assert i >= 0, rid
-    text = text[max(0, text.rfind('（', 0, i)):]   # from the opening bracket of the marker
+    assert MARK in text, rid
     last = None
     print(f'## {rid}')
     for m in re.finditer(r'`((?:src|docs)/[^`:]+)(?::(\d+))?`|`:(\d+)`', text):

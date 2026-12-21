@@ -23,6 +23,7 @@ run "grep -nE '^pub (async )?fn ' src/*/pkg.generated.mbti src/pkg.generated.mbt
 echo "## (3) InMemoryBlobStore"
 run "grep -nE 'InMemoryBlobStore' src/storage/pkg.generated.mbti src/pkg.generated.mbti"
 run "grep -nE 'InMemoryBlobStore::new\(\)' src/storage/er_storage.mbt src/storage/blob_store.mbt"
+run "grep -nE 'ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -v '@kernel.Cap' | cut -c1-160"
 
 echo "## (4) SetupAcceptanceHook"
 run "sed -n '916,919p' src/runtime/pkg.generated.mbti"
@@ -30,6 +31,8 @@ run "sed -n '916,919p' src/runtime/pkg.generated.mbti"
 echo "## (5) ActionWriteContext construction and the handler registry"
 run "git grep -nE 'ActionWriteContext = \{' HEAD -- 'src/*.mbt'"
 run "sed -n '72,73p;79p;411p' src/runtime/pkg.generated.mbti"
+run "git grep -nE 'execute_dispatch_attempt_in_tx(_inner)?\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'"
+run "sed -n '312,318p' src/runtime/business_transaction.mbt; sed -n '3875,3880p' src/runtime/controller.mbt"
 
 echo "## (6) PostCommitContext construction and dispatch"
 run "git grep -nE 'PostCommitContext = \{' HEAD -- 'src/*.mbt'"

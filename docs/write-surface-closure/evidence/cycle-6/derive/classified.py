@@ -701,33 +701,35 @@ _D04_ROUTE = ('把 `ERStorage` 作参数交出去，裁定提交上还有 6 个�
               '这些行的关闭都在 M-04：HX-052 已锁定为加能力参数（设计 D-04），TR-165–TR-168 在 D-04 的已知成员名单上（附录 H 处置加闸），TR-071 未归类、M-04 末裁定。')
 
 ROWS.update({
-    'TR-001': ('首批校准', 'ManagedRuntime::setup', _CC_LABEL,
+    'TR-001': ('首批校准', 'ManagedRuntime::setup', '由声明驱动的框架写',
         '本行' + _M034 + '：`src/facade.mbt:699`–`:709` 的方法体只有一个分支：`mode` 为 `Default` 且不忽略不支持的索引方法时调 `self.controller.setup()`（`:705`，TR-129），'
-        '否则调 `self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)`（`:707`，TR-128），自身没有别的写。'
-        '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类，取两者中较晚的裁定步；被转发的两行在裁定提交上未归类，下面按它们的方法体写。'
+        '否则调 `self.controller.setup_with_mode(mode, ignore_unsupported_index_methods~)`（`:707`，TR-128），自身没有别的写，调用方给的只有 `mode` 与是否忽略不支持的索引方法。'
+        '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类，取两者中较晚的裁定步。'
+        '被转发的两行在附录 H 标 M-03 末，也在第 22 圈验收记录（`evidence/cycle-22/acceptance/04-verification.md` 6.2）列出的、属「`Controller` 的建立与派发」一例而留在 M-03 末的 7 行之中，'
+        '所以本行取 M-03 末。它们在裁定提交上未归类，下面按它们的方法体写；归类 TR-128、TR-129 的一步须与本行一致，不一致时本行随之改判。'
         '它们的写（`src/runtime/controller.mbt:2079`–`:2127`、`:2133`–`:2160`）有四种：'
         '(1) `ERStorage::setup`（`:2101`、`:2138`，SN-007）按 schema 声明建表、约束与索引；'
         '(2) 已注册的 `RuntimeHook`、`AsyncTaskLifecycleHook` 的 `on_setup`（`:2105`、`:2108`、`:2142`、`:2145`），参数交出内核的 `ERStorage` 与 driver，是 HX-073、HX-062 两行，钩子自己的写由这两行与实现它们的引擎行（如 TR-015、TR-035）裁定；'
-        '(3) 设置钩子的 `before_setup`、`after_setup`（`:2091`、`:2125`，HX-078、HX-079）；'
-        '(4) 在框架事务里调 `Scheduler::initialize_all_with_async_hooks`（`:2113`、`:2150`，TR-165）为调度器的每个 handle 写初值，调度器由 `ensure_scheduler`（`:1812`–`:1825`）经 `resolve_schema_handles` 建出。'
-        '(1) 由声明静态确定；(4) 是被转发行里由内核选定写哪个对象的写。'
-        '所凭的声明：handle 对应的计算绑定的目标（属主取 handle 的 `target()`，3.3 的 SC-015）。'
-        '写集：每个 handle 的属主目标上的初值，所写对象经 `ComputationContext` 的属主写方法写出，按 TR-150–TR-162 各行依据中按附录 F 写的写集一句'
-        '（附录 F 的 `insert_entity_row_in_tx`、`ERStorage::create_in_tx`、`ERStorage::update_in_tx`、`ERStorage::delete_in_tx`、`ERStorage::update_relation_by_id_in_tx` 等行；第 3 节本行「到达的汇点」一栏列出同一组存储方法）。'
-        '前提（同 TR-150–TR-162 的「3.3 的全部定属主来源加闸或钉住」）：调度器的 handle 只来自 schema 声明。'
-        '在裁定提交上不成立：`resolve_schema_handles` 先收直接注册的 handle（`src/runtime/protocol.mbt:1357`–`:1360`，SC-002），'
-        '它们经不带能力参数的 `Controller::register_computation`（`src/runtime/pkg.generated.mbti:414`，SC-031；方法体 `src/runtime/controller.mbt:1241`–`:1247`）进入，'
-        '而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以应用可以在 setup 之前注册目标任意的 handle，setup 为它写初值（设计 F-10）；'
-        'D-11 (i) 给直接注册加闸、D-11 (ii) 钉住工厂一路（SC-003），其余属主来源按 D-04、D-12，都在 M-04（premises.txt 第 (7) 节）。'
-        '按「每行取它的前提全部成立的最早一个裁定步」与转发行一条，本行的裁定步是 M-04 末。TR-128、TR-129 尚未归类，归类它们的一步须与本行一致，不一致时本行随之改判。'
-        '暂定类别（规则 C7）与本归类相同，不同的是裁定步：规则 U7 给的 M-03 末没有看前提。'),
+        '(3) 设置钩子的 `before_setup`、`after_setup`（`:2091`、`:2125`，HX-078、HX-079），同样是交出句柄的行；'
+        '(4) 在框架事务里调 `Scheduler::initialize_all_with_async_hooks`（`:2113`、`:2150`，TR-165）为调度器的每个 handle 写初值，调度器由 `ensure_scheduler`（`:1812`–`:1826`）经 `resolve_schema_handles` 建出。'
+        '(1) 由 schema 声明静态确定（SN-007 已锁定为由声明驱动的框架写），不写行。'
+        '(4) 是调度器替计算写入，与已锁定的 TR-164 在同一事务里调 `Scheduler::propagate_with_async_hooks`、本批 TR-142 派发之内的传播同样处理：'
+        '由计算族的行在 M-04 末裁定，即调度器的运行方法 TR-165（D-04）、定属主位置 SC-015、直接注册一路 SC-002 与 SC-031（D-11 (i)）、属主写方法 TR-150–TR-162（前提「3.3 的全部定属主来源加闸或钉住」），不作本行的前提。'
+        '写集按那些行：TR-150–TR-162 各行依据中按附录 F 写的写集一句（附录 F 的 `insert_entity_row_in_tx`、`ERStorage::create_in_tx`、`ERStorage::update_in_tx`、`ERStorage::delete_in_tx`、`ERStorage::update_relation_by_id_in_tx` 等行；第 3 节本行「到达的汇点」一栏列出同一组存储方法）。'
+        '供那些行核对的事实：在裁定提交上 `resolve_schema_handles` 先收直接注册的 handle（`src/runtime/protocol.mbt:1357`–`:1360`），'
+        '它们经不带能力参数的 `Controller::register_computation`（`src/runtime/pkg.generated.mbti:414`；方法体 `src/runtime/controller.mbt:1241`–`:1247`）进入，'
+        '而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以 setup 也为应用自己注册的、目标不由声明给出的 handle 写初值（设计 F-10；premises.txt 第 (7) 节）。'
+        '所凭的声明：schema 的实体、关系、属性、约束与索引（(1)）；计算绑定（(4)，经上述计算族的行）。本行自身不选定任何写的对象。'
+        '不带前提。与暂定类别（规则 C7）相同。'),
     'TR-113': ('首批校准', 'ActionWriteContext::create_fact', '交互之内的写（属第 2、3 项）',
         '本行' + _M034 + '：与已锁定的 TR-115（`ActionWriteContext::update_fact`，第 5 节校准行）同一接收者、同一途径。'
         '`ActionWriteContext` 只有私有字段（`src/runtime/pkg.generated.mbti:72`–`:73`，`src/runtime/controller.mbt:469`–`:485`），模块之外造不出；'
-        '全仓唯一的构造点是 `src/runtime/controller.mbt:3422`（premises.txt 第 (5) 节），在派发事务里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造并交给处理器。'
-        '处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`；`Get` 交互被拒，`src/runtime/controller.mbt:1223`–`:1238`）注册；'
-        '派发只在 schema 里查到交互名之后进行（`:3875`–`:3878`），并经内部可见性闸与载荷校验（`:3879`、`:3880`）。'
-        '方法体 `:500`–`:527`：收集该实体字段里的密值（`:505`–`:513`），调 `derived_guard.check_action_create`（`:514`–`:518`；守卫在 `src/runtime/protocol.mbt:1904`–`:1938`，'
+        '全仓唯一的构造点是 `src/runtime/controller.mbt:3422`（premises.txt 第 (5) 节），在私有的 `execute_dispatch_attempt_in_tx_inner`（`:3209` 起）里，只在非 `Get` 交互且 `self.action_handlers` 里有该交互名的处理器时（`:3419`–`:3421`）构造并交给处理器。'
+        '处理器只经 HX-056 `Controller::register_action`（`src/runtime/pkg.generated.mbti:411`；`Get` 交互被拒，`src/runtime/controller.mbt:1223`–`:1238`）注册。'
+        '这个私有函数只经私有的 `execute_dispatch_attempt_in_tx`（`:3172`、`:3190`）调用，后者的非测试调用点有两处（premises.txt 第 (5) 节）：'
+        '`Controller` 的派发路（`:3971`，在 `dispatch_with_post_commit_depth` 内），先在 schema 里查交互、查不到报 `UnknownInteraction`（`:3875`–`:3878`），经内部可见性闸与载荷校验（`:3879`、`:3880`）；'
+        '业务事务作用域的派发（`src/runtime/business_transaction.mbt:413`，在 TR-101 `BusinessTransactionScope::dispatch` 内），同样先查交互（`:312`–`:316`），经可见性闸与载荷校验（`:317`、`:318`）。两处传入的都是查到的声明交互。'
+        '方法体 `src/runtime/controller.mbt:500`–`:527`：收集该实体字段里的密值（`:505`–`:513`），调 `derived_guard.check_action_create`（`:514`–`:518`；守卫在 `src/runtime/protocol.mbt:1904`–`:1938`，'
         '非 `Protected` 交互按 `check_write` 拒派生字段，`Protected` 交互只多放行登记的共有属性守卫列），然后在派发事务 `self.tx` 上调 `insert_entity_row_in_tx`（`src/runtime/controller.mbt:519`–`:526`），事件追加进派发的事件数组。'
         '写集（附录 F `insert_entity_row_in_tx` 一行与它所引的 `ERStorage::create_in_tx` 一行）：处理器给的实体里的一行新行；K12 声明的新行列（时钟默认列、状态机的初始状态与版本列）；'
         'K4 字段里的外键属性建出的关系连接；K5 `ExternalBlobRef` 列的载荷；K6 内核的 id 序列。'
@@ -739,6 +741,7 @@ ROWS.update({
         'TR-131 `Controller::dispatch` 也只以深度 0 调这个函数（`src/runtime/controller.mbt:3847`–`:3859`），所以两者是同一条派发路：'
         '按名字在 schema 里查交互、查不到报 `UnknownInteraction`（`:3875`–`:3878`），经内部可见性闸与载荷校验（`:3879`、`:3880`），再按该交互的执行计划派发。'
         '本行写什么由被派发交互的声明决定；它在 TR-131 之上只多一个深度上限。'
+        '已锁定的 TR-164 在同一事务里调 `Scheduler::propagate_with_async_hooks` 驱动下游计算，同样不以计算族的关闭为前提。'
         '它不是转发行（被调的是私有函数，不是人口里的另一行），有自己的写，按 C 类「裁定步」一条留在 M-03 末。'
         '派发之内由计算产生的写（调度器传播）由计算族的行在 M-04 末裁定，不是本行归类的前提：本类按入口是交互派发来定。不带前提。与暂定类别（规则 C2）相同。'),
     'HX-120': ('首批校准', 'InMemoryBlobStore::new', '范围外并已登记',
@@ -749,6 +752,7 @@ ROWS.update({
         '绑定之后应用手里仍有引用，可以直接 `put`、`delete` 载荷，这是评审账本 OOS-12 登记的残余（`docs/write-surface-closure/write-surface-closure-review.md` 第 36 行，设计 D-16 (iv)）。'
         '内核自建的同类存储（`src/storage/er_storage.mbt:39`、`src/storage/blob_store.mbt:481`）不经本行交出，只经加闸的 HX-116、HX-118、HX-119 交出'
         '（`src/runtime/pkg.generated.mbti:364`、`src/storage/pkg.generated.mbti:252`、`:275`）。类型由根门面重导出（`src/pkg.generated.mbti:631`）。'
+        '签名里有 `ExternalBlobStore`、不带能力参数的公开函数只有上面四个构造函数（premises.txt 第 (3) 节，九份 `.mbti` 的检索），所以绑定只在构造时。'
         '不带前提。与暂定类别（规则 C5）相同。'),
 })
 
@@ -763,6 +767,8 @@ ROWS['HX-080'] = (ROWS['HX-080'][0], ROWS['HX-080'][1], _HX080_NEW_CLS, ROWS['HX
     '本符号在 `:299`，方法体 `src/storage/er_storage.mbt:24`–`:55`；未传存储且 schema 声明了 `ExternalBlobRef` 列时自建 `InMemoryBlobStore`（`:35`–`:43`），这个存储只经加闸的 HX-118、HX-119 交出。'
     '经句柄不带能力参数的公开方法只剩读、按描述符取载荷的只读入口 `read_external_blob`（`src/storage/pkg.generated.mbti:300`，D-20）、建表的 `setup`（`:303`，SN-007）与 SN-001–SN-006 的会话设置（OOS-14）（第 (2) 节第 5 条）。'
     '(2) 上文「之后经这个句柄只剩读与 3.7 的 SN-001–SN-007」只看了句柄自己的方法。' + _D04_ROUTE +
+    '这与 TR-001、TR-142、TR-164 的处理不同：那里是入口在自己的事务里由调度器替计算写入，写的是计算绑定的目标，由计算族的行裁定；'
+    '这里是调用方拿着本行的句柄自己调用 D-04 的成员、自选属主，与上文 SW-001–SW-044 一条同形。' +
     '调用方另需一个事务，它可由调用方自己的 driver 的 `begin_transaction` 开出（`src/driver/pkg.generated.mbti:148`）。'
     '这条路与上文的 SW-001–SW-044 同形——都是调用方的句柄加上调用方自己的 driver，经内核的公开函数写——上文把那一条算作要关闭的写，这一条按同一口径算。'
     '(3) ' + _RULE + '全部关闭落地之后经本行的句柄不剩写，结论仍是本项关闭、处置保留。'

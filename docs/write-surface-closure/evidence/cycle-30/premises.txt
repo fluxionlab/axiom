@@ -1,6 +1,6 @@
 ## commit
 $ git rev-parse --short HEAD; git diff --stat 7a7b9b8 HEAD -- src README.mbt.md | tail -1; echo src-diff-vs-7a7b9b8-done
-7a7b9b8
+8ee52cf
 src-diff-vs-7a7b9b8-done
 [exit 0]
 
@@ -61,6 +61,16 @@ src/storage/blob_store.mbt:379:pub fn InMemoryBlobStore::new() -> InMemoryBlobSt
 src/storage/blob_store.mbt:481:      let s : &ExternalBlobStore = InMemoryBlobStore::new()
 [exit 0]
 
+$ grep -nE 'ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -v '@kernel.Cap' | cut -c1-160
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.Computation
+src/pkg.generated.mbti:1129:pub using @storage {trait ExternalBlobStore}
+src/runtime/pkg.generated.mbti:398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : Con
+src/storage/pkg.generated.mbti:299:pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStor
+src/storage/pkg.generated.mbti:314:pub fn ERStorage::with_blob_store(@core.Schema, @driver.Dialect, &ExternalBlobStore, property_types? : PropertyTypeRegistry?,
+src/storage/pkg.generated.mbti:464:pub impl ExternalBlobStore for InMemoryBlobStore
+src/storage/pkg.generated.mbti:889:pub(open) trait ExternalBlobStore {
+[exit 0]
+
 ## (4) SetupAcceptanceHook
 $ sed -n '916,919p' src/runtime/pkg.generated.mbti
 pub(open) trait SetupAcceptanceHook {
@@ -79,6 +89,30 @@ pub struct ActionWriteContext {
   // private fields
 pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
 pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise RuntimeError
+[exit 0]
+
+$ git grep -nE 'execute_dispatch_attempt_in_tx(_inner)?\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/business_transaction.mbt:413:        let attempt_out = self.controller.execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3172:async fn Controller::execute_dispatch_attempt_in_tx(
+HEAD:src/runtime/controller.mbt:3190:  self.execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3209:async fn Controller::execute_dispatch_attempt_in_tx_inner(
+HEAD:src/runtime/controller.mbt:3971:        self.execute_dispatch_attempt_in_tx(
+[exit 0]
+
+$ sed -n '312,318p' src/runtime/business_transaction.mbt; sed -n '3875,3880p' src/runtime/controller.mbt
+    let interaction = match
+      self.controller.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    enforce_internal_visibility_gate(interaction, internal_credential)
+    validate_payload(interaction, ctx)
+    let interaction = match self.schema.find_interaction(interaction_name) {
+      Some(i) => i
+      None => raise RuntimeError::UnknownInteraction(interaction_name)
+    }
+    enforce_internal_visibility_gate(interaction, options.internal_credential)
+    validate_payload(interaction, ctx)
 [exit 0]
 
 ## (6) PostCommitContext construction and dispatch
