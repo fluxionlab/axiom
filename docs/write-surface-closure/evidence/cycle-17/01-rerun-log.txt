@@ -1,0 +1,1389 @@
+# HEAD 18f6e67; D=docs/write-surface-closure/evidence/cycle-6/derive
+
+$ git diff --stat 0a81e35 HEAD -- src | wc -l
+0
+exit=0
+
+$ git grep -n -E '\.execute\(|::execute\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l
+30
+exit=0
+
+$ git grep -n -E '\.query\(|::query\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l
+53
+exit=0
+
+$ grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$2); print $2}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/storage-seeds.tsv) && echo storage-seeds-identical
+storage-seeds-identical
+exit=0
+
+$ grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话/ {gsub(/[` ]/,"",$2); print $2}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-seeds.tsv) && echo storage-nondml-seeds-identical
+storage-nondml-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/storage-seeds.tsv all src/storage/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/storage-edges.tsv) && echo storage-edges-identical
+#rounds 4
+storage-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-seeds.tsv all src/storage/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/storage-nondml-edges.tsv) && echo storage-nondml-edges-identical
+#rounds 7
+storage-nondml-edges-identical
+exit=0
+
+$ git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+113
+exit=0
+
+$ git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+70
+exit=0
+
+$ git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/sites-s3.tsv) && echo s3-identical
+s3-identical
+exit=0
+
+$ git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/sites-s4.tsv) && echo s4-identical
+s4-identical
+exit=0
+
+$ git grep -n -E '^[[:space:]]*//.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ git grep -n -E '\.(execute|query)\(.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD docs/write-surface-closure/evidence/cycle-6/derive/targets-s1s2.tsv > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/probe.out | wc -l; done; grep -c ERROR /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/probe.out || true
+102
+102
+0
+exit=0
+
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/probe.out | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv) && echo s12-identical
+s12-identical
+exit=0
+
+$ cat docs/write-surface-closure/evidence/cycle-6/derive/sites-s12.tsv docs/write-surface-closure/evidence/cycle-6/derive/sites-s3.tsv docs/write-surface-closure/evidence/cycle-6/derive/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/sink-encl.tsv) && echo sink-encl-identical
+sink-encl-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py count
+66
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py raw | diff - docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds-raw.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds-raw.tsv && echo trait-seeds-raw-identical
+53
+trait-seeds-raw-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py seeds | diff - docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv && echo trait-seeds-identical
+28
+trait-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv
+(none)
+exit=0
+
+$ cat <(cut -f1-3 docs/write-surface-closure/evidence/cycle-6/derive/sink-encl.tsv) docs/write-surface-closure/evidence/cycle-6/derive/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n | diff - docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv && echo all-seeds-is-union
+153
+all-seeds-is-union
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/all-seeds.tsv all src/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv) && echo all-edges-identical
+#rounds 6
+all-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --trace
+ERStorage
+TransactionConn
+DatabaseDriver
+SqliteDriver
+PostgresDriver
+FaultInjectingDriver
+ComputationContext
+ActionWriteContext
+BusinessTransactionScope
+StorageTransactionScope
+TransactionalAuditContext
+PostCommitContext
+AsyncCleanupHookContext
+AsyncReturnContext
+# round 1: AsyncCleanupHookContext joins via src/async_computations/pkg.generated.mbti:54  storage : @storage.ERStorage
+# round 1: AsyncReturnContext joins via src/async_computations/pkg.generated.mbti:140  comp_ctx : @runtime.ComputationContext
+# excluded (design D-05): Controller at src/runtime/pkg.generated.mbti:358  storage : @storage.ERStorage
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py | diff - docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv && echo handout-identical
+#total-mentioning 380 hands-out 105
+handout-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py --all | wc -l
+#total-mentioning 380 hands-out 105
+380
+exit=0
+
+$ grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+2
+exit=0
+
+$ git grep -n -E 'Scheduler::(new|build|from)[a-z_]*\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+3
+exit=0
+
+$ git grep -n -E '\.register_computation\(|\.register_handle\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+2
+exit=0
+
+$ git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+0
+exit=1
+
+$ git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+23
+exit=0
+
+$ git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space:]]*active_owner,' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v -E '^HEAD:[^:]+:[0-9]+:[[:space:]]*//' | wc -l
+14
+exit=0
+
+$ grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+27
+exit=0
+
+$ grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti | wc -l
+8
+exit=0
+
+$ for e in ComputationOutput AsyncComputeOutcome AsyncReturnApplyResult; do awk -v e="$e" '$0 ~ ("^pub\\(all\\) enum " e " \\{") {f=1; next} f && /^}/ {f=0} f {print FILENAME":"FNR": "$0}' src/*/pkg.generated.mbti; done | wc -l
+18
+exit=0
+
+$ git grep -n -E 'def\.id([^a-z_]|$)|resolve_task_table_name\(|\.require_entry\(' HEAD -- 'src/async_computations/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+29
+exit=0
+
+$ git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2 | sort | uniq -c
+3 src/async_computations/engine.mbt
+1 src/async_computations/external_process.mbt
+9 src/async_computations/scheduled_trigger.mbt
+1 src/computations/scoped_sequence.mbt
+exit=0
+
+$ for s in 'Cap::mint' register_declared_computation register_declared_handle schema_declares_async_computation_on owned_copy; do echo "$s $(git grep -l -E "$s" HEAD -- 'src/*.mbt' | wc -l)"; done; test -d src/internal && echo internal-exists || echo no-src-internal
+Cap::mint        0
+register_declared_computation        0
+register_declared_handle        0
+schema_declares_async_computation_on        0
+owned_copy        0
+no-src-internal
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive | diff - docs/write-surface-closure/population.md && echo population-identical
+population-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py docs/write-surface-closure/evidence/cycle-6/derive --view > /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/view.md; grep -c '| 归类 | 依据 |' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/view.md; diff <(grep -E '^\| [A-Z]{2}-[0-9]+ ' /var/folders/5g/dk0zpchn76q98_x1w6l85zch0000gn/T/tmp.ZLuNjBPSWK/view.md | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo view-rows-identical
+416
+0
+view-rows-identical
+exit=0
+
+$ diff <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv | sort) <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) | grep '^[<>]'; true
+exit=0
+
+$ grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' docs/write-surface-closure/population.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ .*\| 未归类 \|' docs/write-surface-closure/population.md
+416
+299
+exit=0
+
+$ awk '/^### A.1/,/^### A.2/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'; awk '/^### A.2/,/^## 附录 B/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+285
+96
+exit=0
+
+$ grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(Self, String' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/pkg.generated.mbti:232:pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
+src/pkg.generated.mbti:233:pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
+src/runtime/pkg.generated.mbti:78:pub async fn ActionWriteContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:79:pub async fn ActionWriteContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:80:pub async fn ActionWriteContext::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:83:pub async fn ActionWriteContext::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:84:pub async fn ActionWriteContext::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:96:pub async fn ActionWriteContext::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:97:pub async fn ActionWriteContext::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:182:pub async fn BusinessTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:183:pub async fn BusinessTransactionScope::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:184:pub async fn BusinessTransactionScope::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:187:pub async fn BusinessTransactionScope::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:188:pub async fn BusinessTransactionScope::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:204:pub async fn BusinessTransactionScope::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:205:pub async fn BusinessTransactionScope::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:370:pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:371:pub async fn Controller::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:372:pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:375:pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:376:pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:439:pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:440:pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:763:pub async fn StorageTransactionScope::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:764:pub async fn StorageTransactionScope::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+src/runtime/pkg.generated.mbti:841:pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+src/runtime/pkg.generated.mbti:842:pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+exit=0
+
+$ grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|Self)[,)]|-> (@runtime\.)?(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext|ManagedRuntime)([ ?]|$)|^pub fn Controller::new\(' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -c1-160
+src/pkg.generated.mbti:148:pub fn new_managed_controller(@core.Schema, &@driver.DatabaseDriver, clock? : &@runtime.Clock, callbacks? : @computations.Computation
+src/runtime/pkg.generated.mbti:203:pub fn[T] BusinessTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (Self) -> T) -> Busin
+src/runtime/pkg.generated.mbti:206:pub async fn[T] BusinessTransactionScope::with_savepoint(Self, async (Self) -> T) -> T raise RuntimeError
+src/runtime/pkg.generated.mbti:398:pub fn Controller::new(@core.Schema, &@driver.DatabaseDriver, clock? : &Clock, registry? : ComputationRegistry, config? : Con
+src/runtime/pkg.generated.mbti:410:pub fn Controller::register_action(Self, String, async (ActionWriteContext, InteractionContext) -> Unit) -> Unit raise Runtim
+src/runtime/pkg.generated.mbti:426:pub fn Controller::register_transactional_audit_callback(Self, async (TransactionalAuditContext) -> Unit, name? : String) -> 
+src/runtime/pkg.generated.mbti:431:pub async fn[T] Controller::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionScope) ->
+src/runtime/pkg.generated.mbti:433:pub async fn[T] Controller::run_in_storage_transaction(Self, async (StorageTransactionScope) -> T, isolation? : @driver.Isola
+src/runtime/pkg.generated.mbti:771:pub fn[T] StorageTransactionScope::run_in_business_transaction(Self, BusinessTransactionOptions, async (BusinessTransactionSc
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then echo "$f:$n $k"; fi; done | sort
+#total-mentioning 380 hands-out 105
+src/runtime/pkg.generated.mbti:203 callback-param
+src/runtime/pkg.generated.mbti:206 callback-param
+src/runtime/pkg.generated.mbti:410 callback-param
+src/runtime/pkg.generated.mbti:426 callback-param
+src/runtime/pkg.generated.mbti:431 callback-param
+src/runtime/pkg.generated.mbti:433 callback-param
+src/runtime/pkg.generated.mbti:771 callback-param
+exit=0
+
+$ git grep -n -E 'action_handlers\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/controller.mbt:3381:    match self.action_handlers.get(interaction_name) {
+exit=0
+
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/g1_bodies.sh
+src/facade.mbt:719: self.controller.create_fact(entity_name, data)
+src/facade.mbt:714-720: END ManagedRuntime::create_fact
+src/facade.mbt:731: self.controller.create_facts_batch(entity_name, rows)
+src/facade.mbt:726-732: END ManagedRuntime::create_facts_batch
+src/runtime/audit.mbt:182: self.derived_guard.check_write(entity_name, data)
+src/runtime/audit.mbt:184: insert_entity_row_in_tx(
+src/runtime/audit.mbt:168-192: END TransactionalAuditContext::create_fact
+src/runtime/audit.mbt:212: self.derived_guard.check_write(entity_name, row)
+src/runtime/audit.mbt:218: insert_entity_rows_in_tx(
+src/runtime/audit.mbt:197-226: END TransactionalAuditContext::create_facts_batch
+src/runtime/business_transaction.mbt:686: self.assert_usable()
+src/runtime/business_transaction.mbt:687: self.controller.derived_guard.check_write(entity_name, data)
+src/runtime/business_transaction.mbt:701: let r = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:681-742: END BusinessTransactionScope::create_fact
+src/runtime/business_transaction.mbt:754: self.assert_usable()
+src/runtime/business_transaction.mbt:757: self.controller.derived_guard.check_write(entity_name, data)
+src/runtime/business_transaction.mbt:775: let created = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:749-818: END BusinessTransactionScope::create_facts_batch
+src/runtime/business_transaction.mbt:827: self.assert_usable()
+src/runtime/business_transaction.mbt:828: self.controller.derived_guard.check_write(entity_name, patch)
+src/runtime/business_transaction.mbt:856: let recs = self.controller.storage.update_in_tx(
+src/runtime/business_transaction.mbt:821-905: END BusinessTransactionScope::update_fact
+src/runtime/business_transaction.mbt:913: self.assert_usable()
+src/runtime/business_transaction.mbt:914: self.controller.derived_guard.check_delete(entity_name)
+src/runtime/business_transaction.mbt:922: let recs = self.controller.storage.delete_in_tx(
+src/runtime/business_transaction.mbt:908-967: END BusinessTransactionScope::delete_fact
+src/runtime/business_transaction.mbt:977: self.assert_usable()
+src/runtime/business_transaction.mbt:978: self.controller.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/business_transaction.mbt:992: let r = insert_relation_link_in_tx(
+src/runtime/business_transaction.mbt:970-1035: END BusinessTransactionScope::create_relation
+src/runtime/business_transaction.mbt:1044: self.assert_usable()
+src/runtime/business_transaction.mbt:1045: self.controller.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/business_transaction.mbt:1059: let r = self.controller.storage.update_relation_by_id_in_tx(
+src/runtime/business_transaction.mbt:1038-1101: END BusinessTransactionScope::update_relation
+src/runtime/business_transaction.mbt:1110: self.assert_usable()
+src/runtime/business_transaction.mbt:1111: self.controller.derived_guard.check_relation_delete(relation_name)
+src/runtime/business_transaction.mbt:1119: let recs = self.controller.storage.delete_relation_in_tx(
+src/runtime/business_transaction.mbt:1104-1159: END BusinessTransactionScope::delete_relation
+src/runtime/business_transaction.mbt:1440: self.assert_active()
+src/runtime/business_transaction.mbt:1441: self.controller.derived_guard.check_write(entity_name, data)
+src/runtime/business_transaction.mbt:1445: let rec = insert_entity_row_in_tx(
+src/runtime/business_transaction.mbt:1435-1463: END StorageTransactionScope::create_fact
+src/runtime/business_transaction.mbt:1471: self.assert_active()
+src/runtime/business_transaction.mbt:1473: self.controller.derived_guard.check_write(entity_name, data)
+src/runtime/business_transaction.mbt:1478: let recs = insert_entity_rows_in_tx(
+src/runtime/business_transaction.mbt:1466-1498: END StorageTransactionScope::create_facts_batch
+src/runtime/controller.mbt:4602: self.derived_guard.check_write(entity_name, data)
+src/runtime/controller.mbt:4606: let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/controller.mbt:4610: let rec = insert_entity_row_in_tx(
+src/runtime/controller.mbt:4597-4656: END Controller::create_fact
+src/runtime/controller.mbt:4669: self.derived_guard.check_write(entity_name, data)
+src/runtime/controller.mbt:4674: return self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:4675: insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4693: ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:4695: let recs = insert_entity_rows_in_tx(
+src/runtime/controller.mbt:4663-4754: END Controller::create_facts_batch
+src/runtime/controller.mbt:4765: self.derived_guard.check_write(entity_name, patch)
+src/runtime/controller.mbt:4778: ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:4780: let updated = self.storage.update_in_tx(
+src/runtime/controller.mbt:4759-4823: END Controller::update_fact
+src/runtime/controller.mbt:4833: self.derived_guard.check_delete(entity_name)
+src/runtime/controller.mbt:4840: ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:4842: let deleted = self.storage.delete_in_tx(tx, entity_name, match_exp, events) catch {
+src/runtime/controller.mbt:4828-4867: END Controller::delete_fact
+src/runtime/controller.mbt:4878: self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/controller.mbt:4881: let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/controller.mbt:4885: let rec = insert_relation_link_in_tx(
+src/runtime/controller.mbt:4871-4932: END Controller::create_relation
+src/runtime/controller.mbt:4943: self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/controller.mbt:4946: let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/controller.mbt:4950: let rec = self.storage.update_relation_by_id_in_tx(
+src/runtime/controller.mbt:4937-4992: END Controller::update_relation
+src/runtime/controller.mbt:5002: self.derived_guard.check_relation_delete(relation_name)
+src/runtime/controller.mbt:5008: ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/controller.mbt:5010: let deleted = self.storage.delete_relation_in_tx(
+src/runtime/controller.mbt:4996-5036: END Controller::delete_relation
+exit=0
+
+$ git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/runtime/audit.mbt:595:async fn Controller::run_transactional_audit_callbacks_in_tx(
+HEAD:src/runtime/business_transaction.mbt:1759:      self.run_transactional_audit_callbacks_in_tx(
+HEAD:src/runtime/controller.mbt:3661:    self.run_transactional_audit_callbacks_in_tx(
+exit=0
+
+$ awk -F'\t' '$1 ~ /^src\/driver\//' docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv
+src/driver/pkg.generated.mbti:20	with_isolated_pg_db	callback-param
+src/driver/pkg.generated.mbti:22	with_transaction	callback-param
+src/driver/pkg.generated.mbti:93	PostgresDriver::open	returns
+src/driver/pkg.generated.mbti:129	SqliteDriver::open	returns
+src/driver/pkg.generated.mbti:130	SqliteDriver::open_memory	returns
+src/driver/pkg.generated.mbti:147	trait DatabaseDriver::begin_transaction	returns
+src/driver/pkg.generated.mbti:148	trait DatabaseDriver::commit	open-trait-method-param
+src/driver/pkg.generated.mbti:149	trait DatabaseDriver::rollback	open-trait-method-param
+exit=0
+
+$ sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+import {
+"fluxionlab/axiom/core",
+"moonbitlang/core/debug",
+}
+exit=0
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+src/driver/pkg.generated.mbti:93 HX-044
+src/driver/pkg.generated.mbti:129 HX-045
+src/driver/pkg.generated.mbti:130 HX-046
+src/migration/pkg.generated.mbti:363 HX-051
+src/runtime/pkg.generated.mbti:203 HX-085
+src/runtime/pkg.generated.mbti:206 HX-086
+src/runtime/pkg.generated.mbti:235 HX-052
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
+exit=0
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py | paste -sd'|' -); grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.]+ for ($T)\$" src/pkg.generated.mbti src/*/pkg.generated.mbti | awk '{print $3}' | sed 's/.*\.//' | sort -u
+DatabaseDriver
+RecordReader
+exit=0
+
+$ for t in DatabaseDriver RecordReader; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | wc -l
+17
+exit=0
+
+$ for t in DatabaseDriver RecordReader; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | sed -E 's/\(Self([,)])/(<receiver>\1/' | grep -cE '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)'
+0
+exit=1
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py | paste -sd'|' -); grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -E "($T)" | grep -v -- '->' | wc -l
+0
+exit=1
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export" {split($1,a,":"); print a[1], a[2], $3}' | while read f n k; do if sed -n "${n}p" "$f" | grep -qE 'ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n $k ${r:-MISSING}"; fi; done | sort
+#total-mentioning 380 hands-out 105
+src/runtime/pkg.generated.mbti:203 callback-param HX-085
+src/runtime/pkg.generated.mbti:206 callback-param HX-086
+src/runtime/pkg.generated.mbti:410 callback-param HX-056
+src/runtime/pkg.generated.mbti:426 callback-param HX-058
+src/runtime/pkg.generated.mbti:431 callback-param TR-111
+src/runtime/pkg.generated.mbti:433 callback-param HX-060
+src/runtime/pkg.generated.mbti:771 callback-param HX-061
+exit=0
+
+$ grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/ {print $2}' | tr -d ' ' | paste -sd' ' -; grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditContext)::/' | wc -l
+TR-098 TR-099 TR-100 TR-101 TR-102 TR-103 TR-104 TR-105 TR-106 TR-107 TR-108 TR-109 TR-110 TR-113 TR-114 TR-115 TR-116 TR-117 TR-118 TR-119 TR-120 TR-121 HX-061 HX-085 HX-086
+25
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while IFS=: read f n; do t=$(sed -n "${n}p" "$f" | sed -E 's/^pub (async )?fn(\[[^]]*\])? ([[:alnum:]_]+)(::.*-> )Self/pub fn \3\4\3/; s/ raise .*$//; s/^.*(-> |: )//'); r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING} hands-out: $t"; done
+src/async_computations/pkg.generated.mbti:54 HX-001 hands-out: @storage.ERStorage
+src/async_computations/pkg.generated.mbti:55 HX-002 hands-out: &@driver.TransactionConn
+src/async_computations/pkg.generated.mbti:140 HX-006 hands-out: @runtime.ComputationContext
+src/migration/pkg.generated.mbti:359 HX-050 hands-out: &@driver.DatabaseDriver
+src/migration/pkg.generated.mbti:363 HX-051 hands-out: FaultInjectingDriver
+src/runtime/pkg.generated.mbti:235 HX-052 hands-out: ComputationContext
+src/runtime/pkg.generated.mbti:358 HX-053 hands-out: @storage.ERStorage
+src/runtime/pkg.generated.mbti:381 HX-054 hands-out: &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:407 HX-055 hands-out: &@driver.DatabaseDriver?
+src/storage/pkg.generated.mbti:292 HX-080 hands-out: ERStorage
+src/storage/pkg.generated.mbti:307 HX-081 hands-out: ERStorage
+exit=0
+
+$ git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/migration/fault_injector.mbt:394:pub fn FaultInjectingDriver::wrap(
+exit=0
+
+$ grep -HnE '^pub(\(open\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti
+src/driver/pkg.generated.mbti:136:pub(open) trait AdvisoryLockHandle {
+src/driver/pkg.generated.mbti:142:pub(open) trait DatabaseDriver {
+src/driver/pkg.generated.mbti:154:pub(open) trait TransactionConn {
+src/runtime/pkg.generated.mbti:860:pub(open) trait AsyncTaskLifecycleHook {
+src/runtime/pkg.generated.mbti:868:pub(open) trait Clock {
+src/runtime/pkg.generated.mbti:872:pub(open) trait ComputationHandle {
+src/runtime/pkg.generated.mbti:888:pub(open) trait PiiErasureHook {
+src/runtime/pkg.generated.mbti:893:pub(open) trait RecordReader {
+src/runtime/pkg.generated.mbti:904:pub(open) trait RuntimeHook {
+src/runtime/pkg.generated.mbti:915:pub(open) trait SetupAcceptanceHook {
+src/runtime/pkg.generated.mbti:920:pub(open) trait TelemetrySink {
+src/storage/pkg.generated.mbti:882:pub(open) trait ExternalBlobStore {
+exit=0
+
+$ git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+13
+exit=0
+
+$ git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/sites-s5.tsv) && echo s5-identical
+s5-identical
+exit=0
+
+$ cut -f2 docs/write-surface-closure/evidence/cycle-6/derive/sites-s5.tsv | sort | uniq -c
+1 S5:delete
+3 S5:not-sink-definition
+1 S5:not-sink-js-string
+3 S5:not-sink-other-receiver
+5 S5:put
+exit=0
+
+$ awk -F'\t' '$2 ~ /^S5:(put|delete)$/ {print $1}' docs/write-surface-closure/evidence/cycle-6/derive/sites-s5.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u docs/write-surface-closure/evidence/cycle-6/derive/s5-seeds.tsv) && echo s5-seeds-identical
+s5-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/s5-seeds.tsv all src/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv) && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv && echo s5-edges-identical
+#rounds 9
+398
+s5-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv
+(none)
+exit=0
+
+$ git grep -n -E '\.(execute|query)\(|::(execute|query)\(' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/driver/pg_common.mbt:447
+src/driver/pg_common.mbt:491
+src/driver/pg_js.mbt:319
+exit=0
+
+$ git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage/*' | wc -l
+0
+exit=1
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py | wc -l
+14
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived --trace
+DatabaseDriver
+TransactionConn
+ExternalBlobStore
+AsyncTaskLifecycleHook
+ComputationHandle
+PiiErasureHook
+RuntimeHook
+SetupAcceptanceHook
+AsyncComputationEngine
+AsyncComputationHandle
+ExternalProcessEngine
+OutboxEngine
+ScheduledTriggerEngine
+AnyHandle
+AverageHandle
+CountHandle
+CustomHandle
+EveryHandle
+KeyedProjectionHandle
+LatestByHandle
+LookupHandle
+MaxHandle
+MinHandle
+RealDictionaryHandle
+RealTimeHandle
+RecordStateMachineHandle
+ScopedSequenceHandle
+StateMachineHandle
+SummationHandle
+TransformHandle
+WeightedSummationHandle
+PostgresDriver
+SqliteDriver
+FaultInjectingDriver
+MigrationSetupHook
+InMemoryBlobStore
+ActionWriteContext
+BusinessTransactionScope
+ComputationContext
+ERStorage
+FaultInjectingTxConn
+ManagedRuntime
+ManagedWorker
+MigrationEngine
+PostCommitContext
+Scheduler
+StorageTransactionScope
+TransactionalAuditContext
+AsyncCleanupHookContext
+AsyncReturnContext
+# base trait: DatabaseDriver  <- section 0 write-capability table
+# base trait: TransactionConn  <- section 0 write-capability table
+# base trait: ExternalBlobStore  <- section 0 write-capability table
+# base trait: AsyncTaskLifecycleHook  <- section 0 write-capability table, through a parameter
+# base trait: ComputationHandle  <- section 0 write-capability table, through a parameter
+# base trait: PiiErasureHook  <- section 0 write-capability table, through a parameter
+# base trait: RuntimeHook  <- section 0 write-capability table, through a parameter
+# base trait: SetupAcceptanceHook  <- section 0 write-capability table, through a parameter
+# base impl: AsyncComputationEngine  <- pub impl AsyncTaskLifecycleHook at src/async_computations/pkg.generated.mbti:97
+# base impl: AsyncComputationHandle  <- pub impl ComputationHandle at src/async_computations/pkg.generated.mbti:103
+# base impl: ExternalProcessEngine  <- pub impl RuntimeHook at src/async_computations/pkg.generated.mbti:214
+# base impl: OutboxEngine  <- pub impl PiiErasureHook at src/async_computations/pkg.generated.mbti:285
+# base impl: ScheduledTriggerEngine  <- pub impl RuntimeHook at src/async_computations/pkg.generated.mbti:351
+# base impl: AnyHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:35
+# base impl: AverageHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:42
+# base impl: CountHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:75
+# base impl: CustomHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:91
+# base impl: EveryHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:98
+# base impl: KeyedProjectionHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:126
+# base impl: LatestByHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:133
+# base impl: LookupHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:145
+# base impl: MaxHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:152
+# base impl: MinHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:159
+# base impl: RealDictionaryHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:166
+# base impl: RealTimeHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:173
+# base impl: RecordStateMachineHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:183
+# base impl: ScopedSequenceHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:224
+# base impl: StateMachineHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:232
+# base impl: SummationHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:239
+# base impl: TransformHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:246
+# base impl: WeightedSummationHandle  <- pub impl ComputationHandle at src/computations/pkg.generated.mbti:261
+# base impl: PostgresDriver  <- pub impl DatabaseDriver at src/driver/pkg.generated.mbti:95
+# base impl: SqliteDriver  <- pub impl DatabaseDriver at src/driver/pkg.generated.mbti:131
+# base impl: FaultInjectingDriver  <- pub impl DatabaseDriver at src/migration/pkg.generated.mbti:364
+# base impl: MigrationSetupHook  <- pub impl SetupAcceptanceHook at src/migration/pkg.generated.mbti:732
+# base impl: InMemoryBlobStore  <- pub impl ExternalBlobStore at src/storage/pkg.generated.mbti:457
+# base receiver: ActionWriteContext  <- ActionWriteContext::create_fact (all-edges2.tsv)
+# base receiver: BusinessTransactionScope  <- BusinessTransactionScope::create_fact (all-edges2.tsv)
+# base receiver: ComputationContext  <- ComputationContext::upsert_owned_entity_by_key (all-edges2.tsv)
+# base excluded: Controller  <- design D-05 (receiver of Controller::erase_subject, all-edges2.tsv)
+# base receiver: ERStorage  <- ERStorage::atomic_increment (storage-edges.tsv)
+# base receiver: FaultInjectingTxConn  <- impl @driver.TransactionConn for FaultInjectingTxConn :: query (sink-encl.tsv)
+# base receiver: ManagedRuntime  <- ManagedRuntime::setup (all-edges2.tsv)
+# base receiver: ManagedWorker  <- ManagedWorker::poll_outbox_once (all-edges2.tsv)
+# base receiver: MigrationEngine  <- MigrationEngine::migrate (all-edges2.tsv)
+# base receiver: PostCommitContext  <- PostCommitContext::dispatch_event_source (all-edges2.tsv)
+# base receiver: Scheduler  <- Scheduler::initialize_all_with_async_hooks (all-edges2.tsv)
+# base receiver: StorageTransactionScope  <- StorageTransactionScope::create_fact (all-edges2.tsv)
+# base receiver: TransactionalAuditContext  <- TransactionalAuditContext::create_fact (all-edges2.tsv)
+# round 1: AsyncCleanupHookContext joins via src/async_computations/pkg.generated.mbti:54  storage : @storage.ERStorage
+# round 1: AsyncReturnContext joins via src/async_computations/pkg.generated.mbti:140  comp_ctx : @runtime.ComputationContext
+# excluded (design D-05): Controller at src/runtime/pkg.generated.mbti:358  storage : @storage.ERStorage
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handout.py --derived | diff - docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv && echo handout-derived-identical
+#total-mentioning 564 hands-out 153
+153
+handout-derived-identical
+exit=0
+
+$ diff docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv | grep -c '^>'; diff docs/write-surface-closure/evidence/cycle-6/derive/handout.tsv docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv | grep -c '^<'
+48
+0
+exit=1
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]+\(" src/pkg.generated.mbti src/*/pkg.generated.mbti | sed -E 's/::([[:alnum:]_]+)\(Self([,)])/::\1(<receiver>\2/' | grep -E '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)' | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+src/async_computations/pkg.generated.mbti:93 HX-092
+src/async_computations/pkg.generated.mbti:102 HX-093
+src/async_computations/pkg.generated.mbti:212 HX-094
+src/async_computations/pkg.generated.mbti:232 HX-095
+src/async_computations/pkg.generated.mbti:282 HX-096
+src/async_computations/pkg.generated.mbti:349 HX-097
+src/computations/pkg.generated.mbti:34 HX-098
+src/computations/pkg.generated.mbti:41 HX-099
+src/computations/pkg.generated.mbti:74 HX-100
+src/computations/pkg.generated.mbti:90 HX-121
+src/computations/pkg.generated.mbti:97 HX-101
+src/computations/pkg.generated.mbti:125 HX-102
+src/computations/pkg.generated.mbti:132 HX-103
+src/computations/pkg.generated.mbti:144 HX-122
+src/computations/pkg.generated.mbti:151 HX-104
+src/computations/pkg.generated.mbti:158 HX-105
+src/computations/pkg.generated.mbti:165 HX-123
+src/computations/pkg.generated.mbti:172 HX-106
+src/computations/pkg.generated.mbti:180 HX-107
+src/computations/pkg.generated.mbti:182 HX-108
+src/computations/pkg.generated.mbti:221 HX-109
+src/computations/pkg.generated.mbti:231 HX-110
+src/computations/pkg.generated.mbti:238 HX-111
+src/computations/pkg.generated.mbti:245 HX-112
+src/computations/pkg.generated.mbti:260 HX-113
+src/driver/pkg.generated.mbti:93 HX-044
+src/driver/pkg.generated.mbti:129 HX-045
+src/driver/pkg.generated.mbti:130 HX-046
+src/migration/pkg.generated.mbti:363 HX-051
+src/migration/pkg.generated.mbti:544 HX-115
+src/runtime/pkg.generated.mbti:203 HX-085
+src/runtime/pkg.generated.mbti:206 HX-086
+src/runtime/pkg.generated.mbti:235 HX-052
+src/runtime/pkg.generated.mbti:708 SC-037
+src/runtime/pkg.generated.mbti:709 SC-038
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
+src/storage/pkg.generated.mbti:455 HX-120
+exit=0
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.]+ for ($T)\$" src/pkg.generated.mbti src/*/pkg.generated.mbti | awk '{print $3}' | sed 's/.*\.//' | sort -u
+AsyncTaskLifecycleHook
+ComputationHandle
+DatabaseDriver
+ExternalBlobStore
+PiiErasureHook
+RecordReader
+RuntimeHook
+SetupAcceptanceHook
+exit=0
+
+$ for t in AsyncTaskLifecycleHook ComputationHandle DatabaseDriver ExternalBlobStore PiiErasureHook RecordReader RuntimeHook SetupAcceptanceHook; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | wc -l; for t in AsyncTaskLifecycleHook ComputationHandle DatabaseDriver ExternalBlobStore PiiErasureHook RecordReader RuntimeHook SetupAcceptanceHook; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} f && /^}/ {f=0} f' src/pkg.generated.mbti src/*/pkg.generated.mbti; done | sed -E 's/\(Self([,)])/(<receiver>\1/' | grep -cE '(^|[^[:alnum:]_])Self([^[:alnum:]_]|$)'
+50
+0
+exit=1
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.generated.mbti src/*/pkg.generated.mbti | grep -E "($T)" | grep -v -- '->' | wc -l
+0
+exit=1
+
+$ grep -nE 'set_blob_store' docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv docs/write-surface-closure/evidence/cycle-6/derive/s5-edges.tsv docs/write-surface-closure/evidence/cycle-6/derive/all-edges2.tsv | wc -l
+0
+exit=1
+
+$ grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 !~ /未归类/ && $8 ~ /只剩|还剩|剩下|不剩/ {print $2}' | tr -d ' ' | paste -sd' ' -
+HX-001 HX-002 HX-050 HX-051 HX-056 HX-058 HX-078 HX-080 HX-081 HX-085 HX-086
+exit=0
+
+$ awk '/^### A.3/,/^## 附录 B/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+13
+exit=0
+
+$ grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t" $7}' | sed -E 's/^ *([A-Z]{2}-[0-9]+) *\t.*处置：(删除|改为私有|加闸|保留)[；）].*$/\2\t\1/' | sort | cut -f1 | uniq -c
+[本段输出（按处置的行数）在本日志中隐去：它由归类栏导出。按契约 1 C 类的提交顺序，验收者提交独立裁定之后可在同一提交上自行复跑。本段 exit 照录]
+exit=0
+
+$ git grep -n 'drop_isolated_pg_db\|with_isolated_pg_db' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/driver/pg_common.mbt:428
+src/driver/pg_common.mbt:461
+src/driver/pg_common.mbt:499
+src/driver/pg_common.mbt:513
+src/facade.mbt:158
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py docs/write-surface-closure/evidence/cycle-6/derive | diff docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv - | grep '^>' | cut -f1,2
+#types 50 -> 50 added: 
+#total-mentioning 564 hands-out 153
+exit=1
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py docs/write-surface-closure/evidence/cycle-6/derive 2>/dev/null | diff docs/write-surface-closure/evidence/cycle-6/derive/handout-derived.tsv - && echo sens-identical
+sens-identical
+exit=0
+
+$ T=$(python3 -B docs/write-surface-closure/evidence/cycle-6/derive/handle_types.py --derived | paste -sd'|' -); git grep -nE "^[[:space:]]*(priv )?mut [a-z_0-9]+ *:.*(^|[^A-Za-z0-9_])($T)([^A-Za-z0-9_]|$)" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+HEAD:src/async_computations/external_process.mbt:419:  priv mut storage_cache : @storage.ERStorage?
+HEAD:src/async_computations/scheduled_trigger.mbt:174:  priv mut storage_cache : @storage.ERStorage?
+HEAD:src/runtime/controller.mbt:1054:  priv mut read_replica_driver : &@driver.DatabaseDriver?
+HEAD:src/runtime/controller.mbt:1058:  priv mut scheduler : Scheduler?
+HEAD:src/storage/er_storage.mbt:14:  priv mut blob_store : &ExternalBlobStore?
+exit=0
+
+$ git grep -nE "\.(blob_store|read_replica_driver|scheduler|storage_cache) = " HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | diff - <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/rebind-sites.tsv) && echo rebind-sites-identical
+rebind-sites-identical
+exit=0
+
+$ cut -f2 docs/write-surface-closure/evidence/cycle-6/derive/rebind-sites.tsv | sort | uniq -c
+1 NOT-REBIND:blob_store
+2 NOT-REBIND:scheduler
+1 REBIND:blob_store
+1 REBIND:read_replica_driver
+2 REBIND:storage_cache
+exit=0
+
+$ git grep -nE "(^|[^A-Za-z0-9_])(blob_store|read_replica_driver|scheduler|storage_cache)[[:space:]]*=[^=]" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -v 'let ' | grep -vE '\.(blob_store|read_replica_driver|scheduler|storage_cache) = ' | cut -d: -f2,3
+src/storage/er_storage.mbt:70
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $D/rebind-sites.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u | diff - <(sort -u $D/rebind-seeds.tsv) && echo rebind-seeds-identical
+rebind-seeds-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/rebind-seeds.tsv all src/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/rebind-edges.tsv) && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/rebind-edges.tsv && echo rebind-edges-identical
+#rounds 2
+1
+rebind-edges-identical
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check docs/write-surface-closure/evidence/cycle-6/derive/rebind-edges.tsv
+(none)
+exit=0
+
+$ awk '/^## 附录 E/,0' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+14
+exit=0
+
+$ git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | diff - docs/write-surface-closure/evidence/cycle-6/derive/rebind-dispatch.tsv && echo rebind-dispatch-identical
+rebind-dispatch-identical
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; python3 -B -c "import sys; sys.path.insert(0, '$D'); import handle_types as h; r = set(h.sink_receivers()) - {'Controller'}; a = set(t for _, t, _ in h.trait_impls()); print(len(r), len(r & a), len(r - a))"
+34 22 12
+exit=0
+
+$ diff <(git show ecaf7c4:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6 | grep -vE '^ HX-(08[7-9]|09[0-9]|1[0-9][0-9]) ') && echo first-five-columns-identical-376
+first-five-columns-identical-376
+exit=0
+
+$ diff <(git show ecaf7c4:docs/write-surface-closure/population.md | grep -oE '^\| [A-Z]{2}-[0-9]+ ' | tr -d '| ' | sort) <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) | grep '^>' | tr -d '> ' | paste -sd' ' -
+HX-087 HX-088 HX-089 HX-090 HX-091 HX-092 HX-093 HX-094 HX-095 HX-096 HX-097 HX-098 HX-099 HX-100 HX-101 HX-102 HX-103 HX-104 HX-105 HX-106 HX-107 HX-108 HX-109 HX-110 HX-111 HX-112 HX-113 HX-114 HX-115 HX-116 HX-117 HX-118 HX-119 HX-120 HX-121 HX-122 HX-123 HX-124 HX-125 HX-126
+exit=1
+
+$ git diff --stat ecaf7c4 HEAD -- src | wc -l
+0
+exit=0
+
+$ grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg.generated.mbti src/*/pkg.generated.mbti | cut -d: -f1,2 | while read l; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$l\`|（$l）" | cut -d' ' -f2 | paste -sd, -); echo "$l ${r:-MISSING}"; done
+src/runtime/pkg.generated.mbti:364 HX-116
+src/storage/pkg.generated.mbti:245 HX-118
+src/storage/pkg.generated.mbti:268 HX-119
+exit=0
+
+$ grep -E '^\| [A-Z]{2}-[0-9]+ \| \(xii\) ' docs/write-surface-closure/population.md | cut -d'|' -f2,4,5
+HX-124 | `Controller::set_read_replica_driver` | `src/runtime/controller.mbt:1136` 
+HX-125 | `Controller::set_blob_store` | `src/runtime/controller.mbt:1162` 
+HX-126 | `ERStorage::set_blob_store` | `src/storage/er_storage.mbt:77` 
+exit=0
+
+$ awk -F'\t' '$2 ~ /^REBIND:/ {print $1"\t"$2}' docs/write-surface-closure/evidence/cycle-6/derive/rebind-sites.tsv; cat docs/write-surface-closure/evidence/cycle-6/derive/rebind-edges.tsv
+src/async_computations/external_process.mbt:1024	REBIND:storage_cache
+src/async_computations/scheduled_trigger.mbt:969	REBIND:storage_cache
+src/runtime/controller.mbt:1140	REBIND:read_replica_driver
+src/storage/er_storage.mbt:81	REBIND:blob_store
+src/storage/er_storage.mbt:77	ERStorage::set_blob_store	src/runtime/controller.mbt:1162	Controller::set_blob_store	pub	fn	src/runtime/controller.mbt:1166:16
+exit=0
+
+$ git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/runtime/controller.mbt:1162
+src/runtime/controller.mbt:1166
+src/storage/er_storage.mbt:77
+exit=0
+
+$ git grep -n -E 'set_blob_store\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**' | wc -l
+0
+exit=1
+
+$ git grep -n -E 'Controller::blob_store|\.blob_store\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/runtime/compliance.mbt:1279
+src/runtime/controller.mbt:1171
+src/runtime/controller.mbt:1174
+exit=0
+
+$ git grep -n -E 'ensure_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/runtime/controller.mbt:2863
+src/runtime/controller.mbt:2875
+src/runtime/controller.mbt:2887
+src/storage/blob_store.mbt:474
+src/storage/blob_store.mbt:529
+src/storage/blob_store.mbt:552
+exit=0
+
+$ git grep -n -E 'self\.read_replica_driver|read_replica_driver\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/runtime/controller.mbt:1140
+src/runtime/controller.mbt:1148
+src/runtime/controller.mbt:3850
+exit=0
+
+$ git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-
+src/runtime/audit.mbt:33:  priv reader : ReadExecutor
+src/runtime/controller.mbt:192:  priv reader : ReadExecutor
+src/runtime/controller.mbt:3000:  reader : ReadExecutor,
+src/runtime/post_commit.mbt:87:  priv reader : ReadExecutor
+src/runtime/read_query.mbt:861:  reader : ReadExecutor,
+src/runtime/read_query.mbt:997:  reader : ReadExecutor,
+exit=0
+
+$ for f in all-edges2.tsv s5-edges.tsv storage-edges.tsv rebind-edges.tsv; do echo "$f $(grep -c -E 'execute_readonly_get_dispatch|execute_get_query|ReadExecutor' docs/write-surface-closure/evidence/cycle-6/derive/$f)"; done; for f in sites-s12.tsv sites-s3.tsv sites-s4.tsv sites-s5.tsv; do echo "$f $(grep -c 'src/runtime/read_query.mbt' docs/write-surface-closure/evidence/cycle-6/derive/$f)"; done
+all-edges2.tsv 0
+s5-edges.tsv 0
+storage-edges.tsv 0
+rebind-edges.tsv 0
+sites-s12.tsv 0
+sites-s3.tsv 0
+sites-s4.tsv 0
+sites-s5.tsv 0
+exit=0
+
+$ diff <(git show 6151702:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo first-five-columns-identical-416
+first-five-columns-identical-416
+exit=0
+
+$ diff <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) <(cut -f1 docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv | sort) && echo row-ids-identical
+row-ids-identical
+exit=0
+
+$ git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/facade.mbt:651
+src/facade.mbt:662
+src/runtime/controller.mbt:1054
+src/runtime/controller.mbt:1088
+src/runtime/controller.mbt:1095
+src/runtime/controller.mbt:1112
+src/runtime/controller.mbt:1136
+src/runtime/controller.mbt:1140
+src/runtime/controller.mbt:1145
+src/runtime/controller.mbt:1148
+src/runtime/controller.mbt:3792
+src/runtime/controller.mbt:3850
+src/runtime/controller.mbt:3854
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; cut -f1 $D/handout-derived.tsv | while IFS=: read f n; do if sed -n "${n}p" "$f" | grep -q 'ERStorage'; then r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$5"|"$6}' | grep -E "\`$f:$n\`|（$f:$n）" | cut -d' ' -f2 | paste -sd, -); echo "$f:$n ${r:-MISSING}"; fi; done
+src/async_computations/pkg.generated.mbti:54 HX-001
+src/runtime/pkg.generated.mbti:235 HX-052
+src/runtime/pkg.generated.mbti:358 HX-053
+src/runtime/pkg.generated.mbti:861 HX-062
+src/runtime/pkg.generated.mbti:905 HX-073
+src/runtime/pkg.generated.mbti:916 HX-078
+src/runtime/pkg.generated.mbti:917 HX-079
+src/storage/pkg.generated.mbti:245 HX-118
+src/storage/pkg.generated.mbti:268 HX-119
+src/storage/pkg.generated.mbti:292 HX-080
+src/storage/pkg.generated.mbti:307 HX-081
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do l=$(grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1); [ -n "$l" ] || continue; r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "src/storage/pkg.generated.mbti:$l $n ${r:-MISSING}"; done
+src/storage/pkg.generated.mbti:235 ERStorage::atomic_compare_and_set SW-001
+src/storage/pkg.generated.mbti:236 ERStorage::atomic_compare_and_set_global SW-002
+src/storage/pkg.generated.mbti:237 ERStorage::atomic_compare_and_set_global_in_tx SW-003
+src/storage/pkg.generated.mbti:238 ERStorage::atomic_compare_and_set_in_tx SW-004
+src/storage/pkg.generated.mbti:239 ERStorage::atomic_delta SW-005
+src/storage/pkg.generated.mbti:240 ERStorage::atomic_delta_in_tx SW-006
+src/storage/pkg.generated.mbti:241 ERStorage::atomic_increment SW-007
+src/storage/pkg.generated.mbti:242 ERStorage::atomic_increment_global SW-008
+src/storage/pkg.generated.mbti:243 ERStorage::atomic_increment_global_in_tx SW-009
+src/storage/pkg.generated.mbti:244 ERStorage::atomic_increment_in_tx SW-010
+src/storage/pkg.generated.mbti:246 ERStorage::claim_dispatch_idempotency_in_tx SW-011
+src/storage/pkg.generated.mbti:247 ERStorage::compare_and_set_record SW-012
+src/storage/pkg.generated.mbti:248 ERStorage::compare_and_set_record_in_tx SW-013
+src/storage/pkg.generated.mbti:249 ERStorage::compare_and_set_relation SW-014
+src/storage/pkg.generated.mbti:250 ERStorage::compare_and_set_relation_in_tx SW-015
+src/storage/pkg.generated.mbti:254 ERStorage::create SW-016
+src/storage/pkg.generated.mbti:255 ERStorage::create_batch SW-017
+src/storage/pkg.generated.mbti:256 ERStorage::create_batch_in_tx SW-018
+src/storage/pkg.generated.mbti:257 ERStorage::create_in_tx SW-019
+src/storage/pkg.generated.mbti:258 ERStorage::create_relation SW-020
+src/storage/pkg.generated.mbti:259 ERStorage::create_relation_in_tx SW-021
+src/storage/pkg.generated.mbti:260 ERStorage::create_with_relations SW-022
+src/storage/pkg.generated.mbti:261 ERStorage::create_with_relations_in_tx SW-023
+src/storage/pkg.generated.mbti:262 ERStorage::delete SW-024
+src/storage/pkg.generated.mbti:263 ERStorage::delete_beyond_cap_window_in_tx SW-025
+src/storage/pkg.generated.mbti:264 ERStorage::delete_dispatch_idempotency_entries_in_tx SW-026
+src/storage/pkg.generated.mbti:265 ERStorage::delete_in_tx SW-027
+src/storage/pkg.generated.mbti:266 ERStorage::delete_relation SW-028
+src/storage/pkg.generated.mbti:267 ERStorage::delete_relation_in_tx SW-029
+src/storage/pkg.generated.mbti:269 ERStorage::ensure_record_by_key_in_tx SW-030
+src/storage/pkg.generated.mbti:285 ERStorage::finish_dispatch_idempotency_in_tx SW-031
+src/storage/pkg.generated.mbti:291 ERStorage::lock_global_key_in_tx SW-032
+src/storage/pkg.generated.mbti:294 ERStorage::set_global_value SW-033
+src/storage/pkg.generated.mbti:295 ERStorage::set_global_value_in_tx SW-034
+src/storage/pkg.generated.mbti:297 ERStorage::update SW-035
+src/storage/pkg.generated.mbti:298 ERStorage::update_in_tx SW-036
+src/storage/pkg.generated.mbti:299 ERStorage::update_relation SW-037
+src/storage/pkg.generated.mbti:300 ERStorage::update_relation_by_id SW-038
+src/storage/pkg.generated.mbti:301 ERStorage::update_relation_by_id_in_tx SW-039
+src/storage/pkg.generated.mbti:302 ERStorage::update_relation_in_tx SW-040
+src/storage/pkg.generated.mbti:303 ERStorage::update_with_relations SW-041
+src/storage/pkg.generated.mbti:304 ERStorage::update_with_relations_in_tx SW-042
+src/storage/pkg.generated.mbti:305 ERStorage::upsert_by_key SW-043
+src/storage/pkg.generated.mbti:306 ERStorage::upsert_by_key_in_tx SW-044
+exit=0
+
+$ git grep -n -E 'DerivedFieldGuard|derived_guard' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+0
+exit=1
+
+$ sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+import {
+"fluxionlab/axiom/core",
+"fluxionlab/axiom/driver",
+"moonbitlang/core/debug",
+"moonbitlang/core/json",
+}
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | while read n; do grep -nE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti | cut -d: -f1 || true; done | while read l; do sed -n "${l}p" src/storage/pkg.generated.mbti | grep -oE '\(Self, &@driver\.(DatabaseDriver|TransactionConn), (String|AtomicTarget|Array\[\(String, String\)\])' || echo "NO-MATCH line $l"; done | sed -E 's/^\(Self, //' | sort | uniq -c
+2 &@driver.DatabaseDriver, AtomicTarget
+17 &@driver.DatabaseDriver, String
+1 &@driver.TransactionConn, Array[(String, String)]
+2 &@driver.TransactionConn, AtomicTarget
+22 &@driver.TransactionConn, String
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; pubm() { while read n; do grep -qE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti && echo "$n"; done | sort -u; }; comm -23 <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-nondml-edges.tsv; cut -f3 $D/storage-nondml-seeds.tsv; } | sort -u | pubm) <({ awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | pubm) | while read n; do r=$(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -F "\`$n\`" | cut -d' ' -f2 | paste -sd, -); echo "$n ${r:-MISSING}"; done
+ERStorage::find SN-001
+ERStorage::find_in_tx SN-002
+ERStorage::find_one SN-003
+ERStorage::find_one_in_tx SN-004
+ERStorage::find_page SN-005
+ERStorage::find_page_in_tx SN-006
+ERStorage::setup SN-007
+exit=0
+
+$ grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话|序列/ {print $2"|"$3"|"$4"|"$5}'
+`src/storage/er_storage.mbt:559` | execute | DDL | `ERStorage::setup` 
+`src/storage/er_storage.mbt:569` | execute | DDL | `ERStorage::setup` 
+`src/storage/er_storage.mbt:581` | execute | DDL | `ERStorage::setup` 
+`src/storage/er_storage.mbt:596` | execute | DDL | `ERStorage::setup` 
+`src/storage/er_storage.mbt:612` | execute | DDL（CREATE SEQUENCE） | `ERStorage::setup` 
+`src/storage/er_storage.mbt:2534` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_in_tx` 
+`src/storage/global_state.mbt:37` | execute | DDL | `setup_real_dictionary_table` 
+`src/storage/idempotency.mbt:81` | execute | DDL | `setup_dispatch_idempotency_table` 
+`src/storage/rich_queries.mbt:1621` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_page_in_tx` 
+`src/storage/er_storage.mbt:269` | query | 序列 nextval | `ERStorage::allocate_id_in_tx` 
+`src/storage/er_storage.mbt:320` | query | 序列 nextval | `ERStorage::allocate_ids_batch_in_tx` 
+`src/storage/er_storage.mbt:378` | query | 序列 setval（转发闭包） | `ERStorage::observe_explicit_id_in_tx` 
+`src/storage/er_storage.mbt:621` | query | 序列 setval（转发闭包） | `ERStorage::setup` 
+exit=0
+
+$ git grep -n 'hnsw_iterative_scan_sql' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-
+src/storage/er_storage.mbt:2534:          let _ = tx.execute(hnsw_iterative_scan_sql(mode), []) catch {
+src/storage/rich_queries.mbt:1621:          let _ = tx.execute(hnsw_iterative_scan_sql(mode), []) catch {
+src/storage/sql_compiler.mbt:3076:fn hnsw_iterative_scan_sql(mode : HnswIterativeScan) -> String {
+exit=0
+
+$ sed -n '3076,3084p' src/storage/sql_compiler.mbt; grep -n -A4 'enum HnswIterativeScan' src/storage/pkg.generated.mbti
+fn hnsw_iterative_scan_sql(mode : HnswIterativeScan) -> String {
+match mode {
+HnswIterativeScan::Off => "SET LOCAL hnsw.iterative_scan = 'off'"
+HnswIterativeScan::RelaxedOrder =>
+"SET LOCAL hnsw.iterative_scan = 'relaxed_order'"
+HnswIterativeScan::StrictOrder =>
+"SET LOCAL hnsw.iterative_scan = 'strict_order'"
+}
+}
+414:pub(all) enum HnswIterativeScan {
+415-  Off
+416-  RelaxedOrder
+417-  StrictOrder
+418-}
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; git grep -n -E 'allocate_id_in_tx\(|allocate_ids_batch_in_tx\(|observe_explicit_id_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B $D/wsc_pop.py enclose . | cut -f2 | sort -u
+ERStorage::allocate_id_in_tx
+ERStorage::allocate_ids_batch_in_tx
+ERStorage::create_batch_in_tx_with_ledger
+ERStorage::create_in_tx_with_ledger
+ERStorage::create_relation_in_tx_with_ledger
+ERStorage::ensure_record_by_key_in_tx_inner
+ERStorage::observe_explicit_id_in_tx
+ERStorage::upsert_by_key_in_tx_inner
+exit=0
+
+$ D=docs/write-surface-closure/evidence/cycle-6/derive; grep -cE '	ERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query_fn|find_page_with_query_fn|setup)	' $D/storage-edges.tsv
+0
+exit=1
+
+$ awk '/^## 附录 C/,/^## 附录 D/' docs/write-surface-closure/population.md | grep -oE '\| (SW|SN)-[0-9]+ \|' | tr -d '| ' | paste -sd' ' -
+SW-012 SW-013 SW-014 SW-015 SW-016 SW-017 SW-018 SW-019 SW-020 SW-021 SW-022 SW-023 SW-024 SW-027 SW-028 SW-029 SW-030 SW-035 SW-036 SW-037 SW-038 SW-039 SW-040 SW-041 SW-042 SW-043 SW-044
+exit=0
+
+$ grep -E '^\| `src/storage/(er_storage.mbt:(2522|2534|5137)|rich_queries.mbt:(1610|1621|1667))`' docs/write-surface-closure/population.md
+| `src/storage/er_storage.mbt:2534` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_in_tx` |
+| `src/storage/rich_queries.mbt:1621` | execute | 会话设置（hnsw 迭代扫描） | `ERStorage::find_page_in_tx` |
+| `src/storage/er_storage.mbt:2522` | query | 读 | `ERStorage::find_in_tx` |
+| `src/storage/er_storage.mbt:5137` | query | 读 | `ERStorage::find` |
+| `src/storage/rich_queries.mbt:1610` | query | 读 | `ERStorage::find_page_in_tx` |
+| `src/storage/rich_queries.mbt:1667` | query | 读 | `ERStorage::find_page` |
+exit=0
+
+$ git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]+:[0-9]+:[[:space:]]*//'
+HEAD:src/storage/sql_compiler.mbt:237:  ") THEN ALTER TABLE " +
+exit=0
+
+$ grep -n 'table_map: EntityToTableMap::from_schema' src/storage/er_storage.mbt
+46:    table_map: EntityToTableMap::from_schema(schema),
+exit=0
+
+$ grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`ComputationContext::/ {gsub(/[ `]/,"",$2); gsub(/[ `]/,"",$5); print $2, $5}' | while read id loc; do f=${loc%:*}; n=${loc#*:}; awk -v s=$n -v id=$id -v f=$f 'NR>=s { if (NR>s && /^\/\/\/\|/) {exit} if (!g && match($0, /require_(entity|relation|global|property)_owner|require_patch_properties_owned|self\.active_owner|require_internal_state_key|allow_external_process_fence/)) {g=substr($0,RSTART,RLENGTH)" @"NR} if (!k && match($0, /(self\.storage\.[a-z_]+_in_tx|[a-z_]+_row(s)?(_by_key)?_in_tx|insert_relation_link_in_tx|hook\.on_schedule_timer)\(/)) {k=substr($0,RSTART,RLENGTH-1)" @"NR} e=NR } END {printf "%s %s:%d-%d guard=%s first-write=%s\n", id, f, s, e, (g?g:"NONE"), (k?k:"NONE")}' "$f"; done
+TR-145 src/runtime/protocol.mbt:305-313 guard=NONE first-write=hook.on_schedule_timer @310
+TR-146 src/runtime/protocol.mbt:540-549 guard=require_internal_state_key @544 first-write=self.storage.lock_global_key_in_tx @545
+TR-147 src/runtime/protocol.mbt:553-563 guard=require_internal_state_key @558 first-write=self.storage.set_global_value_in_tx @559
+TR-148 src/runtime/protocol.mbt:566-584 guard=require_internal_state_key @573 first-write=self.storage.atomic_compare_and_set_global_in_tx @574
+TR-149 src/runtime/protocol.mbt:587-597 guard=require_internal_state_key @592 first-write=self.storage.atomic_increment_global_in_tx @593
+TR-150 src/runtime/protocol.mbt:601-611 guard=require_global_owner @606 first-write=self.storage.set_global_value_in_tx @607
+TR-151 src/runtime/protocol.mbt:615-631 guard=require_entity_owner @621 first-write=insert_entity_row_in_tx @622
+TR-152 src/runtime/protocol.mbt:635-655 guard=require_entity_owner @643 first-write=self.storage.update_in_tx @644
+TR-153 src/runtime/protocol.mbt:659-677 guard=require_entity_owner @666 first-write=upsert_entity_row_by_key_in_tx @667
+TR-154 src/runtime/protocol.mbt:681-692 guard=require_entity_owner @687 first-write=self.storage.delete_in_tx @688
+TR-155 src/runtime/protocol.mbt:696-716 guard=require_relation_owner @704 first-write=insert_relation_link_in_tx @705
+TR-156 src/runtime/protocol.mbt:720-738 guard=require_relation_owner @727 first-write=self.storage.update_relation_by_id_in_tx @728
+TR-157 src/runtime/protocol.mbt:742-760 guard=require_relation_owner @749 first-write=self.storage.delete_relation_in_tx @750
+TR-158 src/runtime/protocol.mbt:767-805 guard=self.active_owner @773 first-write=ensure_entity_row_by_key_in_tx @785
+TR-159 src/runtime/protocol.mbt:809-843 guard=require_property_owner @817 first-write=self.storage.update_relation_by_id_in_tx @821
+TR-160 src/runtime/protocol.mbt:846-866 guard=require_patch_properties_owned @854 first-write=self.storage.atomic_delta_in_tx @855
+TR-161 src/runtime/protocol.mbt:870-896 guard=require_patch_properties_owned @881 first-write=self.storage.compare_and_set_record_in_tx @882
+TR-162 src/runtime/protocol.mbt:900-924 guard=require_patch_properties_owned @910 first-write=self.storage.compare_and_set_relation_in_tx @911
+TR-163 src/runtime/protocol.mbt:929-970 guard=allow_external_process_fence @936 first-write=self.storage.update_in_tx @957
+exit=0
+
+$ sed -n '443,533p' src/runtime/protocol.mbt
+fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
+if !key.has_prefix("__axiom_") {
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=real_dictionary_table_name,
+field=key,
+)
+}
+}
+
+///|
+fn ComputationContext::require_entity_owner(
+self : ComputationContext,
+entity_name : String,
+) -> Unit raise RuntimeError {
+match self.active_owner {
+Some(ComputationTarget::Entity(owned)) if owned == entity_name => ()
+_ =>
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=entity_name,
+field="*",
+)
+}
+}
+
+///|
+fn ComputationContext::require_relation_owner(
+self : ComputationContext,
+relation_name : String,
+) -> Unit raise RuntimeError {
+match self.active_owner {
+Some(ComputationTarget::Relation(owned)) if owned == relation_name => ()
+_ =>
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=relation_name,
+field="*",
+)
+}
+}
+
+///|
+fn ComputationContext::require_global_owner(
+self : ComputationContext,
+key : String,
+) -> Unit raise RuntimeError {
+match self.active_owner {
+Some(ComputationTarget::Global(owned)) if owned == key => ()
+_ =>
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=real_dictionary_table_name,
+field=key,
+)
+}
+}
+
+///|
+fn ComputationContext::require_property_owner(
+self : ComputationContext,
+record_name : String,
+property : String,
+) -> Unit raise RuntimeError {
+match self.active_owner {
+Some(ComputationTarget::Property(entity~, property=owned_prop)) if entity ==
+record_name &&
+owned_prop == property => ()
+Some(ComputationTarget::Properties(record~, properties~)) if record ==
+record_name &&
+properties.contains(property) => ()
+_ =>
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=record_name,
+field=property,
+)
+}
+}
+
+///|
+fn ComputationContext::require_patch_properties_owned(
+self : ComputationContext,
+record_name : String,
+patch : Map[String, @driver.SqlValue],
+) -> Unit raise RuntimeError {
+if patch.length() == 0 {
+raise RuntimeError::DerivedFieldWriteForbidden(
+entity=record_name,
+field="*",
+)
+}
+for k, _ in patch {
+self.require_property_owner(record_name, k)
+}
+}
+exit=0
+
+$ for m in set_owned_global_value update_owned_entity upsert_owned_entity_by_key delete_owned_entity create_owned_relation update_owned_relation_by_id delete_owned_relation update_owned_property atomic_delta_owned compare_and_set_owned compare_and_set_relation_owned; do echo "$m: $(git grep -n -E "\.$m\(" HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | paste -sd' ' -)"; done
+set_owned_global_value: src/async_computations/handle.mbt:210
+update_owned_entity: src/computations/keyed_projection.mbt:1220 src/computations/transform.mbt:439
+upsert_owned_entity_by_key: src/computations/keyed_projection.mbt:1246
+delete_owned_entity: src/async_computations/handle.mbt:132 src/computations/keyed_projection.mbt:1556 src/computations/keyed_projection.mbt:2561 src/computations/keyed_projection.mbt:2579 src/computations/transform.mbt:470
+create_owned_relation: src/async_computations/handle.mbt:161 src/computations/keyed_projection.mbt:1828 src/computations/keyed_projection.mbt:1838 src/computations/transform.mbt:600 src/computations/transform.mbt:639 src/computations/transform.mbt:656 src/computations/transform.mbt:1307
+update_owned_relation_by_id: src/computations/keyed_projection.mbt:1818 src/computations/transform.mbt:624
+delete_owned_relation: src/async_computations/handle.mbt:154 src/computations/keyed_projection.mbt:1826 src/computations/keyed_projection.mbt:2045 src/computations/keyed_projection.mbt:2768 src/computations/keyed_projection.mbt:2783 src/computations/transform.mbt:578
+update_owned_property: src/async_computations/handle.mbt:248 src/async_computations/handle.mbt:262
+atomic_delta_owned: src/computations/agg_common.mbt:809
+compare_and_set_owned: src/computations/record_state_machine.mbt:1272
+compare_and_set_relation_owned: src/computations/record_state_machine.mbt:1261
+exit=0
+
+$ git grep -n -E 'with_owner_scope\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/runtime/protocol.mbt:204
+src/runtime/scheduler.mbt:1716
+src/runtime/scheduler.mbt:1956
+src/runtime/scheduler.mbt:2077
+exit=0
+
+$ sed -n '785,793p' src/migration/keyset_batch.mbt; sed -n '3634,3641p' src/migration/recompute_executor.mbt; sed -n '3025,3040p' src/migration/recompute_executor.mbt
+meta.handle_by_ctx.get(item.data_context) {
+Some(h) => Some(h)
+None => meta.handle_by_id.get(item.computation_id)
+}
+let target = match handle_opt {
+Some(h) => h.target()
+None => computation_target_from_manifest(comp_manifest)
+}
+let handle_id = match handle_opt {
+handle_by_ctx.get(item.data_context) {
+Some(h) => Some(h)
+None => handle_by_id.get(item.computation_id)
+}
+let target = match handle_opt {
+Some(h) => h.target()
+None => computation_target_from_manifest(comp_manifest)
+}
+let resolved_handles = controller.resolved_handles() catch {
+err => raise MigrationError::Runtime(err)
+}
+let source_map = controller.build_source_map() catch {
+err => raise MigrationError::Runtime(err)
+}
+
+let handle_by_ctx : Map[String, &@runtime.ComputationHandle] = Map([])
+let handle_by_id : Map[String, &@runtime.ComputationHandle] = Map([])
+let rank_by_ctx : Map[String, Int32] = Map([])
+for h in resolved_handles {
+let ctx_key = h.target().source_key()
+let manifest_ctx = manifest_data_context_for_target(h.target())
+handle_by_ctx.set(ctx_key, h)
+handle_by_ctx.set(manifest_ctx, h)
+handle_by_id.set(h.id(), h)
+exit=0
+
+$ sed -n '200,206p;49,56p;673,677p' src/storage/concurrency_primitives.mbt
+fn build_cas_match_exp(
+record_id : String,
+view_match_opt : MatchExp?,
+expected_state : (String, @driver.SqlValue)?,
+expected_version : (String, @driver.SqlValue)?,
+expected_fence : (String, @driver.SqlValue)?,
+) -> MatchExp {
+let mut cond = MatchExp::Eq("id", @driver.SqlValue::Text(record_id))
+let exec_plan = self.resolve_update_execution_plan(
+entity_name, mapping, target_input_opt, patch_keys, old_record_policy,
+)
+let cas_match = build_cas_match_exp(
+record_id, view_match_opt, expected_state, expected_version, expected_fence,
+)
+let returning_sql = compile_returning_columns_sql(self.dialect, mapping)
+new_rec_candidate.fields,
+)
+let cas_match = build_cas_match_exp(
+link_id,
+None,
+exit=0
+
+$ grep -E '^\| HX-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -E '`(Controller::(run_in_retryable_framework_transaction|propagate_mutations_in_tx|propagate_mutations_with_phase1_in_tx|claim_idempotency_in_tx|finish_idempotency_in_tx|notify_before_commit_in_tx)|Scheduler::(propagate|propagate_with_async_hooks|initialize_all|initialize_all_with_async_hooks)|ComputationContext::(new|set_internal_state))`'
+HX-052 | `ComputationContext::new` 
+HX-059 | `Controller::run_in_retryable_framework_transaction` 
+exit=0
+
+$ git grep -n -E 'ComputationContext::new\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+src/async_computations/engine.mbt:820
+src/computations/scoped_sequence.mbt:2323
+src/computations/scoped_sequence.mbt:2400
+src/migration/keyset_batch.mbt:1582
+src/migration/keyset_batch.mbt:1678
+src/migration/recompute_executor.mbt:4207
+src/runtime/protocol.mbt:138
+src/runtime/scheduler.mbt:1712
+exit=0
+
+$ diff <(git show 13c249f:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo first-five-columns-identical-13c249f
+first-five-columns-identical-13c249f
+exit=0
+
+$ grep -n -E 'fn ERStorage::(offload_external_blob_fields|allocate_id_in_tx|allocate_ids_batch_in_tx|observe_explicit_id_in_tx)\(' src/storage/blob_store.mbt src/storage/er_storage.mbt; cat docs/write-surface-closure/evidence/cycle-6/derive/writeset-seeds.tsv
+src/storage/blob_store.mbt:490:async fn ERStorage::offload_external_blob_fields(
+src/storage/er_storage.mbt:261:async fn ERStorage::allocate_id_in_tx(
+src/storage/er_storage.mbt:306:async fn ERStorage::allocate_ids_batch_in_tx(
+src/storage/er_storage.mbt:366:async fn ERStorage::observe_explicit_id_in_tx(
+src/storage/blob_store.mbt	490	ERStorage::offload_external_blob_fields
+src/storage/er_storage.mbt	261	ERStorage::allocate_id_in_tx
+src/storage/er_storage.mbt	306	ERStorage::allocate_ids_batch_in_tx
+src/storage/er_storage.mbt	366	ERStorage::observe_explicit_id_in_tx
+exit=0
+
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD docs/write-surface-closure/evidence/cycle-6/derive/writeset-seeds.tsv all src/storage/ | sort | diff - <(sort docs/write-surface-closure/evidence/cycle-6/derive/writeset-edges.tsv) && wc -l < docs/write-surface-closure/evidence/cycle-6/derive/writeset-edges.tsv && echo writeset-edges-identical
+#rounds 5
+137
+writeset-edges-identical
+exit=0
+
+$ python3 -B - <<'PY'
+import collections, re
+D = 'docs/write-surface-closure/evidence/cycle-6/derive'
+down = collections.defaultdict(set)
+for fn in ('storage-edges.tsv', 'writeset-edges.tsv'):
+    for l in open(f'{D}/{fn}'):
+        f = l.rstrip('\n').split('\t')
+        if len(f) > 2 and f[2].startswith('src/storage/'):
+            down[f[2]].add(f[0])
+seeds = {}
+for fn in ('storage-seeds.tsv', 'writeset-seeds.tsv'):
+    for l in open(f'{D}/{fn}'):
+        p, n, name = l.rstrip('\n').split('\t')[:3]
+        seeds[f'{p}:{n}'] = name.replace('ERStorage::', '')
+def reach(loc):
+    st, seen = [loc], {loc}
+    while st:
+        for y in down.get(st.pop(), ()):
+            if y not in seen:
+                seen.add(y); st.append(y)
+    return ', '.join(sorted(seeds[s] for s in seen if s in seeds))
+calls = {'insert_entity_row_in_tx': 'ERStorage::create_in_tx', 'insert_entity_rows_in_tx': 'ERStorage::create_batch_in_tx',
+         'insert_relation_link_in_tx': 'ERStorage::create_relation_in_tx', 'upsert_entity_row_by_key_in_tx': 'ERStorage::upsert_by_key_in_tx',
+         'ensure_entity_row_by_key_in_tx': 'ERStorage::ensure_record_by_key_in_tx'}
+pop = open('docs/write-surface-closure/population.md').read()
+sw = {m.group(2): m.group(3) for m in re.finditer(r'^\| (SW-\d+) \|[^|]*\| `([^`]*)` \| `([^`]*)` \|', pop, re.M)}
+tab = pop.split('## 附录 F.')[1]
+n = bad = 0
+for m in re.finditer(r'^\| `([^`]*)` \| (SW-\d+|S2) \| `([^`]*)` \| ([^|]*) \|', tab, re.M):
+    sym, rid, loc, col = m.groups()
+    want = reach(sw[calls[sym]] if rid == 'S2' else loc)
+    n += 1
+    if col.strip() != want:
+        bad += 1; print('MISMATCH', sym, col.strip(), '|', want)
+    print(rid, sym, '->', want)
+print(n, 'rows', bad, 'mismatches')
+PY
+SW-001 ERStorage::atomic_compare_and_set -> atomic_compare_and_set_in_tx
+SW-002 ERStorage::atomic_compare_and_set_global -> atomic_compare_and_set_in_tx
+SW-003 ERStorage::atomic_compare_and_set_global_in_tx -> atomic_compare_and_set_in_tx
+SW-004 ERStorage::atomic_compare_and_set_in_tx -> atomic_compare_and_set_in_tx
+SW-005 ERStorage::atomic_delta -> atomic_delta_in_tx
+SW-006 ERStorage::atomic_delta_in_tx -> atomic_delta_in_tx
+SW-007 ERStorage::atomic_increment -> atomic_increment_in_tx
+SW-008 ERStorage::atomic_increment_global -> atomic_increment_in_tx
+SW-009 ERStorage::atomic_increment_global_in_tx -> atomic_increment_in_tx
+SW-010 ERStorage::atomic_increment_in_tx -> atomic_increment_in_tx
+SW-011 ERStorage::claim_dispatch_idempotency_in_tx -> claim_dispatch_idempotency_in_tx
+SW-012 ERStorage::compare_and_set_record -> compare_and_set_record_in_tx_inner, offload_external_blob_fields
+SW-013 ERStorage::compare_and_set_record_in_tx -> compare_and_set_record_in_tx_inner, offload_external_blob_fields
+SW-014 ERStorage::compare_and_set_relation -> compare_and_set_relation_in_tx_inner, offload_external_blob_fields
+SW-015 ERStorage::compare_and_set_relation_in_tx -> compare_and_set_relation_in_tx_inner, offload_external_blob_fields
+SW-016 ERStorage::create -> allocate_id_in_tx, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+SW-017 ERStorage::create_batch -> allocate_id_in_tx, allocate_ids_batch_in_tx, create_batch_in_tx_with_ledger, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+SW-018 ERStorage::create_batch_in_tx -> allocate_id_in_tx, allocate_ids_batch_in_tx, create_batch_in_tx_with_ledger, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+SW-019 ERStorage::create_in_tx -> allocate_id_in_tx, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+SW-020 ERStorage::create_relation -> allocate_id_in_tx, create_relation_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-021 ERStorage::create_relation_in_tx -> allocate_id_in_tx, create_relation_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-022 ERStorage::create_with_relations -> allocate_id_in_tx, create_in_tx_with_ledger, create_relation_in_tx_with_ledger, delete_relation_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger
+SW-023 ERStorage::create_with_relations_in_tx -> allocate_id_in_tx, create_in_tx_with_ledger, create_relation_in_tx_with_ledger, delete_relation_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger
+SW-024 ERStorage::delete -> delete_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-025 ERStorage::delete_beyond_cap_window_in_tx -> delete_beyond_cap_window_in_tx
+SW-026 ERStorage::delete_dispatch_idempotency_entries_in_tx -> delete_dispatch_idempotency_entries_in_tx
+SW-027 ERStorage::delete_in_tx -> delete_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-028 ERStorage::delete_relation -> delete_relation_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-029 ERStorage::delete_relation_in_tx -> delete_relation_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+SW-030 ERStorage::ensure_record_by_key_in_tx -> allocate_id_in_tx, ensure_record_by_key_in_tx_inner, observe_explicit_id_in_tx, offload_external_blob_fields
+SW-031 ERStorage::finish_dispatch_idempotency_in_tx -> finish_dispatch_idempotency_in_tx
+SW-032 ERStorage::lock_global_key_in_tx -> lock_global_key_in_tx
+SW-033 ERStorage::set_global_value -> set_global_value
+SW-034 ERStorage::set_global_value_in_tx -> set_global_value_in_tx
+SW-035 ERStorage::update -> offload_external_blob_fields, update_in_tx_with_ledger
+SW-036 ERStorage::update_in_tx -> offload_external_blob_fields, update_in_tx_with_ledger
+SW-037 ERStorage::update_relation -> offload_external_blob_fields, update_relation_in_tx_with_ledger
+SW-038 ERStorage::update_relation_by_id -> offload_external_blob_fields, update_relation_in_tx_with_ledger
+SW-039 ERStorage::update_relation_by_id_in_tx -> offload_external_blob_fields, update_relation_in_tx_with_ledger
+SW-040 ERStorage::update_relation_in_tx -> offload_external_blob_fields, update_relation_in_tx_with_ledger
+SW-041 ERStorage::update_with_relations -> allocate_id_in_tx, create_in_tx_with_ledger, create_relation_in_tx_with_ledger, delete_relation_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger, update_relation_in_tx_with_ledger
+SW-042 ERStorage::update_with_relations_in_tx -> allocate_id_in_tx, create_in_tx_with_ledger, create_relation_in_tx_with_ledger, delete_relation_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger, update_relation_in_tx_with_ledger
+SW-043 ERStorage::upsert_by_key -> allocate_id_in_tx, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger, upsert_by_key_in_tx_inner
+SW-044 ERStorage::upsert_by_key_in_tx -> allocate_id_in_tx, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger, upsert_by_key_in_tx_inner
+S2 insert_entity_row_in_tx -> allocate_id_in_tx, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+S2 insert_entity_rows_in_tx -> allocate_id_in_tx, allocate_ids_batch_in_tx, create_batch_in_tx_with_ledger, create_in_tx_with_ledger, observe_explicit_id_in_tx, offload_external_blob_fields
+S2 insert_relation_link_in_tx -> allocate_id_in_tx, create_relation_in_tx_with_ledger, offload_external_blob_fields, update_in_tx_with_ledger
+S2 upsert_entity_row_by_key_in_tx -> allocate_id_in_tx, observe_explicit_id_in_tx, offload_external_blob_fields, update_in_tx_with_ledger, upsert_by_key_in_tx_inner
+S2 ensure_entity_row_by_key_in_tx -> allocate_id_in_tx, ensure_record_by_key_in_tx_inner, observe_explicit_id_in_tx, offload_external_blob_fields
+49 rows 0 mismatches
+exit=0
+
+$ grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /由声明驱动的框架写|内核跨包管道|处置：保留/ {print $2}' | tr -d ' ' | paste -sd' ' -
+TR-150 TR-151 TR-152 TR-153 TR-154 TR-155 TR-156 TR-157 TR-159 TR-160 TR-161 TR-162 TR-164 HX-001 HX-052 HX-058 HX-059 HX-080 HX-081 SN-007
+exit=0
+
+$ git grep -n -E 'fk_property|offload_external_blob_fields\(|is_target_reliance|patch_touches_inline_fk' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_wbtest.mbt' | wc -l
+103
+exit=0
+
+$ sed -n '121,142p;190p;244p;276p;361p' src/runtime/retention.mbt
+if mapping.has_discriminator || mapping.relation_endpoints.length() > 0 {
+return false
+}
+let mut has_incoming_fk = false
+self.storage.table_map.entities.each(fn(_ename, other) {
+if other.table_name != mapping.table_name {
+for col in other.columns {
+if col.references_table == Some(mapping.table_name) {
+has_incoming_fk = true
+}
+}
+}
+})
+if has_incoming_fk {
+return false
+}
+self.storage.table_map.relations.each(fn(_rname, rel) {
+if rel.source_entity == entity_name || rel.target_entity == entity_name {
+has_incoming_fk = true
+}
+})
+!has_incoming_fk
+let deleted = self.storage.delete_in_tx(
+self.storage.delete_beyond_cap_window_in_tx(
+let deleted = self.storage.delete_in_tx(
+let deleted = self.storage.delete_in_tx(
+exit=0
+
+$ diff <(git show 27c1cc6:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | cut -d'|' -f2-6) && echo first-five-columns-identical-27c1cc6
+first-five-columns-identical-27c1cc6
+exit=0

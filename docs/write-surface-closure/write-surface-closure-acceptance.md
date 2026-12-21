@@ -154,4 +154,31 @@
 
 ## 工作者提案
 
-（由下一步的工作者覆盖本段。）
+M-02 第 7 步返工，工作者 Claude Opus 5.5 high（第一次续用）。步提交 `18f6e67`；重跑日志与本段在其后的提交。
+
+1. **范围与计量**（只列编号与计数）：
+   - 写集表：`population.md` 附录 F，49 行（3.6 的 SW-001–SW-044 与 S2 的 5 个助手），派生方法与对象种类在第 1 节 (xiii)。
+   - 依据改写 6 行：TR-151、TR-152、TR-153、TR-154、TR-164（返工规定的五行），TR-155（定向扫查重开）。
+   - 定向扫查：第 1 节 (xiv)，行集 20 行，重开 1 行。
+   - 判断数 6（计法见 `population.md` 第 6 节「M-02 第 7 步返工的判断数」）；本步新归类 0 行，`unclassified-rows` 仍为 299。
+   - 本步没有归类 TR-158、HX-006。
+2. **修改的文件：**
+   - `docs/write-surface-closure/evidence/cycle-6/derive/writeset.py`（新）：写集表各行的对象、决定者与出处；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/writeset-seeds.tsv`、`writeset-edges.tsv`（新）：(xiii)-1 的四个非 DML 标记与其闭包；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/gen_population.py`：末尾追加附录 F 的生成，可达集一栏由边表算出；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/calibration.py`、`classified.py`：六行依据的写集一句；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl`：第 1 节新增 (xiii)、(xiv)；
+   - `docs/write-surface-closure/evidence/cycle-6/derive/population-tail.tmpl`：第 6 节判断数两条；
+   - `docs/write-surface-closure/population.md`：由生成脚本重新生成；
+   - `docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：末尾追加本步各段，原有各段不变；
+   - `docs/write-surface-closure/evidence/cycle-17/01-rerun-log.txt`：在 `18f6e67` 上的重跑日志；
+   - `docs/write-surface-closure/retro.md`：本轮记录；本文件只改本段。
+   - `src/` 无改动（`git diff --stat 0a81e35 HEAD -- src | wc -l` → 0）。
+3. **执行的验证与退出码：**
+   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`：141 段，125 段退出码 0、16 段退出码 1（与上一轮相同的 16 段）。前 134 段与 `evidence/cycle-16/01-rerun-log.txt` 只差首行 HEAD 与临时目录名；
+     - `population-identical`、`view-rows-identical`、`row-ids-identical`、`first-five-columns-identical-416`、`first-five-columns-identical-27c1cc6`、`writeset-edges-identical` 都输出；
+     - 附录 F 可达集一栏的独立复算：`49 rows 0 mismatches`；
+     - 日志隐去了第 0 节处置提取命令的输出，做法同第 5–7 步。
+   - 以 `D` = `27c1cc6` 为基准逐行比对 416 行：整行有变化的恰是第 1 条所列 6 个编号，前六栏（含「归类」）全部不变。
+4. **向主 agent 的提问：** 无。
+5. **实际投入：** 约 65 分钟（自估）。
