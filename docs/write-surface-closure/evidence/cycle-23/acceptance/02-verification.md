@@ -25,7 +25,7 @@
 - **由声明驱动的框架写：** TR-150–TR-157、TR-159–TR-162、TR-164、SN-007；
 - **范围外并已登记：** HX-002、HX-042、HX-044–HX-051、HX-078、HX-124、SN-001–SN-006。
 
-36 个编号与第 22 圈的 `03-named-unfiltered.txt`（全部决定条款点名的行）交集为空。因此「本行不由本项关闭」对每一行都成立。
+36 个编号与第 22 圈的 `03-named-unfiltered.txt`（全部决定条款点名的行）按整词检索，交集为空。作为正对照，同一检索在该文件里命中 TR-158 2 次、SC-010 2 次、TR-165 1 次。因此「本行不由本项关闭」对每一行都成立。
 
 释义的其余部分逐条核对如下：
 
@@ -55,7 +55,7 @@
   - 首行的 HEAD；
   - 临时目录名；
   - 取值名所在的 2 行，即 `36 不改`→`36 不关闭` 与 by-disposition 字典；
-  - `sinkprobe.sh` 检出时 git 打印的 detached-HEAD 提示，来自本克隆的 git 配置，不进任何判定；
+  - `sinkprobe.sh` 运行时 git 打印的 detached-HEAD 提示。原因没有查明，可能是复跑时本克隆处在 `12766f6` 的分离检出上。这些行不进任何判定；
 - 日志中可见 `violations 0`、`population-identical`、`p1-output-identical`、`p1-backtest-identical`、`row-ids-identical`、`writeset-edges-identical`；
 - 在 HEAD 上另跑一次 `disposition.py check`，同样是 `violations 0`。
 
