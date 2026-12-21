@@ -1,0 +1,24 @@
+diff --git a/src/migration/recompute_executor.mbt b/src/migration/recompute_executor.mbt
+index e907194..f328172 100644
+--- a/src/migration/recompute_executor.mbt
++++ b/src/migration/recompute_executor.mbt
+@@ -2673,6 +2673,7 @@ async fn write_migration_scalar_value_in_tx(
+         Some(rid) =>
+           if property == @core.hard_deletion_property_name &&
+             is_migration_hard_deletion_truthy(new_val) {
++            println("TRACE write_migration_scalar_value_in_tx hard delete " + entity)
+             if storage.table_map.is_relation_or_relation_view(entity) {
+               let existing = storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
+                 err => raise MigrationError::Storage(err)
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index 17a6828..4c7ea95 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -1425,6 +1425,7 @@ async fn apply_record_patch_in_tx(
+   }
+   match patch.get(@core.hard_deletion_property_name) {
+     Some(del_val) if is_hard_deletion_truthy(del_val) => {
++      println("TRACE via apply_record_patch_in_tx handle=" + handle.id())
+       hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
+       return
+     }

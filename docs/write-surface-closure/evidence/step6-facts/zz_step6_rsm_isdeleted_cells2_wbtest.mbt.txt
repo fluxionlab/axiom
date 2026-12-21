@@ -1,0 +1,169 @@
+///|
+/// Step-6 probe, the two remaining cells (needs zz_step6_rsm_isdeleted_wbtest.mbt in the same package):
+/// runtime path with a STRING `_isDeleted_` whose `dead` value callback returns Bool(true);
+/// migration path with a BOOLEAN `_isDeleted_` (mapping zombie -> dead, StateOnly, `kill` returns Bool(true)).
+
+///|
+async fn s6x_runtime_string(label : String, drv : &@driver.DatabaseDriver) -> Unit raise Error {
+  let schema = s6_rsm_schema(
+    "rts",
+    false,
+    true,
+    [
+      @core.StateNodeSpec::new("alive"),
+      @core.StateNodeSpec::new("dead", compute_value_name=Some("dead_v")),
+    ],
+    [s6_transfer("alive", "dead", "kill")],
+    [(@core.BoolExp::atom("name", @core.MatchOp::Eq(Json::string("born_dead"))), "dead")],
+  )
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_state_value("dead_v", fn(_p, _e) { @driver.SqlValue::Bool(true) })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    drv,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  let r0 = try { ctrl.setup(); "ok" } catch { e => "raised " + @debug.to_string(e) }
+  println(label + " setup: " + r0)
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mut h1 = ""
+  let r1 = try {
+    let rec = tw.create_fact("S6Host", Map([("name", @driver.SqlValue::Text("h1"))]))
+    h1 = rec.id().unwrap_or("")
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " create h1: " + r1 + " -> " + s6_rows(drv))
+  let r2 = try {
+    let _ = tw.create_fact("S6Host", Map([("name", @driver.SqlValue::Text("born_dead"))]))
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " create born_dead (initial rule -> dead): " + r2 + " -> " + s6_rows(drv))
+  let r3 = try {
+    let _ = tw.create_fact(
+      "S6Evt",
+      Map([("host_id", @driver.SqlValue::Text(h1)), ("kind", @driver.SqlValue::Text("kill"))]),
+    )
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " transfer h1 alive->dead (kill event): " + r3 + " -> " + s6_rows(drv))
+}
+
+///|
+async fn s6x_migration_bool(label : String, drv : &@driver.DatabaseDriver) -> Unit raise Error {
+  let clock = @runtime.ManualClock::new(initial_ms=1_700_000_000_000L)
+  let engine = MigrationEngine::new()
+  let v1 = s6_rsm_schema(
+    "mb1",
+    true,
+    true,
+    [
+      @core.StateNodeSpec::new("alive", compute_value_name=Some("alive_v")),
+      @core.StateNodeSpec::new("zombie", compute_value_name=Some("zombie_v")),
+      @core.StateNodeSpec::new("dead", compute_value_name=Some("dead_v")),
+    ],
+    [s6_transfer("alive", "zombie", "zombify")],
+    [],
+  )
+  let cbs1 = @computations.ComputationCallbacks::new()
+  cbs1.register_state_value("alive_v", fn(_p, _e) { @driver.SqlValue::Bool(false) })
+  cbs1.register_state_value("zombie_v", fn(_p, _e) { @driver.SqlValue::Bool(false) })
+  cbs1.register_state_value("dead_v", fn(_p, _e) { @driver.SqlValue::Bool(true) })
+  let c1 = @runtime.Controller::new(
+    v1,
+    drv,
+    registry=@computations.builtin_computation_registry(v1, callbacks=Some(cbs1)),
+    clock~,
+  )
+  let _ = engine.setup(c1)
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  for n in ["h1", "h2"] {
+    let _ = tw.create_fact("S6Host", Map([("name", @driver.SqlValue::Text(n))]))
+  }
+  println(label + " v1 seeded: " + s6_rows(drv))
+  let v2 = s6_rsm_schema(
+    "mb2",
+    true,
+    true,
+    [
+      @core.StateNodeSpec::new("alive", compute_value_name=Some("alive_v")),
+      @core.StateNodeSpec::new("dead", compute_value_name=Some("dead_v")),
+    ],
+    [s6_transfer("alive", "dead", "kill")],
+    [],
+  )
+  let cbs2 = @computations.ComputationCallbacks::new()
+  cbs2.register_state_value("alive_v", fn(_p, _e) { @driver.SqlValue::Bool(false) })
+  cbs2.register_state_value("dead_v", fn(_p, _e) { @driver.SqlValue::Bool(true) })
+  let c2 = @runtime.Controller::new(
+    v2,
+    drv,
+    registry=@computations.builtin_computation_registry(v2, callbacks=Some(cbs2)),
+    clock~,
+  )
+  let res = try {
+    let diff = engine.generate_migration_diff(c2)
+    let decisions : Array[MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+          decisions.push(
+            MigrationDecision::Computation(
+              id~,
+              data_context~,
+              decision=ComputationDecisionKind::StateOnly,
+              reason="probe",
+            ),
+          )
+        MigrationDecisionRequirement::StateGraphMapping(data_context~, ..) =>
+          decisions.push(
+            MigrationDecision::StateGraphMapping(
+              data_context~,
+              mapping=Map([("zombie", Some("dead"))]),
+              reason="probe",
+            ),
+          )
+        other => println(label + " other requirement: " + @debug.to_string(other))
+      }
+    }
+    println(label + " decisions=" + decisions.length().to_string())
+    let approved = { ..diff, status: MigrationDiffStatus::Approved, decisions, }
+    let sv : Map[String, StateValueMigrationFn] = Map([
+      ("dead_v", fn(_p, _e) { @driver.SqlValue::Bool(true) }),
+      ("alive_v", fn(_p, _e) { @driver.SqlValue::Bool(false) }),
+    ])
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers=MigrationHandlers::new(state_values=sv),
+      ),
+    )
+    "ok"
+  } catch {
+    e => "raised " + @debug.to_string(e)
+  }
+  println(label + " migrate: " + res)
+  println(label + " after migration: " + s6_rows(drv))
+}
+
+///|
+async test "step6 probe Q2 cells 2: string column at runtime, boolean column in migration" {
+  let sd = @driver.SqliteDriver::open_memory()
+  s6x_runtime_string("RT-STR sqlite", sd)
+  (sd : &@driver.DatabaseDriver).close()
+  let _ : Unit = @driver.with_isolated_pg_db("s6rts", max_connections=4, async fn(pg) {
+    s6x_runtime_string("RT-STR pg", pg)
+  })
+  let sd2 = @driver.SqliteDriver::open_memory()
+  s6x_migration_bool("MIG-BOOL sqlite", sd2)
+  (sd2 : &@driver.DatabaseDriver).close()
+  let _ : Unit = @driver.with_isolated_pg_db("s6mb", max_connections=4, async fn(pg) {
+    s6x_migration_bool("MIG-BOOL pg", pg)
+  })
+}
