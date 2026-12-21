@@ -9,6 +9,13 @@
 
 （M-01 第 4 步没有第一类单元。）
 
+### M-03 第 (1) 步：44 个存储写方法加闸
+
+- **文件名单。** `git diff --name-only a54b1dd 254b1e4 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'`，共 59 个文件。
+- **唯一的记号。** 44 个加闸方法（`population.md` 3.6 的 SW-001–SW-044）的调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`。
+- **证据。** 反向替换脚本是 `evidence/cycle-25/gate/05-reverse.py`，比对输出在 `05-reverse-compare.txt`。
+- **与 M-01 第二类重叠的文件。** `src/pg_retention_and_atomic_test.mbt` 同时含 M-01 的第二类单元 W2-C 和本步的一处能力实参。它反向还原后，与 `a54b1dd` 上的版本逐字节相同。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法

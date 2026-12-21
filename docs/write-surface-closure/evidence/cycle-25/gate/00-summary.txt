@@ -30,3 +30,5 @@ Files (all scripts are one-off and run from the repository root):
 moon.pkg changes: internal/kernel imported in the main block of storage, runtime, async_computations, migration
 (their non-test code mints), in the `for "test"` block of computations and of the root package (only tests mint).
 README.mbt.md / src/README.mbt.md and src/write_model_prototype/ do not call any of the 44 methods and are unchanged.
+test-changes.md: the 59 test files changed by 254b1e4 are listed as class 1 under "M-03 第 (1) 步" (file-list command, the one notation, evidence).
+`git ls-files | grep -E 'moon\.(mod|pkg)\.json' | wc -l` -> 0 (no moon.mod.json / moon.pkg.json created).
