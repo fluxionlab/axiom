@@ -3799,3 +3799,92 @@
 - **本步的实测**：B 路第 (2b) 步从派发到验收结束 46 分钟（01:19–02:05）。B 路连续三步 47、49、46 分钟。
 - **派发**：B 路工作者（新起），Claude Opus 5.5 high；工作副本 `prompt/output/lanes/lane-b`，分支快进到本条所在的提交。
 - **下一步**：A 路验收返回后合并、计圈，派 A 路的下一步。
+
+<!-- lane-a retro-entry begin (cycle 42) -->
+## 第 42 圈 A 路 · 工作者 · 2026-12-22 · M-04 第 (4) 步
+
+- **模型与强度**：Claude Opus 5.5（新起）。
+- **结论**：交验收。
+  - 交付内容：
+    - D-12：异步引擎的 `attach` 去掉临时铸造，改经新的 `Controller::register_declared_computation`；解析 handle 时按 schema 的异步绑定对照并钉住 `target()` 与 `id()`；引擎在 `register` 时复制定义的目标；`handle_async_return` 在应用结果之前再对照一次；
+    - 先交红测试（`c3b0d89`，契约 1 A 类第 (6) 段的三个测试），再修（`1b09462`）；另有引擎副本的正对照与两路 `id()` 钉住的测试；
+    - 台账条目 `docs/escaped-defects/2026-12-22-async-definition-target-not-checked-against-schema.md`（`tier: full`，`closed`）；
+    - F-15 的三份清单在两个提交上重新派生，新行逐条处置；四个新符号进 `population-additions.md`（HX-140–HX-143）；
+    - 门禁、上溯、变体、模块之外的攻击与 CI 的证据。
+  - 提交：红测试 `c3b0d89`；步提交 `1b09462`；台账与证据 `e364c6b`；提案初稿 `d2ccdf5`；顾问意见后补的测试 `4f36b1c`（只改一个测试文件）；最后一个提交是变体重跑、清单 E 节、`4f36b1c` 上的 `ci.sh` 与文档修正。
+  - 提案在本目录 `proposal.md`。M-04 保持 `开放`。
+- **对上一轮预期的核对**（`c8edb4e` 上验收记录 A 路「下一圈的预期」）。下面是工作者一侧的事实，由本路验收者判定：
+  1. 三个红测试在 `c8edb4e` 上 `red [test-failure]`，在 `1b09462` 上 `green`，native 与 js 各一次（`01-red-*.txt`、`04-green-*.txt`）；台账有条目。
+  2. B (7) 上溯在 `1b09462` 上不再报出 `AsyncComputationEngine::attach`，只剩 `ManagedRuntime::close`、`Controller::build_source_map`（`b7/1b09462/run.txt`）。
+  3. `ci.sh` 退出码 0：`1b09462` 上 82 / 856 / 823，`4f36b1c` 上 82 / 857 / 824，只增不减（`ci.txt`）；`06-new-pub-lines.sh` 缺失 0（`03-new-pub-lines.txt`）。
+- **实际投入**：派发提交 `c8edb4e` 01:25:07；红测试 `c3b0d89` 01:29:07；步提交 `1b09462` 01:32:08；台账与证据 `e364c6b` 01:41:29；其后的提交时刻见 `git log`。
+- **偏离某项做法**：
+  1. 红证明直接从工作区运行，没有像第 (3) 步那样另建只含红测试的检出。工作区当时处于 `c3b0d89`；修复提交没有改该包别的测试文件，从步提交的树运行同一命令也得到 `red [test-failure]`（`01-red-native-from-step-tree.txt`）。最近测试的逃逸证明在 `c3b0d89` 的临时检出上运行，因为 runtime 包的新测试用到本步的新符号。
+  2. `id()` 的钉住测试用到新入口，不能作红测试；判别力由变体 M3、M4 证明。
+  3. 模块之外的第 (6) 段攻击写了一次性脚本 `outsider_async.py`，测试代码取自设计期证据（`evidence/d2/review-d2/async-engine-self-chosen-target.txt`、`evidence/d3/outsider-src/`），多一段经新入口的攻击与对照。
+  4. HX-140–HX-143 的归类栏写「未归类」，依据栏写事实与裁定步。按契约 1 B (5)「D-12 新增的四个符号」，它们在 M-04 第 (8) 步裁定，本步不归类。写法同 HX-131。
+- **顾问（调用一次，在提案初稿提交 `d2ccdf5` 之后）**。意见四条，处理如下：
+  1. 按声明注册一路在钉住时的 `owned_copy` 没有测试，变体集合也漏了它。这个入口公开、不带能力参数，模块之外的 handle 可以自报一个自己持有的属性数组，通过对照后再加长。处理：在 `computation_handle_id_pinning_test.mbt` 补第四个块（`4f36b1c`），加变体 M7，在 `4f36b1c` 上重跑全部变体，M7 被新测试抓到（`05-mutations.txt`）；`test-changes.md` 那一行、台账的变体数、提案的变体表随之更新；`fix-commit` 保持 `1b09462`。
+  2. `registered_handles()` 读者的说法引的是设计期切片，不是 `1b09462`。处理：`f15_lists.sh` 加 E 节，两个提交重跑；四个读者都不运行 handle、不定属主，调度器只经 `resolve_schema_handles` 取 handle（`02-f15-dispositions.md` 第五节）；HX-141 的依据与提案改引 E 节。只是引用修正，不是未对照的路。
+  3. `schema_declares_async_computation_on` 只看 `resolved_bindings()`，可能误拒内联声明的异步计算。查证：`Schema::compile` 把内联计算展开成绑定，`Schema::new` 委托给它，`Schema` 包外不能构造，不会误拒。写进提案的观察。
+  4. `id()` 测试观察的是 `Controller::resolved_handles()`，要引出调度器构造调用同一个解析函数的行：已写进提案（`controller.mbt:1517`、`:1845`–`:1846`）。本条加顾问一节，即本节；提案的提交列表已改写。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-42/lane-a/`，索引是 `proposal.md` 第 1 节的表。
+- **进度量**：`ungated-plumbing` 1 → 1。本步关闭的是 D-12 的路，不在这个量的成员里。
+- **向主 agent 的提问**：无。
+- **本轮用量**：无（执行环境未向工作者报告）。
+
+## 第 42 圈 A 路 · 验收者 · 2026-12-22 · M-04 第 (4) 步
+
+- **模型与强度**：Claude Opus 5.5 high（新起）。
+- **结论**：接受。
+  - 结论写在 `acceptance.md`，阻塞卡片 0。M-04 保持 `开放`。
+  - `next-step` 的 A 路指向 M-04 第 (5) 步（D-13），开始条件是 B 路第 (2b) 步被接受。
+  - B6 对照量：本路本步首验接受 1/1，阻塞卡片 0。
+- **对上一轮预期的核对**（`c8edb4e` 上验收记录 A 路「下一圈的预期」），三条都命中：
+  1. 本角色复跑 `escape-proof.sh`：在 `c3b0d89` 的工作副本上对 `c8edb4e` 是 `red [test-failure]`（66 测 3 败），在 `4f36b1c` 上是 `green`，native 与 js 各一次；台账有条目。
+  2. B (7) 上溯在 `4f36b1c` 上不再报出 `AsyncComputationEngine::attach`，只剩 `ManagedRuntime::close`、`Controller::build_source_map`；铸造点 359 → 358。
+  3. `ci.sh` 退出码 0，82 / 857 / 824；`06-new-pub-lines.sh` 缺失 0。
+- **偏离某项做法**：
+  1. 本步不是裁定步，读入步骤照契约 1 C 类执行，但 `P^` 上已有提案。所以本角色在独立判断提交之前，不打开 `P^` 上工作者文件的内容，只看过文件名与 `--stat` 的行数。读序写在 `acceptance.md`。
+  2. 独立判断之前已经读了本步的源码与测试差异。它们是核验对象，不是工作者的理由。
+  3. `evidence/cycle-34/outsider.py` 的工作目录写死在另一角色的暂存子目录，本角色运行只改这一路径的副本。
+  4. 工作者另跑的三条最近测试的逃逸证明、第 40 圈 `gates.sh` 与 `outsider_async.py` 没有复跑。本角色另写了 `outsider42.py`，覆盖同样四段攻击加两个对照。原因写在 `acceptance.md`。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-42/lane-a/acceptor/`，索引是 `01-independent-judgment.md`。它与当时的全部输出一起单独提交为 `67e734f`，早于读提案。
+- **顾问（调用一次，在验收初稿提交 `a459362` 之后）**。意见六条，处理如下：
+  1. `handles` 与 `needs_declaration` 两个平行数组可能有只写其一的第三处。补查：只有三处写入，都成对；注册表没有别处构造或复制，`registered_handles()` 返回副本。写进 `acceptance.md`「根因与范围」第 1 条。不阻塞。
+  2. 引擎可以只作为异步钩子登记，F-15 的属主检索看不到只用目标选作用域列的写。补查：五个钩子方法都只写任务表；以定义目标为属主的写只有 `handle_async_return`，已对照。任务表名不与绑定对照，D-12 已划给人口逐行归类。写进「不阻塞的记录」第 8 条。不阻塞。
+  3. 钉住是每次解析一次，不是注册后一次。读码确认，写进第 9 条，记给 HX-140、HX-141 的裁定。
+  4. 读序要补两次 `--stat`，第 1 条记录的出处要改为「结构条件」。已改 `acceptance.md`，`01` 文件不动。
+  5. 缺陷协议只核了第 5 节。补读第 4、6 节与「Done 标准」，写进第 10 条，认为合规；「层」写了两个包，留作记录。
+  6. 本条加顾问一节，即本节。补查的命令与输出在 `acceptor/03-post-advisor-checks.txt`。
+- **实际投入**：墙钟 2026-12-22 约 01:57（干净克隆建于 01:58）到最后一次提交。主要的机器时间有：
+  - `ci.sh` 一次，约 3 分钟；
+  - `escape-proof.sh` 红、绿与「最终测试对派发提交」各两个目标；
+  - 变体一轮 9 次（含不改的一次）；
+  - B (7) 上溯两次；
+  - `outsider42.py` 两个提交 × 两个目标；
+  - 第 38 圈 `gates.sh` 一次；
+  - `outsider_ts.py`、`outsider41.py`、`outsider.py` 各两个目标。
+- **本轮用量**：无（执行环境未向验收者报告）。
+- **下一步**：M-04 第 (5) 步（D-13），完成条件与三条预期写在 `acceptance.md`「下一步要达成的结果」。
+- **缺陷分类**（`缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交`）：
+  - 异步计算的目标取自应用的定义，不与 schema 对照 | 设计 D-12、F-15；契约 1 A 类第 (6) 段 | admission-policy · async_computations | 目标的来源：定义的目标没有声明；未挂接的引擎应用别的引擎的任务；目标数组与应用共享 | 无卡；台账 `2026-12-22-async-definition-target-not-checked-against-schema.md`，closed，本步修复，验收者复核接受 | `1b09462`；`acceptor/escape-red-*.txt`、`escape-green-*.txt`、`mutations-native.txt`、`outsider42-*.txt`
+  - 关闭：`PinnedHandle::id()` 的钉住没有测试抓到（第 41 圈不阻塞的记录第 1 条） | 设计 D-11 (ii)、D-12「与工厂一路同样钉住」 | admission-policy · runtime | 红测试清单不含 `id()` | 无卡；本步的两个 `id()` 测试抓到变体 N4（工作者 M3），关闭 | `1b09462`；`acceptor/mutations-native.txt`
+<!-- lane-a retro-entry end -->
+
+## 合并与派发 · 主 agent · 2026-12-22 · 第 42 圈 A 路合并，第 43 圈 A 路 M-04 第 (5a) 步
+
+- **模型与强度**：Claude Fable 5.2，会话默认。
+- **A 路的结论**：接受（`67e734f`、`a459362`、`8211dd7`），没有阻塞的卡片。M-04 第 (4) 步：D-12 先红后绿（只含红测试的提交上 66 个测试 3 个失败，步提交上两个目标全绿），台账有条目；模块之外的三种攻击修复前各写进 1 行、修复后都被拒且写入 0 行；8 个变体全被新测试抓住，含上一圈没有测试覆盖的 `id()` 钉住；B (7) 的铸造点 359 → 358，去掉的是 `attach`；F-15 的三份清单重新派生；`ci.sh` 退出码 0，82 / 857 / 824；四个新符号成行（HX-140–HX-143）；`ungated-plumbing` 仍为 1。
+- **用量**（执行环境报告）：A 路验收者 311,828 token、98 次工具调用、约 20 分钟。
+- **角色结束后的范围核对**（在 A 路分支上）：验收者只改了本路的 `acceptance.md`、`retro-entry.md` 与 `acceptor/`；工作副本干净。
+- **合并**：合并前核对——A 路 86 个文件与 B 路在途的改动（此刻为空）交集为 0；`git merge --no-ff`（`d8f02e0`）无冲突，合并后的 `src/`、README 与 `docs/escaped-defects/` 同 A 路分支末端；验收记录改为第 42 圈的版本（A 路一节在前，已合并的 B 路第 (2b) 步一节原样保留在后），核对两节都逐字包含原文；A 路的 `retro-entry.md` 追加进本文件，`diff` 核对相同。`progress append 1`，`cycle advance` 到 42/84。
+- **读序**：这位验收者照「读入步骤」的命令取了提交号，在打开提案之前提交了独立判断；独立提交之前只见过文件名与行数。brief 里指明先读那一段，这一次起了作用（B 路同一圈没有）。
+- **验收者给主 agent 的记录**（都不阻塞）：提案文件先于最后一个 `src/` 提交入库，裁定步（第 (8) 步起）出现同样情形即是偏离——派发那些步时写进派发记录；钉住是每次解析一次而非注册时一次，留给第 (8) 步裁定 HX-140、HX-141；只作钩子注册的引擎其任务表名不对照绑定，与 A1 同根，本步处理。
+- **判断上限 20 的回退条件**：(i)(ii) 不触发；(iii) 计数 1。本步不是按 20 送验收的步。
+- **本轮的实测**：第 42 圈（按 A 路计）53 分钟（01:24–02:17），工作者 31、验收者 20。
+- **第 43 圈 A 路的派发**：M-04 第 (5a) 步。验收者写的第 (5) 步的第 1–3 条照做；第 4 条（事件通道）留给第 (5b) 步，等 B 路的试跑；另加 A1（任务表名撞实体表名，账本 N-57 (1)）。理由见上一条派发记录「步的划分」。开始条件：B 路第 (2b) 步已接受（`c4dce75`）。与 B 路在途的试跑文件集不相交；试跑只写证据，本步不以它为输入。
+- **派发前的干跑**：合并后的提交上 `hard_delete_host_in_tx` 的调用点用 `grep` 数出来（下一条命令的输出），与设计期的两个对照；A1 的探针 `evidence/cycle-42/lane-b/acceptor/run-acc.sh` 与源码在；`scripts/escape-proof.sh` 在。
+- **P-17 的进度量**：实现阶段约 28 小时；执行圈 31、64、55、49、58、64、46、36、46、33、51、77、53 分钟，平均 51 分钟。剩余预算 84 − 42 = 42；A 路余下约 35 轮（第 (5) 步拆成两步，多 1 轮；R-10 的试跑在 B 路，不占 A 路的轮次），加计划中的复评，比值约 1.0。第 27 圈以来首验的结果成立 20/20。
+- **派发**：A 路工作者（新起），Claude Opus 5.5 high；工作副本仍是 `prompt/output/lanes/lane-a`，分支快进到本条所在的提交。
+- **下一步**：各路工作者结束后做范围核对并起该路的验收者。
