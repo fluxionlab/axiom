@@ -1,0 +1,45 @@
+diff --git a/src/computations/v2_keyed_projection_contract_test.mbt b/src/computations/v2_keyed_projection_contract_test.mbt
+index 1637d5d..f9f403c 100644
+--- a/src/computations/v2_keyed_projection_contract_test.mbt
++++ b/src/computations/v2_keyed_projection_contract_test.mbt
+@@ -371,6 +371,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
+   @computations.register_builtin_computations_on_controller(ctrl_missing_cb)
+   let missing_err : @runtime.RuntimeError? = try {
+     ctrl_missing_cb.setup()
++    println("REACH g1: setup() returned, before write at 374")
+     let _ = ctrl_missing_cb
+       .test_writer(@test_support.TestCap::mint())
+       .create_fact(
+@@ -423,6 +424,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
+   )
+   ctrl_bad.setup()
+   let null_key_err : @runtime.RuntimeError? = try {
++    println("REACH g2: before write at 426")
+     let _ = ctrl_bad
+       .test_writer(@test_support.TestCap::mint())
+       .create_fact(
+@@ -467,6 +469,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
+   )
+   ctrl_wrong.setup()
+   let wrong_err : @runtime.RuntimeError? = try {
++    println("REACH g3: before write at 470")
+     let _ = ctrl_wrong
+       .test_writer(@test_support.TestCap::mint())
+       .create_fact(
+@@ -549,6 +552,8 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
+     callbacks=Some(cbs),
+   )
+   ctrl_race.setup()
++  println("g4: injected after setup = \{injected_count.val}, remaining = \{remaining_faults.val}, slot rows = \{ctrl_race.find_records("KpCatalogSlot").length()}")
++  println("REACH g4: before write at 552")
+   let _ = ctrl_race
+     .test_writer(@test_support.TestCap::mint())
+     .create_fact(
+@@ -563,6 +568,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
+         ("priority", @driver.SqlValue::Int(1L)),
+       ]),
+     )
++  println("g4: injected after write = \{injected_count.val}")
+   assert_eq(injected_count.val, 2)
+   assert_eq(ctrl_race.find_records("KpCatalogSlot").length(), 1)
+ 

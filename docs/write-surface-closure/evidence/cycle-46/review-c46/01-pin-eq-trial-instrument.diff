@@ -1,0 +1,51 @@
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index d05fad3..629d290 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -17,6 +17,7 @@ priv struct DeclaredTables {
+   others : Map[String, String]
+   async_configs : Map[String, Array[@core.AsyncConfig]]
+   task_tables : Map[String, Array[String]]
++  pairs : Map[String, Array[(@runtime.ComputationTarget, @core.AsyncConfig)]]
+ }
+ 
+ ///|
+@@ -163,10 +164,15 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
+   let schema = controller.schema
+   let async_configs : Map[String, Array[@core.AsyncConfig]] = Map([])
+   let task_tables : Map[String, Array[String]] = Map([])
++  let pairs : Map[String, Array[(@runtime.ComputationTarget, @core.AsyncConfig)]] = Map([])
+   for binding in schema.resolved_bindings() {
+     match binding.spec.async_config() {
+       Some(config) => {
+         let target_key = binding.target.canonical_key()
++        match pairs.get(target_key) {
++          Some(a) => a.push((declared_target(binding.target), config))
++          None => pairs.set(target_key, [(declared_target(binding.target), config)])
++        }
+         match async_configs.get(target_key) {
+           Some(configs) => configs.push(config)
+           None => async_configs.set(target_key, [config])
+@@ -189,6 +195,7 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
+     others: other_table_names(@storage.EntityToTableMap::from_schema(schema)),
+     async_configs,
+     task_tables,
++    pairs,
+   }
+ }
+ 
+@@ -275,6 +282,14 @@ fn pin_refusal(
+       )
+     Some(configs) => {
+       if configs.contains(entry.def.config) {
++        let ps = declared.pairs.get(target_key).unwrap_or([])
++        let mut exact = false
++        let mut name_eq = false
++        for pr in ps {
++          if pr.0 == entry.def.target && pr.1 == entry.def.config { exact = true }
++          if pr.1 == entry.def.config && resolve_task_table_name(pr.0, pr.1) == entry.task_table_name { name_eq = true }
++        }
++        println("PINTRIAL accept exact=\{exact} name_eq=\{name_eq} kind=\{target_key} table=\{entry.task_table_name}")
+         return None
+       }
+       let differing : Array[String] = []

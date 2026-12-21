@@ -1,0 +1,164 @@
+// Review c46 probe (migration package, white box). Prints what happened; asserts nothing.
+// pp_async is declared on Properties(Acct, [note, name]) -- not in lexical order -- with the default task table.
+// The engine's definition is identical to the declaration (same order), so the pin by value admits it and the
+// engine uses `_AsyncTask_Acct_note_name`. The manifest records the target's properties sorted, so the task table
+// name it records for pp_async is `_AsyncTask_Acct_name_note`. X is an asynchronous Custom computation on
+// Acct_name.note with the default task table, which is `_AsyncTask_Acct_name_note`.
+
+///|
+fn c46r_schema(with_pp : Bool, with_x : Bool) -> @core.Schema raise Error {
+  let entities = [
+    @core.Entity::new("Acct", properties=[
+      @core.Property::string("name", nullable=true),
+      @core.Property::string("note", nullable=true),
+    ]),
+    @core.Entity::new("Acct_name", properties=[
+      @core.Property::string("label"),
+      @core.Property::string("note", nullable=true),
+    ]),
+  ]
+  let bindings : Array[@core.ComputationBinding] = []
+  if with_pp {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("pp_async"),
+        target=@core.BindingTarget::Properties(record="Acct", properties=["note", "name"]),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="pp_async", async_config=Some(@core.AsyncConfig::new())),
+        ),
+      ),
+    )
+  }
+  if with_x {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("x_async"),
+        target=@core.BindingTarget::Property(record="Acct_name", property="note"),
+        spec=@core.ComputationSpec::Custom(
+          @core.CustomComputationSpec::new(name="x_async", async_config=Some(@core.AsyncConfig::new())),
+        ),
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("c46r", entities~, computation_bindings=bindings),
+  ])
+}
+
+///|
+async fn c46r_rows(driver : &@driver.DatabaseDriver, table : String) -> Array[String] {
+  let rows = driver
+    .query("SELECT \"status\" FROM " + driver.dialect().quote_identifier(table), [])
+    .map(fn(r) { r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?") }) catch {
+      e => return ["no table: " + @debug.to_string(e)]
+    }
+  rows.sort()
+  rows
+}
+
+///|
+fn c46r_def(id : String, target : @runtime.ComputationTarget) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    target,
+    skip_setup_init=Some(true),
+    compute=fn(_ctx, _id) { @async_computations.AsyncComputeOutcome::Skip },
+    async_return=fn(_rc, _args, _result) { @async_computations.AsyncReturnApplyResult::NoOp },
+  )
+}
+
+///|
+async fn c46r_migrate(label : String, driver : &@driver.DatabaseDriver, v2 : @core.Schema) -> Unit {
+  let ctrl2 = @runtime.Controller::new(v2, driver)
+  let me = MigrationEngine::new()
+  let outcome = try {
+    let diff = me.generate_migration_diff(ctrl2)
+    let approved = approve_migration_diff(diff, exec_test_build_decisions(diff))
+    let _ = me.migrate(
+      ctrl2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approved),
+        handlers=MigrationHandlers::new(
+          async_completion=Map([("default_async_handler", fn(_hctx) { None })]),
+        ),
+      ),
+    )
+    "migration accepted"
+  } catch {
+    e => "migration raised " + @debug.to_string(e)
+  }
+  println(label + ": " + outcome)
+}
+
+///|
+async fn c46r_manifest_names(label : String, driver : &@driver.DatabaseDriver) -> Unit {
+  let rows = driver.query("SELECT * FROM \"_MigrationManifest_\"", []) catch {
+    e => { println(label + " manifest read failed " + @debug.to_string(e)); return }
+  }
+  let txt = @debug.to_string(rows)
+  let parts = txt.split("task_table_name").collect()
+  for i, p in parts {
+    if i > 0 {
+      let v = p.to_owned()
+      println(label + " manifest records task_table_name" + (if v.length() > 40 { v[:40].to_string() } else { v }))
+    }
+  }
+}
+
+///|
+async fn c46r_run(label : String, driver : &@driver.DatabaseDriver, scenario : String) -> Unit raise Error {
+  let v1 = if scenario == "E1" { c46r_schema(true, true) } else { c46r_schema(true, false) }
+  let ctrl1 = @runtime.Controller::new(v1, driver)
+  let _ = MigrationEngine::new().setup(ctrl1, options=SetupMigrationOptions::install())
+  c46r_manifest_names(label, driver)
+  let ctrl1b = @runtime.Controller::new(v1, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(c46r_def("pp_async", @runtime.ComputationTarget::Properties(record="Acct", properties=["note", "name"])))
+  if scenario == "E1" {
+    engine.register(c46r_def("x_async", @runtime.ComputationTarget::Property(entity="Acct_name", property="note")))
+  }
+  let s = try {
+    engine.attach(ctrl1b)
+    ctrl1b.setup()
+    "engine attach+setup accepted"
+  } catch {
+    e => "engine attach+setup raised " + @debug.to_string(e)
+  }
+  println(label + " " + scenario + ": " + s)
+  let d = driver.dialect()
+  let tables = if scenario == "E1" { ["_AsyncTask_Acct_note_name", "_AsyncTask_Acct_name_note"] } else { ["_AsyncTask_Acct_note_name"] }
+  for t in tables {
+    for st in ["pending", "success"] {
+      try {
+        let _ = driver.execute(
+          "INSERT INTO " + d.quote_identifier(t) +
+          " (\"status\", \"args\", \"result\", \"freshness_key\", \"host_record_id\") VALUES (" +
+          d.placeholder(1) + ", '{}', '\"r\"', 'f', 'h1')",
+          [@driver.SqlValue::Text(st)],
+        )
+      } catch {
+        e => println(label + " insert into " + t + " failed " + @debug.to_string(e))
+      }
+    }
+  }
+  println(label + " " + scenario + " [before] note_name: " + @debug.to_string(c46r_rows(driver, "_AsyncTask_Acct_note_name")) +
+    "; name_note: " + @debug.to_string(c46r_rows(driver, "_AsyncTask_Acct_name_note")))
+  // E1: v2 drops pp_async, keeps x_async. E2: v2 adds x_async.
+  let v2 = if scenario == "E1" { c46r_schema(false, true) } else { c46r_schema(true, true) }
+  c46r_migrate(label + " " + scenario, driver, v2)
+  println(label + " " + scenario + " [after] note_name: " + @debug.to_string(c46r_rows(driver, "_AsyncTask_Acct_note_name")) +
+    "; name_note: " + @debug.to_string(c46r_rows(driver, "_AsyncTask_Acct_name_note")))
+}
+
+///|
+async test "c46 review probe: manifest records sorted Properties for the task table name" {
+  for sc in ["E1", "E2"] {
+    let s : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    c46r_run("sqlite", s, sc)
+    s.close()
+    let _ : Unit = @driver.with_isolated_pg_db("c46r" + sc, async fn(pg) {
+      let db : &@driver.DatabaseDriver = pg
+      c46r_run("postgres", db, sc)
+    })
+  }
+}
