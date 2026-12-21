@@ -54,6 +54,14 @@ fn c44b_schema() -> @axiom.Schema raise Error {
       "c44b",
       entities=[trig, log, ord, job],
       computation_bindings=[app],
+      outboxes=[
+        @axiom.OutboxSpec::new(
+          name="ord_created",
+          topic="ord.created",
+          source_record="Ord",
+          mutation_types=[@axiom.MutationEventKind::Create],
+        ),
+      ],
       scheduled_triggers=[
         @axiom.ScheduledTriggerSpec::new(
           name="ord_due",
@@ -105,6 +113,20 @@ async fn c44b_show(
       @debug.to_string(r.get("status")) + " payload=" + @debug.to_string(r.get("payload_json")),
     )
   }
+  let ob = driver.query(
+    "SELECT \"topic\", \"source_record\", \"record_id\", \"mutation_kind\" FROM \"" + @axiom.outbox_table_name +
+    "\" ORDER BY \"id\"",
+    [],
+  )
+  println(p + "_Outbox_ rows: " + ob.length().to_string())
+  for r in ob {
+    let rid = r.get("record_id").bind(@axiom.SqlValue::as_text).unwrap_or("")
+    let shown = if rid == ids_placeholder_o1.val { "<o1>" } else if rid == ids_placeholder_j1.val { "<j1>" } else { rid }
+    println(
+      p + "  outbox topic=" + @debug.to_string(r.get("topic")) + " source=" + @debug.to_string(r.get("source_record")) +
+      " record_id=" + shown + " kind=" + @debug.to_string(r.get("mutation_kind")),
+    )
+  }
   for r in ctrl.find_records("Ord") {
     println(p + "Ord code=" + @debug.to_string(r.get("code")) + " note=" + @debug.to_string(r.get("note")))
   }
@@ -133,6 +155,10 @@ let ids_placeholder_j1 : Ref[String] = Ref::new("\u{0}none")
 ///    no old_record. Storage is not written for it.
 /// 3. N11 (cancel_pending_external_process_timeouts_in_tx): the application computation returns
 ///    ComputationOutput::Mutations with one made-up Delete `Job` event for j1 (the row stays).
+/// 4. F recheck on this tree (cycle 42 F5, whose harness no longer sets up): a made-up Create `Ord` event for an id
+///    with no row (`forged-c44`): Outbox row and spec trigger upsert.
+/// 5. F recheck: a made-up Delete `Ord` event for o1 (the row stays): spec trigger cancel.
+/// `_Outbox_` is dumped too; the spec `ord_created` takes Create events of `Ord`.
 async fn c44b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
   let schema = c44b_schema()
   let ids : C44bIds = { o1: "", j1: "" }
@@ -160,6 +186,34 @@ async fn c44b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise
               changed_keys=["note"],
             ),
           ])
+        } else if mode == "crt" {
+          let m : Map[String, @axiom.SqlValue] = Map([
+            ("id", @axiom.SqlValue::Text("forged-c44")),
+            ("code", @axiom.SqlValue::Text("forged-c44")),
+            ("due_at", @axiom.SqlValue::Int(due)),
+          ])
+          @axiom.ComputationOutput::Mutations([
+            @axiom.RecordMutationEvent::new(
+              kind=@axiom.MutationEventKind::Create,
+              record_name="Ord",
+              record_id="forged-c44",
+              record=Some(@axiom.Record::new(fields=m)),
+              changed_keys=m.keys().collect(),
+            ),
+          ])
+        } else if mode == "delo" {
+          let m : Map[String, @axiom.SqlValue] = Map([
+            ("id", @axiom.SqlValue::Text(ids.o1)),
+            ("code", @axiom.SqlValue::Text("o1")),
+          ])
+          @axiom.ComputationOutput::Mutations([
+            @axiom.RecordMutationEvent::new(
+              kind=@axiom.MutationEventKind::Delete,
+              record_name="Ord",
+              record_id=ids.o1,
+              old_record=Some(@axiom.Record::new(fields=m)),
+            ),
+          ])
         } else if mode == "del" {
           let m : Map[String, @axiom.SqlValue] = Map([
             ("id", @axiom.SqlValue::Text(ids.j1)),
@@ -184,6 +238,7 @@ async fn c44b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise
     driver,
     registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
   )
+  @axiom.OutboxEngine::new(schema).attach(ctrl)
   @axiom.ScheduledTriggerEngine::new(schema).attach(ctrl)
   @axiom.ExternalProcessEngine::new(schema).attach(ctrl)
   ctrl.setup()
@@ -216,6 +271,8 @@ async fn c44b_run(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise
   step("1 control (Skip)", "skip")
   step("2 N10 made-up Update Ord o1 (changed_keys [note])", "upd")
   step("3 N11 made-up Delete Job j1", "del")
+  step("4 F-recheck made-up Create Ord forged-c44", "crt")
+  step("5 F-recheck made-up Delete Ord o1", "delo")
 }
 
 ///|

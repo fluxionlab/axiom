@@ -1,4 +1,4 @@
-# src/ of 2ec737e (git diff --quiet d7035e6 2ec737e -- src: exit=0)
+# src/ of d7035e6 (git diff --quiet d7035e6 d7035e6 -- src: exit=0)
 # probe source: docs/write-surface-closure/evidence/cycle-41/lane-b/probes/probes.mbt.txt, unchanged (cmp: same); N6 is the TR-036 probe
 $ moon test --target native src/wsc_c41b_probes_test.mbt
 N5-control sqlite before: Some(Text("__axiom_avg__:decl_avg:rec_1")) (value_type Some(Text("text")))

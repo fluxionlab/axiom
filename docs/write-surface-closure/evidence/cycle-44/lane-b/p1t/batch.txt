@@ -24,9 +24,13 @@ mark_migration_op_complete_in_tx
 update_migration_run_phase_in_tx
 update_migration_run_checkpoint_in_tx
 try_backfill_fact_property_set_sql_in_tx
-# next batch
+# next batch (the last four: implementations of the driver traits, reported only with driver_edges.py; facts.md section 4.6)
 try_recompute_lookup_set_sql_in_tx
 try_recompute_abelian_agg_set_sql_in_tx
 try_recompute_extremum_set_sql_in_tx
 write_persisted_sm_state_in_tx
 apply_rsm_state_graph_mapping_in_tx
+impl @driver.TransactionConn for FaultInjectingTxConn :: query
+impl @driver.TransactionConn for FaultInjectingTxConn :: execute
+impl @driver.DatabaseDriver for FaultInjectingDriver :: query
+impl @driver.DatabaseDriver for FaultInjectingDriver :: execute

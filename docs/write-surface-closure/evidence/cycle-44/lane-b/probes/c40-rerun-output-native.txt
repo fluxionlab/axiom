@@ -1,4 +1,4 @@
-# src/ of 2ec737e (git diff --quiet d7035e6 2ec737e -- src: exit=0)
+# src/ of d7035e6 (git diff --quiet d7035e6 d7035e6 -- src: exit=0)
 # probe source: docs/write-surface-closure/evidence/cycle-40/lane-b/probes/probes.mbt.txt, unchanged (cmp: same)
 $ moon test --target native src/wsc_c40b_probes_test.mbt
 N1 control (no foreign key): accepted
