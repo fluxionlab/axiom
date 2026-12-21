@@ -1,0 +1,7 @@
+escape-proof: package src/async_computations, target native, pre-fix ref e86b4ba (e86b4ba), filter 'async task table collision*'
+escape-proof: overlaid 23 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green
+exit=0

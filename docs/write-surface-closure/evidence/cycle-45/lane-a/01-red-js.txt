@@ -1,0 +1,86 @@
+escape-proof: package src, target js, pre-fix ref 40ff5e7 (40ff5e7), filter 'async task table late registration*'
+escape-proof: overlaid 43 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        -"accepted" +"refused",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+)
+Total tests: 6, passed: 1, failed: 5.
+ESCAPE-PROOF: red [test-failure]
+exit=0

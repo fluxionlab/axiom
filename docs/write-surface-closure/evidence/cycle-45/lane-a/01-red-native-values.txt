@@ -1,0 +1,886 @@
+[fluxionlab/axiom] test async_task_table_late_registration_test.mbt:394 ("async task table late registration: a definition reaching its task table without on_setup is refused on SQLite when the table is an entity's, and the entity's rows stay") failed: src/async_task_table_late_registration_test.mbt:395:3-398:4@fluxionlab/axiom FAILED: `[
+  ("registered after setup", ("accepted", [("t2", "done")], [])),
+  (
+    "registered after setup, engine only registered as a hook",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      "other error",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+] != [
+  (
+    "registered after setup",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine only registered as a hook",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]`
+diff:
+[
+  (
+    "registered after setup",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine only registered as a hook",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      -"other error" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]
+[fluxionlab/axiom] test async_task_table_late_registration_test.mbt:613 ("async task table late registration: a definition admitted for one schema is checked again when the engine acts for another") failed: src/async_task_table_late_registration_test.mbt:623:3-628:4@fluxionlab/axiom FAILED: `[
+  (
+    "invalidate_unapplied_tasks",
+    (
+      "accepted",
+      "refused",
+      "accepted",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "handle_async_return",
+    (
+      "accepted",
+      "refused",
+      "accepted",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "cleanup_async_tasks",
+    (
+      "accepted",
+      "refused",
+      "accepted",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+] != [
+  (
+    "invalidate_unapplied_tasks",
+    (
+      "accepted",
+      "refused",
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "handle_async_return",
+    (
+      "accepted",
+      "refused",
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "cleanup_async_tasks",
+    (
+      "accepted",
+      "refused",
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+]`
+diff:
+[
+  (
+    "invalidate_unapplied_tasks",
+    (
+      "accepted",
+      "refused",
+      -"accepted" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "handle_async_return",
+    (
+      "accepted",
+      "refused",
+      -"accepted" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+  (
+    "cleanup_async_tasks",
+    (
+      "accepted",
+      "refused",
+      -"accepted" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    ),
+  ),
+]
+[fluxionlab/axiom] test async_task_table_late_registration_test.mbt:504 ("async task table late registration: list_tasks, find_task and complete_task_as_worker refuse a late definition whose task table is an entity's, on SQLite and PostgreSQL") failed: src/async_task_table_late_registration_test.mbt:515:3-515:60@fluxionlab/axiom FAILED: `(
+  (
+    "other error",
+    "accepted",
+    "accepted",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+  (
+    "other error",
+    "accepted",
+    "accepted",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+) != (
+  (
+    "refused",
+    "refused",
+    "refused",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+  (
+    "refused",
+    "refused",
+    "refused",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+)`
+diff:
+(
+  (
+    -"other error" +"refused",
+    -"accepted" +"refused",
+    -"accepted" +"refused",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+  (
+    -"other error" +"refused",
+    -"accepted" +"refused",
+    -"accepted" +"refused",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+    [],
+  ),
+)
+[fluxionlab/axiom] test async_task_table_late_registration_test.mbt:402 ("async task table late registration: a definition reaching its task table without on_setup is refused on PostgreSQL when the table is an entity's, and the entity's rows stay") failed: src/async_task_table_late_registration_test.mbt:403:3-406:4@fluxionlab/axiom FAILED: `[
+  ("registered after setup", ("accepted", [("t2", "done")], [])),
+  (
+    "registered after setup, engine only registered as a hook",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    ("accepted", [("t2", "done")], []),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      "other error",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+] != [
+  (
+    "registered after setup",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine only registered as a hook",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]`
+diff:
+[
+  (
+    "registered after setup",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine only registered as a hook",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine registered as a hook before setup",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      -"other error" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]
+[fluxionlab/axiom] test async_task_table_late_registration_test.mbt:417 ("async task table late registration control: a task table that is no other table is used on SQLite and PostgreSQL and no entity row changes") failed: src/async_task_table_late_registration_test.mbt:430:3-430:60@fluxionlab/axiom FAILED: `(
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+) != (
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        "refused",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        "refused",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+)`
+diff:
+(
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        -"accepted" +"refused",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+  [
+    (
+      "registered after setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered after setup, engine only registered as a hook",
+      (
+        -"accepted" +"refused",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        -[] +["pending"],
+      ),
+    ),
+    (
+      "registered after setup, engine registered as a hook before setup",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and setup_with_mode(Attach)",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers SkipInit",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "registered between attach and a setup a hook answers Handled",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "sync output, id of a synchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        [],
+      ),
+    ),
+    (
+      "async scheduled, id of an asynchronous computation",
+      (
+        "accepted",
+        [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+        ["pending", "pending"],
+      ),
+    ),
+  ],
+)
+Total tests: 6, passed: 1, failed: 5.

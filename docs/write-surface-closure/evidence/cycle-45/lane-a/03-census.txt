@@ -1,0 +1,86 @@
+# census on e86b4ba
+## (1) statement calls and their enclosing function
+src/async_computations/engine.mbt:288 <- 263:async fn invalidate_unapplied_in_tx(
+src/async_computations/engine.mbt:299 <- 263:async fn invalidate_unapplied_in_tx(
+src/async_computations/engine.mbt:333 <- 308:async fn insert_pending_task_in_tx(
+src/async_computations/engine.mbt:365 <- 308:async fn insert_pending_task_in_tx(
+src/async_computations/engine.mbt:414 <- 308:async fn insert_pending_task_in_tx(
+src/async_computations/engine.mbt:460 <- 441:async fn detach_host_tasks_on_delete_in_tx(
+src/async_computations/engine.mbt:471 <- 441:async fn detach_host_tasks_on_delete_in_tx(
+src/async_computations/engine.mbt:484 <- 441:async fn detach_host_tasks_on_delete_in_tx(
+src/async_computations/engine.mbt:641 <- 627:pub async fn AsyncComputationEngine::list_tasks(
+src/async_computations/engine.mbt:672 <- 656:pub async fn AsyncComputationEngine::find_task(
+src/async_computations/engine.mbt:710 <- 687:pub async fn AsyncComputationEngine::complete_task_as_worker(
+src/async_computations/engine.mbt:763 <- 746:async fn mark_task_status_in_tx(
+src/async_computations/engine.mbt:837 <- 788:pub async fn AsyncComputationEngine::handle_async_return(
+src/async_computations/engine.mbt:869 <- 788:pub async fn AsyncComputationEngine::handle_async_return(
+src/async_computations/engine.mbt:883 <- 788:pub async fn AsyncComputationEngine::handle_async_return(
+src/async_computations/engine.mbt:971 <- 788:pub async fn AsyncComputationEngine::handle_async_return(
+src/async_computations/engine.mbt:1153 <- 1113:async fn cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1227 <- 1113:async fn cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1257 <- 1113:async fn cleanup_single_task_table_in_tx(
+src/async_computations/engine.mbt:1275 <- 1113:async fn cleanup_single_task_table_in_tx(
+src/async_computations/ddl.mbt:260 <- 228:async fn setup_async_task_table(
+src/async_computations/ddl.mbt:281 <- 228:async fn setup_async_task_table(
+src/async_computations/ddl.mbt:302 <- 228:async fn setup_async_task_table(
+src/async_computations/ddl.mbt:326 <- 228:async fn setup_async_task_table(
+
+## (2) callers of the statement functions (outside their own definitions)
+setup_async_task_table called at src/async_computations/engine.mbt:502 in 492:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(
+invalidate_unapplied_in_tx called at src/async_computations/engine.mbt:547 in 524:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(
+invalidate_unapplied_in_tx called at src/async_computations/engine.mbt:736 in 723:pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
+insert_pending_task_in_tx called at src/async_computations/engine.mbt:572 in 553:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(
+detach_host_tasks_on_delete_in_tx called at src/async_computations/engine.mbt:599 in 578:pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(
+mark_task_status_in_tx called at src/async_computations/engine.mbt:907 in 788:pub async fn AsyncComputationEngine::handle_async_return(
+mark_task_status_in_tx called at src/async_computations/engine.mbt:941 in 788:pub async fn AsyncComputationEngine::handle_async_return(
+mark_task_status_in_tx called at src/async_computations/engine.mbt:985 in 788:pub async fn AsyncComputationEngine::handle_async_return(
+mark_task_status_in_tx called at src/async_computations/engine.mbt:1038 in 788:pub async fn AsyncComputationEngine::handle_async_return(
+cleanup_single_task_table_in_tx called at src/async_computations/engine.mbt:1460 in 1417:pub async fn AsyncComputationEngine::cleanup_async_tasks(
+
+## (3) reads of engine entries, and admission calls
+engine.mbt:76:  let idx = self.entries.length()   [in pub fn AsyncComputationEngine::register(]
+engine.mbt:77:  self.entries.push({ def, task_table_name, admitted_generation: 0, })   [in pub fn AsyncComputationEngine::register(]
+engine.mbt:111:  self.serve(controller_table_map(controller))   [in pub fn AsyncComputationEngine::attach(]
+engine.mbt:112:  self.admit_all()   [in pub fn AsyncComputationEngine::attach(]
+engine.mbt:114:  for entry in self.entries {   [in pub fn AsyncComputationEngine::attach(]
+engine.mbt:159:fn AsyncComputationEngine::admission_refusal(   [in fn AsyncComputationEngine::admission_refusal(]
+engine.mbt:189:fn AsyncComputationEngine::admit(   [in fn AsyncComputationEngine::admit(]
+engine.mbt:193:  match self.admission_refusal(entry) {   [in fn AsyncComputationEngine::admit(]
+engine.mbt:201:fn AsyncComputationEngine::admit_all(   [in fn AsyncComputationEngine::admit_all(]
+engine.mbt:204:  for entry in self.entries {   [in fn AsyncComputationEngine::admit_all(]
+engine.mbt:205:    self.admit(entry)   [in fn AsyncComputationEngine::admit_all(]
+engine.mbt:212:fn AsyncComputationEngine::admit_for_hook(   [in fn AsyncComputationEngine::admit_for_hook(]
+engine.mbt:216:  match self.admission_refusal(entry) {   [in fn AsyncComputationEngine::admit_for_hook(]
+engine.mbt:223:fn AsyncComputationEngine::require_entry(   [in fn AsyncComputationEngine::require_entry(]
+engine.mbt:228:    Some(idx) => self.entries[idx]   [in fn AsyncComputationEngine::require_entry(]
+engine.mbt:236:fn AsyncComputationEngine::admitted_entry(   [in fn AsyncComputationEngine::admitted_entry(]
+engine.mbt:240:  let entry = self.require_entry(computation_id)   [in fn AsyncComputationEngine::admitted_entry(]
+engine.mbt:241:  self.admit(entry)   [in fn AsyncComputationEngine::admitted_entry(]
+engine.mbt:251:  self.require_entry(computation_id).task_table_name   [in pub fn AsyncComputationEngine::task_table_name(]
+engine.mbt:259:  self.entries.map(fn(e) { e.def.id })   [in pub fn AsyncComputationEngine::registered_computation_ids(]
+engine.mbt:497:  self.serve(storage.table_map)   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(]
+engine.mbt:498:  for entry in self.entries {   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(]
+engine.mbt:499:    self.admit_for_hook(entry)   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(]
+engine.mbt:501:  for entry in self.entries {   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_setup(]
+engine.mbt:518:    Some(idx) => self.entries[idx].def.skip_setup_init   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn should_skip_setup_init(]
+engine.mbt:534:      let entry = self.entries[idx]   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(]
+engine.mbt:535:      self.admit_for_hook(entry)   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_sync_output_produced(]
+engine.mbt:564:      let entry = self.entries[idx]   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(]
+engine.mbt:565:      self.admit_for_hook(entry)   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_async_scheduled(]
+engine.mbt:596:          self.admit_for_hook(self.entries[idx])   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(]
+engine.mbt:599:          detach_host_tasks_on_delete_in_tx(tx, self.entries[idx], ev.record_id)   [in pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine with fn on_mutations_propagated(]
+engine.mbt:632:  let entry = self.admitted_entry(computation_id)   [in pub async fn AsyncComputationEngine::list_tasks(]
+engine.mbt:662:  let entry = self.admitted_entry(computation_id)   [in pub async fn AsyncComputationEngine::find_task(]
+engine.mbt:694:  let entry = self.admitted_entry(computation_id)   [in pub async fn AsyncComputationEngine::complete_task_as_worker(]
+engine.mbt:730:  self.serve(controller_table_map(controller))   [in pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(]
+engine.mbt:731:  let entry = self.admitted_entry(computation_id)   [in pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(]
+engine.mbt:795:  self.serve(controller_table_map(controller))   [in pub async fn AsyncComputationEngine::handle_async_return(]
+engine.mbt:796:  let entry = self.admitted_entry(computation_id)   [in pub async fn AsyncComputationEngine::handle_async_return(]
+engine.mbt:1443:  self.serve(controller_table_map(controller))   [in pub async fn AsyncComputationEngine::cleanup_async_tasks(]
+engine.mbt:1444:  self.admit_all()   [in pub async fn AsyncComputationEngine::cleanup_async_tasks(]
+engine.mbt:1449:  for entry in self.entries {   [in pub async fn AsyncComputationEngine::cleanup_async_tasks(]
+
+## (4) other non-test files of the package naming a task table
+src/async_computations/types.mbt:150:  task_table_name : String
+src/async_computations/types.mbt:159:  task_table_name : String
+src/async_computations/types.mbt:172:  task_table_name : String
