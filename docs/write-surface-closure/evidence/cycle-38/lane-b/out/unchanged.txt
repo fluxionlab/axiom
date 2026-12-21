@@ -1,0 +1,5 @@
+# rev 7e20c0a
+$ git diff --stat 76abaa2 7e20c0a -- src README.mbt.md; echo exit=$?
+exit=0
+$ git diff --quiet 76abaa2 7e20c0a -- docs/write-surface-closure/evidence/cycle-6/derive; echo exit=$?
+exit=0

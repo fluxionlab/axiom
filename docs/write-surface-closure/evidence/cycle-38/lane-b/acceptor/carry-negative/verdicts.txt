@@ -1,0 +1,27 @@
+# lane-b carry.py, same arguments as out/carry/run.txt but --target 07ed4af (target1.diff on 9043118)
+rows 416: 沿用 58, 重裁 358
+HX-002	沿用	-
+HX-042	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver{fn with_isolated_pg_db} ; differs:src/driver/moon.pkg(file)
+HX-044	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-045	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-046	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-047	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-048	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-049	重裁	premise-differs:F04[(viii)-2] ; differs:src/driver/moon.pkg(file) ; differs:src/driver{fn with_isolated_pg_db}
+HX-050	沿用	-
+HX-051	沿用	-
+HX-124	重裁	premise-unknown:C37[HX-124 cell] ; premise-unknown:C38[HX-124 cell] ; base-missing:src/runtime{fn Controller::set_blob_store} ; base-missing:src/storage{fn ERStorage::set_blob_store}
+SN-007	沿用	-
+TR-114	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+TR-116	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+TR-117	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+TR-118	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+TR-119	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+TR-131	重裁	differs:src/runtime{fn ActionWriteContext::create_facts_batch}
+# --target a8ce43a (target2.diff on 9043118)
+rows 416: 沿用 70, 重裁 346
+HX-002	重裁	differs:src/runtime/pkg.generated.mbti[fn Controller::storage]
+HX-050	重裁	differs:src/runtime/pkg.generated.mbti[fn Controller::storage]
+HX-051	重裁	differs:src/runtime/pkg.generated.mbti[fn Controller::storage]
+SN-007	重裁	differs:src/runtime/pkg.generated.mbti[fn Controller::storage]
+HX-042	沿用	-

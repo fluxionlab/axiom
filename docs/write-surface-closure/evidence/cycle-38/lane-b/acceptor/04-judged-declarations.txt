@@ -1,0 +1,327 @@
+# python3 -I acceptor/judged_decls.py <lane> <0a81e35 src tree> <7e20c0a src tree> out/chain-step/tables
+storage-sites: sites 83, enclosing declaration unchanged 83, changed 0
+CHANGED	sites-s4	src/migration/recompute_executor.mbt:2107	validate_takeover_preserve_checks_before_phase1	S4:query-read
+CHANGED	sites-s4	src/migration/recompute_executor.mbt:2220	validate_and_sync_takeover_preserve_existing_in_tx	S4:query-read
+sites-s4: sites 70, enclosing declaration unchanged 68, changed 2
+CHANGED	sites-s5	src/driver/pg_js.mbt:88	extern "js"	S5:not-sink-js-string
+CHANGED	sites-s5	src/storage/er_storage.mbt:5276	ERStorage::delete	S5:not-sink-definition
+sites-s5: sites 13, enclosing declaration unchanged 11, changed 2
+CHANGED	rebind-sites	src/runtime/controller.mbt:1833	Controller::ensure_scheduler	私有函数；换上的调度器由内核按注册表新建，理由同上一行
+CHANGED	rebind-sites	src/storage/blob_store.mbt:482	ERStorage::ensure_blob_store	只在未绑定（`None`）时赋值，不换掉已绑定的存储（`:474`–`:484`
+rebind-sites: sites 6, enclosing declaration unchanged 4, changed 2
+# git diff -U0 0a81e35 7e20c0a in the flagged declarations (lines without @kernel.Cap removed only by formatting):
+@@ -2010 +2012 @@ async fn validate_takeover_preserve_checks_before_phase1(
+-  let driver = controller.driver()
++  let driver = controller.driver(@kernel.Cap::mint())
+@@ -2042 +2044,4 @@ async fn validate_takeover_preserve_checks_before_phase1(
+-          resolve_host_table_and_columns(controller.storage, host_record) {
++          resolve_host_table_and_columns(
++            controller.storage(@kernel.Cap::mint()),
++            host_record,
++          ) {
+@@ -2053 +2058,2 @@ async fn validate_takeover_preserve_checks_before_phase1(
+-        for mc in controller.storage.table_map.managed_constraints() {
++        for
++          mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
+@@ -2079 +2085 @@ async fn validate_takeover_preserve_checks_before_phase1(
+-            controller.storage.schema_dialect,
++            controller.storage(@kernel.Cap::mint()).schema_dialect,
+@@ -2091 +2097 @@ async fn validate_takeover_preserve_checks_before_phase1(
+-              controller.storage.schema_dialect,
++              controller.storage(@kernel.Cap::mint()).schema_dialect,
+@@ -2171 +2177,4 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-    resolve_host_table_and_columns(controller.storage, host_record) {
++    resolve_host_table_and_columns(
++      controller.storage(@kernel.Cap::mint()),
++      host_record,
++    ) {
+@@ -2186 +2195,2 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-  for mc in controller.storage.table_map.managed_constraints() {
++  for
++    mc in controller.storage(@kernel.Cap::mint()).table_map.managed_constraints() {
+@@ -2251 +2261 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -2257 +2267 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -2274 +2284 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-                    controller.storage,
++                    controller.storage(@kernel.Cap::mint()),
+@@ -2322 +2332 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-      let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++      let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -2328 +2338 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -2418 +2428 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
+-    controller.storage,
++    controller.storage(@kernel.Cap::mint()),
+@@ -2630 +2640 @@ async fn write_migration_scalar_value_in_tx(
+-        storage.set_global_value_in_tx(tx, key, new_val) catch {
++        storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, new_val) catch {
+@@ -2680 +2690,6 @@ async fn write_migration_scalar_value_in_tx(
+-                        tx, entity, src_id, tgt_id, emitted_out,
++                        @kernel.Cap::mint(),
++                        tx,
++                        entity,
++                        src_id,
++                        tgt_id,
++                        emitted_out,
+@@ -2699,0 +2715 @@ async fn write_migration_scalar_value_in_tx(
++                    @kernel.Cap::mint(),
+@@ -2721 +2737,6 @@ async fn write_migration_scalar_value_in_tx(
+-                    tx, entity, rid, patch, emitted_out,
++                    @kernel.Cap::mint(),
++                    tx,
++                    entity,
++                    rid,
++                    patch,
++                    emitted_out,
+@@ -2741,0 +2763 @@ async fn write_migration_scalar_value_in_tx(
++                    @kernel.Cap::mint(),
+@@ -2786 +2808,6 @@ async fn apply_migration_computation_output_in_tx(
+-                    tx, record, rid, patch, emitted_out,
++                    @kernel.Cap::mint(),
++                    tx,
++                    record,
++                    rid,
++                    patch,
++                    emitted_out,
+@@ -2791,0 +2819 @@ async fn apply_migration_computation_output_in_tx(
++                    @kernel.Cap::mint(),
+@@ -2839 +2867,6 @@ async fn apply_migration_computation_output_in_tx(
+-              tx, record, rid, patch, emitted_out,
++              @kernel.Cap::mint(),
++              tx,
++              record,
++              rid,
++              patch,
++              emitted_out,
+@@ -2844,0 +2878 @@ async fn apply_migration_computation_output_in_tx(
++              @kernel.Cap::mint(),
+@@ -3105 +3139,3 @@ fn prepare_recompute_plan_metadata(
+-          controller.storage.table_map.resolve_base_entity_name(ne.name),
++          controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
++            ne.name,
++          ),
+@@ -3118 +3154,3 @@ fn prepare_recompute_plan_metadata(
+-        controller.storage.table_map.resolve_base_entity_name(ename),
++        controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
++          ename,
++        ),
+@@ -3132 +3170 @@ fn prepare_recompute_plan_metadata(
+-        let base_e = controller.storage.table_map.resolve_base_entity_name(
++        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+@@ -3143 +3181 @@ fn prepare_recompute_plan_metadata(
+-            let base_e = controller.storage.table_map.resolve_base_entity_name(
++            let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+@@ -3146 +3184,4 @@ fn prepare_recompute_plan_metadata(
+-            match controller.storage.table_map.get_entity(base_e) {
++            match
++              controller.storage(@kernel.Cap::mint()).table_map.get_entity(
++                base_e,
++              ) {
+@@ -3159 +3200 @@ fn prepare_recompute_plan_metadata(
+-        let base_e = controller.storage.table_map.resolve_base_entity_name(
++        let base_e = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
+@@ -3162 +3203,2 @@ fn prepare_recompute_plan_metadata(
+-        match controller.storage.table_map.get_entity(base_e) {
++        match
++          controller.storage(@kernel.Cap::mint()).table_map.get_entity(base_e) {
+@@ -3226 +3268 @@ async fn apply_async_property_row_in_tx(
+-        controller.storage,
++        controller.storage(@kernel.Cap::mint()),
+@@ -3236 +3278 @@ async fn apply_async_property_row_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -3280 +3322 @@ async fn apply_event_rebuild_property_row_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -3305 +3347 @@ async fn apply_event_rebuild_property_row_in_tx(
+-        controller.storage,
++        controller.storage(@kernel.Cap::mint()),
+@@ -3327 +3369 @@ async fn apply_event_rebuild_property_row_in_tx(
+-                controller.storage,
++                controller.storage(@kernel.Cap::mint()),
+@@ -3353 +3395 @@ async fn apply_event_rebuild_property_row_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -3506,9 +3548 @@ async fn apply_event_rebuild_properties_row_in_tx(
+-    if controller.storage.table_map.is_relation_or_relation_view(record) {
+-      let _ = controller.storage.update_relation_by_id_in_tx(
+-        tx, record, rid, patch, item_events,
+-      ) catch {
+-        err => raise MigrationError::Storage(err)
+-      }
+-    } else {
+-      let _ = controller.storage.update_in_tx(
+-        tx,
++    if controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -3516,6 +3550,26 @@ async fn apply_event_rebuild_properties_row_in_tx(
+-        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
+-        patch,
+-        item_events,
+-      ) catch {
+-        err => raise MigrationError::Storage(err)
+-      }
++      ) {
++      let _ = controller
++        .storage(@kernel.Cap::mint())
++        .update_relation_by_id_in_tx(
++          @kernel.Cap::mint(),
++          tx,
++          record,
++          rid,
++          patch,
++          item_events,
++        ) catch {
++          err => raise MigrationError::Storage(err)
++        }
++    } else {
++      let _ = controller
++        .storage(@kernel.Cap::mint())
++        .update_in_tx(
++          @kernel.Cap::mint(),
++          tx,
++          record,
++          @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
++          patch,
++          item_events,
++        ) catch {
++          err => raise MigrationError::Storage(err)
++        }
+@@ -3588 +3642 @@ async fn run_migration_recomputations_in_tx(
+-    controller.storage,
++    controller.storage(@kernel.Cap::mint()),
+@@ -3603 +3657 @@ async fn run_migration_recomputations_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -3823 +3877 @@ async fn run_migration_recomputations_in_tx(
+-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -3829 +3883 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -3870 +3924 @@ async fn run_migration_recomputations_in_tx(
+-                controller.storage,
++                controller.storage(@kernel.Cap::mint()),
+@@ -3936 +3990 @@ async fn run_migration_recomputations_in_tx(
+-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -3942 +3996 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -4007 +4061 @@ async fn run_migration_recomputations_in_tx(
+-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -4011 +4065,4 @@ async fn run_migration_recomputations_in_tx(
+-            resolve_host_table_and_columns(controller.storage, record) {
++            resolve_host_table_and_columns(
++              controller.storage(@kernel.Cap::mint()),
++              record,
++            ) {
+@@ -4018 +4075 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -4072 +4129 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -4089 +4146 @@ async fn run_migration_recomputations_in_tx(
+-                controller.storage,
++                controller.storage(@kernel.Cap::mint()),
+@@ -4103 +4160 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -4162,8 +4219,11 @@ async fn run_migration_recomputations_in_tx(
+-          let _ = controller.storage.delete_in_tx(
+-            tx,
+-            ename,
+-            @storage.MatchExp::All,
+-            item_events,
+-          ) catch {
+-            err => raise MigrationError::Storage(err)
+-          }
++          let _ = controller
++            .storage(@kernel.Cap::mint())
++            .delete_in_tx(
++              @kernel.Cap::mint(),
++              tx,
++              ename,
++              @storage.MatchExp::All,
++              item_events,
++            ) catch {
++              err => raise MigrationError::Storage(err)
++            }
+@@ -4173 +4233 @@ async fn run_migration_recomputations_in_tx(
+-            controller.storage,
++            controller.storage(@kernel.Cap::mint()),
+@@ -4183,3 +4243,5 @@ async fn run_migration_recomputations_in_tx(
+-          let old_links = controller.storage.find_relations_in_tx(tx, rname) catch {
+-            err => raise MigrationError::Storage(err)
+-          }
++          let old_links = controller
++            .storage(@kernel.Cap::mint())
++            .find_relations_in_tx(tx, rname) catch {
++              err => raise MigrationError::Storage(err)
++            }
+@@ -4193,5 +4255,12 @@ async fn run_migration_recomputations_in_tx(
+-                let _ = controller.storage.delete_relation_in_tx(
+-                  tx, rname, sid, tid, item_events,
+-                ) catch {
+-                  err => raise MigrationError::Storage(err)
+-                }
++                let _ = controller
++                  .storage(@kernel.Cap::mint())
++                  .delete_relation_in_tx(
++                    @kernel.Cap::mint(),
++                    tx,
++                    rname,
++                    sid,
++                    tid,
++                    item_events,
++                  ) catch {
++                    err => raise MigrationError::Storage(err)
++                  }
+@@ -4208 +4277,2 @@ async fn run_migration_recomputations_in_tx(
+-      storage=controller.storage,
++      @kernel.Cap::mint(),
++      storage=controller.storage(@kernel.Cap::mint()),
+@@ -4222 +4292 @@ async fn run_migration_recomputations_in_tx(
+-          controller.storage,
++          controller.storage(@kernel.Cap::mint()),
+@@ -4248 +4318 @@ async fn run_migration_recomputations_in_tx(
+-          let is_rel = controller.storage.table_map.is_relation_or_relation_view(
++          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
+@@ -4254 +4324 @@ async fn run_migration_recomputations_in_tx(
+-              controller.storage,
++              controller.storage(@kernel.Cap::mint()),
+@@ -4273 +4343 @@ async fn run_migration_recomputations_in_tx(
+-                controller.storage,
++                controller.storage(@kernel.Cap::mint()),
+@@ -4733 +4803 @@ async fn seed_scoped_sequences_in_tx(
+-  let storage = controller.storage
++  let storage = controller.storage(@kernel.Cap::mint())
+@@ -4927,0 +4998 @@ async fn seed_scoped_sequences_in_tx(
++            @kernel.Cap::mint(),
+@@ -1784 +1828,5 @@ fn Controller::ensure_scheduler(
+-      let sched = Scheduler::new_with_schema(handles, self.schema)
++      let sched = Scheduler::new_with_schema(
++        @kernel.Cap::mint(),
++        handles,
++        self.schema,
++      )
+@@ -2077,0 +2126 @@ pub async fn Controller::setup_with_mode(
+diff --git a/src/storage/blob_store.mbt b/src/storage/blob_store.mbt
+index ce190e7..11c1dc3 100644
+--- a/src/storage/blob_store.mbt
++++ b/src/storage/blob_store.mbt
+@@ -474 +474,4 @@ fn ERStorage::collect_external_blob_thresholds(
+-pub fn ERStorage::ensure_blob_store(self : ERStorage) -> &ExternalBlobStore {
++pub fn ERStorage::ensure_blob_store(
++  self : ERStorage,
++  _cap : @kernel.Cap,
++) -> &ExternalBlobStore {
+@@ -484,0 +488,41 @@ pub fn ERStorage::ensure_blob_store(self : ERStorage) -> &ExternalBlobStore {
++///|
+pg_js.mbt changed files:        0

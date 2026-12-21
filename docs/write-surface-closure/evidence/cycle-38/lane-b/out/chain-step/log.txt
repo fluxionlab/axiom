@@ -1,0 +1,108 @@
+# chain: src 7e20c0a, docs 7e20c0a; $O = out-dir/tables
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py storage-sites > $O/storage-sites.tsv
+#storage sites 83 carried 83 unlabeled 0 lost 0
+exit=0 (0 s)
+$ awk -F'\t' '$3 ~ /DML|UNLABELED/ {print $1}' $O/storage-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/storage-seeds.tsv
+exit=0 (0 s)
+$ awk -F'\t' '$3 ~ /DDL|会话/ {print $1}' $O/storage-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/storage-nondml-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-seeds.tsv all src/storage/ > $O/storage-edges.tsv
+#rounds 4
+exit=0 (11 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-nondml-seeds.tsv all src/storage/ > $O/storage-nondml-edges.tsv
+#rounds 7
+exit=0 (17 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py targets $O > $O/targets-s1s2.tsv
+exit=0 (0 s)
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD $O/targets-s1s2.tsv > $O/probe-s12.out; grep -c ERROR $O/probe-s12.out || true; diff <(awk -F'\t' '$1=="native"{print $2"\t"$3}' $O/probe-s12.out) <(awk -F'\t' '$1=="js"{print $2"\t"$3}' $O/probe-s12.out) > /dev/null && echo native-js-identical
+0
+native-js-identical
+exit=0 (3 s)
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' $O/probe-s12.out > $O/sites-s12.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s3 > $O/sites-s3.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s4 > $O/sites-s4.tsv
+#s4 sites 70 carried 70 unlabeled 0 lost 0
+exit=0 (0 s)
+$ cat $O/sites-s12.tsv $O/sites-s3.tsv $O/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u > $O/sink-encl.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py raw > $O/trait-seeds-raw.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py seeds > $O/trait-seeds.tsv
+exit=0 (0 s)
+$ cat <(cut -f1-3 $O/sink-encl.tsv) $O/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n > $O/all-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/all-seeds.tsv all src/ > $O/all-edges2.tsv
+#rounds 6
+exit=0 (15 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/all-edges2.tsv
+(none)
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s5 > $O/sites-s5.tsv
+#s5 sites 13 carried 13 unlabeled 0 lost 0
+exit=0 (0 s)
+$ awk -F'\t' '$2 ~ /^S5:(put|delete|UNLABELED)$/ {print $1}' $O/sites-s5.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/s5-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/s5-seeds.tsv all src/ > $O/s5-edges.tsv
+#rounds 9
+exit=0 (23 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/s5-edges.tsv
+(none)
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py > $O/handout.tsv
+#total-mentioning 379 hands-out 104
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py --derived > $O/handout-derived.tsv
+#total-mentioning 562 hands-out 152
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py rebind > $O/rebind-sites.tsv
+#rebind judgement-without-site src/storage/er_storage.mbt:81 [REBIND:blob_store	换上的存储是公开方法的参数 `blob_store`；参数为 `None` 时内核新建空存储，同样换掉已绑定的存储] (decl-gone)
+#rebind sites 6 carried 6 unlabeled 0 lost 1
+exit=0 (0 s)
+$ awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $O/rebind-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/rebind-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/rebind-seeds.tsv all src/ > $O/rebind-edges.tsv
+#rounds 1
+exit=0 (2 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/rebind-edges.tsv
+(none)
+exit=0 (0 s)
+$ git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . > $O/rebind-dispatch.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py writeset-seeds > $O/writeset-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/writeset-seeds.tsv all src/storage/ > $O/writeset-edges.tsv
+#rounds 5
+exit=0 (13 s)
+$ cp docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv docs/write-surface-closure/evidence/cycle-6/derive/storage-consumers.tsv $O/
+exit=0 (0 s)
+$ NEWTREE=1 python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/gen_population.py $O --view > $OUT/view.md
+#position-not-carried src/runtime/pkg.generated.mbti:358 (text-gone)
+#position-not-carried src/runtime/controller.mbt:1784 (line-gone)
+#position-not-carried src/runtime/controller.mbt:1162 (decl-gone)
+#position-not-carried src/storage/er_storage.mbt:77 (decl-gone)
+#gone-id HX-053	Controller.storage
+#gone-id HX-125	Controller::set_blob_store
+#gone-id HX-126	ERStorage::set_blob_store
+#new-row HX	Controller::storage	src/runtime/pkg.generated.mbti:439
+exit=0 (0 s)
+$ { for a in '0 sink-encl' '0 all-edges2' '2 all-edges2'; do set -- $a; echo "## stale_check.py --at $1 $2.tsv HEAD"; python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at $1 $O/$2.tsv HEAD; echo "exit=$?"; done; } > $OUT/stale-check.txt 2>&1; cat $OUT/stale-check.txt; ! grep -q '^exit=[1-9]' $OUT/stale-check.txt
+## stale_check.py --at 0 sink-encl.tsv HEAD
+HEAD	rows=140	resolve=140	stale=0
+exit=0
+## stale_check.py --at 0 all-edges2.tsv HEAD
+HEAD	rows=205	resolve=205	stale=0
+exit=0
+## stale_check.py --at 2 all-edges2.tsv HEAD
+HEAD	rows=232	resolve=232	stale=0
+exit=0
+exit=0 (2 s)
+$ python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $O all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned > $OUT/p1-output.txt
+exit=0 (0 s)
+$ grep -c '^exit=' $OUT/rerun.log; grep '^exit=' $OUT/rerun.log | sort | uniq -c
+162
+ 138 exit=0
+  24 exit=1
+exit=0 (0 s)
+chain completed

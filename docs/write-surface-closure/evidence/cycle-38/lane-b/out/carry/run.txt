@@ -1,0 +1,6 @@
+$ python3 -I docs/write-surface-closure/evidence/cycle-29/carry.py --pop 9043118:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 9043118 --work <scratch> --out <scratch>
+exit=0
+cycle29: rows 416: 沿用 57, 重裁 359
+$ python3 -I docs/write-surface-closure/evidence/cycle-38/lane-b/carry/carry.py --pop 9043118:docs/write-surface-closure/population.md --base 0a81e35 --bases docs/write-surface-closure/evidence/cycle-34/bases.tsv --target 9043118 --work <scratch> --out <scratch>
+exit=0
+lane-b: rows 416: 沿用 74, 重裁 342

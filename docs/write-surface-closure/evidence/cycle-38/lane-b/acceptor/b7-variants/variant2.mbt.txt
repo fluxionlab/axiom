@@ -1,0 +1,17 @@
+
+///|
+/// acceptor variant 4: the capability held in a local binding and in a struct field.
+priv struct AccCapHolder {
+  cap : @kernel.Cap
+}
+
+///|
+pub async fn Controller::acc_b7_local_binding(
+  self : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  let k = @kernel.Cap::mint()
+  let h : AccCapHolder = { cap: k }
+  ignore(self.storage.create(h.cap, self.driver, entity, values, []))
+}

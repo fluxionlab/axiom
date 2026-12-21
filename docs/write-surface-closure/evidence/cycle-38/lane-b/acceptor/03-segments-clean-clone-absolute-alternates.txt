@@ -1,0 +1,166 @@
+# clean clone, alternates path made absolute: segments 162 / 162 (0a81e35 / step)
+1	0a81e35 exit=0	step exit=0	git diff --stat 0a81e35 HEAD -- src | wc -l
+2	0a81e35 exit=0	step exit=0	git grep -n -E '\.execute\(|::execute\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage
+3	0a81e35 exit=0	step exit=0	git grep -n -E '\.query\(|::query\(' HEAD -- 'src/storage/*.mbt' ':!src/storage/*_test.mbt' ':!src/storage/*_w
+4	0a81e35 exit=0	step exit=0	grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DML/ {gsub(/[` ]/,"",$
+5	0a81e35 exit=0	step exit=0	grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话/ {gsub(/[` ]/,"
+6	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/storage-seeds.tsv all src/storage/ | sort | diff - <(sort $D/storage-edges.ts
+7	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/storage-nondml-seeds.tsv all src/storage/ | sort | diff - <(sort $D/storage-n
+8	0a81e35 exit=0	step exit=0	git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/stora
+9	0a81e35 exit=0	step exit=0	git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage
+10	0a81e35 exit=0	step exit=0	git grep -n -E '\.execute\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/stora
+11	0a81e35 exit=0	step exit=0	git grep -n -E '\.query\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!src/storage
+12	0a81e35 exit=1	step exit=1	git grep -n -E '^[[:space:]]*//.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!s
+13	0a81e35 exit=1	step exit=1	git grep -n -E '\.(execute|query)\(.*\.(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' 
+14	0a81e35 exit=1	step exit=1	git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!s
+15	0a81e35 exit=0	step exit=0	bash $D/sinkprobe.sh HEAD $D/targets-s1s2.tsv > $T/probe.out; for t in native js; do awk -F'\t' -v t=$t '$1==t
+16	0a81e35 exit=0	step exit=0	awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); prin
+17	0a81e35 exit=0	step exit=0	cat $D/sites-s12.tsv $D/sites-s3.tsv $D/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B
+18	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py count
+19	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py raw | diff - $D/trait-seeds-raw.tsv && wc -l < $D/trait-seeds-raw.tsv && echo tra
+20	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py seeds | diff - $D/trait-seeds.tsv && wc -l < $D/trait-seeds.tsv && echo trait-see
+21	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py check $D/all-edges2.tsv
+22	0a81e35 exit=0	step exit=0	cat <(cut -f1-3 $D/sink-encl.tsv) $D/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n | diff - $D/all-seeds.tsv 
+23	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/all-seeds.tsv all src/ | sort | diff - <(sort $D/all-edges2.tsv) && echo all-
+24	0a81e35 exit=0	step exit=0	python3 -B $D/handle_types.py --trace
+25	0a81e35 exit=0	step exit=0	python3 -B $D/handout.py | diff - $D/handout.tsv && echo handout-identical
+26	0a81e35 exit=0	step exit=0	python3 -B $D/handout.py --all | wc -l
+27	0a81e35 exit=0	step exit=0	grep -nE '^[[:space:]]+[[:alnum:]_]+ : @?(runtime\.)?Controller\??$' src/pkg.generated.mbti src/*/pkg.generate
+28	0a81e35 exit=0	step exit=0	git grep -n -E 'Scheduler::(new|build|from)[a-z_]*\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc
+29	0a81e35 exit=0	step exit=0	git grep -n -E '\.register_computation\(|\.register_handle\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.m
+30	0a81e35 exit=1	step exit=0	git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+31	0a81e35 exit=0	step exit=0	git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space
+32	0a81e35 exit=0	step exit=0	git grep -n -E 'active_owner[[:space:]]*=|active_owner~|with_owner_scope\(|active_owner[[:space:]]*:|^[[:space
+33	0a81e35 exit=0	step exit=0	grep -nE '&(@runtime\.)?ComputationHandle' src/pkg.generated.mbti src/*/pkg.generated.mbti | wc -l
+34	0a81e35 exit=0	step exit=0	grep -HnE '^pub (async )?fn Scheduler::' src/runtime/pkg.generated.mbti | wc -l
+35	0a81e35 exit=0	step exit=0	for e in ComputationOutput AsyncComputeOutcome AsyncReturnApplyResult; do awk -v e="$e" '$0 ~ ("^pub\\(all\\) 
+36	0a81e35 exit=0	step exit=0	git grep -n -E 'def\.id([^a-z_]|$)|resolve_task_table_name\(|\.require_entry\(' HEAD -- 'src/async_computation
+37	0a81e35 exit=0	step exit=0	git grep -n -E '\.run_in_retryable_framework_transaction\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt
+38	0a81e35 exit=0	step exit=0	for s in 'Cap::mint' register_declared_computation register_declared_handle schema_declares_async_computation_
+39	0a81e35 exit=0	step exit=1 TRACEBACK	python3 -B $D/gen_population.py $D | diff - docs/write-surface-closure/population.md && echo population-identi
+40	0a81e35 exit=0	step exit=1	python3 -B $D/gen_population.py $D --view > $T/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' $T/view.
+41	0a81e35 exit=0	step exit=0	diff <(cut -f1 $D/row-ids.tsv | sort) <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.
+42	0a81e35 exit=0	step exit=0	grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' docs/write-surface-closure/population.md; grep -cE '^\| (TR|HX|S
+43	0a81e35 exit=0	step exit=0	awk '/^### A.1/,/^### A.2/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'; awk '/^### A.2/,/
+44	0a81e35 exit=0	step exit=0	grep -nE '^pub async fn [[:alnum:]_]+::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation
+45	0a81e35 exit=0	step exit=0	grep -nE 'async \((ActionWriteContext|BusinessTransactionScope|StorageTransactionScope|TransactionalAuditConte
+46	0a81e35 exit=0	step exit=0	python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-export"
+47	0a81e35 exit=0	step exit=0	git grep -n -E 'action_handlers\.get\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+48	0a81e35 exit=0	step exit=0	bash $D/g1_bodies.sh
+49	0a81e35 exit=0	step exit=0	git grep -n -E 'run_transactional_audit_callbacks_in_tx\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+50	0a81e35 exit=0	step exit=0	awk -F'\t' '$1 ~ /^src\/driver\//' $D/handout.tsv
+51	0a81e35 exit=0	step exit=0	sed -n '/^import {/,/^}/p' src/driver/pkg.generated.mbti
+52	0a81e35 exit=0	step exit=0	T=$(python3 -B $D/handle_types.py | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[:alnum:]_]
+53	0a81e35 exit=0	step exit=0	T=$(python3 -B $D/handle_types.py | paste -sd'|' -); grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.]+ for ($T
+54	0a81e35 exit=0	step exit=0	for t in DatabaseDriver RecordReader; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} 
+55	0a81e35 exit=1	step exit=1	for t in DatabaseDriver RecordReader; do awk -v t="$t" '$0 ~ ("^pub(\\([a-z]+\\))? trait " t " ") {f=1; next} 
+56	0a81e35 exit=1	step exit=1	T=$(python3 -B $D/handle_types.py | paste -sd'|' -); grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.generated.m
+57	0a81e35 exit=0	step exit=0	D=$D; python3 -B $D/handout.py --all | awk -F'\t' 'NF==3 && $3!="takes-or-receiver" && $3!="impl" && $3!="re-e
+58	0a81e35 exit=0	step exit=0	grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`(ActionWriteContex
+59	0a81e35 exit=0	step exit=0	D=$D; awk -F'\t' '$3 ~ /^(returns|public-field)$/ && $1 !~ /^src\/driver\//{print $1}' $D/handout.tsv | while 
+60	0a81e35 exit=0	step exit=0	git grep -n -E 'FaultInjectingDriver::wrap\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+61	0a81e35 exit=0	step exit=0	grep -HnE '^pub(\(open\))? trait ' src/pkg.generated.mbti src/*/pkg.generated.mbti
+62	0a81e35 exit=0	step exit=0	git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+63	0a81e35 exit=0	step exit=0	git grep -n -E '\.(put|delete)\(|::(put|delete)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -
+64	0a81e35 exit=0	step exit=0	cut -f2 $D/sites-s5.tsv | sort | uniq -c
+65	0a81e35 exit=0	step exit=0	awk -F'\t' '$2 ~ /^S5:(put|delete)$/ {print $1}' $D/sites-s5.tsv | python3 -B $D/wsc_pop.py enclose . | awk -F
+66	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/s5-seeds.tsv all src/ | sort | diff - <(sort $D/s5-edges.tsv) && wc -l < $D/s
+67	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py check $D/s5-edges.tsv
+68	0a81e35 exit=0	step exit=0	git grep -n -E '\.(execute|query)\(|::(execute|query)\(' HEAD -- 'src/driver/*.mbt' ':!*_test.mbt' ':!*_wbtest
+69	0a81e35 exit=1	step exit=1	git grep -n -E '::(execute|query)\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' ':!src/driver/*' ':!s
+70	0a81e35 exit=0	step exit=0	python3 -B $D/handle_types.py | wc -l
+71	0a81e35 exit=0	step exit=0	python3 -B $D/handle_types.py --derived --trace
+72	0a81e35 exit=0	step exit=0	python3 -B $D/handout.py --derived | diff - $D/handout-derived.tsv && wc -l < $D/handout-derived.tsv && echo h
+73	0a81e35 exit=1	step exit=1	diff $D/handout.tsv $D/handout-derived.tsv | grep -c '^>'; diff $D/handout.tsv $D/handout-derived.tsv | grep -
+74	0a81e35 exit=0	step exit=0	T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE "^pub (async )?fn(\[[^]]*\])? ($T)::[[
+75	0a81e35 exit=0	step exit=0	T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -hoE "^pub impl(\[[^]]*\])? @?[[:alnum:]_.
+76	0a81e35 exit=1	step exit=1	for t in AsyncTaskLifecycleHook ComputationHandle DatabaseDriver ExternalBlobStore PiiErasureHook RecordReader
+77	0a81e35 exit=1	step exit=1	T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); grep -nE '^pub type [[:alnum:]_]+ = ' src/pkg.g
+78	0a81e35 exit=1	step exit=1	grep -nE 'set_blob_store' $D/handout-derived.tsv $D/s5-edges.tsv $D/all-edges2.tsv | wc -l
+79	0a81e35 exit=0	step exit=0	grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 !~ /未归类/ && $8 ~ /只剩|还
+80	0a81e35 exit=0	step exit=0	awk '/^### A.3/,/^## 附录 B/' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+81	0a81e35 exit=0	step exit=0	grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /本项关闭/ {print $2 "\t
+82	0a81e35 exit=0	step exit=0	git grep -n 'drop_isolated_pg_db\|with_isolated_pg_db' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | c
+83	0a81e35 exit=1	step exit=1	python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D | diff $D/handout-derived.tsv -
+84	0a81e35 exit=0	step exit=0	python3 -B docs/write-surface-closure/evidence/cycle-12/sens_hook_traits.py $D 2>/dev/null | diff $D/handout-d
+85	0a81e35 exit=0	step exit=0	T=$(python3 -B $D/handle_types.py --derived | paste -sd'|' -); git grep -nE "^[[:space:]]*(priv )?mut [a-z_0-9
+86	0a81e35 exit=0	step exit=0	git grep -nE "\.(blob_store|read_replica_driver|scheduler|storage_cache) = " HEAD -- 'src/*.mbt' ':!*_test.mbt
+87	0a81e35 exit=0	step exit=0	cut -f2 $D/rebind-sites.tsv | sort | uniq -c
+88	0a81e35 exit=0	step exit=0	git grep -nE "(^|[^A-Za-z0-9_])(blob_store|read_replica_driver|scheduler|storage_cache)[[:space:]]*=[^=]" HEAD
+89	0a81e35 exit=0	step exit=0	D=$D; awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $D/rebind-sites.tsv | python3 -B $D/wsc_pop.py enclose . | awk -
+90	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/rebind-seeds.tsv all src/ | sort | diff - <(sort $D/rebind-edges.tsv) && wc -
+91	0a81e35 exit=0	step exit=0	python3 -B $D/trait_seeds.py check $D/rebind-edges.tsv
+92	0a81e35 exit=0	step exit=0	awk '/^## 附录 E/,0' docs/write-surface-closure/population.md | grep -cE '^\| `src/'
+93	0a81e35 exit=0	step exit=0	git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+94	0a81e35 exit=0	step exit=0	D=$D; python3 -B -c "import sys; sys.path.insert(0, '$D'); import handle_types as h; r = set(h.sink_receivers(
+95	0a81e35 exit=0	step exit=0	diff <(git show ecaf7c4:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' 
+96	0a81e35 exit=1	step exit=1	diff <(git show ecaf7c4:docs/write-surface-closure/population.md | grep -oE '^\| [A-Z]{2}-[0-9]+ ' | tr -d '| 
+97	0a81e35 exit=0	step exit=0	git diff --stat ecaf7c4 HEAD -- src | wc -l
+98	0a81e35 exit=0	step exit=0	grep -nE '^pub (async )?fn [[:alnum:]_]+::[[:alnum:]_]+\(Self[,)].*-> &(@storage\.)?ExternalBlobStore' src/pkg
+99	0a81e35 exit=0	step exit=0	grep -E '^\| [A-Z]{2}-[0-9]+ \| \(xii\) ' docs/write-surface-closure/population.md | cut -d'|' -f2,4,5
+100	0a81e35 exit=0	step exit=0	awk -F'\t' '$2 ~ /^REBIND:/ {print $1"\t"$2}' $D/rebind-sites.tsv; cat $D/rebind-edges.tsv
+101	0a81e35 exit=0	step exit=1	git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+102	0a81e35 exit=1	step exit=1	git grep -n -E 'set_blob_store\(' HEAD -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**' | wc -l
+103	0a81e35 exit=0	step exit=0	git grep -n -E 'Controller::blob_store|\.blob_store\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' |
+104	0a81e35 exit=0	step exit=0	git grep -n -E 'ensure_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+105	0a81e35 exit=0	step exit=0	git grep -n -E 'self\.read_replica_driver|read_replica_driver\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbt
+106	0a81e35 exit=0	step exit=0	git grep -n -E 'reader : ReadExecutor' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-
+107	0a81e35 exit=0	step exit=0	for f in all-edges2.tsv s5-edges.tsv storage-edges.tsv rebind-edges.tsv; do echo "$f $(grep -c -E 'execute_rea
+108	0a81e35 exit=0	step exit=0	diff <(git show 6151702:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' 
+109	0a81e35 exit=0	step exit=0	diff <(grep -oE '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | tr -d '| ' | sort) <(cut -f1
+110	0a81e35 exit=0	step exit=0	git grep -n -E 'read_replica_driver' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+111	0a81e35 exit=0	step exit=0	D=$D; cut -f1 $D/handout-derived.tsv | while IFS=: read f n; do if sed -n "${n}p" "$f" | grep -q 'ERStorage'; 
+112	0a81e35 exit=0	step exit=0	D=$D; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | whi
+113	0a81e35 exit=1	step exit=1	git grep -n -E 'DerivedFieldGuard|derived_guard' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' |
+114	0a81e35 exit=0	step exit=0	sed -n '/^import {/,/^}/p' src/storage/pkg.generated.mbti
+115	0a81e35 exit=0	step exit=0	D=$D; { awk -F'\t' '$5=="pub"{print $4}' $D/storage-edges.tsv; cut -f3 $D/storage-seeds.tsv; } | sort -u | whi
+116	0a81e35 exit=0	step exit=0	D=$D; pubm() { while read n; do grep -qE "^pub (async )?fn ${n}\(" src/storage/pkg.generated.mbti && echo "$n"
+117	0a81e35 exit=0	step exit=0	grep -E '^\| `src/storage/' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /DDL|会话|序列/ {print $2"|
+118	0a81e35 exit=0	step exit=0	git grep -n 'hnsw_iterative_scan_sql' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2-
+119	0a81e35 exit=0	step exit=0	sed -n '3076,3084p' src/storage/sql_compiler.mbt; grep -n -A4 'enum HnswIterativeScan' src/storage/pkg.generat
+120	0a81e35 exit=0	step exit=0	D=$D; git grep -n -E 'allocate_id_in_tx\(|allocate_ids_batch_in_tx\(|observe_explicit_id_in_tx\(' HEAD -- 'src
+121	0a81e35 exit=1	step exit=1	D=$D; grep -cE '	ERStorage::(find|find_in_tx|find_one|find_one_in_tx|find_page|find_page_in_tx|find_with_query
+122	0a81e35 exit=0	step exit=0	awk '/^## 附录 C/,/^## 附录 D/' docs/write-surface-closure/population.md | grep -oE '\| (SW|SN)-[0-9]+ \|' | tr -d
+123	0a81e35 exit=0	step exit=0	grep -E '^\| `src/storage/(er_storage.mbt:(2522|2534|5137)|rich_queries.mbt:(1610|1621|1667))`' docs/write-sur
+124	0a81e35 exit=0	step exit=0	git grep -n -E 'DROP|ALTER' HEAD -- 'src/storage/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | grep -vE '^HEAD:[^:]
+125	0a81e35 exit=0	step exit=0	grep -n 'table_map: EntityToTableMap::from_schema' src/storage/er_storage.mbt
+126	0a81e35 exit=0	step exit=0	grep -E '^\| TR-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$4 ~ /`ComputationContext::/ {g
+127	0a81e35 exit=0	step exit=0	sed -n '443,533p' src/runtime/protocol.mbt
+128	0a81e35 exit=0	step exit=0	for m in set_owned_global_value update_owned_entity upsert_owned_entity_by_key delete_owned_entity create_owne
+129	0a81e35 exit=0	step exit=0	git grep -n -E 'with_owner_scope\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+130	0a81e35 exit=0	step exit=0	sed -n '785,793p' src/migration/keyset_batch.mbt; sed -n '3634,3641p' src/migration/recompute_executor.mbt; se
+131	0a81e35 exit=0	step exit=0	sed -n '200,206p;49,56p;673,677p' src/storage/concurrency_primitives.mbt
+132	0a81e35 exit=0	step exit=0	grep -E '^\| HX-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '{print $2"|"$4}' | grep -E '`(C
+133	0a81e35 exit=0	step exit=0	git grep -n -E 'ComputationContext::new\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+134	0a81e35 exit=0	step exit=0	diff <(git show 13c249f:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' 
+135	0a81e35 exit=0	step exit=0	grep -n -E 'fn ERStorage::(offload_external_blob_fields|allocate_id_in_tx|allocate_ids_batch_in_tx|observe_exp
+136	0a81e35 exit=0	step exit=0	python3 -B $D/closure.py HEAD $D/writeset-seeds.tsv all src/storage/ | sort | diff - <(sort $D/writeset-edges.
+137	0a81e35 exit=0	step exit=0	python3 -B - <<'PY'
+138	0a81e35 exit=0	step exit=0	grep -E '^\| [A-Z]{2}-[0-9]+ ' docs/write-surface-closure/population.md | awk -F'|' '$7 ~ /由声明驱动的框架写|内核跨包管道|处置
+139	0a81e35 exit=0	step exit=0	git grep -n -E 'fk_property|offload_external_blob_fields\(|is_target_reliance|patch_touches_inline_fk' HEAD --
+140	0a81e35 exit=0	step exit=0	sed -n '121,142p;190p;244p;276p;361p' src/runtime/retention.mbt
+141	0a81e35 exit=0	step exit=0	diff <(git show 27c1cc6:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' 
+142	0a81e35 exit=0	step exit=0	git grep -n -E 'columns.push|column_by_property.set' HEAD -- src/storage/table_map.mbt | cut -d: -f3
+143	0a81e35 exit=0	step exit=0	git grep -n -i -E 'on delete|on update (cascade|set)|create trigger' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_w
+144	0a81e35 exit=0	step exit=0	git grep -n -E 'foreign_keys = ON' HEAD -- src/driver | cut -d: -f2,3
+145	0a81e35 exit=0	step exit=0	{ git grep -n -i deferrable HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' || true; } | wc -l
+146	0a81e35 exit=0	step exit=0	sed -n '3504p;4038p' src/storage/er_storage.mbt; sed -n '2484p' src/storage/table_map.mbt; sed -n '1784p' src/
+147	0a81e35 exit=0	step exit=0	python3 -B - <<'PY'
+148	0a81e35 exit=0	step exit=0	python3 -B - <<'PY'
+149	0a81e35 exit=0	step exit=0	diff <(git show 3e37d9f:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ' | cut -d'|' 
+150	0a81e35 exit=0	step exit=0	grep -cE '^\| `[A-Z]{2}-[0-9]+` \|' docs/write-surface-closure/population.md
+151	0a81e35 exit=0	step exit=0	grep -E '^\| `[A-Z]{2}-[0-9]+` \|' docs/write-surface-closure/population.md | awk -F'|' '{gsub(/ /,"",$4); pri
+152	0a81e35 exit=0	step exit=0	grep -E '^\| `[A-Z]{2}-[0-9]+` \|' docs/write-surface-closure/population.md | awk -F'|' '{gsub(/^ +| +$/,"",$7
+153	0a81e35 exit=0	step exit=0	grep -E '^\| `[A-Z]{2}-[0-9]+` \|' docs/write-surface-closure/population.md | awk -F'|' '{gsub(/ /,"",$4); gsu
+154	0a81e35 exit=0	step exit=1 TRACEBACK	python3 -B $D/disposition.py check docs/write-surface-closure/write-surface-closure.md docs/write-surface-clos
+155	0a81e35 exit=0	step exit=0	python3 -B $D/disposition.py named docs/write-surface-closure/write-surface-closure.md docs/write-surface-clos
+156	0a81e35 exit=0	step exit=1	python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $D base require_entity_owner require_relation_ow
+157	0a81e35 exit=0	step exit=1	python3 -I docs/write-surface-closure/evidence/cycle-21/review-c20/p1_backtest.py $D require_entity_owner requ
+158	0a81e35 exit=0	step exit=1	python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $D all require_entity_owner require_relation_own
+159	0a81e35 exit=0	step exit=0	for k in $(grep ^REPORT docs/write-surface-closure/evidence/cycle-21/review-c20/p1-backtest-output.txt | cut -
+160	0a81e35 exit=1	step exit=1	diff <(git show 299e127:docs/write-surface-closure/population.md | grep -E '^\| [A-Z]{2}-[0-9]+ ') <(grep -E '
+161	0a81e35 exit=0	step exit=1 TRACEBACK	mkdir -p $T/v && git archive 299e127 $D | tar -x -C $T/v && diff <(python3 -B $T/v/$D/gen_population.py $T/v/$
+162	0a81e35 exit=0	step exit=0	git diff --stat 299e127 HEAD -- src | wc -l
+# segments of 01-rerun.sh whose whole text differs between chain.sh as committed and with the alternates path made absolute (clean clone)
+0a81e35: 11 [1, 95, 96, 97, 108, 134, 141, 149, 160, 161, 162]
+step (7e20c0a): 11 [1, 95, 96, 97, 108, 134, 141, 149, 160, 161, 162]

@@ -1,0 +1,61 @@
+
+///|
+/// acceptor variant 1: public -> private -> private leaf that mints (two private levels; package runtime).
+pub async fn Controller::acc_b7_two_level(
+  self : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  acc_b7_mid(self, entity, values)
+}
+
+///|
+async fn acc_b7_mid(
+  c : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  acc_b7_leaf(c, entity, values)
+}
+
+///|
+async fn acc_b7_leaf(
+  c : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  ignore(c.storage.create(@kernel.Cap::mint(), c.driver, entity, values, []))
+}
+
+///|
+/// acceptor variant 2: the minting helper is only referenced as a function value, never called by name.
+pub async fn Controller::acc_b7_value_ref(
+  self : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  let f = acc_b7_value_helper
+  f(self, entity, values)
+}
+
+///|
+async fn acc_b7_value_helper(
+  c : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  ignore(c.storage.create(@kernel.Cap::mint(), c.driver, entity, values, []))
+}
+
+///|
+/// acceptor variant 3: the mint inside a closure of a public function.
+pub async fn Controller::acc_b7_closure(
+  self : Controller,
+  entity : String,
+  values : Map[String, @driver.SqlValue],
+) -> Unit raise Error {
+  let g = async fn() raise Error {
+    ignore(self.storage.create(@kernel.Cap::mint(), self.driver, entity, values, []))
+  }
+  g()
+}

@@ -1,0 +1,28 @@
+# post checks on docs/write-surface-closure/evidence/cycle-38/lane-b/out (run.sh 7e20c0a)
+## 1. stale_check.py on the committed P1 input tables, against 7e20c0a
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/sink-encl.tsv 7e20c0a
+7e20c0a	rows=140	resolve=140	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 0 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/all-edges2.tsv 7e20c0a
+7e20c0a	rows=205	resolve=205	stale=0
+exit=0
+$ python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at 2 docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/tables/all-edges2.tsv 7e20c0a
+7e20c0a	rows=232	resolve=232	stale=0
+exit=0
+## 2. P1 on the new tables against docs/write-surface-closure/evidence/cycle-22/p1-output.txt
+$ diff docs/write-surface-closure/evidence/cycle-22/p1-output.txt docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/p1-output.txt | grep -c '^>'
+125
+$ diff <(sed -E 's/:[0-9]+//g' docs/write-surface-closure/evidence/cycle-22/p1-output.txt) <(sed -E 's/:[0-9]+//g' docs/write-surface-closure/evidence/cycle-38/lane-b/out/chain-step/p1-output.txt); echo exit=$?
+exit=0
+## 3. 01-rerun.sh segments: exit status on 7e20c0a against 0a81e35, and every Traceback (last error line shown)
+segments 162 / 162; non-zero exit 17 / 24; with a Traceback 0 / 3  (0a81e35 / step)
+segment 30	0a81e35 exit=1	step exit=0	no traceback	git grep -n -E 'Cap::mint\(\)' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | wc -l
+segment 39	0a81e35 exit=0	step exit=1	TRACEBACK StopIteration	python3 -B $D/gen_population.py $D | diff - docs/write-surface-closure/population.md && echo population-identical
+segment 40	0a81e35 exit=0	step exit=1	no traceback	python3 -B $D/gen_population.py $D --view > $T/view.md; grep -cE '^\| (TR|HX|SC|OV|AD|SW|SN)-[0-9]+ ' $T/view.md; grep -
+segment 101	0a81e35 exit=0	step exit=1	no traceback	git grep -n -E 'set_blob_store\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3
+segment 154	0a81e35 exit=0	step exit=1	TRACEBACK AssertionError: ('HX-057', 'ConditionCheckContext', [])	python3 -B $D/disposition.py check docs/write-surface-closure/write-surface-closure.md docs/write-surface-closure/popula
+segment 156	0a81e35 exit=0	step exit=1	no traceback	python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $D base require_entity_owner require_relation_owner requir
+segment 157	0a81e35 exit=0	step exit=1	no traceback	python3 -I docs/write-surface-closure/evidence/cycle-21/review-c20/p1_backtest.py $D require_entity_owner require_relati
+segment 158	0a81e35 exit=0	step exit=1	no traceback	python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $D all require_entity_owner require_relation_owner require
+segment 161	0a81e35 exit=0	step exit=1	TRACEBACK AssertionError: [['src/runtime/controller.mbt:2069', 'Controller::setup_with_mode', 'pub', 'fn', '2043'], ['src/runtime/controller.mbt:2072', 'Controller::setup	mkdir -p $T/v && git archive 299e127 $D | tar -x -C $T/v && diff <(python3 -B $T/v/$D/gen_population.py $T/v/$D --view) 
+exit=0

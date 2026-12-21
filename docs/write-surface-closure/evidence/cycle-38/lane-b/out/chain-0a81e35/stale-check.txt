@@ -1,0 +1,9 @@
+## stale_check.py --at 0 sink-encl.tsv HEAD
+HEAD	rows=140	resolve=140	stale=0
+exit=0
+## stale_check.py --at 0 all-edges2.tsv HEAD
+HEAD	rows=205	resolve=205	stale=0
+exit=0
+## stale_check.py --at 2 all-edges2.tsv HEAD
+HEAD	rows=232	resolve=232	stale=0
+exit=0
