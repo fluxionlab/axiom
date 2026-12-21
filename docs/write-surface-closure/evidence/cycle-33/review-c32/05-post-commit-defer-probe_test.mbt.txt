@@ -1,0 +1,66 @@
+///|
+/// Review c32 probe (not part of the repository): can a post-commit handler, through the public
+/// field `PostCommitContext.after_dispatch_context`, make the kernel's trigger drain reschedule a
+/// `_ScheduledTrigger_` row that the interaction itself did not defer?
+async fn review_c32_probe(driver : &@axiom.DatabaseDriver, with_post_commit : Bool) -> String {
+  let task_ent = @axiom.Entity::new("PTask", properties=[
+    @axiom.Property::string("status"),
+    @axiom.Property::new(
+      "due_at_ms",
+      @axiom.PropertyKind::Scalar(@axiom.ScalarType::Timestamp),
+    ),
+  ])
+  let tick = @axiom.Interaction::internal(
+    name="PTick",
+    action=@axiom.Action::new("PTick", kind=@axiom.ActionKind::Update),
+  )
+  let trig = @axiom.ScheduledTriggerSpec::new(
+    name="p_timer",
+    host_entity="PTask",
+    due_at_property="due_at_ms",
+    match_exp=Some(
+      @axiom.BoolExp::atom("status", @axiom.MatchOp::Eq(Json::string("open"))),
+    ),
+    target_interaction=Some("PTick"),
+  )
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("p_mod", entities=[task_ent], interactions=[tick], scheduled_triggers=[trig]),
+  ])
+  let clock = @axiom.ManualClock::new(initial_ms=1000L)
+  let managed = @axiom.new_managed_controller(schema, driver, clock~)
+  let ctrl = managed.controller
+  ctrl.setup()
+  let _ = ctrl.create_fact(
+    "PTask",
+    Map([
+      ("id", @axiom.SqlValue::Text("t1")),
+      ("status", @axiom.SqlValue::Text("open")),
+      ("due_at_ms", @axiom.SqlValue::Int(5000L)),
+    ]),
+  )
+  // the interaction's own handler does not defer
+  ctrl.register_action("PTick", fn(_wctx, _ictx) { () })
+  if with_post_commit {
+    ctrl.register_post_commit("PTick", async fn(pc) {
+      pc.after_dispatch_context.set(
+        @axiom.scheduled_trigger_defer_due_at_key,
+        Json::string("9000"),
+      )
+      None
+    })
+  }
+  let out = managed.drain_due_triggers(now_ms=Some(5000L))
+  Debug::to_repr(out).to_string()
+}
+
+///|
+async test "review c32 probe: post-commit handler edits after_dispatch_context" {
+  let d1 = @axiom.SqliteDriver::open_memory()
+  let control = review_c32_probe(d1, false)
+  @axiom.DatabaseDriver::close(d1)
+  let d2 = @axiom.SqliteDriver::open_memory()
+  let attack = review_c32_probe(d2, true)
+  @axiom.DatabaseDriver::close(d2)
+  println("CONTROL (no post-commit handler): " + control)
+  println("ATTACK (post-commit handler sets the reserved key): " + attack)
+}
