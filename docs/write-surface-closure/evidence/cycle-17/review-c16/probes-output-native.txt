@@ -1,0 +1,24 @@
+E1 control create_owned_entity: DerivedFieldWriteForbidden
+E1 attack ensure_group_host_by_key: accepted
+E1 PHost rows before=0 after=2
+E1 row k=Some(Text("a1")) note=Some(Null)
+E1 row k=Some(Text("rogue-key")) note=Some(Text("rogue-note"))
+E2 Schema::compile accepted
+E2 Mirror rows after make=1
+E2 link MirrorDep: ok; link RefMirror: ok
+E2 before kill: Dep=1 MirrorDep=1 RefMirror=1
+E2 kill: ok
+E2 after kill: Mirror=0 Dep=0 MirrorDep=0 RefMirror=0 RefE=1
+E3 Schema::compile accepted
+E3 mode=none: ok
+E3 mode=plain: ok
+E3 mode=foreign: ok
+E3 after: Own=3 OwnW=1 OwnW2=1
+E4 setup: ok
+E4 create Src4: ok
+E4 PHost4 rows=1
+E4 row k=Some(Text("zzz")) tag=Some(Int(1))
+E4-control setup: ok
+E4-control create Src4: ok
+E4-control PHost4 rows=0
+Total tests: 5, passed: 5, failed: 0.
