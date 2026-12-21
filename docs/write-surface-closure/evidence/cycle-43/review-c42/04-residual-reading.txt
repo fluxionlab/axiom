@@ -1,0 +1,45 @@
+# 04 补量里 7 条未归属残差的读码线索（d7035e6，读码，未运行；归属由第 (5b) 步的闭合核对确立）
+
+残差属主（acceptor/03-window-stats.txt）：Entity:MigDrv 4、Entity:MigMir 1、Entity:SmAlert 2
+
+## 1. SmAlert：状态回调先经上下文建行再抛错（注入的回滚检查）
+  callbacks.register_state_mutation("emit_alert_failing", async fn(
+    ctx,
+    _prev,
+    _next,
+    _ev,
+  ) raise @runtime.RuntimeError {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity(
+      "SmAlert",
+      Map([("level", @driver.SqlValue::Text("ghost"))]),
+      emitted,
+    )
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation="entity:SmAlert",
+      message="injected mutation failure for rollback check",
+    )
+
+## 2. MigDrv、MigMir：所在的破坏性迁移模糊测试在偶数种子上注入故障并 kill-resume
+///
+/// Verifies approval necessity invariant (every `DestructiveScope` must name a v1 existing record
+/// and list deduplicated pre-migration row IDs), even-seed fault-injected kill-resume across fresh
+/// `Controller`/driver instances, independent naive oracles, and post-migration incremental write smoke
+/// on both SQLite and real PostgreSQL (`127.0.0.1:55439`).
+
+  let rng = MigFuzzRng::new(seed)
+  let mutation = destr_pick_mutation(seed, rng, bad_truth)
+  let blocked = destr_is_blocked(mutation)
+  let inject_fault = !blocked && seed % 2 == 0
+  let clock = @runtime.ManualClock::new(
+  // ---- Phase 2B: Allowed destructive/change migration (with even-seed kill-resume) ----
+  let all_fault_points = all_migration_fault_points()
+  if inject_fault {
+    let use_driver_fault = seed % 4 == 0
+    let drv_try1 = open_driver()
+    let fail_call = 2 + rng.next_int(22)
+    let picked_pt = all_fault_points[1 +
+      rng.next_int(all_fault_points.length() - 1)]
+    let (drv_for_try1, fault_drv_opt, phase_inj_opt) : (
+
+## 3. 推断（未运行）：两处都是「记账之后、到达输出点之前抛错」的尝试，所在事务回滚；若属实，残差在比对与只用内核账两种形态下都不传播，不影响形态的选择。
