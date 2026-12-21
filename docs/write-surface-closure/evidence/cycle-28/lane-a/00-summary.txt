@@ -8,7 +8,9 @@ the lane-A worktree, bash unless noted.
                                     is appended at the end of the file.
 03-read-entry-test-discrimination.txt  self-check of the two new tests: three mutants of ERStorage::read_external_blob
                                     (one byte short; binds a store on read; store error reported as NotFound), each fails
-                                    on its assertion, restored source passes.
+                                    on its assertion, restored source passes. Rerun on a23bfa2 after review (the first run
+                                    preceded the final moon fmt, so its storage-test line numbers were stale): storage test
+                                    fails at lines 116 / 155 / 165, runtime test at line 124.
 04-outsider.sh                      contract 1 A (3) supplement (design D-08): outsider module in a scratch workspace with
                                     the axiom tree of <rev>; A1-A3 take the store through the three accessors and delete a
                                     payload (A2, A3 inside a SetupAcceptanceHook, i.e. through the hook parameter); A4, A5
@@ -37,3 +39,5 @@ the lane-A worktree, bash unless noted.
 09-ungated-storage-symbols*.txt     evidence/cycle-25/gate/07-ungated-storage-symbols.sh on d8989bb (3) and a23bfa2 (0).
 10-probes.txt                       evidence/cycle-27/gate/10-probes.sh a23bfa2: identical to cycle 27's output apart from
                                     short shas.
+11-read-entry-signature-lines.txt  D-16 signature condition 2: the .mbti lines added by the step; the 6 lines of the read
+                                    entry and its error type contain none of ExternalBlobStore, put, delete, kernel.
