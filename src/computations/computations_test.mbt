@@ -27,7 +27,12 @@ async test "CountHandle direct incremental delta contract and unimplemented comp
   let next_val = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
     tx,
   ) {
-    let ctx = @runtime.ComputationContext::new(storage~, tx~, now_ms=100L)
+    let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
+      storage~,
+      tx~,
+      now_ms=100L,
+    )
     @runtime.ComputationHandle::compute_incremental(
       count_handle,
       ctx,

@@ -103,7 +103,11 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
         request.record_name +
         "|id=" +
         request.record_id
-      ctx.set_internal_state(key, @driver.SqlValue::Text(encoded))
+      ctx.set_internal_state(
+        @kernel.Cap::mint(),
+        key,
+        @driver.SqlValue::Text(encoded),
+      )
     }
     None => ()
   }
@@ -626,6 +630,7 @@ async fn verify_m032_scoped_sequence_range_suite(
     tx,
   ) {
     let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage=ctrl.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=ctrl.now_ms(),
@@ -766,6 +771,7 @@ async fn verify_m032_scoped_sequence_range_suite(
       tx,
     ) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=ctrl.now_ms(),

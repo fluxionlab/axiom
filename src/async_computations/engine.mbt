@@ -824,6 +824,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
 
       // Step 7: Invoke async_return, apply result, propagate downstream, mark `applied`, before_commit
       let comp_ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),

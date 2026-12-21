@@ -2366,7 +2366,12 @@ async fn verify_r1_rejected_dynamic_view_hosts(
     let _ : Unit = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
       tx,
     ) {
-      let ctx = @runtime.ComputationContext::new(storage~, tx~, now_ms=100L)
+      let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage~,
+        tx~,
+        now_ms=100L,
+      )
 
       // compute_full(Some("r1"))
       let cf1 = try {

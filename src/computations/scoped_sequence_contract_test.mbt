@@ -993,6 +993,7 @@ async fn verify_q04_c2_q1_scoped_sequence_suite(
       tx,
     ) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=400L,
@@ -3262,6 +3263,7 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
   )
   let _ = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage=ctrl.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=0L,

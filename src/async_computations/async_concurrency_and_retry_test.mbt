@@ -929,6 +929,7 @@ async fn run_c2_p2_retry_contract_on_driver(
         // Perform a real transactional write into `_RealDictionary_` so rollback of
         // failed attempts is directly observable via the encapsulated context API
         rctx.comp_ctx.set_internal_state(
+          @kernel.Cap::mint(),
           "__axiom_test_retry_audit:" +
           res_str +
           "_attempt_" +
@@ -1438,6 +1439,7 @@ async test "handle_async_return retryable framework transaction (RequireSerializ
               ":" +
               slot
             rctx.comp_ctx.set_internal_state(
+              @kernel.Cap::mint(),
               own_key,
               @driver.SqlValue::Text("inactive"),
             )

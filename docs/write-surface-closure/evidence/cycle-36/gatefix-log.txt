@@ -1,0 +1,5 @@
+iteration 1: 1 error locations, patched 1, unmatched 0 []
+iteration 2: 15 error locations, patched 5, unmatched 0 []
+iteration 3: 37 error locations, patched 19, unmatched 0 []
+iteration 4: 6 error locations, patched 4, unmatched 0 []
+iteration 5: 0 errors (exit 0); done; 29 call sites patched; 2s

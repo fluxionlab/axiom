@@ -197,7 +197,11 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
     _ => 0L
   }
   if cancelled {
-    ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
+    ctx.set_internal_state(
+      @kernel.Cap::mint(),
+      sub_rt_next_key(rid),
+      @driver.SqlValue::Null,
+    )
     ctx.schedule_timer(
       @runtime.TimerScheduleRequest::new(
         trigger_key=sub_rt_trigger_key(rid),
@@ -230,6 +234,7 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   match next_opt {
     Some(next_ms) => {
       ctx.set_internal_state(
+        @kernel.Cap::mint(),
         sub_rt_next_key(rid),
         @driver.SqlValue::Int(next_ms),
       )
@@ -246,7 +251,12 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
         ),
       )
     }
-    None => ctx.set_internal_state(sub_rt_next_key(rid), @driver.SqlValue::Null)
+    None =>
+      ctx.set_internal_state(
+        @kernel.Cap::mint(),
+        sub_rt_next_key(rid),
+        @driver.SqlValue::Null,
+      )
   }
   @runtime.ComputationOutput::Value(@driver.SqlValue::Text(stage))
 }

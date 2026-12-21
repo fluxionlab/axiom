@@ -501,7 +501,12 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
   let unsup_err : Error? = try {
     let st = @storage.ERStorage::new(schema, @driver.Dialect::Sqlite)
     let _ = @driver.with_transaction(@kernel.Cap::mint(), raw, async fn(tx) {
-      let ctx = @runtime.ComputationContext::new(storage=st, tx~, now_ms=1000L)
+      let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage=st,
+        tx~,
+        now_ms=1000L,
+      )
       let _ = bad_h.compute_full(ctx, None)
     })
     None
@@ -562,6 +567,7 @@ async test "v2 KeyedProjection: factory registration, error guards & real upsert
       tx,
     ) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=ctrl_race.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=2000L,

@@ -233,10 +233,10 @@ pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @s
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
 pub async fn ComputationContext::lock_internal_state(Self, String) -> @driver.SqlValue? raise RuntimeError
-pub fn ComputationContext::new(storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
 pub async fn ComputationContext::schedule_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
 pub fn ComputationContext::schema(Self) -> @core.Schema
-pub async fn ComputationContext::set_internal_state(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
+pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise RuntimeError
 pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
 pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
 pub fn ComputationContext::tx_id(Self) -> Int64

@@ -2321,6 +2321,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
       }
     }
     let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage~,
       tx~,
       now_ms=@driver.current_time_ms(),
@@ -2399,6 +2400,7 @@ pub async fn reserve_sequence_range(
     "reserve_sequence_range:" + spec.name,
     async fn(tx, _iso, _attempt) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=controller.now_ms(),

@@ -1078,6 +1078,7 @@ async fn assert_all_editorial_counts_match_full_recompute(
     @runtime.ComputationOutput,
   ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
     let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=0L,
@@ -1125,6 +1126,7 @@ async fn assert_all_editorial_counts_match_full_recompute(
       @runtime.ComputationOutput,
     ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=0L,
@@ -1156,6 +1158,7 @@ async fn assert_all_editorial_counts_match_full_recompute(
       @runtime.ComputationOutput,
     ) = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=controller.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=0L,

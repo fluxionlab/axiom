@@ -2924,7 +2924,7 @@ async fn set_internal_state_in_tx(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise @runtime.RuntimeError {
-  ctx.set_internal_state(key, val)
+  ctx.set_internal_state(@kernel.Cap::mint(), key, val)
 }
 
 ///|

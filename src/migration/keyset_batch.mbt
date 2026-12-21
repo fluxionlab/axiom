@@ -1587,6 +1587,7 @@ async fn run_batched_short_tx_phase2(
                 clear_transform_state=clear_tf,
               )
               let comp_ctx = @runtime.ComputationContext::new(
+                @kernel.Cap::mint(),
                 storage=controller.storage(@kernel.Cap::mint()),
                 tx~,
                 now_ms=controller.now_ms(),
@@ -1683,6 +1684,7 @@ async fn run_batched_short_tx_phase2(
                   stats=Some(stats_tracker),
                 )
                 let comp_ctx = @runtime.ComputationContext::new(
+                  @kernel.Cap::mint(),
                   storage=controller.storage(@kernel.Cap::mint()),
                   tx~,
                   now_ms=controller.now_ms(),

@@ -136,6 +136,7 @@ pub struct ComputationContext {
 ///|
 /// Constructs a `ComputationContext` for transactional execution.
 pub fn ComputationContext::new(
+  _cap : @kernel.Cap,
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
@@ -552,6 +553,7 @@ pub async fn ComputationContext::lock_internal_state(
 /// Keys must start with `"__axiom_"`; any other key raises `DerivedFieldWriteForbidden`.
 pub async fn ComputationContext::set_internal_state(
   self : ComputationContext,
+  _cap : @kernel.Cap,
   key : String,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {

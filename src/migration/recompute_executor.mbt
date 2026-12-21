@@ -4274,6 +4274,7 @@ async fn run_migration_recomputations_in_tx(
     }
 
     let comp_ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=tx_now_ms,

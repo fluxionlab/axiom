@@ -755,6 +755,7 @@ impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
   self.async_payloads.push((computation_id, payload))
   let seq = self.async_payloads.length().to_string()
   ctx.set_internal_state(
+    @kernel.Cap::mint(),
     "__axiom_mock_async:" + seq + ":" + computation_id,
     @driver.SqlValue::Int(ctx.now_ms),
   )

@@ -1320,6 +1320,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
     tx,
   ) {
     let ctx = @runtime.ComputationContext::new(
+      @kernel.Cap::mint(),
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=500L,
@@ -3104,6 +3105,7 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     driver,
     async fn(tx) {
       let ctx = @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
         storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=0L,
