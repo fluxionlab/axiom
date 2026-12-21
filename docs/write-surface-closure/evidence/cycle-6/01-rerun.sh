@@ -382,3 +382,22 @@ CMD
 )"
 # Guard: the 416 rows of the second-rework dispatch commit 3e37d9f keep their ids and first five columns
 run "diff <(git show 3e37d9f:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ' | cut -d'|' -f2-6) <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P | cut -d'|' -f2-6) && echo first-five-columns-identical-3e37d9f"
+# M-02 step 8: disposition list (section 1 (xv), appendix H) and D-19 P1 (section 1 (xvi))
+A8='^\| `[A-Z]{2}-[0-9]+` \|'
+run "grep -cE '$A8' $P"
+run "grep -E '$A8' $P | awk -F'|' '{gsub(/ /,\"\",\$4); print \$4}' | sort | uniq -c"
+run "grep -E '$A8' $P | awk -F'|' '{gsub(/^ +| +\$/,\"\",\$7); print \$7}' | sort | uniq -c"
+run "grep -E '$A8' $P | awk -F'|' '{gsub(/ /,\"\",\$4); gsub(/ /,\"\",\$7)} \$4==\"\" || \$7==\"\"' | wc -l"
+# the line 'unlocked closing rows:' pairs ids with dispositions; it is left out of the log (the rows are in appendix H)
+run "python3 -B $D/disposition.py check docs/write-surface-closure/write-surface-closure.md $P | grep -v '^unlocked closing rows:'"
+run "python3 -B $D/disposition.py named docs/write-surface-closure/write-surface-closure.md $P | grep '^== '"
+C8='require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned'
+E8=docs/write-surface-closure/evidence/cycle-22
+run "python3 -I $E8/p1.py $D base $C8 | diff - docs/write-surface-closure/evidence/cycle-21/review-c20/p1-backtest-output.txt && echo p1-backtest-identical"
+run "python3 -I docs/write-surface-closure/evidence/cycle-21/review-c20/p1_backtest.py $D $C8 | diff - docs/write-surface-closure/evidence/cycle-21/review-c20/p1-backtest-output.txt && echo p1-backtest-original-script-identical"
+run "python3 -I $E8/p1.py $D all $C8 > $T/p1.out && diff $T/p1.out $E8/p1-output.txt && echo p1-output-identical && grep -E '^(== |entries )' $T/p1.out"
+run "for k in \$(grep ^REPORT docs/write-surface-closure/evidence/cycle-21/review-c20/p1-backtest-output.txt | cut -f2); do sed -n '/^== union/,\$p' $T/p1.out | grep -q \"^REPORT	\$k	\" || echo MISSING \$k; done; echo p1-union-includes-backtest-reports"
+# Guards: section-3 rows unchanged since the step-8 dispatch commit 299e127; the no-classification view unchanged
+run "diff <(git show 299e127:$P | grep -E '^\\| [A-Z]{2}-[0-9]+ ') <(grep -E '^\\| [A-Z]{2}-[0-9]+ ' $P) && echo section3-rows-identical-299e127"
+run "mkdir -p $T/v && git archive 299e127 $D | tar -x -C $T/v && diff <(python3 -B $T/v/$D/gen_population.py $T/v/$D --view) <(python3 -B $D/gen_population.py $D --view) && echo view-identical-299e127"
+run "git diff --stat 299e127 HEAD -- src | wc -l"
