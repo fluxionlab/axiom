@@ -47,3 +47,27 @@
 - **进度量**：`ungated-plumbing` 3 → 1。
 - **向主 agent 的提问**：无。
 - **本轮用量**：无（执行环境未向工作者报告）。
+
+## 第 41 圈 A 路 · 验收者 · 2026-12-22 · M-04 第 (3) 步
+
+- **模型与强度**：Claude Opus 5.5 high（新起；中途上下文压缩一次，压缩后接着做）。
+- **结论**：接受。
+  - 结论写在 `acceptance.md`，阻塞卡片 0。M-04 保持 `开放`；`next-step` 的 A 路指向 M-04 第 (4) 步（D-12）。
+  - B6 对照量：本路本步首验接受 1/1，阻塞卡片 0。
+- **对上一轮预期的核对**（`85b5b54` 上验收记录 A 路「下一圈的预期」），三条都命中：
+  1. `m04-initial.sh` 在 `ef32873` 上报 `ungated 1`，只剩 TR-158。
+  2. 本角色复跑 `escape-proof.sh`：在 `1691678` 的工作副本上对 `85b5b54` 是 `red [test-failure]`，在 `ef32873` 上是 `green`，native 与 js 各一次；台账有条目。
+  3. `ci.sh` 退出码 0，82 / 849 / 816。
+- **偏离某项做法**：
+  1. 独立裁定之前已经读了本步的源码与测试差异。它们是核验对象，不是工作者的处置理由。另外看过提交标题与文件名。都写在 `acceptance.md` 的读序里。
+  2. 反向比对用第 40 圈 `rev_compare.py` 的副本，只改参照提交与划分表来源（取 `85b5b54` 上的 `test-changes.md`），目的是不读本步对它的改动。
+  3. `evidence/cycle-34/outsider.py` 的工作目录写死在另一角色的暂存子目录，本角色运行只改这一路径的副本。
+  4. 工作者另跑的第 40 圈 `gates.sh`、三条最近测试的逃逸证明与探针 B 没有复跑，原因写在 `acceptance.md`。
+- **证据位置**：`docs/write-surface-closure/evidence/cycle-41/lane-a/acceptor/`，索引是 `02-checks.txt`。独立裁定 `01-independent-adjudication.md` 与当时的输出一起单独提交为 `4cc1472`，早于读提案。
+- **实际投入**：墙钟约 00:53（任务分支派发提交 `58191c3` 00:53:33）到本条写下时 01:14，加顾问之后的修正与提交。主要的机器时间有：`ci.sh` 一次 154 秒；`escape-proof.sh` 红绿各两次；变体两轮（第二轮由提交的 `mutations.sh` 复跑全部）；第 38 圈 `gates.sh` 一次；`outsider_ts.py`、`outsider.py`、`outsider41.py` 各两个目标；B (7) 上溯两次。
+- **本轮用量**：无（执行环境未向验收者报告）。
+- **下一步**：M-04 第 (4) 步（D-12），完成条件与三条预期写在 `acceptance.md`「下一步要达成的结果」。
+- **缺陷分类**（`缺陷 | 规则出处 | 机制·模块 | 漏掉的条件 | 卡号及结论 | 证据或修复提交`）：
+  - 计算的写属主取自应用 handle 的自报值 | 设计 D-11 (ii)(iii)、F-10；契约 1 A 类第 (5) 段 | admission-policy · runtime | 属主的来源：自报值与声明不符、随调用变化、与应用共享可变数组、工厂改动收到的声明 | 无卡；台账 `2026-12-22-computation-owner-from-handle-self-report.md`，closed，本步修复，验收者复核接受 | `7186421`；`acceptor/escape-red.txt`、`escape-green.txt`、`mutations-rerun.txt`
+  - 夹具二改写使 `@secret` 明文泄漏检查落空（步内引入、步内修正） | 契约 3 C 类（原断言在保留入口下仍被断言）、设计 R-07 | 夹具改写 · async_computations 测试 | 交互事件保存的载荷去掉 `@secret` 列，状态机读不到秘密；对账只在 Outbox 与定时器载荷里找明文，库里没有秘密时检查必然通过 | 无卡；工作者在顾问之后自行修正，验收者以探针 P1 与 P1-neg 确认，接受 | `ef32873`；`acceptor/probe-fuzz-secret.txt`
+  - 测试覆盖缺口：`PinnedHandle::id()` 的钉住与 `ComputationContext::new` 的属主复制都没有测试抓到 | 设计 D-11 (ii)(iii) | admission-policy · runtime | 红测试清单只列 `target()` 的四种来源与 `with_owner_scope` | 无卡；不阻塞，`id()` 写进第 (4) 步的不变量，`new` 由能力闸覆盖 | `acceptor/mutations-rerun.txt`（M7、M8）
