@@ -1,0 +1,541 @@
+// Cycle 45 lane A acceptor (re-run of the cycle 43 probes, register_async_hook branch removed): independent probes for A1 (async task table name equal to another table's physical
+// name). One-off; not part of src/. run-probes.sh copies this file to src/async_computations/ of a copy of <rev>'s
+// tree and runs it with --target native on SQLite and on the isolated PostgreSQL (127.0.0.1:55439).
+// Nothing asserts; each probe prints what happened, so the same file runs on the pre-fix and the fixed tree.
+
+///|
+fn acc_entities(with_host_column : Bool) -> Array[@core.Entity] {
+  let tk_props = [@core.Property::string("status"), @core.Property::string("label")]
+  if with_host_column {
+    tk_props.push(@core.Property::string("host_record_id", nullable=true))
+  }
+  [
+    @core.Entity::new("Tk", properties=tk_props),
+    @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    @core.Entity::new("Shd", properties=[@core.Property::string("name")]),
+  ]
+}
+
+///|
+fn acc_schema(declared_task : String?, with_host_column : Bool) -> @core.Schema raise @core.SchemaError {
+  let bindings = match declared_task {
+    Some(t) =>
+      [
+        @core.ComputationBinding::new(
+          id=Some("acc_async"),
+          target=@core.BindingTarget::Entity("Shd"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="acc_async",
+              async_config=Some(@core.AsyncConfig::new(task_record_name=t)),
+            ),
+          ),
+        ),
+      ]
+    None => []
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("acc43", entities=acc_entities(with_host_column), computation_bindings=bindings),
+  ])
+}
+
+///|
+fn acc_def(
+  id : String,
+  target : @runtime.ComputationTarget,
+  task : String,
+  orphan : @core.OrphanTaskPolicy,
+) -> @async_computations.AsyncComputationDef {
+  @async_computations.AsyncComputationDef::new(
+    id,
+    target,
+    config=@core.AsyncConfig::new(task_record_name=task, orphan_policy=orphan),
+    skip_setup_init=Some(true),
+    compute=fn(_ctx, _id) { @async_computations.AsyncComputeOutcome::Skip },
+    async_return=fn(_rc, _args, _result) { @async_computations.AsyncReturnApplyResult::NoOp },
+  )
+}
+
+///|
+async fn acc_step(label : String, tag : String, f : async () -> Unit raise Error) -> Unit {
+  let res = try {
+    f()
+    "accepted"
+  } catch {
+    err => {
+      let s = @debug.to_string(err)
+      "raised: " + (if s.length() > 160 { s.view(end_offset=160).to_string() + "..." } else { s })
+    }
+  }
+  println(label + " [" + tag + "] " + res)
+}
+
+///|
+async fn acc_show(label : String, tag : String, ctrl : @runtime.Controller) -> Unit raise Error {
+  let rows = ctrl.find_records("Tk")
+  let labels : Array[String] = []
+  for r in rows {
+    labels.push(
+      r.get("label").bind(@driver.SqlValue::as_text).unwrap_or("?") + "/" +
+      r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?"),
+    )
+  }
+  labels.sort()
+  println(label + " [" + tag + "] Tk rows: " + labels.length().to_string() + " " + @debug.to_string(labels))
+}
+
+///|
+async fn acc_seed(ctrl : @runtime.Controller, host_id : String?) -> Unit raise Error {
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for p in [("t1", "pending"), ("t2", "done"), ("t3", "success")] {
+    let m = Map([("label", @driver.SqlValue::Text(p.0)), ("status", @driver.SqlValue::Text(p.1))])
+    match host_id {
+      Some(h) => m.set("host_record_id", @driver.SqlValue::Text(h))
+      None => ()
+    }
+    let _ = tw.create_fact("Tk", m)
+  }
+}
+
+///|
+/// P1: the schema declares an async binding on Shd whose task table is `task`. A seeding controller sets up and
+/// writes three Tk rows; a second controller gets an engine with the same definition, attach + setup, then the
+/// public invalidate_unapplied_tasks(All) and cleanup_async_tasks.
+async fn acc_p1(label : String, driver : &@driver.DatabaseDriver, task : String) -> Unit raise Error {
+  let schema = acc_schema(Some(task), false)
+  let seeding = @runtime.Controller::new(schema, driver)
+  acc_step(label, "seeding setup", async fn() raise Error { seeding.setup() })
+  acc_step(label, "seed", async fn() raise Error { acc_seed(seeding, None) })
+  acc_show(label, "before", seeding)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "register", async fn() raise Error {
+    eng.register(acc_def("acc_async", @runtime.ComputationTarget::Entity("Shd"), task, @core.OrphanTaskPolicy::ParkOrphanedRecord))
+    println(label + " task table: " + eng.task_table_name("acc_async"))
+  })
+  acc_step(label, "attach", async fn() raise Error { eng.attach(ctrl) })
+  acc_step(label, "setup", async fn() raise Error { ctrl.setup() })
+  acc_step(label, "invalidate(All)", async fn() raise Error {
+    let n = eng.invalidate_unapplied_tasks(ctrl, "acc_async", @async_computations.AsyncInvalidationScope::All)
+    println(label + " removed=" + n.to_string())
+  })
+  acc_step(label, "cleanup", async fn() raise Error { let _ = eng.cleanup_async_tasks(ctrl) })
+  acc_show(label, "after", seeding)
+}
+
+///|
+/// P2: an engine that is never attached, asked to invalidate for a controller whose database has the Tk table.
+async fn acc_p2(label : String, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let schema = acc_schema(None, false)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  ctrl.setup()
+  acc_seed(ctrl, None)
+  acc_show(label, "before", ctrl)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  eng.register(acc_def("loose", @runtime.ComputationTarget::Global("loose"), "Tk", @core.OrphanTaskPolicy::ParkOrphanedRecord))
+  acc_step(label, "invalidate(All), never attached", async fn() raise Error {
+    let n = eng.invalidate_unapplied_tasks(ctrl, "loose", @async_computations.AsyncInvalidationScope::All)
+    println(label + " removed=" + n.to_string())
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+/// P3: registered after setup, reached only through the lifecycle hook. An engine without definitions is attached
+/// (or only registered as a hook), the controller sets up, then a Property definition on host entity Hst with task
+/// table Tk and DeleteOnHostDelete is registered. Tk has a host_record_id column. Deleting the Hst row fires
+/// on_mutations_propagated -> detach_host_tasks_on_delete_in_tx on "Tk".
+async fn acc_p3(label : String, driver : &@driver.DatabaseDriver, via_attach : Bool, task : String) -> Unit raise Error {
+  let schema = acc_schema(None, true)
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  if via_attach {
+    acc_step(label, "attach (no definitions)", async fn() raise Error { eng.attach(ctrl) })
+  }
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  let hid = h.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  acc_seed(ctrl, Some(hid))
+  acc_show(label, "before", ctrl)
+  acc_step(label, "late register", async fn() raise Error {
+    eng.register(
+      acc_def("late", @runtime.ComputationTarget::Property(entity="Hst", property="name"), task, @core.OrphanTaskPolicy::DeleteOnHostDelete),
+    )
+  })
+  acc_step(label, "delete host", async fn() raise Error {
+    let _ = tw.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)))
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+/// P4: census, can an entity be named like a framework table? Compile a schema with such an entity and set it up.
+async fn acc_p4() -> Unit raise Error {
+  let names = [
+    "_InteractionEvent_", "_RealDictionary_", "_DispatchIdempotency_", "_Outbox_", "_ScheduledTrigger_", "_MigrationLock_",
+    "_MigrationManifest_", "_MigrationOpLog_", "_MigrationRunState_", "_axiom_id_seq", "__axiom_shadow_X", "_AsyncTask_x",
+  ]
+  for n in names {
+    let compiled = try {
+      let s = @core.Schema::compile([
+        @core.SchemaModule::new("acc43_census", entities=[@core.Entity::new(n, properties=[@core.Property::string("v")])]),
+      ])
+      let tm = @storage.EntityToTableMap::from_schema(s)
+      let phys = tm.entities.get(n).map(fn(m) { m.table_name }).unwrap_or("?")
+      Some((s, phys))
+    } catch {
+      err => {
+        println("P4 entity " + n + ": compile rejected: " + @debug.to_string(err))
+        None
+      }
+    }
+    match compiled {
+      Some((s, phys)) => {
+        let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        let ctrl = @runtime.Controller::new(s, d)
+        let res = try {
+          ctrl.setup()
+          "setup ok"
+        } catch {
+          err => "setup raised: " + @debug.to_string(err)
+        }
+        println("P4 entity " + n + ": compile accepted, physical table " + phys + "; sqlite " + res)
+        d.close()
+      }
+      None => ()
+    }
+  }
+}
+
+///|
+/// P5: migration setup(install) and create_migration_baseline on a fresh database with a schema whose declared
+/// async task table is Tk. Lists the tables afterwards (SQLite).
+async fn acc_p5() -> Unit raise Error {
+  for step in ["setup(install)", "create_migration_baseline"] {
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(acc_schema(Some("Tk"), false), d)
+    let eng = @migration.MigrationEngine::new()
+    acc_step("P5 sqlite " + step, "run", async fn() raise Error {
+      if step == "setup(install)" {
+        let _ = eng.setup(ctrl, options=@migration.SetupMigrationOptions::install())
+      } else {
+        let _ = eng.create_migration_baseline(ctrl)
+      }
+    })
+    let tables = d
+      .query("SELECT name FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY name", [])
+      .map(fn(r) { r.get("name").bind(@driver.SqlValue::as_text).unwrap_or("?") })
+    println("P5 sqlite " + step + " objects: " + @debug.to_string(tables))
+    d.close()
+  }
+}
+
+///|
+
+
+///|
+/// P6: definition registered between attach and a setup that skips init (SetupMode::Attach on a database that a
+/// first controller already set up). on_setup is not called, so the task table is not checked; then the host
+/// row is deleted.
+async fn acc_p6(label : String, driver : &@driver.DatabaseDriver, task : String) -> Unit raise Error {
+  let schema = acc_schema(None, true)
+  let first = @runtime.Controller::new(schema, driver)
+  acc_step(label, "first controller setup", async fn() raise Error { first.setup() })
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "attach (no definitions)", async fn() raise Error { eng.attach(ctrl) })
+  acc_step(label, "register between attach and setup", async fn() raise Error {
+    eng.register(
+      acc_def("late", @runtime.ComputationTarget::Property(entity="Hst", property="name"), task, @core.OrphanTaskPolicy::DeleteOnHostDelete),
+    )
+  })
+  acc_step(label, "setup_with_mode(Attach)", async fn() raise Error { ctrl.setup_with_mode(@runtime.SetupMode::Attach) })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  let hid = h.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  acc_seed(ctrl, Some(hid))
+  acc_show(label, "before", ctrl)
+  acc_step(label, "delete host", async fn() raise Error {
+    let _ = tw.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hid)))
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+/// P7: a definition registered after setup reuses the id of a synchronous controller computation (a Global Count
+/// over Hst, binding id hst_count). A write to Hst makes that computation produce a value, the scheduler calls
+/// on_sync_output_produced with that id, and the engine looks the id up in its own index.
+async fn acc_p7(label : String, driver : &@driver.DatabaseDriver, task : String) -> Unit raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc43p7",
+      entities=acc_entities(true),
+      dictionaries=[@core.RealDictionary::new("hst_count", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("hst_count"),
+          target=@core.BindingTarget::Global("hst_count"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Hst")),
+        ),
+      ],
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "attach (no definitions)", async fn() raise Error { eng.attach(ctrl) })
+  ctrl.setup()
+  acc_seed(ctrl, None)
+  acc_show(label, "before", ctrl)
+  acc_step(label, "late register id=hst_count", async fn() raise Error {
+    eng.register(acc_def("hst_count", @runtime.ComputationTarget::Global("hst_count"), task, @core.OrphanTaskPolicy::DeleteOnHostDelete))
+  })
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  acc_step(label, "create Hst", async fn() raise Error {
+    let _ = tw.create_fact("Hst", Map([("name", @driver.SqlValue::Text("h1"))]))
+  })
+  acc_show(label, "after", ctrl)
+}
+
+///|
+/// P8 (cycle 45): one engine attached to controller B first (database B, schema with entity Tk) and then to
+/// controller A (database A, schema without Tk). Both set up. A late Property definition on Hst.name with task
+/// table Tk and DeleteOnHostDelete. Deleting a host in B must leave B's Tk rows; deleting a host in A acts on A's
+/// task table Tk (created here by hand with the engine's columns) and is not refused.
+async fn acc_p8(label : String, db_a : &@driver.DatabaseDriver, db_b : &@driver.DatabaseDriver) -> Unit raise Error {
+  let schema_b = acc_schema(None, true)
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("acc45p8a", entities=[@core.Entity::new("Hst", properties=[@core.Property::string("name")])]),
+  ])
+  let ctrl_b = @runtime.Controller::new(schema_b, db_b)
+  let ctrl_a = @runtime.Controller::new(schema_a, db_a)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "attach B", async fn() raise Error { eng.attach(ctrl_b) })
+  acc_step(label, "attach A", async fn() raise Error { eng.attach(ctrl_a) })
+  ctrl_b.setup()
+  ctrl_a.setup()
+  let id_col = match db_a.dialect() {
+    @driver.Dialect::Sqlite => "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT"
+    @driver.Dialect::Postgres => "\"id\" BIGSERIAL PRIMARY KEY"
+  }
+  let _ = db_a.execute(
+    "CREATE TABLE \"Tk\" (" + id_col +
+    ", \"status\" TEXT NOT NULL, \"args\" TEXT NOT NULL, \"result\" TEXT, \"freshness_key\" TEXT NOT NULL, \"host_record_id\" TEXT, \"global_key\" TEXT)",
+    [],
+  )
+  let tw_b = ctrl_b.test_writer(@test_support.TestCap::mint())
+  let hb = tw_b.create_fact("Hst", Map([("name", @driver.SqlValue::Text("hb"))]))
+  let hbid = hb.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  acc_seed(ctrl_b, Some(hbid))
+  let tw_a = ctrl_a.test_writer(@test_support.TestCap::mint())
+  let ha = tw_a.create_fact("Hst", Map([("name", @driver.SqlValue::Text("ha"))]))
+  let haid = ha.get("id").bind(@driver.SqlValue::as_text).unwrap_or("?")
+  let d = db_a.dialect()
+  let _ = db_a.execute(
+    "INSERT INTO \"Tk\" (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('pending', '{}', 'f', " + d.placeholder(1) + ")",
+    [@driver.SqlValue::Text(haid)],
+  )
+  acc_show(label, "B before", ctrl_b)
+  acc_step(label, "late register", async fn() raise Error {
+    eng.register(
+      acc_def("late", @runtime.ComputationTarget::Property(entity="Hst", property="name"), "Tk", @core.OrphanTaskPolicy::DeleteOnHostDelete),
+    )
+  })
+  acc_step(label, "delete host in B", async fn() raise Error {
+    let _ = tw_b.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(hbid)))
+  })
+  acc_show(label, "B after", ctrl_b)
+  acc_step(label, "delete host in A", async fn() raise Error {
+    let _ = tw_a.delete_fact("Hst", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(haid)))
+  })
+  let left = db_a.query("SELECT \"status\" FROM \"Tk\"", []).length()
+  println(label + " [A after] task rows in A's Tk: " + left.to_string())
+}
+
+///|
+/// P9 (cycle 45): driver-only methods. (a) engine attached to a controller whose schema has entity Tk, late
+/// definition with task table Tk: list/find/complete on that database. (b) the residual of N-61 (3): engine attached
+/// only to a controller on database A (no Tk entity), then asked to complete a task on database B, never bound,
+/// whose entity Tk has the columns the statement uses.
+async fn acc_p9(label : String, db_a : &@driver.DatabaseDriver, db_b : &@driver.DatabaseDriver) -> Unit raise Error {
+  // (a)
+  let ctrl_b = @runtime.Controller::new(@core.Schema::compile([
+    @core.SchemaModule::new("acc45p9b", entities=[
+      @core.Entity::new("Tk", properties=[@core.Property::string("status"), @core.Property::string("label"), @core.Property::string("result", nullable=true)]),
+      @core.Entity::new("Hst", properties=[@core.Property::string("name")]),
+    ]),
+  ]), db_b)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "(a) attach B", async fn() raise Error { eng.attach(ctrl_b) })
+  ctrl_b.setup()
+  acc_seed(ctrl_b, None)
+  acc_step(label, "(a) late register Global Tk", async fn() raise Error {
+    eng.register(acc_def("lateg", @runtime.ComputationTarget::Global("lateg"), "Tk", @core.OrphanTaskPolicy::ParkOrphanedRecord))
+  })
+  acc_step(label, "(a) list_tasks on B", async fn() raise Error { let _ = eng.list_tasks(db_b, "lateg") })
+  acc_step(label, "(a) complete_task_as_worker on B", async fn() raise Error {
+    let n = eng.complete_task_as_worker(db_b, "lateg", 1L, Json::string("x"))
+    println(label + " (a) rows_affected=" + n.to_string())
+  })
+  acc_show(label, "(a) B after", ctrl_b)
+  // (b)
+  let schema_a = @core.Schema::compile([
+    @core.SchemaModule::new("acc45p9a", entities=[@core.Entity::new("Hst", properties=[@core.Property::string("name")])]),
+  ])
+  let ctrl_a = @runtime.Controller::new(schema_a, db_a)
+  let eng2 = @async_computations.AsyncComputationEngine::new()
+  acc_step(label, "(b) attach A", async fn() raise Error { eng2.attach(ctrl_a) })
+  ctrl_a.setup()
+  acc_step(label, "(b) late register Global Tk", async fn() raise Error {
+    eng2.register(acc_def("lateg", @runtime.ComputationTarget::Global("lateg"), "Tk", @core.OrphanTaskPolicy::ParkOrphanedRecord))
+  })
+  let first = db_b.query("SELECT \"id\" FROM \"Tk\" ORDER BY \"id\"", [])
+  println(label + " (b) B Tk ids: " + @debug.to_string(first.map(fn(r) { @debug.to_string(r.get("id")) })))
+  acc_step(label, "(b) complete_task_as_worker on unbound B, id 1", async fn() raise Error {
+    let n = eng2.complete_task_as_worker(db_b, "lateg", 1L, Json::string("x"))
+    println(label + " (b) rows_affected=" + n.to_string())
+  })
+  acc_show(label, "(b) B after", ctrl_b)
+}
+
+///|
+/// P10 (cycle 45): migration, previous manifest's task table becomes a new entity's table (N-61 (1) (e1)(e2)).
+/// v1: Hst, Shd; async binding on Shd with task table Tk; install; three rows put in Tk (pending, done, success).
+/// v2: same binding moved to task table Tk2, plus entity Tk (status, label). generate diff, approve, migrate.
+async fn acc_p10(label : String, driver : &@driver.DatabaseDriver, keep_binding? : Bool = true) -> Unit raise Error {
+  let bind = fn(t : String) {
+    @core.ComputationBinding::new(
+      id=Some("acc_async"),
+      target=@core.BindingTarget::Entity("Shd"),
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="acc_async", async_config=Some(@core.AsyncConfig::new(task_record_name=t))),
+      ),
+    )
+  }
+  let base = [@core.Entity::new("Hst", properties=[@core.Property::string("name")]), @core.Entity::new("Shd", properties=[@core.Property::string("name")])]
+  let v1 = @core.Schema::compile([@core.SchemaModule::new("acc45p10", entities=base, computation_bindings=[bind("Tk")])])
+  let v2ents = base.copy()
+  v2ents.push(@core.Entity::new("Tk", properties=[@core.Property::string("status"), @core.Property::string("label")]))
+  let v2 = @core.Schema::compile([@core.SchemaModule::new("acc45p10", entities=v2ents, computation_bindings=if keep_binding { [bind("Tk2")] } else { [] })])
+  let mig = @migration.MigrationEngine::new()
+  let c1 = @runtime.Controller::new(v1, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  acc_step(label, "v1 setup(install)", async fn() raise Error { let _ = mig.setup(c1, options=@migration.SetupMigrationOptions::install()) })
+  let id_col = match driver.dialect() {
+    @driver.Dialect::Sqlite => "\"id\" INTEGER PRIMARY KEY AUTOINCREMENT"
+    @driver.Dialect::Postgres => "\"id\" BIGSERIAL PRIMARY KEY"
+  }
+  // v1's task table, as the async engine would have created it (no engine is attached here).
+  let _ = driver.execute(
+    "CREATE TABLE IF NOT EXISTS \"Tk\" (" + id_col +
+    ", \"status\" TEXT NOT NULL, \"args\" TEXT NOT NULL, \"result\" TEXT, \"freshness_key\" TEXT NOT NULL, \"host_record_id\" TEXT, \"global_key\" TEXT)",
+    [],
+  )
+  for s in ["pending", "done", "success"] {
+    let _ = driver.execute("INSERT INTO \"Tk\" (\"status\", \"args\", \"freshness_key\") VALUES ('" + s + "', '{}', 'f')", [])
+  }
+  let count = async fn(tag : String) {
+    let rows = driver.query("SELECT \"status\" FROM \"Tk\" ORDER BY \"status\"", []) catch { e => { println(label + " [" + tag + "] query raised " + @debug.to_string(e)); [] } }
+    println(label + " [" + tag + "] Tk rows: " + @debug.to_string(rows.map(fn(r) { r.get("status").bind(@driver.SqlValue::as_text).unwrap_or("?") })))
+  }
+  count("before")
+  let c2 = @runtime.Controller::new(v2, driver, clock=@runtime.ManualClock::new(initial_ms=2000L))
+  let approved : Ref[@migration.MigrationDiff?] = Ref::new(None)
+  acc_step(label, "generate_migration_diff", async fn() raise Error {
+    let diff = mig.generate_migration_diff(c2)
+    let decisions : Array[@migration.MigrationDecision] = []
+    for req in diff.required_decisions {
+      match req {
+        @migration.MigrationDecisionRequirement::Computation(id~, data_context~, recommended_decision~, ..) =>
+          decisions.push(@migration.MigrationDecision::Computation(id~, data_context~, decision=recommended_decision, reason="probe"))
+        other => println(label + " other requirement: " + @debug.to_string(other))
+      }
+    }
+    approved.val = Some(@migration.approve_migration_diff(diff, decisions))
+  })
+  acc_step(label, "migrate", async fn() raise Error {
+    let plan = mig.migrate(c2, options=@migration.MigrationOptions::new(approved_diff=approved.val))
+    println(label + " invalidated_async_task_count=" + plan.invalidated_async_task_count.to_string())
+  })
+  count("after")
+}
+
+///|
+async test "acc45 probes P3 P6 P7 (cycle 43 card 1 re-run)" {
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p3("P3 sqlite via_attach=true Tk", d, true, "Tk")
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p3", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p3("P3 postgres via_attach=true Tk", db, true, "Tk")
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p3("P3-control sqlite default", d, true, "")
+  d.close()
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p6("P6 sqlite Tk", d, "Tk")
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p6", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p6("P6 postgres Tk", db, "Tk")
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p6("P6-control sqlite default", d, "")
+  d.close()
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p7("P7 sqlite Tk", d, "Tk")
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p7", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p7("P7 postgres Tk", db, "Tk")
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p7("P7-control sqlite default", d, "")
+  d.close()
+}
+
+///|
+async test "acc45 probes P8 P9" {
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc_p8("P8 sqlite", a, b)
+  a.close()
+  b.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p8a", async fn(pga) {
+    let _ : Unit = @driver.with_isolated_pg_db("acc45_p8b", async fn(pgb) {
+      let da : &@driver.DatabaseDriver = pga
+      let db : &@driver.DatabaseDriver = pgb
+      acc_p8("P8 postgres", da, db)
+    })
+  })
+  let a : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let b : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  acc_p9("P9 sqlite", a, b)
+  a.close()
+  b.close()
+}
+
+///|
+async test "acc45 probe P10 (migration, previous manifest task table)" {
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p10("P10 sqlite", d)
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p10", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p10("P10 postgres", db)
+  })
+  let s = @driver.SqliteDriver::open_memory()
+  let d : &@driver.DatabaseDriver = s
+  acc_p10("P10b sqlite (binding removed)", d, keep_binding=false)
+  d.close()
+  let _ : Unit = @driver.with_isolated_pg_db("acc45_p10b", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc_p10("P10b postgres (binding removed)", db, keep_binding=false)
+  })
+}

@@ -1,0 +1,7 @@
+Error: [4018]
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c45a-acceptor/tree-04e0447/src/acc45_compile_probe_test.mbt:8:28 ]
+   │
+ 8 │   ctrl.register_async_hook(eng)
+   │                            ─┬─  
+   │                             ╰─── Type @fluxionlab/axiom/async_computations.AsyncComputationEngine does not implement trait @fluxionlab/axiom/runtime.AsyncTaskLifecycleHook: no `impl` is defined
+───╯

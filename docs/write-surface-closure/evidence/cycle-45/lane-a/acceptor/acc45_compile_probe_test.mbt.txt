@@ -1,0 +1,9 @@
+// Cycle 45 lane A acceptor: outside the package, registering the engine itself as a controller's lifecycle hook.
+///|
+test "acc45 compile probe: register_async_hook(engine)" {
+  let schema = @core.Schema::compile([@core.SchemaModule::new("acc45c", entities=[@core.Entity::new("Hst", properties=[@core.Property::string("name")])])])
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, d)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  ctrl.register_async_hook(eng)
+}

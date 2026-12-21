@@ -1,0 +1,85 @@
+escape-proof: package src, target js, pre-fix ref 40ff5e7 (40ff5e7), filter 'async task table late registration*'
+escape-proof: overlaid 43 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      "refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]`
+diff:
+[
+  (
+    "registered after setup",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered after setup, engine first attached to a controller of another schema",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and setup_with_mode(Attach)",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers SkipInit",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "registered between attach and a setup a hook answers Handled",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "sync output, id of a synchronous computation",
+    (
+      -"accepted" +"refused",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "async scheduled, id of an asynchronous computation",
+    (
+      -"other error" +"refused",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]
+Total tests: 8, passed: 3, failed: 5.
+ESCAPE-PROOF: red [test-failure]
