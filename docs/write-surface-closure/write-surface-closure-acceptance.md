@@ -142,28 +142,47 @@
 
 ## 工作者提案
 
-M-02 第 8 步返工（第 23 圈工作者一侧），工作者 Claude Opus 5.5 high（第一次续用）。只闭合第 22 圈卡片 1。步提交 `12766f6`（取值与释义）、`3421dc1`（重跑日志）；本段与 retro 在其后单独的最后一个提交，只改这两个文件。第 22 圈的提案见提交 `c43d3dc` 上的本文件。
+M-02 收口与 M-03 第 (1) 步（第 25 圈工作者一侧），工作者 Claude Opus 5.5 high（新起）。提交依次是：`a54b1dd`（收口复跑的证据）、`254b1e4`（步提交，改 `src/`）、`9754745`（本步证据），本段与 `retro.md` 工作者条目在其后单独的最后一个提交里，只改这两个文件。
 
-1. **补救的做法**：取第一种做法，换成不带「不改动」含义的取值与释义。
-   - 取值「不改」改名为「不关闭」，36 行。
-   - 释义写在第 1 节 (xv)-4：这些行的归类栏是「本项关闭」之外的类别，本清单不给它们关闭类处置。这一取值只表示本行不由本项关闭，不陈述该符号的签名或行为在本任务里是否改动。
-   - 释义写明已定决定仍会改动其中一些行，并举出 D-13 (iv)、D-14、D-19 三例；这些改动照各决定执行，在该行的裁定步核对。
-   - 释义只依赖归类栏不是「本项关闭」。36 行的归类栏取值是 3 个类别（交互之内的写、由声明驱动的框架写、范围外并已登记），都不是「本项关闭」。
-2. **修改的文件：**
-   - `docs/write-surface-closure/evidence/cycle-6/derive/disposition.py`：`DISPS` 里的取值名，`locked_disp` 返回的取值，以及一行注释。
-   - `docs/write-surface-closure/evidence/cycle-6/derive/population-head.tmpl`：(xv)-1 的计数、(xv)-2 的取值集合、(xv)-4 的释义。
-   - `docs/write-surface-closure/population.md`：由生成脚本重新生成。
-   - `docs/write-surface-closure/evidence/cycle-23/01-rerun-log.txt`：在 `12766f6` 上的重跑日志。
-   - `docs/write-surface-closure/retro.md`：本轮记录。本文件只改本段。
-   - `src/` 无改动。
-3. **执行的验证与退出码**（与 `7d52c47` 比）：
-   - `population.md` 共 40 行有变化：36 行附录 H 的行只改处置栏，另有 4 行是 (xv)-1、(xv)-2、(xv)-4 与附录 H 引言的计数行。
-   - 附录 H 其余 380 行逐字相同。那 36 行的「锁定」「裁定步」两栏逐字相同；把处置栏换回原值后，整行与原行相同。
-   - 第 1 节 (xvi)、附录 F、第 3 节不在变化的 40 行里。
-   - `disposition.py check`：`violations 0`；取值集合为 {删除、改为私有、加闸、保留、不关闭、暂定}，按处置的计数只有名称变化。
-   - `bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh` 共 162 段，退出码与 `evidence/cycle-22/acceptance/01-rerun-on-clean-clone.txt` 逐段相同。输出与该文件只差首行 HEAD、临时目录名，以及含新取值名的 2 行。
-   - 日志隐去了第 0 节处置提取命令的输出，做法与前几步相同。
-   - hunk 核对：`D` = `c51a5bb`，`B_acc` = `1020679`。在写入本段的工作树上为 0 个越界，由验收者在步提交上复跑。
-4. **偏离某项做法：** 无。
-5. **向主 agent 的提问：** 无。
-6. **实际投入：** 约 15 分钟（自估）。
+**M-02：标 `待审`。**
+
+1. **收口提交是 `14e37d2`**，即派发时的 HEAD，三项复跑都在它上面运行，当时工作树干净。`14e37d2` 与复评 c23 的第二个提交 `eb1fd76` 之间只差主 agent 的派发记录 `14e37d2`：`git diff --stat eb1fd76 14e37d2` 只有 `retro.md`，派生输入不在其中。`a54b1dd` 只新增 `evidence/cycle-25/m02-closure/`。
+2. **复跑结果**，在 `evidence/cycle-25/m02-closure/` 下，说明见 `00-summary.txt`：
+   - `01-rerun.txt`：`bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh`，退出码 0，墙钟 3 分 09 秒，共 162 段。`exit=` 序列与 `evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt` 逐段相同。临时目录名归一后，全文只差首行 HEAD，以及对方文件里那段 17 行的 git 分离检出提示。
+   - `02-disposition-check.txt`：`violations 0`。
+   - `03-p1-base-output.txt` 与 `evidence/cycle-22/p1-base-output.txt` 逐行相同；`04-p1-all-output.txt` 与 `evidence/cycle-22/p1-output.txt` 逐行相同。两者都在 bash 下运行（`population.md` 第 1 节 (xvi)-1）。
+   - 先在 zsh 下误跑过一次：检查名列表没有被切分，输出不同。那次的输出没有保留。
+
+**M-03 第 (1) 步。**
+
+3. **改动的文件**，在 `254b1e4`：
+   - 新增 `src/internal/kernel/`，含 `kernel.mbt`（抽象类型 `Cap` 与 `Cap::mint()`）、`moon.pkg`（`native+js`）与 `pkg.generated.mbti`。
+   - `src/storage` 有 7 个源文件，44 个方法定义各在 `self : ERStorage,` 之后加一行 `_cap : @kernel.Cap,`。`pkg.generated.mbti` 的变化是 44 行签名与一行导入。
+   - 内核非测试代码中的调用点：storage 包 4 个文件，runtime 8 个，async_computations 2 个，migration 2 个。
+   - 测试文件 59 个。
+   - 6 份 `moon.pkg`：storage、runtime、async_computations、migration 在主导入块导入 `internal/kernel`；computations 与根包在 `for "test"` 块导入。
+   - 两份 `README.mbt.md` 与 `src/write_model_prototype/` 不调用这 44 个方法，没有改动。
+4. **做法。**
+   - 名单由 `population.md` 第 1 节 (vi)-4 的命令取得：44 行，`MISSING` 0，见 `gate/sw44-names.txt`。
+   - 定义由 `gate/add_cap_param.py` 改写：44 处，缺 0。
+   - 调用点由 F-6 切片二的 `gatefix.py` 原样改写：6 轮，共 977 处，最后一轮 0 个报错，见 `gate/gatefix-log.txt`。
+   - 调用处一律写 `@kernel.Cap::mint()`。加闸方法体内转调另一个加闸方法时，同样铸造，不转传参数，所以 44 个参数都名为 `_cap`。
+5. **验证命令与结果**，在 `evidence/cycle-25/gate/`，索引见 `00-summary.txt`：
+   - `bash scripts/ci.sh`（在 `254b1e4` 上）：退出码 0，测试数 82 / 840 / 807 全部通过，墙钟 153 秒（`06-ci-summary.txt`）。之后 `git status --short -- src` 为空。
+   - `02-mbti-leak-checks.sh`：覆盖全部 9 份非内部 `.mbti`。D-02 的五种形态各为 0；含 `@kernel.Cap` 的 44 行都是 `Self, @kernel.Cap, …` 形式的方法签名。
+   - `03-new-pub-lines.sh`：与 `e225a67` 比，非内部 `.mbti` 新增 45 行。其中 44 行 `pub`，各对应一个 SW 编号，`MISSING` 0；另 1 行是导入。
+   - `04-cap-positions-and-mint-sites.sh`：非测试、非内部源码中含 `kernel.Cap` 的行共 146 行：参数声明 44 行，调用实参 `@kernel.Cap::mint()` 102 行，其它形式 0 行。102 个铸造点逐个列出，按包为 storage 20、runtime 57、migration 19、async_computations 6，供 M-04 的 B (7) 使用，本步不判。
+   - `05-reverse-compare.sh`：在工作树的副本上对 61 个文件执行 `05-reverse.py`，再运行 `moon fmt`，然后与 `e225a67` 逐字节比对。这 61 个文件是自 `e225a67` 以来改动或新增的全部测试文件与可执行文档。结果：
+     - 58 个相同；
+     - 1 个新增，是 M-01 的新文件；
+     - 2 个不同，是 M-01 改过的两个文件，剩余的块头旧侧都落在 `test-changes.md` 第二类的 W2-A、W2-B、W2-C 范围内；
+     - 本步动过的那一个 M-01 文件，反向还原后与 `a54b1dd` 上的版本逐字节相同。
+
+     只因本步而与基线不同的测试文件为 0 个（R-09 的阈值是 10）。
+   - 九份 `.mbti` 中检索 `Controller::atomic_*`、`BusinessTransactionScope::atomic_*`，结果为 0。
+6. **进度量。** `ungated-storage-symbols`：`a54b1dd` 上为 51（44 + 7），`254b1e4` 上为 7。命令是 `bash docs/write-surface-closure/evidence/cycle-25/gate/07-ungated-storage-symbols.sh [rev]`，输出在 `07-ungated-storage-symbols.txt`。剩下的 7 个是 `Controller.storage`、`driver()`、`read_replica_driver`、`with_transaction`，以及 D-16 的三个访问器，属第 (2)(3) 步。
+7. **未执行。** 验收记录「当前应红」写了加闸后 `evidence/cycle-3/atomic_write_unowned_global_key_downstream_probe_test.mbt.txt` 会在 HEAD 上编译失败。本步没有拷入复跑。
+8. **偏离某项做法：** 无。
+9. **向主 agent 的提问：** 无。
+10. **实际投入：** 约 60 分钟（自估），其中派生复跑约 3 分钟、门禁约 3 分钟，都在后台运行。
+11. **下一步：** 按验收记录与设计第 6 节，下一步是 M-03 第 (2) 步。
