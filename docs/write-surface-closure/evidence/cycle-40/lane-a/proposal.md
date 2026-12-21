@@ -6,7 +6,9 @@
 
 **提交。**
 - `d9076f6`：步提交。改 6 个文件：`README.mbt.md`、`src/facade.mbt`、`src/runtime/controller.mbt`、`src/runtime/test_writer.mbt`，以及两个 `.mbti`。
-- 其后的文档提交包含：`population-additions.md` 的 HX-132–HX-139、`test-changes.md` 的两节、本目录的脚本与输出，以及本文件与 `retro-entry.md`。提交号见 `retro-entry.md`。
+- `0de7523`：`population-additions.md` 的 HX-132–HX-139、`test-changes.md` 的两节、本目录的脚本与输出，以及本文件与 `retro-entry.md` 的初稿。
+- `6912844`：顾问意见之后的修正（见 `retro-entry.md`「顾问意见与处理」）。
+- 最后一个提交只改本文件与 `retro-entry.md`。
 
 ## 1. 修改的文件与条目
 
@@ -60,17 +62,20 @@ src/runtime/pkg.generated.mbti
 | `move_compare.py`、`move-compare.txt`、`move-compare-neg.txt` | D-07 搬移的比较命令、正向输出、负对照 |
 | `discrimination.sh`、`discrimination.txt` | `test_writer_test.mbt` 的三个判别变体，施加在搬入后的方法体上 |
 | `readme_probes.sh`、`readme-probes.txt` | README 改写的三个探针与三个负对照 |
-| `readme-checks.txt` | README 中不得出现的写法的计数 |
+| `readme-checks.txt` | README 中不得出现的写法的计数；未还原的 README 差异块与单元范围 |
 | `rev_compare.py`、`rev-compare.txt`、`rev-compare-neg.txt` | 契约 3 B 类与筛选表 |
 | `census.txt` | `direct-write-units` |
-| `gates.sh`、`gates.txt`、`gates-vs-c39.txt` | 门禁，以及与第 39 圈的比较 |
+| `gates.sh`、`gates.txt`、`gates-vs-c39.txt` | 门禁，以及与第 39 圈工作者输出的比较 |
+| `gates38-on-d9076f6.txt`、`gates38-compare.txt` | 验收记录点名的第 38 圈 `gates.sh` 在步提交上的输出，以及与点名参照的比较 |
 | `ci.txt` | CI 摘要 |
 
 ## 2. 验证命令与退出码
 
 **第 1 条（README 的 6 个单元，15 处）。**
 - 逐组处置写在 `test-changes.md` 的新节。15 处都是「迁到交互派发」，在原单元内迁移。
-- `rev-compare.txt` 的「README.mbt.md」一段：与基线 `e225a67` 相比有 39 个差异块，都落在 C2-01–C2-06 的基线行范围内，其中两块是已登记的 314、322 行。范围外 0 块。
+- README 与基线 `e225a67` 的差异块有 39 个，都落在 C2-01–C2-06 的基线行范围内，其中两块是已登记的 314、322 行，范围外 0 块。两种取法结果相同：
+  - 未还原的 `git diff -U0 e225a67 d9076f6 -- README.mbt.md`，见 `readme-checks.txt` 末节；
+  - 还原后的比较，见 `rev-compare.txt` 的「README.mbt.md」一段。
 - `readme-checks.txt`：`@test_support`、`TestCap`、`@kernel.Cap`、`test_writer`、`TestWriter` 各 0 次；`wctx.` 以外的直写调用 0 处。
 - `readme-probes.txt`：
   - 探针 1：第二次同键派发的 `Workspace` 变更为 0，`latest_record` 为 `None`。
@@ -78,7 +83,7 @@ src/runtime/pkg.generated.mbti
   - 探针 3：`CreateStudioOwner` 事件行的 `payload_json` 只有 `display_name`。
   - 负对照：
     - 去掉 `identity`，第 277 行报 `2 != 1`；
-    - 去掉 `CheckConstraint`，第 300 行的断言失败；
+    - 去掉 `CheckConstraint`，第 300 行的断言失败（改动后的文件少 8 行，输出里报在第 292 行）；
     - 把内联上限改大，第 484 行失败。
   - 每项之后 `git checkout` 还原。最后 README 的 7 个测试全部通过。
 
@@ -89,7 +94,7 @@ src/runtime/pkg.generated.mbti
   - (v)：删除的 9 行在所有 `.mbti` 中剩 0 行；
   - `TestWriter` 的 7 行与 `652d219` 上被删的 7 行，去掉接收者类型后逐字相同（`identical-7`）。
 - `direct-write-units`：6 → 0（`census.txt`）。
-  - 9 个定义已不存在，所以 `census.py` 的改名步骤无对象可改。编译器人口就是普通检查的结果：0 处。
+  - 9 个定义已不存在。`census.py` 在 `git archive d9076f6` 的副本上运行，第一步就退出（退出码 1，「expected 1 occurrence(s) of 'pub async fn Controller::create_fact(' … found 0」，原文在 `census.txt` 末节）。所以编译器人口取普通检查的结果：0 处。
   - 删除前的人口是 `01-delete-before-readme-*.txt` 的 15 处、6 个单元。
 
 **第 3 条（D-07 搬移）。**
@@ -99,7 +104,7 @@ src/runtime/pkg.generated.mbti
   - `d9076f6` 上 `Controller::<M>` 的定义剩 0 个。
 - 负对照 `--mutate`（在内存里删去 `update_fact` 的 `derived_guard.check_write` 一行）：其他 1 行，退出码 1。
 - `population-additions.md` 第 7 栏的修改见上。
-- 契约 1 B (2)：`07-ungated-storage-symbols.sh` 为 0。
+- 契约 1 B (2)：处置为删除的成员在八份 `.mbti` 中检索不到。`gates.txt` (v) 对 9 行检索，`deleted-lines-left=0`。另外 `07-ungated-storage-symbols.sh` 为 0，这是 B (3) 一侧的门禁。
 - `06-new-pub-lines.sh d9076f6`：MISSING 0；`Controller::test_writer` 与 7 个 `TestWriter::` 对到 HX-132–HX-139。
 
 **第 4 条（契约 3 B 类）。**
@@ -123,11 +128,12 @@ src/runtime/pkg.generated.mbti
 
 **不得回退的门禁**（`gates.sh d9076f6 <暂存目录>`，每条命令的退出码都是 0，输出在 `gates.txt`）
 - `moon info && moon fmt`：工作树无改动。
-- 测试支撑边界：
-  - (i)(iv) 与第 39 圈相同；
-  - (ii) 只有行号不同：`test_writer` 的 `.mbti` 行由 441 移到 436，`TestWriter` 由 817–824 移到 810–817；
-  - (iii) 与第 39 圈相同，只有暂存路径不同。
-  - 比较见 `gates-vs-c39.txt`：去掉行号前缀后，唯一的差别是 (v) 的标题行。
+- 测试支撑边界：按验收记录点名的工具与参照比较。在 `d9076f6` 上运行 `evidence/cycle-38/lane-a/gates.sh`，输出 `gates38-on-d9076f6.txt`，比较见 `gates38-compare.txt`：
+  - (i) 与第 38 圈 `acceptor/gates-own.txt` 逐字相同；
+  - (ii)(iv) 与同一文件只有 `.mbti` 行号不同：`test_writer` 由 441 移到 436，`type TestWriter` 与七个方法由 817–824 移到 810–817，因为其上的七行 `Controller` 被删；
+  - (iii) 与第 39 圈 `acceptor/gates38-on-652d219.txt` 只差回显命令里的暂存路径；
+  - (v)(vi) 必然改变：(v) 的 `Controller` 一侧已空，(vi) 打印的是搬入后的方法体。验收记录把它们换成第 2、3 条的判据。
+- 本路自己的 `gates.sh`（第 39 圈脚本改出）与第 39 圈工作者的 `gates.txt` 也比较过：去掉行号前缀后，唯一的差别是 (v) 的标题行（`gates-vs-c39.txt`）。
 - (v)(vi) 按验收记录换成第 2、3 条的检查，见上。
 - `@kernel.Cap` 五种泄漏形式都是 0（`mbti_checks.sh`、`02-mbti-leak-checks.sh`）。
 - `07-ungated-storage-symbols.sh`：0。
@@ -143,6 +149,9 @@ src/runtime/pkg.generated.mbti
    - 经派发后，第二次派发由 `Entity.identity` 收敛，不产生变更，`DispatchResult` 里取不到记录（探针 1）。
    - 现改为两条断言：`slug = studio-alpha` 的行恰有 1 行，且它的 `id` 等于第一次所建（第 277–278 行）。负对照去掉 `identity` 后失败。
    - 另一写法是 W2-A 的做法：处理器把 `wctx.create_fact` 的返回值存进外部数组，派发后比较，可保留原断言。对外文档里这样写不自然，所以没有采用。若验收者认为必须保留「第二次写返回同一记录」这一可观察量，可换成这种写法。
+   - 「收敛的建行返回已有记录」的已有覆盖写在 `test-changes.md` 该行：
+     - C2-23 经 `TestWriter::create_fact` 断言第二次同键建行返回第一次的 `id`。该方法体与被删方法体相同，与 `ActionWriteContext::create_fact` 同经 `insert_entity_row_in_tx`。
+     - 存储层另有批内重复键的断言。
 2. **F2 的期望值由 `rec_1` 改为 `rec_3`（C2-06，基线第 1235 行）。**
    - 两次派发的 `_InteractionEvent_` 行先取走 `rec_1`、`rec_2`（探针 2）。
    - README 第 1358 行的说明「shared by all entities and internal rows」正是这一行为，第 1414 行加了一句注释。
@@ -150,7 +159,12 @@ src/runtime/pkg.generated.mbti
 3. **README 第 1360 行（基线 1207）仍提到 `Controller::create_fact`。** 这一行在单元范围之外，本步要求 README 的差异只落在单元范围与 314、322 行，所以没改。按 R-08，文档句子在 M-07 第 1 步检索取数。
 4. **设计文字。** 设计第 5 节契约 1 B (5)「测试支撑入口的行」一条（`write-surface-closure.md` 第 254 行）仍写「方法体只转交」，在本步之后不再是事实。本路只按验收记录第 3 条改了 `population-additions.md`，没有改设计。
 5. **`rev_compare.py` 的 README 规则改了**（见第 2 节第 4 条）。改动写在脚本的 docstring 与该分支的注释里。
-6. **`census.py` 未原样重跑。** 它的第一步要求被删符号的定义存在。改为在 `d9076f6` 上直接 `moon check --output-json`，取缺失方法的诊断，结果为 0。删除前的同一人口见 `01-delete-before-readme-*.txt`。
+6. **`census.py` 不能在步提交上取数。** 原样运行一次，第一步就退出（`census.txt` 末节）：它要求被删符号的定义存在。改为在 `d9076f6` 上直接 `moon check --output-json`，取缺失方法的诊断，结果为 0。删除前的同一人口见 `01-delete-before-readme-*.txt`。
+7. **未改的陈旧文字（步提交不重开，以免证据所钉的 `d9076f6` 失效）。**
+   - `src/runtime/test_writer_test.mbt` 第 30 行的测试名「forwards all seven writes」：方法体已搬入，不再是转发。
+   - `test-changes.md`「新增测试文件」中该文件的一行，已补上搬移后判别对照的出处（`discrimination.txt`），并注明测试名的问题。
+   - `Controller::test_writer` 的文档注释（`test_writer.mbt` 第 13–15 行）只说取得写入器与能力参数，仍然成立。
+   - `population-additions.md` 与 `test-changes.md` 中检索「只转交」「只有一句」：HX-133–HX-139 之外只有 HX-130（`Controller::read_external_blob`）一处，与本步无关。
 
 ## 4. 进度量
 
@@ -159,9 +173,10 @@ src/runtime/pkg.generated.mbti
 ## 5. 下一步与请求
 
 - 本路验收者复验本步。
-- 提请主 agent 处理两项：
+- 提请主 agent 处理三项：
   - 第 3 节第 4 条的设计文字；
-  - 第 3 节第 3 条的 README 文档句子，归入 M-07 第 1 步的取数。
+  - 第 3 节第 3 条的 README 文档句子，归入 M-07 第 1 步的取数；
+  - 第 3 节第 7 条的测试名，在后续触及该测试文件的步里改。
 
 ## 6. 向主 agent 的提问
 
