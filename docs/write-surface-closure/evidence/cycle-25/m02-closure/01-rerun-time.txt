@@ -1,0 +1,1 @@
+bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh >   197.80s user 128.04s system 172% cpu 3:09.24 total

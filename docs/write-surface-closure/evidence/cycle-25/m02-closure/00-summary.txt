@@ -1,0 +1,16 @@
+M-02 closure reruns (cycle 25, worker side), run on the closure commit 14e37d2
+(the last commit before this step changes src/; it differs from the run-time review c23
+commits only by the dispatch record). Working tree clean except this directory.
+
+01-rerun.txt        bash docs/write-surface-closure/evidence/cycle-6/01-rerun.sh   (wall clock in 01-rerun-time.txt)
+  - 162 sections; the exit= sequence is identical section by section to
+    evidence/cycle-23/acceptance/01-rerun-on-clean-clone.txt
+  - full-text diff against that file, after normalising temporary directory names:
+    only line 1 (HEAD 14e37d2 vs 12766f6) and the 17-line git detached-HEAD notice present in the
+    cycle-23 file (that run was on a detached checkout); no other difference
+02-disposition-check.txt   python3 -B $D/disposition.py check <design> <population>   -> violations 0
+03-p1-base-output.txt      python3 -I evidence/cycle-22/p1.py $D base <5 checks>   (bash)  -> identical to evidence/cycle-22/p1-base-output.txt
+04-p1-all-output.txt       python3 -I evidence/cycle-22/p1.py $D all  <5 checks>   (bash)  -> identical to evidence/cycle-22/p1-output.txt
+  (D=docs/write-surface-closure/evidence/cycle-6/derive; the 5 checks are
+   require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned;
+   population.md (xvi)-1 requires bash: zsh does not split the check list)
