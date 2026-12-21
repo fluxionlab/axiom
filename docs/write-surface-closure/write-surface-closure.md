@@ -1,13 +1,13 @@
 ```text
 status: 实现中
 design-round: 3/3
-cycle: 21/83
+cycle: 22/83
 current-milestone: M-02
 milestones: 1/7
 risks: 3/11
-progress: m02-open-steps(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3
+progress: m02-fact-rows-open(down): 42, 36, 24, 0 || 4, 0 || 367, 368, 341, 328, 368, 362, 311, 299, 299, 299 || 3, 2 || 56
 reentries: 0
-next-step: M-02 第 8 步：处置清单与 P1 输出（派生档，复评 c20）。416 行各写处置与裁定步（M-03、M-04、M-06 末或不再裁定），缺 0；未锁定行的关闭类处置引决定且在其点名集合里；D-19 P1 命令按补全的入口给出停止点与报出的声明（回测复现 p1-backtest-output.txt）；附录 F 表头 K1–K13。不改 src/，不归类未锁定的行。要求见验收记录「下一步要达成的结果」。
+next-step: M-02 第 9 步之一：写声明的请求种类（读码档，首批校准 6 个：TR-158、TR-151、apply_record_patch_in_tx、hard_delete_host_in_tx、TR-147、apply_migration_computation_output_in_tx），E1、E3、E4、F-16 须被报出；并闭合第 22 圈卡片 1（附录 H「不改」的释义）。不改 src/。要求见验收记录「下一步要达成的结果」。
 ```
 
 # 关闭交互之外的不透明写面：设计

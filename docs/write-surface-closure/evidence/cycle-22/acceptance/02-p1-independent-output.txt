@@ -1,0 +1,4 @@
+base 43 app 33 entries 80 reached 171 stops 12 reports 32 list 44
+equal to worker union list: True 44
+src/runtime/scheduler.mbt:1704 Scheduler::initialize_all_with_async_hooks reached 4 outside-union sinks: []
+src/runtime/scheduler.mbt:1880 Scheduler::propagate_with_insert_clock reached 5 outside-union sinks: []

@@ -1,0 +1,64 @@
+readings: Q1_d04_sentences=both, Q1_position_rows=id-only
+alternatives: Q1_d04_sentences=first (only 「立项时已知的成员」); Q1_position_rows=by-enclosing
+== D-03 (D-03) disposition=加闸
+   text: P-4 (a) 点名的另外三个符号按 Task 做到模块之外不可调用：`Controller.storage` 改为私有字段并另设带能力参数的访问器，`Controller::driver()` 与 `@driver.with_transaction` 增加能力参数，`with_transaction` 同时撤出根门面。
+   Controller.storage	-> HX-053
+   Controller::driver	-> HX-054
+   with_transaction	-> HX-043
+   with_transaction	-> HX-043
+   (vi)-4（3.6 的行）	-> SW-001,SW-002,SW-003,SW-004,SW-005,SW-006,SW-007,SW-008,SW-009,SW-010,SW-011,SW-012,SW-013,SW-014,SW-015,SW-016,SW-017,SW-018,SW-019,SW-020,SW-021,SW-022,SW-023,SW-024,SW-025,SW-026,SW-027,SW-028,SW-029,SW-030,SW-031,SW-032,SW-033,SW-034,SW-035,SW-036,SW-037,SW-038,SW-039,SW-040,SW-041,SW-042,SW-043,SW-044
+== D-04 已知成员 (D-04) disposition=加闸
+   text: 立项时已知的成员：`run_in_retryable_framework_transaction`、`propagate_mutations_in_tx`、`propagate_mutations_with_phase1_in_tx`、`claim_idempotency_in_tx`、`finish_idempotency_in_tx`、`notify_before_commit_in_tx`、`Scheduler` 的 `propagate*` 与 `initialize_all*`、`ComputationContext::new`、`ComputationContext::set_internal_state`。
+   run_in_retryable_framework_transaction	-> HX-059
+   propagate_mutations_in_tx	-> TR-124
+   propagate_mutations_with_phase1_in_tx	-> TR-125
+   claim_idempotency_in_tx	-> TR-140
+   finish_idempotency_in_tx	-> TR-141
+   notify_before_commit_in_tx	-> TR-126
+   Scheduler::propagate*	-> TR-167,TR-168
+   Scheduler::initialize_all*	-> TR-165,TR-166
+   ComputationContext::new	-> HX-052
+   ComputationContext::set_internal_state	-> TR-147
+== D-04 本提交上已知 (D-04) disposition=加闸
+   text: 本提交上已知的有：`ComputationContext::new(..., active_owner~)`（人口行 SC-010）与自建 `Scheduler` 运行调用方给的 handle（`Scheduler::new*` 与四个运行方法）由本条加闸；
+   ComputationContext::new	-> HX-052
+   Scheduler::new*	-> SC-037,SC-038
+   SC-010	-> SC-010
+== D-06 (D-06) disposition=删除
+   text: `Controller` 的九个方法（`create_fact`、`create_facts_batch`、`update_fact`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation`、`atomic_increment`、`atomic_compare_and_set`）；`BusinessTransactionScope` 的同名九个；`StorageTransactionScope` 的两个，连同该类型、`Controller::run_in_storage_transaction` 与根门面对它的重导出；`TransactionalAuditContext` 的两个；`ManagedRuntime` 的两个转发。
+   Controller::create_fact	-> TR-133
+   Controller::create_facts_batch	-> TR-134
+   Controller::update_fact	-> TR-135
+   Controller::delete_fact	-> TR-136
+   Controller::create_relation	-> TR-137
+   Controller::update_relation	-> TR-138
+   Controller::delete_relation	-> TR-139
+   Controller::atomic_increment	-> (no row)
+   Controller::atomic_compare_and_set	-> (no row)
+   Controller::run_in_storage_transaction	-> HX-060
+   `BusinessTransactionScope` 的同名九个	-> TR-102,TR-103,TR-104,TR-105,TR-106,TR-107,TR-108
+   `StorageTransactionScope` 的两个	-> TR-109,TR-110
+   `TransactionalAuditContext` 的两个	-> TR-098,TR-099
+   `ManagedRuntime` 的两个	-> TR-002,TR-003
+== D-11 (i) (D-11) disposition=加闸
+   text: (i) 没有声明的注册入口 `Controller::register_computation` 与 `ComputationRegistry::register_handle` 增加能力参数（切片五之后非测试代码里没有调用方，只剩测试使用；`evidence/d3/01-handle-sources.txt` 第 3 节）。
+   Controller::register_computation	-> SC-031
+   ComputationRegistry::register_handle	-> SC-026
+== D-11 (iv) (D-11) disposition=加闸
+   text: **TR-158 的处置。** 归「内核跨包管道」，按 D-04 加闸。理由：`auto_create_host` 只能声明在内建的分组聚合上（`src/core/compile.mbt:1436`–`:1500`），模块之外没有任何正当的调用方；它公开只因为 `computations` 包要调用它，这正是 P-4 (b) 的情形。只加闸关不住 E4，所以上面的不变量同样要成立：加闸管模块之外，不变量管内核自己的调用。 
+   auto_create_host	-> (no row)
+   computations	-> (no row)
+   TR-158	-> TR-158
+== D-15 (D-15) disposition=加闸
+   text: - **D-15 `Controller::read_replica_driver` 与 `Controller::driver()` 同样关闭。**
+   Controller::read_replica_driver	-> HX-055
+   Controller::driver	-> HX-054
+== D-16 (ii) (D-16) disposition=加闸
+   text: (ii) 经内核对象拿到存储的三个访问器 `Controller::blob_store`、`ERStorage::blob_store`、`ERStorage::ensure_blob_store` 是 P-4 (a) 同类的句柄外露，归「本项关闭」，处置为加闸，与存储一侧同在 M-03；这与存储是内核自建的还是应用传入的无关，理由同 D-15——拿到一个不是自己构造的 `Controller` 或 `ERStorage` 的代码不应经它改动载荷，而 D-03「句柄只剩读与建表」的前提也要求 `ERStorage` 不再交出可写的存储。
+   Controller::blob_store	-> HX-116
+   ERStorage::blob_store	-> HX-118
+   ERStorage::ensure_blob_store	-> HX-119
+== D-17 (i) (D-17) disposition=删除
+   text: (i) `Controller::set_blob_store` 与 `ERStorage::set_blob_store` 删
+   Controller::set_blob_store	-> HX-125
+   ERStorage::set_blob_store	-> HX-126
