@@ -8,7 +8,7 @@
 - 可观察量是存储状态：按关系各查一次连接，删除前后各一次。
 - 结果：删除前 `HostTgt=1 HostTag=1 RefHost=1`，删除后三者都是 0；`TgtE`、`TagE`、`RefE` 仍各 1 行。
 - 卡片 2 的事实成立：宿主行外键列上的连接随行删除。验收者的读码结论（`er_storage.mbt:3504`–`:3590` 的注释与采集）与执行一致。
-- 附带事实（不属本项的写面，登记为账本 OOS-15）：`delete_in_tx` 收集的事件里，`HostTag` 有关系级 `Delete`，`RefE` 有 `Update(host)`，`HostTgt` 没有关系级事件，只有 `HostE` 的 `Delete`。`:3505` 起的采集只为过滤关系视图发事件。以该关系为源的计算在这种删除之后是否更新，本次没有验证。
+- 附带事实（不属本项的写面，登记为账本 OOS-15，不是已证实的异常）：`delete_in_tx` 收集的事件里，连接表关系 `HostTag` 有关系级 `Delete`；两条内联外键关系都没有关系级事件，而是以宿主实体的事件出现——对照 K3 是 `RefE` 的 `Update(host)`，卡片 2 那一条只有 `HostE` 的 `Delete`。`:3505` 起的采集只为过滤关系视图另发事件。以内联外键关系为源的计算是否据宿主实体的事件更新，本次没有验证。
 - TR-154、TR-164 的可达性：TR-164 的 `Ttl`、`Cap` 逐行与审计三路都调 `delete_in_tx`（`src/runtime/retention.mbt:190`、`:276`、`:361`），窗口直删只在实体不做任何关系端点时走（`:121`–`:142`，见第 2 节）；TR-154 的可达性与 E2 相同。两者都是读码，本次只执行了存储层这一段。
 
 ## 2. 对象一栏的穷尽判据
@@ -39,18 +39,31 @@ c16 的派生只按存储方法发出的语句找对象。下面四个来源都�
 - 本提交的附录 F 上，(A) 报出两处：
   - SW-027（SW-024 经「同」继承），即卡片 2。
   - SW-025 `delete_beyond_cap_window_in_tx`：对象一栏写「无：一条 `DELETE`，不级联」，「由谁决定」一栏注明唯一调用方的前提。方法本身不排除做内联外键宿主的实体。排除它的是 `Controller` 一侧：`src/runtime/retention.mbt:121`–`:142` 要求实体没有判别列、不是任何关系的端点、没有指向它的外键列，非测试调用点只有 `:244`。所以对现有调用方「无」成立，但作为存储方法的对象一栏应写成带条件的形式。
-- 其余行通过。写实体行的 create*、update*、`compare_and_set_record*`、`upsert*`、`ensure*`、`atomic_compare_and_set_in_tx` 的 `RecordField` 一路都列了 K4。`atomic_increment*` 只收数值列，`atomic_delta_in_tx` 拒绝外键。连接写方法只动点名的连接与 K7。全局值表与幂等表的行不含外键列。
+- 其余行通过。附录 F 49 行的点名对象与对象两栏逐行打印核对过：
+  - 写实体行的 SW-004（`RecordField`）、SW-013、SW-018、SW-019、SW-030、SW-036、SW-044 都列了 K4；
+  - SW-010 只收数值列，SW-006 拒绝外键；
+  - 连接写方法 SW-015、SW-021、SW-029、SW-039、SW-040 只动点名的连接，另有 K5、K7；带属性的关系一律是连接表（`table_map.mbt:2419`–`:2427`），所以内联外键关系没有附带属性可改；
+  - 全局值表 SW-002、SW-003、SW-008、SW-009、SW-032–SW-034 与幂等表 SW-011、SW-026、SW-031 的行不含外键列；
+  - SW-023、SW-042 见第 3 节，S2 五行引用被转调的行。
+- **(B) 的反向核对，只做了 SW-027。** 它可达的八个 DML 调用点：
+  - `er_storage.mbt:3720` 删连接表的行（K2）；
+  - `:3884` 被删集合内宿主行的外键静默置空（K3，`:3855` 起的注释写明覆盖 1:1 reliance 与自关联链）；
+  - `:3966` 删根行（点名）；
+  - `:4005`、`:4026` 删依赖方的行（K1）；
+  - `update_in_tx_with_ledger` 的 `:2900`、`:3084`、`:3117` 三处 `UPDATE`，由 `:3798` 调用，置空存活宿主行的外键（K3）。
+  
+  全部归得到。其余各行的反向核对写进下一步。
 
 **验收者决策表之外的情形。**
 
-- **自关联关系。** 同一行既是宿主又是目标。删除它：自身外键列上的连接属卡片 2 那一格；别的行指向它的外键，存活的属 K3，同在被删集合里的静默置空（`:3856`–`:3884`）。没有新格。
-- **以过滤或合并实体名删除。** `entity_base_of` 把它们解析到物理表（`table_map.mbt:1589`–`:1714`），删的是物理表的行，每行一条具体实体的记录。按 (A) 不产生新对象种类。
+- **自关联关系。** 同一行既是宿主又是目标。删除它：自身外键列上的连接属卡片 2 那一格；别的行指向它的外键，存活的属 K3，同在被删集合里的静默置空（`:3855`–`:3884`，读过方法体，注释写明覆盖自关联链）。没有新格。
+- **以过滤或合并实体名删除。** `delete_in_tx_with_ledger` 先 `resolve_entity_target(entity_name)` 取物理映射与视图谓词，再与 `match_exp` 合取（`er_storage.mbt:3239`–`:3244`）；`entity_base_of` 把具体实体、过滤输入与合并实体都映射到物理表（`table_map.mbt:1589`、`:1597`、`:1677`、`:1714`）。删的是物理表的行，每行一条具体实体的记录。按 (A) 不产生新对象种类。`resolve_entity_target` 的方法体没有读。
 - **合并关系。** 它的连接表里放着多条具体关系的连接，删行时属 K2。
 
 ## 3. 附录 F 中只核到调用的四行（SW-022、SW-023、SW-041、SW-042）
 
 第 18 圈核对记录第 3 节写明这四行只核到所引行号上的调用与函数名。按 (D) 补核：
-- `relation_writes.mbt:1080`–`:1850` 中的写调用只有 `update_in_tx_with_ledger`、`delete_relation_in_tx_with_ledger`、`create_in_tx_with_ledger`（经 `create_nested_node_in_tx`）、`create_relation_in_tx_with_ledger`、`update_relation_by_id_in_tx_with_ledger` 五种，没有 `delete_in_tx`；
+- `relation_writes.mbt:1080`–`:1860` 中对 `self.*_in_tx*` 与 `tx.execute`/`tx.query` 的全部调用（不截断）计数：写调用只有 `update_in_tx_with_ledger` 4、`delete_relation_in_tx_with_ledger` 3、`create_in_tx_with_ledger` 1、`create_relation_in_tx_with_ledger` 2、`update_relation_by_id_in_tx_with_ledger` 1 五种，另有包内助手 `create_nested_node_in_tx`（`:1316`，转调 `create_in_tx_with_ledger`）、`unbind_exclusive_conflicts_for_link_in_tx`（`:1092`）、`prune_existing_links_for_owner_in_tx`（`:1178`）与转发 `create_with_relations_in_tx`、`update_with_relations_in_tx`；`ensure_record_exists_in_tx`（`:1072`）只调 `find_one_in_tx`；直接的 `tx.execute`/`tx.query` 为 0，没有 `delete_in_tx`；
 - 与附录 F 的可达集一致，可达集已由脚本复算，0 处不符；
 - 四行的对象一栏用「以及每个新行、新连接各自的 K4、K5、K6、K7（同 `create_in_tx`、`create_relation_in_tx`）」引用被调方法的行，按 (D) 成立。
 
