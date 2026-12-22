@@ -1,0 +1,96 @@
+# rev 39cf46a = 39cf46a; .mbti files: 9
+#   src/async_computations/pkg.generated.mbti
+#   src/computations/pkg.generated.mbti
+#   src/core/pkg.generated.mbti
+#   src/driver/pkg.generated.mbti
+#   src/migration/pkg.generated.mbti
+#   src/pkg.generated.mbti
+#   src/runtime/pkg.generated.mbti
+#   src/storage/pkg.generated.mbti
+#   src/write_model_prototype/pkg.generated.mbti
+# candidates (types anywhere in the signature, no capability parameter, not ERStorage::): 3
+src/async_computations/pkg.generated.mbti:85	hand-out only (types only inside a callback type)	pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sources? : Array[String], watched_properties? : Map[String, Array[String]], config? : @core.A
+src/async_computations/pkg.generated.mbti:91	hand-out only (types only inside a callback type)	pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_dele
+src/computations/pkg.generated.mbti:222	consumer	pub async fn ScopedSequenceHandle::reserve_sequence_range(Self, @storage.ERStorage, &@driver.DatabaseDriver, String, Int32) -> ReservedSequenceRange raise @runtime.Runtim
+# consumers: 1
+TR-071	ScopedSequenceHandle::reserve_sequence_range	src/computations/pkg.generated.mbti
+
+# second check: kernel public implementations of open-trait methods whose parameters carry the types
+src/runtime/pkg.generated.mbti:906	open trait AsyncTaskLifecycleHook::on_setup
+    impl	src/async_computations/engine.mbt:715:impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(
+      uses	src/async_computations/engine.mbt:717:storage,
+      uses	src/async_computations/engine.mbt:726:storage.schema_dialect,
+src/runtime/pkg.generated.mbti:951	open trait RuntimeHook::on_setup
+    impl	src/async_computations/external_process.mbt:1019:pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(
+      uses	src/async_computations/external_process.mbt:1021:storage,
+      uses	src/async_computations/external_process.mbt:1024:self.storage_cache = Some(storage)
+      uses	src/async_computations/external_process.mbt:1025:setup_outbox_table(storage.schema_dialect, driver)
+      uses	src/async_computations/external_process.mbt:1026:setup_scheduled_trigger_table(storage.schema_dialect, driver)
+    impl	src/async_computations/outbox.mbt:1951:pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(
+      uses	src/async_computations/outbox.mbt:1953:storage,
+      uses	src/async_computations/outbox.mbt:1956:setup_outbox_table(storage.schema_dialect, driver)
+    impl	src/async_computations/scheduled_trigger.mbt:942:pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(
+      uses	src/async_computations/scheduled_trigger.mbt:944:storage,
+      uses	src/async_computations/scheduled_trigger.mbt:947:self.storage_cache = Some(storage)
+      uses	src/async_computations/scheduled_trigger.mbt:948:setup_scheduled_trigger_table(storage.schema_dialect, driver)
+src/runtime/pkg.generated.mbti:962	open trait SetupAcceptanceHook::before_setup
+    impl	src/migration/setup_acceptance.mbt:1332:pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(
+      uses	src/migration/setup_acceptance.mbt:1335:storage,
+      uses	src/migration/setup_acceptance.mbt:1427:storage,
+      uses	src/migration/setup_acceptance.mbt:1448:find_constraint_reconciliation_violations(storage, catalog) catch {
+src/runtime/pkg.generated.mbti:963	open trait SetupAcceptanceHook::after_setup
+    impl	src/migration/setup_acceptance.mbt:1480:pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(
+      uses	src/migration/setup_acceptance.mbt:1483:storage,
+      uses	src/migration/setup_acceptance.mbt:1488:ensure_v2_port_system_tables(schema, storage.schema_dialect, driver) catch {
+# uses of the handle after the impl returns: fields that keep it, and every read of those fields
+src/async_computations/external_process.mbt:419:  priv mut storage_cache : @storage.ERStorage?
+src/async_computations/external_process.mbt:452:    storage_cache: None,
+src/async_computations/external_process.mbt:470:  match self.storage_cache {
+src/async_computations/external_process.mbt:1024:  self.storage_cache = Some(storage)
+src/async_computations/scheduled_trigger.mbt:174:  priv mut storage_cache : @storage.ERStorage?
+src/async_computations/scheduled_trigger.mbt:206:    storage_cache: None,
+src/async_computations/scheduled_trigger.mbt:674:  match self.storage_cache {
+src/async_computations/scheduled_trigger.mbt:947:  self.storage_cache = Some(storage)
+
+src/async_computations/external_process.mbt:466:fn ExternalProcessEngine::resolve_storage_for_tx(
+src/async_computations/external_process.mbt:1491:                let s = self.resolve_storage_for_tx(tx)
+src/async_computations/external_process.mbt:1519:            let s = self.resolve_storage_for_tx(tx)
+src/async_computations/scheduled_trigger.mbt:670:fn ScheduledTriggerEngine::resolve_storage_for_tx(
+src/async_computations/scheduled_trigger.mbt:1106:  let storage = self.resolve_storage_for_tx(tx)
+
+# every use of the resolved handle within the 40 lines after each call site (the handle is bound to `storage`)
+src/async_computations/external_process.mbt:1491	src/async_computations/external_process.mbt:1500:let settled_val = storage.get_global_value_in_tx(tx, dict_key) catch {
+src/async_computations/external_process.mbt:1491	src/async_computations/external_process.mbt:1525:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
+src/async_computations/external_process.mbt:1519	src/async_computations/external_process.mbt:1525:storage,   (argument of: let match_ok = check_external_process_trigger_match_in_tx()
+src/async_computations/scheduled_trigger.mbt:1106	src/async_computations/scheduled_trigger.mbt:1129:storage,   (argument of: let matches = check_spec_match_exp_in_tx()
+
+# third check (cycle-32 advisor review): `Cap::mint` inside every function that receives the handed handle.
+# Storage write methods take `@kernel.Cap` on this revision (src/storage/pkg.generated.mbti), so a function that
+# receives the handle and mints no capability cannot write through it. Bodies: from the declaration line to the
+# next `///|` marker. Functions: the impl bodies above, the functions holding a resolve_storage_for_tx call, and
+# every function the handle is passed to as an argument from those bodies (one level, then repeated to closure).
+src/async_computations/engine.mbt:715	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook with fn on_setup(	lines 715-733	Cap::mint: 0
+src/async_computations/external_process.mbt:1019	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	lines 1019-1028	Cap::mint: 0
+src/async_computations/outbox.mbt:1951	pub impl @runtime.RuntimeHook for OutboxEngine with fn on_setup(	lines 1951-1958	Cap::mint: 0
+src/async_computations/scheduled_trigger.mbt:942	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_setup(	lines 942-950	Cap::mint: 0
+src/migration/setup_acceptance.mbt:1332	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn before_setup(	lines 1332-1478	Cap::mint: 0
+    passes the handle to find_catalog_superset_violations at src/migration/setup_acceptance.mbt:1427 -> src/migration/setup_acceptance.mbt:895
+    passes the handle to find_constraint_reconciliation_violations at src/migration/setup_acceptance.mbt:1448 -> src/migration/setup_acceptance.mbt:660
+src/migration/setup_acceptance.mbt:1480	pub impl @runtime.SetupAcceptanceHook for MigrationSetupHook with fn after_setup(	lines 1480-1506	Cap::mint: 0
+src/async_computations/external_process.mbt:1279	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(	lines 1279-1549	Cap::mint: 0
+    passes the handle to check_external_process_trigger_match_in_tx at src/async_computations/external_process.mbt:1525 -> src/async_computations/external_process.mbt:765
+src/async_computations/scheduled_trigger.mbt:1089	pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn before_commit(	lines 1089-1448	Cap::mint: 0
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1129 -> src/async_computations/scheduled_trigger.mbt:1971
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1197 -> src/async_computations/scheduled_trigger.mbt:1971
+    passes the handle to check_spec_match_exp_in_tx at src/async_computations/scheduled_trigger.mbt:1246 -> src/async_computations/scheduled_trigger.mbt:1971
+src/migration/setup_acceptance.mbt:895	async fn find_catalog_superset_violations(	lines 895-1007	Cap::mint: 0
+    passes the handle to find_constraint_reconciliation_violations at src/migration/setup_acceptance.mbt:990 -> src/migration/setup_acceptance.mbt:660
+    passes the handle to find_managed_index_reconciliation_violations at src/migration/setup_acceptance.mbt:998 -> src/migration/setup_acceptance.mbt:516
+src/migration/setup_acceptance.mbt:660	fn find_constraint_reconciliation_violations(	lines 660-890	Cap::mint: 0
+src/async_computations/external_process.mbt:765	async fn check_external_process_trigger_match_in_tx(	lines 765-781	Cap::mint: 0
+    passes the handle to check_external_process_match_exp_in_tx at src/async_computations/external_process.mbt:773 -> src/async_computations/external_process.mbt:726
+src/async_computations/scheduled_trigger.mbt:1971	async fn check_spec_match_exp_in_tx(	lines 1971-2010	Cap::mint: 0
+src/migration/setup_acceptance.mbt:516	fn find_managed_index_reconciliation_violations(	lines 516-655	Cap::mint: 0
+    passes the handle to collect_structural_index_keys at src/migration/setup_acceptance.mbt:602 -> src/migration/setup_acceptance.mbt:412
+src/async_computations/external_process.mbt:726	async fn check_external_process_match_exp_in_tx(	lines 726-763	Cap::mint: 0
+src/migration/setup_acceptance.mbt:412	fn collect_structural_index_keys(	lines 412-472	Cap::mint: 0

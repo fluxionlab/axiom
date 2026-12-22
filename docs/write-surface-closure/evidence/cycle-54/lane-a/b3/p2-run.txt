@@ -1,0 +1,19 @@
+# src/ of 39cf46a
+native src/computation_state_scope_test.mbt Total tests: 8, passed: 8, failed: 0.
+native src/computation_timer_test.mbt Total tests: 4, passed: 4, failed: 0.
+native src/computation_write_authorization_test.mbt Total tests: 50, passed: 50, failed: 0.
+native src/migration/recompute_write_authorization_wbtest.mbt Total tests: 9, passed: 9, failed: 0.
+native src/runtime/state_authorization_wbtest.mbt Total tests: 3, passed: 3, failed: 0.
+native src/runtime/write_authorization_wbtest.mbt Total tests: 9, passed: 9, failed: 0.
+native src/output_attribution_test.mbt Total tests: 7, passed: 7, failed: 0.
+native src/settled_sequence_value_test.mbt Total tests: 3, passed: 3, failed: 0.
+native src/migration/hard_delete_output_wbtest.mbt Total tests: 4, passed: 4, failed: 0.
+js src/computation_state_scope_test.mbt Total tests: 8, passed: 8, failed: 0.
+js src/computation_timer_test.mbt Total tests: 4, passed: 4, failed: 0.
+js src/computation_write_authorization_test.mbt Total tests: 50, passed: 50, failed: 0.
+js src/migration/recompute_write_authorization_wbtest.mbt Total tests: 9, passed: 9, failed: 0.
+js src/runtime/state_authorization_wbtest.mbt Total tests: 3, passed: 3, failed: 0.
+js src/runtime/write_authorization_wbtest.mbt Total tests: 9, passed: 9, failed: 0.
+js src/output_attribution_test.mbt Total tests: 7, passed: 7, failed: 0.
+js src/settled_sequence_value_test.mbt Total tests: 3, passed: 3, failed: 0.
+js src/migration/hard_delete_output_wbtest.mbt Total tests: 4, passed: 4, failed: 0.

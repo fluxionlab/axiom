@@ -1,0 +1,247 @@
+# chain: src 39cf46a, docs HEAD; $O = out-dir/tables
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py storage-sites > $O/storage-sites.tsv
+#storage UNLABELED src/storage/atomic.mbt:290
+#storage UNLABELED src/storage/atomic.mbt:371
+#storage UNLABELED src/storage/global_state.mbt:335
+#storage UNLABELED src/storage/global_state.mbt:437
+#storage UNLABELED src/storage/global_state.mbt:458
+#storage UNLABELED src/storage/internal_state_key.mbt:683
+#storage UNLABELED src/storage/atomic.mbt:253
+#storage UNLABELED src/storage/atomic.mbt:326
+#storage UNLABELED src/storage/atomic.mbt:416
+#storage UNLABELED src/storage/atomic.mbt:614
+#storage UNLABELED src/storage/global_state.mbt:327
+#storage UNLABELED src/storage/global_state.mbt:343
+#storage UNLABELED src/storage/global_state.mbt:363
+#storage UNLABELED src/storage/global_state.mbt:380
+#storage UNLABELED src/storage/global_state.mbt:436
+#storage UNLABELED src/storage/global_state.mbt:455
+#storage UNLABELED src/storage/internal_state_key.mbt:630
+#storage UNLABELED src/storage/internal_state_key.mbt:665
+#storage judgement-without-site src/storage/atomic.mbt:272 [execute	DML] (line-gone)
+#storage judgement-without-site src/storage/atomic.mbt:343 [execute	DML] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:286 [execute	DML] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:351 [execute	DML] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:366 [execute	DML] (line-gone)
+#storage judgement-without-site src/storage/atomic.mbt:303 [query	DML（… RETURNING）] (line-gone)
+#storage judgement-without-site src/storage/atomic.mbt:383 [query	DML（… RETURNING）] (line-gone)
+#storage judgement-without-site src/storage/atomic.mbt:576 [query	读] (line-gone)
+#storage judgement-without-site src/storage/er_storage.mbt:3325 [query	读] (line-gone)
+#storage judgement-without-site src/storage/er_storage.mbt:3344 [query	读] (line-gone)
+#storage judgement-without-site src/storage/er_storage.mbt:3775 [query	读] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:290 [query	读] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:312 [query	读] (line-gone)
+#storage judgement-without-site src/storage/global_state.mbt:331 [query	读] (line-gone)
+#storage sites 87 carried 69 unlabeled 18 lost 14
+exit=0 (0 s)
+$ python3 -I /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-52/lane-a2/p1/relabel.py /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-54/lane-a/p1/read-sites.tsv $O/storage-sites.tsv
+exit=0 (0 s)
+$ awk -F'\t' '$3 ~ /DML|UNLABELED/ {print $1}' $O/storage-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/storage-seeds.tsv
+exit=0 (0 s)
+$ awk -F'\t' '$3 ~ /DDL|会话/ {print $1}' $O/storage-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/storage-nondml-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-seeds.tsv all src/storage/ > $O/storage-edges.tsv
+#rounds 4
+exit=0 (16 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/storage-nondml-seeds.tsv all src/storage/ > $O/storage-nondml-edges.tsv
+#rounds 7
+exit=0 (24 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py targets $O > $O/targets-s1s2.tsv
+exit=0 (0 s)
+$ bash docs/write-surface-closure/evidence/cycle-6/derive/sinkprobe.sh HEAD $O/targets-s1s2.tsv > $O/probe-s12.out; grep -c ERROR $O/probe-s12.out || true; diff <(awk -F'\t' '$1=="native"{print $2"\t"$3}' $O/probe-s12.out) <(awk -F'\t' '$1=="js"{print $2"\t"$3}' $O/probe-s12.out) > /dev/null && echo native-js-identical
+0
+native-js-identical
+exit=0 (3 s)
+$ awk -F'\t' '$1=="native" && $3 !~ /_(wb)?test\.mbt|\.mbt\.md/ && $3 !~ /^src\/storage\//{split($3,a,":"); print a[1]":"a[2]"\tS1S2:"$2}' $O/probe-s12.out > $O/sites-s12.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s3 > $O/sites-s3.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s4 > $O/sites-s4.tsv
+#s4 UNLABELED src/async_computations/scheduled_trigger.mbt:1032
+#s4 UNLABELED src/migration/computation_succession.mbt:241
+#s4 UNLABELED src/migration/diff.mbt:3714
+#s4 UNLABELED src/migration/set_backfill.mbt:2712
+#s4 judgement-without-site src/migration/diff.mbt:3591 [S4:query-read] (decl-gone)
+#s4 sites 73 carried 69 unlabeled 4 lost 1
+exit=0 (1 s)
+$ python3 -I /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-52/lane-a2/p1/relabel.py /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/docs/write-surface-closure/evidence/cycle-54/lane-a/p1/read-sites.tsv $O/sites-s4.tsv
+exit=0 (0 s)
+$ cat $O/sites-s12.tsv $O/sites-s3.tsv $O/sites-s4.tsv | awk -F'\t' '$2!="S4:query-read"{print $1}' | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2"\t"$3"\t"$4}' | sort -u > $O/sink-encl.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py raw > $O/trait-seeds-raw.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py seeds > $O/trait-seeds.tsv
+exit=0 (0 s)
+$ cat <(cut -f1-3 $O/sink-encl.tsv) $O/trait-seeds.tsv | sort -u -t$'\t' -k1,1 -k2,2n > $O/all-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/all-seeds.tsv all src/ > $O/all-edges2.tsv
+#rounds 6
+exit=0 (25 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/all-edges2.tsv
+(none)
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py s5 > $O/sites-s5.tsv
+#s5 sites 13 carried 13 unlabeled 0 lost 0
+exit=0 (0 s)
+$ awk -F'\t' '$2 ~ /^S5:(put|delete|UNLABELED)$/ {print $1}' $O/sites-s5.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/s5-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/s5-seeds.tsv all src/ > $O/s5-edges.tsv
+#rounds 10
+exit=0 (41 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/s5-edges.tsv
+(none)
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py > $O/handout.tsv
+#total-mentioning 385 hands-out 104
+exit=0 (1 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/handout.py --derived > $O/handout-derived.tsv
+#total-mentioning 563 hands-out 152
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py rebind > $O/rebind-sites.tsv
+#rebind judgement-without-site src/storage/er_storage.mbt:81 [REBIND:blob_store	换上的存储是公开方法的参数 `blob_store`；参数为 `None` 时内核新建空存储，同样换掉已绑定的存储] (decl-gone)
+#rebind sites 6 carried 6 unlabeled 0 lost 1
+exit=0 (0 s)
+$ awk -F'\t' '$2 ~ /^REBIND:/ {print $1}' $O/rebind-sites.tsv | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . | awk -F'\t' '{split($1,a,":"); print a[1]"\t"$5"\t"$2}' | sort -u > $O/rebind-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/rebind-seeds.tsv all src/ > $O/rebind-edges.tsv
+#rounds 1
+exit=0 (4 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/trait_seeds.py check $O/rebind-edges.tsv
+(none)
+exit=0 (0 s)
+$ git grep -n -E '\.on_setup\(|::on_setup\(' HEAD -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt' | cut -d: -f2,3 | python3 -B docs/write-surface-closure/evidence/cycle-6/derive/wsc_pop.py enclose . > $O/rebind-dispatch.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/derive_sites.py writeset-seeds > $O/writeset-seeds.tsv
+exit=0 (0 s)
+$ python3 -B docs/write-surface-closure/evidence/cycle-6/derive/closure.py HEAD $O/writeset-seeds.tsv all src/storage/ > $O/writeset-edges.tsv
+#rounds 5
+exit=0 (17 s)
+$ cp docs/write-surface-closure/evidence/cycle-6/derive/row-ids.tsv docs/write-surface-closure/evidence/cycle-6/derive/storage-consumers.tsv $O/
+exit=0 (0 s)
+$ NEWTREE=1 python3 -B docs/write-surface-closure/evidence/cycle-38/lane-b/chain/gen_population.py $O --view > $OUT/view.md
+#position-not-carried src/storage/atomic.mbt:383 (line-gone)
+#position-not-carried src/storage/atomic.mbt:303 (line-gone)
+#position-not-carried src/facade.mbt:714 (decl-gone)
+#position-not-carried src/facade.mbt:726 (decl-gone)
+#position-not-carried src/async_computations/engine.mbt:343 (decl-gone)
+#position-not-carried src/async_computations/engine.mbt:371 (decl-gone)
+#position-not-carried src/async_computations/engine.mbt:399 (decl-gone)
+#position-not-carried src/async_computations/engine.mbt:423 (decl-gone)
+#position-not-carried src/runtime/audit.mbt:168 (decl-gone)
+#position-not-carried src/runtime/audit.mbt:197 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4597 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4663 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4759 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4828 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4871 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4937 (decl-gone)
+#position-not-carried src/runtime/controller.mbt:4996 (decl-gone)
+#position-not-carried src/computations/pkg.generated.mbti:59 (text-gone)
+#position-not-carried src/computations/pkg.generated.mbti:292 (text-gone)
+#position-not-carried src/runtime/pkg.generated.mbti:235 (text-gone)
+#position-not-carried src/runtime/pkg.generated.mbti:358 (text-gone)
+#position-not-carried src/runtime/pkg.generated.mbti:884 (text-gone)
+#position-not-carried src/runtime/controller.mbt:1784 (line-gone)
+#position-not-carried src/runtime/protocol.mbt:1337 (line-gone)
+#position-not-carried src/async_computations/engine.mbt:81 (line-gone)
+#position-not-carried src/runtime/controller.mbt:1226 (line-gone)
+#position-not-carried src/async_computations/engine.mbt:824 (line-gone)
+#position-not-carried src/migration/keyset_batch.mbt:1586 (line-gone)
+#position-not-carried src/migration/keyset_batch.mbt:1682 (line-gone)
+#position-not-carried src/migration/recompute_executor.mbt:4211 (line-gone)
+#position-not-carried src/runtime/protocol.mbt:143 (line-gone)
+#position-not-carried src/runtime/protocol.mbt:215 (line-gone)
+#position-not-carried src/runtime/scheduler.mbt:1716 (line-gone)
+#position-not-carried src/runtime/scheduler.mbt:1956 (line-gone)
+#position-not-carried src/runtime/scheduler.mbt:2077 (line-gone)
+#position-not-carried src/runtime/pkg.generated.mbti:267 (text-gone)
+#position-not-carried src/async_computations/pkg.generated.mbti:110 (text-gone)
+#position-not-carried src/async_computations/pkg.generated.mbti:135 (text-gone)
+#position-not-carried src/runtime/controller.mbt:1162 (decl-gone)
+#position-not-carried src/storage/er_storage.mbt:77 (decl-gone)
+#position-not-carried src/runtime/protocol.mbt:1337 (line-gone)
+#position-not-carried src/runtime/protocol.mbt:131 (line-gone)
+#position-not-carried src/runtime/protocol.mbt:143 (line-gone)
+#gone-id AD-005	insert_pending_task_in_tx（非 pub）
+#gone-id AD-006	AsyncComputationEngine::list_tasks
+#gone-id AD-007	AsyncComputationEngine::find_task
+#gone-id HX-053	Controller.storage
+#gone-id HX-125	Controller::set_blob_store
+#gone-id HX-126	ERStorage::set_blob_store
+#gone-id OV-003	ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])
+#gone-id OV-010	AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])
+#gone-id OV-017	AsyncReturnApplyResult::Mutations(Array[@storage.RecordMutationEvent])
+#gone-id SC-004	AsyncComputationEngine::attach 内的注册调用
+#gone-id SC-007	定属主位置（run_batched_short_tx_phase2）
+#gone-id SC-008	定属主位置（run_batched_short_tx_phase2）
+#gone-id SC-014	定属主位置（ComputationContext::with_owner_scope）
+#gone-id SC-016	定属主位置（Scheduler::propagate_with_insert_clock）
+#gone-id SC-017	定属主位置（Scheduler::propagate_with_insert_clock）
+#gone-id TR-002	ManagedRuntime::create_fact
+#gone-id TR-003	ManagedRuntime::create_facts_batch
+#gone-id TR-007	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_setup
+#gone-id TR-008	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_sync_output_produced
+#gone-id TR-009	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_async_scheduled
+#gone-id TR-010	impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine :: on_mutations_propagated
+#gone-id TR-098	TransactionalAuditContext::create_fact
+#gone-id TR-099	TransactionalAuditContext::create_facts_batch
+#gone-id TR-133	Controller::create_fact
+#gone-id TR-134	Controller::create_facts_batch
+#gone-id TR-135	Controller::update_fact
+#gone-id TR-136	Controller::delete_fact
+#gone-id TR-137	Controller::create_relation
+#gone-id TR-138	Controller::update_relation
+#gone-id TR-139	Controller::delete_relation
+#new-row TR	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_setup（非 pub 的 impl，经 trait 可达）	src/async_computations/engine.mbt:715
+#new-row TR	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_sync_output_produced（非 pub 的 impl，经 trait 可达）	src/async_computations/engine.mbt:782
+#new-row TR	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_async_scheduled（非 pub 的 impl，经 trait 可达）	src/async_computations/engine.mbt:810
+#new-row TR	impl @runtime.AsyncTaskLifecycleHook for ControllerBoundHook :: on_mutations_propagated（非 pub 的 impl，经 trait 可达）	src/async_computations/engine.mbt:836
+#new-row TR	TestWriter::create_fact	src/runtime/test_writer.mbt:26
+#new-row TR	TestWriter::create_facts_batch	src/runtime/test_writer.mbt:94
+#new-row TR	TestWriter::update_fact	src/runtime/test_writer.mbt:192
+#new-row TR	TestWriter::delete_fact	src/runtime/test_writer.mbt:264
+#new-row TR	TestWriter::create_relation	src/runtime/test_writer.mbt:315
+#new-row TR	TestWriter::update_relation	src/runtime/test_writer.mbt:383
+#new-row TR	TestWriter::delete_relation	src/runtime/test_writer.mbt:449
+#new-row HX	Controller::storage	src/runtime/pkg.generated.mbti:476
+#new-row SC	定属主位置（ScopedSequenceHandle::reserve_sequence_range）	src/computations/scoped_sequence.mbt:2362
+#new-row SC	定属主位置（reserve_sequence_range）	src/computations/scoped_sequence.mbt:2445
+#new-row SC	定属主位置（run_batched_short_tx_phase2）	src/migration/keyset_batch.mbt:1587
+#new-row SC	定属主位置（struct ComputationContext）	src/runtime/protocol.mbt:170
+#new-row SC	定属主位置（Scheduler::propagate_with_insert_clock）	src/runtime/scheduler.mbt:1932
+#new-row SC	ComputationOwner::of_handle	src/runtime/pkg.generated.mbti:296
+#new-row SC	ComputationRegistry::register_declared_handle	src/runtime/pkg.generated.mbti:309
+#new-row SC	Controller::register_declared_computation	src/runtime/pkg.generated.mbti:456
+#new-row OV	ComputationOutput::Mutations	src/runtime/pkg.generated.mbti:284
+#new-row OV	AsyncComputeOutcome::SyncMutations	src/async_computations/pkg.generated.mbti:113
+#new-row OV	AsyncReturnApplyResult::Mutations	src/async_computations/pkg.generated.mbti:138
+#new-row AD	controller_tables（非 pub）	src/async_computations/engine.mbt:176
+#new-row AD	DeclaredTables::computation_id（非 pub）	src/async_computations/engine.mbt:222
+#new-row AD	collision_refusal（非 pub）	src/async_computations/engine.mbt:238
+#new-row AD	pin_refusal（非 pub）	src/async_computations/engine.mbt:278
+#new-row AD	AsyncComputationEngine::bound_refusal（非 pub）	src/async_computations/engine.mbt:398
+#new-row AD	AsyncComputationEngine::admitted_entry（非 pub）	src/async_computations/engine.mbt:434
+#new-row AD	AsyncComputationEngine::bound_entry（非 pub）	src/async_computations/engine.mbt:447
+#new-row SW	ERStorage::change_global_value_in_tx	src/storage/global_state.mbt:393
+#new-row SW	ERStorage::clear_internal_state_in_tx	src/storage/internal_state_key.mbt:618
+#new-row HX	Controller::test_writer	src/runtime/pkg.generated.mbti:477
+exit=0 (1 s)
+$ { for a in '0 sink-encl' '0 all-edges2' '2 all-edges2'; do set -- $a; echo "## stale_check.py --at $1 $2.tsv HEAD"; python3 -B docs/write-surface-closure/evidence/cycle-37/review-c36/stale_check.py --at $1 $O/$2.tsv HEAD; echo "exit=$?"; done; } > $OUT/stale-check.txt 2>&1; cat $OUT/stale-check.txt; ! grep -q '^exit=[1-9]' $OUT/stale-check.txt
+## stale_check.py --at 0 sink-encl.tsv HEAD
+HEAD	rows=138	resolve=138	stale=0
+exit=0
+## stale_check.py --at 0 all-edges2.tsv HEAD
+HEAD	rows=213	resolve=213	stale=0
+exit=0
+## stale_check.py --at 2 all-edges2.tsv HEAD
+HEAD	rows=234	resolve=234	stale=0
+exit=0
+exit=0 (1 s)
+$ python3 -I docs/write-surface-closure/evidence/cycle-22/p1.py $O all require_entity_owner require_relation_owner require_global_owner require_property_owner require_patch_properties_owned > $OUT/p1-output.txt
+exit=0 (0 s)
+$ grep -c '^exit=' $OUT/rerun.log; grep '^exit=' $OUT/rerun.log | sort | uniq -c
+162
+ 137 exit=0
+  25 exit=1
+exit=0 (0 s)
+chain completed
