@@ -57,7 +57,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 既有测试的机械改写 | `TMPDIR=<暂存> bash E/rewrite-check.sh 4176e0c 21c9d46` | 13 个文件逐字节相同；另两个是手工改动，差别全文在输出里 | `E/rewrite-check.txt` |
 | 旧键算得对不对 | `TMPDIR=<暂存> bash E/probes/older_keys.sh c81230d 21c9d46` | `c81230d` 的 15 个键函数对每种形状（宿主有与没有）实际给出的键，与本步要找的旧键逐条相同 | `E/probes/older_keys.txt` |
 | 普查 | `bash E/census.sh 21c9d46` | 第 4 节 | `E/census.txt` |
-| `ci.sh` | `bash scripts/ci.sh` | （尚未运行，等主 agent 通知） | `E/ci.txt` |
+| `ci.sh` | `bash scripts/ci.sh` | 退出码 0；`18446d3`（`src/` 同 `21c9d46`）上 wasm-gc 90、native 1084、js 1051（基线 87、1049、1016，差数就是新增的 3 块与 35 块） | `E/ci.txt` |
 
 迁移的红测试文件在修复提交里加了两块，前六块没有改（`git diff 4176e0c 38cca34 -- src/migration/internal_state_key_wbtest.mbt` 只有新增行）。
 
