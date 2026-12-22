@@ -48,12 +48,12 @@ pub fn TransformHandle::new(
 
 ///|
 fn tf_source_state_key(handle_id : String, source_id : String) -> String {
-  "__axiom_tf__:" + handle_id + ":" + source_id
+  @storage.internal_state_key(handle_id, TransformSource(source_id~))
 }
 
 ///|
 fn tf_source_index_key(handle_id : String) -> String {
-  "__axiom_tf_idx__:" + handle_id
+  @storage.internal_state_key(handle_id, TransformIndex)
 }
 
 ///|

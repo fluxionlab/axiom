@@ -1834,6 +1834,8 @@ fn describe_wp_storage_error(err : @storage.StorageError) -> String {
         @driver.DriverError::Closed => "Driver.Closed"
         @driver.DriverError::Unsupported(m) => "Driver.Unsupported(" + m + ")"
       }
+    @storage.StorageError::OlderInternalState(key~, message~) =>
+      "OlderInternalState(" + key + ": " + message + ")"
     @storage.StorageError::InvalidRecord(m) => "InvalidRecord(" + m + ")"
     @storage.StorageError::InvalidQuery(m) => "InvalidQuery(" + m + ")"
     @storage.StorageError::Unsupported(m) => "Unsupported(" + m + ")"

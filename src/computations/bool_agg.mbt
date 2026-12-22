@@ -1,7 +1,7 @@
 ///|
 /// O(1) incremental boolean aggregation engine for `Every` and `Any` backed by
 /// transactionally persisted `(total_count, matched_count)` dual counters in
-/// `_RealDictionary_` (`__axiom_bool__:<handle_id>:<host_key>`), delegating ALL
+/// `_RealDictionary_` (`BooleanCounters` keys), delegating ALL
 /// relation binding, planning, full recomputation, and O(1) incremental step
 /// derivation to the single authoritative shared engine in `agg_common.mbt`.
 fn bool_agg_eval_counts(
@@ -24,7 +24,7 @@ fn bool_agg_eval_counts(
 /// Boolean projection of the single authoritative `compute_agg_full_summary`
 /// in `agg_common.mbt`. Evaluates the predicate against the FULL collection
 /// membership, persists `(total_count, matched_count)` dual counters into
-/// `_RealDictionary_` under `__axiom_bool__:<handle_id>:<host_key>`, and
+/// `_RealDictionary_` under `BooleanCounters` keys, and
 /// persists cross-entity `JoinTableLink` per-edge state via `agg_common.mbt`.
 async fn compute_bool_agg_full(
   mode : BoolAggMode,

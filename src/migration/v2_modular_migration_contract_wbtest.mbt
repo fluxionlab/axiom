@@ -1947,18 +1947,69 @@ async fn run_c01_09_cache_cleanup_suite(
 
   // Seed target v2 cache keys, prefix-collision trap keys (with `_`), and protected SM/Seq keys
   let seed_entries : Array[(String, String)] = [
-    ("__axiom_ext__:Order.min_amt:o1", "10"),
-    ("__axiom_ext__:Order.min_amt:o2", "20"),
-    ("__axiom_sum__:Order.min_amt:o1", "30"),
-    ("__axiom_kp_key__:kp_summary:k1", "[\"s1\"]"),
-    ("__axiom_kp_src__:kp_summary:orders:s1", "[\"k1\"]"),
+    (
+      @storage.internal_state_key("Order.min_amt", Extremum(host_id=Some("o1"))),
+      "10",
+    ),
+    (
+      @storage.internal_state_key("Order.min_amt", Extremum(host_id=Some("o2"))),
+      "20",
+    ),
+    (
+      @storage.internal_state_key("Order.min_amt", Sum(host_id=Some("o1"))),
+      "30",
+    ),
+    (
+      @storage.internal_state_key(
+        "kp_summary",
+        ProjectionKey(canonical_key="k1"),
+      ),
+      "[\"s1\"]",
+    ),
+    (
+      @storage.internal_state_key(
+        "kp_summary",
+        ProjectionSource(source_alias="orders", source_id="s1"),
+      ),
+      "[\"k1\"]",
+    ),
     // Prefix collision traps (must NOT be deleted!)
-    ("__axiom_ext__:Order.min_amt_2:o1", "999"),
-    ("__axiom_kp_key__:kp_summary_v2:k1", "[\"keep\"]"),
-    ("__axiom_kp_src__:kp_summary_v2:orders:s1", "[\"keep\"]"),
+    (
+      @storage.internal_state_key(
+        "Order.min_amt_2",
+        Extremum(host_id=Some("o1")),
+      ),
+      "999",
+    ),
+    (
+      @storage.internal_state_key(
+        "kp_summary_v2",
+        ProjectionKey(canonical_key="k1"),
+      ),
+      "[\"keep\"]",
+    ),
+    (
+      @storage.internal_state_key(
+        "kp_summary_v2",
+        ProjectionSource(source_alias="orders", source_id="s1"),
+      ),
+      "[\"keep\"]",
+    ),
     // Protected state machine & sequence keys (must NOT be deleted!)
-    ("__axiom_sm__:Order.min_amt:o1", "active"),
-    ("__axiom_seq__:Order.min_amt:s1", "42"),
+    (
+      @storage.internal_state_key(
+        "Order.min_amt",
+        StateMachine(host_id=Some("o1")),
+      ),
+      "active",
+    ),
+    (
+      @storage.internal_state_key(
+        "Order.min_amt",
+        SequenceCounter(scope_json="s1"),
+      ),
+      "42",
+    ),
   ]
   for pair in seed_entries {
     storage.set_global_value(
@@ -1976,45 +2027,96 @@ async fn run_c01_09_cache_cleanup_suite(
 
   // Target keys must be deleted
   assert_eq(
-    storage.get_global_value(driver, "__axiom_ext__:Order.min_amt:o1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key("Order.min_amt", Extremum(host_id=Some("o1"))),
+    ),
     None,
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_ext__:Order.min_amt:o2"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key("Order.min_amt", Extremum(host_id=Some("o2"))),
+    ),
     None,
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_sum__:Order.min_amt:o1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key("Order.min_amt", Sum(host_id=Some("o1"))),
+    ),
     None,
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_kp_key__:kp_summary:k1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "kp_summary",
+        ProjectionKey(canonical_key="k1"),
+      ),
+    ),
     None,
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_kp_src__:kp_summary:orders:s1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "kp_summary",
+        ProjectionSource(source_alias="orders", source_id="s1"),
+      ),
+    ),
     None,
   )
 
   // Prefix-trap & protected keys must remain intact
   assert_eq(
-    storage.get_global_value(driver, "__axiom_ext__:Order.min_amt_2:o1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "Order.min_amt_2",
+        Extremum(host_id=Some("o1")),
+      ),
+    ),
     Some(@driver.SqlValue::Text("999")),
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_kp_key__:kp_summary_v2:k1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "kp_summary_v2",
+        ProjectionKey(canonical_key="k1"),
+      ),
+    ),
     Some(@driver.SqlValue::Text("[\"keep\"]")),
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_kp_src__:kp_summary_v2:orders:s1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "kp_summary_v2",
+        ProjectionSource(source_alias="orders", source_id="s1"),
+      ),
+    ),
     Some(@driver.SqlValue::Text("[\"keep\"]")),
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_sm__:Order.min_amt:o1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "Order.min_amt",
+        StateMachine(host_id=Some("o1")),
+      ),
+    ),
     Some(@driver.SqlValue::Text("active")),
   )
   assert_eq(
-    storage.get_global_value(driver, "__axiom_seq__:Order.min_amt:s1"),
+    storage.get_global_value(
+      driver,
+      @storage.internal_state_key(
+        "Order.min_amt",
+        SequenceCounter(scope_json="s1"),
+      ),
+    ),
     Some(@driver.SqlValue::Text("42")),
   )
 }

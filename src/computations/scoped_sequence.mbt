@@ -15,7 +15,7 @@
 ///   resolution), optionally seeds from `initialize_from` on first encounter of a scope,
 ///   and atomically allocates the next monotonic number via `ERStorage`'s transactional
 ///   `atomic_compare_and_set_global_in_tx` + `atomic_increment_global_in_tx` primitives
-///   under `__axiom_seq__:<seq_name>:<canonical_scope_json>` (the ONLY persisted state
+///   under the `SequenceCounter` key of the sequence name and scope (the ONLY persisted state
 ///   for `ScopedSequence` in `_RealDictionary_`).
 /// - Phase B (`resolve_target_ids` + `apply_event`): inspects the original `Create`
 ///   event snapshot to enforce `allow_manual_value` (rejecting manual values when false
@@ -1814,7 +1814,10 @@ fn normalize_scope_key_for_spec(
 
 ///|
 fn seq_counter_key(seq_name : String, canonical_scope_json : String) -> String {
-  "__axiom_seq__:" + seq_name + ":" + canonical_scope_json
+  @storage.internal_state_key(
+    seq_name,
+    SequenceCounter(scope_json=canonical_scope_json),
+  )
 }
 
 ///|

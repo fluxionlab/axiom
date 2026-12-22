@@ -2951,7 +2951,7 @@ fn parse_sum_count_json(raw : String) -> (Double, Int64)? {
 
 ///|
 /// Unified transactional per-edge state persisted in `_RealDictionary_` under
-/// `__axiom_agg_item__:<handle_id>:<host_id>:<link_id>` for ALL cross-entity
+/// the `JoinItem` key of its host and link for ALL cross-entity
 /// `JoinTableLink` (`needs_target_record == true`) aggregation operators
 /// (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
 /// Keeping `present`, `matched`, and `value` in a single authoritative state
@@ -2972,11 +2972,7 @@ fn absent_agg_join_item_state() -> AggJoinItemState {
 
 ///|
 fn bool_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_bool__:" + handle_id + ":" + host_key
+  @storage.internal_state_key(handle_id, BooleanCounters(host_id~))
 }
 
 ///|
@@ -3135,7 +3131,7 @@ fn agg_item_state_key(
   host_id : String,
   link_id : String,
 ) -> String {
-  "__axiom_agg_item__:" + handle_id + ":" + host_id + ":" + link_id
+  @storage.internal_state_key(handle_id, JoinItem(host_id~, link_id~))
 }
 
 ///|
@@ -4202,7 +4198,7 @@ priv struct AggFullSummary {
 /// operators (`Count`, `Summation`, `WeightedSummation`, `Average`, `Every`, `Any`).
 /// For `JoinTableLink` with `needs_target_record == true`, persists exact per-edge
 /// `AggJoinItemState` (`present`, `matched`, `value`, `decimal_value`) into `_RealDictionary_`
-/// inside `ctx.tx` (`__axiom_agg_item__:<handle_id>:<host_id>:<link_id>`).
+/// inside `ctx.tx` (`JoinItem` keys).
 async fn compute_agg_full_summary(
   handle_id : String,
   record_name : String,
@@ -4898,7 +4894,7 @@ priv enum AggIncrementalStep {
 /// `WeightedSummation`, `Average`, `Every`, `Any`). Never performs a table scan.
 /// For cross-entity `JoinTableLink` (`needs_target_record == true`), reads and
 /// updates transactional per-edge `AggJoinItemState` in `_RealDictionary_`
-/// (`__axiom_agg_item__`) so single-transaction multi-table mutations never suffer
+/// (`JoinItem` keys) so single-transaction multi-table mutations never suffer
 /// cross-table snapshot-stitching drift.
 async fn compute_agg_incremental_step(
   handle_id : String,

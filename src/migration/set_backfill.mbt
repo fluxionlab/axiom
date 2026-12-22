@@ -2549,12 +2549,28 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
   }
 
   // For boolean aggregations (`Every` / `Any`), prepare the set-based SQL statement
-  // that clears stale `__axiom_bool__:<handle_id>:%` cache entries and upserts exact
+  // that follows the clearing of stale `BooleanCounters` entries and upserts exact
   // `(total_count, matched_count)` dual counters into `_RealDictionary_` in the same
   // transaction so post-migration O(1) incremental updates never drift.
-  let bool_dict_sync : (String, String, String, Array[@driver.SqlValue])? = match
-    op_kind {
+  let bool_dict_sync : (String, Array[@driver.SqlValue])? = match op_kind {
     SetAggOpKind::Every(..) | SetAggOpKind::Any => {
+      // The key of a host whose id contains a NUL, which only SQLite stores,
+      // has no SQL expression.
+      if d is Sqlite {
+        let nul_ids = tx.query(
+          "SELECT 1 FROM " +
+          d.quote_identifier(host_spec.table_name) +
+          " WHERE instr(CAST(" +
+          d.quote_identifier("id") +
+          " AS BLOB), X'00') > 0 LIMIT 1",
+          [],
+        ) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        if nul_ids.length() > 0 {
+          return false
+        }
+      }
       let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
       let qkey = d.quote_identifier("key")
       let qvt = d.quote_identifier("value_type")
@@ -2562,15 +2578,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
       let qvf = d.quote_identifier("value_float")
       let qvs = d.quote_identifier("value_text")
       let qvb = d.quote_identifier("value_bytes")
-      let pfx = "__axiom_bool__:" + handle_id + ":"
-      let del_pat = escape_sql_like_literal(pfx) + "%"
-      let del_sql = "DELETE FROM " +
-        qdict +
-        " WHERE " +
-        qkey +
-        " LIKE " +
-        d.placeholder(1) +
-        " ESCAPE '\\'"
+      // The key of a host is this text followed by the host id.
+      let pfx = @storage.internal_state_key(
+        handle_id,
+        BooleanCounters(host_id=Some("")),
+      )
       let dict_params : Array[@driver.SqlValue] = [@driver.SqlValue::Text(pfx)]
       let pfx_expr = match d {
         @driver.Dialect::Postgres => "CAST(" + d.placeholder(1) + " AS TEXT)"
@@ -2636,10 +2648,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
         ", " +
         qvb +
         ") SELECT " +
-        pfx_expr +
-        " || CAST(h." +
-        d.quote_identifier("id") +
-        " AS TEXT), 'text', NULL, NULL, (SELECT '{\"t\":' || CAST(COUNT(*) AS TEXT) || ',\"m\":' || CAST(" +
+        @storage.internal_state_key_sql(
+          pfx_expr,
+          "CAST(h." + d.quote_identifier("id") + " AS TEXT)",
+        ) +
+        ", 'text', NULL, NULL, (SELECT '{\"t\":' || CAST(COUNT(*) AS TEXT) || ',\"m\":' || CAST(" +
         dict_matched_expr +
         " AS TEXT) || '}' " +
         dict_from_sql +
@@ -2670,7 +2683,7 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
         qvb +
         " = excluded." +
         qvb
-      Some((del_sql, del_pat, dict_sql, dict_params))
+      Some((dict_sql, dict_params))
     }
     _ => None
   }
@@ -2690,9 +2703,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     err => raise MigrationError::Driver(err)
   }
   match bool_dict_sync {
-    Some((del_sql, del_pat, dict_sql, dict_params)) => {
-      let _ = tx.execute(del_sql, [@driver.SqlValue::Text(del_pat)]) catch {
-        err => raise MigrationError::Driver(err)
+    Some((dict_sql, dict_params)) => {
+      @storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, handle_id, [
+        BooleanCounters,
+      ]) catch {
+        err => raise MigrationError::Storage(err)
       }
       let _ = tx.execute(dict_sql, dict_params) catch {
         err => raise MigrationError::Driver(err)

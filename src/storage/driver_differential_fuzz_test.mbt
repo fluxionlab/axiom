@@ -976,6 +976,7 @@ fn df_classify_storage_error(err : @storage.StorageError) -> String {
     @storage.StorageError::Driver(@driver.DriverError::NotNullViolation(..)) =>
       "NotNullViolation"
     @storage.StorageError::Driver(_) => "DriverOther"
+    @storage.StorageError::OlderInternalState(..) => "OlderInternalState"
     @storage.StorageError::InvalidRecord(_) => "InvalidRecord"
     @storage.StorageError::InvalidQuery(_) => "InvalidQuery"
     @storage.StorageError::Unsupported(_) => "Unsupported"
@@ -1045,6 +1046,8 @@ fn df_describe_storage_error(err : @storage.StorageError) -> String {
       ")"
     @storage.StorageError::Driver(d) =>
       "Driver(" + df_describe_driver_error(d) + ")"
+    @storage.StorageError::OlderInternalState(key~, message~) =>
+      "OlderInternalState(" + key + ":" + message + ")"
     @storage.StorageError::InvalidRecord(m) => "InvalidRecord(" + m + ")"
     @storage.StorageError::InvalidQuery(m) => "InvalidQuery(" + m + ")"
     @storage.StorageError::Unsupported(m) => "Unsupported(" + m + ")"

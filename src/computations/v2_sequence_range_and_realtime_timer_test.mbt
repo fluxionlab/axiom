@@ -1613,11 +1613,21 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_true(dispatch_aborted)
   // Both _RealDictionary_ gen/next AND hook's transactional timer record rolled back cleanly!
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:Rt2Task.is_expired:" + t1_id + ":gen"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "Rt2Task.is_expired",
+        RealTime(part=Generation, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(4L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:Rt2Task.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "Rt2Task.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(9500L)),
   )
   assert_eq(ctrl.get_global_value(t1_timer_db_key), before_abort_timer)

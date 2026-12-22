@@ -419,6 +419,8 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
         message~,
       )
     StorageError::Driver(d) => StorageError::Driver(d)
+    StorageError::OlderInternalState(key~, message~) =>
+      StorageError::OlderInternalState(key~, message~)
     StorageError::InvalidRecord(s) => StorageError::InvalidRecord(s)
     StorageError::InvalidQuery(s) => StorageError::InvalidQuery(s)
     StorageError::Unsupported(s) => StorageError::Unsupported(s)

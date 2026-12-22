@@ -10,8 +10,8 @@
 /// - Existing natural keys are locked (`RowLockMode::ForUpdate` on PG) and updated
 ///   in place strictly preserving primary key `id` (or relation `link_id`), emitting
 ///   0 writes and 0 events when normalized fields are unchanged.
-/// - Per-key contributor sets (`__axiom_kp_key__:<handle_id>:<canonical_key>`) and
-///   per-source key lists (`__axiom_kp_src__:<handle_id>:<alias>:<source_id>`) are
+/// - Per-key contributor sets (`ProjectionKey` keys) and
+///   per-source key lists (`ProjectionSource` keys) are
 ///   maintained inside `ctx.tx` with ZERO shared global index row on incremental paths,
 ///   so disjoint keys never contend and same-key writers serialize on the target row lock.
 /// - Deterministic canonical precedence `(source_index DESC, source_id DESC)` matches
@@ -116,12 +116,18 @@ fn kp_source_state_key(
   source_alias : String,
   source_id : String,
 ) -> String {
-  "__axiom_kp_src__:" + handle_id + ":" + source_alias + ":" + source_id
+  @storage.internal_state_key(
+    handle_id,
+    ProjectionSource(source_alias~, source_id~),
+  )
 }
 
 ///|
 fn kp_key_state_key(handle_id : String, canonical_key_id : String) -> String {
-  "__axiom_kp_key__:" + handle_id + ":" + canonical_key_id
+  @storage.internal_state_key(
+    handle_id,
+    ProjectionKey(canonical_key=canonical_key_id),
+  )
 }
 
 ///|

@@ -943,7 +943,10 @@ async fn k1_capture_snapshot(
   for r in ctrl.find_records("KItem") {
     let iid = r.id().unwrap()
     let title = k1_sql_str(r.get("title"))
-    let key = "__axiom_sm__:KItem.stage:" + iid
+    let key = @storage.internal_state_key(
+      "KItem.stage",
+      StateMachine(host_id=Some(iid)),
+    )
     let rows = driver.query(
       "SELECT \"value_text\" FROM " +
       d.quote_identifier(@storage.real_dictionary_table_name) +
@@ -964,7 +967,9 @@ async fn k1_capture_snapshot(
   let seq_rows = driver.query(
     "SELECT \"value_int\" FROM " +
     d.quote_identifier(@storage.real_dictionary_table_name) +
-    " WHERE \"key\" LIKE '__axiom_seq__:kitem_seq:%'",
+    " WHERE \"key\" LIKE '" +
+    @storage.internal_state_namespace(SequenceCounter, "kitem_seq") +
+    "%'",
     [],
   )
   let seq_counter = if seq_rows.length() > 0 {
@@ -1356,7 +1361,9 @@ async fn k1_build_fresh_install_v2_twin_snapshot(
   let _ = drv.execute(
     "UPDATE " +
     qdict +
-    " SET \"value_int\" = 60 WHERE \"key\" LIKE '__axiom_seq__:kitem_seq:%'",
+    " SET \"value_int\" = 60 WHERE \"key\" LIKE '" +
+    @storage.internal_state_namespace(SequenceCounter, "kitem_seq") +
+    "%'",
     [],
   )
 

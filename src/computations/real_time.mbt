@@ -4,7 +4,7 @@
 /// and `@runtime.clock_tick_event_record_name` (`"_ClockTick_"`).
 /// Persists `last_recompute_time`, `next_recompute_time`, and monotonic timer
 /// `generation_fence` inside `_RealDictionary_` under
-/// `__axiom_rt__:<handle_id>:<host_key>:{last,next,gen}` so aborts roll back
+/// the three `RealTime` keys of the host so aborts roll back
 /// atomically, and forwards finite wake-up / cancellation requests to
 /// `ctx.schedule_timer`.
 pub struct RealTimeHandle {
@@ -76,17 +76,17 @@ fn rt_host_key(host_id : String?) -> String {
 
 ///|
 fn rt_last_time_key(handle_id : String, host_id : String?) -> String {
-  "__axiom_rt__:" + handle_id + ":" + rt_host_key(host_id) + ":last"
+  @storage.internal_state_key(handle_id, RealTime(part=LastTime, host_id~))
 }
 
 ///|
 fn rt_next_time_key(handle_id : String, host_id : String?) -> String {
-  "__axiom_rt__:" + handle_id + ":" + rt_host_key(host_id) + ":next"
+  @storage.internal_state_key(handle_id, RealTime(part=NextTime, host_id~))
 }
 
 ///|
 fn rt_gen_key(handle_id : String, host_id : String?) -> String {
-  "__axiom_rt__:" + handle_id + ":" + rt_host_key(host_id) + ":gen"
+  @storage.internal_state_key(handle_id, RealTime(part=Generation, host_id~))
 }
 
 ///|

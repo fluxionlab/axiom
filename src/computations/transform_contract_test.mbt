@@ -798,13 +798,22 @@ async fn verify_q04_c1_t1_data_track_suite(
   // 8. Transactional rollback atomicity: after_dispatch abort rolls back derived rows,
   //    derived relations, aggregations, AND internal `__axiom_tf__` state!
   let tf_inv_state_before = ctrl.get_global_value(
-    "__axiom_tf__:entity:InvoiceLine:" + seed_order_id,
+    @storage.internal_state_key(
+      "entity:InvoiceLine",
+      TransformSource(source_id=seed_order_id),
+    ),
   )
   let tf_tag_state_before = ctrl.get_global_value(
-    "__axiom_tf__:relation:OrderAutoTag:" + seed_order_id,
+    @storage.internal_state_key(
+      "relation:OrderAutoTag",
+      TransformSource(source_id=seed_order_id),
+    ),
   )
   let tf_bkt_state_before = ctrl.get_global_value(
-    "__axiom_tf__:relation:OrderBucket:" + seed_order_id,
+    @storage.internal_state_key(
+      "relation:OrderBucket",
+      TransformSource(source_id=seed_order_id),
+    ),
   )
   let mut rolled_back = false
   try {
@@ -831,15 +840,30 @@ async fn verify_q04_c1_t1_data_track_suite(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_tf__:entity:InvoiceLine:" + seed_order_id),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "entity:InvoiceLine",
+        TransformSource(source_id=seed_order_id),
+      ),
+    ),
     tf_inv_state_before,
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_tf__:relation:OrderAutoTag:" + seed_order_id),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "relation:OrderAutoTag",
+        TransformSource(source_id=seed_order_id),
+      ),
+    ),
     tf_tag_state_before,
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_tf__:relation:OrderBucket:" + seed_order_id),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "relation:OrderBucket",
+        TransformSource(source_id=seed_order_id),
+      ),
+    ),
     tf_bkt_state_before,
   )
 
@@ -871,7 +895,12 @@ async fn verify_q04_c1_t1_data_track_suite(
     Some(@driver.SqlValue::Int(0L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_tf__:entity:InvoiceLine:" + seed_order_id),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "entity:InvoiceLine",
+        TransformSource(source_id=seed_order_id),
+      ),
+    ),
     Some(@driver.SqlValue::Null),
   )
 

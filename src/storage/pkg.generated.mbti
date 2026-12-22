@@ -14,6 +14,8 @@ pub fn bool_exp_to_match_exp(@core.BoolExp) -> MatchExp
 
 pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise StorageError
 
+pub async fn clear_internal_state_in_tx(@kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
+
 pub fn compile_check_constraint_ddl(SchemaDialect, String, String, @core.ScalarExpr, Map[String, ColumnMapping]) -> String raise StorageError
 
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
@@ -26,6 +28,8 @@ pub fn decode_entity_fields_json(@core.Schema, String, @json.Json, options? : Js
 
 pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise StorageError
 
+pub fn decode_internal_state_key(String) -> (String, InternalStateSlot)?
+
 pub fn dispatch_idempotency_key_hash(String) -> String
 
 pub let dispatch_idempotency_table_name : String
@@ -37,6 +41,12 @@ pub fn encode_record_json(@core.Schema, String, Record, options? : RecordJsonEnc
 pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
+
+pub fn internal_state_key(String, InternalStateSlot) -> String
+
+pub fn internal_state_key_sql(String, String) -> String
+
+pub fn internal_state_namespace(InternalStateFamily, String) -> String
 
 pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
 
@@ -95,6 +105,7 @@ pub(all) suberror StorageError {
   NonNullConstraintViolation(entity~ : String, constraint~ : String, property~ : String, violation_code~ : String?, message~ : String)
   CheckConstraintViolation(entity~ : String, constraint~ : String, violation_code~ : String?, message~ : String)
   Driver(@driver.DriverError)
+  OlderInternalState(key~ : String, message~ : String)
   InvalidRecord(String)
   InvalidQuery(String)
   Unsupported(String)
@@ -471,6 +482,38 @@ pub(all) enum Int64JsonMode {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum InternalStateFamily {
+  JoinItem
+  Sum
+  Average
+  BooleanCounters
+  Extremum
+  StateMachine
+  RealTime
+  ProjectionKey
+  ProjectionSource
+  TransformSource
+  TransformIndex
+  SequenceCounter
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InternalStateSlot {
+  JoinItem(host_id~ : String, link_id~ : String)
+  Sum(host_id~ : String?)
+  Average(host_id~ : String?)
+  BooleanCounters(host_id~ : String?)
+  Extremum(host_id~ : String?)
+  StateMachine(host_id~ : String?)
+  RealTime(part~ : RealTimePart, host_id~ : String?)
+  ProjectionKey(canonical_key~ : String)
+  ProjectionSource(source_alias~ : String, source_id~ : String)
+  TransformSource(source_id~ : String)
+  TransformIndex
+  SequenceCounter(scope_json~ : String)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct JsonDecodeOptions {
   allow_unknown_fields : Bool
   require_non_null_fields : Bool
@@ -669,6 +712,13 @@ pub fn PropertyTypeRegistry::empty() -> Self
 pub fn PropertyTypeRegistry::get(Self, String) -> PropertyTypeCodec?
 pub fn PropertyTypeRegistry::has(Self, String) -> Bool
 pub fn PropertyTypeRegistry::register(Self, PropertyTypeCodec) -> Self raise StorageError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RealTimePart {
+  LastTime
+  NextTime
+  Generation
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Record {

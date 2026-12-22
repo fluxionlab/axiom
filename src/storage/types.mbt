@@ -26,6 +26,9 @@ pub(all) suberror StorageError {
     message~ : String,
   )
   Driver(@driver.DriverError)
+  /// State a computation keeps between events is stored under `key`, in the
+  /// format of an older version. It is neither read nor taken for absent.
+  OlderInternalState(key~ : String, message~ : String)
   InvalidRecord(String)
   InvalidQuery(String)
   Unsupported(String)

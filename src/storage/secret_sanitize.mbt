@@ -217,6 +217,11 @@ pub fn sanitize_storage_error(
       )
     StorageError::Driver(d) =>
       StorageError::Driver(sanitize_driver_error(d, secret_values))
+    StorageError::OlderInternalState(key~, message~) =>
+      StorageError::OlderInternalState(
+        key=sanitize_secret_text(key, secret_values),
+        message~,
+      )
     StorageError::InvalidRecord(s) =>
       StorageError::InvalidRecord(sanitize_secret_text(s, secret_values))
     StorageError::InvalidQuery(s) =>

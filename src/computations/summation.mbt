@@ -1,10 +1,6 @@
 ///|
 fn sum_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_sum__:" + handle_id + ":" + host_key
+  @storage.internal_state_key(handle_id, Sum(host_id~))
 }
 
 ///|

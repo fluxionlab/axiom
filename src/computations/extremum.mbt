@@ -465,11 +465,7 @@ fn decode_typed_sql_value_json(j : Json) -> @driver.SqlValue? {
 
 ///|
 fn extremum_state_key(handle_id : String, host_id : String?) -> String {
-  let hk = match host_id {
-    Some(id) => id
-    None => "__global__"
-  }
-  "__axiom_ext__:" + handle_id + ":" + hk
+  @storage.internal_state_key(handle_id, Extremum(host_id~))
 }
 
 ///|

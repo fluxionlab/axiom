@@ -40,10 +40,7 @@ pub fn StateMachineHandle::initial_state(self : StateMachineHandle) -> String {
 
 ///|
 fn sm_state_key(handle_id : String, host_id : String?) -> String {
-  match host_id {
-    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
-    None => "__axiom_sm__:" + handle_id + ":__global__"
-  }
+  @storage.internal_state_key(handle_id, StateMachine(host_id~))
 }
 
 ///|

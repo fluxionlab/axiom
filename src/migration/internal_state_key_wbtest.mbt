@@ -378,3 +378,166 @@ async test "rebuilding boolean counters by one statement refuses counters under 
     assert_eq(iskm_state_rows(driver), before)
   })
 }
+
+///|
+/// Two parts that match every host in `ids`, counted anew by a migration.
+async fn iskm_recount(
+  ids : Array[String],
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = iskm_controller(engine, driver, iskm_every_schema(false), true)
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  for id in ids {
+    let _ = tw.create_fact(
+      "Box",
+      Map([
+        ("id", @driver.SqlValue::Text(id)),
+        ("code", @driver.SqlValue::Text("x")),
+      ]),
+    )
+  }
+  for _ in 0..<2 {
+    let _ = tw.create_fact(
+      "Part",
+      Map([
+        ("code", @driver.SqlValue::Text("x")),
+        ("ok", @driver.SqlValue::Bool(true)),
+      ]),
+    )
+  }
+  let c2 = iskm_controller(engine, driver, iskm_every_schema(true), false)
+  assert_eq(iskm_migrate(engine, c2), "accepted")
+  for id in ids {
+    let key = @storage.internal_state_key(
+      "box_ok",
+      BooleanCounters(host_id=Some(id)),
+    )
+    assert_eq(
+      (id, c2.get_global_value(key)),
+      (id, Some(@driver.SqlValue::Text("{\"t\":2,\"m\":2}"))),
+    )
+  }
+  assert_eq(iskm_state_rows(driver).length(), ids.length())
+}
+
+///|
+async test "the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts" {
+  let ids = ["b1", "b:1", "\\", "a\\0b", "1:x:", "b%", "é😀"]
+  iskm_on_both("iskm_ids", async fn(driver) { iskm_recount(ids, driver) })
+  // PostgreSQL stores no NUL.
+  iskm_recount([..ids, "n\u{0}l"], @driver.SqliteDriver::open_memory())
+}
+
+///|
+fn iskm_states_schema(second : String) -> @core.Schema raise @core.SchemaError {
+  @core.Schema::new(entities=[
+    @core.Entity::new("Ticket", properties=[
+      @core.Property::string("title"),
+      @core.Property::string(
+        "status",
+        nullable=true,
+        computation=Some(
+          @core.ComputationSpec::StateMachine(
+            @core.StateMachineSpec::new(
+              states=[
+                @core.StateNodeSpec::new("pending"),
+                @core.StateNodeSpec::new(second),
+              ],
+              transfers=[],
+              initial_state="pending",
+            ),
+          ),
+        ),
+      ),
+    ]),
+  ])
+}
+
+///|
+async fn iskm_rename_state(
+  older : Bool,
+  driver : &@driver.DatabaseDriver,
+) -> String raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = iskm_controller(engine, driver, iskm_states_schema("approved"), true)
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Ticket",
+      Map([
+        ("id", @driver.SqlValue::Text("t1")),
+        ("title", @driver.SqlValue::Text("a")),
+      ]),
+    )
+  if older {
+    let _ = driver.execute(
+      "DELETE FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+      [],
+    )
+    iskm_store_row(
+      driver,
+      "__axiom_sm__:Ticket.status:t1",
+      "value_text",
+      @driver.SqlValue::Text("approved"),
+    )
+  }
+  let before = iskm_state_rows(driver)
+  let c2 = iskm_controller(
+    engine,
+    driver,
+    iskm_states_schema("accepted"),
+    false,
+  )
+  let diff = engine.generate_migration_diff(c2)
+  let outcome = try {
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(
+          approve_migration_diff(
+            diff,
+            sm_test_build_decisions(
+              diff,
+              event_handler_ref="as_persisted",
+              state_mappings=Map([
+                ("Ticket.status", Map([("approved", Some("accepted"))])),
+              ]),
+            ),
+          ),
+        ),
+        handlers=MigrationHandlers::new(
+          event_rebuild=Map([
+            (
+              "as_persisted",
+              fn(hctx) {
+                Some(
+                  @driver.SqlValue::Text(
+                    hctx.persisted_state.unwrap_or("missing"),
+                  ),
+                )
+              },
+            ),
+          ]),
+        ),
+      ),
+    )
+    "accepted"
+  } catch {
+    e => @debug.to_string(e)
+  }
+  if older {
+    assert_eq(iskm_state_rows(driver), before)
+  }
+  outcome
+}
+
+///|
+async test "renaming a state refuses a state machine under the older key format" {
+  iskm_on_both("iskm_sm", async fn(d) {
+    assert_eq(iskm_rename_state(false, d), "accepted")
+  })
+  iskm_on_both("iskm_sm_old", async fn(d) {
+    iskm_assert_refused(iskm_rename_state(true, d))
+  })
+}

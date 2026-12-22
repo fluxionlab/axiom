@@ -1,16 +1,12 @@
 ///|
 fn avg_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_avg__:" + handle_id + ":" + host_key
+  @storage.internal_state_key(handle_id, Average(host_id~))
 }
 
 ///|
 /// Data-based `Average` computation handle supporting `Global` and `Property` scopes.
 /// Persists numerator (`sum`) and denominator (`count`) transactionally in `_RealDictionary_`
-/// under the `__axiom_avg__:<handle_id>:<host_key>` namespace so aborted transactions
+/// under `Average` keys so aborted transactions
 /// atomically roll back both the derived value and internal state, with `Null`/non-finite
 /// values counted as `0.0` in the numerator and included in the denominator.
 pub struct AverageHandle {
