@@ -1,0 +1,174 @@
+///|
+fn a51_bind(id : String, target : @core.BindingTarget) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id)),
+  )
+}
+
+///|
+fn a51_ask(
+  schema : @core.Schema,
+  owner : ComputationTarget,
+  request : ComputationWriteRequest,
+) -> String {
+  try {
+    authorize_computation_write(
+      @kernel.Cap::mint(),
+      schema~,
+      table_map=@storage.EntityToTableMap::from_schema(schema),
+      owner=Some(owner),
+      request~,
+    )
+    "allowed"
+  } catch {
+    e => @debug.to_string(e)
+  }
+}
+
+///|
+test "acc51 a property with the name of a relation's foreign key" {
+  let r = try {
+    let schema = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "m",
+        entities=[
+          @core.Entity::new("Out", properties=[
+            @core.Property::string("code"),
+            @core.Property::string("link", nullable=true),
+          ]),
+          @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+        ],
+        relations=[
+          @core.Relation::new(
+            name=Some("L"),
+            source="Out",
+            source_property="link",
+            target="Peer",
+            target_property="outs",
+            cardinality=@core.Cardinality::ManyToOne,
+          ),
+        ],
+        computation_bindings=[a51_bind("o", Entity("Out"))],
+      ),
+    ])
+    "compiled; Entity(Out) link: " +
+    a51_ask(schema, Entity("Out"), EntityRows(entity="Out", columns=["link"]))
+  } catch {
+    e => "refused by compile: " + @debug.to_string(e)
+  }
+  println("P1 " + r)
+}
+
+///|
+test "acc51 merged and view owners" {
+  let mk = fn(extra : Array[@core.ComputationBinding]) raise {
+    @core.Schema::compile([
+      @core.SchemaModule::new(
+        "m",
+        entities=[
+          @core.Entity::new("In1", properties=[
+            @core.Property::string("p", nullable=true),
+            @core.Property::string("c", nullable=true),
+          ]),
+          @core.Entity::new("In2", properties=[
+            @core.Property::string("p", nullable=true),
+          ]),
+          @core.Entity::merged("Both", input_entities=["In1", "In2"], common_properties=[
+            @core.Property::string("p", nullable=true),
+          ]),
+        ],
+        computation_bindings=extra,
+      ),
+    ])
+  }
+  let cases : Array[(String, Array[@core.ComputationBinding], ComputationTarget, ComputationWriteRequest)] = [
+    ("Entity(Both)+Property(In1.p), Both.p", [a51_bind("b", Entity("Both")), a51_bind("p", Property(record="In1", property="p"))],
+      Entity("Both"), EntityRows(entity="Both", columns=["p"])),
+    ("Property(Both.p)+Property(In1.p), Both.p", [a51_bind("b", Property(record="Both", property="p")), a51_bind("p", Property(record="In1", property="p"))],
+      Property(entity="Both", property="p"), RecordColumns(record="Both", columns=["p"])),
+    ("Entity(In1)+Property(Both.p), In1.p", [a51_bind("b", Property(record="Both", property="p")), a51_bind("p", Entity("In1"))],
+      Entity("In1"), EntityRows(entity="In1", columns=["p"])),
+  ]
+  for c in cases {
+    let (label, bindings, owner, request) = c
+    let r = try a51_ask(mk(bindings), owner, request) catch {
+      e => "refused by compile: " + @debug.to_string(e)
+    }
+    println("P2 " + label + " -> " + r)
+  }
+}
+
+///|
+test "acc51 a keyed projection keyed by a foreign key or an owned column" {
+  for key in ["code", "peer", "tagged"] {
+    let r = try {
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "m",
+          entities=[
+            @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+            @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+            @core.Entity::new(
+              "Out",
+              properties=[
+                @core.Property::string("code"),
+                @core.Property::string("tagged", nullable=true),
+              ],
+              indexes=[@core.IndexSpec::new("u", [key], unique=true)],
+            ),
+          ],
+          relations=[
+            @core.Relation::new(
+              name=Some("L"),
+              source="Out",
+              source_property="peer",
+              target="Peer",
+              target_property="outs",
+              cardinality=@core.Cardinality::OneToOne,
+            ),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("kp"),
+              target=Entity("Out"),
+              spec=@core.ComputationSpec::KeyedProjection(
+                @core.KeyedProjectionSpec::new(
+                  sources=[@core.KeyedProjectionSourceSpec::new(alias_name="s", record_name="Src")],
+                  key_properties=[key],
+                  callback_name="cb",
+                ),
+              ),
+            ),
+            a51_bind("t", Property(record="Out", property="tagged")),
+          ],
+        ),
+      ])
+      "compiled; rule: " +
+      a51_ask(schema, Entity("Out"), EntityRows(entity="Out", columns=[key]))
+    } catch {
+      e => "refused by compile: " + @debug.to_string(e)
+    }
+    println("P3 key " + key + " -> " + r)
+  }
+}
+///|
+test "acc51 names with separators in a schema" {
+  for c in [("a,b", "En"), ("a.b", "En"), ("a\\b", "En"), ("", "En"), ("ok", "E.n"), ("ok", "E,n"), ("ok", "En")] {
+    let (p, e) = c
+    let r = try {
+      ignore(@core.Schema::compile([@core.SchemaModule::new("m", entities=[@core.Entity::new(e, properties=[@core.Property::string(p, nullable=true)])],
+        computation_bindings=[a51_bind("x", Properties(record=e, properties=[p]))])]))
+      "accepted"
+    } catch { x => "refused " + @debug.to_string(x) }
+    println("P4 <" + e + ">.<" + p + "> " + r)
+  }
+  for d in ["g:x", "g.x"] {
+    let r = try {
+      ignore(@core.Schema::compile([@core.SchemaModule::new("m", dictionaries=[@core.RealDictionary::new(d, @core.ScalarType::Int)])]))
+      "accepted"
+    } catch { x => "refused " + @debug.to_string(x) }
+    println("P4 dict <" + d + "> " + r)
+  }
+}

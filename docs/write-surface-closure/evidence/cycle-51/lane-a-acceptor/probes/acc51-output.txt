@@ -1,0 +1,18 @@
+P1 refused by compile: ConflictingDeclaration(
+P2 Entity(Both)+Property(In1.p), Both.p -> refused by compile: DuplicateDerivedOwner(
+P2 Property(Both.p)+Property(In1.p), Both.p -> allowed
+P2 Entity(In1)+Property(Both.p), In1.p -> DerivedFieldWriteForbidden(entity="In1", field="p")
+P3 key code -> compiled; rule: allowed
+P3 key peer -> compiled; rule: DerivedFieldWriteForbidden(entity="Out", field="peer")
+P3 key tagged -> compiled; rule: DerivedFieldWriteForbidden(entity="Out", field="tagged")
+Total tests: 3, passed: 3, failed: 0.
+P4 <En>.<a,b> refused InvalidIdentifier(
+P4 <En>.<a.b> refused InvalidIdentifier(
+P4 <En>.<a\b> refused InvalidIdentifier(
+P4 <En>.<> refused InvalidIdentifier(
+P4 <E.n>.<ok> refused InvalidIdentifier(
+P4 <E,n>.<ok> refused InvalidIdentifier(
+P4 <En>.<ok> accepted
+P4 dict <g:x> refused InvalidIdentifier(
+P4 dict <g.x> refused InvalidIdentifier(
+Total tests: 1, passed: 1, failed: 0.
