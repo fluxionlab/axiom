@@ -1,0 +1,3 @@
+./_build/native/debug/test/axiom.blackbox_test.exe computation_batch_notification_test.mbt:0-1
+[fluxionlab/axiom] test computation_batch_notification_test.mbt:185 ("batched integer aggregates notify and propagate once per host row") ok
+Total tests: 1, passed: 1, failed: 0.

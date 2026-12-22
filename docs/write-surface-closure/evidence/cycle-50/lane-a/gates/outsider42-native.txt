@@ -1,0 +1,7 @@
+# rev 8e161af, target native
+## package x: exit 1
+   Error: [4080]
+## package y: exit 0
+   Acct -> rejected: Unsupported(asynchronous computation 'mine' reports target 'entity:Acct' but the schema declares no asynchronous computation binding on it)
+   Shadow -> resolved 1
+   Total tests: 2, passed: 2, failed: 0.

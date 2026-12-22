@@ -1,0 +1,7 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js computation_input_event_handle_test.mbt:0-5
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:191 ("computation input event: a data-based handle that changes the event while computing changes only its copy") ok
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:184 ("computation input event: a data-based handle that changes the event while resolving rows changes only its copy") ok
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:198 ("computation input event: an event-based handle that changes the event while resolving rows changes only its copy") ok
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:207 ("computation input event: an event-based handle that changes the event while applying it changes only its copy") ok
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:177 ("computation input event: a data-based handle that changes the event while planning changes only its copy") ok
+Total tests: 5, passed: 5, failed: 0.

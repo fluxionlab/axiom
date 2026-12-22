@@ -1,0 +1,229 @@
+// One-off probes of behaviour this step does not decide; not part of src/. run-observations.sh replaces
+// @MADE_UP_EVENT@ by the output that carries the event before the step (`Mutations([..])`) and by the bare marker after
+// it, copies this file to src/ and runs it. Nothing asserts: each case prints what the downstream sees.
+
+///|
+fn obs_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+/// G: the global `g1` is the target of the custom computation `g1_writer` (event-based on creating `Trig`); the custom
+/// computation `g2_reader` (target the global `g2`) depends on `g1` and returns ten times its value. Each case creates one
+/// `Trig` row; `n` is the new value.
+/// - `value`: returns `Value(n)` (control).
+/// - `set-skip`: `set_owned_global_value(n)`, returns `Skip`.
+/// - `set-event`: `set_owned_global_value(n)`, returns `Mutations` with a made-up event for `g1`.
+/// - `set-value`: `set_owned_global_value(n)`, returns `Value(n)`.
+async fn obs_globals(label : String, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "obs_g",
+      entities=[@core.Entity::new("Trig", properties=[@core.Property::string("mode"), @core.Property::int("n")])],
+      dictionaries=[
+        @core.RealDictionary::new("g1", @core.ScalarType::Int),
+        @core.RealDictionary::new("g2", @core.ScalarType::Int),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("g1_writer"),
+          target=@core.BindingTarget::Global("g1"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="g1_writer", event_deps=[
+              @core.EventDepSpec::new("trig", "Trig", mutation_type=@core.MutationEventKind::Create),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("g2_reader"),
+          target=@core.BindingTarget::Global("g2"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="g2_reader", data_deps=[
+              @core.DataDepSpec::new("g1", @core.DataDepKind::DictionaryDep(dictionary_name="g1")),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "g1_writer",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @runtime.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _hid, _cur) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let rec = ev.record.unwrap()
+        let mode = rec.get("mode").bind(@driver.SqlValue::as_text).unwrap_or("")
+        let n = rec.get("n").unwrap_or(@driver.SqlValue::Null)
+        if mode != "value" {
+          ctx.set_owned_global_value("g1", n)
+        }
+        match mode {
+          "value" | "set-value" => @runtime.ComputationOutput::Value(n)
+          "set-event" => {
+            let made_up = @storage.RecordMutationEvent::new(
+              kind=@core.MutationEventKind::Update,
+              record_name=@runtime.real_dictionary_table_name,
+              record_id="g1",
+              record=Some(@storage.Record::new(fields=Map([("key", obs_text("g1")), ("value", n)]))),
+              changed_keys=["value"],
+            )
+            ignore(made_up)
+            @MADE_UP_EVENT@
+          }
+          _ => @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "g2_reader",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(async fn(ctx, _hid, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        match ctx.get_global_value("g1") {
+          Some(Int(n)) => @runtime.ComputationOutput::Value(@driver.SqlValue::Int(n * 10L))
+          _ => @runtime.ComputationOutput::Skip
+        }
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mut n = 0L
+  for mode in ["value", "set-skip", "set-event", "set-value", "value"] {
+    n = n + 1L
+    let _ = tw.create_fact("Trig", Map([("mode", obs_text(mode)), ("n", @driver.SqlValue::Int(n))]))
+    println(
+      label + " " + mode + ": g1=" + @debug.to_string(ctrl.get_global_value("g1")) + " g2=" +
+      @debug.to_string(ctrl.get_global_value("g2")),
+    )
+  }
+}
+
+///|
+/// H: the application computation `host_note` (target the property `Host.note`) calls `ensure_group_host_by_key` for a
+/// new `Host` row itself, in the call named by `where_`; `host_count` counts `Host` rows. A row made while target rows are
+/// resolved (the only place the built-in aggregates call it) is counted; the others are observed.
+async fn obs_hosts(label : String, where_ : String, event_based : Bool, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let spec = if event_based {
+    @core.CustomComputationSpec::new(name="host_note", event_deps=[
+      @core.EventDepSpec::new("item", "Item", mutation_type=@core.MutationEventKind::Create),
+    ])
+  } else {
+    @core.CustomComputationSpec::new(name="host_note", data_deps=[
+      @core.DataDepSpec::new("item", @core.DataDepKind::RecordDep(record_name="Item", attribute_query=["k"], match_exp=None)),
+    ])
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "obs_h",
+      entities=[
+        @core.Entity::new("Item", properties=[@core.Property::string("k")]),
+        @core.Entity::new(
+          "Host",
+          properties=[@core.Property::string("k"), @core.Property::string("note", nullable=true)],
+          constraints=[@core.UniqueConstraint::new("host_k", ["k"])],
+        ),
+      ],
+      dictionaries=[@core.RealDictionary::new("host_count", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("host_note"),
+          target=@core.BindingTarget::Property(record="Host", property="note"),
+          spec=@core.ComputationSpec::Custom(spec),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("host_count"),
+          target=@core.BindingTarget::Global("host_count"),
+          spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Host")),
+        ),
+      ],
+    ),
+  ])
+  let armed = Ref::new(false)
+  let make = async fn(ctx : @runtime.ComputationContext, at : String) -> Unit raise @runtime.RuntimeError {
+    if armed.val && at == where_ {
+      armed.val = false
+      let _ = ctx.ensure_group_host_by_key("Host", ["k"], Map([("k", obs_text("made in " + at))]))
+    }
+  }
+  let seed_id = Ref::new("")
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "host_note",
+    @computations.CustomComputationHandlers::new(
+      plan_incremental=Some(fn(ev) {
+        if ev.record_name == "Item" {
+          if where_ == "compute_incremental" {
+            @runtime.IncrementalPlan::Incremental([], false)
+          } else {
+            @runtime.IncrementalPlan::FullRecompute("item")
+          }
+        } else {
+          @runtime.IncrementalPlan::Skip("host")
+        }
+      }),
+      resolve_target_ids=Some(async fn(ctx, _ev) -> Array[String] raise @runtime.RuntimeError {
+        make(ctx, "resolve_target_ids")
+        [seed_id.val]
+      }),
+      compute_full=Some(async fn(ctx, _hid, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        make(ctx, "compute_full")
+        @runtime.ComputationOutput::Skip
+      }),
+      compute_incremental=Some(async fn(ctx, _ev, _hid, _last, _deps) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        make(ctx, "compute_incremental")
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(ctx, _ev, _hid, _cur) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        make(ctx, "apply_event")
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  seed_id.val = tw.create_fact("Host", Map([("k", obs_text("seed"))])).id().unwrap_or("")
+  armed.val = true
+  let _ = tw.create_fact("Item", Map([("k", obs_text("a"))]))
+  println(
+    label + " " + (if event_based { "event-based" } else { "data-based" }) + ", host made in " + where_ + ": Host rows " +
+    ctrl.find_records("Host").length().to_string() + ", counted " +
+    @debug.to_string(ctrl.get_global_value("host_count")),
+  )
+}
+
+///|
+async fn obs_all(label : String, driver : &@driver.DatabaseDriver, which : Int) -> Unit raise Error {
+  match which {
+    0 => obs_globals(label + " G", driver)
+    1 => obs_hosts(label + " H", "resolve_target_ids", false, driver)
+    2 => obs_hosts(label + " H", "compute_full", false, driver)
+    3 => obs_hosts(label + " H", "compute_incremental", false, driver)
+    4 => obs_hosts(label + " H", "resolve_target_ids", true, driver)
+    _ => obs_hosts(label + " H", "apply_event", true, driver)
+  }
+}
+
+///|
+async test "observations: global values written through the context, hosts made by an application computation" {
+  for i = 0; i < 6; i = i + 1 {
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    obs_all("sqlite", sqlite, i)
+    sqlite.close()
+    let _ : Unit = @driver.with_isolated_pg_db("obs_" + i.to_string(), async fn(pg) {
+      let db : &@driver.DatabaseDriver = pg
+      obs_all("postgres", db, i)
+    })
+  }
+}

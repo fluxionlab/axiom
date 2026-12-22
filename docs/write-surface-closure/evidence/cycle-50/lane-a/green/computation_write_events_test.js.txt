@@ -1,0 +1,33 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js computation_write_events_test.mbt:0-31
+[fluxionlab/axiom] test computation_write_events_test.mbt:533 ("computation write events: changing the reported events and the returned record changes nothing that is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:628 ("computation write events: an event handler cannot change the event other readers get") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:415 ("computation write events: a write followed by AsyncScheduled is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:490 ("computation write events: a write by the hook that receives an AsyncScheduled output is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:463 ("computation write events: a data-based full recompute that writes and returns Skip is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:402 ("computation write events: a write followed by an output the target ignores is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:392 ("computation write events: a write followed by Skip is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:508 ("computation write events: a write by the hook that receives an Async plan is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:428 ("computation write events: writes before and after a full recompute fallback are propagated in order") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:644 ("computation write events: a plan callback cannot change the event other readers get") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1011 ("computation write events: a write made while an event-based computation resolves its target rows is propagated even when no row is returned") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:665 ("computation write events: an incremental callback cannot change the event other readers get") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1234 ("computation write events: the rows a failed write changed before its error was handled are propagated on SQLite") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:947 ("computation write events: one column written through the context and the other returned in a RecordPatch are both propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:686 ("computation write events: the audit row of an interaction lists the row a computation wrote before Skip") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:974 ("computation write events: a write made while resolving target rows is propagated even when no row is returned") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:870 ("computation write events: a property written through the context before Skip reaches the downstream sum") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1045 ("computation write events: a property written by an incremental step that falls back to a full recompute is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:921 ("computation write events: a property written through the context and then returned as another Value is propagated for both writes") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:895 ("computation write events: a property written through the context and returned as the same Value is propagated once") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1176 ("computation write events: state machine callbacks cannot change the event the state machine and other readers get") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1185 ("computation write events: a target resolver cannot change the event other readers get") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1334 ("computation write events: an asynchronous compute that writes and returns the same value is propagated once") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1318 ("computation write events: an asynchronous compute that writes and skips is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1369 ("computation write events: a delivered asynchronous result whose callback writes and returns NoOp is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1388 ("computation write events: a delivered asynchronous result whose callback writes and returns another value is propagated for both writes") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1551 ("computation write events: a delivered result whose callback writes before the rows are replaced is propagated in write order") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1350 ("computation write events: a resolved asynchronous result whose callback writes and returns NoOp is propagated") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1544 ("computation write events: a compute that writes before replacing the rows of its entity is propagated in write order") ok
+[fluxionlab/axiom] test computation_write_events_test.mbt:1698 ("computation write events: scheduled triggers and external process timeouts follow rows a computation writes before Skip") ok
+Total tests: 31, passed: 31, failed: 0.

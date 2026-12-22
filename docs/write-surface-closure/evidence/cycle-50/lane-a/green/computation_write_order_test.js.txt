@@ -1,0 +1,4 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js computation_write_order_test.mbt:0-2
+[fluxionlab/axiom] test computation_write_order_test.mbt:64 ("computation write order: a write through the context comes before the returned Value") ok
+[fluxionlab/axiom] test computation_write_order_test.mbt:79 ("computation write order: a write through the context comes before the returned RecordPatch") ok
+Total tests: 2, passed: 2, failed: 0.

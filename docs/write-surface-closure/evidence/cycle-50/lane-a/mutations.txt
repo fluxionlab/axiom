@@ -1,0 +1,67 @@
+# variants on 08735b9, native, the seven new test files
+passes  none (the step itself): 0 failing
+caught  W1  no window at the output point (scheduler): 17 failing
+          computation write events: a compute that writes before replacing the rows of its entity is propagated in write order
+          computation write events: a data-based full recompute that writes and returns Skip is propagated
+          computation write events: a property written by an incremental step that falls back to a full recompute is propagated
+          computation write events: a property written through the context and returned as the same Value is propagated once
+caught  W2  no window after on_async_scheduled of an output: 1 failing
+          computation write events: a write by the hook that receives an AsyncScheduled output is propagated
+caught  W3  no window after resolving hosts (data-based): 1 failing
+          computation write events: a write made while resolving target rows is propagated even when no row is returned
+caught  W4  the batch window is dropped when the batch answers false: 1 failing
+          computation write events: the writes a batch made before it is delivered event by event are propagated
+caught  W5  batch notifications also when it answers false: 1 failing
+          computation write events: the writes a batch made before it is delivered event by event are propagated
+caught  W6  no window after on_async_scheduled of a plan: 1 failing
+          computation write events: a write by the hook that receives an Async plan is propagated
+caught  W7  no window after resolving hosts (event-based): 1 failing
+          computation write events: a write made while an event-based computation resolves its target rows is propagated even when no row is returned
+caught  W8  async_return's own writes are dropped: 3 failing
+          computation write events: a delivered asynchronous result whose callback writes and returns NoOp is propagated
+          computation write events: a delivered asynchronous result whose callback writes and returns another value is propagated for both writes
+          computation write events: a delivered result whose callback writes before the rows are replaced is propagated in write order
+caught  W9  no window in the migration: 2 failing
+          computation write events migration: rows a rebuilt computation deletes before Skip are named in the diff and approved
+          computation write events migration: rows a rebuilt computation deletes before Skip are refused without approval
+caught  W10 the record is not a copy: 4 failing
+          computation write events: changing the reported events and the returned record changes nothing that is propagated
+          computation write events: the writes a batch made before it is delivered event by event are propagated
+          computation write events: the writes of a processed batch are propagated and notified by row
+          computation write events: updates and deletes keep their old and new records when the computation changes its copies
+caught  W11 the computation gets the kernel's event (one by one): 5 failing
+          computation input event: a data-based handle that changes the event while computing changes only its copy
+          computation input event: a data-based handle that changes the event while planning changes only its copy
+          computation input event: a data-based handle that changes the event while resolving rows changes only its copy
+          computation input event: an event-based handle that changes the event while applying it changes only its copy
+caught  W12 the computation gets the kernel's events (batch): 3 failing
+          computation write events: a processed batch without a write propagates nothing
+          computation write events: the writes a batch made before it is delivered event by event are propagated
+          computation write events: the writes of a processed batch are propagated and notified by row
+caught  W13 the record's copy shares the relations: 5 failing
+          computation recorded events: a detached event shares no part of its records, relations or keys
+          computation write events: changing the reported events and the returned record changes nothing that is propagated
+          computation write events: the writes a batch made before it is delivered event by event are propagated
+          computation write events: the writes of a processed batch are propagated and notified by row
+caught  W14 callbacks get the handle's event: 1 failing
+          computation write events: state machine callbacks cannot change the event the state machine and other readers get
+caught  W15 a scoped context records on its own: 1 failing
+          computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing
+caught  W16 a runtime hook's context records: 1 failing
+          computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing
+caught  W17 taking does not empty the record: 24 failing
+          batched integer aggregates notify and propagate once per host row
+          computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing
+          computation write events: a compute that writes before replacing the rows of its entity is propagated in write order
+          computation write events: a data-based full recompute that writes and returns Skip is propagated
+caught  W18 a failing write reports nothing: 1 failing
+          computation write events: the rows a failed write changed before its error was handled are propagated on SQLite
+caught  W19 a write reports its events twice: 30 failing
+          batched integer aggregates notify and propagate once per host row
+          computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing
+          computation write events: a compute that writes before replacing the rows of its entity is propagated in write order
+          computation write events: a data-based full recompute that writes and returns Skip is propagated
+caught  W20 the window comes after the scheduler's own write: 2 failing
+          computation write order: a write through the context comes before the returned RecordPatch
+          computation write order: a write through the context comes before the returned Value
+not as expected: 0
