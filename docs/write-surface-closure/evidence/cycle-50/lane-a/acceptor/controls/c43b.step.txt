@@ -1,0 +1,278 @@
+# c43b on 374a350 (step), native
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+P sqlite [P1 mk] accepted
+P sqlite [P1 mk] POut: 1 ["mk"]
+P sqlite [P1 mk] POutHot: 1 ["mk"]
+P sqlite [P1 mk] POutWithChild: 0 []
+P sqlite [P1 mk] PTag: 0 []
+P sqlite [P1 mk] PChild: 0 []
+P sqlite [P1 mk] PDep: 0 []
+P sqlite [P1 mk] POutTag links: 0
+P sqlite [P1 mk] _Outbox_ pout.created rows: 1
+P sqlite [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_child reports 2 event(s): Create PChild, Create POutWithChild
+P sqlite [P2 child] accepted
+P sqlite [P2 child] POut: 1 ["mk"]
+P sqlite [P2 child] POutHot: 1 ["mk"]
+P sqlite [P2 child] POutWithChild: 1 ["mk"]
+P sqlite [P2 child] PTag: 0 []
+P sqlite [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P sqlite [P2 child] PDep: 0 []
+P sqlite [P2 child] POutTag links: 0
+P sqlite [P2 child] _Outbox_ pout.created rows: 1
+P sqlite [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [P3 before] POut: 1 ["mk"]
+P sqlite [P3 before] POutHot: 1 ["mk"]
+P sqlite [P3 before] POutWithChild: 1 ["mk"]
+P sqlite [P3 before] PTag: 1 ["tag1"]
+P sqlite [P3 before] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P sqlite [P3 before] PDep: 1 ["dep1"]
+P sqlite [P3 before] POutTag links: 1
+P sqlite [P3 before] _Outbox_ pout.created rows: 1
+P sqlite [P3 before]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_out reports 6 event(s): Delete POutTag, Update PChild, Delete POutWithChild, Delete PDep, Delete POutHot, Delete POut
+P sqlite [P3 rm] accepted
+P sqlite [P3 rm] POut: 0 []
+P sqlite [P3 rm] POutHot: 0 []
+P sqlite [P3 rm] POutWithChild: 0 []
+P sqlite [P3 rm] PTag: 1 ["tag1"]
+P sqlite [P3 rm] PChild: 1 ["c1(parent=Null)"]
+P sqlite [P3 rm] PDep: 0 []
+P sqlite [P3 rm] POutTag links: 0
+P sqlite [P3 rm] _Outbox_ pout.created rows: 1
+P sqlite [P3 rm]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+P sqlite [T0 mk again] accepted
+P sqlite p_out reports 2 event(s): Create POut, Create POutHot
+P sqlite [T1 tamper] accepted
+P sqlite [T1 tamper] POut: 2 ["mk", "tamper"]
+P sqlite [T1 tamper] POutHot: 2 ["mk", "tamper"]
+P sqlite [T1 tamper] POutWithChild: 0 []
+P sqlite [T1 tamper] PTag: 1 ["tag1"]
+P sqlite [T1 tamper] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T1 tamper] PDep: 0 []
+P sqlite [T1 tamper] POutTag links: 0
+P sqlite [T1 tamper] _Outbox_ pout.created rows: 3
+P sqlite [T1 tamper]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T1 tamper]   outbox record_id=Some(Text("rec_10")) hot=true
+P sqlite [T1 tamper]   outbox record_id=Some(Text("rec_12")) hot=true
+P sqlite p_out reports 3 event(s): Create POut, Create POutHot, Create POut
+P sqlite [T2 dup] accepted
+P sqlite [T2 dup] POut: 3 ["mk", "tamper", "dup"]
+P sqlite [T2 dup] POutHot: 3 ["mk", "tamper", "dup"]
+P sqlite [T2 dup] POutWithChild: 0 []
+P sqlite [T2 dup] PTag: 1 ["tag1"]
+P sqlite [T2 dup] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T2 dup] PDep: 0 []
+P sqlite [T2 dup] POutTag links: 0
+P sqlite [T2 dup] _Outbox_ pout.created rows: 4
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_10")) hot=true
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_12")) hot=true
+P sqlite [T2 dup]   outbox record_id=Some(Text("rec_14")) hot=true
+P sqlite p_out replays 1 stored row(s) as Create events
+P sqlite [T3 replay] accepted
+P sqlite [T3 replay] POut: 3 ["mk", "tamper", "dup"]
+P sqlite [T3 replay] POutHot: 3 ["mk", "tamper", "dup"]
+P sqlite [T3 replay] POutWithChild: 0 []
+P sqlite [T3 replay] PTag: 1 ["tag1"]
+P sqlite [T3 replay] PChild: 1 ["c1(parent=Null)"]
+P sqlite [T3 replay] PDep: 0 []
+P sqlite [T3 replay] POutTag links: 0
+P sqlite [T3 replay] _Outbox_ pout.created rows: 4
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_2")) hot=true
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_10")) hot=true
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_12")) hot=true
+P sqlite [T3 replay]   outbox record_id=Some(Text("rec_14")) hot=true
+R sqlite [R control] accepted
+R sqlite [R control] interaction event rows: 1
+R sqlite [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R sqlite [R control] Ord rows in storage: 0
+R sqlite [R forge] accepted
+R sqlite [R forge] interaction event rows: 2
+R sqlite [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R sqlite [R forge]   result_ids_json=Some(Text("[\"rec_4\"]"))
+R sqlite [R forge] Ord rows in storage: 0
+Q sqlite [Q value] handle_async_return -> Applied
+Q sqlite [Q value] accepted
+Q sqlite [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
+Q sqlite [Q value] task status=Applied
+Q sqlite [Q value] QH rows: 3
+Q sqlite [Q real] handle_async_return -> Applied
+Q sqlite [Q real] accepted
+Q sqlite [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
+Q sqlite [Q real] task status=Applied
+Q sqlite [Q real] QH rows: 3
+Q sqlite [Q forge] handle_async_return -> Applied
+Q sqlite [Q forge] accepted
+Q sqlite [Q forge] QH k=Some(Text("forge")) score=Some(Null)
+Q sqlite [Q forge] task status=Applied
+Q sqlite [Q forge] QH rows: 3
+Q sqlite [Q again] complete_task_as_worker rows=1
+Q sqlite [Q again] handle_async_return -> Applied
+Q sqlite [Q again (F4b shape, on the applied value task)] accepted
+Q sqlite [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
+Q sqlite [Q again] task status=Applied
+Q sqlite [Q again] QH rows: 3
+Q sqlite [Q syncreal] accepted
+Q sqlite [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
+Q sqlite [Q syncreal] QH rows: 4
+Q sqlite [Q resolvedreal] accepted
+Q sqlite [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
+Q sqlite [Q resolvedreal] QH rows: 5
+B sqlite [B control (one row)] accepted
+B sqlite [B control (one row)] _Outbox_ rows: 0 
+B sqlite [B control (one row)] Ord rows in storage: 0
+B batch method given 2 event(s)
+B sqlite [B batch (two rows)] accepted
+B sqlite [B batch (two rows)] _Outbox_ rows: 0 
+B sqlite [B batch (two rows)] Ord rows in storage: 0
+M sqlite m_comp compute_full reports 1 event(s)
+M sqlite m_comp compute_full reports 1 event(s)
+M sqlite [M real] accepted
+M sqlite [M real] _Outbox_ rows: 0 
+M sqlite [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+R postgres [R control] accepted
+R postgres [R control] interaction event rows: 1
+R postgres [R control]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R postgres [R control] Ord rows in storage: 0
+B postgres [B control (one row)] accepted
+B postgres [B control (one row)] _Outbox_ rows: 0 
+R postgres [R forge] accepted
+R postgres [R forge] interaction event rows: 2
+R postgres [R forge]   result_ids_json=Some(Text("[\"rec_2\"]"))
+R postgres [R forge]   result_ids_json=Some(Text("[\"rec_4\"]"))
+B postgres [B control (one row)] Ord rows in storage: 0
+R postgres [R forge] Ord rows in storage: 0
+B batch method given 2 event(s)
+B postgres [B batch (two rows)] accepted
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+B postgres [B batch (two rows)] _Outbox_ rows: 0 
+B postgres [B batch (two rows)] Ord rows in storage: 0
+P postgres [P1 mk] accepted
+P postgres [P1 mk] POut: 1 ["mk"]
+Q postgres [Q value] handle_async_return -> Applied
+Q postgres [Q value] accepted
+P postgres [P1 mk] POutHot: 1 ["mk"]
+Q postgres [Q value] QH k=Some(Text("value")) score=Some(Text("v"))
+P postgres [P1 mk] POutWithChild: 0 []
+Q postgres [Q value] task status=Applied
+P postgres [P1 mk] PTag: 0 []
+Q postgres [Q value] QH rows: 3
+P postgres [P1 mk] PChild: 0 []
+P postgres [P1 mk] PDep: 0 []
+P postgres [P1 mk] POutTag links: 0
+P postgres [P1 mk] _Outbox_ pout.created rows: 1
+P postgres [P1 mk]   outbox record_id=Some(Text("rec_2")) hot=true
+Q postgres [Q real] handle_async_return -> Applied
+Q postgres [Q real] accepted
+Q postgres [Q real] QH k=Some(Text("real")) score=Some(Text("written"))
+P postgres p_child reports 2 event(s): Create PChild, Create POutWithChild
+Q postgres [Q real] task status=Applied
+P postgres [P2 child] accepted
+Q postgres [Q real] QH rows: 3
+P postgres [P2 child] POut: 1 ["mk"]
+P postgres [P2 child] POutHot: 1 ["mk"]
+P postgres [P2 child] POutWithChild: 1 ["mk"]
+P postgres [P2 child] PTag: 0 []
+P postgres [P2 child] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P postgres [P2 child] PDep: 0 []
+P postgres [P2 child] POutTag links: 0
+P postgres [P2 child] _Outbox_ pout.created rows: 1
+P postgres [P2 child]   outbox record_id=Some(Text("rec_2")) hot=true
+Q postgres [Q forge] handle_async_return -> Applied
+Q postgres [Q forge] accepted
+Q postgres [Q forge] QH k=Some(Text("forge")) score=Some(Null)
+Q postgres [Q forge] task status=Applied
+Q postgres [Q forge] QH rows: 3
+Q postgres [Q again] complete_task_as_worker rows=1
+Q postgres [Q again] handle_async_return -> Applied
+Q postgres [Q again (F4b shape, on the applied value task)] accepted
+Q postgres [Q again] QH k=Some(Text("value")) score=Some(Text("again"))
+Q postgres [Q again] task status=Applied
+P postgres [P3 before] POut: 1 ["mk"]
+Q postgres [Q again] QH rows: 3
+P postgres [P3 before] POutHot: 1 ["mk"]
+P postgres [P3 before] POutWithChild: 1 ["mk"]
+P postgres [P3 before] PTag: 1 ["tag1"]
+P postgres [P3 before] PChild: 1 ["c1(parent=Text(\"rec_2\"))"]
+P postgres [P3 before] PDep: 1 ["dep1"]
+P postgres [P3 before] POutTag links: 1
+P postgres [P3 before] _Outbox_ pout.created rows: 1
+P postgres [P3 before]   outbox record_id=Some(Text("rec_2")) hot=true
+Q postgres [Q syncreal] accepted
+Q postgres [Q syncreal] QH k=Some(Text("syncreal")) score=Some(Text("sync-written"))
+Q postgres [Q syncreal] QH rows: 4
+Q postgres [Q resolvedreal] accepted
+Q postgres [Q resolvedreal] QH k=Some(Text("resolvedreal")) score=Some(Text("written"))
+Q postgres [Q resolvedreal] QH rows: 5
+P postgres p_out reports 6 event(s): Delete POutTag, Update PChild, Delete POutWithChild, Delete PDep, Delete POutHot, Delete POut
+P postgres [P3 rm] accepted
+P postgres [P3 rm] POut: 0 []
+P postgres [P3 rm] POutHot: 0 []
+P postgres [P3 rm] POutWithChild: 0 []
+P postgres [P3 rm] PTag: 1 ["tag1"]
+P postgres [P3 rm] PChild: 1 ["c1(parent=Null)"]
+P postgres [P3 rm] PDep: 0 []
+P postgres [P3 rm] POutTag links: 0
+P postgres [P3 rm] _Outbox_ pout.created rows: 1
+P postgres [P3 rm]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+P postgres [T0 mk again] accepted
+P postgres p_out reports 2 event(s): Create POut, Create POutHot
+P postgres [T1 tamper] accepted
+P postgres [T1 tamper] POut: 2 ["mk", "tamper"]
+P postgres [T1 tamper] POutHot: 2 ["mk", "tamper"]
+P postgres [T1 tamper] POutWithChild: 0 []
+P postgres [T1 tamper] PTag: 1 ["tag1"]
+P postgres [T1 tamper] PChild: 1 ["c1(parent=Null)"]
+P postgres [T1 tamper] PDep: 0 []
+P postgres [T1 tamper] POutTag links: 0
+P postgres [T1 tamper] _Outbox_ pout.created rows: 3
+P postgres [T1 tamper]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T1 tamper]   outbox record_id=Some(Text("rec_10")) hot=true
+P postgres [T1 tamper]   outbox record_id=Some(Text("rec_12")) hot=true
+P postgres p_out reports 3 event(s): Create POut, Create POutHot, Create POut
+P postgres [T2 dup] accepted
+P postgres [T2 dup] POut: 3 ["mk", "tamper", "dup"]
+P postgres [T2 dup] POutHot: 3 ["mk", "tamper", "dup"]
+P postgres [T2 dup] POutWithChild: 0 []
+P postgres [T2 dup] PTag: 1 ["tag1"]
+P postgres [T2 dup] PChild: 1 ["c1(parent=Null)"]
+P postgres [T2 dup] PDep: 0 []
+P postgres [T2 dup] POutTag links: 0
+P postgres [T2 dup] _Outbox_ pout.created rows: 4
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_10")) hot=true
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_12")) hot=true
+P postgres [T2 dup]   outbox record_id=Some(Text("rec_14")) hot=true
+P postgres p_out replays 1 stored row(s) as Create events
+P postgres [T3 replay] accepted
+P postgres [T3 replay] POut: 3 ["mk", "tamper", "dup"]
+P postgres [T3 replay] POutHot: 3 ["mk", "tamper", "dup"]
+P postgres [T3 replay] POutWithChild: 0 []
+P postgres [T3 replay] PTag: 1 ["tag1"]
+P postgres [T3 replay] PChild: 1 ["c1(parent=Null)"]
+P postgres [T3 replay] PDep: 0 []
+P postgres [T3 replay] POutTag links: 0
+P postgres [T3 replay] _Outbox_ pout.created rows: 4
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_2")) hot=true
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_10")) hot=true
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_12")) hot=true
+P postgres [T3 replay]   outbox record_id=Some(Text("rec_14")) hot=true
+M postgres m_comp compute_full reports 1 event(s)
+M postgres m_comp compute_full reports 1 event(s)
+M postgres [M real] accepted
+M postgres [M real] _Outbox_ rows: 0 
+M postgres [M real] MSrc tags: Some(Text("rebuilt")), Some(Text("rebuilt")); Ord rows: 0
+M sqlite m_comp compute_full reports a forged Create Ord
+M sqlite m_comp compute_full reports a forged Create Ord
+M sqlite [M forge] accepted
+M sqlite [M forge] _Outbox_ rows: 0 
+M sqlite [M forge] MSrc tags: Some(Null), Some(Null); Ord rows: 0
+M postgres m_comp compute_full reports a forged Create Ord
+M postgres m_comp compute_full reports a forged Create Ord
+M postgres [M forge] accepted
+M postgres [M forge] _Outbox_ rows: 0 
+M postgres [M forge] MSrc tags: Some(Null), Some(Null); Ord rows: 0
+Total tests: 5, passed: 5, failed: 0.

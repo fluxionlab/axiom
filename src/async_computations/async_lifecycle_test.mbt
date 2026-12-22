@@ -1414,7 +1414,7 @@ async fn run_c1_s3_entity_and_relation_lifecycle(
             let _ = rctx.comp_ctx.create_owned_entity(
               "Recommendation", rec, emitted,
             )
-            @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+            @async_computations.AsyncReturnApplyResult::Mutations
           }
           _ => {
             let prefix = match result {

@@ -117,6 +117,23 @@ pub type ValueExtractorFn = (@storage.Record) -> Double
 pub type WeightedValueFn = (@storage.Record) -> (Double, Double)
 
 ///|
+/// The copy of the triggering event an application callback receives. It shares
+/// no mutable part with `event`, which the operator goes on reading after the
+/// callback returns.
+fn event_for_callback(
+  event : @storage.RecordMutationEvent,
+) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=event.kind,
+    record_name=event.record_name,
+    record_id=event.record_id,
+    record=event.record.map(fn(r) { r.clone() }),
+    old_record=event.old_record.map(fn(r) { r.clone() }),
+    changed_keys=event.changed_keys.copy(),
+  )
+}
+
+///|
 /// Optional state value computation callback for `StateNodeSpec.compute_value_name`.
 pub type StateValueFn = (@driver.SqlValue?, @storage.RecordMutationEvent?) -> @driver.SqlValue raise @runtime.RuntimeError
 
@@ -130,14 +147,15 @@ pub type StateTargetFn = async (
 ///|
 /// Optional mutation-producing callback for `Entity`- or `Relation`-scoped
 /// `StateMachine` nodes (`StateNodeSpec.compute_value_name`).
-/// Receives `(ctx, prev_state, next_state, triggering_event)` and returns all
-/// transactional `RecordMutationEvent`s emitted by storage writes in `ctx.tx`.
+/// Receives `(ctx, prev_state, next_state, triggering_event)`. What it writes
+/// through `ctx` is propagated from the events the storage layer reports, so it
+/// has nothing to return.
 pub type StateMutationFn = async (
   @runtime.ComputationContext,
   String?,
   String,
   @storage.RecordMutationEvent?,
-) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+) -> Unit raise @runtime.RuntimeError
 
 ///|
 /// Optional multi-column patch callback for `RecordStateTransferSpec.compute_patch_name`.

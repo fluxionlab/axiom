@@ -966,7 +966,7 @@ pub impl @runtime.ComputationHandle for SummationHandle with fn compute_batch_in
   if !self.use_sql_delta_pushdown ||
     self.output_kind != AggNumericOutputKind::Int ||
     !self.source_is_exact_int {
-    return None
+    return false
   }
   let value_field = self.spec.value_field
   try_coalesce_int_create_batch_delta(

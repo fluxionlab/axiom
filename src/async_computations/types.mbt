@@ -94,12 +94,15 @@ pub fn AsyncRelationLink::new(
 ///|
 /// Concrete output produced by an async computation's `async_return` callback
 /// (for both `Resolved` synchronous short-circuit and `handle_async_return` delivery).
+/// `Mutations` and `NoOp` leave nothing for the engine to write: `Mutations` says that the
+/// result is what the callback wrote through `comp_ctx`. The writes a callback makes through
+/// `comp_ctx` are propagated whatever it returns.
 #derive(Eq, Debug)
 pub(all) enum AsyncReturnApplyResult {
   Value(@driver.SqlValue)
   EntityRecords(Array[Map[String, @driver.SqlValue]])
   RelationLinks(Array[AsyncRelationLink])
-  Mutations(Array[@storage.RecordMutationEvent])
+  Mutations
   NoOp
 }
 
@@ -107,12 +110,14 @@ pub(all) enum AsyncReturnApplyResult {
 /// Dynamic outcome returned by an async computation's `compute` callback on each trigger.
 /// Supports arbitrary per-execution interleaving across synchronous direct values,
 /// resolved short-circuit (`async_return` in-tx), deferred async task scheduling, and no-op skip.
+/// `SyncMutations` says that the output is what `compute` wrote through its context. The writes
+/// `compute` makes through its context are propagated whatever it returns.
 #derive(Eq, Debug)
 pub(all) enum AsyncComputeOutcome {
   SyncValue(@driver.SqlValue)
   SyncEntityRecords(Array[Map[String, @driver.SqlValue]])
   SyncRelationLinks(Array[AsyncRelationLink])
-  SyncMutations(Array[@storage.RecordMutationEvent])
+  SyncMutations
   Resolved(result~ : Json, args~ : Json)
   Async(args~ : Json, freshness_key~ : String?)
   Skip

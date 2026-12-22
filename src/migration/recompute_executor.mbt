@@ -2781,7 +2781,12 @@ async fn write_migration_scalar_value_in_tx(
 }
 
 ///|
+/// Writes what `output` leaves to the migration and collects into
+/// `emitted_out` the events of this invocation: first those of the writes the
+/// computation made through `comp_ctx`, whatever the variant is, then those of
+/// the writes made here.
 async fn apply_migration_computation_output_in_tx(
+  comp_ctx : @runtime.ComputationContext,
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   data_context : String,
@@ -2792,6 +2797,7 @@ async fn apply_migration_computation_output_in_tx(
   skip_as_null : Bool,
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise MigrationError {
+  emitted_out.append(comp_ctx.take_recorded_events(@kernel.Cap::mint()))
   match output {
     @runtime.ComputationOutput::Skip =>
       if skip_as_null {
@@ -2851,10 +2857,7 @@ async fn apply_migration_computation_output_in_tx(
           data_context +
           ") returned AsyncScheduled during migration without an approved async-completion-handler",
       )
-    @runtime.ComputationOutput::Mutations(muts) =>
-      for m in muts {
-        emitted_out.push(m)
-      }
+    @runtime.ComputationOutput::Mutations => ()
     @runtime.ComputationOutput::RecordPatch(patch) =>
       match (target, host_id) {
         (
@@ -4289,6 +4292,7 @@ async fn run_migration_recomputations_in_tx(
           err => raise MigrationError::Runtime(err)
         }
         apply_migration_computation_output_in_tx(
+          comp_ctx,
           controller.storage(@kernel.Cap::mint()),
           tx,
           item.data_context,
@@ -4340,6 +4344,7 @@ async fn run_migration_recomputations_in_tx(
                 err => raise MigrationError::Runtime(err)
               }
               apply_migration_computation_output_in_tx(
+                comp_ctx,
                 controller.storage(@kernel.Cap::mint()),
                 tx,
                 item.data_context,

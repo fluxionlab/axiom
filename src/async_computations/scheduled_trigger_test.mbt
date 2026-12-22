@@ -567,7 +567,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
             )
             return match out {
               @storage.CasUpdateOutcome::Applied(_) =>
-                @runtime.ComputationOutput::Mutations(emitted)
+                @runtime.ComputationOutput::Mutations
               _ => @runtime.ComputationOutput::Skip
             }
           }
@@ -601,7 +601,7 @@ impl @runtime.ComputationHandle for HoldRsmHandle with fn apply_event(
   )
   match out {
     @storage.CasUpdateOutcome::Applied(_) =>
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     _ => @runtime.ComputationOutput::Skip
   }
 }

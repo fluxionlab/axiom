@@ -1,0 +1,4 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/migration/migration.whitebox_test.js computation_write_events_migration_wbtest.mbt:0-2
+[fluxionlab/axiom] test migration/computation_write_events_migration_wbtest.mbt:176 ("computation write events migration: rows a rebuilt computation deletes before Skip are refused without approval") ok
+[fluxionlab/axiom] test migration/computation_write_events_migration_wbtest.mbt:171 ("computation write events migration: rows a rebuilt computation deletes before Skip are named in the diff and approved") ok
+Total tests: 2, passed: 2, failed: 0.

@@ -135,7 +135,7 @@ async fn StateMachineHandle::extract_transfer_targets(
       match self.callbacks {
         Some(cbs) =>
           match cbs.get_state_target(fn_name) {
-            Some(target_fn) => target_fn(ctx, event)
+            Some(target_fn) => target_fn(ctx, event_for_callback(event))
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=self.handle_id,
@@ -169,7 +169,7 @@ fn StateMachineHandle::resolve_state_value(
           match self.callbacks {
             Some(cbs) =>
               match cbs.get_state_value(fn_name) {
-                Some(val_fn) => val_fn(prev_val, event)
+                Some(val_fn) => val_fn(prev_val, event.map(event_for_callback))
                 None =>
                   raise @runtime.RuntimeError::ComputationFailed(
                     computation=self.handle_id,
@@ -531,8 +531,8 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
           self.trace.record_full_recompute()
           match mut_fn_opt {
             Some(mut_fn) => {
-              let emitted = mut_fn(ctx, None, init_state, None)
-              @runtime.ComputationOutput::Mutations(emitted)
+              mut_fn(ctx, None, init_state, None)
+              @runtime.ComputationOutput::Mutations
             }
             None => @runtime.ComputationOutput::Skip
           }
@@ -686,13 +686,18 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
         None => None
       }
       write_persisted_sm_state(ctx, self.handle_id, None, next_state)
-      let emitted = match mut_fn_opt {
+      match mut_fn_opt {
         Some(mut_fn) =>
-          mut_fn(ctx, Some(current_state), next_state, Some(event))
-        None => []
+          mut_fn(
+            ctx,
+            Some(current_state),
+            next_state,
+            Some(event_for_callback(event)),
+          )
+        None => ()
       }
       self.trace.record_incremental()
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     @runtime.ComputationTarget::Global(_)
     | @runtime.ComputationTarget::Property(..)

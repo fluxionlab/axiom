@@ -2103,7 +2103,7 @@ async test "DerivedFieldGuard blocks inline foreign-key writes for OneToOne, Man
 
 ///|
 /// Mock `Entity`-scoped Transform handle creating an `AuditLog` row for each created `Post`
-/// and returning `ComputationOutput::Mutations(emitted)`.
+/// and returning `ComputationOutput::Mutations`.
 priv struct MockAuditLogEntityHandle {
   handle_id : String
 }
@@ -2185,7 +2185,7 @@ impl @runtime.ComputationHandle for MockAuditLogEntityHandle with fn compute_inc
     Map([("note", @driver.SqlValue::Text("audit:" + title))]),
     emitted,
   )
-  @runtime.ComputationOutput::Mutations(emitted)
+  @runtime.ComputationOutput::Mutations
 }
 
 ///|
@@ -2409,7 +2409,7 @@ impl @runtime.ComputationHandle for MockAuditCountHandle with fn apply_event(
 
 ///|
 /// Mock `Relation`-scoped Transform handle automatically linking created `Post` records
-/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations(emitted)`.
+/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations`.
 priv struct MockAutoTagRelationHandle {
   handle_id : String
   default_tag_id : String
@@ -2494,7 +2494,7 @@ impl @runtime.ComputationHandle for MockAutoTagRelationHandle with fn compute_in
     self.default_tag_id,
     emitted,
   )
-  @runtime.ComputationOutput::Mutations(emitted)
+  @runtime.ComputationOutput::Mutations
 }
 
 ///|

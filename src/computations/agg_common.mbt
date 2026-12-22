@@ -816,7 +816,7 @@ async fn apply_sql_atomic_delta_in_tx(
   if updated.length() == 0 || events.length() == 0 {
     @runtime.ComputationOutput::Skip
   } else {
-    @runtime.ComputationOutput::Mutations(events)
+    @runtime.ComputationOutput::Mutations
   }
 }
 
@@ -837,8 +837,9 @@ fn canonical_sql_key_part(val : @driver.SqlValue) -> String {
 /// Coalesces a batch of pure `Create` events on a `KeyEquiJoin` or `InlineFkChild`
 /// entity-property additive integer aggregation (`Count` / exact-integer `Summation`)
 /// into a single SQL delta `UPDATE` per distinct affected host ID.
-/// Returns `None` whenever per-event processing is required (e.g., `auto_create_host`,
-/// non-Create mutations, callbacks, predicates, or non-entity targets).
+/// Returns `false`, having written nothing, whenever per-event processing is required
+/// (e.g., `auto_create_host`, non-Create mutations, callbacks, predicates, or non-entity
+/// targets), and `true` once the deltas are written.
 async fn try_coalesce_int_create_batch_delta(
   ctx : @runtime.ComputationContext,
   binding : AggRelationBinding,
@@ -849,18 +850,18 @@ async fn try_coalesce_int_create_batch_delta(
   skip_hosts : Map[String, Bool],
   extract_delta : (@storage.Record) -> Int64?,
   trace : ExecutionTrace,
-) -> Array[@storage.RecordMutationEvent]? raise @runtime.RuntimeError {
+) -> Bool raise @runtime.RuntimeError {
   if events.length() < 2 || has_callback || match_exp is Some(_) {
-    return None
+    return false
   }
   let (entity, property) = match target_scope {
     @runtime.ComputationTarget::Property(entity~, property~) =>
       if ctx.table_map().get_entity(entity) is Some(_) {
         (entity, property)
       } else {
-        return None
+        return false
       }
-    _ => return None
+    _ => return false
   }
 
   let delta_by_host_id : Map[String, Int64] = Map([])
@@ -877,15 +878,15 @@ async fn try_coalesce_int_create_batch_delta(
       for ev in events {
         if ev.kind != @core.MutationEventKind::Create ||
           ev.record_name != child_entity {
-          return None
+          return false
         }
         let rec = match ev.record {
           Some(r) => r
-          None => return None
+          None => return false
         }
         let d = match extract_delta(rec) {
           Some(v) => v
-          None => return None
+          None => return false
         }
         match rec.get(fk_property) {
           Some(@driver.SqlValue::Text(hid)) if hid.length() > 0 =>
@@ -901,7 +902,7 @@ async fn try_coalesce_int_create_batch_delta(
       ..
     ) => {
       if auto_create_host || pairs.length() == 0 {
-        return None
+        return false
       }
       let delta_by_tuple : Map[String, Int64] = Map([])
       let tuple_vals_by_key : Map[String, Array[@driver.SqlValue]] = Map([])
@@ -909,15 +910,15 @@ async fn try_coalesce_int_create_batch_delta(
       for ev in events {
         if ev.kind != @core.MutationEventKind::Create ||
           ev.record_name != source_entity {
-          return None
+          return false
         }
         let rec = match ev.record {
           Some(r) => r
-          None => return None
+          None => return false
         }
         let d = match extract_delta(rec) {
           Some(v) => v
-          None => return None
+          None => return false
         }
         if d == 0L {
           continue
@@ -947,7 +948,7 @@ async fn try_coalesce_int_create_batch_delta(
         delta_by_tuple.set(tk, delta_by_tuple.get(tk).unwrap_or(0L) + d)
       }
       if tuple_keys_order.length() == 0 {
-        return Some([])
+        return true
       }
       if pairs.length() == 1 {
         let host_prop = pairs[0].host_property
@@ -1007,14 +1008,13 @@ async fn try_coalesce_int_create_batch_delta(
         }
       }
     }
-    _ => return None
+    _ => return false
   }
 
   let host_ids : Array[String] = []
   delta_by_host_id.each(fn(hid, d) { if d != 0L { host_ids.push(hid) } })
   host_ids.sort()
 
-  let emitted : Array[@storage.RecordMutationEvent] = []
   for hid in host_ids {
     let net_delta = delta_by_host_id.get(hid).unwrap_or(0L)
     if net_delta == 0L {
@@ -1028,16 +1028,11 @@ async fn try_coalesce_int_create_batch_delta(
         hid,
         @driver.SqlValue::Int(net_delta),
       ) {
-      @runtime.ComputationOutput::Mutations(muts) => {
-        trace.record_incremental()
-        for m in muts {
-          emitted.push(m)
-        }
-      }
+      @runtime.ComputationOutput::Mutations => trace.record_incremental()
       _ => trace.record_skip()
     }
   }
-  Some(emitted)
+  true
 }
 
 ///|

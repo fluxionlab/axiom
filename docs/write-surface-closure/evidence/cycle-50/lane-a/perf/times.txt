@@ -1,0 +1,66 @@
+native b3fda4d sqlite batch_ms=1 single_260_ms=23
+native b3fda4d postgres batch_ms=4 single_260_ms=319
+native 8e161af sqlite batch_ms=1 single_260_ms=24
+native 8e161af postgres batch_ms=4 single_260_ms=314
+native b3fda4d sqlite batch_ms=1 single_260_ms=23
+native b3fda4d postgres batch_ms=3 single_260_ms=301
+native 8e161af sqlite batch_ms=1 single_260_ms=24
+native 8e161af postgres batch_ms=4 single_260_ms=356
+native b3fda4d sqlite batch_ms=1 single_260_ms=24
+native b3fda4d postgres batch_ms=4 single_260_ms=306
+native 8e161af sqlite batch_ms=2 single_260_ms=24
+native 8e161af postgres batch_ms=4 single_260_ms=356
+native b3fda4d sqlite batch_ms=1 single_260_ms=23
+native b3fda4d postgres batch_ms=4 single_260_ms=359
+native 8e161af sqlite batch_ms=1 single_260_ms=23
+native 8e161af postgres batch_ms=4 single_260_ms=341
+native b3fda4d sqlite batch_ms=1 single_260_ms=23
+native b3fda4d postgres batch_ms=4 single_260_ms=356
+native 8e161af sqlite batch_ms=2 single_260_ms=24
+native 8e161af postgres batch_ms=3 single_260_ms=317
+native b3fda4d sqlite batch_ms=2 single_260_ms=23
+native b3fda4d postgres batch_ms=3 single_260_ms=366
+native 8e161af sqlite batch_ms=1 single_260_ms=23
+native 8e161af postgres batch_ms=4 single_260_ms=333
+native b3fda4d sqlite batch_ms=2 single_260_ms=23
+native b3fda4d postgres batch_ms=4 single_260_ms=359
+native 8e161af sqlite batch_ms=2 single_260_ms=25
+native 8e161af postgres batch_ms=4 single_260_ms=362
+js b3fda4d sqlite batch_ms=8 single_260_ms=49
+js b3fda4d postgres batch_ms=7 single_260_ms=418
+js 8e161af sqlite batch_ms=7 single_260_ms=48
+js 8e161af postgres batch_ms=7 single_260_ms=425
+js b3fda4d sqlite batch_ms=7 single_260_ms=49
+js b3fda4d postgres batch_ms=7 single_260_ms=365
+js 8e161af sqlite batch_ms=8 single_260_ms=51
+js 8e161af postgres batch_ms=8 single_260_ms=363
+js b3fda4d sqlite batch_ms=7 single_260_ms=50
+js b3fda4d postgres batch_ms=7 single_260_ms=384
+js 8e161af sqlite batch_ms=8 single_260_ms=50
+js 8e161af postgres batch_ms=7 single_260_ms=387
+js b3fda4d sqlite batch_ms=7 single_260_ms=49
+js b3fda4d postgres batch_ms=9 single_260_ms=440
+js 8e161af sqlite batch_ms=7 single_260_ms=49
+js 8e161af postgres batch_ms=8 single_260_ms=422
+js b3fda4d sqlite batch_ms=8 single_260_ms=50
+js b3fda4d postgres batch_ms=7 single_260_ms=363
+js 8e161af sqlite batch_ms=7 single_260_ms=50
+js 8e161af postgres batch_ms=7 single_260_ms=410
+js b3fda4d sqlite batch_ms=7 single_260_ms=49
+js b3fda4d postgres batch_ms=7 single_260_ms=363
+js 8e161af sqlite batch_ms=8 single_260_ms=50
+js 8e161af postgres batch_ms=7 single_260_ms=423
+js b3fda4d sqlite batch_ms=7 single_260_ms=48
+js b3fda4d postgres batch_ms=8 single_260_ms=420
+js 8e161af sqlite batch_ms=7 single_260_ms=50
+js 8e161af postgres batch_ms=8 single_260_ms=399
+
+median (min-max) of 7 rounds, ms
+js postgres batch_ms: before 7 (7-9), after 7 (7-8)
+js postgres single_260_ms: before 384 (363-440), after 410 (363-425)
+js sqlite batch_ms: before 7 (7-8), after 7 (7-8)
+js sqlite single_260_ms: before 49 (48-50), after 50 (48-51)
+native postgres batch_ms: before 4 (3-4), after 4 (3-4)
+native postgres single_260_ms: before 356 (301-366), after 341 (314-362)
+native sqlite batch_ms: before 1 (1-2), after 1 (1-2)
+native sqlite single_260_ms: before 23 (23-24), after 24 (23-25)

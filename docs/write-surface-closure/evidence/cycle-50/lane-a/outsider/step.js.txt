@@ -1,0 +1,33 @@
+# rev 8e161af (after the step), target js
+=== E1 handle returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [43]
+=== E1c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E2 async compute returns SyncMutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [18]
+=== E2c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E3 async_return returns Mutations with an event (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [19]
+=== E3c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E4 batch method returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4014']; attacker lines [46]
+=== E4c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E5 state callback returns an array of events (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4014']; attacker lines [14]
+=== E5c the same without the event (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== E6 take the record without the capability (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4080']; attacker lines [3]
+    | │                       ╰────────────── This function has type (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap) -> Array[@fluxionlab/axiom/storage.RecordMutationEv
+=== E7 mint the capability to take the record (expect: rejected (internal package)) moon check exit=255; errors in attacker file 0, elsewhere 0 -> OK
+    | Error 1: Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+=== E8 push into the record through the field (expect: rejected in attacker code) moon check exit=1; errors in attacker file 1, elsewhere 0 -> OK
+    error codes ['4091']; attacker lines [14]
+=== P1 write only through dispatch (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== P2 read through the handle in a hook (expect: compiles) moon check exit=0; errors in attacker file 0, elsewhere 0 -> OK
+=== R rows written by an outside handle, run; exit 0
+    R mutations: Log rows 1, counted downstream Some(Int(1))
+    R skip: Log rows 2, counted downstream Some(Int(2))
+    R fallback: Log rows 3, counted downstream Some(Int(3))
+    R async: Log rows 4, counted downstream Some(Int(4))
+    R changed-then-skip: Log rows 5, counted downstream Some(Int(5))
+    Total tests: 1, passed: 1, failed: 0.
+compile cases 15 failures 0

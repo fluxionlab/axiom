@@ -241,7 +241,7 @@ async fn RecordStateMachineHandle::extract_transfer_targets(
       match self.callbacks {
         Some(cbs) =>
           match cbs.get_state_target(fn_name) {
-            Some(target_fn) => target_fn(ctx, event)
+            Some(target_fn) => target_fn(ctx, event_for_callback(event))
             None =>
               raise @runtime.RuntimeError::ComputationFailed(
                 computation=self.handle_id,
@@ -357,7 +357,7 @@ fn RecordStateMachineHandle::resolve_state_value(
           match self.callbacks {
             Some(cbs) =>
               match cbs.get_state_value(fn_name) {
-                Some(val_fn) => val_fn(prev_val, event)
+                Some(val_fn) => val_fn(prev_val, event.map(event_for_callback))
                 None =>
                   raise @runtime.RuntimeError::ComputationFailed(
                     computation=self.handle_id,
@@ -1213,7 +1213,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
               fn_name,
           )
       }
-      let extra_patch = patch_fn(ctx, host_rec, event)
+      let extra_patch = patch_fn(ctx, host_rec, event_for_callback(event))
       let extra_keys : Array[String] = []
       extra_patch.each(fn(k, _v) { extra_keys.push(k) })
       for k in extra_keys {
@@ -1283,7 +1283,7 @@ pub impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_e
   match outcome {
     @storage.CasUpdateOutcome::Applied(_) => {
       self.trace.record_incremental()
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     @storage.CasUpdateOutcome::NotFound => {
       self.trace.record_skip()

@@ -1,0 +1,70 @@
+// Control group of restore_payloads.py: units in the form they had before the step. Unit 1 and 5 must be `plain`; the
+// others hand over something else than the events of their own writes and their assertions depend on it.
+
+///|
+async test "1 plain: the events of the writes just made" {
+  let run = async fn(ctx) {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity("Out", Map([]), emitted)
+    @runtime.ComputationOutput::Mutations(emitted)
+  }
+  assert_eq(run(ctx), 1)
+}
+
+///|
+async test "2 a made-up event the assertion expects downstream" {
+  register(async fn(_ctx) {
+    @runtime.ComputationOutput::Mutations([made_up("Ord", "forged")])
+  })
+  assert_eq(outbox_rows(), ["forged"])
+}
+
+///|
+async test "3 an event left out before handing over; the assertion expects the downstream unchanged" {
+  register(async fn(ctx) {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity("Out", Map([]), emitted)
+    emitted.clear()
+    @runtime.ComputationOutput::Mutations(emitted)
+  })
+  assert_eq(out_count(), 0)
+}
+
+///|
+async test "4 the same event twice" {
+  register(async fn(ctx) {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity("Out", Map([]), emitted)
+    emitted.push(emitted[0])
+    @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+  })
+  assert_eq(outbox_rows().length(), 2)
+}
+
+///|
+async test "5 plain: a state callback returning the events of its writes" {
+  cbs.register_state_mutation("m", async fn(ctx, _host, next, _ev) {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    let _ = ctx.create_owned_entity("Out", Map([]), emitted)
+    emitted
+  })
+  assert_eq(out_count(), 1)
+}
+
+///|
+async test "6 a state callback returning a made-up event" {
+  cbs.register_state_mutation("m", async fn(_ctx, _host, _next, _ev) {
+    [made_up("Ord", "forged")]
+  })
+  assert_eq(outbox_rows(), ["forged"])
+}
+
+///|
+async test "7 the array filled by hand" {
+  register(async fn(_ctx) {
+    let emitted : Array[@storage.RecordMutationEvent] = []
+    emitted.push(made_up("Ord", "forged"))
+    @async_computations.AsyncComputeOutcome::SyncMutations(emitted)
+  })
+  assert_eq(outbox_rows(), ["forged"])
+}

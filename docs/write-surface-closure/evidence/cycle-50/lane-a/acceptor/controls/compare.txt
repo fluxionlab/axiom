@@ -1,0 +1,175 @@
+== c42b
+same    F 0 baseline [sqlite=postgres]
+same    F 1 control OV-003 (Skip) [sqlite=postgres]
+same    F 2 control OV-010 (SyncValue) [sqlite=postgres]
+CHANGED F 3 OV-010 SyncMutations [sqlite=postgres]
+          - _Outbox_ rows: 3
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          - _ScheduledTrigger_ rows: 2
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+same    F 4 [sqlite=postgres]
+CHANGED F 4 OV-017 AsyncReturnApplyResult::Mutations [sqlite=postgres]
+          - _Outbox_ rows: 4
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov017")) kind=Some(Text("create"))
+          - _ScheduledTrigger_ rows: 3
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov017")) status=Some(Text("pending"))
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+same    F 4b [sqlite=postgres]
+CHANGED F 4b TR-011 re-completion; control for OV-017 (Value) [sqlite=postgres]
+          - _Outbox_ rows: 4
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov017")) kind=Some(Text("create"))
+          - _ScheduledTrigger_ rows: 3
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov017")) status=Some(Text("pending"))
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+CHANGED F 5 OV-003 ComputationOutput::Mutations [sqlite=postgres]
+          - _Outbox_ rows: 6
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov017")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov003")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          - _ScheduledTrigger_ rows: 4
+          -   trigger key=Some(Text("spec:ord_due:forged-ov003")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov017")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("cancelled"))
+          - Job attempt_fence=Some(Int(501))
+          -   task status=Applied host_linked=false
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+          +   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+          + Job attempt_fence=Some(Int(1))
+          +   task status=Applied host_linked=true
+CHANGED F 6 OV-017 via Resolved (Job) [sqlite=postgres]
+          - _Outbox_ rows: 7
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov017")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov003")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          - _ScheduledTrigger_ rows: 4
+          -   trigger key=Some(Text("spec:ord_due:forged-ov003")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov017")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("cancelled"))
+          - Job attempt_fence=Some(Int(901))
+          -   task status=Applied host_linked=false
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+          +   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+          + Job attempt_fence=Some(Int(1))
+          +   task status=Applied host_linked=true
+CHANGED F 7 OV-010 SyncMutations (Job) [sqlite=postgres]
+          - _Outbox_ rows: 8
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov010")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov017")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("forged-ov003")) kind=Some(Text("create"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          -   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+          - _ScheduledTrigger_ rows: 4
+          -   trigger key=Some(Text("spec:ord_due:forged-ov003")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov010")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:forged-ov017")) status=Some(Text("pending"))
+          -   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("cancelled"))
+          - Job attempt_fence=Some(Int(1201))
+          -   task status=Applied host_linked=false
+          + _Outbox_ rows: 2
+          + _ScheduledTrigger_ rows: 1
+          +   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+          + Job attempt_fence=Some(Int(1))
+          +   task status=Applied host_linked=true
+same    N8-control 0 [sqlite=postgres]
+same    N8 0 [sqlite=postgres]
+same    N9 0 [sqlite=postgres]
+== c43b
+same    P 0 [sqlite=postgres]
+same    P P1 mk [sqlite=postgres]
+same    P P2 child [sqlite=postgres]
+same    P P3 before [sqlite=postgres]
+same    P P3 rm [sqlite=postgres]
+same    P T0 mk again [sqlite=postgres]
+CHANGED P T1 tamper [sqlite=postgres]
+          -   outbox record_id=Some(Text("rec_12")) hot=false
+          +   outbox record_id=Some(Text("rec_12")) hot=true
+CHANGED P T2 dup [sqlite=postgres]
+          - _Outbox_ pout.created rows: 5
+          -   outbox record_id=Some(Text("rec_12")) hot=false
+          -   outbox record_id=Some(Text("rec_14")) hot=true
+          + _Outbox_ pout.created rows: 4
+          +   outbox record_id=Some(Text("rec_12")) hot=true
+CHANGED P T3 replay [sqlite=postgres]
+          - _Outbox_ pout.created rows: 6
+          -   outbox record_id=Some(Text("rec_12")) hot=false
+          -   outbox record_id=Some(Text("rec_14")) hot=true
+          -   outbox record_id=Some(Text("rec_10")) hot=true
+          + _Outbox_ pout.created rows: 4
+          +   outbox record_id=Some(Text("rec_12")) hot=true
+same    R R control [sqlite=postgres]
+CHANGED R R forge [sqlite=postgres]
+          -   result_ids_json=Some(Text("[\"rec_4\",\"forged-r\"]"))
+          +   result_ids_json=Some(Text("[\"rec_4\"]"))
+same    Q Q value [sqlite=postgres]
+same    Q Q real [sqlite=postgres]
+same    Q Q forge [sqlite=postgres]
+same    Q Q again [sqlite=postgres]
+same    Q Q again (F4b shape, on the applied value task) [sqlite=postgres]
+same    Q Q syncreal [sqlite=postgres]
+same    Q Q resolvedreal [sqlite=postgres]
+same    B B control (one row) [sqlite=postgres]
+CHANGED B B batch (two rows) [sqlite=postgres]
+          - _Outbox_ rows: 1 Some(Text("forged-b"))
+          + _Outbox_ rows: 0 
+same    M 0 [sqlite=postgres]
+same    M M real [sqlite=postgres]
+same    M M forge [sqlite=postgres]
+== acc43
+same    A5 A5 dispatch [sqlite=postgres]
+same    A5 A5 writer [sqlite=postgres]
+same    A A3/A4 skip [sqlite=postgres]
+CHANGED A A3/A4 replay [sqlite=postgres]
+          - _Outbox_ 3 a3trig.created:rec_1 a3trig.created:rec_2 a3trig.created:rec_2
+          + _Outbox_ 2 a3trig.created:rec_1 a3trig.created:rec_2
+CHANGED A A3/A4 hook [sqlite=postgres]
+          - _Outbox_ 5 a3trig.created:rec_1 a3trig.created:rec_2 a3trig.created:rec_2 a3trig.created:rec_3 a3ord.created:forged-hook
+          + _Outbox_ 4 a3trig.created:rec_1 a3trig.created:rec_2 a3trig.created:rec_3 a3ord.created:forged-hook
+== c44b
+same    N 0 baseline [sqlite=postgres]
+same    N 1 control (Skip) [sqlite=postgres]
+CHANGED N 2 N10 made-up Update Ord o1 (changed_keys [note [sqlite=postgres]
+          - )]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+          + )]   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+CHANGED N 3 N11 made-up Delete Job j1 [sqlite=postgres]
+          -   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("cancelled")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_enti
+          -   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+          +   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity
+          +   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+CHANGED N 4 F-recheck made-up Create Ord forged-c44 [sqlite=postgres]
+          - _ScheduledTrigger_ rows: 3
+          -   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("cancelled")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_enti
+          -   trigger key=spec:ord_due:forged-c44 kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{}"))
+          -   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"forged\"}"))
+          - _Outbox_ rows: 3
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=forged-c44 kind=Some(Text("create"))
+          + _ScheduledTrigger_ rows: 2
+          +   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity
+          +   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+          + _Outbox_ rows: 2
+CHANGED N 5 F-recheck made-up Delete Ord o1 [sqlite=postgres]
+          - _ScheduledTrigger_ rows: 3
+          -   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("cancelled")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_enti
+          -   trigger key=spec:ord_due:forged-c44 kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{}"))
+          -   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("cancelled")) payload=Some(Text("{\"note\":\"forged\"}"))
+          - _Outbox_ rows: 3
+          -   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=forged-c44 kind=Some(Text("create"))
+          + _ScheduledTrigger_ rows: 2
+          +   trigger key=extproc:job_ep:<j1>:1 kind=Some(Text("external_process_timeout")) status=Some(Text("pending")) payload=Some(Text("{\"process_name\":\"job_ep\",\"host_entity
+          +   trigger key=spec:ord_due:<o1> kind=Some(Text("spec")) status=Some(Text("pending")) payload=Some(Text("{\"note\":\"real\"}"))
+          + _Outbox_ rows: 2

@@ -358,7 +358,7 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_batch_increm
   skip_hosts,
 ) {
   if !self.use_sql_delta_pushdown {
-    return None
+    return false
   }
   try_coalesce_int_create_batch_delta(
     ctx,

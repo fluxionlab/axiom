@@ -1,0 +1,7 @@
+# nearest existing tests, run from the red commit d90a8c0 (its src/ differs from b3fda4d only in the two red test files)
+$ bash scripts/escape-proof.sh --target native src/runtime b3fda4d 'computation owner pinning*'
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/runtime b3fda4d 'Entity and Relation computation handles propagate Mutations downstream*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

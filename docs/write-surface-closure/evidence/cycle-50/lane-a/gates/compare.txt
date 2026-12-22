@@ -1,0 +1,309 @@
+same: 07-ungated-8e161af.txt
+same: b7-run-8e161af.txt
+same: body-cmp-8e161af.txt
+same: comma-8e161af.txt
+same: comma-migration-8e161af.txt
+same: compile-probe-8e161af.txt
+DIFFERS: gates38-on-8e161af.txt
+    16c16
+    <  src/async_computations/async_lifecycle_test.mbt    |  245 ++-
+    ---
+    >  src/async_computations/async_lifecycle_test.mbt    |  247 ++-
+    20c20
+    <  src/async_computations/engine.mbt                  |  420 ++++-
+    ---
+    >  src/async_computations/engine.mbt                  |  430 ++++-
+    22,23c22,24
+    <  src/async_computations/external_process_test.mbt   |  285 +--
+    <  .../managed_effects_generative_fuzz_test.mbt       |  124 +-
+    ---
+    >  src/async_computations/external_process_test.mbt   |  289 +--
+    >  src/async_computations/handle.mbt                  |  100 +-
+    >  .../managed_effects_generative_fuzz_test.mbt       |  126 +-
+    26,27c27,29
+    <  src/async_computations/pkg.generated.mbti          |    7 +-
+    <  src/async_computations/scheduled_trigger_test.mbt  |  983 ++++++-----
+    ---
+    >  src/async_computations/pkg.generated.mbti          |   11 +-
+    >  src/async_computations/scheduled_trigger_test.mbt  |  987 ++++++-----
+    >  src/async_computations/types.mbt                   |    9 +-
+    40a43,46
+    >  src/computation_batch_notification_test.mbt        |  203 +++
+    >  src/computation_write_events_batch_test.mbt        |  270 +++
+    >  src/computation_write_events_test.mbt              | 1703 ++++++++++++++++++
+    >  src/computations/agg_common.mbt                    |   43 +-
+    44a51,52
+    >  src/computations/count.mbt                         |    2 +-
+    >  src/computations/custom.mbt                        |   23 +-
+    45a54
+    >  src/computations/keyed_projection.mbt              |    6 +-
+    48,49c57,61
+    <  .../realtime_dict_custom_contract_test.mbt         | 1174 +++++++------
+    <  src/computations/scoped_sequence_contract_test.mbt |  832 +++++----
+    ---
+    >  src/computations/pkg.generated.mbti                |    4 +-
+    >  src/computations/real_dictionary.mbt               |    6 +-
+    >  .../realtime_dict_custom_contract_test.mbt         | 1178 +++++++------
+    >  src/computations/record_state_machine.mbt          |    8 +-
+same: longname-8e161af.txt
+same: m04-initial-8e161af.txt
+same: mutations-8e161af.txt
+same: outsider-ts-js.txt
+same: outsider-ts-native.txt
+same: outsider34-js.txt
+same: outsider34-native.txt
+same: outsider41-js.txt
+same: outsider41-native.txt
+same: outsider42-adapted-js.txt
+same: outsider42-adapted-native.txt
+DIFFERS: outsider42-js.txt
+    2,14c2,3
+    < ## package x: exit 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+    <    Acct rows: 0, Shadow rows: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    Acct rows: 0, Shadow rows: 1
+    <    Total tests: 4, passed: 4, failed: 0.
+    ---
+    > ## package x: exit 1
+    >    Error: [4080]
+DIFFERS: outsider42-native.txt
+    2,14c2,3
+    < ## package x: exit 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+    <    Acct rows: 0, Shadow rows: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    Acct rows: 0, Shadow rows: 1
+    <    Total tests: 4, passed: 4, failed: 0.
+    ---
+    > ## package x: exit 1
+    >    Error: [4080]
+same: outsider43-js.txt
+same: outsider43-native.txt
+same lines, other order: probes45-8e161af.txt
+DIFFERS: b7/cap-forms.txt
+    2,4c2,4
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 434
+    > call argument @kernel.Cap::mint(): 366
+    > parameter declaration (in a function signature): 68
+same lines, other order: b7/climb-edges.tsv
+DIFFERS: b7/climb-seeds.tsv
+    1c1
+    < src/async_computations/engine.mbt	1302	cleanup_single_task_table_in_tx
+    ---
+    > src/async_computations/engine.mbt	1306	cleanup_single_task_table_in_tx
+    12c12
+    < src/computations/agg_common.mbt	2922	set_internal_state_in_tx
+    ---
+    > src/computations/agg_common.mbt	2917	set_internal_state_in_tx
+    28,34c28,34
+    < src/migration/recompute_executor.mbt	2784	apply_migration_computation_output_in_tx
+    < src/migration/recompute_executor.mbt	3052	prepare_recompute_plan_metadata
+    < src/migration/recompute_executor.mbt	3240	apply_async_property_row_in_tx
+    < src/migration/recompute_executor.mbt	3290	apply_event_rebuild_property_row_in_tx
+    < src/migration/recompute_executor.mbt	3407	apply_event_rebuild_properties_row_in_tx
+    < src/migration/recompute_executor.mbt	3595	run_migration_recomputations_in_tx
+    < src/migration/recompute_executor.mbt	4797	seed_scoped_sequences_in_tx
+    ---
+    > src/migration/recompute_executor.mbt	2788	apply_migration_computation_output_in_tx
+    > src/migration/recompute_executor.mbt	3055	prepare_recompute_plan_metadata
+    > src/migration/recompute_executor.mbt	3243	apply_async_property_row_in_tx
+    > src/migration/recompute_executor.mbt	3293	apply_event_rebuild_property_row_in_tx
+    > src/migration/recompute_executor.mbt	3410	apply_event_rebuild_properties_row_in_tx
+    > src/migration/recompute_executor.mbt	3598	run_migration_recomputations_in_tx
+    > src/migration/recompute_executor.mbt	4802	seed_scoped_sequences_in_tx
+    63c63,64
+    < src/runtime/scheduler.mbt	1508	apply_computation_output
+    ---
+    > src/runtime/scheduler.mbt	1512	apply_computation_output
+    > src/runtime/scheduler.mbt	1906	Scheduler::propagate_with_insert_clock
+same: b7/climb.log
+DIFFERS: b7/functions.tsv
+    3c3
+    < AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:N	8	TR-013	TR-013
+    ---
+    > AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:N	9	TR-013	TR-013
+    41,43c41,43
+    < MigrationEngine::migrate	src/migration/migrate.mbt:N	127	TR-093	TR-093
+    < MigrationEngine::generate_migration_diff	src/migration/diff.mbt:N	91	TR-086	TR-086
+    < MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:N	92	TR-087	TR-087
+    ---
+    > MigrationEngine::migrate	src/migration/migrate.mbt:N	128	TR-093	TR-093
+    > MigrationEngine::generate_migration_diff	src/migration/diff.mbt:N	92	TR-086	TR-086
+    > MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:N	93	TR-087	TR-087
+    47,55c47,55
+    < BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:N	9	TR-104	TR-104
+    < BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:N	9	TR-105	TR-105
+    < BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:N	9	TR-107	TR-107
+    < BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:N	9	TR-108	TR-108
+    < Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:N	11	TR-111	TR-111
+    < Controller::erase_subject	src/runtime/compliance.mbt:N	16	TR-112	TR-112
+    < Controller::dispatch	src/runtime/controller.mbt:N	24	TR-131	TR-131
+    < PostCommitContext::dispatch	src/runtime/post_commit.mbt:N	24	TR-142	TR-142
+    < BusinessTransactionScope::dispatch	src/runtime/business_transaction.mbt:N	22	TR-101	TR-101
+    ---
+    > BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:N	15	TR-104	TR-104
+    > BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:N	15	TR-105	TR-105
+    > BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:N	15	TR-107	TR-107
+    > BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:N	15	TR-108	TR-108
+    > Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:N	17	TR-111	TR-111
+    > Controller::erase_subject	src/runtime/compliance.mbt:N	22	TR-112	TR-112
+    > Controller::dispatch	src/runtime/controller.mbt:N	30	TR-131	TR-131
+    > PostCommitContext::dispatch	src/runtime/post_commit.mbt:N	30	TR-142	TR-142
+    > BusinessTransactionScope::dispatch	src/runtime/business_transaction.mbt:N	28	TR-101	TR-101
+    66,77c66,77
+    < TestWriter::create_fact	src/runtime/test_writer.mbt:N	11	HX-133	HX-133
+    < TestWriter::create_facts_batch	src/runtime/test_writer.mbt:N	11	HX-134	HX-134
+    < TestWriter::update_fact	src/runtime/test_writer.mbt:N	11	HX-135	HX-135
+    < TestWriter::delete_fact	src/runtime/test_writer.mbt:N	11	HX-136	HX-136
+    < TestWriter::create_relation	src/runtime/test_writer.mbt:N	11	HX-137	HX-137
+    < TestWriter::update_relation	src/runtime/test_writer.mbt:N	11	HX-138	HX-138
+    < TestWriter::delete_relation	src/runtime/test_writer.mbt:N	11	HX-139	HX-139
+DIFFERS: b7/mint-sites.tsv
+    11,13c11,14
+    < src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1302	priv	fn	no
+    < src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1302	priv	fn	no
+    < src/async_computations/engine.mbt:N	AsyncComputationEngine::cleanup_async_tasks	1606	pub	fn	no
+    ---
+    > src/async_computations/engine.mbt:N	AsyncComputationEngine::handle_async_return	994	pub	fn	no
+    > src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1306	priv	fn	no
+    > src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1306	priv	fn	no
+    > src/async_computations/engine.mbt:N	AsyncComputationEngine::cleanup_async_tasks	1610	pub	fn	no
+    74c75
+    < src/computations/agg_common.mbt:N	set_internal_state_in_tx	2922	priv	fn	no
+    ---
+    > src/computations/agg_common.mbt:N	set_internal_state_in_tx	2917	priv	fn	no
+    158,206c159,208
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	prepare_recompute_plan_metadata	3052	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_async_property_row_in_tx	3240	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_async_property_row_in_tx	3240	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_property_row_in_tx	3290	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_property_row_in_tx	3290	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_property_row_in_tx	3290	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_property_row_in_tx	3290	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_properties_row_in_tx	3407	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_properties_row_in_tx	3407	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_properties_row_in_tx	3407	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_properties_row_in_tx	3407	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_event_rebuild_properties_row_in_tx	3407	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	run_migration_recomputations_in_tx	3595	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	run_migration_recomputations_in_tx	3595	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	run_migration_recomputations_in_tx	3595	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	run_migration_recomputations_in_tx	3595	priv	fn	no
+DIFFERS: b7/run.txt
+    1,3c1,3
+    < # src REV, docs 04e0447
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 358
+    < mint-site table rows: 358
+    ---
+    > # src REV, docs HEAD
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 366
+    > mint-site table rows: 366
+    6,8c6,8
+    < enclosing declaration public (pub or trait-impl method) without one: 77
+    < enclosing declaration private without one (climbed): 235 in 65 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 769}
+    ---
+    > enclosing declaration public (pub or trait-impl method) without one: 78
+    > enclosing declaration private without one (climbed): 242 in 66 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 99, 'public': 911}
+    15,17c15,17
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 434
+    > call argument @kernel.Cap::mint(): 366
+    > parameter declaration (in a function signature): 68
+DIFFERS: b7/summary.txt
+    1,2c1,2
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 358
+    < mint-site table rows: 358
+    ---
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 366
+    > mint-site table rows: 366
+    5,7c5,7
+    < enclosing declaration public (pub or trait-impl method) without one: 77
+    < enclosing declaration private without one (climbed): 235 in 65 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 769}
+    ---
+    > enclosing declaration public (pub or trait-impl method) without one: 78
+    > enclosing declaration private without one (climbed): 242 in 66 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 99, 'public': 911}
+    14,16c14,16
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 434
+    > call argument @kernel.Cap::mint(): 366
+    > parameter declaration (in a function signature): 68
+DIFFERS: b7/trace.tsv
+    10a11
+    > src/async_computations/engine.mbt:N	public	src/async_computations/engine.mbt:N	AsyncComputationEngine::handle_async_return
+    389a391,392
+    > src/migration/recompute_executor.mbt:N	public	src/migration/diff.mbt:N	MigrationEngine::generate_migration_diff
+    > src/migration/recompute_executor.mbt:N	public	src/migration/diff_validation.mbt:N	MigrationEngine::validate_approved_diff
+    391a395
+    > src/migration/recompute_executor.mbt:N	public	src/migration/migrate.mbt:N	MigrationEngine::migrate
+    776a781,830
+    > src/runtime/scheduler.mbt:N	cap-param	src/runtime/scheduler.mbt:N	Scheduler::propagate_with_async_hooks
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::dispatch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_facts_batch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::update_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::delete_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_relation
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::update_relation
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::delete_relation
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	StorageTransactionScope::create_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	StorageTransactionScope::create_facts_batch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	Controller::run_in_business_transaction
+    > src/runtime/scheduler.mbt:N	public	src/runtime/compliance.mbt:N	Controller::erase_subject
+    > src/runtime/scheduler.mbt:N	public	src/runtime/controller.mbt:N	Controller::dispatch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/controller.mbt:N	Controller::dispatch_event_source
+    > src/runtime/scheduler.mbt:N	public	src/runtime/post_commit.mbt:N	PostCommitContext::dispatch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/post_commit.mbt:N	PostCommitContext::dispatch_event_source
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::create_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::create_facts_batch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::update_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::delete_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::create_relation
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::update_relation
+    > src/runtime/scheduler.mbt:N	public	src/runtime/test_writer.mbt:N	TestWriter::delete_relation
+    > src/runtime/scheduler.mbt:N	cap-param	src/runtime/scheduler.mbt:N	Scheduler::initialize_all_with_async_hooks
+    > src/runtime/scheduler.mbt:N	cap-param	src/runtime/scheduler.mbt:N	Scheduler::propagate_with_async_hooks
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::dispatch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_facts_batch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::update_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::delete_fact
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_relation

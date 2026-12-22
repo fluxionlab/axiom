@@ -402,7 +402,7 @@ fn efe_harness(
         ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
           let emitted : Array[@storage.RecordMutationEvent] = []
           efe_fold_into(ctx, target, ev, emitted)
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }),
       ),
     )
@@ -411,14 +411,13 @@ fn efe_harness(
       _from,
       _to,
       ev,
-    ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
+    ) -> Unit raise @runtime.RuntimeError {
       let emitted : Array[@storage.RecordMutationEvent] = []
       match ev {
         // Initialization at setup carries no event and writes no record.
         None => ()
         Some(e) => efe_fold_into(ctx, target, e, emitted)
       }
-      emitted
     })
   }
   let ctrl = @runtime.Controller::new(
@@ -810,7 +809,7 @@ fn efe_engine() -> @async_computations.AsyncComputationEngine raise {
           _ => ()
         }
         let _ = rctx.comp_ctx.create_owned_entity("Doc", row, emitted)
-        @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+        @async_computations.AsyncReturnApplyResult::Mutations
       },
     ),
   )

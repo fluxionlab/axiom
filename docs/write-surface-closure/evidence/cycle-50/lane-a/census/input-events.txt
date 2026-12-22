@@ -1,0 +1,72 @@
+# Where an event is handed to the code of a computation, on the step commit 8e161af
+# (design D-13 (iii) (I3) as read in ledger N-80, answer Q3)
+
+What is copied: `detached_event` (src/runtime/protocol.mbt:238) and `event_for_callback`
+(src/computations/trace_and_callbacks.mbt:123) build a new event whose `record` and `old_record` are `Record::clone()`
+(new `fields` map, new `relations` map, nested records cloned in turn) and whose `changed_keys` is a new array.
+`SqlValue` is immutable. src/runtime/computation_recorded_events_wbtest.mbt checks this field by field.
+
+## 1. The scheduler hands an event to a handle
+Commands:
+  git grep -nE '\.(plan_incremental|resolve_target_ids|compute_incremental|apply_event|compute_batch_incremental)\(' 8e161af -- 'src/*.mbt' ':!*test.mbt'
+  git grep -n 'detached_event(' 8e161af -- 'src/runtime/*.mbt' ':!*test.mbt'
+
+| position (src/runtime/scheduler.mbt) | method | what the handle gets |
+|---|---|---|
+| 2224 | compute_batch_incremental | `detached_event(item.0)` for each pending event (2216); the array is new as well |
+| 2254 | plan_incremental | `ev = detached_event(recorded)` (2250), one copy for each (event, handle) |
+| 2167 -> 1311 | resolve_target_ids, data-based | the same `ev` |
+| 2338 | compute_incremental | the same `ev` |
+| 2356 -> 1311 | resolve_target_ids, event-based | the same `ev` |
+| 2362 | apply_event | the same `ev` |
+
+After line 2250 the kernel reads nothing from `ev`; `recorded`, `events` and the queues of later handles hold the
+originals. The batch copy is not used by the one-by-one loop, which copies the original again.
+The other callers of these methods pass on what they were given: src/runtime/protocol.mbt:1561-1607 (`PinnedHandle`)
+and src/computations/extremum.mbt:2368-2694 (`self.core`). `AsyncComputationDef.resolve_target_ids`
+(src/async_computations/handle.mbt) is called by the async handle's own `resolve_target_ids`, so it gets the same `ev`.
+`compute_full` gets no event.
+
+## 2. A built-in handle hands an event to an application callback
+The built-in handle goes on reading its `ev` after the callback, so the callback gets a second copy.
+Command: git grep -n 'event_for_callback(' 8e161af -- 'src/computations/*.mbt'
+
+| position (src/computations/) | callback type |
+|---|---|
+| custom.mbt:183, :376 | CustomPlanFn |
+| custom.mbt:257, :265 | CustomTargetFn |
+| custom.mbt:393 | CustomIncrementalFn |
+| custom.mbt:437 | CustomEventFn |
+| real_dictionary.mbt:197, :260 | DictionaryPlanFn |
+| real_dictionary.mbt:278 | DictionaryIncrementalFn |
+| state_machine.mbt:138 | StateTargetFn |
+| state_machine.mbt:172 | StateValueFn (reached from :705 through the private `resolve_state_value`) |
+| state_machine.mbt:695 | StateMutationFn (:534 passes `None`) |
+| record_state_machine.mbt:244 | StateTargetFn |
+| record_state_machine.mbt:360 | StateValueFn (reached from :1169; the other calls pass `None`) |
+| record_state_machine.mbt:1216 | RecordStatePatchFn |
+| transform.mbt:976 | TransformEventTargetFn |
+| transform.mbt:1270, :1295 | TransformEventFn |
+| transform.mbt:1332 | TransformEventPropertyFn |
+
+These 13 types are all the public callback types of src/computations/pkg.generated.mbti that take a
+`RecordMutationEvent`. No call hands over an event without the copy. In the migration `StateValueMigrationFn` is called
+with `None` (src/migration/state_machine_migration.mbt:76).
+
+## 3. Not an event, but a record taken from one (not changed; put to the main agent, proposal section 3 item 9)
+The aggregate callbacks (CountPredicateFn, BoolPredicateFn, ValueExtractorFn, WeightedValueFn) take a `Record`. In the
+incremental step it is `event.record` or `event.old_record` of the handle's own copy
+(src/computations/agg_common.mbt, `compute_agg_incremental_step`: `matches_local`, `eval_present`). A callback that
+changes it reaches neither the recorded event, nor another handle, nor the outbox; it does change what this
+computation reads from that record afterwards, that is, its own value. `TransformDataFn` and the `host_rec` of
+RecordStatePatchFn get rows the operator has read itself, not an event.
+
+## 4. Code that gets a computation's context while a computation runs
+`ComputationContext::schedule_timer` (src/runtime/protocol.mbt:375) calls `RuntimeHook::on_schedule_timer` with the
+context of the running computation. The call sits inside the call of the computation (src/computations/real_time.mbt:234,
+:248, or an application's handle), so what the hook writes through the context falls into the same window; nothing is
+taken separately. The one non-test implementation (src/async_computations/scheduled_trigger.mbt:1006) writes the
+trigger table on `tx`. No event is handed over.
+`RuntimeHook::on_async_scheduled` gets the context after the computation returned: its window is taken separately
+(scheduler.mbt:1530 and :2270). The three non-test implementations have an empty body
+(src/async_computations/outbox.mbt:2368, scheduled_trigger.mbt:1412, external_process.mbt:1559).

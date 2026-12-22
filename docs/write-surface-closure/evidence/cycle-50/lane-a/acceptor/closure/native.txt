@@ -1,0 +1,51 @@
+# 374a350 + instrument.py, moon test --target native <package>, one package after another
+native-async_computations: Total tests: 72, passed: 72, failed: 0.
+native-computations: Total tests: 181, passed: 181, failed: 0.
+native-core: Total tests: 82, passed: 82, failed: 0.
+native-driver: Total tests: 20, passed: 20, failed: 0.
+native-migration: Total tests: 85, passed: 85, failed: 0.
+native-root: Total tests: 306, passed: 306, failed: 0.
+native-runtime: Total tests: 111, passed: 111, failed: 0.
+native-storage: Total tests: 80, passed: 80, failed: 0.
+native-write_model_prototype: Total tests: 32, passed: 32, failed: 0.
+
+## recorded (context | who wrote): 38535
+      24  async_return | computation
+     268  async_return | framework
+       6  direct | computation
+     797  migration | computation
+   28177  propagate | computation
+      30  propagate | framework
+    9233  setup | computation
+
+## taken for propagation (context | take site | who wrote): 38522
+      24  async_return | async_return | computation
+     268  async_return | async_return | framework
+     792  migration | migration_output | computation
+       2  propagate | async_hook(output) | computation
+       2  propagate | async_hook(plan) | computation
+      48  propagate | batch | computation
+   28117  propagate | output | computation
+      30  propagate | output | framework
+       4  propagate | resolve_hosts(DataBased) | computation
+       2  propagate | resolve_hosts(EventBased) | computation
+    9233  setup | output | computation
+
+## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 7
+       4  migration | computation | entity:MigDrv
+       1  migration | computation | entity:MigMir
+       2  propagate | computation | entity:SmAlert
+
+## still in the ledger when its transaction committed: 6
+       6  direct | computation | entity:Doc
+
+## still in the ledger, transaction never ended in the log: 0
+
+## not recorded: phase-1 hook contexts: 2597
+    1474  hook context, commit
+    1123  hook context, rollback
+
+## not recorded: buffer of automatically created hosts: 19
+      19  automatically created hosts
+
+recorded 38535 = taken 38522 + dropped on rollback 7 + left at commit 6 + no end 0 + residual 0; take/ledger mismatches 0

@@ -1,0 +1,248 @@
+# c42b on 374a350 (step), native
+F sqlite [0 baseline] _Outbox_ rows: 2
+F sqlite [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [0 baseline] _ScheduledTrigger_ rows: 1
+F sqlite [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [0 baseline] Ord rows in storage: 1
+F sqlite [0 baseline] Job attempt_fence=Some(Int(1))
+F sqlite [0 baseline] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [0 baseline]   task status=Pending host_linked=true
+F sqlite [1 control OV-003 (Skip)] accepted
+F sqlite [1 control OV-003 (Skip)] _Outbox_ rows: 2
+F sqlite [1 control OV-003 (Skip)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [1 control OV-003 (Skip)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [1 control OV-003 (Skip)] _ScheduledTrigger_ rows: 1
+F sqlite [1 control OV-003 (Skip)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [1 control OV-003 (Skip)] Ord rows in storage: 1
+F sqlite [1 control OV-003 (Skip)] Job attempt_fence=Some(Int(1))
+F sqlite [1 control OV-003 (Skip)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [1 control OV-003 (Skip)]   task status=Pending host_linked=true
+F sqlite [2 control OV-010 (SyncValue)] accepted
+F sqlite [2 control OV-010 (SyncValue)] _Outbox_ rows: 2
+F sqlite [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [2 control OV-010 (SyncValue)] _ScheduledTrigger_ rows: 1
+F sqlite [2 control OV-010 (SyncValue)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [2 control OV-010 (SyncValue)] Ord rows in storage: 1
+F sqlite [2 control OV-010 (SyncValue)] Job attempt_fence=Some(Int(1))
+F sqlite [2 control OV-010 (SyncValue)] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [2 control OV-010 (SyncValue)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [2 control OV-010 (SyncValue)]   task status=Pending host_linked=true
+F sqlite [3 OV-010 SyncMutations] accepted
+F sqlite [3 OV-010 SyncMutations] _Outbox_ rows: 2
+F sqlite [3 OV-010 SyncMutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [3 OV-010 SyncMutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [3 OV-010 SyncMutations] _ScheduledTrigger_ rows: 1
+F sqlite [3 OV-010 SyncMutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [3 OV-010 SyncMutations] Ord rows in storage: 1
+F sqlite [3 OV-010 SyncMutations] Job attempt_fence=Some(Int(1))
+F sqlite [3 OV-010 SyncMutations] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [3 OV-010 SyncMutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [3 OV-010 SyncMutations] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [3 OV-010 SyncMutations]   task status=Pending host_linked=true
+F sqlite [4] complete_task_as_worker rows=1
+F sqlite [4] handle_async_return -> Applied
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] accepted
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] _Outbox_ rows: 2
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] _ScheduledTrigger_ rows: 1
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] Ord rows in storage: 1
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] Job attempt_fence=Some(Int(1))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [4 OV-017 AsyncReturnApplyResult::Mutations]   task status=Applied host_linked=true
+F sqlite [4b] complete_task_as_worker on the applied task rows=1
+F sqlite [4b] that task now: status=Success result=Some(String("again"))
+F sqlite [4b] handle_async_return again -> Applied
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] accepted
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] _Outbox_ rows: 2
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] _ScheduledTrigger_ rows: 1
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] Ord rows in storage: 1
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] Job attempt_fence=Some(Int(1))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [4b TR-011 re-completion; control for OV-017 (Value)]   task status=Applied host_linked=true
+F sqlite [5 OV-003 ComputationOutput::Mutations] accepted
+F sqlite [5 OV-003 ComputationOutput::Mutations] _Outbox_ rows: 2
+F sqlite [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] _ScheduledTrigger_ rows: 1
+F sqlite [5 OV-003 ComputationOutput::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] Ord rows in storage: 1
+F sqlite [5 OV-003 ComputationOutput::Mutations] Job attempt_fence=Some(Int(1))
+F sqlite [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("async")) score=Some(Text("returned"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [5 OV-003 ComputationOutput::Mutations]   task status=Applied host_linked=true
+F sqlite [6 OV-017 via Resolved (Job)] accepted
+F sqlite [6 OV-017 via Resolved (Job)] _Outbox_ rows: 2
+F sqlite [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [6 OV-017 via Resolved (Job)] _ScheduledTrigger_ rows: 1
+F sqlite [6 OV-017 via Resolved (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [6 OV-017 via Resolved (Job)] Ord rows in storage: 1
+F sqlite [6 OV-017 via Resolved (Job)] Job attempt_fence=Some(Int(1))
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [6 OV-017 via Resolved (Job)] AH k=Some(Text("resolved")) score=Some(Null)
+F sqlite [6 OV-017 via Resolved (Job)]   task status=Applied host_linked=true
+F sqlite [7 OV-010 SyncMutations (Job)] accepted
+F sqlite [7 OV-010 SyncMutations (Job)] _Outbox_ rows: 2
+F sqlite [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F sqlite [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F sqlite [7 OV-010 SyncMutations (Job)] _ScheduledTrigger_ rows: 1
+F sqlite [7 OV-010 SyncMutations (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F sqlite [7 OV-010 SyncMutations (Job)] Ord rows in storage: 1
+F sqlite [7 OV-010 SyncMutations (Job)] Job attempt_fence=Some(Int(1))
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("sync")) score=Some(Null)
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("resolved")) score=Some(Null)
+F sqlite [7 OV-010 SyncMutations (Job)] AH k=Some(Text("syncjob")) score=Some(Null)
+F sqlite [7 OV-010 SyncMutations (Job)]   task status=Applied host_linked=true
+N8-control sqlite invoice tenant=A no=Some(Int(1))
+N8-control sqlite invoice tenant=A no=Some(Int(2))
+N8-control sqlite reserve with the declared spec: [3]
+N8-control sqlite invoice tenant=A no=Some(Int(4))
+N8-control sqlite invoice tenant=B no=Some(Int(1))
+N8 sqlite invoice tenant=A no=Some(Int(1))
+N8 sqlite reserve with forged step: [1001]
+N8 sqlite reserve on a fresh scope with forged initial_value: [900]
+N8 sqlite ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 sqlite reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 sqlite invoice tenant=A no=Some(Int(8052))
+N8 sqlite invoice tenant=B no=Some(Int(901))
+N9 sqlite setup: raised: DuplicateComputation("ah_score")
+N9 postgres setup: raised: DuplicateComputation("ah_score")
+N8-control postgres invoice tenant=A no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(2))
+N8-control postgres reserve with the declared spec: [3]
+N8-control postgres invoice tenant=A no=Some(Int(4))
+N8-control postgres invoice tenant=B no=Some(Int(1))
+F postgres [0 baseline] _Outbox_ rows: 2
+F postgres [0 baseline]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [0 baseline]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [0 baseline] _ScheduledTrigger_ rows: 1
+F postgres [0 baseline]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [0 baseline] Ord rows in storage: 1
+F postgres [0 baseline] Job attempt_fence=Some(Int(1))
+F postgres [0 baseline] AH k=Some(Text("async")) score=Some(Null)
+F postgres [0 baseline]   task status=Pending host_linked=true
+F postgres [1 control OV-003 (Skip)] accepted
+F postgres [1 control OV-003 (Skip)] _Outbox_ rows: 2
+F postgres [1 control OV-003 (Skip)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [1 control OV-003 (Skip)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [1 control OV-003 (Skip)] _ScheduledTrigger_ rows: 1
+F postgres [1 control OV-003 (Skip)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [1 control OV-003 (Skip)] Ord rows in storage: 1
+F postgres [1 control OV-003 (Skip)] Job attempt_fence=Some(Int(1))
+F postgres [1 control OV-003 (Skip)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [1 control OV-003 (Skip)]   task status=Pending host_linked=true
+F postgres [2 control OV-010 (SyncValue)] accepted
+F postgres [2 control OV-010 (SyncValue)] _Outbox_ rows: 2
+F postgres [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [2 control OV-010 (SyncValue)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [2 control OV-010 (SyncValue)] _ScheduledTrigger_ rows: 1
+F postgres [2 control OV-010 (SyncValue)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [2 control OV-010 (SyncValue)] Ord rows in storage: 1
+F postgres [2 control OV-010 (SyncValue)] Job attempt_fence=Some(Int(1))
+F postgres [2 control OV-010 (SyncValue)] AH k=Some(Text("async")) score=Some(Null)
+F postgres [2 control OV-010 (SyncValue)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [2 control OV-010 (SyncValue)]   task status=Pending host_linked=true
+F postgres [3 OV-010 SyncMutations] accepted
+F postgres [3 OV-010 SyncMutations] _Outbox_ rows: 2
+F postgres [3 OV-010 SyncMutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [3 OV-010 SyncMutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [3 OV-010 SyncMutations] _ScheduledTrigger_ rows: 1
+F postgres [3 OV-010 SyncMutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [3 OV-010 SyncMutations] Ord rows in storage: 1
+F postgres [3 OV-010 SyncMutations] Job attempt_fence=Some(Int(1))
+F postgres [3 OV-010 SyncMutations] AH k=Some(Text("async")) score=Some(Null)
+F postgres [3 OV-010 SyncMutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [3 OV-010 SyncMutations] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [3 OV-010 SyncMutations]   task status=Pending host_linked=true
+F postgres [4] complete_task_as_worker rows=1
+F postgres [4] handle_async_return -> Applied
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] accepted
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] _Outbox_ rows: 2
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] _ScheduledTrigger_ rows: 1
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] Ord rows in storage: 1
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] Job attempt_fence=Some(Int(1))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("async")) score=Some(Null)
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [4 OV-017 AsyncReturnApplyResult::Mutations]   task status=Applied host_linked=true
+F postgres [4b] complete_task_as_worker on the applied task rows=1
+F postgres [4b] that task now: status=Success result=Some(String("again"))
+F postgres [4b] handle_async_return again -> Applied
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] accepted
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] _Outbox_ rows: 2
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] _ScheduledTrigger_ rows: 1
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] Ord rows in storage: 1
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] Job attempt_fence=Some(Int(1))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [4b TR-011 re-completion; control for OV-017 (Value)]   task status=Applied host_linked=true
+F postgres [5 OV-003 ComputationOutput::Mutations] accepted
+F postgres [5 OV-003 ComputationOutput::Mutations] _Outbox_ rows: 2
+F postgres [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [5 OV-003 ComputationOutput::Mutations]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [5 OV-003 ComputationOutput::Mutations] _ScheduledTrigger_ rows: 1
+F postgres [5 OV-003 ComputationOutput::Mutations]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [5 OV-003 ComputationOutput::Mutations] Ord rows in storage: 1
+F postgres [5 OV-003 ComputationOutput::Mutations] Job attempt_fence=Some(Int(1))
+F postgres [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("async")) score=Some(Text("returned"))
+F postgres [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [5 OV-003 ComputationOutput::Mutations] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [5 OV-003 ComputationOutput::Mutations]   task status=Applied host_linked=true
+F postgres [6 OV-017 via Resolved (Job)] accepted
+F postgres [6 OV-017 via Resolved (Job)] _Outbox_ rows: 2
+F postgres [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [6 OV-017 via Resolved (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [6 OV-017 via Resolved (Job)] _ScheduledTrigger_ rows: 1
+F postgres [6 OV-017 via Resolved (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [6 OV-017 via Resolved (Job)] Ord rows in storage: 1
+F postgres [6 OV-017 via Resolved (Job)] Job attempt_fence=Some(Int(1))
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [6 OV-017 via Resolved (Job)] AH k=Some(Text("resolved")) score=Some(Null)
+F postgres [6 OV-017 via Resolved (Job)]   task status=Applied host_linked=true
+F postgres [7 OV-010 SyncMutations (Job)] accepted
+F postgres [7 OV-010 SyncMutations (Job)] _Outbox_ rows: 2
+F postgres [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("ord.created")) source=Some(Text("Ord")) record_id=Some(Text("rec_1")) kind=Some(Text("create"))
+F postgres [7 OV-010 SyncMutations (Job)]   outbox topic=Some(Text("job.ep")) source=Some(Text("Job")) record_id=Some(Text("rec_2")) kind=Some(Text("external_process_dispatch"))
+F postgres [7 OV-010 SyncMutations (Job)] _ScheduledTrigger_ rows: 1
+F postgres [7 OV-010 SyncMutations (Job)]   trigger key=Some(Text("spec:ord_due:rec_1")) status=Some(Text("pending"))
+F postgres [7 OV-010 SyncMutations (Job)] Ord rows in storage: 1
+F postgres [7 OV-010 SyncMutations (Job)] Job attempt_fence=Some(Int(1))
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("async")) score=Some(Text("returned"))
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("plain")) score=Some(Text("plain"))
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("sync")) score=Some(Null)
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("resolved")) score=Some(Null)
+F postgres [7 OV-010 SyncMutations (Job)] AH k=Some(Text("syncjob")) score=Some(Null)
+F postgres [7 OV-010 SyncMutations (Job)]   task status=Applied host_linked=true
+N8 postgres invoice tenant=A no=Some(Int(1))
+N8 postgres reserve with forged step: [1001]
+N8 postgres reserve on a fresh scope with forged initial_value: [900]
+N8 postgres ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 postgres reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 postgres invoice tenant=A no=Some(Int(8052))
+N8 postgres invoice tenant=B no=Some(Int(901))
+Total tests: 3, passed: 3, failed: 0.

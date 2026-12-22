@@ -61,7 +61,7 @@ fn self_chosen_target_def(
           Map([("name", @driver.SqlValue::Text("written by the definition"))]),
           emitted,
         )
-        @async_computations.AsyncComputeOutcome::SyncMutations(emitted)
+        @async_computations.AsyncComputeOutcome::SyncMutations
       } else {
         @async_computations.AsyncComputeOutcome::SyncEntityRecords([
           Map([("name", @driver.SqlValue::Text("written by the definition"))]),

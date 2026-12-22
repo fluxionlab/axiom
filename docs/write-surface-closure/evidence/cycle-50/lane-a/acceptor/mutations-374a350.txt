@@ -1,0 +1,108 @@
+# mut50.py on 374a350, native; nothing else ran on the isolated PostgreSQL meanwhile. A first run, side by side with other
+# scripts, had exhausted its connections and was discarded, except for "D auto-created host event not copied": there no
+# test failed in the whole suite even so.
+PASSES none: 0 failing of 52 (new tests)
+PASSES A advance_external_process_fence does not record: 0 failing of 969 (whole native suite)
+caught A atomic_delta_owned does not record: 1 failing of 52 (new tests)
+          computation_batch_notification_test.mbt:185 ("batched integer aggregates notify and propagate once per host row")
+caught A compare_and_set_owned does not record: 64 failing of 969 (whole native suite)
+          async_computations/scheduled_trigger_test.mbt:2273 ("ScheduledTriggerSpec same-tx register/refresh/cancel/delete, @secret redaction, and rollback atomicity on SQLite and 
+          async_computations/v2_managed_effects_pg_concurrency_test.mbt:14 ("v2_managed_effects_pg_concurrency_test: zombie fence, duplicate settle, timeout vs settle, SKIP LOCKED 
+          async_computations/managed_effects_generative_fuzz_test.mbt:4046 ("managed_effects_generative_fuzz (mulberry32, SQLite & real PostgreSQL, Outbox + ScheduledTrigger + Exte
+caught A compare_and_set_relation_owned does not record: 5 failing of 969 (whole native suite)
+          insert_time_rsm_initial_state_paths_test.mbt:625 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (sqlite)")
+          insert_time_rsm_initial_state_paths_test.mbt:630 ("insert-time RSM initial state paths: relation link with nullable state columns (sqlite)")
+          insert_time_rsm_initial_state_paths_test.mbt:635 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (pg)")
+caught A create_owned_entity does not record: 17 failing of 52 (new tests)
+          computation_write_events_test.mbt:533 ("computation write events: changing the reported events and the returned record changes nothing that is propagated")
+          computation_write_events_test.mbt:402 ("computation write events: a write followed by an output the target ignores is propagated")
+          computation_write_events_test.mbt:508 ("computation write events: a write by the hook that receives an Async plan is propagated")
+caught A create_owned_relation does not record: 26 failing of 969 (whole native suite)
+          async_computations/async_lifecycle_test.mbt:1870 ("entity-scope and relation-scope async lifecycle (setup skip, replace & patch apply, downstream propagation) on SQLite a
+          insert_time_rsm_initial_state_paths_test.mbt:625 ("insert-time RSM initial state paths: relation link with NOT NULL state columns (sqlite)")
+          insert_time_rsm_initial_state_paths_test.mbt:630 ("insert-time RSM initial state paths: relation link with nullable state columns (sqlite)")
+caught A delete_owned_entity does not record: 7 failing of 52 (new tests)
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+          computation_write_events_test.mbt:1544 ("computation write events: a compute that writes before replacing the rows of its entity is propagated in write order")
+          computation_write_events_test.mbt:1551 ("computation write events: a delivered result whose callback writes before the rows are replaced is propagated in write order")
+caught A delete_owned_relation does not record: 6 failing of 969 (whole native suite)
+          computations/transform_contract_test.mbt:1115 ("Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on S
+          computations/transform_contract_test.mbt:1758 ("Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite")
+          computations/transform_contract_test.mbt:1122 ("Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on P
+caught A update_owned_entity does not record: 3 failing of 52 (new tests)
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+          computation_write_events_test.mbt:1234 ("computation write events: the rows a
+          computation_write_events_test.mbt:1698 ("computation write events: scheduled triggers and external process timeouts follow rows a computation writes before Skip")
+caught A update_owned_property does not record: 14 failing of 52 (new tests)
+          computation_write_events_test.mbt:1011 ("computation write events: a write made while an event-based computation resolves its target rows is propagated even when no row i
+          computation_write_events_test.mbt:870 ("computation write events: a property written through the context before Skip reaches the downstream sum")
+          computation_write_events_test.mbt:947 ("computation write events: one column written through the context and the other returned in a RecordPatch are both propagated")
+caught A update_owned_relation_by_id does not record: 4 failing of 969 (whole native suite)
+          computations/transform_contract_test.mbt:1115 ("Transform DataTrack full scopes (Entity, JoinTable/InlineFK Relation, Property), FilteredEntity cascade, and rollback on S
+          computations/transform_contract_test.mbt:1758 ("Transform DataTrack combinational reference sweep (8 seeds x 22 steps) on SQLite")
+          computations/transform_contract_test.mbt:1765 ("Transform DataTrack combinational reference sweep (4 seeds x 18 steps) on PostgreSQL")
+caught A upsert_owned_entity_by_key does not record: 10 failing of 969 (whole native suite)
+          insert_time_rsm_initial_state_paths_test.mbt:420 ("insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (sqlite)")
+          insert_time_rsm_initial_state_paths_test.mbt:425 ("insert-time RSM initial state paths: KeyedProjection row with nullable state columns (sqlite)")
+          insert_time_rsm_initial_state_paths_test.mbt:430 ("insert-time RSM initial state paths: KeyedProjection row with NOT NULL state columns (pg)")
+caught B migration drops the window of Mutations: 3 failing of 969 (whole native suite)
+          migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persist
+          migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional 
+          migration/kill_resume_contract_wbtest.mbt:2138 ("phased _MigrationRunState_ & _MigrationOpLog_ fault-injected kill-resume across all phases and DB call points with fresh 
+PASSES B migration drops the window of RecordPatch(_): 0 failing of 969 (whole native suite)
+caught B migration drops the window of Skip: 2 failing of 52 (new tests)
+          migration/computation_write_events_migration_wbtest.mbt:176 ("computation write events migration: rows a rebuilt computation deletes before Skip are refused without appro
+          migration/computation_write_events_migration_wbtest.mbt:171 ("computation write events migration: rows a rebuilt computation deletes before Skip are named in the diff and
+PASSES B migration drops the window of Value(_): 0 failing of 969 (whole native suite)
+caught B scheduler drops the window of AsyncScheduled(_): 2 failing of 52 (new tests)
+          computation_write_events_test.mbt:490 ("computation write events: a write by the hook that receives an AsyncScheduled output is propagated")
+          computation_write_events_test.mbt:415 ("computation write events: a write followed by AsyncScheduled is propagated")
+PASSES B scheduler drops the window of FullRecomputeFallback(_): 0 failing of 969 (whole native suite)
+caught B scheduler drops the window of Mutations: 3 failing of 52 (new tests)
+          computation_write_events_test.mbt:1350 ("computation write events: a resolved asynchronous result whose callback writes and returns NoOp is propagated")
+          computation_write_events_test.mbt:1544 ("computation write events: a compute that writes before replacing the rows of its entity is propagated in write order")
+          computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated")
+caught B scheduler drops the window of RecordPatch(_): 2 failing of 52 (new tests)
+          computation_write_events_test.mbt:947 ("computation write events: one column written through the context and the other returned in a RecordPatch are both propagated")
+          computation_write_order_test.mbt:79 ("computation write order: a write through the context comes before the returned RecordPatch")
+caught B scheduler drops the window of Skip: 11 failing of 52 (new tests)
+          computation_write_events_test.mbt:392 ("computation write events: a write followed by Skip is propagated")
+          computation_write_events_test.mbt:533 ("computation write events: changing the reported events and the returned record changes nothing that is propagated")
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+caught B scheduler drops the window of Value(_): 5 failing of 52 (new tests)
+          computation_write_events_test.mbt:402 ("computation write events: a write followed by an output the target ignores is propagated")
+          computation_write_events_test.mbt:895 ("computation write events: a property written through the context and returned as the same Value is propagated once")
+          computation_write_events_test.mbt:921 ("computation write events: a property written through the context and then returned as another Value is propagated for both writes"
+caught C a processed batch notifies nobody: 2 failing of 52 (new tests)
+          computation_write_events_batch_test.mbt:240 ("computation write events: the writes of a processed batch are propagated and notified by row")
+          computation_batch_notification_test.mbt:185 ("batched integer aggregates notify and propagate once per host row")
+PASSES C async_return: global event before the window: 0 failing of 969 (whole native suite)
+caught C async_return: the global event is lost: 2 failing of 969 (whole native suite)
+          async_computations/async_lifecycle_test.mbt:1276 ("global-scope async lifecycle (setup skip, 4-mode interleaving, whole-table invalidation, downstream propagation) on SQL
+          async_computations/async_concurrency_and_retry_test.mbt:117 ("Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-pa
+PASSES C migration: window after the framework's writes: 0 failing of 969 (whole native suite)
+PASSES C own events lose the relation keys: 0 failing of 969 (whole native suite)
+caught C resolver window after the automatically created hosts: 1 failing of 52 (new tests)
+          computation_write_events_test.mbt:974 ("computation write events: a write made while resolving target rows is propagated even when no row is returned")
+PASSES D auto-created host event not copied: 0 failing of 969 (whole native suite)
+caught D detached_event shares changed_keys: 10 failing of 52 (new tests)
+          computation_write_events_test.mbt:533 ("computation write events: changing the reported events and the returned record changes nothing that is propagated")
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+          computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated")
+caught D detached_event shares old_record: 7 failing of 52 (new tests)
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+          computation_input_event_handle_test.mbt:191 ("computation input event: a data-based handle that changes the event while computing changes only its copy")
+          computation_input_event_handle_test.mbt:207 ("computation input event: an event-based handle that changes the event while applying it changes only its copy")
+caught D detached_event shares record: 11 failing of 52 (new tests)
+          computation_write_events_test.mbt:573 ("computation write events: updates and deletes keep their old and new records when the computation changes its copies")
+          computation_write_events_test.mbt:533 ("computation write events: changing the reported events and the returned record changes nothing that is propagated")
+          computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated")
+caught D event_for_callback shares changed_keys: 6 failing of 52 (new tests)
+          computation_callback_event_copy_test.mbt:108 ("computation callback event: the callbacks of a data-based custom computation each get the event as reported")
+          computation_callback_event_copy_test.mbt:282 ("computation callback event: the callbacks of a record state machine each get the event as reported")
+          computation_callback_event_copy_test.mbt:344 ("computation callback event: the callbacks of an event-track transform each get the event as reported")
+PASSES D event_for_callback shares old_record: 0 failing of 969 (whole native suite)
+caught D event_for_callback shares record: 7 failing of 52 (new tests)
+          computation_write_events_test.mbt:1176 ("computation write events: state machine callbacks cannot change the event the state machine and other readers get")
+          computation_callback_event_copy_test.mbt:195 ("computation callback event: the callbacks of a global dictionary computation each get the event as reported")
+          computation_callback_event_copy_test.mbt:156 ("computation callback event: the callbacks of an event-based custom computation each get the event as reported")

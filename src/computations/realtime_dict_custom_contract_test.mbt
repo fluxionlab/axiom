@@ -978,7 +978,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
           ]),
           emitted,
         )
-        @runtime.ComputationOutput::Mutations(emitted)
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )
@@ -1005,7 +1005,7 @@ async fn verify_q04_c1_d1_dict_and_custom_suite(
           default_tag_id[0],
           emitted,
         )
-        @runtime.ComputationOutput::Mutations(emitted)
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )

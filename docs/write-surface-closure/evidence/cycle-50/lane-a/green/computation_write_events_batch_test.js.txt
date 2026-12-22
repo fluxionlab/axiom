@@ -1,0 +1,5 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js computation_write_events_batch_test.mbt:0-3
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:262 ("computation write events: a processed batch without a write propagates nothing") ok
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated") ok
+[fluxionlab/axiom] test computation_write_events_batch_test.mbt:240 ("computation write events: the writes of a processed batch are propagated and notified by row") ok
+Total tests: 3, passed: 3, failed: 0.

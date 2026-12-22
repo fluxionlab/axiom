@@ -1,0 +1,130 @@
+// Cycle 50 lane A acceptor: does a Record handed to a predicate, value or row
+// callback of a built-in computation reach anything beyond that computation
+// (ledger N-81)? Every callback computation is registered twice around plain
+// ones (ids a_* and z_*), so that a leak shows in whichever order they run.
+// Uses the helpers of computation_write_events_test.mbt. Copy to src/.
+
+///|
+async fn acc50_run(driver : &@driver.DatabaseDriver) -> String raise Error {
+  let calls : Ref[Int] = Ref(0)
+  let bad = fn(r : @storage.Record) -> Unit {
+    calls.val += 1
+    cwe_tamper_record(Some(r))
+    r.fields.set("n", cwe_int(1000L))
+    r.fields.set("w", cwe_int(1000L))
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_count_predicate("cb", fn(r) { bad(r); true })
+  cbs.register_any_predicate("cb", fn(r) { bad(r); true })
+  cbs.register_every_predicate("cb", fn(r) { bad(r); true })
+  cbs.register_summation_callback("cb", fn(r) { bad(r); 1.0 })
+  cbs.register_average_callback("cb", fn(r) { bad(r); 1.0 })
+  cbs.register_weighted_summation_callback("cb", fn(r) { bad(r); (1.0, 1.0) })
+  cbs.register_transform_data("cb", fn(_ctx, r) {
+    let id = r.id().unwrap_or("?")
+    bad(r)
+    [@computations.TransformRowOutput::entity(Map([("sid", cwe_text(id))]))]
+  })
+  let bindings : Array[@core.ComputationBinding] = []
+  let dicts : Array[@core.RealDictionary] = []
+  let entities : Array[@core.Entity] = [
+    @core.Entity::new("Src", properties=[
+      @core.Property::string("note"),
+      @core.Property::int("n"),
+      @core.Property::int("w"),
+    ]),
+  ]
+  let glob = fn(name : String, ty : @core.ScalarType, spec : @core.ComputationSpec) -> Unit {
+    dicts.push(@core.RealDictionary::new(name, ty))
+    bindings.push(@core.ComputationBinding::new(id=Some(name), target=@core.BindingTarget::Global(name), spec~))
+  }
+  for p in ["a", "z"] {
+    let cb = Some("cb")
+    glob(p + "_count", @core.ScalarType::Int, @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src", callback_name=cb)))
+    glob(p + "_any", @core.ScalarType::Boolean, @core.ComputationSpec::Any(@core.AnySpec::new(record_name="Src", callback_name=cb)))
+    glob(p + "_every", @core.ScalarType::Boolean, @core.ComputationSpec::Every(@core.EverySpec::new(record_name="Src", callback_name=cb)))
+    glob(p + "_sum", @core.ScalarType::Float, @core.ComputationSpec::Summation(@core.SummationSpec::new(record_name="Src", value_field="n", callback_name=cb)))
+    glob(p + "_avg", @core.ScalarType::Float, @core.ComputationSpec::Average(@core.AverageSpec::new(record_name="Src", value_field="n", callback_name=cb)))
+    glob(p + "_wsum", @core.ScalarType::Float, @core.ComputationSpec::WeightedSummation(@core.WeightedSummationSpec::new(record_name="Src", weight_field="w", value_field="n", callback_name=cb)))
+    let out = p.to_upper() + "Out"
+    entities.push(@core.Entity::new(out, properties=[@core.Property::string("sid")]))
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some(p + "_out"),
+        target=@core.BindingTarget::Entity(out),
+        spec=@core.ComputationSpec::Transform(
+          @core.TransformSpec::new(track=@core.TransformTrack::DataTrack(record_name="Src", attribute_query=["note", "n", "w"]), callback_name="cb"),
+        ),
+      ),
+    )
+    if p == "a" {
+      glob("m_count", @core.ScalarType::Int, @core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")))
+      glob("m_sum", @core.ScalarType::Float, @core.ComputationSpec::Summation(@core.SummationSpec::new(record_name="Src", value_field="n")))
+      glob("m_wsum", @core.ScalarType::Float, @core.ComputationSpec::WeightedSummation(@core.WeightedSummationSpec::new(record_name="Src", weight_field="w", value_field="n")))
+    }
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc50",
+      entities~,
+      dictionaries=dicts,
+      outboxes=[
+        @core.OutboxSpec::new(name="src_any", topic="src", source_record="Src", payload_fields=["note", "n"]),
+      ],
+      computation_bindings=bindings,
+    ),
+  ])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  outbox.attach(ctrl)
+  let spy = CweSpy::new([])
+  ctrl.register_hook(spy)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let row = fn(note : String, n : Int64, w : Int64) -> Map[String, @driver.SqlValue] {
+    Map([("note", cwe_text(note)), ("n", cwe_int(n)), ("w", cwe_int(w))])
+  }
+  let lines : Array[String] = []
+  let report = async fn(step : String) -> Unit raise Error {
+    let vals : Array[String] = []
+    for k in ["m_count", "m_sum", "m_wsum"] {
+      vals.push(k + "=" + @debug.to_string(ctrl.get_global_value(k)))
+    }
+    let src = spy.events.filter(fn(d) { d.contains(" Src/") })
+    lines.push(
+      step + ": " + vals.join(" ") +
+      " src-events=" + src.length().to_string() +
+      " tampered=" + spy.events.filter(fn(d) { d.contains("tampered") || d.contains("Int(1000)") }).length().to_string() +
+      " outs=" + ctrl.find_records("AOut").length().to_string() + "/" + ctrl.find_records("ZOut").length().to_string() +
+      " calls>0=" + (calls.val > 0).to_string(),
+    )
+    spy.events.clear()
+    calls.val = 0
+  }
+  spy.events.clear()
+  let one = tw.create_fact("Src", row("one", 1L, 2L))
+  report("create")
+  let _ = tw.create_facts_batch("Src", [row("two", 2L, 3L), row("three", 3L, 4L), row("four", 4L, 5L)])
+  report("batch")
+  let id = @storage.MatchExp::Eq("id", cwe_text(one.id().unwrap_or("")))
+  let _ = tw.update_fact("Src", id, Map([("n", cwe_int(10L)), ("note", cwe_text("one-b"))]))
+  report("update")
+  let _ = tw.delete_fact("Src", id)
+  report("delete")
+  lines.push("outbox=" + cwe_outbox(outbox, driver, "src"))
+  lines.join("\n")
+}
+
+///|
+async test "acc50 N-81: records changed by aggregate and row callbacks stay inside their computation" {
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let a = acc50_run(sqlite)
+  sqlite.close()
+  let b = @driver.with_isolated_pg_db("acc50_n81", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    acc50_run(db)
+  })
+  println("N81 sqlite\n" + a)
+  println("N81 same on postgres: " + (a == b).to_string())
+  if a != b { println("N81 postgres\n" + b) }
+}
