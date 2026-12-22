@@ -147,7 +147,8 @@ fn resolve_default_backfill_value(
     Some(@core.DefaultValueSpec::NowMs) => @driver.SqlValue::Int(now_ms)
     Some(@core.DefaultValueSpec::NamedGenerator(gen_name)) =>
       match handlers.default_generators.get(gen_name) {
-        Some(gen_fn) => gen_fn(record_name, property_name, rec, now_ms)
+        // The batch goes on from `rec`; the generator gets a copy.
+        Some(gen_fn) => gen_fn(record_name, property_name, rec.clone(), now_ms)
         None =>
           raise MigrationError::InvalidApprovedDiff(
             message="Missing registered default_generator '" +

@@ -176,6 +176,29 @@ async fn replace_relation_links_in_tx(
 }
 
 ///|
+/// What `result` is at the moment the definition returns it: the definition can
+/// keep the arrays and the maps, but from here on it cannot change what is asked
+/// about and written.
+fn AsyncReturnApplyResult::settled(
+  self : AsyncReturnApplyResult,
+) -> AsyncReturnApplyResult {
+  match self {
+    EntityRecords(records) => EntityRecords(records.map(fn(r) { r.copy() }))
+    RelationLinks(links) =>
+      RelationLinks(
+        links.map(fn(link) {
+          {
+            source_id: link.source_id,
+            target_id: link.target_id,
+            properties: link.properties.copy(),
+          }
+        }),
+      )
+    Value(_) | Mutations | NoOp => self
+  }
+}
+
+///|
 /// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. Everything is
 /// written through `ctx`, which records the events. Rows and links with a column that
 /// `computation`, the one that returned `result`, may not write are its own failure; a
@@ -187,7 +210,7 @@ async fn apply_return_result_in_tx(
   host_id : String?,
   result : AsyncReturnApplyResult,
 ) -> Unit raise @runtime.RuntimeError {
-  match result {
+  match result.settled() {
     AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
     AsyncReturnApplyResult::EntityRecords(records) =>
       match target {

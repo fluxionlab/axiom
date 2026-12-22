@@ -1450,6 +1450,39 @@ fn validate_approved_diff_pure(
 }
 
 ///|
+/// `diff` with decisions of its own: the caller can keep the arrays and the maps
+/// it approved, but from here on it cannot change what is approved. Of a diff,
+/// only `decisions` is read after the validation.
+fn MigrationDiff::with_own_decisions(self : MigrationDiff) -> MigrationDiff {
+  let decisions = self.decisions.map(fn(decision) {
+    match decision {
+      DestructiveScope(data_context~, record_name~, ids~, reason~) =>
+        MigrationDecision::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=ids.copy(),
+          reason~,
+        )
+      StateGraphMapping(data_context~, mapping~, reason~) =>
+        MigrationDecision::StateGraphMapping(
+          data_context~,
+          mapping=mapping.copy(),
+          reason~,
+        )
+      Computation(..)
+      | ComputationTakeover(..)
+      | EventRebuildHandler(..)
+      | AsyncCompletionHandler(..)
+      | EmptyFactRecordRemoval(..)
+      | ScopedSequenceSeed(..)
+      | ScopedSequenceNoSeed(..)
+      | ConstraintRemoval(..) => decision
+    }
+  })
+  { ..self, decisions, }
+}
+
+///|
 /// End-to-end two-phase approval validation and dry-run planning against the live database.
 /// Re-introspects the live catalog and live row counts, enforces all
 /// structural/semantic/fingerprint/handler/blocking gates, and computes the final
@@ -1460,6 +1493,7 @@ pub async fn MigrationEngine::validate_approved_diff(
   approved_diff : MigrationDiff?,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> DryRunPlan raise MigrationError {
+  let approved_diff = approved_diff.map(fn(d) { d.with_own_decisions() })
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m

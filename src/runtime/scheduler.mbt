@@ -1533,7 +1533,13 @@ async fn apply_computation_output(
     ComputationOutput::FullRecomputeFallback(_) => ()
     ComputationOutput::AsyncScheduled(payload) => {
       for hook in hooks {
-        hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
+        hook.on_async_scheduled(
+          ctx,
+          handle.id(),
+          target,
+          host_id,
+          detached_json(payload),
+        )
       }
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       notify_async_scheduled(
@@ -2210,7 +2216,7 @@ async fn Scheduler::propagate_with_insert_clock(
                       handle.id(),
                       target,
                       host_id,
-                      payload,
+                      detached_json(payload),
                     )
                   }
                   emitted.append(

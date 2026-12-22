@@ -1697,10 +1697,11 @@ pub async fn Controller::propagate_mutations_with_phase1_in_tx(
       let phase1_wave : Array[@storage.RecordMutationEvent] = []
       for hook in self.hooks {
         let extra = hook.after_propagation_before_finalize(
-          phase1_ctx, wave_input,
+          phase1_ctx,
+          detached_events(wave_input),
         )
         for ev in extra {
-          phase1_wave.push(ev)
+          phase1_wave.push(detached_event(ev))
         }
       }
       if phase1_wave.length() == 0 {
@@ -3034,13 +3035,13 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     insert_clock_ms~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
-  let snapshot_events = events.copy()
   for hook in self.hooks {
     let extra = hook.after_propagation_before_finalize(
-      phase1_ctx, snapshot_events,
+      phase1_ctx,
+      detached_events(events),
     )
     for ev in extra {
-      phase1_wave.push(ev)
+      phase1_wave.push(detached_event(ev))
     }
   }
   if phase1_wave.length() > 0 {
@@ -3698,7 +3699,7 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
         interaction_name,
         event_id: ev_id,
         interaction_ctx: ctx,
-        mutations: events.copy(),
+        mutations: detached_events(events),
       }
       for handler in handlers {
         let partial = handler(after_ctx) catch {
@@ -4485,7 +4486,7 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
               interaction_name: event_source_name,
               event_id: ev_id,
               interaction_ctx: ctx,
-              mutations: events.copy(),
+              mutations: detached_events(events),
             }
             for handler in handlers {
               let partial = handler(after_ctx) catch {
