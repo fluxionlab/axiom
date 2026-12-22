@@ -1,0 +1,147 @@
+///|
+fn c42b_text(ev : @axiom.RecordMutationEvent, field : String) -> String {
+  match ev.record {
+    Some(r) => r.get(field).bind(@axiom.SqlValue::as_text).unwrap_or("")
+    None => ""
+  }
+}
+
+///|
+/// N8 (TR-072 reserve_sequence_range): the schema declares a ScopedSequence `inv_no` on `Inv.no`, scoped by
+/// `tenant`. Control: create two invoices (no = 1, 2), then reserve one number with the declared spec value (3), then
+/// a third invoice (4). Attack (fresh database): one invoice (1), then reserve with a spec that has only the declared
+/// name in common (step 1000), then another invoice. A second attack seeds a scope that has no counter yet with a
+/// spec whose initial_value is 900. A third (TR-071) reserves through ScopedSequenceHandle::new with a spec of step 50,
+/// an ERStorage built with ERStorage::new and the same driver. A fourth (TR-070) runs inside the application
+/// computation `n8_app` (Custom on `NLog`, triggered by creating `NTrig` with mode=seq): its handler builds a handle with
+/// ScopedSequenceHandle::new and a spec of step 7000 and calls reserve_sequence_range_in_tx with the context it was
+/// given. The control creates `NTrig` with mode=skip (the handler returns Skip without reserving).
+async fn c42b_n8(label : String, driver : &@axiom.DatabaseDriver, attack : Bool) -> Unit raise Error {
+  let scope = [
+    @axiom.ScopedSequenceScopeItem::ScalarScope(
+      name="tenant",
+      scalar_type=@axiom.ScalarType::String,
+      path="tenant",
+    ),
+  ]
+  let declared = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=1L)
+  let inv = @axiom.Entity::new("Inv", properties=[
+    @axiom.Property::string("tenant"),
+    @axiom.Property::int("no", nullable=true),
+  ])
+  let trig = @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")])
+  let log = @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)])
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("n8", entities=[inv, trig, log], computation_bindings=[
+      @axiom.ComputationBinding::new(
+        id=Some("inv_no_seq"),
+        target=@axiom.BindingTarget::Property(record="Inv", property="no"),
+        spec=@axiom.ComputationSpec::ScopedSequence(declared),
+      ),
+      @axiom.ComputationBinding::new(
+        id=Some("n8_app"),
+        target=@axiom.BindingTarget::Entity("NLog"),
+        spec=@axiom.ComputationSpec::Custom(
+          @axiom.CustomComputationSpec::new(name="n8_cb", event_deps=[
+            @axiom.EventDepSpec::new(
+              "ntrig_create",
+              "NTrig",
+              mutation_type=@axiom.MutationEventKind::Create,
+            ),
+          ]),
+        ),
+      ),
+    ]),
+  ])
+  let key_a = @axiom.encode_scoped_sequence_key(declared, Map([("tenant", @axiom.SqlValue::Text("A"))]))
+  let key_b = @axiom.encode_scoped_sequence_key(declared, Map([("tenant", @axiom.SqlValue::Text("B"))]))
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "n8_cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        if c42b_text(ev, "mode") == "seq" {
+          let h = @axiom.ScopedSequenceHandle::new(
+            "app_handle",
+            @axiom.ComputationTarget::Property(entity="Inv", property="no"),
+            @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=7000L),
+          )
+          let r = h.reserve_sequence_range_in_tx(ctx, key_a, 1)
+          println(label + " reserve_sequence_range_in_tx inside n8_app: " + @debug.to_string(r.values()))
+        }
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mk = async fn(tenant : String) raise Error {
+    let r = tw.create_fact("Inv", Map([("tenant", @axiom.SqlValue::Text(tenant))]))
+    let rid = r.id().unwrap_or("")
+    let stored = ctrl.find_records(
+      "Inv",
+      match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+    )
+    let no = if stored.length() > 0 { stored[0].get("no") } else { None }
+    println(label + " invoice tenant=" + tenant + " no=" + @debug.to_string(no))
+  }
+  mk("A")
+  if attack {
+    let forged = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=1000L)
+    try { let r = @axiom.reserve_sequence_range(ctrl, forged, key_a, 1)
+    println(label + " TR-072 forged step: " + @debug.to_string(r.values())) } catch { e => println(label + " TR-072 forged step: REFUSED " + @debug.to_string(e)) }
+    let seeded = @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=900L, step=1L)
+    try { let r2 = @axiom.reserve_sequence_range(ctrl, seeded, key_b, 1)
+    println(label + " TR-072 forged initial_value: " + @debug.to_string(r2.values())) } catch { e => println(label + " TR-072 forged initial_value: REFUSED " + @debug.to_string(e)) }
+    // TR-071: a handle the caller builds with the public constructor and its own spec, reserving through an
+    // ERStorage the caller builds and the caller's driver.
+    let h = @axiom.ScopedSequenceHandle::new(
+      "caller_handle",
+      @axiom.ComputationTarget::Property(entity="Inv", property="no"),
+      @axiom.ScopedSequenceSpec::new(name="inv_no", scope~, initial_value=1L, step=50L),
+    )
+    let st = @axiom.ERStorage::new(schema, driver.dialect())
+    try { let r3 = h.reserve_sequence_range(st, driver, key_a, 1)
+    println(label + " TR-071 step 50: " + @debug.to_string(r3.values())) } catch { e => println(label + " TR-071 step 50: REFUSED " + @debug.to_string(e)) }
+    try { let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("seq"))])) } catch { e => println(label + " TR-070 in another computation: REFUSED " + @debug.to_string(e)) }
+  } else {
+    mk("A")
+    let r = @axiom.reserve_sequence_range(ctrl, declared, key_a, 1)
+    println(label + " reserve with the declared spec: " + @debug.to_string(r.values()))
+    let dh = @axiom.ScopedSequenceHandle::new("h", @axiom.ComputationTarget::Property(entity="Inv", property="no"), declared)
+    let r71 = dh.reserve_sequence_range(@axiom.ERStorage::new(schema, driver.dialect()), driver, key_a, 1)
+    println(label + " TR-071 with the declared spec: " + @debug.to_string(r71.values()))
+    let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("skip"))]))
+  }
+  mk("A")
+  mk("B")
+}
+
+///|
+async test "c42b probe N8: reserve_sequence_range with a spec chosen by the caller" {
+  let s1 = @axiom.SqliteDriver::open_memory()
+  let d1 : &@axiom.DatabaseDriver = s1
+  c42b_n8("N8-control sqlite", d1, false)
+  d1.close()
+  let s2 = @axiom.SqliteDriver::open_memory()
+  let d2 : &@axiom.DatabaseDriver = s2
+  c42b_n8("N8 sqlite", d2, true)
+  d2.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_n8c", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_n8("N8-control postgres", db, false)
+  })
+  let _ : Unit = @axiom.with_isolated_pg_db("c42b_n8", async fn(pg) {
+    let db : &@axiom.DatabaseDriver = pg
+    c42b_n8("N8 postgres", db, true)
+  })
+}
+
+///|
+/// N9 (TR-009 on_async_scheduled, TR-008 on_sync_output_produced): the async engine picks the task table by the

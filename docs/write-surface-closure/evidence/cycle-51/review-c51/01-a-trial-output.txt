@@ -1,0 +1,95 @@
+=== trial native src/zz_c51_seqname_test.mbt
+sqlite S1 same name, equal specs: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+sqlite S2 same name, each seeded from its own rows: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+sqlite S2-control distinct names: compile: accepted
+sqlite S2-control distinct names: existing InvB no=2
+sqlite S2-control distinct names: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S2-control distinct names: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+sqlite S3 same name, steps 1 and 10: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+sqlite S4 same name, scoped by tenant and by region: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+sqlite InvA no=Some(Int(1))
+sqlite trigger: REFUSED DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:6:inv_no:[[\"k\",\"string\",\"x\"]]",
+)
+sqlite InvA no=Some(Int(2))
+postgres S1 same name, equal specs: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+postgres InvA no=Some(Int(1))
+postgres trigger: REFUSED DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:6:inv_no:[[\"k\",\"string\",\"x\"]]",
+)
+postgres InvA no=Some(Int(2))
+postgres S2 same name, each seeded from its own rows: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+postgres S2-control distinct names: compile: accepted
+postgres S2-control distinct names: existing InvB no=2
+postgres S2-control distinct names: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres S2-control distinct names: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+postgres S3 same name, steps 1 and 10: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+postgres S4 same name, scoped by tenant and by region: compile: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+Total tests: 2, passed: 2, failed: 0.
+=== trial native src/zz_c51_n8_test.mbt
+N8-control sqlite invoice tenant=A no=Some(Int(1))
+N8-control sqlite invoice tenant=A no=Some(Int(2))
+N8-control sqlite reserve with the declared spec: [3]
+N8-control sqlite TR-071 with the declared spec: [4]
+N8-control sqlite invoice tenant=A no=Some(Int(5))
+N8-control sqlite invoice tenant=B no=Some(Int(1))
+N8 sqlite invoice tenant=A no=Some(Int(1))
+N8 sqlite TR-072 forged step: REFUSED ComputationFailed(
+  computation="ScopedSequence:inv_no",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 sqlite TR-072 forged initial_value: REFUSED ComputationFailed(
+  computation="ScopedSequence:inv_no",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 sqlite TR-071 step 50: REFUSED ComputationFailed(
+  computation="caller_handle",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 sqlite TR-070 in another computation: REFUSED DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:6:inv_no:[[\"tenant\",\"string\",\"A\"]]",
+)
+N8 sqlite invoice tenant=A no=Some(Int(2))
+N8 sqlite invoice tenant=B no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(2))
+N8-control postgres reserve with the declared spec: [3]
+N8-control postgres TR-071 with the declared spec: [4]
+N8-control postgres invoice tenant=A no=Some(Int(5))
+N8-control postgres invoice tenant=B no=Some(Int(1))
+N8 postgres invoice tenant=A no=Some(Int(1))
+N8 postgres TR-072 forged step: REFUSED ComputationFailed(
+  computation="ScopedSequence:inv_no",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 postgres TR-072 forged initial_value: REFUSED ComputationFailed(
+  computation="ScopedSequence:inv_no",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 postgres TR-071 step 50: REFUSED ComputationFailed(
+  computation="caller_handle",
+  message="ScopedSequence 'inv_no' is not declared by the schema",
+)
+N8 postgres TR-070 in another computation: REFUSED DerivedFieldWriteForbidden(
+  entity="_RealDictionary_",
+  field="__axiom_state__:seq:6:inv_no:[[\"tenant\",\"string\",\"A\"]]",
+)
+N8 postgres invoice tenant=A no=Some(Int(2))
+N8 postgres invoice tenant=B no=Some(Int(1))
+Total tests: 1, passed: 1, failed: 0.
+=== trial native src/zz_c51_oldkey_test.mbt
+sqlite persisted old-format counter 41, next create: REFUSED ComputationFailed(
+  computation="inv_no_seq",
+  message="ScopedSequence 'inv_no' has a counter persisted in the old key format; upgrade the database first",
+)
+postgres persisted old-format counter 41, next create: REFUSED ComputationFailed(
+  computation="inv_no_seq",
+  message="ScopedSequence 'inv_no' has a counter persisted in the old key format; upgrade the database first",
+)
+Total tests: 1, passed: 1, failed: 0.
+=== trial native src/zz_c51_schemanew_test.mbt
+Schema::new inline: REFUSED DuplicateName(kind="ScopedSequence", name="shared")
+Total tests: 1, passed: 1, failed: 0.

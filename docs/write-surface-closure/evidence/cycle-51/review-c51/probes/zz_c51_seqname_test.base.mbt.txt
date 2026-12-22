@@ -1,0 +1,231 @@
+///|
+fn z51_scope(path : String) -> Array[@axiom.ScopedSequenceScopeItem] {
+  [
+    @axiom.ScopedSequenceScopeItem::ScalarScope(
+      name="k",
+      scalar_type=@axiom.ScalarType::String,
+      path~,
+    ),
+  ]
+}
+
+///|
+fn z51_entity(name : String) -> @axiom.Entity {
+  @axiom.Entity::new(name, properties=[
+    @axiom.Property::string("tenant"),
+    @axiom.Property::string("region"),
+    @axiom.Property::int("no", nullable=true),
+  ])
+}
+
+///|
+fn z51_bind(
+  id : String,
+  record : String,
+  spec : @axiom.ScopedSequenceSpec,
+) -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(
+    id=Some(id),
+    target=@axiom.BindingTarget::Property(record~, property="no"),
+    spec=@axiom.ComputationSpec::ScopedSequence(spec),
+  )
+}
+
+///|
+async fn z51_make(
+  label : String,
+  driver : &@axiom.DatabaseDriver,
+  bindings : Array[@axiom.ComputationBinding],
+  steps : Array[(String, String, String, Int64?)],
+) -> Unit raise Error {
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "z51",
+      entities=[z51_entity("InvA"), z51_entity("InvB")],
+      computation_bindings=bindings,
+    ),
+  ]) catch {
+    e => {
+      println(label + " compile: REFUSED " + @debug.to_string(e))
+      return
+    }
+  }
+  println(label + " compile: accepted")
+  // Rows that were there before the sequences were declared: written under a
+  // schema of the same entities without the bindings, then set up again.
+  let plain = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("z51", entities=[z51_entity("InvA"), z51_entity("InvB")]),
+  ])
+  let before = @axiom.Controller::new(plain, driver, registry=@axiom.builtin_computation_registry(plain))
+  before.setup()
+  let bw = before.test_writer(@test_support.TestCap::mint())
+  for s in steps {
+    let (ent, tenant, region, manual) = s
+    if manual is Some(n) {
+      let _ = bw.create_fact(ent, Map([
+        ("tenant", @axiom.SqlValue::Text(tenant)),
+        ("region", @axiom.SqlValue::Text(region)),
+        ("no", @axiom.SqlValue::Int(n)),
+      ]))
+      println(label + " existing " + ent + " no=" + n.to_string())
+    }
+  }
+  let ctrl = @axiom.Controller::new(
+    schema,
+    driver,
+    registry=@axiom.builtin_computation_registry(schema),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for s in steps {
+    let (ent, tenant, region, manual) = s
+    if manual is Some(_) {
+      continue
+    }
+    let f : Map[String, @axiom.SqlValue] = Map([
+      ("tenant", @axiom.SqlValue::Text(tenant)),
+      ("region", @axiom.SqlValue::Text(region)),
+    ])
+    let r = tw.create_fact(ent, f)
+    let rid = r.id().unwrap_or("")
+    let stored = ctrl.find_records(
+      ent,
+      match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(rid)),
+    )
+    println(
+      label + " create " + ent + "(tenant=" + tenant + ",region=" + region + ",manual=" + @debug.to_string(
+        manual,
+      ) + ") -> no=" + @debug.to_string(stored[0].get("no")),
+    )
+  }
+}
+
+///|
+async fn z51_all(db_label : String, mk : async (String, async (&@axiom.DatabaseDriver) -> Unit raise Error) -> Unit raise Error) -> Unit raise Error {
+  let seq = fn(name : String, path : String, step : Int64, record : String, seed : Bool) {
+    @axiom.ScopedSequenceSpec::new(
+      name~,
+      scope=z51_scope(path),
+      step~,
+      allow_manual_value=true,
+      initialize_from=if seed {
+        Some(@axiom.ScopedSequenceInitializer::new(record_name=record, value_path="no", scope_paths=[("k", path)]))
+      } else {
+        None
+      },
+    )
+  }
+  // S1 one name, equal specs
+  mk("s1", async fn(d) {
+    z51_make(db_label + " S1 same name, equal specs:", d, [
+      z51_bind("a", "InvA", seq("shared", "tenant", 1L, "InvA", false)),
+      z51_bind("b", "InvB", seq("shared", "tenant", 1L, "InvB", false)),
+    ], [("InvA", "x", "r", None), ("InvB", "x", "r", None), ("InvA", "x", "r", None)])
+  })
+  // S2 one name, each seeded from its own rows
+  let steps2 : Array[(String, String, String, Int64?)] = [
+    ("InvB", "x", "r", Some(2L)), ("InvA", "x", "r", None), ("InvB", "x", "r", None),
+  ]
+  mk("s2", async fn(d) {
+    z51_make(db_label + " S2 same name, each seeded from its own rows:", d, [
+      z51_bind("a", "InvA", seq("shared", "tenant", 1L, "InvA", true)),
+      z51_bind("b", "InvB", seq("shared", "tenant", 1L, "InvB", true)),
+    ], steps2)
+  })
+  mk("s2c", async fn(d) {
+    z51_make(db_label + " S2-control distinct names:", d, [
+      z51_bind("a", "InvA", seq("sa", "tenant", 1L, "InvA", true)),
+      z51_bind("b", "InvB", seq("sb", "tenant", 1L, "InvB", true)),
+    ], steps2)
+  })
+  // S3 one name, different steps
+  mk("s3", async fn(d) {
+    z51_make(db_label + " S3 same name, steps 1 and 10:", d, [
+      z51_bind("a", "InvA", seq("shared", "tenant", 1L, "InvA", false)),
+      z51_bind("b", "InvB", seq("shared", "tenant", 10L, "InvB", false)),
+    ], [("InvA", "x", "r", None), ("InvB", "x", "r", None), ("InvA", "x", "r", None)])
+  })
+  // S4 one name, scopes over different columns
+  mk("s4", async fn(d) {
+    z51_make(db_label + " S4 same name, scoped by tenant and by region:", d, [
+      z51_bind("a", "InvA", seq("shared", "tenant", 1L, "InvA", false)),
+      z51_bind("b", "InvB", seq("shared", "region", 1L, "InvB", false)),
+    ], [("InvA", "x", "r", None), ("InvA", "x", "r", None), ("InvB", "other", "x", None)])
+  })
+}
+
+///|
+async test "z51 one sequence name declared by two computations" {
+  z51_all("sqlite", async fn(_n, body) {
+    let s = @axiom.SqliteDriver::open_memory()
+    let d : &@axiom.DatabaseDriver = s
+    body(d)
+    d.close()
+  })
+  z51_all("postgres", async fn(n, body) {
+    let _ : Unit = @axiom.with_isolated_pg_db("z51" + n, async fn(pg) { body(pg) })
+  })
+}
+
+///|
+/// An application computation (Custom, on `NLog`) writes the counter of a declared sequence through the
+/// capability-free methods of the context it is given.
+async fn z51_rogue(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let declared = @axiom.ScopedSequenceSpec::new(name="inv_no", scope=z51_scope("tenant"))
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new(
+      "z51r",
+      entities=[
+        z51_entity("InvA"),
+        @axiom.Entity::new("NTrig", properties=[@axiom.Property::string("mode")]),
+        @axiom.Entity::new("NLog", properties=[@axiom.Property::string("code", nullable=true)]),
+      ],
+      computation_bindings=[
+        z51_bind("inv_no_seq", "InvA", declared),
+        @axiom.ComputationBinding::new(
+          id=Some("app"),
+          target=@axiom.BindingTarget::Entity("NLog"),
+          spec=@axiom.ComputationSpec::Custom(
+            @axiom.CustomComputationSpec::new(name="cb", event_deps=[
+              @axiom.EventDepSpec::new("t", "NTrig", mutation_type=@axiom.MutationEventKind::Create),
+            ]),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let key = @axiom.encode_scoped_sequence_key(declared, Map([("k", @axiom.SqlValue::Text("x"))]))
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "cb",
+    @axiom.CustomComputationHandlers::new(
+      compute_full=Some(fn(_c, _h, _d) { @axiom.ComputationOutput::Skip }),
+      apply_event=Some(async fn(ctx, _ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+        let v = ctx.atomic_increment_internal_state("__axiom_seq__:inv_no:" + key, @axiom.SqlValue::Int(500L))
+        println(label + " increment of another computation's counter accepted: " + @debug.to_string(v))
+        @axiom.ComputationOutput::Skip
+      }),
+    ),
+  )
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let mk = async fn() raise Error {
+    let r = tw.create_fact("InvA", Map([("tenant", @axiom.SqlValue::Text("x")), ("region", @axiom.SqlValue::Text("r"))]))
+    let st = ctrl.find_records("InvA", match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(r.id().unwrap_or(""))))
+    println(label + " InvA no=" + @debug.to_string(st[0].get("no")))
+  }
+  mk()
+  let out = try { let _ = tw.create_fact("NTrig", Map([("mode", @axiom.SqlValue::Text("m"))])); "accepted" } catch { e => "REFUSED " + @debug.to_string(e) }
+  println(label + " trigger: " + out)
+  mk()
+}
+
+///|
+async test "z51 an application computation advances the counter of another" {
+  let s = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = s
+  z51_rogue("sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("z51rogue", async fn(pg) { z51_rogue("postgres", pg) })
+}
