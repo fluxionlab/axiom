@@ -1,0 +1,70 @@
+// Review c48: the cycle-48 acceptor's migration probe, with the probe's own
+// direct INSERTs into the engine's task table caught (on the trial the engine is
+// refused at setup and never creates that table).
+
+///|
+async fn rc48m_run(
+  driver : &@driver.DatabaseDriver,
+  v1 : @core.Schema,
+  defined : Array[String],
+  v2 : @core.Schema,
+) -> String raise Error {
+  let _ = MigrationEngine::new().setup(
+    @runtime.Controller::new(tidm_schema(None), driver),
+    options=SetupMigrationOptions::install(),
+  )
+  let declared = between_migrate(@runtime.Controller::new(v1, driver))
+  let ctrl = @runtime.Controller::new(v1, driver)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    tidm_def(
+      "pp_async",
+      @runtime.ComputationTarget::Properties(record="Acct", properties=defined),
+    ),
+  )
+  let attached = try {
+    engine.attach(ctrl)
+    ctrl.setup()
+    "accepted"
+  } catch {
+    err => "refused: " + @debug.to_string(err)
+  }
+  let engine_table = engine.task_table_name("pp_async")
+  let d = driver.dialect()
+  let insert = try {
+    for status in ["pending", "success"] {
+      let _ = driver.execute(
+        "INSERT INTO " +
+        d.quote_identifier(engine_table) +
+        " (\"status\", \"args\", \"result\", \"freshness_key\", \"host_record_id\") VALUES (" +
+        d.placeholder(1) +
+        ", '{}', '\"r\"', 'f', 'h1')",
+        [@driver.SqlValue::Text(status)],
+      )
+    }
+    "inserted"
+  } catch {
+    _ => "engine table does not exist"
+  }
+  let migration = between_migrate(@runtime.Controller::new(v2, driver))
+  "declared=" + declared + " built=" + @debug.to_string(tidm_pp_tables(driver)) +
+  " engine=" + attached + " engine_table=" + engine_table + " insert=" + insert +
+  " migration=" + migration + " engine_table_rows=" +
+  @debug.to_string(between_statuses(driver, engine_table))
+}
+
+///|
+async test "acc48 comma migration probe (review c48 form)" {
+  for defined in [["name,note"], ["name", "note"], ["a,b", "c"]] {
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let on_sqlite = rc48m_run(sqlite, tidm_schema(Some(["name", "note"])), defined, tidm_schema(None))
+    sqlite.close()
+    let on_pg = @driver.with_isolated_pg_db("rc48m", async fn(pg) {
+      let driver : &@driver.DatabaseDriver = pg
+      rc48m_run(driver, tidm_schema(Some(["name", "note"])), defined, tidm_schema(None))
+    })
+    println("RC48M defined=" + @debug.to_string(defined))
+    println("  sqlite " + on_sqlite)
+    println("  pg     " + on_pg)
+  }
+}
