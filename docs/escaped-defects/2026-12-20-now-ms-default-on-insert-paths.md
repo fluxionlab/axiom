@@ -76,11 +76,11 @@ fix-commit: 556afca
   | `Controller::dispatch_event_source` | 单行 | 该次派发的 `now_ms` | dispatch_event_source row |
   | `Controller::create_fact` / `create_facts_batch` / `create_relation` | 单行 / 批量 / 关系 | 事务开始时的读数 | Controller create_fact, batch and relation |
   | `Controller::create_facts_batch`（空数组分支） | 批量 | 读数（不插入行） | 不适用 |
-  | `BusinessTransactionScope::create_fact` / `create_facts_batch` / `create_relation` | 单行 / 批量 / 关系 | 事务开始时的读数 | business transaction create_fact, batch and relation |
-  | `StorageTransactionScope::create_fact` / `create_facts_batch` | 单行 / 批量 | 事务开始时的读数 | storage transaction create_fact and batch |
-  | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 单行 / 批量 | 审计上下文的插入时钟：派发内为本次派发的 `now_ms`；业务事务提交时为事务开始时的读数 | transactional audit create_fact and batch；dispatch rows and commit-time audit rows of a business transaction |
-  | `ComputationContext::create_owned_entity` | 单行 | 计算上下文的插入时钟：等于其 `now_ms`，业务事务与存储事务作用域写入的传播及业务事务提交时的第 1 阶段波次中为事务开始时的读数 | EventTrack Transform rows；commit-time phase 1 wave of a business transaction；async return and its propagation |
-  | `ComputationContext::upsert_owned_entity_by_key` | 按键 upsert | 同上 | KeyedProjection rows；computation rows inside business and storage transactions；冲突分支见白盒测试 |
+  | `BusinessTransactionScope::create_fact` / `create_facts_batch` / `create_relation` | 单行 / 批量 / 关系 | 事务开始时的读数 | debt → 写面收口任务 M-06 的后续步（删除这些方法）；原测试组 business transaction create_fact, batch and relation 已删除 |
+  | `StorageTransactionScope::create_fact` / `create_facts_batch` | 单行 / 批量 | 事务开始时的读数 | 不适用：类型已删除（`1c2326a`） |
+  | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 单行 / 批量 | 审计上下文的插入时钟：派发内为本次派发的 `now_ms`；业务事务提交时为事务开始时的读数 | 不适用：方法已删除（`29a0dd0`） |
+  | `ComputationContext::create_owned_entity` | 单行 | 计算上下文的插入时钟：等于其 `now_ms`，业务事务与存储事务作用域写入的传播及业务事务提交时的第 1 阶段波次中为事务开始时的读数 | EventTrack Transform rows；phase 1 wave of a dispatch inside a business transaction；async return and its propagation。业务事务自己的写与提交时的第 1 阶段波次：debt → 写面收口任务 M-06 的后续步（删除这些方法） |
+  | `ComputationContext::upsert_owned_entity_by_key` | 按键 upsert | 同上 | KeyedProjection rows；computation rows of dispatches inside a business transaction；冲突分支见白盒测试 |
   | `ComputationContext::create_owned_relation` | 关系 | 同上 | relation link inserted by a Transform |
   | `ComputationContext::ensure_group_host_by_key` | 按键 ensure | 同上 | auto-created group host（宿主行只由连接键构造，调用方无法给值，只断言缺省键与已有宿主不变） |
 
