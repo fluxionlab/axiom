@@ -1,0 +1,23 @@
+# variants.py <repo> e84e3c0 <scratch> m06/methods.json --trees 2 --only <the 13 that pass in methods-end.txt>
+   29.1  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   31.4  2 trees ready, 6 variants
+   63.7  caught DU1 update_fact may write a computed column: 2 failing of 53 (files, 32s)
+            runtime/external_process_coownership_guard_test.mbt:801 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:808 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+  172.4  PASSES DU4 update_fact is not told to the audit: 0 failing of 1171 (whole native suite, 110s)
+  264.1  PASSES DU5 update_fact forgets its secrets: 0 failing of 1171 (whole native suite, 156s)
+  303.9  caught DU7 update_fact always reads the whole old record: 1 failing of 53 (files, 40s)
+            runtime/v2_update_policy_pushdown_test.mbt:1113 ("Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL")
+  372.3  PASSES DU6 update_fact raises with its secrets: 0 failing of 1171 (whole native suite, 157s)
+  475.3  PASSES DU8 update_fact does not take the old values of an atomic write before it: 0 failing of 1171 (whole native suite, 116s)
+  475.3  done: 4 PASSES, 2 caught
+   32.5  unchanged source: PASSES, 0 failing of 53 in the 14 selected files
+   35.2  2 trees ready, 7 variants
+  189.8  PASSES DC1 create_fact may write a computed column: 0 failing of 1171 (whole native suite, 118s)
+  309.4  PASSES DC4 create_fact is not told to the audit: 0 failing of 1171 (whole native suite, 237s)
+  421.3  PASSES DC5 create_fact forgets its secrets: 0 failing of 1171 (whole native suite, 180s)
+  530.3  PASSES DC6 create_fact raises with its secrets: 0 failing of 1171 (whole native suite, 170s)
+  632.8  PASSES DR4 update_relation is not told to the audit: 0 failing of 1171 (whole native suite, 159s)
+  729.2  PASSES DR5 update_relation forgets its secrets: 0 failing of 1171 (whole native suite, 151s)
+  815.0  PASSES DR6 update_relation raises with its secrets: 0 failing of 1171 (whole native suite, 141s)
+  815.0  done: 7 PASSES
