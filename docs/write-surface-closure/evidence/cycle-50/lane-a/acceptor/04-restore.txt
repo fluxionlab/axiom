@@ -1,0 +1,53 @@
+same    src/async_computations/async_declared_target_test.mbt: 1 places restored (M 1, S 0); payloads 1, separated 0
+same    src/async_computations/async_lifecycle_test.mbt: 1 places restored (M 1, S 0); payloads 1, separated 0
+same    src/async_computations/external_process_test.mbt: 2 places restored (M 2, S 0); payloads 2, separated 0
+same    src/async_computations/managed_effects_generative_fuzz_test.mbt: 2 places restored (M 2, S 0); payloads 2, separated 0
+same    src/async_computations/scheduled_trigger_test.mbt: 2 places restored (M 2, S 0); payloads 2, separated 0
+same    src/computations/realtime_dict_custom_contract_test.mbt: 2 places restored (M 2, S 0); payloads 2, separated 0
+same    src/computations/scoped_sequence_contract_test.mbt: 4 places restored (M 4, S 0); payloads 4, separated 0
+same    src/computations/state_machine_contract_test.mbt: 13 places restored (M 0, S 13); payloads 14, separated 0
+same    src/computations/v2_routing_and_realtime_perf_test.mbt: 1 places restored (M 1, S 0); payloads 1, separated 0
+same    src/event_folded_async_retention_test.mbt: 1 places restored (M 1, S 0); payloads 1, separated 0
+same    src/event_folded_erase_test.mbt: 4 places restored (M 2, S 2); payloads 3, separated 0
+same    src/event_folded_retention_test.mbt: 3 places restored (M 1, S 2); payloads 2, separated 0
+same    src/now_ms_default_insert_paths_test.mbt: 1 places restored (M 1, S 0); payloads 1, separated 0
+same    src/runtime/runtime_test.mbt: 4 places restored (M 4, S 0); payloads 2, separated 0
+same    src/v2_patch_and_rsm_contracts_test.mbt: 2 places restored (M 2, S 0); payloads 2, separated 0
+files 15, not equal to b3fda4d after restoring 0; payloads 40, separated 0
+
+## control group (restore_payloads.py --control restore/control.mbt.txt)
+plain    line 9: async test "1 plain: the events of the writes just made" {
+SEPARATE line 17: async test "2 a made-up event the assertion expects downstream" {
+            the payload is not a variable
+SEPARATE line 28: async test "3 an event left out before handing over; the assertion expects the downstream unchanged" {
+            `emitted` is used outside a write through the context: 'p([]), emitted)\n    emitted.clear()'
+SEPARATE line 39: async test "4 the same event twice" {
+            `emitted` is used outside a write through the context: 'p([]), emitted)\n    emitted.push(emitted[0'
+SEPARATE line 67: async test "7 the array filled by hand" {
+            `emitted` is used outside a write through the context: ''
+plain    line 49: async test "5 plain: a state callback returning the events of its writes" {
+SEPARATE line 57: async test "6 a state callback returning a made-up event" {
+            the callback returns `[made_up("Ord", "forged")]`, not the array of its writes' events
+
+## every changed line of the 15 modified test files, git diff -U0 b3fda4d 374a350, by shape
+  17 + @runtime.ComputationOutput::Mutations
+  13 - @runtime.ComputationOutput::Mutations(emitted)
+   9 - emitted
+   6 - _ => []
+   6 + _ => ()
+   4 - @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+   4 + @async_computations.AsyncReturnApplyResult::Mutations
+   3 - @runtime.ComputationOutput::Mutations(out_events)
+   2 - ) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError {
+   2 + ) -> Unit raise @runtime.RuntimeError {
+   1 -/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations(emitted)`.
+   1 -/// and returning `ComputationOutput::Mutations(emitted)`.
+   1 - return @axiom.ComputationOutput::Mutations(emitted)
+   1 - @runtime.ComputationOutput::Mutations(sla_events)
+   1 - @axiom.ComputationOutput::Mutations(emitted)
+   1 - @async_computations.AsyncComputeOutcome::SyncMutations(emitted)
+   1 +/// to a default `Tag` via `PostAutoTags` and returning `ComputationOutput::Mutations`.
+   1 +/// and returning `ComputationOutput::Mutations`.
+   1 + return @axiom.ComputationOutput::Mutations
+   1 + @axiom.ComputationOutput::Mutations
+   1 + @async_computations.AsyncComputeOutcome::SyncMutations

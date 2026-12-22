@@ -1,0 +1,36 @@
+# 374a350 native
+N81 sqlite
+create: m_count=Some(Int(1)) m_sum=Some(Float(1)) m_wsum=Some(Float(2)) src-events=1 tampered=0 outs=1/1 calls>0=true
+batch: m_count=Some(Int(4)) m_sum=Some(Float(10)) m_wsum=Some(Float(40)) src-events=3 tampered=0 outs=4/4 calls>0=true
+update: m_count=Some(Int(4)) m_sum=Some(Float(19)) m_wsum=Some(Float(58)) src-events=1 tampered=0 outs=4/4 calls>0=true
+delete: m_count=Some(Int(3)) m_sum=Some(Float(9)) m_wsum=Some(Float(38)) src-events=1 tampered=0 outs=3/3 calls>0=true
+outbox=create{"n":1,"note":"one"} create{"n":2,"note":"two"} create{"n":3,"note":"three"} create{"n":4,"note":"four"}
+N81 same on postgres: true
+Total tests: 1, passed: 1, failed: 0.
+# 374a350 js
+N81 sqlite
+create: m_count=Some(Int(1)) m_sum=Some(Float(1)) m_wsum=Some(Float(2)) src-events=1 tampered=0 outs=1/1 calls>0=true
+batch: m_count=Some(Int(4)) m_sum=Some(Float(10)) m_wsum=Some(Float(40)) src-events=3 tampered=0 outs=4/4 calls>0=true
+update: m_count=Some(Int(4)) m_sum=Some(Float(19)) m_wsum=Some(Float(58)) src-events=1 tampered=0 outs=4/4 calls>0=true
+delete: m_count=Some(Int(3)) m_sum=Some(Float(9)) m_wsum=Some(Float(38)) src-events=1 tampered=0 outs=3/3 calls>0=true
+outbox=create{"n":1,"note":"one"} create{"n":2,"note":"two"} create{"n":3,"note":"three"} create{"n":4,"note":"four"}
+N81 same on postgres: true
+Total tests: 1, passed: 1, failed: 0.
+# b3fda4d native (with src/computation_write_events_test.mbt of 374a350 for the helpers)
+N81 sqlite
+create: m_count=Some(Int(1)) m_sum=Some(Float(1000)) m_wsum=Some(Float(1000000)) src-events=1 tampered=1 outs=1/1 calls>0=true
+batch: m_count=Some(Int(4)) m_sum=Some(Float(4000)) m_wsum=Some(Float(4000000)) src-events=3 tampered=3 outs=4/4 calls>0=true
+update: m_count=Some(Int(4)) m_sum=Some(Float(4000)) m_wsum=Some(Float(4000000)) src-events=1 tampered=1 outs=4/4 calls>0=true
+delete: m_count=Some(Int(3)) m_sum=Some(Float(3000)) m_wsum=Some(Float(3000000)) src-events=1 tampered=1 outs=3/3 calls>0=true
+outbox=create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"}
+N81 same on postgres: true
+Total tests: 1, passed: 1, failed: 0.
+# b3fda4d js (with src/computation_write_events_test.mbt of 374a350 for the helpers)
+N81 sqlite
+create: m_count=Some(Int(1)) m_sum=Some(Float(1000)) m_wsum=Some(Float(1000000)) src-events=1 tampered=1 outs=1/1 calls>0=true
+batch: m_count=Some(Int(4)) m_sum=Some(Float(4000)) m_wsum=Some(Float(4000000)) src-events=3 tampered=3 outs=4/4 calls>0=true
+update: m_count=Some(Int(4)) m_sum=Some(Float(4000)) m_wsum=Some(Float(4000000)) src-events=1 tampered=1 outs=4/4 calls>0=true
+delete: m_count=Some(Int(3)) m_sum=Some(Float(3000)) m_wsum=Some(Float(3000000)) src-events=1 tampered=1 outs=3/3 calls>0=true
+outbox=create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"} create{"n":1000,"note":"tampered"}
+N81 same on postgres: true
+Total tests: 1, passed: 1, failed: 0.
