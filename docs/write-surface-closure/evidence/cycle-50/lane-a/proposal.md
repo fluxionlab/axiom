@@ -58,7 +58,7 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。�
 | 先红 | `TMPDIR=<暂存> bash E/red.sh` | 对 `b3fda4d`：31、2、5、2 块全部失败，`red [test-failure]`，native 与 js | `E/red/` |
 | 后绿 | `TMPDIR=<暂存> bash E/green.sh` | 在 `08735b9` 上七个新测试文件全部通过，native 与 js；两个红测试文件与 `d90a8c0` 相同 | `E/green/` |
 | 变体 | `python3 -I E/mutations.py "$PWD" 08735b9 <暂存>` | 20 个变体（逐一撤回各处取账、副本、通知条件、次序、记账规则）全部被抓到；不改的一份全部通过 | `E/mutations.txt` |
-| `ci.sh` | `bash scripts/ci.sh` | @@CI@@ | `E/ci.txt` |
+| `ci.sh` | `bash scripts/ci.sh` | 在 `68cb195`（`src/` 同 `08735b9`）上退出码 0；wasm-gc 82、native 963、js 930，即 82 / 917 / 884 上 native 与 js 各加 46（七个新文件）。其后 `moon info && moon fmt` 无改动 | `E/ci.txt` |
 | 正对照与伪造探针（native） | `TMPDIR=<暂存> bash E/controls/run.sh` | 设计所列正对照在步前步后输出相同，两库相同；变化的只有伪造或复验伪造状态的探针，伪造的行、发件箱与触发条目都不再出现；A4（钩子）照旧被接受 | `E/controls/compare.txt` |
 | (I4) 闭合核对 | `TMPDIR=<暂存> bash E/closure/run.sh` | 见下 | `E/closure/native.txt`、`js.txt` |
 | 契约 1 A (9)，外部模块 | `E/outsider/outsider50.py` | 步后五种交回事件的写法都编译不过，报错都在攻击者文件；去掉载荷的对照都编译通过；不带能力取账、铸造能力、写私有字段都编译不过。步前五种都能编译。native 与 js | `E/outsider/` |
