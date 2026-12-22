@@ -1,0 +1,35 @@
+== d60b266 native
+N3 None: written ["Host.*", "Host.id", "Host.code"]
+N3 Some("extra"): DerivedFieldWriteForbidden(entity="Host", field="extra")
+N3 Some("extra"): refused []
+N3 Some("total"): DerivedFieldWriteForbidden(entity="Host", field="total")
+N3 Some("total"): refused []
+N3 Some("no_such"): DerivedFieldWriteForbidden(entity="Host", field="no_such")
+N3 Some("no_such"): refused []
+S2 own: written ["_RealDictionary_.own"]
+S2 other: ComputationFailed(
+  computation="drift",
+  message="output attempted to write unowned property 'other' on '_RealDictionary_'",
+Total tests: 2, passed: 2, failed: 0.
+== d60b266 js
+N3 None: written ["Host.*", "Host.id", "Host.code"]
+N3 Some("extra"): DerivedFieldWriteForbidden(entity="Host", field="extra")
+N3 Some("extra"): refused []
+N3 Some("total"): DerivedFieldWriteForbidden(entity="Host", field="total")
+N3 Some("total"): refused []
+N3 Some("no_such"): DerivedFieldWriteForbidden(entity="Host", field="no_such")
+N3 Some("no_such"): refused []
+S2 own: written ["_RealDictionary_.own"]
+S2 other: ComputationFailed(
+  computation="drift",
+  message="output attempted to write unowned property 'other' on '_RealDictionary_'",
+Total tests: 2, passed: 2, failed: 0.
+== d60b266 with the variants N3 and S2, native
+N3 None: written ["Host.*", "Host.id", "Host.code"]
+N3 Some("extra"): written ["Host.*", "Host.id", "Host.code", "Host.extra"]
+N3 Some("total"): written ["Host.*", "Host.id", "Host.code", "Host.total"]
+N3 Some("no_such"): Storage(UnknownProperty(entity="Host", property="no_such"))
+N3 Some("no_such"): refused []
+S2 own: written ["_RealDictionary_.own"]
+S2 other: written ["_RealDictionary_.other"]
+Total tests: 2, passed: 2, failed: 0.

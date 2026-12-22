@@ -1,0 +1,31 @@
+files changed by the red commit that are not tests: 0
+9174d67 native: exit 0 : Total tests: 49, passed: 23, failed: 26. ESCAPE-PROOF: red [test-failure]
+9174d67 js: exit 0 : Total tests: 49, passed: 23, failed: 26. ESCAPE-PROOF: red [test-failure]
+the nearest tests there were, on the same code:
+src 'computation_context_encapsulation*': exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+src/computations 'v2.1 Keyed GroupBy auto_create_host*': exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+all failures: 26, of them assertions: 26
+tests that pass before the fix (controls):
+"computation write authorization: a column the entity does not have is reported as unknown"
+"computation write authorization: a computation of one column writes no other column through any of its write methods"
+"computation write authorization: a computation of one dictionary entry writes no other entry"
+"computation write authorization: a grouped aggregate creates the host row its declaration allows"
+"computation write authorization: a grouped aggregate creates the host row its declaration keys by id"
+"computation write authorization: a grouped aggregate creates the host row its declaration keys by the foreign key of a relation no computation owns"
+"computation write authorization: a record patch that deletes the row fails the computation when the target does not declare it"
+"computation write authorization: a record patch with a column outside the declared target fails the computation"
+"computation write authorization: a record patch with the foreign key of a relation fails the computation"
+"computation write authorization: creating a row of an entity the computation does not own is refused"
+"computation write authorization: creating an owned row with its own columns and a manual sequence value is accepted"
+"computation write authorization: deleting an owned row is accepted"
+"computation write authorization: deleting rows of an entity the computation does not own is refused"
+"computation write authorization: outputs within the declared target are written"
+"computation write authorization: rows an asynchronous computation returns with their own columns are accepted"
+"computation write authorization: the computation of one column writes it on an entity and on a relation"
+"computation write authorization: the computation that owns a relation whose foreign key is on another entity writes its links"
+"computation write authorization: updating an owned row with its own columns is accepted"
+"computation write authorization: updating rows of an entity the computation does not own is refused"
+"computation write authorization: upserting a row of an entity the computation does not own is refused"
+"computation write authorization: upserting owned rows with their own columns is accepted"
+"computation write authorization: writing links of a relation the computation does not own is refused"
+"computation write authorization: writing links of an owned relation with its own columns is accepted"

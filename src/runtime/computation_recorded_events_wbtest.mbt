@@ -169,6 +169,7 @@ async test "computation recorded events: scoped contexts share one list, taking 
     )
     let returned : Array[@storage.RecordMutationEvent] = []
     let _ = hook_ctx.advance_external_process_fence(
+      @kernel.Cap::mint(),
       "job_ep",
       job.id().unwrap_or(""),
       1L,

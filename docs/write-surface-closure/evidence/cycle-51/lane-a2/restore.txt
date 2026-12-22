@@ -1,0 +1,5 @@
+# test files cc6e9c7 changed since 9174d67, without the capability argument of the two calls, against 9174d67
+identical  src/runtime/computation_recorded_events_wbtest.mbt  (calls: 1)
+identical  src/runtime/v2_runtime_contracts_test.mbt  (calls: 1)
+identical  src/v2_patch_and_rsm_contracts_test.mbt  (calls: 1)
+files: 3 differing: 0

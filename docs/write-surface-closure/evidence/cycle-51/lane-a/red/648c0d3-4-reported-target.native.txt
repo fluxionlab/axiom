@@ -1,0 +1,16 @@
+escape-proof: package src/runtime, target native, pre-fix ref 648c0d3 (648c0d3), filter 'computation target key:*'
+escape-proof: overlaid 36 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:155 ("computation target key: a directly registered handle does not displace the declared computation on other columns") failed: src/runtime/computation_target_key_test.mbt:169:5-172:6@fluxionlab/axiom FAILED: `(["name,note"], ["direct"]) != (["name,note"], ["direct", "declared"])`
+diff:
+(["name,note"], ["direct", +"declared"])
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:99 ("computation target key: a factory's handle that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:112:5-122:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: not the declared target")`
+diff:
+(["name,note"], -"accepted" +"refused: not the declared target")
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:127 ("computation target key: a handle offered as declared that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:138:5-148:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: no asynchronous binding on it")`
+diff:
+(["name,note"], -"accepted" +"refused: no asynchronous binding on it")
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

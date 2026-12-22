@@ -1,0 +1,25 @@
+escape-proof: package src/async_computations, target native, pre-fix ref 7b1c270 (7b1c270), filter 'async target key:*'
+escape-proof: overlaid 24 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness key") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 171 failures, first:
+Properties(<Acct>, [<name,note>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 4101 failures, first:
+Properties(<Acct>, [<name>, <note>, <name>]) has the key properties:Acct.[name,note], as a binding target properties:Acct.[name,name,note]
+Properties(<Acct>, [<c>, <b>, <a>, <a>]) has the key properties:Acct.[a,b,c], as a binding target properties:Acct.[a,a,b,c]
+Properties(<Acct>, [<name,note>]) has the key properties:Acct.[name,note] of another target, Properties(<Acct>, [<note>, <name>])
+Properties(<Acct>, [<a,b>, <c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a>, <b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a,b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<>]) has the key properties:Acct.[] of another target, Properties(<Acct>, [])
+Property(<Acct>, <x.>) has the key property:Acct.x. of another target, Property(<Acct.x>, <>)
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

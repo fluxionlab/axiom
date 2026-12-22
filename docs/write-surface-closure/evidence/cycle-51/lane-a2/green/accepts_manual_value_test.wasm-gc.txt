@@ -1,0 +1,4 @@
+moonrun '--test-args=accepts_manual_value_test.mbt:0-2' ./_build/wasm-gc/debug/test/core/core.blackbox_test.wasm --
+[fluxionlab/axiom] test core/accepts_manual_value_test.mbt:71 ("accepts manual value: a sequence that allows it, a sequence that does not, another computation, no computation") ok
+[fluxionlab/axiom] test core/accepts_manual_value_test.mbt:104 ("accepts manual value: a column of a merged entity follows its declaration, and one other owner is enough to refuse") ok
+Total tests: 2, passed: 2, failed: 0.

@@ -1,0 +1,68 @@
+# outsider51 on cc6e9c7 (native)
+== moon check of the package that makes the calls itself: exit 1
+Error: [4080]
+    ╭─[ outsider/src/direct/direct_test.mbt:90:15 ]
+ 90 │       let _ = ctx.advance_external_process_fence("ph_ep", ev.record_id, 999L, [])
+    │               ─────────────────────────────────┬─────────────────────────────────
+    │                                                ╰─────────────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap, String, String, Int64, Array[@fluxionlab/axiom/storage.RecordMutationEvent]) -> Array[@fluxionlab/axiom/storage.Record] raise @fluxionlab/axiom/runtime.RuntimeError, which requires 6 arguments, but is given 5 arguments.
+Error: [4014]
+    ╭─[ outsider/src/direct/direct_test.mbt:90:50 ]
+ 90 │       let _ = ctx.advance_external_process_fence("ph_ep", ev.record_id, 999L, [])
+    │                                                  ───┬───
+    │                                                     ╰───── Expr Type Mismatch
+        has type : String
+        wanted   : @fluxionlab/axiom/internal/kernel.Cap
+Error: [4014]
+    ╭─[ outsider/src/direct/direct_test.mbt:90:73 ]
+ 90 │       let _ = ctx.advance_external_process_fence("ph_ep", ev.record_id, 999L, [])
+    │                                                                         ──┬─
+    │                                                                           ╰─── Expr Type Mismatch
+        has type : Int64
+        wanted   : String
+Error: [4014]
+    ╭─[ outsider/src/direct/direct_test.mbt:90:79 ]
+ 90 │       let _ = ctx.advance_external_process_fence("ph_ep", ev.record_id, 999L, [])
+    │                                                                               ─┬
+    │                                                                                ╰── Expr Type Mismatch
+        has type : Array[_/0]
+        wanted   : Int64
+Error: [4080]
+     ╭─[ outsider/src/direct/direct_test.mbt:141:13 ]
+ 141 │     let _ = ctx.ensure_group_host_by_key("PHost", ["k"], Map([("k", text("rogue")), ("note", text("rogue"))]))
+     │             ─────────────────────────────────────────────────┬────────────────────────────────────────────────
+     │                                                              ╰────────────────────────────────────────────────── This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap, String, Array[String], Map[String, @fluxionlab/axiom/driver.SqlValue]) -> (@fluxionlab/axiom/storage.Record, Bool) raise @fluxionlab/axiom/runtime.RuntimeError, which requires 5 arguments, but is given 4 arguments.
+Error: [4014]
+     ╭─[ outsider/src/direct/direct_test.mbt:141:42 ]
+ 141 │     let _ = ctx.ensure_group_host_by_key("PHost", ["k"], Map([("k", text("rogue")), ("note", text("rogue"))]))
+     │                                          ───┬───
+     │                                             ╰───── Expr Type Mismatch
+        has type : String
+        wanted   : @fluxionlab/axiom/internal/kernel.Cap
+Error: [4014]
+     ╭─[ outsider/src/direct/direct_test.mbt:141:52 ]
+ 141 │     let _ = ctx.ensure_group_host_by_key("PHost", ["k"], Map([("k", text("rogue")), ("note", text("rogue"))]))
+     │                                                    ─┬─
+     │                                                     ╰─── Expr Type Mismatch
+        has type : String
+        wanted   : Char
+Error: [4014]
+     ╭─[ outsider/src/direct/direct_test.mbt:141:58 ]
+ 141 │     let _ = ctx.ensure_group_host_by_key("PHost", ["k"], Map([("k", text("rogue")), ("note", text("rogue"))]))
+     │                                                          ──────────────────────────┬─────────────────────────
+     │                                                                                    ╰─────────────────────────── Expr Type Mismatch
+        has type : Map[_/0, _/1]
+        wanted   : Array[String]
+Error: failed when checking project
+== moon test of package rules: exit 0
+E3 seed W: accepted
+E3 none: accepted
+E3 after none: Own=1 OwnW=0 OwnW2=0
+E3 w: raised: DerivedFieldWriteForbidden(entity="Own", field="w")
+E3 after w: Own=1 OwnW=0 OwnW2=0
+E3 w2: raised: DerivedFieldWriteForbidden(entity="Own", field="w2")
+E3 after w2: Own=1 OwnW=0 OwnW2=0
+E4 create Src: raised: DerivedFieldWriteForbidden(entity="PHost", field="*")
+E4 Src rows=0 PHost rows=
+C4 (declared by the schema) create Src: accepted
+C4 (declared by the schema) Src rows=1 PHost rows=(Some(Text("zzz")), Some(Int(1)))
+Total tests: 2, passed: 2, failed: 0.

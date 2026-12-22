@@ -1,0 +1,4 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/async_computations/async_computations.whitebox_test.js async_target_key_identity_wbtest.mbt:0-2
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness key") ok
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target") ok
+Total tests: 2, passed: 2, failed: 0.

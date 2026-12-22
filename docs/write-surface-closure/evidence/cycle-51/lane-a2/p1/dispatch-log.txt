@@ -1,0 +1,4 @@
+target native: moon check clean after round 6
+round 1 target js: errors 0 renamed 0 other 0 exit 0
+target js: moon check clean after round 1
+sites 410 (src 208), impls 1073 (src 349), traits 10, methods 46

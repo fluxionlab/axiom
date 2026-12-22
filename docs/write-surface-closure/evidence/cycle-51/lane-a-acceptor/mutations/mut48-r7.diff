@@ -1,0 +1,4 @@
+124c124
+< TESTS = ["src/async_task_table_name_key_test.mbt", "src/async_task_table_pin_test.mbt",
+---
+> TESTS = ["src/async_task_table_target_key_test.mbt", "src/async_computations/async_target_key_identity_wbtest.mbt"] or ["src/async_task_table_name_key_test.mbt", "src/async_task_table_pin_test.mbt",

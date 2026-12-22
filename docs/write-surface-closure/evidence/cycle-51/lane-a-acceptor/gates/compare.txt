@@ -1,0 +1,451 @@
+no counterpart: 07-ungated-8e161af.txt
+same: 07-ungated-d60b266.txt
+no counterpart: b7-run-8e161af.txt
+same: b7-run-d60b266.txt
+no counterpart: body-cmp-8e161af.txt
+same: body-cmp-d60b266.txt
+no counterpart: comma-8e161af.txt
+DIFFERS: comma-d60b266.txt
+    5,6c5
+    <     "setup: accepted",
+    <     "create host: accepted",
+    ---
+    >     "setup: not declared",
+    18,19c17
+    <     "setup: accepted",
+    <     "create host: accepted",
+    ---
+    >     "setup: not declared",
+    27,28c25,26
+    < ACC48-COMMA engine table _AsyncTask_Acct_name,note rows ["pending/h1"] declared table rows ["no table"]
+    < Total tests: 1, passed: 1, failed: 0.
+    ---
+    > [fluxionlab/axiom] test acc48_comma_probe_test.mbt:N ("acc48 probe comma: a definition whose single column is written name,note") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+    > Total tests: 1, passed: 0, failed: 1.
+no counterpart: comma-migration-8e161af.txt
+DIFFERS: comma-migration-d60b266.txt
+    1,43c1,2
+    < ACC48-COMMA-MIG defined=["name,note"]
+    <   sqlite {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name,note",
+    <   migration: "accepted",
+    <   pp_tasks: ["pending", "success"],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    <   pg {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name,note",
+    <   migration: "accepted",
+    <   pp_tasks: ["pending", "success"],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    < ACC48-COMMA-MIG defined=["name", "note"]
+    <   sqlite {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name_note",
+    <   migration: "accepted",
+    <   pp_tasks: [],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    <   pg {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name_note",
+    <   migration: "accepted",
+no counterpart: compile-probe-8e161af.txt
+same: compile-probe-d60b266.txt
+no counterpart: gates38-on-8e161af.txt
+DIFFERS: gates38-on-d60b266.txt
+    9c9
+    <  README.mbt.md                                      |  378 ++--
+    ---
+    >  README.mbt.md                                      |  378 +++-
+    13c13
+    <  .../async_freshness_and_orphan_test.mbt            |  511 +++---
+    ---
+    >  .../async_freshness_and_orphan_test.mbt            |  511 +++--
+    16c16,17
+    <  src/async_computations/async_lifecycle_test.mbt    |  245 ++-
+    ---
+    >  src/async_computations/async_lifecycle_test.mbt    |  247 ++-
+    >  .../async_target_key_identity_wbtest.mbt           |  403 ++++
+    20c21,22
+    <  src/async_computations/engine.mbt                  |  420 ++++-
+    ---
+    >  src/async_computations/engine.mbt                  |  430 ++++-
+    >  src/async_computations/external_process.mbt        |    1 +
+    22,23c24,26
+    <  src/async_computations/external_process_test.mbt   |  285 +--
+    <  .../managed_effects_generative_fuzz_test.mbt       |  124 +-
+    ---
+    >  src/async_computations/external_process_test.mbt   |  289 +--
+    >  src/async_computations/handle.mbt                  |  100 +-
+    >  .../managed_effects_generative_fuzz_test.mbt       |  126 +-
+    25,27c28,31
+    <  src/async_computations/outbox_test.mbt             |  495 +++---
+    <  src/async_computations/pkg.generated.mbti          |    7 +-
+    <  src/async_computations/scheduled_trigger_test.mbt  |  983 ++++++-----
+    ---
+    >  src/async_computations/outbox_test.mbt             |  495 ++---
+    >  src/async_computations/pkg.generated.mbti          |   11 +-
+    >  src/async_computations/scheduled_trigger_test.mbt  |  987 +++++-----
+    >  src/async_computations/types.mbt                   |    9 +-
+    37c41
+    <  src/async_task_table_name_key_test.mbt             |  598 +++++++
+    ---
+    >  src/async_task_table_name_key_test.mbt             |  598 ++++++
+    39a44
+    >  src/async_task_table_target_key_test.mbt           |  388 ++++
+no counterpart: longname-8e161af.txt
+same: longname-d60b266.txt
+no counterpart: m04-initial-8e161af.txt
+DIFFERS: m04-initial-d60b266.txt
+    1c1
+    < ComputationContext::ensure_group_host_by_key (TR-158): ungated
+    ---
+    > ComputationContext::ensure_group_host_by_key (TR-158): gated
+    18c18
+    < distinct symbols 17; ungated 1
+    ---
+    > distinct symbols 17; ungated 0
+no counterpart: mutations-8e161af.txt
+no counterpart: new-pub-lines-8e161af.txt
+same: outsider-ts-js.txt
+same: outsider-ts-native.txt
+same: outsider34-js.txt
+same: outsider34-native.txt
+same: outsider41-js.txt
+same: outsider41-native.txt
+same: outsider42-adapted-js.txt
+same: outsider42-adapted-native.txt
+DIFFERS: outsider42-js.txt
+    2,14c2,3
+    < ## package x: exit 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+    <    Acct rows: 0, Shadow rows: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    Acct rows: 0, Shadow rows: 1
+    <    Total tests: 4, passed: 4, failed: 0.
+    ---
+    > ## package x: exit 1
+    >    Error: [4080]
+DIFFERS: outsider42-native.txt
+    2,14c2,3
+    < ## package x: exit 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    setup error: Unsupported(asynchronous computation 'forged_async' is not used: the schema declares no asynchronous computation binding on its target 'entity:Acct')
+    <    Acct rows after setup: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    handle_async_return error: InvalidConfiguration(async task table '_AsyncTask_out' of computation 'shadow_async' is also the task table of the asynchronous computation the schema declares on 'entity:Shadow')
+    <    Acct rows: 0, Shadow rows: 0
+    <    tasks: 1
+    <    worker completion rows: 1
+    <    Acct rows: 0, Shadow rows: 1
+    <    Total tests: 4, passed: 4, failed: 0.
+    ---
+    > ## package x: exit 1
+    >    Error: [4080]
+DIFFERS: outsider43-js.txt
+    5c5
+    <   message="RecordPatch attempted to write unowned property '_isDeleted_' on 'Acct'",
+    ---
+    >   message="output attempted to write unowned property '_isDeleted_' on 'Acct'",
+DIFFERS: outsider43-native.txt
+    5c5
+    <   message="RecordPatch attempted to write unowned property '_isDeleted_' on 'Acct'",
+    ---
+    >   message="output attempted to write unowned property '_isDeleted_' on 'Acct'",
+no counterpart: probes45-8e161af.txt
+same lines, other order: probes45-d60b266.txt
+DIFFERS: b7/cap-forms.txt
+    2,4c2,4
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 439
+    > call argument @kernel.Cap::mint(): 368
+    > parameter declaration (in a function signature): 71
+DIFFERS: b7/climb-edges.tsv
+    16a17,24
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/average.mbt:N	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids	pub	impl-method	src/computations/average.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids	pub	impl-method	src/computations/bool_agg.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids	pub	impl-method	src/computations/bool_agg.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/count.mbt:N	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids	pub	impl-method	src/computations/count.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/extremum.mbt:N	ExtremumCore::resolve_target_ids	priv	fn	src/computations/extremum.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/extremum.mbt:N	ExtremumCore::resolve_target_ids	priv	fn	src/computations/extremum.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids	pub	impl-method	src/computations/summation.mbt:N
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids	pub	impl-method	src/computations/summation.mbt:N
+    215d222
+    < src/runtime/scheduler.mbt:N	hard_delete_host_in_tx	src/runtime/scheduler.mbt:N	apply_computation_output	priv	fn	src/runtime/scheduler.mbt:N
+    228a236,246
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_relation	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::update_relation	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::delete_relation	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	StorageTransactionScope::create_fact	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	StorageTransactionScope::create_facts_batch	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_fact	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_facts_batch	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::update_fact	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::delete_fact	pub	fn	src/runtime/business_transaction.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/controller.mbt:N	Controller::run_phase1_hooks_and_propagate_once	priv	fn	src/runtime/controller.mbt:N
+    > src/runtime/scheduler.mbt:N	Scheduler::propagate_with_insert_clock	src/runtime/scheduler.mbt:N	Scheduler::propagate_with_async_hooks	pub	fn	src/runtime/scheduler.mbt:N
+    232a251,265
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::advance_external_process_fence	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::set_owned_global_value	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::create_owned_entity	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::update_owned_entity	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::upsert_owned_entity_by_key	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::delete_owned_entity	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::create_owned_relation	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::update_owned_relation_by_id	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::delete_owned_relation	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::ensure_group_host_by_key	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::update_owned_property	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::atomic_delta_owned	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_owned	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_relation_owned	pub	fn	src/runtime/protocol.mbt:N
+    > src/runtime/write_authorization.mbt:N	ComputationContext::authorize_write	src/runtime/scheduler.mbt:N	authorize_output_write	priv	fn	src/runtime/scheduler.mbt:N
+    260a294,296
+DIFFERS: b7/climb-seeds.tsv
+    1,2c1,2
+    < src/async_computations/engine.mbt	1302	cleanup_single_task_table_in_tx
+    < src/async_computations/external_process.mbt	1573	settle_external_process_impl
+    ---
+    > src/async_computations/engine.mbt	1306	cleanup_single_task_table_in_tx
+    > src/async_computations/external_process.mbt	1574	settle_external_process_impl
+    12c12,13
+    < src/computations/agg_common.mbt	2922	set_internal_state_in_tx
+    ---
+    > src/computations/agg_common.mbt	2084	resolve_agg_target_ids
+    > src/computations/agg_common.mbt	2921	set_internal_state_in_tx
+    28,34c29,35
+    < src/migration/recompute_executor.mbt	2784	apply_migration_computation_output_in_tx
+    < src/migration/recompute_executor.mbt	3052	prepare_recompute_plan_metadata
+    < src/migration/recompute_executor.mbt	3240	apply_async_property_row_in_tx
+    < src/migration/recompute_executor.mbt	3290	apply_event_rebuild_property_row_in_tx
+    < src/migration/recompute_executor.mbt	3407	apply_event_rebuild_properties_row_in_tx
+    < src/migration/recompute_executor.mbt	3595	run_migration_recomputations_in_tx
+    < src/migration/recompute_executor.mbt	4797	seed_scoped_sequences_in_tx
+    ---
+    > src/migration/recompute_executor.mbt	2788	apply_migration_computation_output_in_tx
+    > src/migration/recompute_executor.mbt	3055	prepare_recompute_plan_metadata
+    > src/migration/recompute_executor.mbt	3243	apply_async_property_row_in_tx
+    > src/migration/recompute_executor.mbt	3293	apply_event_rebuild_property_row_in_tx
+    > src/migration/recompute_executor.mbt	3410	apply_event_rebuild_properties_row_in_tx
+    > src/migration/recompute_executor.mbt	3598	run_migration_recomputations_in_tx
+    > src/migration/recompute_executor.mbt	4802	seed_scoped_sequences_in_tx
+    61,63c62,65
+    < src/runtime/scheduler.mbt	1336	hard_delete_host_in_tx
+    < src/runtime/scheduler.mbt	1399	apply_record_patch_in_tx
+    < src/runtime/scheduler.mbt	1508	apply_computation_output
+    ---
+    > src/runtime/scheduler.mbt	1338	hard_delete_host_in_tx
+    > src/runtime/scheduler.mbt	1426	apply_record_patch_in_tx
+    > src/runtime/scheduler.mbt	1530	apply_computation_output
+    > src/runtime/scheduler.mbt	1869	Scheduler::propagate_with_insert_clock
+    64a67
+    > src/runtime/write_authorization.mbt	237	ComputationContext::authorize_write
+DIFFERS: b7/climb.log
+    0a1
+    > #rounds 4
+DIFFERS: b7/functions.tsv
+    3c3
+    < AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:N	8	TR-013	TR-013
+    ---
+    > AsyncComputationEngine::handle_async_return	src/async_computations/engine.mbt:N	9	TR-013	TR-013
+    4a5
+    > impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	src/async_computations/external_process.mbt:N	1	TR-016	TR-016
+    11a13,21
+    > impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids	src/computations/average.mbt:N	2	TR-043	TR-043
+    > impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids	src/computations/bool_agg.mbt:N	2	TR-046	TR-046
+    > impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids	src/computations/bool_agg.mbt:N	2	TR-049	TR-049
+    > impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids	src/computations/count.mbt:N	2	TR-052	TR-052
+    > impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids	src/computations/extremum.mbt:N	2	TR-056	TR-056
+    > impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids	src/computations/extremum.mbt:N	2	TR-059	TR-059
+    > impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids	src/computations/extremum.mbt:N	2	TR-062	TR-062
+    > impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids	src/computations/summation.mbt:N	2	TR-076	TR-076
+    > impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids	src/computations/summation.mbt:N	2	TR-080	TR-080
+    41,43c51,53
+    < MigrationEngine::migrate	src/migration/migrate.mbt:N	127	TR-093	TR-093
+    < MigrationEngine::generate_migration_diff	src/migration/diff.mbt:N	91	TR-086	TR-086
+    < MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:N	92	TR-087	TR-087
+    ---
+    > MigrationEngine::migrate	src/migration/migrate.mbt:N	128	TR-093	TR-093
+    > MigrationEngine::generate_migration_diff	src/migration/diff.mbt:N	92	TR-086	TR-086
+    > MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:N	93	TR-087	TR-087
+    47,55c57,65
+    < BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:N	9	TR-104	TR-104
+    < BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:N	9	TR-105	TR-105
+    < BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:N	9	TR-107	TR-107
+    < BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:N	9	TR-108	TR-108
+    < Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:N	11	TR-111	TR-111
+    < Controller::erase_subject	src/runtime/compliance.mbt:N	16	TR-112	TR-112
+    < Controller::dispatch	src/runtime/controller.mbt:N	24	TR-131	TR-131
+    < PostCommitContext::dispatch	src/runtime/post_commit.mbt:N	24	TR-142	TR-142
+    < BusinessTransactionScope::dispatch	src/runtime/business_transaction.mbt:N	22	TR-101	TR-101
+    ---
+    > BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:N	14	TR-104	TR-104
+    > BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:N	14	TR-105	TR-105
+    > BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:N	14	TR-107	TR-107
+    > BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:N	14	TR-108	TR-108
+    > Controller::run_in_business_transaction	src/runtime/business_transaction.mbt:N	16	TR-111	TR-111
+DIFFERS: b7/mint-sites.tsv
+    11,23c11,25
+    < src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1302	priv	fn	no
+    < src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1302	priv	fn	no
+    < src/async_computations/engine.mbt:N	AsyncComputationEngine::cleanup_async_tasks	1606	pub	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    < src/async_computations/external_process.mbt:N	settle_external_process_impl	1573	priv	fn	no
+    ---
+    > src/async_computations/engine.mbt:N	AsyncComputationEngine::handle_async_return	994	pub	fn	no
+    > src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1306	priv	fn	no
+    > src/async_computations/engine.mbt:N	cleanup_single_task_table_in_tx	1306	priv	fn	no
+    > src/async_computations/engine.mbt:N	AsyncComputationEngine::cleanup_async_tasks	1610	pub	fn	no
+    > src/async_computations/external_process.mbt:N	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize	1057	pub	impl-method	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    > src/async_computations/external_process.mbt:N	settle_external_process_impl	1574	priv	fn	no
+    74c76,78
+    < src/computations/agg_common.mbt:N	set_internal_state_in_tx	2922	priv	fn	no
+    ---
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	2084	priv	fn	no
+    > src/computations/agg_common.mbt:N	resolve_agg_target_ids	2084	priv	fn	no
+    > src/computations/agg_common.mbt:N	set_internal_state_in_tx	2921	priv	fn	no
+    158,206c162,211
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+    < src/migration/recompute_executor.mbt:N	apply_migration_computation_output_in_tx	2784	priv	fn	no
+DIFFERS: b7/run.txt
+    1,3c1,3
+    < # src REV, docs 04e0447
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 358
+    < mint-site table rows: 358
+    ---
+    > # src REV, docs HEAD
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
+    > mint-site table rows: 368
+    5,9c5,9
+    < enclosing declaration has a capability parameter: 46
+    < enclosing declaration public (pub or trait-impl method) without one: 77
+    < enclosing declaration private without one (climbed): 235 in 65 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 769}
+    < distinct public functions reached: 105
+    ---
+    > enclosing declaration has a capability parameter: 47
+    > enclosing declaration public (pub or trait-impl method) without one: 78
+    > enclosing declaration private without one (climbed): 243 in 68 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 101, 'public': 917}
+    > distinct public functions reached: 113
+    15,17c15,17
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 439
+    > call argument @kernel.Cap::mint(): 368
+    > parameter declaration (in a function signature): 71
+DIFFERS: b7/summary.txt
+    1,2c1,2
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 358
+    < mint-site table rows: 358
+    ---
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
+    > mint-site table rows: 368
+    4,8c4,8
+    < enclosing declaration has a capability parameter: 46
+    < enclosing declaration public (pub or trait-impl method) without one: 77
+    < enclosing declaration private without one (climbed): 235 in 65 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 91, 'public': 769}
+    < distinct public functions reached: 105
+    ---
+    > enclosing declaration has a capability parameter: 47
+    > enclosing declaration public (pub or trait-impl method) without one: 78
+    > enclosing declaration private without one (climbed): 243 in 68 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 101, 'public': 917}
+    > distinct public functions reached: 113
+    14,16c14,16
+    < lines 425
+    < call argument @kernel.Cap::mint(): 358
+    < parameter declaration (in a function signature): 67
+    ---
+    > lines 439
+    > call argument @kernel.Cap::mint(): 368
+    > parameter declaration (in a function signature): 71
+DIFFERS: b7/trace.tsv
+    10a11
+    > src/async_computations/engine.mbt:N	public	src/async_computations/engine.mbt:N	AsyncComputationEngine::handle_async_return
+    13a15
+    > src/async_computations/external_process.mbt:N	public	src/async_computations/external_process.mbt:N	impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize
+    83a86,103
+    > src/computations/agg_common.mbt:N	public	src/computations/average.mbt:N	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/count.mbt:N	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/average.mbt:N	impl @runtime.ComputationHandle for AverageHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for EveryHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/bool_agg.mbt:N	impl @runtime.ComputationHandle for AnyHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/count.mbt:N	impl @runtime.ComputationHandle for CountHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for MinHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for MaxHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/extremum.mbt:N	impl @runtime.ComputationHandle for LatestByHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for SummationHandle :: resolve_target_ids
+    > src/computations/agg_common.mbt:N	public	src/computations/summation.mbt:N	impl @runtime.ComputationHandle for WeightedSummationHandle :: resolve_target_ids
+    389a410,411
+    > src/migration/recompute_executor.mbt:N	public	src/migration/diff.mbt:N	MigrationEngine::generate_migration_diff
+    > src/migration/recompute_executor.mbt:N	public	src/migration/diff_validation.mbt:N	MigrationEngine::validate_approved_diff
+    391a414
+    > src/migration/recompute_executor.mbt:N	public	src/migration/migrate.mbt:N	MigrationEngine::migrate
+    570c593
+    < src/runtime/protocol.mbt:N	public	src/runtime/protocol.mbt:N	ComputationContext::advance_external_process_fence
+    ---
+    > src/runtime/protocol.mbt:N	cap-param	src/runtime/protocol.mbt:N	ComputationContext::advance_external_process_fence
+    600c623
+    < src/runtime/row_insert.mbt:N	public	src/runtime/protocol.mbt:N	ComputationContext::ensure_group_host_by_key
+    ---
+    > src/runtime/row_insert.mbt:N	cap-param	src/runtime/protocol.mbt:N	ComputationContext::ensure_group_host_by_key
+    777a801,896
+    > src/runtime/scheduler.mbt:N	cap-param	src/runtime/scheduler.mbt:N	Scheduler::propagate_with_async_hooks
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::dispatch
+    > src/runtime/scheduler.mbt:N	public	src/runtime/business_transaction.mbt:N	BusinessTransactionScope::create_fact

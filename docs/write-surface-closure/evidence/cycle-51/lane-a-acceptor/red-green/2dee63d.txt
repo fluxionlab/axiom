@@ -1,0 +1,545 @@
+== 2dee63d native src/async_computations/async_target_key_identity_wbtest.mbt
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness key") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 171 failures, first:
+Properties(<Acct>, [<name,note>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 4101 failures, first:
+Properties(<Acct>, [<name>, <note>, <name>]) has the key properties:Acct.[name,note], as a binding target properties:Acct.[name,name,note]
+Properties(<Acct>, [<c>, <b>, <a>, <a>]) has the key properties:Acct.[a,b,c], as a binding target properties:Acct.[a,a,b,c]
+Properties(<Acct>, [<name,note>]) has the key properties:Acct.[name,note] of another target, Properties(<Acct>, [<note>, <name>])
+Properties(<Acct>, [<a,b>, <c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a>, <b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a,b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<>]) has the key properties:Acct.[] of another target, Properties(<Acct>, [])
+Property(<Acct>, <x.>) has the key property:Acct.x. of another target, Property(<Acct.x>, <>)
+Total tests: 2, passed: 0, failed: 2.
+== 2dee63d native src/async_task_table_target_key_test.mbt
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:300 ("async task table target key: a definition whose single column joins the declared ones does not get the task table declared for them, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:306:3-314:4@fluxionlab/axiom FAILED: `(
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+) != (
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+)`
+diff:
+(
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:270 ("async task table target key: a definition whose single column joins the two declared ones is refused at setup and no task table is touched, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:276:3-279:4@fluxionlab/axiom FAILED: `(
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("_AsyncTask_Acct_name,note", ["pending/h1"])],
+  },
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("_AsyncTask_Acct_name,note", ["pending/h1"])],
+  },
+) != (
+  {
+    outcome: "setup: not declared",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+  {
+    outcome: "setup: not declared",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+)`
+diff:
+(
+  {
+    outcome: -"accepted" +"setup: not declared",
+    touched_a_task_table: -true +false,
+    task_tables: -[("_AsyncTask_Acct_name,note", ["pending/h1"])] +[],
+  },
+  {
+    outcome: -"accepted" +"setup: not declared",
+    touched_a_task_table: -true +false,
+    task_tables: -[("_AsyncTask_Acct_name,note", ["pending/h1"])] +[],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:283 ("async task table target key: a definition that joins two of three declared columns is refused at setup and no task table is touched, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:290:5-293:6@fluxionlab/axiom FAILED: `(
+  ["a,b", "c"],
+  (
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+  ),
+) != (
+  ["a,b", "c"],
+  (
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+  ),
+)`
+diff:
+(
+  ["a,b", "c"],
+  (
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+  ),
+)
+Total tests: 5, passed: 2, failed: 3.
+== 2dee63d native src/core/binding_target_key_test.mbt
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:34 ("binding target key: a repeated column does not change the key") failed: src/core/binding_target_key_test.mbt:38:3-38:67@fluxionlab/axiom FAILED: `"properties:Acct.[name,name,note]" != "properties:Acct.[name,note]"`
+diff:
+-"properties:Acct.[name,name,note]" +"properties:Acct.[name,note]"
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:45 ("binding target key: targets whose names contain the key's separators have keys of their own") failed: src/core/binding_target_key_test.mbt:82:5-85:6@fluxionlab/axiom FAILED: `["properties:Acct.[name,note]", "properties:Acct.[name,note]"] != ["properties:Acct.[name,note]", "properties:Acct.[name\\,note]"]`
+diff:
+[
+  "properties:Acct.[name,note]",
+  -"properties:Acct.[name,note]" +"properties:Acct.[name\\,note]",
+]
+Total tests: 3, passed: 1, failed: 2.
+== 2dee63d native src/migration/async_task_table_target_key_migration_wbtest.mbt
+[fluxionlab/axiom] test migration/async_task_table_target_key_migration_wbtest.mbt:176 ("async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_key_migration_wbtest.mbt:186:5-189:6@fluxionlab/axiom FAILED: `(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+) != (
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+)`
+diff:
+(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+  ),
+)
+Total tests: 2, passed: 1, failed: 1.
+== 2dee63d native src/runtime/computation_target_key_test.mbt
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:155 ("computation target key: a directly registered handle does not displace the declared computation on other columns") failed: src/runtime/computation_target_key_test.mbt:169:5-172:6@fluxionlab/axiom FAILED: `(["name,note"], ["direct"]) != (["name,note"], ["direct", "declared"])`
+diff:
+(["name,note"], ["direct", +"declared"])
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:99 ("computation target key: a factory's handle that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:112:5-122:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: not the declared target")`
+diff:
+(["name,note"], -"accepted" +"refused: not the declared target")
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:127 ("computation target key: a handle offered as declared that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:138:5-148:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: no asynchronous binding on it")`
+diff:
+(["name,note"], -"accepted" +"refused: no asynchronous binding on it")
+Total tests: 3, passed: 0, failed: 3.
+== 2dee63d js src/async_computations/async_target_key_identity_wbtest.mbt
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:291 ("async target key: a definition is admitted exactly on a declared target, and then names that binding's task table and freshness key") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 171 failures, first:
+Properties(<Acct>, [<name,note>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b,c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a,b>, <c>]) is admitted on 0 declared targets
+Properties(<Acct>, [<nbx,nc>]) is admitted on 0 declared targets
+Properties(<Acct>, [<a>, <b,c>]) is admitted on 0 declared targets
+[fluxionlab/axiom] test async_computations/async_target_key_identity_wbtest.mbt:353 ("async target key: two targets have one key exactly when they are one target") failed: src/async_computations/async_target_key_identity_wbtest.mbt:275:5-278:6@fluxionlab/axiom FAILED: seed 48: 4101 failures, first:
+Properties(<Acct>, [<name>, <note>, <name>]) has the key properties:Acct.[name,note], as a binding target properties:Acct.[name,name,note]
+Properties(<Acct>, [<c>, <b>, <a>, <a>]) has the key properties:Acct.[a,b,c], as a binding target properties:Acct.[a,a,b,c]
+Properties(<Acct>, [<name,note>]) has the key properties:Acct.[name,note] of another target, Properties(<Acct>, [<note>, <name>])
+Properties(<Acct>, [<a,b>, <c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a>, <b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<a,b,c>]) has the key properties:Acct.[a,b,c] of another target, Properties(<Acct>, [<c>, <b>, <a>, <a>])
+Properties(<Acct>, [<>]) has the key properties:Acct.[] of another target, Properties(<Acct>, [])
+Property(<Acct>, <x.>) has the key property:Acct.x. of another target, Property(<Acct.x>, <>)
+Total tests: 2, passed: 0, failed: 2.
+== 2dee63d js src/async_task_table_target_key_test.mbt
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module 'pg'
+Require stack:
+- /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/axiom.blackbox_test.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:318:16)
+    at _M0FP310fluxionlab5axiom6driver20js__pg__create__pool (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/axiom.blackbox_test.js:4808:28)
+    at _M0MP310fluxionlab5axiom6driver14PostgresDriver12open_2einner (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/src/driver/pg_js.mbt:659:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/axiom.blackbox_test.js'
+  ]
+}
+
+Node.js v26.11.1
+Error: failed to run test for target Js
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/axiom.blackbox_test.js
+    The test executable exited with exit status: 1
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/src/async_task_table_target_key_test.mbt:270 "async task table target key: a definition whose single column joins the two declared ones is refused at setup and no task table is touched, on SQLite and PostgreSQL"
+== 2dee63d js src/core/binding_target_key_test.mbt
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:34 ("binding target key: a repeated column does not change the key") failed: src/core/binding_target_key_test.mbt:38:3-38:67@fluxionlab/axiom FAILED: `"properties:Acct.[name,name,note]" != "properties:Acct.[name,note]"`
+diff:
+-"properties:Acct.[name,name,note]" +"properties:Acct.[name,note]"
+[fluxionlab/axiom] test core/binding_target_key_test.mbt:45 ("binding target key: targets whose names contain the key's separators have keys of their own") failed: src/core/binding_target_key_test.mbt:82:5-85:6@fluxionlab/axiom FAILED: `["properties:Acct.[name,note]", "properties:Acct.[name,note]"] != ["properties:Acct.[name,note]", "properties:Acct.[name\\,note]"]`
+diff:
+[
+  "properties:Acct.[name,note]",
+  -"properties:Acct.[name,note]" +"properties:Acct.[name\\,note]",
+]
+Total tests: 3, passed: 1, failed: 2.
+== 2dee63d js src/migration/async_task_table_target_key_migration_wbtest.mbt
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module 'pg'
+Require stack:
+- /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/migration/migration.whitebox_test.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:318:16)
+    at _M0FP310fluxionlab5axiom6driver20js__pg__create__pool (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/migration/migration.whitebox_test.js:4568:28)
+    at _M0MP310fluxionlab5axiom6driver14PostgresDriver12open_2einner (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/src/driver/pg_js.mbt:659:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/migration/migration.whitebox_test.js'
+  ]
+}
+
+Node.js v26.11.1
+Error: failed to run test for target Js
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/_build/js/debug/test/migration/migration.whitebox_test.js
+    The test executable exited with exit status: 1
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-2dee63d/src/migration/async_task_table_target_key_migration_wbtest.mbt:176 "async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL"
+== 2dee63d js src/runtime/computation_target_key_test.mbt
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:155 ("computation target key: a directly registered handle does not displace the declared computation on other columns") failed: src/runtime/computation_target_key_test.mbt:169:5-172:6@fluxionlab/axiom FAILED: `(["name,note"], ["direct"]) != (["name,note"], ["direct", "declared"])`
+diff:
+(["name,note"], ["direct", +"declared"])
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:99 ("computation target key: a factory's handle that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:112:5-122:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: not the declared target")`
+diff:
+(["name,note"], -"accepted" +"refused: not the declared target")
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:127 ("computation target key: a handle offered as declared that reports the declared columns joined into one is refused at setup") failed: src/runtime/computation_target_key_test.mbt:138:5-148:6@fluxionlab/axiom FAILED: `(["name,note"], "accepted") != (["name,note"], "refused: no asynchronous binding on it")`
+diff:
+(["name,note"], -"accepted" +"refused: no asynchronous binding on it")
+Total tests: 3, passed: 0, failed: 3.
+done
+== js rerun with NODE_PATH: js-2dee63d-async_task_table_target_key_migration_wbtest.mbt.txt
+[fluxionlab/axiom] test migration/async_task_table_target_key_migration_wbtest.mbt:176 ("async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_key_migration_wbtest.mbt:186:5-189:6@fluxionlab/axiom FAILED: `(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+) != (
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+)`
+diff:
+(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+  ),
+)
+Total tests: 2, passed: 1, failed: 1.
+== js rerun with NODE_PATH: js-2dee63d-async_task_table_target_key_test.mbt.txt
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:270 ("async task table target key: a definition whose single column joins the two declared ones is refused at setup and no task table is touched, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:276:3-279:4@fluxionlab/axiom FAILED: `(
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("_AsyncTask_Acct_name,note", ["pending/h1"])],
+  },
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("_AsyncTask_Acct_name,note", ["pending/h1"])],
+  },
+) != (
+  {
+    outcome: "setup: not declared",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+  {
+    outcome: "setup: not declared",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+)`
+diff:
+(
+  {
+    outcome: -"accepted" +"setup: not declared",
+    touched_a_task_table: -true +false,
+    task_tables: -[("_AsyncTask_Acct_name,note", ["pending/h1"])] +[],
+  },
+  {
+    outcome: -"accepted" +"setup: not declared",
+    touched_a_task_table: -true +false,
+    task_tables: -[("_AsyncTask_Acct_name,note", ["pending/h1"])] +[],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:283 ("async task table target key: a definition that joins two of three declared columns is refused at setup and no task table is touched, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:290:5-293:6@fluxionlab/axiom FAILED: `(
+  ["a,b", "c"],
+  (
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+    {
+      outcome: "accepted",
+      touched_a_task_table: true,
+      task_tables: [("_AsyncTask_Acct_a,b_c", ["pending/h1"])],
+    },
+  ),
+) != (
+  ["a,b", "c"],
+  (
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+    {
+      outcome: "setup: not declared",
+      touched_a_task_table: false,
+      task_tables: [],
+    },
+  ),
+)`
+diff:
+(
+  ["a,b", "c"],
+  (
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+    {
+      outcome: -"accepted" +"setup: not declared",
+      touched_a_task_table: -true +false,
+      task_tables: -[("_AsyncTask_Acct_a,b_c", ["pending/h1"])] +[],
+    },
+  ),
+)
+[fluxionlab/axiom] test async_task_table_target_key_test.mbt:300 ("async task table target key: a definition whose single column joins the declared ones does not get the task table declared for them, on SQLite and PostgreSQL") failed: src/async_task_table_target_key_test.mbt:306:3-314:4@fluxionlab/axiom FAILED: `(
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+  {
+    outcome: "accepted",
+    touched_a_task_table: true,
+    task_tables: [("PpTasks", ["pending/h1"])],
+  },
+) != (
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+  {
+    outcome: "attach: another computation's task table",
+    touched_a_task_table: false,
+    task_tables: [],
+  },
+)`
+diff:
+(
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+  {
+    outcome: -"accepted" +"attach: another computation's task table",
+    touched_a_task_table: -true +false,
+    task_tables: -[("PpTasks", ["pending/h1"])] +[],
+  },
+)
+Total tests: 5, passed: 2, failed: 3.

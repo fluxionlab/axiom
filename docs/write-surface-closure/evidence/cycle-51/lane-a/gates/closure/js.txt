@@ -1,0 +1,50 @@
+# 36d36f6 + instrument.py, moon test --target js <package>, one package after another
+js-async_computations: Total tests: 74, passed: 74, failed: 0.
+js-computations: Total tests: 181, passed: 181, failed: 0.
+js-core: Total tests: 85, passed: 85, failed: 0.
+js-driver: Total tests: 19, passed: 19, failed: 0.
+js-migration: Total tests: 87, passed: 87, failed: 0.
+js-root: Total tests: 311, passed: 311, failed: 0.
+js-runtime: Total tests: 114, passed: 114, failed: 0.
+js-storage: Total tests: 80, passed: 80, failed: 0.
+
+## recorded (context | who wrote): 38525
+      24  async_return | computation
+     268  async_return | framework
+       6  direct | computation
+     797  migration | computation
+   28167  propagate | computation
+      30  propagate | framework
+    9233  setup | computation
+
+## taken for propagation (context | take site | who wrote): 38512
+      24  async_return | async_return | computation
+     268  async_return | async_return | framework
+     792  migration | migration_output | computation
+       2  propagate | async_hook(output) | computation
+       2  propagate | async_hook(plan) | computation
+      48  propagate | batch | computation
+   28107  propagate | output | computation
+      30  propagate | output | framework
+       4  propagate | resolve_hosts(DataBased) | computation
+       2  propagate | resolve_hosts(EventBased) | computation
+    9233  setup | output | computation
+
+## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 7
+       4  migration | computation | entity:MigDrv
+       1  migration | computation | entity:MigMir
+       2  propagate | computation | entity:SmAlert
+
+## still in the ledger when its transaction committed: 6
+       6  direct | computation | entity:Doc
+
+## still in the ledger, transaction never ended in the log: 0
+
+## not recorded: phase-1 hook contexts: 2597
+    1473  hook context, commit
+    1124  hook context, rollback
+
+## not recorded: buffer of automatically created hosts: 19
+      19  automatically created hosts
+
+recorded 38525 = taken 38512 + dropped on rollback 7 + left at commit 6 + no end 0 + residual 0; take/ledger mismatches 0

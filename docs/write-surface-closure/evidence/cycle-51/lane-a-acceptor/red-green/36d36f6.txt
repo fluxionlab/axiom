@@ -1,0 +1,85 @@
+== 36d36f6 native src/async_computations/async_target_key_identity_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 36d36f6 native src/async_task_table_target_key_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+== 36d36f6 native src/core/binding_target_key_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 36d36f6 native src/migration/async_task_table_target_key_migration_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 36d36f6 native src/runtime/computation_target_key_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 36d36f6 js src/async_computations/async_target_key_identity_wbtest.mbt
+Total tests: 2, passed: 2, failed: 0.
+== 36d36f6 js src/async_task_table_target_key_test.mbt
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module 'pg'
+Require stack:
+- /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/axiom.blackbox_test.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:318:16)
+    at _M0FP310fluxionlab5axiom6driver20js__pg__create__pool (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/axiom.blackbox_test.js:4808:28)
+    at _M0MP310fluxionlab5axiom6driver14PostgresDriver12open_2einner (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/src/driver/pg_js.mbt:659:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/axiom.blackbox_test.js'
+  ]
+}
+
+Node.js v26.11.1
+Error: failed to run test for target Js
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/axiom.blackbox_test.js
+    The test executable exited with exit status: 1
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/src/async_task_table_target_key_test.mbt:270 "async task table target key: a definition whose single column joins the two declared ones is refused at setup and no task table is touched, on SQLite and PostgreSQL"
+== 36d36f6 js src/core/binding_target_key_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== 36d36f6 js src/migration/async_task_table_target_key_migration_wbtest.mbt
+node:internal/modules/cjs/loader:1607
+  throw err;
+  ^
+
+Error: Cannot find module 'pg'
+Require stack:
+- /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/migration/migration.whitebox_test.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1603:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1145:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1169:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1196:12)
+    at Module._load (node:internal/modules/cjs/loader:1370:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.require (node:internal/modules/cjs/loader:1713:12)
+    at require (node:internal/modules/helpers:318:16)
+    at _M0FP310fluxionlab5axiom6driver20js__pg__create__pool (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/migration/migration.whitebox_test.js:4568:28)
+    at _M0MP310fluxionlab5axiom6driver14PostgresDriver12open_2einner (/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/src/driver/pg_js.mbt:659:14) {
+  code: 'MODULE_NOT_FOUND',
+  requireStack: [
+    '/private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/migration/migration.whitebox_test.js'
+  ]
+}
+
+Node.js v26.11.1
+Error: failed to run test for target Js
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/_build/js/debug/test/migration/migration.whitebox_test.js
+    The test executable exited with exit status: 1
+    Active test at executable exit:
+      - /private/tmp/claude-501/s/189661908435/scratchpad/c51a-acceptor/r-36d36f6/src/migration/async_task_table_target_key_migration_wbtest.mbt:176 "async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL"
+== 36d36f6 js src/runtime/computation_target_key_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+done
+== js rerun with NODE_PATH: js-36d36f6-async_task_table_target_key_migration_wbtest.mbt.txt
+Total tests: 2, passed: 2, failed: 0.
+== js rerun with NODE_PATH: js-36d36f6-async_task_table_target_key_test.mbt.txt
+Total tests: 5, passed: 5, failed: 0.

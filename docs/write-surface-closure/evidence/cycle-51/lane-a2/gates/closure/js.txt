@@ -1,0 +1,66 @@
+# cc6e9c7 + instrument.py, moon test --target js <package>, one package after another
+js-async_computations: Total tests: 74, passed: 74, failed: 0.
+js-computations: Total tests: 181, passed: 181, failed: 0.
+js-core: Total tests: 87, passed: 87, failed: 0.
+js-driver: Total tests: 19, passed: 19, failed: 0.
+js-migration: Total tests: 89, passed: 89, failed: 0.
+js-root: Total tests: 361, passed: 361, failed: 0.
+js-runtime: Total tests: 124, passed: 124, failed: 0.
+js-storage: Total tests: 80, passed: 80, failed: 0.
+
+## recorded (context | who wrote): 38878
+      24  async_return | computation
+     269  async_return | framework
+     200  direct | computation
+     797  migration | computation
+   28323  propagate | computation
+      32  propagate | framework
+    9233  setup | computation
+
+## taken for propagation (context | take site | who wrote): 38675
+      24  async_return | async_return | computation
+     269  async_return | async_return | framework
+       4  direct | migration_output | computation
+     792  migration | migration_output | computation
+       2  propagate | async_hook(output) | computation
+       2  propagate | async_hook(plan) | computation
+      48  propagate | batch | computation
+   28263  propagate | output | computation
+      32  propagate | output | framework
+       4  propagate | resolve_hosts(DataBased) | computation
+       2  propagate | resolve_hosts(EventBased) | computation
+    9233  setup | output | computation
+
+## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 196
+      30  direct | computation | entity:In1
+     108  direct | computation | entity:Out
+       8  direct | computation | properties:Doc.[a,b]
+       3  direct | computation | property:Host.high
+       3  direct | computation | property:Host.last
+       3  direct | computation | property:Host.low
+       3  direct | computation | property:Host.top
+       3  direct | computation | property:Host.total
+       4  direct | computation | property:Out.serial
+       3  direct | computation | property:Out.tagged
+       3  direct | computation | property:Out.ticket
+       3  direct | computation | property:OutPeer.rank
+       4  direct | computation | relation:OutLinked
+      11  direct | computation | relation:OutPeer
+       4  migration | computation | entity:MigDrv
+       1  migration | computation | entity:MigMir
+       2  propagate | computation | entity:SmAlert
+
+## still in the ledger when its transaction committed: 7
+       6  direct | computation | entity:Doc
+       1  direct | computation | properties:Doc.[a]
+
+## still in the ledger, transaction never ended in the log: 0
+
+## not recorded: phase-1 hook contexts: 2598
+    1474  hook context, commit
+    1124  hook context, rollback
+
+## not recorded: buffer of automatically created hosts: 25
+      25  automatically created hosts
+
+recorded 38878 = taken 38675 + dropped on rollback 196 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0

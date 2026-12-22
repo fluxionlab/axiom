@@ -1,0 +1,20 @@
+# outsider51 on 9174d67 (js)
+== moon check of the package that makes the calls itself: exit 0
+(no error)
+== moon test of package direct: exit 0
+E1 N7 create one PHost: accepted
+E1 N7 PHost rows (k, fence): (Some(Text("own")), Some(Int(999))) (Some(Text("rogue")), Some(Null))
+Total tests: 1, passed: 1, failed: 0.
+== moon test of package rules: exit 0
+E3 seed W: accepted
+E3 none: accepted
+E3 after none: Own=1 OwnW=0 OwnW2=0
+E3 w: accepted
+E3 after w: Own=2 OwnW=1 OwnW2=0
+E3 w2: accepted
+E3 after w2: Own=3 OwnW=1 OwnW2=1
+E4 create Src: accepted
+E4 Src rows=1 PHost rows=(Some(Text("zzz")), Some(Int(1)))
+C4 (declared by the schema) create Src: accepted
+C4 (declared by the schema) Src rows=1 PHost rows=(Some(Text("zzz")), Some(Int(1)))
+Total tests: 2, passed: 2, failed: 0.

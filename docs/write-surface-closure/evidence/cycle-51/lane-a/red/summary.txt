@@ -1,0 +1,33 @@
+files changed by 2dee63d that are not tests: 0
+648c0d3 1-every-target native: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
+648c0d3 1-every-target js: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
+648c0d3 2-end-to-end native: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+648c0d3 2-end-to-end js: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+648c0d3 3-migration native: exit 0 : Total tests: 1, passed: 0, failed: 1. ESCAPE-PROOF: red [test-failure]
+648c0d3 3-migration js: exit 0 : Total tests: 1, passed: 0, failed: 1. ESCAPE-PROOF: red [test-failure]
+648c0d3 4-reported-target native: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+648c0d3 4-reported-target js: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+648c0d3 5-key native: exit 0 : Total tests: 3, passed: 1, failed: 2. ESCAPE-PROOF: red [test-failure]
+648c0d3 5-key js: exit 0 : Total tests: 3, passed: 1, failed: 2. ESCAPE-PROOF: red [test-failure]
+648c0d3 6-controls native: exit 0 : Total tests: 2, passed: 2, failed: 0. ESCAPE-PROOF: green
+648c0d3 6-controls js: exit 0 : Total tests: 2, passed: 2, failed: 0. ESCAPE-PROOF: green
+648c0d3 7-migration-control native: exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+648c0d3 7-migration-control js: exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+7b1c270 1-every-target native: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
+7b1c270 1-every-target js: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
+7b1c270 2-end-to-end native: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+7b1c270 2-end-to-end js: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+7b1c270 3-migration native: exit 0 : Total tests: 1, passed: 0, failed: 1. ESCAPE-PROOF: red [test-failure]
+7b1c270 3-migration js: exit 0 : Total tests: 1, passed: 0, failed: 1. ESCAPE-PROOF: red [test-failure]
+7b1c270 4-reported-target native: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+7b1c270 4-reported-target js: exit 0 : Total tests: 3, passed: 0, failed: 3. ESCAPE-PROOF: red [test-failure]
+7b1c270 5-key native: exit 0 : Total tests: 3, passed: 1, failed: 2. ESCAPE-PROOF: red [test-failure]
+7b1c270 5-key js: exit 0 : Total tests: 3, passed: 1, failed: 2. ESCAPE-PROOF: red [test-failure]
+7b1c270 6-controls native: exit 0 : Total tests: 2, passed: 2, failed: 0. ESCAPE-PROOF: green
+7b1c270 6-controls js: exit 0 : Total tests: 2, passed: 2, failed: 0. ESCAPE-PROOF: green
+7b1c270 7-migration-control native: exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+7b1c270 7-migration-control js: exit 0 : Total tests: 1, passed: 1, failed: 0. ESCAPE-PROOF: green
+648c0d3 8-nearest-target-identity native: exit 0 : Total tests: 8, passed: 8, failed: 0. ESCAPE-PROOF: green
+648c0d3 8-nearest-target-identity js: exit 0 : Total tests: 8, passed: 8, failed: 0. ESCAPE-PROOF: green
+648c0d3 9-nearest-owner-pinning native: exit 0 : Total tests: 6, passed: 6, failed: 0. ESCAPE-PROOF: green
+648c0d3 9-nearest-owner-pinning js: exit 0 : Total tests: 6, passed: 6, failed: 0. ESCAPE-PROOF: green

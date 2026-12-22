@@ -1,0 +1,7 @@
+escape-proof: package src, target native, pre-fix ref 7b1c270 (7b1c270), filter 'async task table target key control:*'
+escape-proof: overlaid 48 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

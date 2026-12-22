@@ -1,0 +1,121 @@
+///|
+/// Two of the acceptor's variants that no test of the step tells apart from the
+/// code as it is (`mut51.py` N3 and S2). Uses the schema and the helpers of
+/// `write_authorization_wbtest.mbt`.
+async test "acc51c host: a field beyond the declared key" {
+  let (storage, db, _) = wa_database()
+  let owner = ComputationTarget::Property(entity="Host", property="total")
+  let text = fn(s : String) { @driver.SqlValue::Text(s) }
+  for extra in [None, Some("extra"), Some("total"), Some("no_such")] {
+    let fields = Map([("code", text("fresh"))])
+    if extra is Some(c) {
+      fields.set(c, wa_value(c))
+    }
+    let (outcome, changes) = wa_try(storage, db, Some(owner), async fn(ctx, _) {
+      ignore(
+        ctx.ensure_group_host_by_key(@kernel.Cap::mint(), "Host", ["code"], fields),
+      ) catch {
+        err => {
+          println("N3 " + @debug.to_string(extra) + ": " + @debug.to_string(err))
+          raise err
+        }
+      }
+    })
+    println(
+      "N3 " + @debug.to_string(extra) + ": " + outcome + " " + @debug.to_string(changes),
+    )
+  }
+  db.close()
+}
+
+///|
+priv struct Acc51Drift {
+  key : String
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn id(_self) {
+  "drift"
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn target(self) {
+  ComputationTarget::Global(self.key)
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn kind(_self) {
+  ComputationKind::DataBased
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn data_dep_sources(_self) {
+  []
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn plan_incremental(_self, _event) {
+  IncrementalPlan::Skip("probe")
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn resolve_target_ids(
+  _self,
+  _ctx,
+  _event,
+) {
+  []
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn compute_full(_self, _ctx, _id) {
+  ComputationOutput::Skip
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn compute_incremental(
+  _self,
+  _ctx,
+  _event,
+  _id,
+  _last,
+) {
+  ComputationOutput::Skip
+}
+
+///|
+impl ComputationHandle for Acc51Drift with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _id,
+  _last,
+) {
+  ComputationOutput::Skip
+}
+
+///|
+async test "acc51c global: the handle names another entry when its value is applied" {
+  let (storage, db, _) = wa_database()
+  for key in ["own", "other"] {
+    let owner = ComputationTarget::Global("own")
+    let (outcome, changes) = wa_try(storage, db, Some(owner), async fn(ctx, _) {
+      apply_computation_output(
+        Acc51Drift::{ key, },
+        ctx,
+        None,
+        ComputationOutput::Value(@driver.SqlValue::Int(7L)),
+        [],
+        [],
+        [],
+      )
+    })
+    println("S2 " + key + ": " + outcome + " " + @debug.to_string(changes))
+  }
+  db.close()
+}

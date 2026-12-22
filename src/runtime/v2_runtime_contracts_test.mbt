@@ -288,6 +288,7 @@ impl @runtime.RuntimeHook for V2TwoPhaseSpyHook with fn after_propagation_before
   for ev in events {
     if ev.record_name == "Job" && ev.kind == @core.MutationEventKind::Create {
       let _ = ctx.advance_external_process_fence(
+        @kernel.Cap::mint(),
         "spy_job_process",
         ev.record_id,
         1L,

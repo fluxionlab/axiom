@@ -1,0 +1,13 @@
+# acc45_longname_probe_test.mbt on src/ of d60b266
+LONG sqlite entity physical name length 63, equals entity name: true
+LONG sqlite [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG sqlite [late register] accepted
+LONG sqlite [delete host] raised Unsupported("async task table 'Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late' of computation 'late' is also the physical name of the table of entity 'Tkaaaaaaaaaaaaaaaaaaaaaaaaa
+LONG sqlite [after] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres entity physical name length 63, equals entity name: true
+LONG postgres [before] entity rows: ["t2/done", "t1/pending", "t3/success"]
+LONG postgres [late register] accepted
+LONG postgres [delete host] raised Unsupported("async task table 'Tkaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_late' of computation 'late' is also the physical name of the table of entity 'Tkaaaaaaaaaaaaaaaaaaaaaaaaa
+LONG postgres [after] entity rows: ["t2/done", "t1/pending", "t3/success"]
+Total tests: 1, passed: 1, failed: 0.
+exit=0

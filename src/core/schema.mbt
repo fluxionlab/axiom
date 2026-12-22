@@ -21,6 +21,7 @@ pub struct Schema {
   priv relation_index_by_name : Map[String, Int32]
   priv derived_fields_cache : Array[(String, String)]
   priv derived_field_set : Map[String, Bool]
+  priv manual_value_field_set : Map[String, Bool]
   priv data_based_derived_fields_cache : Array[(String, String)]
   priv data_based_derived_field_set : Map[String, Bool]
   priv derived_entities_cache : Array[String]
@@ -304,38 +305,62 @@ fn derived_field_cache_key(
 }
 
 ///|
+/// The columns the declarations of `schema` own, as pairs, as a set, and the
+/// subset of them that takes a value from the writer of the row: the columns
+/// whose every declaration is a `ScopedSequence` with `allow_manual_value`.
 fn compute_derived_fields_cache(
   schema : Schema,
-) -> (Array[(String, String)], Map[String, Bool]) {
+) -> (Array[(String, String)], Map[String, Bool], Map[String, Bool]) {
   let out : Array[(String, String)] = []
   let seen : Map[String, Bool] = Map([])
-  let add = fn(rec : String, prop : String) -> Unit {
+  let manual : Map[String, Bool] = Map([])
+  let add_owned = fn(
+    rec : String,
+    prop : String,
+    accepts_manual_value : Bool,
+  ) -> Unit {
     for owner in expand_derived_field_owners(schema, rec) {
       let key = derived_field_cache_key(owner, prop)
       if !seen.contains(key) {
         seen[key] = true
         out.push((owner, prop))
+        if accepts_manual_value {
+          manual[key] = true
+        }
+      } else if !accepts_manual_value {
+        manual.remove(key)
       }
+    }
+  }
+  let add = fn(rec : String, prop : String) -> Unit {
+    add_owned(rec, prop, false)
+  }
+  let accepts_manual_value = fn(spec : ComputationSpec) -> Bool {
+    match spec {
+      ScopedSequence(sequence) => sequence.allow_manual_value
+      _ => false
     }
   }
   for e in schema.entities {
     for p in e.declared_properties() {
-      if p.is_derived() {
-        add(e.name, p.name)
+      match p.computation {
+        Some(spec) => add_owned(e.name, p.name, accepts_manual_value(spec))
+        None => ()
       }
     }
   }
   for r in schema.relations {
     for p in r.declared_properties() {
-      if p.is_derived() {
-        add(r.name, p.name)
+      match p.computation {
+        Some(spec) => add_owned(r.name, p.name, accepts_manual_value(spec))
+        None => ()
       }
     }
   }
   for b in schema.computation_bindings {
     match b.target {
       BindingTarget::Property(record~, property~) => {
-        add(record, property)
+        add_owned(record, property, accepts_manual_value(b.spec))
         match b.spec {
           Lookup(lk) =>
             for p in lk.owned_properties() {
@@ -394,7 +419,7 @@ fn compute_derived_fields_cache(
       add(st.host_entity, pf.property)
     }
   }
-  (out, seen)
+  (out, seen, manual)
 }
 
 ///|
@@ -729,6 +754,21 @@ pub fn Schema::is_derived_field(
   property_name : String,
 ) -> Bool {
   self.derived_field_set.contains(
+    derived_field_cache_key(record_name, property_name),
+  )
+}
+
+///|
+/// Whether the writer of a row may give a value for the derived column
+/// `(record_name, property_name)`: true when every declaration that owns the
+/// column (`Schema::is_derived_field`) is a `ScopedSequence` declared with
+/// `allow_manual_value = true`. False for a column no declaration owns.
+pub fn Schema::accepts_manual_value(
+  self : Schema,
+  record_name : String,
+  property_name : String,
+) -> Bool {
+  self.manual_value_field_set.contains(
     derived_field_cache_key(record_name, property_name),
   )
 }

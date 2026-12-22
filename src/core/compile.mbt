@@ -3874,6 +3874,7 @@ pub fn Schema::compile(
     relation_index_by_name,
     derived_fields_cache: [],
     derived_field_set: Map([]),
+    manual_value_field_set: Map([]),
     data_based_derived_fields_cache: [],
     data_based_derived_field_set: Map([]),
     derived_entities_cache: [],
@@ -3914,7 +3915,7 @@ pub fn Schema::compile(
   enforce_theorem_3_fail_closed_policies(draft, options)
 
   // Precompute derived field / entity / relation lookup caches once at compile time
-  let (derived_fields_cache, derived_field_set) = compute_derived_fields_cache(
+  let (derived_fields_cache, derived_field_set, manual_value_field_set) = compute_derived_fields_cache(
     draft,
   )
   let (data_based_derived_fields_cache, data_based_derived_field_set) = compute_data_based_derived_fields_cache(
@@ -3933,6 +3934,7 @@ pub fn Schema::compile(
     ..draft,
     derived_fields_cache,
     derived_field_set,
+    manual_value_field_set,
     data_based_derived_fields_cache,
     data_based_derived_field_set,
     derived_entities_cache,
