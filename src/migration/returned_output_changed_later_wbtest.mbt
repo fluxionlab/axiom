@@ -252,6 +252,96 @@ async test "a deletion added to the approved ones after they were checked is ref
 }
 
 ///|
+/// `old` is gone in version 2, and the approved mapping turns it into `kept`.
+/// After the decisions were checked the application maps it to `other`.
+async test "a state mapped otherwise after the mapping was approved is migrated as approved" {
+  let schema = fn(states : Array[String]) -> @core.Schema raise Error {
+    @core.Schema::compile([
+      @core.SchemaModule::new("mcl_state", entities=[
+        @core.Entity::new("Go", properties=[@core.Property::string("item")]),
+        @core.Entity::new("Item", properties=[
+          @core.Property::string(
+            "phase",
+            nullable=true,
+            computation=Some(
+              @core.ComputationSpec::StateMachine(
+                @core.StateMachineSpec::new(
+                  states=states.map(fn(s) { @core.StateNodeSpec::new(s) }),
+                  initial_state=states[0],
+                  transfers=[
+                    @core.StateTransferSpec::new(
+                      current="kept",
+                      next="other",
+                      trigger_record="Go",
+                      trigger_mutation=@core.MutationEventKind::Create,
+                      target_id_path="record.item",
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ]),
+    ])
+  }
+  let wrong : Array[String] = []
+  for batch_size in rwa_batch_sizes {
+    iskm_on_both("mcl_mapping", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let first = @runtime.Controller::new(
+        schema(["old", "kept", "other"]),
+        driver,
+      )
+      @computations.register_builtin_computations_on_controller(first)
+      let _ = engine.setup(first, options=SetupMigrationOptions::install())
+      let _ = first
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Item", Map([("id", @driver.SqlValue::Text("i"))]))
+      let second = @runtime.Controller::new(schema(["kept", "other"]), driver)
+      @computations.register_builtin_computations_on_controller(second)
+      let diff = engine.generate_migration_diff(second)
+      let mapping : Map[String, String?] = Map([("old", Some("kept"))])
+      let decisions = sm_test_build_decisions(
+        diff,
+        comp_overrides=Map([("Item.phase", ComputationDecisionKind::StateOnly)]),
+        state_mappings=Map([("Item.phase", mapping)]),
+      )
+      let outcome = try {
+        let _ = engine.migrate(
+          second,
+          options=MigrationOptions::new(
+            approved_diff=Some(approve_migration_diff(diff, decisions)),
+            batch_size~,
+            fault_injector=Some(
+              MigrationFaultInjector::with_callback(point => {
+                if point is AfterPending {
+                  mapping["old"] = Some("other")
+                }
+                None
+              }),
+            ),
+          ),
+        )
+        "migrated"
+      } catch {
+        err => @debug.to_string(err)
+      }
+      let phase = driver.query("SELECT \"phase\" FROM \"Item\"", [])[0]
+        .get("phase")
+        .bind(@driver.SqlValue::as_text)
+        .unwrap_or("-")
+      if outcome != "migrated" || phase != "kept" {
+        wrong.push(
+          "\{@debug.to_string(driver.dialect())}, batch \{@debug.to_string(batch_size)}: \{outcome}, \{phase}",
+        )
+      }
+    })
+  }
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
 async test "a value changed in a patch after a rebuilt computation returned it is written as returned" {
   let wrong : Array[String] = []
   for batch_size in rwa_batch_sizes {
