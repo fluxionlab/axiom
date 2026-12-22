@@ -16,6 +16,7 @@ fn crp_controller(
   bindings : Array[@core.ComputationBinding],
   rows~ : (String) -> Array[@computations.TransformRowOutput] = _ => [],
   without? : @core.BindingTarget,
+  identity? : Array[String],
 ) -> @runtime.Controller raise Error {
   let text = fn(name : String) { @core.Property::string(name, nullable=true) }
   let host = fn(name : String) {
@@ -48,7 +49,13 @@ fn crp_controller(
         @core.Entity::new("Q", properties=[text("host")]),
         host("H1"),
         host("H2"),
-        @core.Entity::new("E1", properties=[text("name")]),
+        @core.Entity::new(
+          "E1",
+          properties=[text("name")],
+          identity=identity.map(properties => {
+            @core.EntityIdentity::new("e1", properties)
+          }),
+        ),
         @core.Entity::new("E2", properties=[text("name")]),
       ].filter(e => !(without is Some(Entity(name)) && name == e.name)),
       relations=[link("L1"), link("L2")].filter(r => {
@@ -66,6 +73,26 @@ fn crp_controller(
     rows(rec.id().unwrap_or(""))
   })
   cbs.register_transform_event("row", fn(_ctx, event) { rows(event.record_id) })
+  cbs.register_keyed_projection("keyed", fn(_ctx, _alias, rec, _deps) {
+    rows(rec.id().unwrap_or(""))
+  })
+  // Whatever is in `E1` is of this one, which makes it anew each time.
+  cbs.register_custom_handlers(
+    "anew",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((ctx, _host, _deps) => {
+        let _ = ctx.delete_owned_entity("E1", All, [])
+        for source in ctx.find_records("Src") {
+          for row in rows(source.id().unwrap_or("")) {
+            if row is EntityRow(fields) {
+              let _ = ctx.create_owned_entity("E1", fields, [])
+            }
+          }
+        }
+        @runtime.ComputationOutput::Mutations
+      }),
+    ),
+  )
   cbs.register_custom_handlers(
     "own",
     @computations.CustomComputationHandlers::new(
@@ -96,11 +123,14 @@ fn crp_bind(
 }
 
 ///|
-fn crp_rows_of_src() -> @core.ComputationSpec {
+fn crp_rows_of_src(async_table? : String) -> @core.ComputationSpec {
   Transform(
     @core.TransformSpec::new(
       track=DataTrack(record_name="Src", attribute_query=["v"]),
       callback_name="rows",
+      async_config=async_table.map(table => {
+        @core.AsyncConfig::new(task_record_name=table)
+      }),
     ),
   )
 }
@@ -110,10 +140,11 @@ fn crp_own(
   async_table? : String,
   record~ : String = "Src",
   column~ : String = "v",
+  name~ : String = "own",
 ) -> @core.ComputationSpec {
   Custom(
     @core.CustomComputationSpec::new(
-      name="own",
+      name~,
       data_deps=[
         @core.DataDepSpec::new(
           "src",
@@ -169,8 +200,17 @@ async fn crp_migrate(
     }
     None
   }
+  let event_rebuild = Map([("default_event_handler", handler)])
   try {
-    let diff = engine.generate_migration_diff(ctrl)
+    // The diff finds the deletions with the handler under the target's name.
+    for c in engine.build_manifest(ctrl.schema).computations {
+      event_rebuild[c.data_context] = handler
+    }
+    let handlers = MigrationHandlers::new(
+      event_rebuild~,
+      async_completion=Map([("default_async_handler", _ => None)]),
+    )
+    let diff = engine.generate_migration_diff(ctrl, handlers~)
     let decisions = exec_test_build_decisions(diff).filter(d => {
       deletions is None || !(d is MigrationDecision::DestructiveScope(..))
     })
@@ -180,10 +220,7 @@ async fn crp_migrate(
       options=MigrationOptions::new(
         approved_diff=Some(approve_migration_diff(diff, decisions)),
         batch_size~,
-        handlers=MigrationHandlers::new(
-          event_rebuild=Map([("default_event_handler", handler)]),
-          async_completion=Map([("default_async_handler", _ => None)]),
-        ),
+        handlers~,
       ),
     )
     "ok"
@@ -626,61 +663,268 @@ async test "a Transform declared in place of another deletes no row that was not
 }
 
 ///|
+/// A Transform that makes a row or link when a source is created. It keeps no
+/// account of which it made.
+fn crp_rows_on_create() -> @core.ComputationSpec {
+  Transform(
+    @core.TransformSpec::new(
+      track=EventTrack(event_deps=[
+        @core.EventDepSpec::new("made", "Src", mutation_type=Create),
+      ]),
+      callback_name="row",
+    ),
+  )
+}
+
+///|
+/// `Src` `id` is created, with the row or link of it.
+async fn crp_add_source(
+  ctrl : @runtime.Controller,
+  id : String,
+) -> Unit raise Error {
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("Src", Map([("id", Text(id))]))
+}
+
+///|
+let crp_records : Array[@core.BindingTarget] = [Entity("E1"), Relation("L1")]
+
+///|
+fn crp_keyed(target : @core.BindingTarget) -> @core.ComputationSpec {
+  KeyedProjection(
+    @core.KeyedProjectionSpec::single_source(
+      record_name="Src",
+      attribute_query=["v"],
+      key_properties=if target is Relation(_) {
+        ["source", "target"]
+      } else {
+        ["name"]
+      },
+      callback_name="keyed",
+    ),
+  )
+}
+
+///|
 async test "rows of an earlier computation that kept no account of them are for an operator to decide on" {
-  for target in ([Entity("E1"), Relation("L1")] : Array[@core.BindingTarget]) {
-    iskm_on_both("crp_unknown", async fn(driver) {
-      let engine = MigrationEngine::new()
-      let rows = crp_row(target, false, false)
-      let on_event = crp_bind(
-        "t",
-        target,
-        Transform(
-          @core.TransformSpec::new(
-            track=EventTrack(event_deps=[
-              @core.EventDepSpec::new("made", "Src", mutation_type=Create),
-            ]),
-            callback_name="row",
+  let e1 = @core.BindingTarget::Entity("E1")
+  let l1 = @core.BindingTarget::Relation("L1")
+  // Each sort of computation that makes rows, but a Transform of data that
+  // makes them in the transaction of the source. `planted` ones get theirs
+  // from a worker, which there is none of here.
+  let cases : Array[(@core.BindingTarget, @core.ComputationSpec, Bool)] = [
+    (e1, crp_rows_on_create(), false),
+    (l1, crp_rows_on_create(), false),
+    (e1, crp_own(name="anew"), false),
+    (e1, crp_keyed(e1), false),
+    (l1, crp_keyed(l1), false),
+    (e1, crp_rows_of_src(async_table="RowTasks"), true),
+    (l1, crp_rows_of_src(async_table="RowTasks"), true),
+  ]
+  for case in cases {
+    let (target, earlier, planted) = case
+    // Under the id of the earlier computation, and under an id of its own.
+    for id in ["t", "u"] {
+      iskm_on_both("crp_unknown", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let rows = crp_row(target, false, false)
+        let c1 = crp_controller(driver, [crp_bind("t", target, earlier)], rows~)
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(
+          if planted {
+            crp_controller(
+              driver,
+              [crp_bind("t", target, crp_rows_on_create())],
+              rows~,
+            )
+          } else {
+            c1
+          },
+        )
+        let made = crp_contents(driver, c1, target)
+        assert_eq(made.length(), 2)
+        let state = iskm_state_keys(driver)
+        let c2 = crp_controller(
+          driver,
+          [crp_bind(id, target, crp_rows_of_src())],
+          rows~,
+        )
+        let refused = crp_migrate(engine, c2)
+        let place = if target is Relation(_) {
+          "relation:L1"
+        } else {
+          "entity:E1"
+        }
+        for
+          part in [
+            "UnrebuildableComputation",
+            "'\{id}' is to make the rows of '\{place}' anew",
+            "'t' kept no account",
+            "Remove 't' in a migration of its own",
+          ] {
+          assert_eq((part, refused.contains(part)), (part, true))
+        }
+        assert_eq(crp_contents(driver, c1, target), made)
+        assert_eq(iskm_state_keys(driver), state)
+        // The way the refusal names: without the earlier computation the rows
+        // are of the application, and what takes them over asks to delete them.
+        assert_eq(crp_migrate(engine, crp_controller(driver, [])), "ok")
+        assert_eq(crp_contents(driver, c1, target), made)
+        assert_true(
+          crp_migrate(engine, c2, deletions=[]).contains(
+            "DestructiveComputedOutput",
           ),
-        ),
-      )
-      let c1 = crp_controller(driver, [on_event], rows~)
-      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
-      crp_add_sources(c1)
-      let made = crp_contents(driver, c1, target)
-      assert_eq(made.length(), 2)
-      let c2 = crp_controller(
-        driver,
-        [crp_bind("u", target, crp_rows_of_src())],
-        rows~,
-      )
-      let refused = crp_migrate(engine, c2)
-      assert_true(refused.contains("UnrebuildableComputation"))
-      assert_true(refused.contains("in a migration of its own"))
-      assert_eq(crp_contents(driver, c1, target), made)
-      // The way the refusal names: without the earlier computation the rows are
-      // of the application, and what takes them over is asked what becomes of
-      // them.
-      assert_eq(crp_migrate(engine, crp_controller(driver, [])), "ok")
-      assert_eq(crp_migrate(engine, c2), "ok")
-      assert_eq(crp_contents(driver, c2, target), made)
-    })
+        )
+        assert_eq(crp_contents(driver, c1, target), made)
+        assert_eq(crp_migrate(engine, c2), "ok")
+        assert_eq(crp_contents(driver, c2, target), made)
+        crp_add_source(c2, "s3")
+        assert_eq(crp_contents(driver, c2, target).length(), 3)
+      })
+    }
   }
 }
 
 ///|
 async test "a Transform declared in place of a computation that made no row asks for nothing" {
-  iskm_on_both("crp_no_rows", async fn(driver) {
-    let engine = MigrationEngine::new()
-    let c1 = crp_controller(driver, [crp_bind("t", Entity("E1"), crp_own())])
-    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
-    crp_add_sources(c1)
-    let target = @core.BindingTarget::Entity("E1")
-    let c2 = crp_controller(
-      driver,
-      [crp_bind("u", target, crp_rows_of_src())],
-      rows=crp_row(target, false, false),
-    )
-    assert_eq(crp_migrate(engine, c2, deletions=[]), "ok")
-    assert_eq(crp_contents(driver, c2, target), ["s1", "s2"])
-  })
+  for target in crp_records {
+    for id in ["u", "t"] {
+      iskm_on_both("crp_no_rows", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let rows = crp_row(target, false, false)
+        let c1 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_on_create())],
+          rows~,
+        )
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        let c2 = crp_controller(
+          driver,
+          [crp_bind(id, target, crp_rows_of_src())],
+          rows~,
+        )
+        assert_eq(crp_migrate(engine, c2, deletions=[]), "ok")
+        crp_add_sources(c2)
+        assert_eq(crp_contents(driver, c2, target).length(), 2)
+      })
+    }
+  }
+}
+
+///|
+async test "a computation that keeps no account of its rows stops no migration that need not know them" {
+  let e1 = @core.BindingTarget::Entity("E1")
+  let l1 = @core.BindingTarget::Relation("L1")
+  let made = crp_rows_on_create()
+  let anew = crp_own(name="anew")
+  // The computation, what it is after the migration, and the identity its
+  // record gets.
+  let cases : Array[
+    (
+      @core.BindingTarget,
+      @core.ComputationSpec,
+      @core.ComputationSpec,
+      String,
+      Array[String]?,
+    ),
+  ] = [
+    // It is as it was, and another one is new.
+    (e1, made, made, "1", None),
+    (l1, made, made, "1", None),
+    (e1, anew, anew, "1", None),
+    (e1, crp_keyed(e1), crp_keyed(e1), "1", None),
+    // The handler of the operator rebuilds what follows events.
+    (e1, made, made, "2", None),
+    (l1, made, made, "2", None),
+    // All rows go when their identity changes.
+    (e1, made, crp_rows_of_src(), "1", Some(["name"])),
+  ]
+  for case in cases {
+    let (target, earlier, later, version, identity) = case
+    iskm_on_both("crp_not_asked", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let rows = crp_row(target, false, false)
+      let c1 = crp_controller(
+        driver,
+        [crp_bind("t", target, earlier, version="1")],
+        rows~,
+      )
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      crp_add_sources(c1)
+      let before = crp_contents(driver, c1, target)
+      assert_eq(before.length(), 2)
+      let c2 = crp_controller(
+        driver,
+        [
+          crp_bind("t", target, later, version~),
+          crp_bind("x", Global("g1"), crp_own()),
+        ],
+        rows~,
+        identity?,
+      )
+      let what = "\{@debug.to_string(later)} \{version}"
+      assert_eq((what, crp_migrate(engine, c2)), (what, "ok"))
+      assert_eq((what, crp_contents(driver, c2, target)), (what, before))
+      crp_add_source(c2, "s3")
+      assert_eq((what, crp_contents(driver, c2, target).length()), (what, 3))
+    })
+  }
+}
+
+///|
+async test "a Transform that follows events from now on takes no notice of the account it kept" {
+  for target in crp_records {
+    let rows = crp_row(target, false, false)
+    let made = crp_rows_on_create()
+    // What events make of the rows of a Transform that always followed them,
+    // and of one that kept an account before.
+    let seen : Array[Array[Array[String]]] = []
+    for earlier in [made, crp_rows_of_src()] {
+      iskm_on_both("crp_to_events", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let c1 = crp_controller(driver, [crp_bind("t", target, earlier)], rows~)
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        let c2 = crp_controller(
+          driver,
+          [crp_bind("t", target, made, version="2")],
+          rows~,
+        )
+        assert_eq(crp_migrate(engine, c2), "ok")
+        let steps = [crp_contents(driver, c2, target)]
+        let writer = c2.test_writer(@test_support.TestCap::mint())
+        let _ = writer.update_fact(
+          "Src",
+          Eq("id", Text("s1")),
+          Map([("v", Float(1.0))]),
+        )
+        steps.push(crp_contents(driver, c2, target))
+        let _ = writer.delete_fact("Src", Eq("id", Text("s1")))
+        steps.push(crp_contents(driver, c2, target))
+        crp_add_source(c2, "s3")
+        steps.push(crp_contents(driver, c2, target))
+        seen.push(steps)
+        // Back to data: the account it kept says nothing of the row of `s3`.
+        let c3 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="3")],
+          rows~,
+        )
+        assert_true(crp_migrate(engine, c3).contains("kept no account"))
+        assert_eq(crp_contents(driver, c2, target), steps[3])
+        assert_eq(crp_migrate(engine, crp_controller(driver, [])), "ok")
+        assert_eq(crp_migrate(engine, c3), "ok")
+        assert_eq(
+          crp_contents(driver, c3, target),
+          steps[3].filter(line => !line.contains("s1")),
+        )
+      })
+    }
+    assert_eq(seen.length(), 4)
+    for steps in seen {
+      assert_eq(steps, seen[0])
+    }
+    assert_eq(seen[0].map(lines => lines.length()), [2, 2, 2, 3])
+  }
 }
