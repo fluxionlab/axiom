@@ -210,3 +210,5 @@ src/runtime/protocol.mbt-35-/// The canonical key of this computation target: th
 #    (and without the derived Eq of ComputationNode and ComputationSourceMap, which hold it)
 src/computations/realtime_dict_custom_contract_test.mbt:1250:3
 src/computations/v2_keyed_projection_contract_test.mbt:342:3
+#    with those two assertions taken out, the whole module (all packages and their tests):
+Finished. moon: ran 1 task, now up to date (1 warnings, 0 errors)

@@ -19,3 +19,7 @@ cd "$T"
 perl -0pi -e 's/#derive\(Eq, Debug\)\npub\(all\) enum ComputationTarget/#derive(Debug)\npub(all) enum ComputationTarget/' src/runtime/protocol.mbt
 perl -0pi -e 's/#derive\(Eq, Debug\)\npub\(all\) struct (ComputationNode|ComputationSourceMap)/#derive(Debug)\npub(all) struct $1/g' src/runtime/scheduler.mbt
 moon check --target native 2>&1 | grep -A1 -E '^Error' | grep -oE 'src/[^ ]*' | sort -u
+echo "#    with those two assertions taken out, the whole module (all packages and their tests):"
+perl -0pi -e 's/  assert_eq\(\n    captured\.target,\n.*?\n  \)\n//s' src/computations/realtime_dict_custom_contract_test.mbt
+perl -0pi -e 's/  assert_eq\(\n    handles\[0\]\.target\(\),\n    \@runtime\.ComputationTarget::Entity\("KpCatalogSlot"\),\n  \)\n//s' src/computations/v2_keyed_projection_contract_test.mbt
+moon check --target native 2>&1 | grep -E '^Error|^Finished|^Failed|errors'

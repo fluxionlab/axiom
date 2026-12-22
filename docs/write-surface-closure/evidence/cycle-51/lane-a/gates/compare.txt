@@ -146,6 +146,7 @@ DIFFERS: mut48-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a
     < K5 engine occupancy by raw name: caught, 1 of 61 tests fail, in ['async_task_table_name_key_test.mbt']
     < P0 pin removed everywhere: caught, 8 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
     < P5 pin removed on on_async_scheduled: caught, 6 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
+same: new-pub-lines-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/new-pub-lines-374a350.txt]
 same: outsider-ts-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider-ts-js.txt]
 same: outsider-ts-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider-ts-native.txt]
 same: outsider34-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider34-js.txt]

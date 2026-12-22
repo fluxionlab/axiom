@@ -35,7 +35,7 @@ fix-commit: 36d36f6fcb8af4fa7bac8d6a1364289f8f36f951
   - `src/async_task_table_target_identity_test.mbt`：定义的列换序、重复，列名都是标识符。
   - `src/runtime/computation_owner_pinning_test.mbt`：自报的目标是另一个记录或加宽了的列表，键本来就不同。
   - 应负责的 lane：wbtest（`src/async_computations`，准入函数是私有的）、facade-e2e（两库）。
-- 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh --target native src 648c0d3 'async task table target identity*'` → `Total tests: 8, passed: 8`，`ESCAPE-PROOF: green`；`… src/runtime 648c0d3 'computation owner pinning*'` → `Total tests: 6, passed: 6`，`ESCAPE-PROOF: green`（`E/red/nearest-tests.txt`）。
+- 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh --target native src 648c0d3 'async task table target identity*'` → `Total tests: 8, passed: 8`，`ESCAPE-PROOF: green`；`… src/runtime 648c0d3 'computation owner pinning*'` → `Total tests: 6, passed: 6`，`ESCAPE-PROOF: green`（`E/red/648c0d3-8-nearest-target-identity.*.txt`、`648c0d3-9-nearest-owner-pinning.*.txt`）。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：应用给出的目标，既有测试只取了标识符组成的名字，变化的是列序、重复与记录。缺的维度是名字里的字符：编码自己的分隔符、转义符与空串。
 - 要补的覆盖（层、推导方法、目标文件）：
@@ -74,9 +74,9 @@ fix-commit: 36d36f6fcb8af4fa7bac8d6a1364289f8f36f951
   | 清单的 `data_context`：`migration/manifest.mbt:3126`–`:3154`、`:3347`、`:3401`、`:3455`，`migration/diff.mbt:2572`–`:2841`，`migration/recompute_executor.mbt:1272`、`:1305`、`:1345`、`:1427`、`:1446`、`:2031`、`:3155` | 声明，或由声明写出的清单 | 不受影响；清单的编码本步不改（该任务账本 N-75） |
   | 依赖键：`runtime/scheduler.mbt:68`–`:140`、`:983`、`:2148`，`runtime/controller.mbt:1319`，`computations/agg_common.mbt:1071`，`computations/deps_common.mbt:719` | 依赖键由 handle 给出，异步定义与应用的 handle 可以写任何字符串。它说的是读什么，不是计算写哪个目标；与它比较的生产者的目标取自已解析的 handle，解析时核对过，由声明的标识符组成 | 不经这两个键函数；依赖键决定的是这个计算何时被唤醒、排在谁之后 |
 
-  不经键直接比较 `ComputationTarget` 的非测试代码没有：去掉它的 `Eq` 之后，编译报错只在两个测试文件里（`E/census.txt` 第 5 节）。
+  不经键直接比较 `ComputationTarget` 的非测试代码没有：去掉它的 `Eq` 之后，编译报错只有两处测试断言；去掉那两处，整个模块通过检查（`E/census.txt` 第 5 节）。
 - red-first 证明（修复后；命令与结果）：
-  - 修复前：`TMPDIR=<暂存目录> bash docs/write-surface-closure/evidence/cycle-51/lane-a/red.sh`。它在工作区对修复前的提交 `648c0d3` 运行 `scripts/escape-proof.sh`，再在 `7b1c270`（缺陷被查出的提交）的检出里、只放进五个新测试文件，对 `7b1c270` 运行。后者不能在工作区直接跑，因为其间第 (5b) 步改了签名，同包的别的测试文件在 `7b1c270` 上编译不过。两处结果相同，native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`：全称检查 2 块、端到端 3 块、迁移 1 块、自报的目标 3 块全部失败；键的写法 3 块失败 2 块，通过的一块断言标识符的键不变。三个对照块在修复前就是 green（`E/red/summary.txt`）。
+  - 修复前：`TMPDIR=<暂存目录> bash docs/write-surface-closure/evidence/cycle-51/lane-a/red.sh`。它在红测试提交 `2dee63d` 的检出里对修复前的提交 `648c0d3` 运行 `scripts/escape-proof.sh`，再在 `7b1c270`（缺陷被查出的提交）的检出里、只放进五个新测试文件，对 `7b1c270` 运行。后者不能在 `2dee63d` 的检出里跑，因为其间第 (5b) 步改了签名，同包的别的测试文件在 `7b1c270` 上编译不过。两处结果相同，native 与 js 都是 `ESCAPE-PROOF: red [test-failure]`：全称检查 2 块、端到端 3 块、迁移 1 块、自报的目标 3 块全部失败；键的写法 3 块失败 2 块，通过的一块断言标识符的键不变。三个对照块在修复前就是 green（`E/red/summary.txt`）。
   - 修复后：五个文件 15 块在 `fix-commit` 上全部通过，native 与 js；`src/core` 的 3 块另在 wasm-gc 上通过（`green.sh`，`E/green/summary.txt`）。
   - 修复：`canonical_key` 在名字里的 `\`、`.`、`,` 前加 `\`，空名写作 `\e`，列取 `canonical_target_properties`；`source_key` 换成 `BindingTarget` 后取 `canonical_key`。没有改任何一处比较，没有公开接口的变化。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收者查出）。最小 schema 是 `src/async_task_table_target_key_test.mbt` 的 `ttk_schema`。

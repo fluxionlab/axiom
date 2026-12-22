@@ -17,6 +17,7 @@ mkdir -p "$O" "$W/tmp"; export TMPDIR="$W/tmp"
 bash $E/cycle-38/lane-a/gates.sh $R $W/g38 > $O/gates38-on-$R.txt 2>&1; echo "gates38 exit $?"
 for t in native js; do python3 -B $E/cycle-38/lane-a/acceptor/outsider_ts.py "$REPO" $R $t $W/ots-$t > $O/outsider-ts-$t.txt 2>&1; echo "outsider_ts $t exit $?"; done
 python3 -I $E/cycle-40/lane-a/acceptor/body_cmp.py "$REPO" aefaae5 $R > $O/body-cmp-$R.txt 2>&1; echo "body_cmp exit $?"
+bash $E/cycle-28/lane-a/06-new-pub-lines.sh $R > $O/new-pub-lines-$R.txt 2>&1; echo "06 exit $?"
 bash $E/cycle-25/gate/07-ungated-storage-symbols.sh $R > $O/07-ungated-$R.txt 2>&1; echo "07 exit $?"
 sed "s#/private/tmp/claude-501/s/189661908435/scratchpad/c34-outsider/#$W/c34-outsider/#" $E/cycle-34/outsider.py > "$W/outsider-c34.py"
 for t in native js; do python3 -B "$W/outsider-c34.py" $R $t > $O/outsider34-$t.txt 2>&1; echo "outsider34 $t exit $?"; done
@@ -40,5 +41,8 @@ for x in "src/acc48_comma_probe_test.mbt comma" "src/migration/acc48_comma_migra
   { echo "# $1 on src/ of $R"; (cd "$T" && moon test --target native "$1" 2>&1 | grep -vE '^Warning|^ *[0-9]* *│|─|╭|╰|^ +│|^ *$'); } > $O/$2-$R.txt
   echo "$2: $(grep -E '^Total tests' $O/$2-$R.txt)"
 done
+# the closure of the recorded events (cycle 50), with its outputs in gates/ and not in cycle-50/
+mkdir -p "$O/closure"; sed "s#> \"\$HERE/\$t.txt\"#> \"$REPO/$O/closure/\$t.txt\"#" $E/cycle-50/lane-a/closure/run.sh > "$W/closure-run.sh"
+grep -c "$O/closure" "$W/closure-run.sh"; STEP=$R bash "$W/closure-run.sh"; echo "closure exit $?"
 python3 -I $A/mut48.py "$REPO" $R $W/mut48 > $O/mut48-$R.txt 2>&1; echo "mut48 exit $?"
 bash "$(dirname "$0")/compare-gates.sh" $R
