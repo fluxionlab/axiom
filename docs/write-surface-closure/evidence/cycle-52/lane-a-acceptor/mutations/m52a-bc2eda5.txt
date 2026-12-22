@@ -114,4 +114,18 @@
  1029.2  PASSES m52a G6  an increment kept out is reported as another failure: 0 failing of 1111 (whole native suite, 159s)
  1029.2  done: 8 BROKEN, 1 CRASHED, 9 PASSES, 27 caught
 exit 1
-# The 8 BROKEN ones were a mistake of the conversion; m52a.json has them corrected, results in ../probes/acc52-more-output.txt
+# The 8 BROKEN ones were a mistake of the conversion. m52a.json has them corrected; the same tool with --only 'm52a O':
+   15.8  unchanged source: PASSES, 0 failing of 50 in the 7 selected files
+   21.2  6 trees ready, 8 variants
+   76.7  caught m52a O  the older key of Sum is not known: 1 failing of 50 (files, 21s)
+            storage/internal_state_key_test.mbt:612 ("a storage looks once for rows under the older key format, on its first access to state")
+  158.4  PASSES m52a O  the older key of SequenceCounter is not known: 0 failing of 1111 (whole native suite, 109s)
+  241.6  caught m52a O  the older key of TransformSource is not known: 1 failing of 1111 (whole native suite, 192s)
+            v21_batch_create_and_facade_test.mbt:520 ("create_facts_batch 260-row single-transaction IVM benchmark (SQLite & Postgres)")
+  322.3  PASSES m52a O  the older key of ProjectionKey is not known: 0 failing of 1111 (whole native suite, 164s)
+  404.2  PASSES m52a O  the older key of JoinItem is not known: 0 failing of 1111 (whole native suite, 163s)
+  486.0  PASSES m52a O  the older key of TransformIndex is not known: 0 failing of 1111 (whole native suite, 164s)
+  566.6  PASSES m52a O  the older key of ProjectionSource is not known: 0 failing of 1111 (whole native suite, 162s)
+  645.8  PASSES m52a O  the older key of RealTime is not known: 0 failing of 1111 (whole native suite, 160s)
+  645.8  done: 6 PASSES, 2 caught
+exit 0

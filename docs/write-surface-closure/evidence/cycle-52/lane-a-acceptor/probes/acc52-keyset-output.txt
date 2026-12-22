@@ -51,5 +51,6 @@ C TransformSource: Total tests: 3, passed: 2, failed: 1.
 C TransformIndex: Total tests: 3, passed: 2, failed: 1.
 C2 : Total tests: 3, passed: 1, failed: 2.
 C3 : Total tests: 3, passed: 2, failed: 1.
-## js, after node_modules was linked into the clone
+## js, after node_modules was linked into the clone (moon test --target js src/migration/acc52_keyset_wbtest.mbt; printed values left out)
 Total tests: 3, passed: 3, failed: 0.
+exit 0
