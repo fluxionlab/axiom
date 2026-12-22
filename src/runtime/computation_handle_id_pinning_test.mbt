@@ -1,9 +1,8 @@
 // The scheduler is built from the handles `Controller::resolved_handles` gives:
-// the id and target of an application-built handle are read once when handles
-// are resolved and pinned, whether the handle came from a factory for a schema
-// binding or was offered for a declared asynchronous computation. A handle
-// that answers differently on later calls does not change what the scheduler
-// reads.
+// the id is the one the schema declares, whatever the application-built handle
+// reports then or later, and its target is read once when handles are resolved
+// and pinned, whether the handle came from a factory for a schema binding or
+// was offered for a declared asynchronous computation.
 
 ///|
 /// Reports `first_id` from its first `id()` call and `later_id` from every later
@@ -153,24 +152,24 @@ fn shadow_handle_ids(
 }
 
 ///|
-test "a declared asynchronous computation's handle keeps the id read when handles were resolved" {
+test "a declared asynchronous computation's handle has the declared id, whatever it reports then or later" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let ctrl = @runtime.Controller::new(id_pinning_schema(true), driver)
   ctrl.register_declared_computation(id_drift_handle())
   assert_eq(shadow_handle_ids(ctrl), [
-    ("id_read_when_resolved", "id_read_when_resolved"),
+    ("declared_on_shadow", "declared_on_shadow"),
   ])
 }
 
 ///|
-test "a factory-built handle keeps the id read when handles were resolved" {
+test "a factory-built handle has the declared id, whatever it reports then or later" {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let ctrl = @runtime.Controller::new(id_pinning_schema(false), driver)
   ctrl.register_custom_computation_binding_factory("probe", fn(_id, _t, _b) {
     id_drift_handle()
   })
   assert_eq(shadow_handle_ids(ctrl), [
-    ("id_read_when_resolved", "id_read_when_resolved"),
+    ("declared_on_shadow", "declared_on_shadow"),
   ])
 }
 

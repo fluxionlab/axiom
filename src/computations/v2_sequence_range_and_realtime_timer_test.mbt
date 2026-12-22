@@ -446,8 +446,103 @@ async fn verify_m032_scoped_sequence_range_suite(
     ],
   )
 
+  let k_scope = @core.ScopedSequenceScopeItem::ScalarScope(
+    name="k",
+    scalar_type=@core.ScalarType::String,
+    path="k",
+  )
+  let mul_overflow_spec = @core.ScopedSequenceSpec::new(
+    name="sr_mul_overflow",
+    scope=[k_scope],
+    initial_value=1L,
+    step=5000000000000000000L,
+  )
+  let add_overflow_spec = @core.ScopedSequenceSpec::new(
+    name="sr_add_overflow",
+    scope=[k_scope],
+    initial_value=9223372036854775800L,
+    step=5L,
+  )
+  let int_scope_spec = @core.ScopedSequenceSpec::new(name="sr_int_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="year",
+      scalar_type=@core.ScalarType::Int,
+      path="year",
+    ),
+  ])
+  let bool_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bool_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="flag",
+      scalar_type=@core.ScalarType::Boolean,
+      path="flag",
+    ),
+  ])
+  let bytes_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bytes_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="bin",
+      scalar_type=@core.ScalarType::Bytes,
+      path="bin",
+    ),
+  ])
+  let float_scope_spec = @core.ScopedSequenceSpec::new(name="sr_float_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="ratio",
+      scalar_type=@core.ScalarType::Float,
+      path="ratio",
+    ),
+  ])
+  let dec_scope_spec = @core.ScopedSequenceSpec::new(name="sr_dec_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="rate",
+      scalar_type=@core.ScalarType::Decimal(precision=10, scale=2),
+      path="rate",
+    ),
+  ])
+  let json_scope_spec = @core.ScopedSequenceSpec::new(name="sr_json_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="meta",
+      scalar_type=@core.ScalarType::Json,
+      path="meta",
+    ),
+  ])
+  let ts_scope_spec = @core.ScopedSequenceSpec::new(name="sr_ts_scope", scope=[
+    @core.ScopedSequenceScopeItem::ScalarScope(
+      name="at_ms",
+      scalar_type=@core.ScalarType::Timestamp,
+      path="at_ms",
+    ),
+  ])
+  let max_bound_spec = @core.ScopedSequenceSpec::new(
+    name="sr_max_bound",
+    scope=[k_scope],
+    initial_value=9223372036854775807L,
+    step=1L,
+  )
+  let misc = @core.Entity::new(
+    "SrMisc",
+    properties=[
+      @core.Property::string("k"),
+      @core.Property::int("year"),
+      @core.Property::boolean("flag"),
+      @core.Property::bytes("bin"),
+      @core.Property::float("ratio"),
+      @core.Property::decimal("rate", precision=10, scale=2),
+      @core.Property::json("meta"),
+      @core.Property::timestamp("at_ms"),
+      ..[
+        mul_overflow_spec, add_overflow_spec, int_scope_spec, bool_scope_spec, bytes_scope_spec,
+        float_scope_spec, dec_scope_spec, json_scope_spec, ts_scope_spec, max_bound_spec,
+      ].map(fn(spec) {
+        @core.Property::int(
+          spec.name,
+          nullable=true,
+          computation=Some(@core.ComputationSpec::ScopedSequence(spec)),
+        )
+      }),
+    ],
+  )
   let schema = @core.Schema::new(
-    entities=[org, order, legacy_inv, invoice, filtered_inv, tag],
+    entities=[org, order, legacy_inv, invoice, filtered_inv, tag, misc],
     relations=[order_org_rel, inv_order_rel, org_tag_rel],
   )
   let ctrl = @runtime.Controller::new(schema, driver)
@@ -515,31 +610,25 @@ async fn verify_m032_scoped_sequence_range_suite(
   let ord1_id = ord1.id().unwrap()
   let ord2_id = ord2.id().unwrap()
 
-  // --- A. Empty scope (`""` and `"[]"`) ---
-  let empty_spec = @core.ScopedSequenceSpec::new(
-    name="sr_global_empty_scope",
-    scope=[],
+  // --- A. A sequence the schema does not declare gives no number and leaves no counter ---
+  let undeclared_spec = @core.ScopedSequenceSpec::new(
+    name="sr_undeclared",
+    scope=[k_scope],
     initial_value=1L,
     step=1L,
   )
-  let e_r1 = @computations.reserve_sequence_range(ctrl, empty_spec, "", 3)
-  assert_eq(e_r1.sequence_name, "sr_global_empty_scope")
-  assert_eq(e_r1.scope_key, "[]")
-  assert_eq(e_r1.start, 1L)
-  assert_eq(e_r1.end, 3L)
-  assert_eq(e_r1.step, 1L)
-  assert_eq(e_r1.count, 3)
-  assert_eq(e_r1.values(), [1L, 2L, 3L])
-  let e_r2 = @computations.reserve_sequence_range(ctrl, empty_spec, "[]", 2)
-  assert_eq(e_r2.scope_key, "[]")
-  assert_eq(e_r2.values(), [4L, 5L])
-  for bad_empty in ["foo", "{}", "[1]", "   "] {
-    assert_seq_computation_failed_async("empty scope reject " + bad_empty, async fn() {
-      let _ = @computations.reserve_sequence_range(
-        ctrl, empty_spec, bad_empty, 1,
-      )
-    })
-  }
+  assert_seq_computation_failed_async("reject undeclared sequence", async fn() {
+    let _ = @computations.reserve_sequence_range(ctrl, undeclared_spec, "x", 3)
+  })
+  assert_eq(
+    driver
+    .query(
+      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '%sr_undeclared%'",
+      [],
+    )
+    .length(),
+    0,
+  )
 
   // --- B. Single-dim RefScope (`order.org`) + ScalarScope (`initialize_from`) interleaved ---
   // Batch reserve FIRST on T-batch (must seed from 50 -> [52, 54, 56])
@@ -854,75 +943,18 @@ async fn verify_m032_scoped_sequence_range_suite(
   assert_seq_computation_failed_async("reject empty name", async fn() {
     let _ = @computations.reserve_sequence_range(ctrl, empty_name_spec, "", 1)
   })
-  let mul_overflow_spec = @core.ScopedSequenceSpec::new(
-    name="sr_mul_overflow",
-    scope=[],
-    initial_value=1L,
-    step=5000000000000000000L,
-  )
   assert_seq_computation_failed_async("reject step*count overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, mul_overflow_spec, "", 2)
+    let _ = @computations.reserve_sequence_range(
+      ctrl, mul_overflow_spec, "x", 2,
+    )
   })
-  let add_overflow_spec = @core.ScopedSequenceSpec::new(
-    name="sr_add_overflow",
-    scope=[],
-    initial_value=9223372036854775800L,
-    step=5L,
-  )
   assert_seq_computation_failed_async("reject counter+delta overflow", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, add_overflow_spec, "", 3)
+    let _ = @computations.reserve_sequence_range(
+      ctrl, add_overflow_spec, "x", 3,
+    )
   })
 
   // Invalid single-dim and multi-dim scope_key cases
-  let int_scope_spec = @core.ScopedSequenceSpec::new(name="sr_int_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="year",
-      scalar_type=@core.ScalarType::Int,
-      path="year",
-    ),
-  ])
-  let bool_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bool_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="flag",
-      scalar_type=@core.ScalarType::Boolean,
-      path="flag",
-    ),
-  ])
-  let bytes_scope_spec = @core.ScopedSequenceSpec::new(name="sr_bytes_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="bin",
-      scalar_type=@core.ScalarType::Bytes,
-      path="bin",
-    ),
-  ])
-  let float_scope_spec = @core.ScopedSequenceSpec::new(name="sr_float_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="ratio",
-      scalar_type=@core.ScalarType::Float,
-      path="ratio",
-    ),
-  ])
-  let dec_scope_spec = @core.ScopedSequenceSpec::new(name="sr_dec_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="rate",
-      scalar_type=@core.ScalarType::Decimal(precision=10, scale=2),
-      path="rate",
-    ),
-  ])
-  let json_scope_spec = @core.ScopedSequenceSpec::new(name="sr_json_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="meta",
-      scalar_type=@core.ScalarType::Json,
-      path="meta",
-    ),
-  ])
-  let ts_scope_spec = @core.ScopedSequenceSpec::new(name="sr_ts_scope", scope=[
-    @core.ScopedSequenceScopeItem::ScalarScope(
-      name="at_ms",
-      scalar_type=@core.ScalarType::Timestamp,
-      path="at_ms",
-    ),
-  ])
   // Valid raw/JSON scalar cases across all remaining ScalarTypes
   assert_eq(
     @computations.reserve_sequence_range(ctrl, int_scope_spec, "2026", 1).scope_key,
@@ -973,16 +1005,10 @@ async fn verify_m032_scoped_sequence_range_suite(
   assert_eq(ts_r1.scope_key, "[[\"at_ms\",\"timestamp\",\"1700000000123\"]]")
   assert_eq(ts_r1.values(), [1L])
   // Exact Int64::max_value boundary: allocating max_value succeeds, subsequent +1 fails cleanly
-  let max_bound_spec = @core.ScopedSequenceSpec::new(
-    name="sr_max_bound",
-    scope=[],
-    initial_value=9223372036854775807L,
-    step=1L,
-  )
-  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
+  let max_r = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
   assert_eq(max_r.values(), [9223372036854775807L])
   assert_seq_computation_failed_async("reject overflow past Int64::max_value", async fn() {
-    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "", 1)
+    let _ = @computations.reserve_sequence_range(ctrl, max_bound_spec, "x", 1)
   })
   // Invalid scalar / ref / multi-dim cases
   for
