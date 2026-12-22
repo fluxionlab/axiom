@@ -161,6 +161,8 @@ async test "zz rsm" {
     (["version"], None),
     (["version"], Some(["phase", "version"])),
     (["phase"], Some(["phase", "version"])),
+    (["phase", "version"], Some(["version"])),
+    (["phase", "version"], Some(["phase"])),
   ]
   for case in cases {
     for mapped in [true, false] {

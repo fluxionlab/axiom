@@ -23,7 +23,8 @@
 | | `BG3` | 以整数、布尔、空给出 `_isDeleted_` |
 | `zz_bh` | `BH1` | 目标含 `_isDeleted_` 而一行都不删，或 diff 时模拟做不了 |
 | `zz_bi` | `BI1` | 另一个 id 的记录里写着应用的行 |
+| `zz_bj`、`zz_bj_fix` | `BJ1` | 目标是视图自己声明的列；这两个文件不依赖本路的测试，可以放到基线上 |
 
-`zz_bg` 到 `zz_bi` 用到 `zz_bb`、`zz_bc` 里的辅助函数，要一起放。
+除 `zz_bj` 外，各文件共用 `zz_bb`、`zz_bc` 里的辅助函数，要一起放。`BC1` 的「view set」只交回 `_isDeleted_`，因为没有计算能写视图自己的列（`BJ1`）。`view-columns-2b96e69.txt` 是 `BJ1` 在基线上的输出。
 
 `before-fix.txt`：`zz_bb`、`zz_bd`、`zz_be`、`zz_bf`、`zz_bg` 在 `248dadb` 的产品代码（状态与行的修复之前）配 `edb1d33` 的测试文件上的输出。`rsm-2b96e69.txt`：`zz_ba_rsm` 在基线上的输出。`zz_c51_migration_owner`（复评 c51 的探针）在 `edb1d33` 上的输出在 `c51-migration-owner.txt`。

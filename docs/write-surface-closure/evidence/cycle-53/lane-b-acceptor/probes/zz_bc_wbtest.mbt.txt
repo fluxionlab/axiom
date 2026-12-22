@@ -147,6 +147,9 @@ async test "bc deleting through a view or a link" {
               let gone = host != "p2"
               if target is Property(..) {
                 Value(if gone { del } else { Null })
+              } else if target is Properties(record="V", ..) {
+                // No computation can write a column a view declares (`BJ1`).
+                if gone { RecordPatch(Map([("_isDeleted_", del)])) } else { Skip }
               } else {
                 RecordPatch(
                   Map([
