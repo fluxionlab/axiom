@@ -1,0 +1,122 @@
+rewrite.py on 4176e0c against 38cca34
+same: src/computations/numeric_agg_contract_test.mbt
+same: src/computations/realtime_dict_custom_contract_test.mbt
+DIFFERS: src/computations/scoped_sequence_host_boundary_test.mbt
+154,155c154
+< /// `__axiom_seq__:<seq_name>:<scope_json>` counter keys for `ScopedSequence`
+< /// and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
+---
+> /// counter keys of the one key format for `ScopedSequence`, at least one, and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
+158c157
+< ) -> Unit {
+---
+> ) -> Unit raise Error {
+160c159
+<     "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_seq_%'",
+---
+>     "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+162a162
+>   let mut counters = 0
+173c173
+<         if !k.has_prefix("__axiom_seq__:") {
+---
+>         if k.has_prefix("__axiom_seq") {
+175a176,179
+>         if @storage.decode_internal_state_key(k)
+>           is Some((_, SequenceCounter(..))) {
+>           counters = counters + 1
+>         }
+179a184
+>   assert_true(counters > 0)
+same: src/computations/state_machine_contract_test.mbt
+same: src/computations/transform_contract_test.mbt
+same: src/computations/v2_bool_agg_dual_counter_test.mbt
+same: src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+DIFFERS: src/core/accepts_manual_value_test.mbt
+6c6,9
+< fn amv_sequence(allow_manual_value : Bool) -> @core.ComputationSpec {
+---
+> fn amv_sequence(
+>   allow_manual_value : Bool,
+>   name~ : String = "seq",
+> ) -> @core.ComputationSpec {
+9c12
+<       name="seq",
+---
+>       name~,
+54c57
+<               computation=Some(amv_sequence(true)),
+---
+>               computation=Some(amv_sequence(true, name="seq_m")),
+74c77
+<     ("In1", amv_sequence(false)),
+---
+>     ("In1", amv_sequence(false, name="seq_in1")),
+same: src/migration/execution_contract_wbtest.mbt
+DIFFERS: src/migration/internal_state_key_wbtest.mbt
+380a381,543
+> 
+> ///|
+> /// Two parts that match every host in `ids`, counted anew by a migration.
+> async fn iskm_recount(
+>   ids : Array[String],
+>   driver : &@driver.DatabaseDriver,
+> ) -> Unit raise Error {
+>   let engine = MigrationEngine::new()
+>   let c1 = iskm_controller(engine, driver, iskm_every_schema(false), true)
+>   let tw = c1.test_writer(@test_support.TestCap::mint())
+>   for id in ids {
+>     let _ = tw.create_fact(
+>       "Box",
+>       Map([
+>         ("id", @driver.SqlValue::Text(id)),
+>         ("code", @driver.SqlValue::Text("x")),
+>       ]),
+>     )
+>   }
+>   for _ in 0..<2 {
+>     let _ = tw.create_fact(
+>       "Part",
+>       Map([
+>         ("code", @driver.SqlValue::Text("x")),
+>         ("ok", @driver.SqlValue::Bool(true)),
+>       ]),
+>     )
+>   }
+>   let c2 = iskm_controller(engine, driver, iskm_every_schema(true), false)
+>   assert_eq(iskm_migrate(engine, c2), "accepted")
+>   for id in ids {
+>     let key = @storage.internal_state_key(
+>       "box_ok",
+>       BooleanCounters(host_id=Some(id)),
+>     )
+>     assert_eq(
+>       (id, c2.get_global_value(key)),
+>       (id, Some(@driver.SqlValue::Text("{\"t\":2,\"m\":2}"))),
+>     )
+>   }
+>   assert_eq(iskm_state_rows(driver).length(), ids.length())
+> }
+> 
+> ///|
+> async test "the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts" {
+>   let ids = ["b1", "b:1", "\\", "a\\0b", "1:x:", "b%", "é😀"]
+>   iskm_on_both("iskm_ids", async fn(driver) { iskm_recount(ids, driver) })
+>   // PostgreSQL stores no NUL.
+>   iskm_recount([..ids, "n\u{0}l"], @driver.SqliteDriver::open_memory())
+> }
+> 
+> ///|
+> fn iskm_states_schema(second : String) -> @core.Schema raise @core.SchemaError {
+>   @core.Schema::new(entities=[
+>     @core.Entity::new("Ticket", properties=[
+>       @core.Property::string("title"),
+>       @core.Property::string(
+>         "status",
+>         nullable=true,
+same: src/migration/kill_resume_contract_wbtest.mbt
+same: src/migration/v2_bool_agg_backfill_wbtest.mbt
+same: src/migration/v2_column_promotion_and_takeover_wbtest.mbt
+same: src/migration/v2_modular_migration_contract_wbtest.mbt
+same: src/storage/driver_differential_fuzz_test.mbt
+same: src/storage/write_path_structural_fuzz_test.mbt

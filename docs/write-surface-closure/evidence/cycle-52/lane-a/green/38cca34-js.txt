@@ -1,0 +1,20 @@
+38cca34, target js
+src/computations/numeric_agg_contract_test.mbt: Total tests: 18, passed: 18, failed: 0.
+src/computations/realtime_dict_custom_contract_test.mbt: Total tests: 12, passed: 12, failed: 0.
+src/computations/scoped_sequence_host_boundary_test.mbt: Total tests: 6, passed: 6, failed: 0.
+src/computations/state_machine_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+src/computations/transform_contract_test.mbt: Total tests: 8, passed: 8, failed: 0.
+src/computations/v2_bool_agg_dual_counter_test.mbt: Total tests: 3, passed: 3, failed: 0.
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt: Total tests: 4, passed: 4, failed: 0.
+src/core/accepts_manual_value_test.mbt: Total tests: 2, passed: 2, failed: 0.
+src/core/scoped_sequence_name_owner_test.mbt: Total tests: 3, passed: 3, failed: 0.
+src/internal_state_key_test.mbt: Total tests: 12, passed: 12, failed: 0.
+src/migration/execution_contract_wbtest.mbt: Total tests: 2, passed: 2, failed: 0.
+src/migration/internal_state_key_wbtest.mbt: Total tests: 8, passed: 8, failed: 0.
+src/migration/kill_resume_contract_wbtest.mbt: Total tests: 2, passed: 2, failed: 0.
+src/migration/v2_bool_agg_backfill_wbtest.mbt: Total tests: 2, passed: 2, failed: 0.
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt: Total tests: 8, passed: 8, failed: 0.
+src/migration/v2_modular_migration_contract_wbtest.mbt: Total tests: 6, passed: 6, failed: 0.
+src/storage/driver_differential_fuzz_test.mbt: Total tests: 2, passed: 2, failed: 0.
+src/storage/internal_state_key_test.mbt: Total tests: 9, passed: 9, failed: 0.
+src/storage/write_path_structural_fuzz_test.mbt: Total tests: 3, passed: 3, failed: 0.

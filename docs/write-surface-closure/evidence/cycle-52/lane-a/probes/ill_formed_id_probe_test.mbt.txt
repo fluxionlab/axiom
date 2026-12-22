@@ -1,0 +1,61 @@
+///|
+/// What becomes of an id with a NUL or with half a surrogate pair, without any
+/// computation. Copy to src/ of a checkout; one text and one database at a time,
+/// because the native driver ends the process on some.
+async fn ill_formed(d : &@driver.DatabaseDriver, h : String) -> String {
+  try {
+    let schema = @core.Schema::new(entities=[
+      @core.Entity::new("Course", properties=[@core.Property::string("title")]),
+    ])
+    let ctrl = @runtime.Controller::new(schema, d)
+    ctrl.setup()
+    let r = ctrl
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Course",
+        Map([
+          ("id", @driver.SqlValue::Text(h)),
+          ("title", @driver.SqlValue::Text("t")),
+        ]),
+      )
+    let rows = d.query("SELECT \"id\" FROM \"Course\"", [])
+    "returned the id given: " +
+    (r.id() == Some(h)).to_string() +
+    "; stored it: " +
+    (rows[0].get_at(0) == Some(@driver.SqlValue::Text(h))).to_string()
+  } catch {
+    e => "refused: " + @debug.to_string(e).split("\n").to_array().map(l => l.to_string()).join(" ")
+  }
+}
+
+///|
+fn ill_formed_half() -> String {
+  let out = StringBuilder()
+  out.write_string("h")
+  out.write_char((0xD800).unsafe_to_char())
+  out.to_string()
+}
+
+///|
+async test "nul sqlite" {
+  println("PROBE nul sqlite: " + ill_formed(@driver.SqliteDriver::open_memory(), "a\u{0}b"))
+}
+
+///|
+async test "nul pg" {
+  @driver.with_isolated_pg_db("ill", async fn(pg) {
+    println("PROBE nul pg: " + ill_formed(pg, "a\u{0}b"))
+  })
+}
+
+///|
+async test "half sqlite" {
+  println("PROBE half sqlite: " + ill_formed(@driver.SqliteDriver::open_memory(), ill_formed_half()))
+}
+
+///|
+async test "half pg" {
+  @driver.with_isolated_pg_db("ill", async fn(pg) {
+    println("PROBE half pg: " + ill_formed(pg, ill_formed_half()))
+  })
+}

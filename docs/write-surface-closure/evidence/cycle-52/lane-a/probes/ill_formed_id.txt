@@ -1,0 +1,9 @@
+# ill_formed_id_probe_test.mbt.txt in src/ of c81230d
+native: PROBE nul sqlite: returned the id given: true; stored it: true 
+native: PROBE nul pg: returned the id given: true; stored it: false 
+native: PanicError Error: failed to run test for target Native 
+native: PanicError Error: failed to run test for target Native 
+js: PROBE nul sqlite: returned the id given: true; stored it: true 
+js: PROBE nul pg: refused: Storage(   Driver(     QueryFailed(       sqlstate=Some("22021"),       message="invalid byte sequence for encoding \"UTF8\": 0x00",     ),   ), ) 
+js: PROBE half sqlite: returned the id given: true; stored it: false 
+js: PROBE half pg: returned the id given: true; stored it: false 
