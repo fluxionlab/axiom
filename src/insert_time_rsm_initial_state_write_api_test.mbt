@@ -1,26 +1,17 @@
 // Insert-time materialization of `RecordStateMachine` initial state and initial
-// version on the write APIs that no other test exercises on a record with a
-// state machine:
+// version on the write API that no other test exercises on a record with a
+// state machine: `ActionWriteContext::create_relation` (a handler inserting a
+// link), in a dispatch of its own and in one inside a business transaction.
 //
-// - `ActionWriteContext::create_relation` (a handler inserting a link);
-// - `BusinessTransactionScope::create_relation`;
-// - `StorageTransactionScope::create_fact` and `create_facts_batch`.
-//
-// These paths already materialized the initial values before every runtime
-// insert went through the row-insert entry; the tests keep each of them bound
-// to it. The state columns are declared `nullable=false`, so a path that skips
-// the entry fails the insert. The shared helpers live in
+// This path already materialized the initial values before every runtime
+// insert went through the row-insert entry; the tests keep it bound to it. The
+// state columns are declared `nullable=false`, so a path that skips the entry
+// fails the insert. The shared helpers live in
 // `insert_time_rsm_initial_state_test.mbt` and
 // `insert_time_rsm_initial_state_paths_test.mbt`.
 
 ///|
 fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
-  let doc = @core.Entity::new("WaDoc", properties=[
-    @core.Property::string("title"),
-    @core.Property::string("priority", nullable=true),
-    @core.Property::string("status", nullable=false),
-    @core.Property::int("version", nullable=false),
-  ])
   let side_a = @core.Entity::new("WaA", properties=[
     @core.Property::string("title"),
   ])
@@ -44,7 +35,7 @@ fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
   @core.Schema::compile([
     @core.SchemaModule::new(
       "itrsw_mod",
-      entities=[doc, side_a, side_b],
+      entities=[side_a, side_b],
       relations=[pin],
       interactions=[
         @core.Interaction::public(
@@ -59,11 +50,9 @@ fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
             ]),
           ),
         ),
-        itrs_advance_interaction("CloseWaDoc"),
         itrs_advance_interaction("CloseWaPin"),
       ],
       computation_bindings=[
-        itrs_state_machine_binding("itrsw_doc_rsm", "WaDoc", "CloseWaDoc"),
         itrs_state_machine_binding("itrsw_pin_rsm", "WaPin", "CloseWaPin"),
       ],
     ),
@@ -150,43 +139,35 @@ async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
     "Create(status=escalated,version=0)",
   )
 
-  // `BusinessTransactionScope::create_relation`.
+  // The same handler inside a business transaction.
   let _ = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="itrsw_btx"),
     async fn(scope) {
-      let _ = scope.create_relation(
-        "WaPin",
-        a,
-        b3,
-        properties=Map([("label", itrs_text("btx"))]),
+      let res = scope.dispatch(
+        "PinWa",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("a_id", itrs_text(a)),
+            ("b_id", itrs_text(b3)),
+            ("label", itrs_text("btx")),
+          ]),
+        ),
       )
+      assert_true(res.error is None)
     },
   )
   assert_eq(
     itrsp_stored(ctrl, "WaPin", "label", relation=true),
     "btx:open:0;handler:open:0;handler-urgent:escalated:0",
   )
-
-  // `StorageTransactionScope::create_fact` and `create_facts_batch`.
-  ctrl.run_in_storage_transaction(async fn(scope) {
-    let _ = scope.create_fact("WaDoc", Map([("title", itrs_text("stx-1"))]))
-    let _ = scope.create_facts_batch("WaDoc", [
-      Map([("title", itrs_text("stx-2"))]),
-      Map([("title", itrs_text("stx-3")), ("priority", itrs_text("urgent"))]),
-    ])
-  })
-  assert_eq(
-    itrsp_stored(ctrl, "WaDoc", "title"),
-    "stx-1:open:0;stx-2:open:0;stx-3:escalated:0",
-  )
 }
 
 ///|
-async test "insert-time RSM initial state write APIs: relation links and storage transaction inserts (sqlite)" {
+async test "insert-time RSM initial state write APIs: relation links (sqlite)" {
   itrsp_on_sqlite(async fn(drv) { itrsw_run(drv) })
 }
 
 ///|
-async test "insert-time RSM initial state write APIs: relation links and storage transaction inserts (pg)" {
+async test "insert-time RSM initial state write APIs: relation links (pg)" {
   itrsp_on_pg("itrsw", async fn(drv) { itrsw_run(drv) })
 }

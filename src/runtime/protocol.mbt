@@ -160,8 +160,8 @@ pub struct ComputationContext {
   now_ms : Int64
   /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
   /// inserts. Equal to `now_ms` except while propagating the writes of a
-  /// business or storage transaction scope, where it is the reading taken when
-  /// the transaction started.
+  /// business transaction scope, where it is the reading taken when the
+  /// transaction started.
   priv insert_clock_ms : Int64
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]?

@@ -391,17 +391,12 @@ async fn run_q02_c3_r4_suite(
 
   ctrl.setup()
 
-  // 1. Atomic multi-step BT: storage write + sequential dispatches, Stage P deferred until outer COMMIT
+  // 1. Atomic multi-step BT: sequential dispatches, Stage P deferred until outer COMMIT
   let captured_bt_ref : Ref[@runtime.BusinessTransactionScope?] = { val: None, }
   let bt_ok = ctrl.run_in_business_transaction(
     @runtime.BusinessTransactionOptions::new(name="bt_commit_ok"),
     async fn(bt) {
       captured_bt_ref.val = Some(bt)
-      let seed_data : Map[String, @driver.SqlValue] = Map([])
-      seed_data.set("code", @driver.SqlValue::Text("seed_0"))
-      seed_data.set("status", @driver.SqlValue::Text("seed"))
-      let _ = bt.create_fact("WorkItem", seed_data)
-
       let p1 : Map[String, @driver.SqlValue] = Map([])
       p1.set("code", @driver.SqlValue::Text("bt_1"))
       let m1 : Map[String, @driver.SqlValue] = Map([])
@@ -467,7 +462,7 @@ async fn run_q02_c3_r4_suite(
   ])
   assert_eq(
     ctrl.get_global_value("total_work_items"),
-    Some(@driver.SqlValue::Int(3L)),
+    Some(@driver.SqlValue::Int(2L)),
   )
 
   // Using captured bt handle after BT closed must raise Aborted
@@ -529,7 +524,7 @@ async fn run_q02_c3_r4_suite(
   )
   assert_eq(
     ctrl.get_global_value("total_work_items"),
-    Some(@driver.SqlValue::Int(3L)),
+    Some(@driver.SqlValue::Int(2L)),
   )
 
   // 3. Abort mode: failed dispatch aborts BT, rejects subsequent dispatch with Aborted,
@@ -620,11 +615,6 @@ async fn run_q02_c3_r4_suite(
       on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
     ),
     async fn(bt) {
-      let pre : Map[String, @driver.SqlValue] = Map([])
-      pre.set("code", @driver.SqlValue::Text("cont_pre_fact"))
-      pre.set("status", @driver.SqlValue::Text("seed"))
-      let _ = bt.create_fact("WorkItem", pre)
-
       let p_ok1 : Map[String, @driver.SqlValue] = Map([])
       p_ok1.set("code", @driver.SqlValue::Text("cont_ok_1"))
       let r1 = bt.dispatch(
@@ -692,13 +682,6 @@ async fn run_q02_c3_r4_suite(
   assert_true(
     ctrl.find_one(
       "WorkItem",
-      @storage.MatchExp::Eq("code", @driver.SqlValue::Text("cont_pre_fact")),
-    )
-    is Some(_),
-  )
-  assert_true(
-    ctrl.find_one(
-      "WorkItem",
       @storage.MatchExp::Eq("code", @driver.SqlValue::Text("cont_ok_1")),
     )
     is Some(_),
@@ -720,10 +703,10 @@ async fn run_q02_c3_r4_suite(
     )
     is Some(_),
   )
-  // 3 from test #1 + 3 from Continue BT = 6
+  // 2 from test #1 + 2 from Continue BT = 4
   assert_eq(
     ctrl.get_global_value("total_work_items"),
-    Some(@driver.SqlValue::Int(6L)),
+    Some(@driver.SqlValue::Int(4L)),
   )
 
   // 5. SAVEPOINT retry on 40001 / 40P01 / RetryableWriteConflict (zero leaked writes/events)
@@ -850,7 +833,7 @@ async fn run_q02_c3_r4_suite(
   assert_eq(bt_retry.dispatch_results.length(), 3)
   assert_eq(
     ctrl.get_global_value("total_work_items"),
-    Some(@driver.SqlValue::Int(9L)),
+    Some(@driver.SqlValue::Int(7L)),
   )
 
   // 6. NestedDispatch interception in all 3 execution contexts (Condition, Action, AfterDispatch)
@@ -900,42 +883,7 @@ async fn run_q02_c3_r4_suite(
   assert_eq(nd_after, "NESTED_AFTER")
 
   // 7. Remaining BusinessTransactionBoundaryError codes:
-  //    DispatchInNonBtTransaction, NestedStorageTransaction, TransactionsUnsupported, SavepointUnsupported
-  let (non_bt_dispatch_err, nested_storage_bt_err) = ctrl.run_in_storage_transaction(fn(
-      tx_scope,
-    ) {
-      let e1 : String = try {
-        let _ = tx_scope.dispatch(
-          "add_item",
-          @runtime.InteractionContext::new(),
-        )
-        "NO_ERROR"
-      } catch {
-        @runtime.RuntimeError::BusinessTransactionBoundary(
-          code=@runtime.BusinessTransactionBoundaryCode::DispatchInNonBtTransaction,
-          ..
-        ) => "DISPATCH_IN_NON_BT"
-        other => rt_err_str(other)
-      }
-      let e2 : String = try {
-        let _ = tx_scope.run_in_business_transaction(
-          @runtime.BusinessTransactionOptions::new(name="nested_under_storage"),
-          fn(_bt) { 1 },
-        )
-        "NO_ERROR"
-      } catch {
-        @runtime.RuntimeError::BusinessTransactionBoundary(
-          code=@runtime.BusinessTransactionBoundaryCode::NestedStorageTransaction,
-          ..
-        ) => "NESTED_STORAGE_TX"
-        other => rt_err_str(other)
-      }
-      (e1, e2)
-    },
-  )
-  assert_eq(non_bt_dispatch_err, "DISPATCH_IN_NON_BT")
-  assert_eq(nested_storage_bt_err, "NESTED_STORAGE_TX")
-
+  //    TransactionsUnsupported, SavepointUnsupported
   let no_tx_driver : CapabilityOverrideDriver = {
     inner: driver,
     caps: { ..driver.capabilities(), supports_transactions: false, },

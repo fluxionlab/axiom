@@ -1844,9 +1844,9 @@ pub async fn Scheduler::propagate_with_async_hooks(
 ///|
 /// `Scheduler::propagate_with_async_hooks` whose computations insert rows with
 /// `insert_clock_ms` (default `now_ms`) as the value of `DefaultValueSpec::NowMs`
-/// columns. Business and storage transaction scopes pass the reading taken
-/// when their transaction started, so that every row of the transaction gets
-/// the same value; computations still read `now_ms`.
+/// columns. A business transaction scope passes the reading taken when its
+/// transaction started, so that every row its own writes lead to gets the same
+/// value; computations still read `now_ms`.
 async fn Scheduler::propagate_with_insert_clock(
   self : Scheduler,
   storage : @storage.ERStorage,
