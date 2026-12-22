@@ -343,24 +343,40 @@ fn rwa_jobs_schema(
 
 ///|
 /// Which handles the later version resolves: those of the built-in
-/// computations, or none.
+/// computations, or none. That of the machine reports the columns `reported`,
+/// if given, and not those of its target.
 fn rwa_jobs_controller(
   driver : &@driver.DatabaseDriver,
   schema : @core.Schema,
   handles : Bool,
+  reported? : Array[String],
 ) -> @runtime.Controller {
   let cbs = @computations.ComputationCallbacks::new()
   cbs.register_state_value("gone", fn(_prev, _event) {
     @driver.SqlValue::Bool(true)
   })
+  let registry = if handles {
+    @computations.builtin_computation_registry(schema, callbacks=Some(cbs))
+  } else {
+    @runtime.ComputationRegistry::new()
+  }
+  if reported is Some(properties) {
+    registry.register_binding_factory("RecordStateMachine", (id, _, binding) => {
+      guard binding.spec is RecordStateMachine(spec) else {
+        raise Unsupported(id)
+      }
+      @computations.RecordStateMachineHandle::new(
+        id,
+        Properties(record="Job", properties~),
+        spec,
+        callbacks=Some(cbs),
+      )
+    })
+  }
   @runtime.Controller::new(
     schema,
     driver,
-    registry=if handles {
-      @computations.builtin_computation_registry(schema, callbacks=Some(cbs))
-    } else {
-      @runtime.ComputationRegistry::new()
-    },
+    registry~,
     clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
   )
 }
@@ -374,6 +390,7 @@ async fn rwa_remap_jobs(
   target : Array[String],
   value? : String,
   handles~ : Bool = true,
+  reported? : Array[String],
   decision~ : ComputationDecisionKind = StateOnly,
   deleted? : Array[String],
 ) -> (MigrationError?, Bool) raise Error {
@@ -405,6 +422,7 @@ async fn rwa_remap_jobs(
     driver,
     rwa_jobs_schema(true, column, target, value?),
     handles,
+    reported?,
   )
   let ctx = manifest_data_context_for_target(
     Properties(record="Job", properties=target),
@@ -469,6 +487,33 @@ async test "mapping the states of a machine writes no column its target does not
           )
         })
       }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "the columns a machine's handle reports are not those its mapping may write" {
+  let wrong = []
+  for batch_size in rwa_batch_sizes {
+    for decision in ([StateOnly, Changed] : Array[ComputationDecisionKind]) {
+      iskm_on_both("rwa_jobs_reported", async fn(driver) {
+        rwa_expect_refused(
+          wrong,
+          @debug.to_string(decision),
+          rwa_remap_jobs(
+            driver,
+            batch_size,
+            "phase",
+            ["version"],
+            reported=["phase", "version"],
+            decision~,
+          ),
+          "m",
+          "Job",
+          "phase",
+        )
+      })
     }
   }
   assert_eq(wrong, [])
