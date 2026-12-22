@@ -1,0 +1,41 @@
+## worker's, migration
+   25.3  unchanged source: PASSES, 0 failing of 18 in the 2 selected files
+   26.5  2 trees ready, 7 variants
+   50.4  caught D4 inexact scope: only the single column: 1 failing of 18 (files, 24s)
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+   50.4  caught D3 scope with no row: only the single column: 2 failing of 18 (files, 24s)
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+   73.5  caught F1 the state is cleared only when something is rebuilt: 1 failing of 18 (files, 23s)
+            migration/computation_replaced_wbtest.mbt:349 ("a computation that moves to another target leaves its state behind also when nothing is rebuilt")
+   73.6  caught E1 a one as an integer deletes nothing: 1 failing of 18 (files, 23s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+   97.9  caught F2 an account that cannot be read is passed over: 1 failing of 18 (files, 24s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+   98.2  caught F3 an entry of another kind is passed over: 1 failing of 18 (files, 25s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+  121.3  caught F9 the account is one of every id that begins alike: 1 failing of 18 (files, 23s)
+            migration/computation_replaced_wbtest.mbt:770 ("a Transform declared in place of another deletes no row that a third one has an account of")
+  121.3  done: 7 caught
+## own, migration
+   26.3  unchanged source: PASSES, 0 failing of 18 in the 2 selected files
+   27.5  2 trees ready, 8 variants
+   54.1  caught P1 no value deletes: 1 failing of 18 (files, 27s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+   89.9  caught P3 a link without its target end is an entry: 4 failing of 18 (files, 36s)
+            migration/computation_replaced_wbtest.mbt:583 ("two Transforms that trade their records make there what they make in an empty database")
+            migration/computation_replaced_wbtest.mbt:664 ("a Transform declared in place of another makes its rows anew, and keeps those neither made")
+            migration/computation_replaced_wbtest.mbt:687 ("a Transform declared in place of another deletes no row that was not approved")
+  127.6  caught P4 the estimate of the diff names every row: 1 failing of 18 (files, 38s)
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+  174.3  caught P2 only the integer 1 deletes: 1 failing of 1175 (whole native suite, 120s)
+            runtime/v2_hierarchy_retention_audit_test.mbt:395 ("AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)")
+  208.8  caught P6 the state under a global entry is not cleared: 2 failing of 18 (files, 35s)
+            migration/computation_replaced_wbtest.mbt:349 ("a computation that moves to another target leaves its state behind also when nothing is rebuilt")
+            migration/computation_replaced_wbtest.mbt:257 ("a computation that moves to another target leaves behind all state kept under its id")
+  240.9  caught P7 only text that is no JSON is passed over: 1 failing of 18 (files, 32s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+  271.3  caught P8 only what is no array is passed over: 1 failing of 18 (files, 30s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+  279.0  PASSES P5 a scope of no row needs no approval: 0 failing of 1175 (whole native suite, 118s)
+  279.0  done: 1 PASSES, 7 caught

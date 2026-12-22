@@ -1,0 +1,5 @@
+PROBE sqlite: rows the callback counts before COMMIT=2, rows after=2
+PROBE pg: rows the callback counts before COMMIT=0, rows after=2
+Total tests: 1, passed: 1, failed: 0.
+# O1 on 0ce7c06, the five files
+Total tests: 45, passed: 45, failed: 0.
