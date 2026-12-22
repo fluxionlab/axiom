@@ -481,6 +481,7 @@ async test "async task table pin: a difference in any one field of the binding's
 fn pin_scheduling_def(
   id : String,
   task_table : String,
+  sync~ : Bool = false,
 ) -> @async_computations.AsyncComputationDef {
   @async_computations.AsyncComputationDef::new(
     id,
@@ -491,6 +492,11 @@ fn pin_scheduling_def(
     ),
     skip_setup_init=Some(true),
     compute=fn(_ctx, _id) {
+      if sync {
+        return @async_computations.AsyncComputeOutcome::SyncValue(
+          @driver.SqlValue::Text("v"),
+        )
+      }
       @async_computations.AsyncComputeOutcome::Async(
         args=Json::object(Map([])),
         freshness_key=None,
@@ -523,6 +529,7 @@ fn pin_scheduling_def(
 async fn pin_two_definitions(
   shape : String,
   second_table : String,
+  sync~ : Bool = false,
 ) -> (Array[String], Array[String], Array[String]) raise Error {
   let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
   let mode : Ref[String] = { val: "skip", }
@@ -546,6 +553,7 @@ async fn pin_two_definitions(
       "Hst.note.second"
     },
     second_table,
+    sync~,
   )
   let register_second : (String, async () -> Unit raise Error) = (
     "register the second",
@@ -555,7 +563,7 @@ async fn pin_two_definitions(
     (
       "register the first",
       fn() raise Error {
-        first.register(pin_scheduling_def("Hst.note", "TkTasks"))
+        first.register(pin_scheduling_def("Hst.note", "TkTasks", sync~))
       },
     ),
   ]
@@ -778,4 +786,19 @@ async test "async task table pin: the driver-only methods require the definition
       ([differs, differs, differs], ["pending"]),
     ),
   )
+}
+
+///|
+/// The value would otherwise delete the tasks of its row in the table of each of
+/// the two definitions.
+async test "async task table pin: a value computed at once is refused as a scheduled task is when a second definition of its target came after setup" {
+  let outcomes = []
+  for
+    shape in [
+      "two engines, same id, second registered after setup", "two engines, other id, second registered after setup",
+    ] {
+    outcomes.push(pin_two_definitions(shape, "TkTasks", sync=true).0[4])
+  }
+  let refused = "a task is scheduled for a new host: duplicate computation id"
+  assert_eq(outcomes, [refused, refused])
 }
