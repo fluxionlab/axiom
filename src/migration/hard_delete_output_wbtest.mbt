@@ -165,6 +165,102 @@ async test "a rebuild that gives _isDeleted_ asks for the rows it deletes, and d
 }
 
 ///|
+async test "a rebuild that deletes no row is asked for all the same, and goes on once approved" {
+  let wrong : Array[String] = []
+  for target in hdo_targets {
+    for batch_size in rwa_batch_sizes {
+      // Whether the run of the diff could tell which rows are deleted.
+      for known in [true, false] {
+        iskm_on_both("hdo_none", async fn(driver) {
+          let label = "\{target.join("+")}, known \{known}"
+          let engine = MigrationEngine::new()
+          hdo_install(engine, driver, target)
+          let before = rwa_rows(driver, "Out")
+          let in_diff = Ref(true)
+          let output = hdo_output(target, _ => false)
+          let ctrl = rwa_controller(driver, "2", target, host => {
+            if in_diff.val && !known {
+              AsyncScheduled(Json::null())
+            } else {
+              output(host)
+            }
+          })
+          let diff = engine.generate_migration_diff(ctrl)
+          in_diff.val = false
+          let asked = hdo_asked(diff)
+          if asked != [("Out", [])] {
+            wrong.push("\{label}: asked for \{@debug.to_string(asked)}")
+          }
+          let unapproved = hdo_migrate(engine, ctrl, diff, batch_size, false)
+          if !(unapproved is Some(DestructiveComputedOutput(..))) ||
+            rwa_rows(driver, "Out") != before {
+            wrong.push(
+              "\{label}: not approved, but \{@debug.to_string(unapproved)}",
+            )
+            return
+          }
+          let approved = hdo_migrate(engine, ctrl, diff, batch_size, true)
+          let left = hdo_ids(driver)
+          if !(approved is None) || left != ["a", "x1", "y1"] {
+            wrong.push(
+              "\{label}: approved, but \{@debug.to_string(approved)}, rows left \{left.join(",")}",
+            )
+            return
+          }
+          for row in driver.query("SELECT * FROM \"Out\"", []) {
+            for column in target {
+              if column != "_isDeleted_" {
+                assert_eq(row.get(column), Some(Text("second")))
+              }
+            }
+          }
+        })
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
+async test "a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler" {
+  let values : Array[(@driver.SqlValue, Bool)] = [
+    (Bool(true), true),
+    (Int(1L), true),
+    (Bool(false), false),
+    (Int(0L), false),
+    (Null, false),
+  ]
+  let wrong : Array[String] = []
+  for target in hdo_targets {
+    for batch_size in rwa_batch_sizes {
+      for given in values {
+        iskm_on_both("hdo_values", async fn(driver) {
+          let (value, deletes) = given
+          let engine = MigrationEngine::new()
+          hdo_install(engine, driver, target)
+          let ctrl = rwa_controller(driver, "2", target, _ => {
+            RecordPatch(Map([("_isDeleted_", value)]))
+          })
+          let diff = engine.generate_migration_diff(ctrl)
+          let outcome = hdo_migrate(engine, ctrl, diff, batch_size, true)
+          let rebuilt = hdo_ids(driver)
+          // The scheduler gives the row that is added now to the same `w`.
+          hdo_add(ctrl, "z1")
+          let added = hdo_ids(driver).contains("z1")
+          let expected = if deletes { [] } else { ["a", "x1", "y1"] }
+          if !(outcome is None) || rebuilt != expected || added == deletes {
+            wrong.push(
+              "\{target.join("+")}, \{@debug.to_string(value)}: \{@debug.to_string(outcome)}, rows left \{rebuilt.join(",")}, the added one stays \{added}",
+            )
+          }
+        })
+      }
+    }
+  }
+  assert_eq(wrong, [])
+}
+
+///|
 async test "a rebuild that would delete a row nobody approved deletes nothing" {
   let wrong : Array[String] = []
   for target in hdo_targets {
