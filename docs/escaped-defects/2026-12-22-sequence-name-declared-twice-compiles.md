@@ -35,7 +35,7 @@ fix-commit: 38cca344561a0d89b49865b94b2050f678f83fa0
   | 异步任务表 | 已拒（该任务 D-12） |
   | 序列名 | 本条修复 |
 
-- red-first 证明：`bash scripts/escape-proof.sh src/core c81230d '*does not compile*'` → 2 块全部失败，`ESCAPE-PROOF: red [test-failure]`；`fix-commit` 上三块通过（`E/green/`）。
+- red-first 证明：`bash scripts/escape-proof.sh src/core c81230d '*does not compile*'` → 2 块全部失败，`ESCAPE-PROOF: red [test-failure]`；`21c9d46` 上三块通过（`E/green/`；`src/core` 与 `fix-commit` 相同）。
 - 既有测试：`src/core/accepts_manual_value_test.mbt` 给三条声明用了同一个名字，改为各有一个名字，断言不变（该任务 `test-changes.md`）。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的评审查出）。
 - 依赖缺陷（仅 C2）：不适用。

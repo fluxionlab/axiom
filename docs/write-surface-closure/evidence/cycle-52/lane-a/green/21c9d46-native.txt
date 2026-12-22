@@ -1,4 +1,4 @@
-38cca34, target js
+21c9d46, target native
 src/computations/numeric_agg_contract_test.mbt: Total tests: 18, passed: 18, failed: 0.
 src/computations/realtime_dict_custom_contract_test.mbt: Total tests: 12, passed: 12, failed: 0.
 src/computations/scoped_sequence_host_boundary_test.mbt: Total tests: 6, passed: 6, failed: 0.
@@ -8,6 +8,7 @@ src/computations/v2_bool_agg_dual_counter_test.mbt: Total tests: 3, passed: 3, f
 src/computations/v2_sequence_range_and_realtime_timer_test.mbt: Total tests: 4, passed: 4, failed: 0.
 src/core/accepts_manual_value_test.mbt: Total tests: 2, passed: 2, failed: 0.
 src/core/scoped_sequence_name_owner_test.mbt: Total tests: 3, passed: 3, failed: 0.
+src/internal_state_key_joined_test.mbt: Total tests: 3, passed: 3, failed: 0.
 src/internal_state_key_test.mbt: Total tests: 12, passed: 12, failed: 0.
 src/migration/execution_contract_wbtest.mbt: Total tests: 2, passed: 2, failed: 0.
 src/migration/internal_state_key_wbtest.mbt: Total tests: 8, passed: 8, failed: 0.

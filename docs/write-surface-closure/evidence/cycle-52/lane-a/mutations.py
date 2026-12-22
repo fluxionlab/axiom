@@ -45,8 +45,9 @@ V = {
  "C4  clearing takes the older index of another owner for its own": [(K, '      older.push(key + " = " + d.placeholder(i + 1))\n', "      older.push(starts_with(i + 1))\n")],
  "C5  clearing deletes nothing": [(K, '"DELETE FROM " + table + " WHERE " + own.join(" OR ")', '"DELETE FROM " + table + " WHERE (" + own.join(" OR ") + ") AND 1 = 0"')],
  "C6  clearing deletes every kind of the owner": [(K, "internal_state_namespace(family, owner)),\n    )\n  }\n", "internal_state_marker),\n    )\n  }\n")],
- "M1  the statement for boolean counters runs with a NUL in a host id": [(B, "        if nul_ids.length() > 0 {", "        if nul_ids.length() < 0 {")],
- "M2  the counters of boolean aggregates are not cleared": [(B, "tx, handle_id, [\n        BooleanCounters,\n      ])", "tx, handle_id, [])")],
+ "M1  the statement for boolean counters runs with a NUL in a host id": [(B, "        if not_keys.length() > 0 {", "        if not_keys.length() < 0 {")],
+ "M2  the counters of boolean aggregates are not cleared": [(B, "      clear_counters()\n      let _ = tx.execute(dict_sql", "      let _ = tx.execute(dict_sql")],
+ "M4  a key with a NUL is left behind": [(B, "        if not_keys.length() > 0 {\n          clear_counters()\n", "        if not_keys.length() > 0 {\n")],
  "M3  a rebuild clears no average": [(R, "    Sum,\n    Average,\n    BooleanCounters,\n    RealTime,", "    Sum,\n    BooleanCounters,\n    RealTime,")],
  "S1  a sequence name declared twice compiles": [(C, "      if seen_sequence_names.contains(seq.name) {", '      if seen_sequence_names.contains(seq.name) && seq.name == "" {')],
  "S2  the same name with another step compiles": [(C, "seen_sequence_names.contains(seq.name)", "seen_sequence_names.contains(seq.name + seq.step.to_string())"), (C, "seen_sequence_names[seq.name] = true", "seen_sequence_names[seq.name + seq.step.to_string()] = true")],
@@ -80,9 +81,11 @@ for path, name, old in (
     p = os.path.normpath(f"src/computations/{path}.mbt"); s = open(f"{tree}/{p}", encoding="utf-8").read()
     i = s.index(f"fn {name}("); body = s[i:s.index("\n}\n", i) + 3]; brace = body.index("{\n") + 2
     V[f"U  {name} builds the older key"] = [(p, body, body[:brace] + "  " + old + "\n}\n")]
-EQUIVALENT = {}
+EQUIVALENT = {"M2": "both callers of the set-based rebuild clear every kind of the same owner first, in the same transaction"}
 FILES = {"core": "src/core/scoped_sequence_name_owner_test.mbt", "storage": "src/storage/internal_state_key_test.mbt",
-         "scenarios": "src/internal_state_key_test.mbt", "migration": "src/migration/internal_state_key_wbtest.mbt"}
+         "scenarios": "src/internal_state_key_test.mbt", "joined": "src/internal_state_key_joined_test.mbt",
+         "migration": "src/migration/internal_state_key_wbtest.mbt"}
+UNREACHABLE = re.compile(r"too many clients|remaining connection slots|53300|ConnectionFailed|onnection refused|could not connect|server closed the connection|timed? ?out", re.I)
 def moon(root, *a):
     p = subprocess.run(["moon", "test", "--target", "native", *a], cwd=root, env=ENV, capture_output=True, text=True); return p.stdout + p.stderr
 def run(root, name, edits):
@@ -97,7 +100,11 @@ def run(root, name, edits):
     by, note = [], ""
     for label, t in FILES.items():
         moon(root, "--build-only", t)
-        with POSTGRES: o = moon(root, t)
+        # A failure to reach the server, or a time-out of a loaded machine, says nothing about the variant: run the file again.
+        for _ in range(4):
+            with POSTGRES: o = moon(root, t)
+            if not UNREACHABLE.search(o): break
+        else: note = f"{label}: the server could not be reached in four runs"; break
         total = [l for l in o.splitlines() if l.startswith("Total tests")]
         if not total and "PanicError" in o: by.append(f"{label} ends the test process"); continue
         if not total: note = "DOES NOT RUN: " + " ".join(l.strip() for l in o.splitlines() if "Error" in l or "╰" in l)[:300]; break

@@ -1,4 +1,4 @@
-# 38cca34
+# 21c9d46
 
 == 1. every caller of the encoder
 src/computations/agg_common.mbt:2975:  @storage.internal_state_key(handle_id, BooleanCounters(host_id~))
@@ -17,9 +17,10 @@ src/computations/transform.mbt:51:  @storage.internal_state_key(handle_id, Trans
 src/computations/transform.mbt:56:  @storage.internal_state_key(handle_id, TransformIndex)
 src/migration/recompute_executor.mbt:1764:  @storage.clear_internal_state_in_tx(
 src/migration/recompute_executor.mbt:4970:          let counter_key = @storage.internal_state_key(
-src/migration/set_backfill.mbt:2582:      let pfx = @storage.internal_state_key(
-src/migration/set_backfill.mbt:2651:        @storage.internal_state_key_sql(
-src/migration/set_backfill.mbt:2707:      @storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, handle_id, [
+src/migration/set_backfill.mbt:2565:      let pfx = @storage.internal_state_key(
+src/migration/set_backfill.mbt:2634:        @storage.internal_state_key_sql(
+src/migration/set_backfill.mbt:2678:        @storage.clear_internal_state_in_tx(
+src/migration/set_backfill.mbt:2707:              @storage.internal_state_namespace(BooleanCounters, handle_id),
 src/migration/state_machine_migration.mbt:5:  @storage.internal_state_key(handle_id, StateMachine(host_id~))
 src/runtime/protocol.mbt:535:fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
 src/runtime/protocol.mbt:553:  require_internal_state_key(key)
@@ -74,7 +75,8 @@ src/migration/ddl_executor.mbt:1553:    "pre-ddl:sys-table:" + @storage.real_dic
 src/migration/ddl_executor.mbt:1554:    pre_catalog.tables.contains(@storage.real_dictionary_table_name),
 src/migration/recompute_executor.mbt:2643:            record_name=@storage.real_dictionary_table_name,
 src/migration/set_backfill.mbt:2553:  // `(total_count, matched_count)` dual counters into `_RealDictionary_` in the same
-src/migration/set_backfill.mbt:2574:      let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
+src/migration/set_backfill.mbt:2557:      let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
+src/migration/set_backfill.mbt:2697:          d.quote_identifier(@storage.real_dictionary_table_name) +
 src/migration/setup_acceptance.mbt:907:    @storage.real_dictionary_table_name, @storage.dispatch_idempotency_table_name,
 src/runtime/audit.mbt:363:    record_name == @storage.real_dictionary_table_name ||
 src/runtime/protocol.mbt:538:      entity=real_dictionary_table_name,
@@ -241,6 +243,9 @@ src/runtime/scheduler.mbt:1703:        let existing = storage.get_global_value_i
 
 == 6. tests that still name an older key
 src/computations/bool_agg_contract_test.mbt:3187:      message="intentional post-propagation rollback for __axiom_agg_item__ verification",
+src/internal_state_key_joined_test.mbt:154:      link => "__axiom_agg_item__:k_count:t1:" + link,
+src/internal_state_key_joined_test.mbt:164:    iskj_scenario(_ => "__axiom_sum__:k_sum:t1", "{\"sum\":1.5,\"count\":1}", d)
+src/internal_state_key_joined_test.mbt:172:      "__axiom_kp_key__:k_slot:[[\"tag\",{\"t\":\"text\",\"v\":\"x\"}]]",
 src/internal_state_key_test.mbt:513:      "__axiom_seq__:item_no:[[\"tag\",\"string\",\"x\"]]",
 src/internal_state_key_test.mbt:526:      "__axiom_avg__:k_avg:__global__",
 src/internal_state_key_test.mbt:539:      "__axiom_bool__:k_every:__global__",

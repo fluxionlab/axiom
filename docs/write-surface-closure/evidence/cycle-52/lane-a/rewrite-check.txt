@@ -1,4 +1,4 @@
-rewrite.py on 4176e0c against 38cca34
+rewrite.py on 4176e0c against 21c9d46
 same: src/computations/numeric_agg_contract_test.mbt
 same: src/computations/realtime_dict_custom_contract_test.mbt
 DIFFERS: src/computations/scoped_sequence_host_boundary_test.mbt

@@ -36,9 +36,9 @@ fix-commit: 38cca344561a0d89b49865b94b2050f678f83fa0
 - 类别依据：既有测试变化的是键族、宿主与值，id 只取默认写法，宿主 id 只取库分配的。缺的维度是 id 与子键里的字符：编码自己的分隔符，以及一个 id 加分隔符恰是另一个 id 的开头。
 - 要补的覆盖（层、推导方法、目标文件）：
   - 性质 `src/storage/internal_state_key_test.mbt`：约一百个文本（分隔符、长度的写法、转义符、NUL、不成对的代理项、`LIKE` 的通配符、大小写、键自身，加按固定种子取的短串）两两作 id 与子键，遍历全部键族与子键形状。断言解码得回原来的三元组，所以编码是单射；任何两个（键族，id）的命名空间互不为前缀；SQL 里拼出的宿主键等于编码函数的输出。
-  - 端到端两库 `src/internal_state_key_test.mbt`；迁移两库 `src/migration/internal_state_key_wbtest.mbt`。
+  - 端到端两库 `src/internal_state_key_test.mbt`、`src/internal_state_key_joined_test.mbt`；迁移两库 `src/migration/internal_state_key_wbtest.mbt`。
   - 判别：`E/mutations.py`，结果在 `E/mutations.txt`。
-- 类别普查（修复后；B）：`E/census.txt`，在 `fix-commit` 上。
+- 类别普查（修复后；B）：`E/census.txt`，在 `21c9d46` 上（`fix-commit` 之后的一次修正，见下）。
 
   | 位置 | 状态 |
   |---|---|
@@ -47,9 +47,10 @@ fix-commit: 38cca344561a0d89b49865b94b2050f678f83fa0
   | `__axiom_ep_settled__` | 不受影响：过程名是编译核对过的标识符，不属于任何计算 |
   | `src/runtime/scheduler.mbt` 与 `real_time.mbt` 的触发键 `realtime:<id>:<宿主>` | 同一机制，不是内部状态键；归该任务第 (6b) 步的第二部分 |
 
-- 持久化的旧键：键的格式变了，已有数据库里的状态在旧键下。只换编码会把它当作没有：旧计数 41 存在时下一个号是 1。所以存储层按键读写字典表的每个入口先看旧格式是否存着同一条状态，有则以 `StorageError::OlderInternalState` 拒绝，不读、不写、不删；红测试覆盖九个键族的派发与迁移的重算、播种、布尔计数，状态机改名的一块与每个入口的穷举随修复提交。改写旧键不在该任务内（OOS-26）。
+- 持久化的旧键：键的格式变了，已有数据库里的状态在旧键下。只换编码会把它当作没有：旧计数 41 存在时下一个号是 1。所以存储层按键读写字典表的每个入口先看旧格式是否存着同一条状态，有则以 `StorageError::OlderInternalState` 拒绝，不读、不写、不删；红测试覆盖全部十二个键族的派发与迁移的重算、播种、布尔计数，状态机改名的一块与每个入口的穷举随修复提交。改写旧键不在该任务内（OOS-26）。
+- 修复之后的一次修正（`21c9d46`）：`fix-commit` 为了知道有没有宿主 id 含 NUL，在 SQLite 上对宿主表多跑一条 `SELECT`，违反整句重算不读宿主表的约定；既有测试 `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt` 在全量里查出。改为看这条语句自己写出的行。
 - red-first 证明（修复后；命令与结果）：
-  - 修复前：`TMPDIR=<暂存目录> bash E/red.sh 4176e0c c81230d <输出目录>`：根包 12 块失败 10 块，迁移 6 块全部失败，native 与 js 相同，都是断言失败。通过的两块是对照。`scripts/escape-proof.sh` 对 `c81230d` 同样是 `ESCAPE-PROOF: red [test-failure]`。
-  - 修复后：`E/green/`，全部通过。
+  - 修复前：`TMPDIR=<暂存目录> bash E/red.sh 4176e0c c81230d <输出目录>`：根包 12 块失败 10 块，迁移 6 块全部失败，native 与 js 相同，都是断言失败。补充的三块也都失败（`E/red/joined-c81230d.txt`）。通过的两块是对照。`scripts/escape-proof.sh` 对 `c81230d` 同样是 `ESCAPE-PROOF: red [test-failure]`。
+  - 修复后：`E/green/`，在 `21c9d46` 上全部通过。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的评审查出）。最小 schema 是 `src/internal_state_key_test.mbt` 的 `isk_shared_key_schema`。
 - 依赖缺陷（仅 C2）：不适用。

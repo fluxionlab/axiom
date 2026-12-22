@@ -371,10 +371,10 @@
 
 ### M-04 第 (6b) 步第一部分：内部状态键改取编码函数的输出，序列名各属一条声明
 
-- **文件名单。** `git diff --name-only --diff-filter=M 4176e0c 38cca34 -- '*_test.mbt' '*_wbtest.mbt'` 共 16 个；去掉本步自己的 `src/migration/internal_state_key_wbtest.mbt`，既有文件 15 个。
+- **文件名单。** `git diff --name-only --diff-filter=M 4176e0c 21c9d46 -- '*_test.mbt' '*_wbtest.mbt'` 共 16 个；去掉本步自己的 `src/migration/internal_state_key_wbtest.mbt`，既有文件 15 个。
 - **旧键字面（11 个文件，只换字面）。** `src/computations/` 下 `numeric_agg_contract_test.mbt`、`state_machine_contract_test.mbt`、`transform_contract_test.mbt`、`realtime_dict_custom_contract_test.mbt`、`v2_bool_agg_dual_counter_test.mbt`、`v2_sequence_range_and_realtime_timer_test.mbt`；`src/migration/` 下 `execution_contract_wbtest.mbt`、`v2_bool_agg_backfill_wbtest.mbt`、`v2_modular_migration_contract_wbtest.mbt`、`kill_resume_contract_wbtest.mbt`、`v2_column_promotion_and_takeover_wbtest.mbt`。写着旧键的字面换成 `@storage.internal_state_key(…)` 的同一条状态；`kill_resume_contract_wbtest.mbt` 两处按旧前缀 `LIKE` 查库的换成 `internal_state_namespace(SequenceCounter, "kitem_seq")`，否则查到 0 行也照样通过。期望值与断言不动。
 - **错误类型多一个变体（2 个文件）。** `src/storage/driver_differential_fuzz_test.mbt` 两处、`src/storage/write_path_structural_fuzz_test.mbt` 一处穷尽匹配 `StorageError`，各补 `OlderInternalState` 一支，只用于把错误写成文字。
-- **还原命令。** `TMPDIR=<暂存目录> bash docs/write-surface-closure/evidence/cycle-52/lane-a/rewrite-check.sh 4176e0c 38cca34`：把 `rewrite.py` 用在步前的文件上再 `moon fmt`，以上 13 个文件与步提交逐字节相同（`rewrite-check.txt` 的 `same` 各行）。
+- **还原命令。** `TMPDIR=<暂存目录> bash docs/write-surface-closure/evidence/cycle-52/lane-a/rewrite-check.sh 4176e0c 21c9d46`：把 `rewrite.py` 用在步前的文件上再 `moon fmt`，以上 13 个文件与步提交逐字节相同（`rewrite-check.txt` 的 `same` 各行）。
 - **`src/computations/scoped_sequence_host_boundary_test.mbt`（手工，1 个辅助函数）。** `r1_assert_clean_seq_dict_keys` 按 `LIKE '__axiom_seq_%'` 取行，再断言每行都是计数器键；换编码后取到 0 行，断言空了。改为取全部 `__axiom_%` 行：旧的两种协调键与任何 `__axiom_seq` 开头的键都算失败，另要求解码得到的计数器键至少一条。断言比原来强，没有放松的一条。
 - **`src/core/accepts_manual_value_test.mbt`（手工，第 (6a) 步锁定的文件；主 agent 准许）。** 辅助函数 `amv_sequence` 给三条声明用了同一个序列名，两个测试块在编译期报 `DuplicateName`。给辅助函数加一个名字参数，属性 `m` 与 `In1.n` 上的声明各取一个名字；断言与场景不动。
 - **R-07。** 以上改动都不涉及被删除或加闸的符号。
@@ -993,6 +993,7 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/internal_state_key_test.mbt` | 设计 D-19「内部状态键的命名空间」(c)；台账 `docs/escaped-defects/2026-12-22-internal-state-keys-of-two-computations-meet.md`（`tier: full`） | 根包黑盒，十二个测试块，各两库，只经公开入口与 `TestWriter`。三块：`avg` 与 `avg:b`、`global` 与 `global:dict_c` 在子键含分隔符的宿主上三轮写入都得到正确的平均值，与普通 id 的对照。八块：九个键族各存一条旧格式的状态，用没有调用过 `setup` 的控制器写入，要被拒绝、报错写明旧格式与升级、库不变。一块对照：`__axiom_ep_settled__` 不算旧格式。在 `c81230d` 上失败 10 块，两块对照通过，native 与 js |
 | `src/migration/internal_state_key_wbtest.mbt` | 同上，迁移一侧，与 (d) 的播种 | 白盒（用同包测试的 `exec_test_build_decisions` 等），八个测试块，各两库：重算不碰别的计算的状态；旧格式存在时，重算（自己的行、分不清属于谁的行）、序列播种 `Max` 与 `Replace`、布尔计数的整句 SQL、状态机改名都被拒，库不变；整句 SQL 写出的键与计算读的键相同，宿主 id 含分隔符、转义符、通配符与 NUL。前六块在 `c81230d` 上全部失败；后两块随修复提交 |
 | `src/storage/internal_state_key_test.mbt` | 同上，性质一侧 | 包级黑盒，九个测试块：编码可逆、命名空间互不为前缀（约一百个文本两两组合，全部键族与子键形状）；不合规范的写法不被当作键；SQL 拼出的键等于编码函数的输出；字典表的每种按键访问 × 每种子键形状，旧格式的行存在时都被拒、不留下任何行，新行同时存在时也是；清除只清指定属主的指定键族。用到新接口，在 `c81230d` 上编译不过，不作红测试；判别见 `evidence/cycle-52/lane-a/mutations.txt` |
+| `src/internal_state_key_joined_test.mbt` | 设计 D-19 同一条 (c)；台账同 `src/internal_state_key_test.mbt` | 根包黑盒，三个测试块，各两库：连接的逐条状态、整数列背后的精确和、投影的键状态以旧格式存着时，下一次改动被拒，库不变。与上面第一个文件合起来，十二个键族各有一条派发的场景。在 `c81230d` 上三块都失败，native 与 js（`evidence/cycle-52/lane-a/red/joined-c81230d.txt`） |
 | `src/core/scoped_sequence_name_owner_test.mbt` | 设计 D-19 同一条 (d) 第一点；台账 `docs/escaped-defects/2026-12-22-sequence-name-declared-twice-compiles.md`（`tier: full`） | 包级黑盒，三个测试块，native、js 与 wasm-gc：同一个序列名由两条绑定、绑定与属性、两个属性声明时，`Schema::compile` 与 `Schema::new` 都拒绝；对照是名字不同与声明在合并实体上的一条。前两块在 `c81230d` 上失败 |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）

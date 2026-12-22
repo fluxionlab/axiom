@@ -1,0 +1,13 @@
+# src/internal_state_key_joined_test.mbt (and the blocks of internal_state_key_test.mbt the filter matches) on c81230d
+== native
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:151 ("the item of a link stored under the older key format stops the next change") failed: src/internal_state_key_joined_test.mbt:145:5-145:64 FAILED: state under __axiom_agg_item__:k_count:t1:rec_1 wa
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:162 ("an exact sum stored under the older key format stops the next change") failed: src/internal_state_key_joined_test.mbt:145:5-145:64 FAILED: state under __axiom_sum__:k_sum:t1 was not refused: acce
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:169 ("a projection key tracked under the older key format stops the next change") failed: src/internal_state_key_test.mbt:482:5-482:64 FAILED: state under __axiom_kp_key__:k_slot:[["tag",{"t":"text","v
+Total tests: 6, passed: 0, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+== js
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:151 ("the item of a link stored under the older key format stops the next change") failed: src/internal_state_key_joined_test.mbt:145:5-145:64 FAILED: state under __axiom_agg_item__:k_count:t1:rec_1 wa
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:162 ("an exact sum stored under the older key format stops the next change") failed: src/internal_state_key_joined_test.mbt:145:5-145:64 FAILED: state under __axiom_sum__:k_sum:t1 was not refused: acce
+[fluxionlab/axiom] test internal_state_key_joined_test.mbt:169 ("a projection key tracked under the older key format stops the next change") failed: src/internal_state_key_test.mbt:482:5-482:64 FAILED: state under __axiom_kp_key__:k_slot:[["tag",{"t":"text","v
+Total tests: 6, passed: 0, failed: 6.
+ESCAPE-PROOF: red [test-failure]
