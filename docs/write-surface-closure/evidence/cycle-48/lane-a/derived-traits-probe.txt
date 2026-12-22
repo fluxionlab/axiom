@@ -1,0 +1,23 @@
+# rev 7b1c270
+## Eq: copy of 7b1c270, 232 test files removed
+removed from src/core/open_schema.mbt:4 BindingTarget (was #derive(Eq, Debug))
+removed from src/runtime/protocol.mbt:26 ComputationTarget (was #derive(Eq, Debug))
+round 0: removed from src/core/open_schema.mbt:52 pub(all) struct ComputationBinding { (its field at line 54: target : BindingTarget)
+round 0: removed from src/core/plan.mbt:71 pub(all) struct ComputationRoutingPlan { (its field at line 73: target : BindingTarget)
+round 1: removed from src/core/open_schema.mbt:112 pub(all) struct SchemaModule { (its field at line 121: computation_bindings : Array[ComputationBinding])
+round 1: removed from src/core/plan.mbt:123 pub(all) struct CompiledSchemaPlan { (its field at line 126: computation_routes : Array[ComputationRoutingPlan])
+round 1: removed from src/core/schema.mbt:6 pub struct Schema { (its field at line 14: computation_bindings : Array[ComputationBinding])
+round 2: removed from src/runtime/scheduler.mbt:16 pub(all) struct ComputationNode { (its field at line 19: target : ComputationTarget)
+round 3: removed from src/runtime/scheduler.mbt:34 pub(all) struct ComputationSourceMap { (its field at line 35: nodes : Array[ComputationNode])
+round 4: moon check exit 0, no error. Finished. moon: ran 16 tasks, now up to date (16 warnings, 0 errors)
+## Debug: copy of 7b1c270, 232 test files removed
+removed from src/core/open_schema.mbt:4 BindingTarget (was #derive(Eq, Debug))
+removed from src/runtime/protocol.mbt:26 ComputationTarget (was #derive(Eq, Debug))
+round 0: removed from src/core/open_schema.mbt:52 pub(all) struct ComputationBinding { (its field at line 54: target : BindingTarget)
+round 0: removed from src/core/plan.mbt:71 pub(all) struct ComputationRoutingPlan { (its field at line 73: target : BindingTarget)
+round 1: removed from src/core/open_schema.mbt:112 pub(all) struct SchemaModule { (its field at line 121: computation_bindings : Array[ComputationBinding])
+round 1: removed from src/core/plan.mbt:123 pub(all) struct CompiledSchemaPlan { (its field at line 126: computation_routes : Array[ComputationRoutingPlan])
+round 1: removed from src/core/schema.mbt:6 pub struct Schema { (its field at line 14: computation_bindings : Array[ComputationBinding])
+round 2: removed from src/runtime/scheduler.mbt:16 pub(all) struct ComputationNode { (its field at line 19: target : ComputationTarget)
+round 3: removed from src/runtime/scheduler.mbt:34 pub(all) struct ComputationSourceMap { (its field at line 35: nodes : Array[ComputationNode])
+round 4: moon check exit 0, no error. Finished. moon: ran 16 tasks, now up to date (16 warnings, 0 errors)

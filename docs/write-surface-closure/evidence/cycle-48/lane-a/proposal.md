@@ -14,8 +14,8 @@
 | `ce42994` | 两组红测试（两个新测试文件）与 `red.sh` |
 | `7b1c270` | 修复（台账的 `fix-commit`）。`src/` 在此定稿；另含后加的「列名长度不同」一个测试块与 `red.sh` 的对应一行 |
 | `a48b46d` | 台账、`test-changes.md`、`population-additions.md`、红绿、变体、试跑、普查的证据 |
-| 其后一个提交 | `ci.sh` 与门禁的输出、本文件与 `retro-entry.md` |
-| 最后一个提交 | 顾问之后的改动（若有），不改 `src/` |
+| `3b83541` | `ci.sh` 与门禁的输出、本文件与 `retro-entry.md` |
+| 最后一个提交 | 顾问之后：读取列的位置的检索改为跨行并补三种检索，派生 trait 交编译器判定，两个停在半路的继承物各补一次改写后的运行，记录里几处说法的核对。不改 `src/` |
 
 ## 1. 修改的文件与条目
 
@@ -60,7 +60,7 @@
 - 台账 `docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md`：
   - `fix-commit` 改为 `7b1c2703a1fa7ede3cf8736d273c467fed7ac397`；指向旧 `fix-commit` 的三处说法改成写明提交号；
   - 症状加第 10 条；根因补 (iv)；逃逸类别、类别依据、覆盖、判别、red-first、修复各补本步的一段；
-  - 类别普查：前两张表的行号更新到 `fix-commit`；第三张表的「(a) × 同库另一个异步计算的任务表」一格与表前「合一」一句改写（改为 (a)(b)(c)）；「同一目标上的两个定义」补 `Properties` 的形态；新的一节「推出的量」（逐个列出引擎、迁移、清单三处的量，各量与钉住比较的关系，清单身份键「只依赖列的集合」的依据与验证到哪里，读取列而不推出量的 34 处位置的归类）；新的一段「被蕴含的检查」（依据，N2、N8 作废）。
+  - 类别普查：前两张表的行号更新到 `fix-commit`；第三张表的「(a) × 同库另一个异步计算的任务表」一格与表前「合一」一句改写（改为 (a)(b)(c)）；「同一目标上的两个定义」补 `Properties` 的形态；新的一节「推出的量」（逐个列出引擎、迁移、清单三处的量，各量与钉住比较的关系，清单身份键「只依赖列的集合」的依据与验证到哪里，读取列而不推出量的 41 处位置的归类，表外没有别的推导的三样依据）；新的一段「被蕴含的检查」（依据，N2、N8 作废）。
 - `test-changes.md`：新增两行。
 - `population-additions.md`：新增 HX-148；HX-142 补本步的事实。
 
@@ -72,12 +72,15 @@
 | `green.sh`、`green/*.txt` | 两组、根包与迁移包的 `async task table*`、异步包全部测试，对 `7b1c270` |
 | `mutations.py`、`mutations.txt` | 本步的 8 个变体 I-1–I-8，加第 46 圈的全部变体（K-、T-、P-、O-、S-），在 `7b1c270` 上 |
 | `census.sh`、`census.txt` | 第 46 圈的同类普查脚本原样复制，在 `7b1c270` 上 |
-| `properties-list-readers.sh`、`properties-list-readers.txt` | 全仓读取 `Properties` 目标的列的位置、把列表拼成字符串的位置、共用函数与两处推导的调用方、清单自己的排序 |
+| `properties-list-readers.sh`、`properties-list-readers.txt` | 全仓读取 `Properties` 目标的列的位置（跨行的模式与构造也算，50 行）、把列表拼成字符串的位置、共用函数与两处推导的调用方、清单自己的排序、按输出字面的检索、列表换名之后的去向、两个目标枚举派生的 trait |
+| `derived-traits-probe.py`、`derived-traits-probe.txt` | 交编译器判定：非测试代码有没有对目标用派生的 `Eq` 或 `Debug`（native） |
 | `probe/manifest-identity-probe_wbtest.mbt.txt`、`probe/manifest-identity-probe-7b1c270.txt` | 一次性探针：清单的身份键对同一集合的不同写法 |
 | `trial/instrument.py`、`trial/instrument-7b1c270.diff`、`trial/instrument-da4a842.diff`、`trial/summarize.sh` | 试跑的插桩（不进 `src/`）与汇总脚本 |
 | `trial/trial-7b1c270-native.txt`、`-js.txt`、`-native-the-one-test.txt`、`-js-the-one-test.txt` | 试跑的汇总；后两个是只跑那一个既有测试 |
 | `trial/positive-controls.sh`、`trial/positive-controls-da4a842.txt` | 正对照，在 `da4a842` 上 |
 | `run-gates.sh`、`gates/` | 「不得退化」各条；第 45、46 圈验收者的探针与复评的探针 04 在步提交上；第 46 圈验收者的变体 `mut46.py`；第 42 圈验收者的变体 N1–N8 |
+| `adapted-runs.sh`、`gates/mut46-p9-adapted-on-7b1c270.txt`、`gates/rc46_manifest_order_probe_adapted*.txt` | `mut46.py` 的 P9 与复评的探针 04 改写后各跑一次（原样在步提交上停在半路） |
+| `fmt-check-7b1c270.txt` | `moon info`、`moon fmt` 之后的 `git status --short` |
 | `ci-7b1c270.txt` | `bash scripts/ci.sh` |
 
 ## 2. 验证命令与退出码
@@ -118,7 +121,8 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 **全量与 `ci.sh`。**
 
 - `bash scripts/ci.sh`，工作区在 `a48b46d`（`src/` 与 `7b1c270` 相同）：退出码 0，`==> All axiom CI gates passed.`，wasm-gc 82、native 917、js 884 个测试全部通过，墙钟 158.19 秒（`ci-7b1c270.txt`）。在第 46 圈的 82 / 903 / 870 上 native 与 js 各加 14（两个新文件的 8 + 6 个块）。
-- `ci.sh` 跑完之后 `git status --short` 只有当时还没提交的本文件与 `retro-entry.md`：`moon info`、`moon fmt` 没有留下改动，`.mbti` 在 native 与 js 之间没有分歧（`ci.sh` 自己的两次检查）。
+- `ci.sh` 跑完之后 `git status --short` 只有当时还没提交的本文件与 `retro-entry.md`；`.mbti` 在 native 与 js 之间没有分歧（`ci.sh` 自己的两次检查）。
+- `moon info && moon fmt` 单独跑一次（工作区的 `src/` 与 `7b1c270` 相同）：两个命令退出码 0，之后 `git status --short -- src scripts moon.mod` 为空（`fmt-check-7b1c270.txt`）。
 
 **试跑**（设计第 6 节该块「试跑」；插桩 `trial/instrument.py`，在 `7b1c270` 的副本上给引擎 20 处语句位置与 `on_setup` 的建表各加一行输出，输出的是该次所用的任务表名与两个比较的结果；汇总 `trial/summarize.sh`）：
 
@@ -163,9 +167,9 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 
 - `acc46_probes_test.mbt.txt`（`gates/acc46_probes_test-7b1c270.txt`，2/2 通过）：声明次序、列序颠倒、一列写两次三种定义，建出并使用的任务表都是 `_AsyncTask_Acct_name_note`；两种列序各一个定义时第二个 `register` 报 `already claimed by computation 'pp_async'`。
 - `acc46_migration_probe_wbtest.mbt.txt`（`gates/acc46_migration_probe_wbtest-7b1c270.txt`，1/1 通过）：探针往 `_AsyncTask_Acct_note_name` 里放任务的两条 `INSERT` 报没有这张表（引擎没有建它）；迁移被接受；对照（定义按声明次序）的两条任务在迁移之后仍在。
-- 复评的探针 04（`gates/rc46_manifest_order_probe_wbtest-7b1c270.txt`）：1 个测试失败，报 `MigrationError.Runtime`。探针的 E1 情形第一步是 `setup(install)` 一个同时声明 `Properties(Acct, [note, name])` 与 `Acct_name.note` 的 schema，没有接错误（探针源码第 112 行）；本步之后这两个声明规范化后默认任务表相同，按「任务表之间」被拒，所以探针在这一步就失败，E2 情形没有跑到。「在这一步被拒」是读探针源码与本步测试得出的，没有给探针加输出另跑。对应的断言在本步的迁移测试里：第 (4) 块（三个入口拒绝这样的 schema、没有建表）与第 (5) 块（先有 `Properties` 一个、再迁到加上 `Acct_name.note` 的 schema 被拒，三处名字一致）。
+- 复评的探针 04（`gates/rc46_manifest_order_probe_wbtest-7b1c270.txt`）：1 个测试失败，报 `MigrationError.Runtime`。探针的 E1 情形第一步是 `setup(install)` 一个同时声明 `Properties(Acct, [note, name])` 与 `Acct_name.note` 的 schema，没有接错误（探针源码第 112 行）；本步之后这两个声明规范化后默认任务表相同，按「任务表之间」被拒，所以探针在这一步就失败，E2 情形没有跑到。改写后另跑一次（`adapted-runs.sh`：接住并打印这次 `setup(install)` 的结果，被拒时跳过 E1 余下的部分，E2 不改；改写后的源码 `gates/rc46_manifest_order_probe_adapted_wbtest.mbt.txt`，输出 `gates/rc46_manifest_order_probe_adapted-7b1c270.txt`，两库相同）：E1 的 `setup(install)` 报 `async task table '_AsyncTask_Acct_name_note' of the asynchronous computation on 'property:Acct_name.note' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'`；E2 的 `setup(install)` 被接受，清单记的是 `_AsyncTask_Acct_name_note`，引擎挂接与 `setup` 被接受，探针往 `_AsyncTask_Acct_note_name` 放任务的 `INSERT` 报没有这张表（引擎的表是 `_AsyncTask_Acct_name_note`），加上 `Acct_name.note` 的迁移被拒，报的是同一句（新 schema 的两个声明同表，不再是清单里一个与实际表不符的名字）。对应的断言在本步的迁移测试第 (4)、(5) 块。
 
-**第 46 圈验收者的变体**（`python3 -I evidence/cycle-46/lane-a/acceptor/mut46.py <仓库> 7b1c270 <暂存目录>`，输出 `gates/mut46-on-7b1c270.txt`，退出码 0）：未改动时 47 个测试全部通过；K1–K5、T1–T4、P0–P8、P10、C1、C2 都被抓到，各自失败的测试数与验收者在 `da4a842` 上的 `mutations-da4a842-final.txt` 逐行相同。**P9（`handle_async_return` 去掉钉住）没有运行**：它的替换锚点包含本步删去的那段注释的开头（`// The result is applied`），在步提交上匹配 0 次，脚本报 `PATCH-NOT-APPLIED`。同一个改法在本目录 `mutations.py` 里是 P-6（锚点不含那段注释），在步提交上被钉住组抓到（7 个测试 4 个失败，与验收者的 P9 在 `da4a842` 上失败的 4 个同在 `async_task_table_pin_test.mbt`）。
+**第 46 圈验收者的变体**（`python3 -I evidence/cycle-46/lane-a/acceptor/mut46.py <仓库> 7b1c270 <暂存目录>`，输出 `gates/mut46-on-7b1c270.txt`，退出码 0）：未改动时 47 个测试全部通过；K1–K5、T1–T4、P0–P8、P10、C1、C2 都被抓到，各自失败的测试数与验收者在 `da4a842` 上的 `mutations-da4a842-final.txt` 逐行相同。**P9（`handle_async_return` 去掉钉住）没有运行**：它的替换锚点包含本步删去的那段注释的开头（`// The result is applied`），在步提交上匹配 0 次，脚本报 `PATCH-NOT-APPLIED`。把锚点的结尾改成仍然存在的下一行（`  let use_for_update`）、其余不动再跑一次（`adapted-runs.sh`，输出 `gates/mut46-p9-adapted-on-7b1c270.txt`）：`caught, 4 of 47 tests fail, in ['async_task_table_pin_test.mbt']`，与验收者在 `da4a842` 上的那一行相同。本目录 `mutations.py` 的 P-6 是同一个改法，也被抓到。
 
 **第 42 圈验收者的变体 N1–N8**（`evidence/cycle-42/lane-a/acceptor/mutations.py` 的变体表，由 `run-gates.sh` 逐个施加，输出 `gates/cycle42-n-variants-on-7b1c270.txt`）：N1、N3–N7 被抓到，失败的测试与第 46 圈在 `da4a842` 上相同；N2 的锚点匹配 0 次、N8 的锚点匹配 2 次（`handle_async_return` 里的那一处已删），两个都没有运行。这是设计写明的作废。
 
@@ -200,18 +204,20 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
    - 我向主 agent 报告时写过一句推断：这种用法再隔一次迁移之后，旧引擎可能对别的计算的任务表执行语句。这句只是读码推得，没有探针，**未验证**，不作结论。
 3. **规范化函数放在 `src/core`，是新的公开符号**（N-74；三个条件的核对见第 1 节 (A)）。
 4. **清单自己的身份键与排序没有改**（N-75）。它不经共用函数；「只依赖列的集合」对三个集合、七种写法运行过（`probe/`），对任意集合成立是读码推得；`normalize_binding_target_identity` 不去重，带重复列的绑定通不过 `Schema::compile`，有没有不经 `Schema::compile` 到达它的路**未验证**。
-5. **本步之前的代码建的库。** 那时 `Properties` 目标的默认任务表按写下的列序建、清单按排过序的列记。声明的列不按字典序、或列名长度不同时，库里那张表的名字或清单记的名字与本步之后推出的不同。这样的库在本步之后怎样表现没有运行过，**未验证**；设计没有要求处置，本步没有写。
+5. **本步之前的代码建的库。** 那时 `Properties` 目标的默认任务表按写下的列序建、清单按排过序的列记。声明的列不按字典序、或列名长度不同时，库里那张表的名字或清单记的名字与本步之后推出的不同。这三处写法在 `main` 的基线 `e225a67` 上就是这样（`ddl.mbt:16`、`:295`，`manifest.mbt:3152`、`:1590`；读码，没有在 `e225a67` 上运行），所以这一条说的是 `main` 的代码建的库，不只是任务分支上的。这样的库在本步之后怎样表现没有运行过，**未验证**；设计没有要求处置，本步没有写。
 6. **设计 D-12 A1「被蕴含的检查」写的行号与 `da4a842` 不符。** 设计写准入在 `engine.mbt:1011`、被删的对照在 `:1015`–`:1027`；`da4a842` 上准入在 `:996`，对照在 `:997`–`:1012`。删的是设计所指的那一段（`schema_declares_async_computation_on` 的调用与报错）。
 7. **类别依据里关于迁移一侧既有测试的一句未验证**：本步之前有没有测试让多列的 `Properties` 异步目标走到迁移引擎自己的建表与失效位置，没有核对（试跑只插桩了引擎的 20 处）。
 
-**读取列而不推出量的 34 处位置的归类是逐处读码得出的**，没有逐处写测试（台账该节末句）。
+**读取列而不推出量的 41 处位置的归类是逐处读码得出的**，没有逐处写测试（台账该节）。这份清单在顾问之后重做过：原先的检索要求 `Properties(` 与列的绑定在同一行，漏了 7 行跨行的模式与构造（43 → 50 行）；补上的 7 行都是复制、用清单所记的列造目标或判断是否在内，没有新的推导。
+
+**表外没有别的推导的依据**（台账该节末段）：按输出字面检索（`"_AsyncTask_`、`"properties:`、`.[`）；跟着列表换名之后的去向；两个目标枚举派生的 `Eq`、`Debug` 交编译器判定——在去掉测试文件的副本里把它们从两个枚举与 7 个含有它们的类型上去掉，`moon check --target native` 0 个错误（`derived-traits-probe.txt`），即 native 上没有非测试代码对目标用派生的相等或调试文本；js 没有另跑。`binding_owner_display` 的结果传给的校验函数里有四个没有逐个读，标了未验证。
 
 ## 4. 实际投入
 
 - 派发（合并提交 `d8a064e`）07:54:04；红测试 `ce42994` 08:04:04；修复 `7b1c270` 08:10:06；文档与证据 `a48b46d` 08:43:47；其后是 `ci.sh`、门禁、本文件与运行记录。时刻以 `git log --format=%ci` 为准。
 - 复评 c46 预计工作者 40–75 分钟（续用时取下端）。
 - 向主 agent 报告三次并各等到答复（N-74 在写函数之前问；N-75、N-76 是做到一半停下来报告）；等待期间继续做不依赖答复的部分。
-- 机器时间：native 全量 1 次；escape-proof 红 32 次（两组、12 个单测、2 个对照，各 native 与 js；此前另有一轮在测试定稿前中止）、绿 10 次；变体两轮（第二轮只为改标号）；试跑 native、js 全量各 1 次，另加只跑一个测试的两次与正对照 8 次；`ci.sh` 1 次；门禁 1 轮。
+- 机器时间：native 全量 1 次；escape-proof 红 32 次（两组、12 个单测、2 个对照，各 native 与 js；此前另有一轮在测试定稿前中止）、绿 10 次；变体两轮（第二轮只为改标号）；试跑 native、js 全量各 1 次，另加只跑一个测试的两次与正对照 8 次；`ci.sh` 1 次；门禁 1 轮；顾问之后：派生 trait 的编译器判定两次、改写后的 P9 与探针 04 各一次、`moon info && moon fmt` 一次。
 
 ## 5. 下一步与请求
 
@@ -219,5 +225,6 @@ PATH 按 AGENTS.md 设置；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库。
 - **请验收者判定**：
   1. 第 3 节「偏离」第 1、2 条是否满足设计的对应条目；
   2. 第 5 条（本步之前的代码建的库）是否需要处置；
-  3. 新的公开符号 HX-148 的登记。
+  3. 新的公开符号 HX-148 的登记；
+  4. 第 46 圈验收记录「不阻塞的记录」第 1 条里 N8 的区分力（按声明目标写入时用哪个键限定）随被蕴含的检查一起没有了，是否补用例由主 agent 定（该条原话），本步没有补。
 - **没有未答复的问题。**
