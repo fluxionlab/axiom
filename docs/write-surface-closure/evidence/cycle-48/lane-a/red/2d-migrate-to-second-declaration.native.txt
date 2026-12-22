@@ -1,0 +1,72 @@
+escape-proof: package src/migration, target native, pre-fix ref da4a842 (da4a842), filter 'async task table target identity: migrating to a declaration whose default task table*'
+escape-proof: overlaid 30 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:411 ("async task table target identity: migrating to a declaration whose default task table is a Properties declaration's is refused and the tasks stay, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:422:3-432:4@fluxionlab/axiom FAILED: `(
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+) != (
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+)`
+diff:
+(
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+)
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

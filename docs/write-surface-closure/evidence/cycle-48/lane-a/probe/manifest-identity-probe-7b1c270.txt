@@ -1,0 +1,15 @@
+    ╭─[ /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/src/migration/probe48_manifest_identity_wbtest.mbt:32:131 ]
+    │
+ 32 │       "PROBE48 written=\{l} binding.data_context=\{dc} binding.target_properties=\{tprops} runtime.data_context=\{rt} canonical=\{@core.canonical_target_properties(l)}",
+    │                                                                                                                                   ──────────────────┬─────────────────  
+    │                                                                                                                                                     ╰─────────────────── Warning (deprecated): Use Debug instead of Show for debugging purposes. See https://github.com/moonbitlang/core/blob/main/debug/README.mbt.md
+────╯
+PROBE48 written=[name, note] binding.data_context=properties:Acct:name,note binding.target_properties=[name, note] runtime.data_context=properties:Acct:name,note canonical=[name, note]
+PROBE48 written=[note, name] binding.data_context=properties:Acct:name,note binding.target_properties=[name, note] runtime.data_context=properties:Acct:name,note canonical=[name, note]
+PROBE48 written=[name, nb] binding.data_context=properties:Acct:nb,name binding.target_properties=[nb, name] runtime.data_context=properties:Acct:nb,name canonical=[name, nb]
+PROBE48 written=[nb, name] binding.data_context=properties:Acct:nb,name binding.target_properties=[nb, name] runtime.data_context=properties:Acct:nb,name canonical=[name, nb]
+PROBE48 written=[b, aa, c] binding.data_context=properties:Acct:b,c,aa binding.target_properties=[b, c, aa] runtime.data_context=properties:Acct:b,c,aa canonical=[aa, b, c]
+PROBE48 written=[c, b, aa] binding.data_context=properties:Acct:b,c,aa binding.target_properties=[b, c, aa] runtime.data_context=properties:Acct:b,c,aa canonical=[aa, b, c]
+PROBE48 written=[aa, c, b] binding.data_context=properties:Acct:b,c,aa binding.target_properties=[b, c, aa] runtime.data_context=properties:Acct:b,c,aa canonical=[aa, b, c]
+PROBE48 written=[name, note, name] binding.data_context=properties:Acct:name,name,note binding.target_properties=[name, name, note] runtime.data_context=properties:Acct:name,note canonical=[name, note]
+Total tests: 1, passed: 1, failed: 0.

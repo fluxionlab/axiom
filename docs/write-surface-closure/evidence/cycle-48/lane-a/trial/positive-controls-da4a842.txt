@@ -1,0 +1,36 @@
+instrumented src/async_computations/engine.mbt of da4a842 in /private/tmp/claude-501/s/189661908435/scratchpad/c46a-worker/trial-pre: 20 statement sites + on_setup; diff in docs/write-surface-closure/evidence/cycle-48/lane-a/trial/instrument-da4a842.diff
+# positive controls on da4a842 with instrument.py (comparisons counted over the statement sites)
+## card 3, acceptor probe A (definitions in the declared order, reversed, a column twice, both orders) (native): moon test --target native -p fluxionlab/axiom -f 'acc46 probe A*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=no-manifest
+   2 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=no-manifest
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=no-manifest
+## card 3, acceptor probe A (definitions in the declared order, reversed, a column twice, both orders) (js): moon test --target js -p fluxionlab/axiom -f 'acc46 probe A*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=no-manifest
+   2 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=no-manifest
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=no-manifest
+## card 3, acceptor migration probe M (reversed definition, then the declared order as its control) (native): moon test --target native -p fluxionlab/axiom/migration -f 'acc46 migration probe*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=same
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=MISMATCH(_AsyncTask_Acct_name_note)
+## card 3, acceptor migration probe M (reversed definition, then the declared order as its control) (js): moon test --target js -p fluxionlab/axiom/migration -f 'acc46 migration probe*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=same
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=MISMATCH(_AsyncTask_Acct_name_note) manifest=MISMATCH(_AsyncTask_Acct_name_note)
+## review c46 probe 04 (declared [note, name], definition identical) (native): moon test --target native -p fluxionlab/axiom/migration -f 'c46 review probe*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=same manifest=MISMATCH(_AsyncTask_Acct_name_note)
+   2 target=property:Acct_name.note used=_AsyncTask_Acct_name_note binding=same manifest=same
+## review c46 probe 04 (declared [note, name], definition identical) (js): moon test --target js -p fluxionlab/axiom/migration -f 'c46 review probe*'
+Total tests: 1, passed: 1, failed: 0.
+   4 target=properties:Acct.[name,note] used=_AsyncTask_Acct_note_name binding=same manifest=MISMATCH(_AsyncTask_Acct_name_note)
+   2 target=property:Acct_name.note used=_AsyncTask_Acct_name_note binding=same manifest=same
+## this submission's test: declared [name, nb], definition identical (red on da4a842) (native): moon test --target native -p fluxionlab/axiom/migration -f 'async task table target identity: a binding whose properties differ in length*'
+Total tests: 1, passed: 0, failed: 1.
+   2 target=properties:Acct.[name,nb] used=_AsyncTask_Acct_name_nb binding=same manifest=MISMATCH(_AsyncTask_Acct_nb_name)
+   2 target=property:Shadow.tag used=_AsyncTask_Shadow_tag binding=same manifest=same
+## this submission's test: declared [name, nb], definition identical (red on da4a842) (js): moon test --target js -p fluxionlab/axiom/migration -f 'async task table target identity: a binding whose properties differ in length*'
+Total tests: 1, passed: 0, failed: 1.
+   2 target=properties:Acct.[name,nb] used=_AsyncTask_Acct_name_nb binding=same manifest=MISMATCH(_AsyncTask_Acct_nb_name)
+   2 target=property:Shadow.tag used=_AsyncTask_Shadow_tag binding=same manifest=same

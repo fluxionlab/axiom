@@ -1,0 +1,85 @@
+escape-proof: package src/migration, target js, pre-fix ref da4a842 (da4a842), filter 'async task table target identity: a migration adding the computation on Acct_note.name*'
+escape-proof: overlaid 30 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+]`
+diff:
+[
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: -[] +["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: -[] +["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_name_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_name_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
