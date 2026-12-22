@@ -1,0 +1,104 @@
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index f542da5..71fe7fb 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -687,6 +687,42 @@ pub async fn ComputationContext::create_owned_entity(
+   )
+ }
+ 
++///|
++/// A value given for a sequence column is settled when the row is created. An
++/// update may repeat the value the row has, which is dropped from `patch`; one
++/// that would change it is refused.
++async fn ComputationContext::drop_settled_values(
++  self : ComputationContext,
++  record_name : String,
++  existing : Array[@storage.Record],
++  patch : Map[String, @driver.SqlValue],
++) -> Unit raise RuntimeError {
++  let schema = self.storage.schema
++  for column in given_columns(patch) {
++    if schema.accepts_manual_value(record_name, column) {
++      for row in existing {
++        if row.get(column) != patch.get(column) {
++          raise RuntimeError::DerivedFieldWriteForbidden(
++            entity=record_name,
++            field=column,
++          )
++        }
++      }
++      patch.remove(column)
++    }
++  }
++}
++
++///|
++fn ComputationContext::gives_sequence_value(
++  self : ComputationContext,
++  record_name : String,
++  patch : Map[String, @driver.SqlValue],
++) -> Bool {
++  let schema = self.storage.schema
++  given_columns(patch).any(c => schema.accepts_manual_value(record_name, c))
++}
++
+ ///|
+ /// Updates records in a derived entity owned by the active computation scope.
+ /// The active owner must be `Entity(entity_name)`, and the write one that
+@@ -703,6 +739,13 @@ pub async fn ComputationContext::update_owned_entity(
+   self.authorize_write(
+     EntityRows(entity=entity_name, columns=given_columns(patch)),
+   )
++  if self.gives_sequence_value(entity_name, patch) {
++    let existing = self.find_records(entity_name, match_exp~)
++    self.drop_settled_values(entity_name, existing, patch)
++    if patch.is_empty() {
++      return existing
++    }
++  }
+   let written : Array[@storage.RecordMutationEvent] = []
+   defer self.report_write(written, emitted)
+   self.storage.update_in_tx(
+@@ -737,6 +780,28 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
+       columns=key_properties + given_columns(fields),
+     ),
+   )
++  if self.gives_sequence_value(entity_name, fields) {
++    let key = key_properties.map(k => {
++      @storage.MatchExp::Eq(k, fields.get(k).unwrap_or(@driver.SqlValue::Null))
++    })
++    let mut match_exp = key[0]
++    for i = 1; i < key.length(); i = i + 1 {
++      match_exp = @storage.MatchExp::And(match_exp, key[i])
++    }
++    let existing = self.find_records(entity_name, match_exp~)
++    if existing.length() > 0 {
++      let rest = fields.copy()
++      for k in key_properties {
++        rest.remove(k)
++      }
++      self.drop_settled_values(entity_name, existing, rest)
++      for k in given_columns(fields) {
++        if !rest.contains(k) && !key_properties.contains(k) {
++          fields.remove(k)
++        }
++      }
++    }
++  }
+   let written : Array[@storage.RecordMutationEvent] = []
+   defer self.report_write(written, emitted)
+   upsert_entity_row_by_key_in_tx(
+@@ -819,6 +884,13 @@ pub async fn ComputationContext::update_owned_relation_by_id(
+   self.authorize_write(
+     RelationLinks(relation=relation_name, columns=given_columns(patch)),
+   )
++  if self.gives_sequence_value(relation_name, patch) &&
++    self.find_relation_by_id(relation_name, link_id) is Some(existing) {
++    self.drop_settled_values(relation_name, [existing], patch)
++    if patch.is_empty() {
++      return existing
++    }
++  }
+   let written : Array[@storage.RecordMutationEvent] = []
+   defer self.report_write(written, emitted)
+   self.storage.update_relation_by_id_in_tx(

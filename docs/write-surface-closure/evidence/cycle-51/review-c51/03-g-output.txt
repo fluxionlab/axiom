@@ -1,0 +1,133 @@
+## base: owners (native)
+sqlite c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite g1 merged Both.p=max, input In1.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+sqlite g1r input first: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+sqlite g2 nested merged Top.p=max, input In1.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+sqlite g3 view Va.p=max, base Base.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+sqlite g4 overlapping views Va.p=max, Va2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+sqlite g5 disjoint views Va.p=max, Vb.p=min, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite g5 disjoint views, row b: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(3))
+sqlite c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+sqlite c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres g1 merged Both.p=max, input In1.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+postgres g1r input first: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+postgres g2 nested merged Top.p=max, input In1.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+postgres g3 view Va.p=max, base Base.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+postgres g4 overlapping views Va.p=max, Va2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(9))
+postgres g5 disjoint views Va.p=max, Vb.p=min, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres g5 disjoint views, row b: accepted; +5->Some(Int(5)) +3->Some(Int(3)) +9->Some(Int(3))
+postgres c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+postgres c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+Total tests: 1, passed: 1, failed: 0.
+## base: named write columns (native)
+K KP Entity, own column: compiles; every write allowed
+K KP Entity, inline fk of a relation: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="peer")
+K KP Entity, relation property without column here: compiles; every write REFUSED Storage(UnknownProperty(entity="Peer", property="outs"))
+K KP Entity, column of another computation: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="tagged")
+K KP Entity, fence of a process: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="fence")
+K KP Entity, sequence with manual values: compiles; every write allowed
+K KP Entity, sequence without manual values: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="no")
+K KP Relation, own column: compiles; every write allowed
+K KP Relation, endpoint: compiles; every write allowed
+K KP Relation, column of another computation: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="R2", field="w")
+K host key, own column: compiles; every write allowed
+K host key, inline fk of a plain relation: compiles; every write allowed
+K host key, inline fk of a computed relation: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="peer")
+K host key, column of another computation: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="tagged")
+K host key, fence of a process: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="fence")
+K host key, sequence with manual values: compiles; every write allowed
+Total tests: 1, passed: 1, failed: 0.
+## trial: owners (native)
+sqlite c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite g1 merged Both.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g1r input first: compile REFUSED DuplicateDerivedOwner(
+sqlite g2 nested merged Top.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g3 view Va.p=max, base Base.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g4 overlapping views Va.p=max, Va2.p=min: compile REFUSED DuplicateDerivedOwner(
+sqlite g5 disjoint views Va.p=max, Vb.p=min, row a: compile REFUSED DuplicateDerivedOwner(
+sqlite g5 disjoint views, row b: compile REFUSED DuplicateDerivedOwner(
+sqlite c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+sqlite c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+sqlite c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+move compile REFUSED DuplicateDerivedOwner(
+postgres c0 one owner In1.p=max: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres g1 merged Both.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g1r input first: compile REFUSED DuplicateDerivedOwner(
+postgres g2 nested merged Top.p=max, input In1.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g3 view Va.p=max, base Base.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g4 overlapping views Va.p=max, Va2.p=min: compile REFUSED DuplicateDerivedOwner(
+postgres g5 disjoint views Va.p=max, Vb.p=min, row a: compile REFUSED DuplicateDerivedOwner(
+postgres g5 disjoint views, row b: compile REFUSED DuplicateDerivedOwner(
+postgres c1 one owner, view Va.p=max, row a: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+postgres c1 one owner, view Va.p=max, row b: accepted; +5->Some(Null) +3->Some(Null) +9->Some(Null)
+postgres c2 two inputs In1.p=max In2.p=min: accepted; +5->Some(Int(5)) +3->Some(Int(5)) +9->Some(Int(9))
+Total tests: 2, passed: 2, failed: 0.
+## trial: named write columns (native)
+K KP Entity, own column: compiles; every write allowed
+K KP Entity, inline fk of a relation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.peer' is not one this computation may write", )
+K KP Entity, relation property without column here: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Peer.outs' is not one this computation may write", )
+K KP Entity, column of another computation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.tagged' is not one this computation may write", )
+K KP Entity, fence of a process: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.fence' is not one this computation may write", )
+K KP Entity, sequence with manual values: compiles; every write allowed
+K KP Entity, sequence without manual values: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'Out.no' is not one this computation may write", )
+K KP Relation, own column: compiles; every write allowed
+K KP Relation, endpoint: compiles; every write allowed
+K KP Relation, column of another computation: compile REFUSED InvalidComputation(   owner="kp",   detail="column 'R2.w' is not one this computation may write", )
+K host key, own column: compiles; every write allowed
+K host key, inline fk of a plain relation: compiles; every write allowed
+K host key, inline fk of a computed relation: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.peer' is not one this computation may write", )
+K host key, column of another computation: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.tagged' is not one this computation may write", )
+K host key, fence of a process: compile REFUSED InvalidComputation(   owner="cnt",   detail="column 'Out.fence' is not one this computation may write", )
+K host key, sequence with manual values: compiles; every write allowed
+Total tests: 1, passed: 1, failed: 0.
+
+## base: declarations on a view, a merged entity, an input (native)
+X KP on base, relation on base: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="peer")
+X KP on view, relation on base: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on view, relation on view: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on base, relation on view: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="Out", ref_kind="Property", ref_name="Out.peer", )
+X host on view, plain relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on base: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="Out", field="peer")
+X host on view, computed relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on view, computed relation on view: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on view: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="Out.n", ref_kind="Property", ref_name="Out.peer", )
+X KP on input, relation on input: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="In1", field="peer")
+X KP on input, relation on merged: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="In1", ref_kind="Property", ref_name="In1.peer", )
+X KP on merged, relation on input: compile REFUSED DuplicateDerivedOwner( target="entity:Both", first_owner="merged_entity:Both", second_owner="binding(m):kp", )
+X host on input, plain relation on input: compiles; every write allowed
+X host on input, computed relation on input: compiles; every write REFUSED DerivedFieldWriteForbidden(entity="In1", field="peer")
+X host on input, computed relation on merged: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="In1.n", ref_kind="Property", ref_name="In1.peer", )
+X host on merged, computed relation on input: compile REFUSED InvalidComputation( owner="Both.n", detail="auto_create_host target 'Both' must be a concrete non-derived Entity", )
+Total tests: 1, passed: 1, failed: 0.
+
+## trial: declarations on a view, a merged entity, an input (native)
+X KP on base, relation on base: compile REFUSED InvalidComputation( owner="kp", detail="column 'Out.peer' is not one this computation may write", )
+X KP on view, relation on base: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on view, relation on view: compile REFUSED DuplicateDerivedOwner( target="entity:Vw", first_owner="filtered_entity:Vw", second_owner="binding(m):kp", )
+X KP on base, relation on view: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="Out", ref_kind="Property", ref_name="Out.peer", )
+X host on view, plain relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on base: compile REFUSED InvalidComputation( owner="cnt", detail="column 'Out.peer' is not one this computation may write", )
+X host on view, computed relation on base: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on view, computed relation on view: compile REFUSED InvalidComputation( owner="Vw.n", detail="auto_create_host target 'Vw' must be a concrete non-derived Entity", )
+X host on base, computed relation on view: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="Out.n", ref_kind="Property", ref_name="Out.peer", )
+X KP on input, relation on input: compile REFUSED InvalidComputation( owner="kp", detail="column 'In1.peer' is not one this computation may write", )
+X KP on input, relation on merged: compile REFUSED UnknownReference( owner_kind="KeyedProjection", owner_name="In1", ref_kind="Property", ref_name="In1.peer", )
+X KP on merged, relation on input: compile REFUSED DuplicateDerivedOwner( target="entity:Both", first_owner="merged_entity:Both", second_owner="binding(m):kp", )
+X host on input, plain relation on input: compiles; every write allowed
+X host on input, computed relation on input: compile REFUSED InvalidComputation( owner="cnt", detail="column 'In1.peer' is not one this computation may write", )
+X host on input, computed relation on merged: compile REFUSED UnknownReference( owner_kind="JoinKeySpec", owner_name="In1.n", ref_kind="Property", ref_name="In1.peer", )
+X host on merged, computed relation on input: compile REFUSED InvalidComputation( owner="Both.n", detail="auto_create_host target 'Both' must be a concrete non-derived Entity", )
+Total tests: 1, passed: 1, failed: 0.
+
+## trial: marker inside the run-time check of who owns the host columns
+src/runtime/write_authorization_wbtest.mbt: marks 0 Total tests: 7, passed: 5, failed: 2.
+src/core/v21_ivm_and_rsm_compile_test.mbt: marks 0 Total tests: 3, passed: 3, failed: 0.
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt: marks 0 Total tests: 4, passed: 4, failed: 0.
+src/migration/v21_manifest_non_default_wbtest.mbt: marks 0 Total tests: 5, passed: 5, failed: 0.
+src/computation_write_authorization_test.mbt: marks 0 Total tests: 49, passed: 42, failed: 7.
+src/facade_test.mbt: marks 0 Total tests: 9, passed: 9, failed: 0.
+src/now_ms_default_insert_paths_test.mbt: marks 0 Total tests: 36, passed: 36, failed: 0.
+src/insert_time_rsm_initial_state_paths_test.mbt: marks 0 Total tests: 16, passed: 16, failed: 0.

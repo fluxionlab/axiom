@@ -1,0 +1,115 @@
+///|
+fn z51g_jk() -> @axiom.JoinKeySpec {
+  @axiom.JoinKeySpec::KeyEquiJoin(pairs=[@core.KeyEquiJoinPair::new(host_property="k", source_property="k")])
+}
+
+///|
+fn z51g_max(id : String, record : String) -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(id=Some(id), target=@axiom.BindingTarget::Property(record~, property="p"),
+    spec=@axiom.ComputationSpec::Max(@axiom.MaxSpec::new(record_name="Fact", value_field="v")), join_key=Some(z51g_jk()))
+}
+
+///|
+fn z51g_min(id : String, record : String) -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(id=Some(id), target=@axiom.BindingTarget::Property(record~, property="p"),
+    spec=@axiom.ComputationSpec::Min(@axiom.MinSpec::new(record_name="Fact", value_field="v")), join_key=Some(z51g_jk()))
+}
+
+///|
+fn z51g_modules(bindings : Array[@axiom.ComputationBinding]) -> Array[@axiom.SchemaModule] {
+  let props = fn() { [@axiom.Property::string("k"), @axiom.Property::string("kind"), @axiom.Property::int("p", nullable=true)] }
+  let is_kind = fn(k : String) { @axiom.BoolExp::atom("kind", @core.MatchOp::Eq(Json::string(k))) }
+  [@axiom.SchemaModule::new("z51g",
+    entities=[
+      @axiom.Entity::new("In1", properties=props()),
+      @axiom.Entity::new("In2", properties=props()),
+      @axiom.Entity::merged("Both", input_entities=["In1", "In2"], common_properties=props()),
+      @axiom.Entity::new("In3", properties=props()),
+      @axiom.Entity::merged("Top", input_entities=["Both", "In3"], common_properties=props()),
+      @axiom.Entity::new("Base", properties=props()),
+      @axiom.Entity::filtered("Va", base_entity="Base", match_exp=is_kind("a"), properties=[@axiom.Property::int("p", nullable=true)]),
+      @axiom.Entity::filtered("Va2", base_entity="Base", match_exp=is_kind("a"), properties=[@axiom.Property::int("p", nullable=true)]),
+      @axiom.Entity::filtered("Vb", base_entity="Base", match_exp=is_kind("b"), properties=[@axiom.Property::int("p", nullable=true)]),
+      @axiom.Entity::new("Fact", properties=[@axiom.Property::string("k"), @axiom.Property::int("v")]),
+    ],
+    computation_bindings=bindings)]
+}
+
+///|
+async fn z51g_run(label : String, driver : &@axiom.DatabaseDriver, table : String, kind : String, bindings : Array[@axiom.ComputationBinding]) -> Unit raise Error {
+  let schema = @axiom.Schema::compile(z51g_modules(bindings)) catch {
+    e => { println(label + " compile REFUSED " + @debug.to_string(e)); return }
+  }
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let r = try {
+    let h = tw.create_fact(table, Map([("k", @axiom.SqlValue::Text("x")), ("kind", @axiom.SqlValue::Text(kind))]))
+    let show = async fn() raise Error { @debug.to_string(ctrl.find_records(table, match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(h.id().unwrap_or(""))))[0].get("p")) }
+    let out = StringBuilder::new()
+    for v in [5L, 3L, 9L] {
+      let _ = tw.create_fact("Fact", Map([("k", @axiom.SqlValue::Text("x")), ("v", @axiom.SqlValue::Int(v))]))
+      out.write_string(" +" + v.to_string() + "->" + show())
+    }
+    out.to_string()
+  } catch { e => "write REFUSED " + @debug.to_string(e) }
+  println(label + " accepted;" + r)
+}
+
+///|
+async fn z51g_all(db : String, mk : async (String, async (&@axiom.DatabaseDriver) -> Unit raise Error) -> Unit raise Error) -> Unit raise Error {
+  let cases : Array[(String, String, String, Array[@axiom.ComputationBinding])] = [
+    ("c0 one owner In1.p=max", "In1", "a", [z51g_max("x", "In1")]),
+    ("g1 merged Both.p=max, input In1.p=min", "In1", "a", [z51g_max("x", "Both"), z51g_min("n", "In1")]),
+    ("g1r input first", "In1", "a", [z51g_min("n", "In1"), z51g_max("x", "Both")]),
+    ("g2 nested merged Top.p=max, input In1.p=min", "In1", "a", [z51g_max("x", "Top"), z51g_min("n", "In1")]),
+    ("g3 view Va.p=max, base Base.p=min", "Base", "a", [z51g_max("x", "Va"), z51g_min("n", "Base")]),
+    ("g4 overlapping views Va.p=max, Va2.p=min", "Base", "a", [z51g_max("x", "Va"), z51g_min("n", "Va2")]),
+    ("g5 disjoint views Va.p=max, Vb.p=min, row a", "Base", "a", [z51g_max("x", "Va"), z51g_min("n", "Vb")]),
+    ("g5 disjoint views, row b", "Base", "b", [z51g_max("x", "Va"), z51g_min("n", "Vb")]),
+    ("c1 one owner, view Va.p=max, row a", "Base", "a", [z51g_max("x", "Va")]),
+    ("c1 one owner, view Va.p=max, row b", "Base", "b", [z51g_max("x", "Va")]),
+    ("c2 two inputs In1.p=max In2.p=min", "In1", "a", [z51g_max("x", "In1"), z51g_min("n", "In2")]),
+  ]
+  for i, c in cases {
+    let (l, t, k, b) = c
+    mk("g" + i.to_string(), async fn(d) { z51g_run(db + " " + l + ":", d, t, k, b) })
+  }
+}
+
+///|
+async test "z51g two bindings own one physical column" {
+  z51g_all("sqlite", async fn(_n, body) {
+    let s = @axiom.SqliteDriver::open_memory()
+    let d : &@axiom.DatabaseDriver = s
+    body(d)
+    d.close()
+  })
+  z51g_all("postgres", async fn(n, body) {
+    let _ : Unit = @axiom.with_isolated_pg_db("z51" + n, async fn(pg) { body(pg) })
+  })
+}
+
+///|
+async test "z51g a row moves between two disjoint views" {
+  let bindings = [z51g_max("x", "Va"), z51g_min("n", "Vb")]
+  let schema = @axiom.Schema::compile(z51g_modules(bindings)) catch { e => { println("move compile REFUSED " + @debug.to_string(e)); return } }
+  let s = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = s
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let h = tw.create_fact("Base", Map([("k", @axiom.SqlValue::Text("x")), ("kind", @axiom.SqlValue::Text("a"))]))
+  let id = h.id().unwrap_or("")
+  let show = async fn() raise Error { @debug.to_string(ctrl.find_records("Base", match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)))[0].get("p")) }
+  for v in [5L, 3L, 9L] {
+    let _ = tw.create_fact("Fact", Map([("k", @axiom.SqlValue::Text("x")), ("v", @axiom.SqlValue::Int(v))]))
+  }
+  println("move as a (max): " + show())
+  let _ = tw.update_fact("Base", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)), Map([("kind", @axiom.SqlValue::Text("b"))]))
+  println("move to b (min): " + show())
+  let _ = tw.update_fact("Base", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)), Map([("kind", @axiom.SqlValue::Text("c"))]))
+  println("move to c (no view): " + show())
+  let _ = tw.update_fact("Base", @axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(id)), Map([("kind", @axiom.SqlValue::Text("a"))]))
+  println("move back to a (max): " + show())
+}

@@ -1,0 +1,82 @@
+///|
+fn z51k_custom(id : String, target : @core.BindingTarget) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(id=Some(id), target~, spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id)))
+}
+
+///|
+fn z51k_kp(target : @core.BindingTarget, key : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(id=Some("kp"), target~, spec=@core.ComputationSpec::KeyedProjection(
+    @core.KeyedProjectionSpec::new(
+      sources=[@core.KeyedProjectionSourceSpec::new(alias_name="s", record_name="Src")], key_properties=[key], callback_name="cb")))
+}
+
+///|
+fn z51k_host(key : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(id=Some("cnt"), target=Property(record="Out", property="n"),
+    spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+    join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property=key, source_property="code")])),
+    auto_create_host=true)
+}
+
+///|
+test "z51k statically known columns a declaration would write" {
+  let seq = @core.ComputationBinding::new(id=Some("sq"), target=Property(record="Out", property="no"),
+    spec=@core.ComputationSpec::ScopedSequence(@core.ScopedSequenceSpec::new(name="sq",
+      scope=[@core.ScopedSequenceScopeItem::ScalarScope(name="c", scalar_type=@core.ScalarType::String, path="code")], allow_manual_value=true)))
+  let seq_strict = @core.ComputationBinding::new(id=Some("sq"), target=Property(record="Out", property="no"),
+    spec=@core.ComputationSpec::ScopedSequence(@core.ScopedSequenceSpec::new(name="sq",
+      scope=[@core.ScopedSequenceScopeItem::ScalarScope(name="c", scalar_type=@core.ScalarType::String, path="code")])))
+  let fence = @core.ExternalProcessSpec::new(name="proc", host_entity="Out", attempt_fence_property="fence", outbox_topic="t")
+  let out = @core.BindingTarget::Entity("Out")
+  let rel = @core.BindingTarget::Relation("R2")
+  let tagged = z51k_custom("t", Property(record="Out", property="tagged"))
+  let cases : Array[(String, String, String, Array[@core.ComputationBinding], Bool)] = [
+    ("KP Entity, own column", "kp", "code", [z51k_kp(out, "code")], false),
+    ("KP Entity, inline fk of a relation", "kp", "peer", [z51k_kp(out, "peer")], false),
+    ("KP Entity, relation property without column here", "kp", "outs", [z51k_kp(Entity("Peer"), "outs")], false),
+    ("KP Entity, column of another computation", "kp", "tagged", [z51k_kp(out, "tagged"), tagged], false),
+    ("KP Entity, fence of a process", "kp", "fence", [z51k_kp(out, "fence")], true),
+    ("KP Entity, sequence with manual values", "kp", "no", [z51k_kp(out, "no"), seq], false),
+    ("KP Entity, sequence without manual values", "kp", "no", [z51k_kp(out, "no"), seq_strict], false),
+    ("KP Relation, own column", "kpr", "w", [z51k_kp(rel, "w")], false),
+    ("KP Relation, endpoint", "kpr", "source", [z51k_kp(rel, "source")], false),
+    ("KP Relation, column of another computation", "kpr", "w", [z51k_kp(rel, "w"), z51k_custom("t", Property(record="R2", property="w"))], false),
+    ("host key, own column", "host", "code", [z51k_host("code")], false),
+    ("host key, inline fk of a plain relation", "host", "peer", [z51k_host("peer")], false),
+    ("host key, inline fk of a computed relation", "host", "peer", [z51k_host("peer"), z51k_custom("l", Relation("L"))], false),
+    ("host key, column of another computation", "host", "tagged", [z51k_host("tagged"), tagged], false),
+    ("host key, fence of a process", "host", "fence", [z51k_host("fence")], true),
+    ("host key, sequence with manual values", "host", "no", [z51k_host("no"), seq], false),
+  ]
+  for c in cases {
+    let (label, kind, key, bindings, with_fence) = c
+    let r = try {
+      let schema = @core.Schema::compile([@core.SchemaModule::new("m",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+          @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+          @core.Entity::new("Out", properties=[
+              @core.Property::string("code", nullable=true), @core.Property::string("tagged", nullable=true),
+              @core.Property::int("fence", nullable=true), @core.Property::int("no", nullable=true), @core.Property::int("n", nullable=true),
+            ], indexes=if key == "outs" || kind == "kpr" { [] } else { [@core.IndexSpec::new("u", [key], unique=true)] }),
+        ],
+        relations=[
+          @core.Relation::new(name=Some("L"), source="Out", source_property="peer", target="Peer", target_property="outs", cardinality=@core.Cardinality::OneToOne),
+          @core.Relation::new(name=Some("R2"), source="Src", source_property="r2", target="Peer", target_property="r2s",
+            cardinality=@core.Cardinality::ManyToMany, properties=[@core.Property::string("w", nullable=true)]),
+        ],
+        external_processes=if with_fence { [fence] } else { [] },
+        computation_bindings=bindings)])
+      let (owner, request) : (ComputationTarget, ComputationWriteRequest) = match kind {
+        "kp" => { let e = if key == "outs" { "Peer" } else { "Out" }; (Entity(e), EntityRows(entity=e, columns=[key])) }
+        "kpr" => (Relation("R2"), RelationLinks(relation="R2", columns=if key == "source" { [] } else { [key] }))
+        _ => (Property(entity="Out", property="n"), GroupHost(entity="Out", key_columns=[key], columns=[key]))
+      }
+      try {
+        authorize_computation_write(@kernel.Cap::mint(), schema~, table_map=@storage.EntityToTableMap::from_schema(schema), owner=Some(owner), request~)
+        "compiles; every write allowed"
+      } catch { e => "compiles; every write REFUSED " + @debug.to_string(e) }
+    } catch { e => "compile REFUSED " + @debug.to_string(e) }
+    println("K " + label + ": " + r.replace_all(old="\n", new=" "))
+  }
+}

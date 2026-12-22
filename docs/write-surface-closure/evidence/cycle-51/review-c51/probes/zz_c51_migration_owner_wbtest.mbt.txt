@@ -1,0 +1,70 @@
+///|
+/// A migration rebuilds the computation `w`; its second version returns a value
+/// for `tagged`, a column another computation owns.
+async fn z51y_run(db : String, driver : &@driver.DatabaseDriver, label : String, kind : String) -> Unit raise Error {
+  let text = fn(s : String) { @driver.SqlValue::Text(s) }
+  let make = fn(version : String) -> @runtime.Controller raise Error {
+    let target : @core.BindingTarget = if kind == "patch" { Property(record="Out", property="code") } else { Entity("Out") }
+    let spec = match kind {
+      "patch" => @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="w", data_deps=[@core.DataDepSpec::new("s", @core.DataDepKind::RecordDep(record_name="Src", attribute_query=["code"], match_exp=None))]))
+      "kp" => @core.ComputationSpec::KeyedProjection(@core.KeyedProjectionSpec::single_source(record_name="Src", key_properties=["code"], callback_name="cb"))
+      _ => @core.ComputationSpec::Transform(@core.TransformSpec::new(track=@core.TransformTrack::DataTrack(record_name="Src", attribute_query=["code"]), callback_name="cb"))
+    }
+    let schema = @core.Schema::compile([@core.SchemaModule::new("z51y",
+      entities=[@core.Entity::new("Src", properties=[@core.Property::string("code")]),
+        @core.Entity::new("Out", properties=[@core.Property::string("code", nullable=true), @core.Property::string("tagged", nullable=true)])],
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some("w"), target~, version=Some(version), spec~),
+        @core.ComputationBinding::new(id=Some("t"), target=Property(record="Out", property="tagged"), spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="t"))),
+      ])])
+    let cbs = @computations.ComputationCallbacks::new()
+    let row = fn() {
+      let m : Map[String, @driver.SqlValue] = Map([("code", text("c" + version))])
+      if version == "2" { m["tagged"] = text("forged") }
+      m
+    }
+    cbs.register_custom_handlers("t", @computations.CustomComputationHandlers::new(compute_full=Some(fn(_c, _h, _d) { @runtime.ComputationOutput::Skip })))
+    cbs.register_custom_handlers("w", @computations.CustomComputationHandlers::new(compute_full=Some(fn(_c, _h, _d) {
+      if version == "2" { @runtime.ComputationOutput::RecordPatch(row()) } else { @runtime.ComputationOutput::Skip }
+    })))
+    cbs.register_transform_data("cb", fn(_c, _r) { [@computations.TransformRowOutput::entity(row())] })
+    cbs.register_keyed_projection("cb", fn(_x, _a, _r, _d) { [@computations.TransformRowOutput::entity(row())] })
+    @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  }
+  let engine = MigrationEngine::new()
+  let v1 = make("1")
+  let _ = engine.setup(v1, options=SetupMigrationOptions::install())
+  let tw = v1.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Src", Map([("code", text("s"))]))
+  if kind == "patch" { let _ = tw.create_fact("Out", Map([])) }
+  let show = async fn() raise Error { v1.find_records("Out").map(r => @debug.to_string((r.get("code"), r.get("tagged")))).join(" ") }
+  let before = show()
+  let v2 = make("2")
+  let diff = engine.generate_migration_diff(v2)
+  let decisions : Array[MigrationDecision] = []
+  for req in diff.required_decisions {
+    match req {
+      MigrationDecisionRequirement::Computation(id~, data_context~, ..) =>
+        decisions.push(MigrationDecision::Computation(id~, data_context~, decision=ComputationDecisionKind::Changed, reason="rebuild"))
+      MigrationDecisionRequirement::DestructiveScope(data_context~, record_name~, ids~, ..) =>
+        decisions.push(MigrationDecision::DestructiveScope(data_context~, record_name~, ids~, reason="approved"))
+      other => println("Y other " + @debug.to_string(other))
+    }
+  }
+  let r = try {
+    let _ = engine.migrate(v2, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, decisions))))
+    "accepted"
+  } catch { e => "raised " + @debug.to_string(e) }
+  println(("Y " + db + " " + label + ": " + before + " -> " + r + " | " + show()).replace_all(old="\n", new=" "))
+}
+
+///|
+async test "z51y a rebuilt computation returns a column of another declaration" {
+  for c in [("Transform", "tf"), ("KeyedProjection", "kp"), ("RecordPatch of a Property target", "patch")] {
+    let (label, kind) = c
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    z51y_run("sqlite", d, label, kind) catch { e => println("Y sqlite " + label + " setup raised " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+    d.close()
+    let _ : Unit = @driver.with_isolated_pg_db("z51y" + kind, async fn(pg) { z51y_run("postgres", pg, label, kind) })
+  }
+}

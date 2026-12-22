@@ -1,0 +1,70 @@
+///|
+/// Six aggregates with callbacks over `Src`; a custom event computation before
+/// and one after them note the event they get. Returns what everyone else saw,
+/// and how often the callbacks ran.
+async fn z51p_run(driver : &@driver.DatabaseDriver, tamper : Bool) -> (String, Int) raise Error {
+  let g = fn(id : String, spec : @core.ComputationSpec) { @core.ComputationBinding::new(id=Some(id), target=Global(id), spec~) }
+  let seen_by = fn(id : String) {
+    @core.ComputationBinding::new(id=Some(id), target=Entity("Out_" + id), spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name=id, event_deps=[
+      @core.EventDepSpec::new("c", "Src", mutation_type=@core.MutationEventKind::Create), @core.EventDepSpec::new("u", "Src", mutation_type=@core.MutationEventKind::Update), @core.EventDepSpec::new("d", "Src", mutation_type=@core.MutationEventKind::Delete)])))
+  }
+  let schema = @core.Schema::compile([@core.SchemaModule::new("z51p",
+    entities=[@core.Entity::new("Src", properties=[@core.Property::int("n")]), @core.Entity::new("Out_first", properties=[@core.Property::int("x")]), @core.Entity::new("Out_zlast", properties=[@core.Property::int("x")])],
+    dictionaries=["cnt", "sum", "avg", "wsum", "every", "any"].map(k => @core.RealDictionary::new(k, if k == "every" || k == "any" { @core.ScalarType::Boolean } else { @core.ScalarType::Float })),
+    computation_bindings=[
+      seen_by("first"),
+      g("cnt", Count(@core.CountSpec::new(record_name="Src", attribute_query=["n"], callback_name=Some("cb")))),
+      g("sum", Summation(@core.SummationSpec::new(record_name="Src", value_field="n", callback_name=Some("cb")))),
+      g("avg", Average(@core.AverageSpec::new(record_name="Src", value_field="n", callback_name=Some("cb")))),
+      g("wsum", WeightedSummation(@core.WeightedSummationSpec::new(record_name="Src", weight_field="n", value_field="n", callback_name=Some("cb")))),
+      g("every", Every(@core.EverySpec::new(record_name="Src", attribute_query=["n"], callback_name=Some("cb")))),
+      g("any", Any(@core.AnySpec::new(record_name="Src", attribute_query=["n"], callback_name=Some("cb")))),
+      seen_by("zlast"),
+    ])])
+  let log : Array[String] = []
+  let calls : Ref[Int] = { val: 0 }
+  let touch = fn(r : @storage.Record) { calls.val += 1; if tamper { cwe_tamper_record(Some(r)) } }
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_count_predicate("cb", fn(r) { touch(r); true })
+  cbs.register_every_predicate("cb", fn(r) { touch(r); true })
+  cbs.register_any_predicate("cb", fn(r) { touch(r); true })
+  cbs.register_summation_callback("cb", fn(r) { touch(r); 1.0 })
+  cbs.register_average_callback("cb", fn(r) { touch(r); 1.0 })
+  cbs.register_weighted_summation_callback("cb", fn(r) { touch(r); (1.0, 1.0) })
+  let text = fn(ev : @storage.RecordMutationEvent) { cwe_describe(ev).replace_all(old=ev.record_id, new="#") }
+  for id in ["first", "zlast"] {
+    cbs.register_custom_handlers(id, @computations.CustomComputationHandlers::new(
+      apply_event=Some(fn(_c, ev, _h, _v) { log.push(id + " got " + text(ev)); @runtime.ComputationOutput::Skip })))
+  }
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let spy = CweSpy::new([])
+  ctrl.register_hook(spy)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let ids : Array[String] = []
+  for n in [1L, 2L, 3L] { ids.push(tw.create_fact("Src", Map([("n", cwe_int(n))])).id().unwrap_or("")) }
+  let _ = tw.update_fact("Src", @storage.MatchExp::Eq("id", cwe_text(ids[0])), Map([("n", cwe_int(9L))]))
+  let _ = tw.delete_fact("Src", @storage.MatchExp::Eq("id", cwe_text(ids[1])))
+  let mut propagated = spy.events.filter(s => s.contains(" Src/")).join("\n")
+  for k, id in ids { propagated = propagated.replace_all(old=id, new="#" + k.to_string()) }
+  let mut seen = log.join("\n")
+  for k, id in ids { seen = seen.replace_all(old=id, new="#" + k.to_string()) }
+  (propagated + "\n" + seen, calls.val)
+}
+
+///|
+async test "z51p what an aggregate callback does to its record reaches nobody else" {
+  let both = async fn(db : String, mk : async (Bool) -> (String, Int) raise Error) -> Unit raise Error {
+    let (plain, n1) = mk(false)
+    let (tampered, n2) = mk(true)
+    println("P " + db + ": callbacks ran " + n1.to_string() + " / " + n2.to_string() + " times; others saw the same: " + (plain == tampered).to_string() + "; lines " + plain.split("\n").count().to_string() + "; mentions of tampering " + (tampered.contains("tampered")).to_string())
+    if db == "sqlite" { println(plain) }
+  }
+  both("sqlite", async fn(t) {
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let r = z51p_run(d, t)
+    d.close()
+    r
+  })
+  both("postgres", async fn(t) { @driver.with_isolated_pg_db("z51p" + (if t { "1" } else { "0" }), async fn(pg) { z51p_run(pg, t) }) })
+}
