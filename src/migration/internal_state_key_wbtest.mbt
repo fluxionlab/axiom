@@ -86,6 +86,7 @@ async fn iskm_migrate(
   ctrl : @runtime.Controller,
   seq_seed_mode? : ScopedSequenceSeedMode,
   comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
+  batch_size~ : Int32? = None,
 ) -> String {
   try {
     let diff = engine.generate_migration_diff(ctrl)
@@ -99,7 +100,7 @@ async fn iskm_migrate(
     )
     let _ = engine.migrate(
       ctrl,
-      options=MigrationOptions::new(approved_diff=Some(approved)),
+      options=MigrationOptions::new(approved_diff=Some(approved), batch_size~),
     )
     "accepted"
   } catch {
@@ -563,5 +564,352 @@ async test "renaming a state refuses a state machine under the older key format"
   })
   iskm_on_both("iskm_sm_old", async fn(d) {
     iskm_assert_refused(iskm_rename_state(true, d))
+  })
+}
+
+///|
+/// Averages of a field of `Item`: over the items of a box under `avg:b`, over
+/// all under `avg`. A callback takes the field, so that a migration rebuilds
+/// them host by host. The later version averages another field.
+fn iskm_means_schema(later : Bool) -> @core.Schema raise @core.SchemaError {
+  let field = if later { "w" } else { "v" }
+  let average = @core.ComputationSpec::Average(
+    @core.AverageSpec::new(
+      record_name="Item",
+      value_field=field,
+      callback_name=Some("take_" + field),
+    ),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "iskm_means",
+      entities=[
+        @core.Entity::new("Box", properties=[
+          @core.Property::string("code"),
+          @core.Property::float("mean", nullable=true),
+        ]),
+        @core.Entity::new("Item", properties=[
+          @core.Property::string("code"),
+          @core.Property::float("v"),
+          @core.Property::float("w"),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("all", @core.ScalarType::Float)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("avg:b"),
+          target=@core.BindingTarget::Property(record="Box", property="mean"),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                source_property="code",
+                host_property="code",
+              ),
+            ]),
+          ),
+          spec=average,
+        ),
+        @core.ComputationBinding::new(
+          id=Some("avg"),
+          target=@core.BindingTarget::Global("all"),
+          spec=average,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn iskm_means_controller(
+  driver : &@driver.DatabaseDriver,
+  later : Bool,
+) -> @runtime.Controller raise Error {
+  let schema = iskm_means_schema(later)
+  let cbs = @computations.ComputationCallbacks::new()
+  for field in ["v", "w"] {
+    cbs.register_average_callback("take_" + field, fn(rec) {
+      match rec.get(field) {
+        Some(@driver.SqlValue::Float(x)) => x
+        _ => 0.0
+      }
+    })
+  }
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn iskm_put_in_box(
+  ctrl : @runtime.Controller,
+  code : String,
+  v : Double,
+) -> Unit raise Error {
+  let _ = ctrl
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Item",
+      Map([
+        ("code", @driver.SqlValue::Text(code)),
+        ("v", @driver.SqlValue::Float(v)),
+        ("w", @driver.SqlValue::Float(v * 10.0)),
+      ]),
+    )
+}
+
+///|
+/// The keys of the state computations keep, sorted.
+async fn iskm_state_keys(
+  driver : &@driver.DatabaseDriver,
+) -> Array[String] raise Error {
+  let keys = driver
+    .query(
+      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+      [],
+    )
+    .map(fn(r) { r.get("key").bind(@driver.SqlValue::as_text).unwrap() })
+  keys.sort()
+  keys
+}
+
+///|
+/// How a migration rebuilds: in one transaction, or in short ones that take so
+/// many hosts at a time.
+let iskm_batch_sizes : Array[Int32?] = [None, Some(1), Some(2)]
+
+///|
+async test "a rebuild host by host keeps its state under the declared ids, in one transaction and in short ones" {
+  for batch_size in iskm_batch_sizes {
+    iskm_on_both("iskm_means", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let c1 = iskm_means_controller(driver, false)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let boxes = ["b:1", "b2", "b3"]
+      for id in boxes {
+        let _ = c1
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact(
+            "Box",
+            Map([
+              ("id", @driver.SqlValue::Text(id)),
+              ("code", @driver.SqlValue::Text(id)),
+            ]),
+          )
+      }
+      iskm_put_in_box(c1, "b:1", 1.0)
+      iskm_put_in_box(c1, "b:1", 3.0)
+      iskm_put_in_box(c1, "b2", 5.0)
+      let c2 = iskm_means_controller(driver, true)
+      assert_eq(
+        (batch_size, iskm_migrate(engine, c2, batch_size~)),
+        (batch_size, "accepted"),
+      )
+      let expected = boxes.map(fn(id) {
+        @storage.internal_state_key("avg:b", Average(host_id=Some(id)))
+      })
+      expected.push(@storage.internal_state_key("avg", Average(host_id=None)))
+      expected.sort()
+      assert_eq((batch_size, iskm_state_keys(driver)), (batch_size, expected))
+      // The next event goes on from the state the migration left.
+      iskm_put_in_box(c2, "b:1", 5.0)
+      assert_eq(
+        (batch_size, c2.get_global_value("all")),
+        (batch_size, Some(@driver.SqlValue::Float(35.0))),
+      )
+      let means = c2
+        .find_records("Box")
+        .map(fn(r) { (r.id().unwrap(), r.get("mean")) })
+      means.sort_by_key(fn(m) { m.0 })
+      assert_eq(
+        (batch_size, means),
+        (
+          batch_size,
+          [
+            ("b2", Some(@driver.SqlValue::Float(50.0))),
+            ("b3", Some(@driver.SqlValue::Float(0.0))),
+            ("b:1", Some(@driver.SqlValue::Float(30.0))),
+          ],
+        ),
+      )
+    })
+  }
+}
+
+///|
+/// Stores a row under `key`, whatever is there.
+async fn iskm_plant(
+  driver : &@driver.DatabaseDriver,
+  owner : String,
+  slot : @storage.InternalStateSlot,
+) -> String raise Error {
+  let key = @storage.internal_state_key(owner, slot)
+  iskm_store_row(driver, key, "value_text", @driver.SqlValue::Text("x"))
+  key
+}
+
+///|
+/// The kinds of state a rebuild makes anew, one slot of each.
+let iskm_rebuilt_kinds : Array[@storage.InternalStateSlot] = [
+  JoinItem(host_id="h", link_id="l"),
+  Sum(host_id=Some("h")),
+  Average(host_id=Some("h")),
+  BooleanCounters(host_id=Some("h")),
+  Extremum(host_id=Some("h")),
+  RealTime(part=LastTime, host_id=Some("h")),
+  RealTime(part=NextTime, host_id=None),
+  RealTime(part=Generation, host_id=Some("h")),
+  ProjectionKey(canonical_key="k"),
+  ProjectionSource(source_alias="s", source_id="i"),
+]
+
+///|
+/// The kinds a rebuild leaves: what they hold is no function of the facts, or
+/// is of a Transform, whose rows a rebuild compares with what it kept.
+let iskm_kept_kinds : Array[@storage.InternalStateSlot] = [
+  StateMachine(host_id=Some("h")),
+  TransformSource(source_id="i"),
+  TransformIndex,
+  SequenceCounter(scope_json="[]"),
+  Application(name="n"),
+]
+
+///|
+async test "a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps" {
+  for batch_size in iskm_batch_sizes {
+    iskm_on_both("iskm_kinds", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let c1 = iskm_means_controller(driver, false)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      // What the rebuild itself leaves: there is no box and no item.
+      let expected = [@storage.internal_state_key("avg", Average(host_id=None))]
+      for owner in ["avg:b", "avg", "avg:", "av", "AVG", "avg:b:h", "av_"] {
+        for slot in iskm_rebuilt_kinds {
+          let key = iskm_plant(driver, owner, slot)
+          if !(owner is ("avg:b" | "avg")) {
+            expected.push(key)
+          }
+        }
+        for slot in iskm_kept_kinds {
+          expected.push(iskm_plant(driver, owner, slot))
+        }
+      }
+      let c2 = iskm_means_controller(driver, true)
+      assert_eq(
+        (batch_size, iskm_migrate(engine, c2, batch_size~)),
+        (batch_size, "accepted"),
+      )
+      expected.sort()
+      assert_eq((batch_size, iskm_state_keys(driver)), (batch_size, expected))
+    })
+  }
+}
+
+///|
+/// The rows of `Out` are of the application, and later of a Transform of
+/// `Src`; the entry `n` is of a Transform, and later an average. The ids of the
+/// computations are `out` and `n`.
+fn iskm_changing_controller(
+  driver : &@driver.DatabaseDriver,
+  later : Bool,
+) -> @runtime.Controller raise Error {
+  let transform = fn(callback : String) {
+    @core.ComputationSpec::Transform(
+      @core.TransformSpec::new(
+        track=@core.TransformTrack::DataTrack(record_name="Src", attribute_query=[
+          "v",
+        ]),
+        callback_name=callback,
+      ),
+    )
+  }
+  let bindings = [
+    @core.ComputationBinding::new(
+      id=Some("n"),
+      target=@core.BindingTarget::Global("n"),
+      spec=if later {
+        Average(@core.AverageSpec::new(record_name="Src", value_field="v"))
+      } else {
+        transform("value")
+      },
+    ),
+  ]
+  if later {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some("out"),
+        target=@core.BindingTarget::Entity("Out"),
+        spec=transform("copy"),
+      ),
+    )
+  }
+  let float = @core.Property::float("v", nullable=true)
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "iskm_changing",
+      entities=[
+        @core.Entity::new("Src", properties=[float]),
+        @core.Entity::new("Out", properties=[float]),
+      ],
+      dictionaries=[@core.RealDictionary::new("n", @core.ScalarType::Float)],
+      computation_bindings=bindings,
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_property("value", fn(_ctx, _host) {
+    Some(@driver.SqlValue::Float(0.0))
+  })
+  cbs.register_transform_data("copy", fn(_ctx, rec) {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("v", rec.get("v").unwrap_or(Null))]),
+      ),
+    ]
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async test "a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one" {
+  iskm_on_both("iskm_changing", async fn(driver) {
+    let engine = MigrationEngine::new()
+    let c1 = iskm_changing_controller(driver, false)
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    let writer = c1.test_writer(@test_support.TestCap::mint())
+    let v = @driver.SqlValue::Float(4.0)
+    let src = writer.create_fact("Src", Map([("v", v)])).id().unwrap()
+    let expected = [
+      @storage.internal_state_key("out", TransformSource(source_id=src)),
+      @storage.internal_state_key("out", TransformIndex),
+      @storage.internal_state_key("n", Average(host_id=None)),
+    ]
+    for owner in ["out", "n", "out:", "out:i", "OUT", "N"] {
+      for slot in iskm_kept_kinds {
+        let key = iskm_plant(driver, owner, slot)
+        if !(owner is ("out" | "n") &&
+          slot is (TransformSource(..) | TransformIndex)) {
+          expected.push(key)
+        }
+      }
+    }
+    let c2 = iskm_changing_controller(driver, true)
+    assert_eq(iskm_migrate(engine, c2), "accepted")
+    expected.sort()
+    assert_eq(iskm_state_keys(driver), expected)
+    assert_eq(c2.get_global_value("n"), Some(v))
+    assert_eq(c2.find_records("Out").map(fn(r) { r.get("v") }), [Some(v)])
   })
 }
