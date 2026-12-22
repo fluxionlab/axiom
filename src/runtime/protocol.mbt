@@ -742,15 +742,25 @@ pub fn ComputationContext::declared_sequence(
 ///|
 /// Writes the owned `Global(key)` dictionary entry inside the active transaction.
 /// The active owner must be `Global(key)`, and the write one that
-/// `authorize_computation_write` allows it.
+/// `authorize_computation_write` allows it. A change propagates like that of a
+/// value the computation returns; the value the entry has already writes and
+/// propagates nothing.
 pub async fn ComputationContext::set_owned_global_value(
   self : ComputationContext,
   key : String,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
   self.authorize_write(GlobalValue(key~))
-  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+  let change = self.storage.change_global_value_in_tx(
+    @kernel.Cap::mint(),
+    self.tx,
+    key,
+    value,
+  ) catch {
     err => raise RuntimeError::Storage(err)
+  }
+  if change is Some(event) {
+    self.report_write([event], [])
   }
 }
 

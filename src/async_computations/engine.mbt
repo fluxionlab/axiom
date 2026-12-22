@@ -1279,7 +1279,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
       let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
         err => raise lift_async_callback_error(owner.id, err)
       }
-      let global_event = apply_return_result_in_tx(
+      apply_return_result_in_tx(
         comp_ctx,
         entry.def.target,
         task.host_record_id,
@@ -1288,9 +1288,6 @@ pub async fn AsyncComputationEngine::handle_async_return(
       // Both the writes `async_return` made through its context and those of
       // the result applied above, in write order.
       let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
-      if global_event is Some(ev) {
-        emitted.push(ev)
-      }
       controller.propagate_mutations_in_tx(
         @kernel.Cap::mint(),
         tx,

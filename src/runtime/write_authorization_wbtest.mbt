@@ -1255,9 +1255,7 @@ priv struct WaOvertaken {
 }
 
 ///|
-async fn WaOvertaken::step(
-  self : WaOvertaken,
-) -> Unit raise @driver.DriverError {
+async fn WaOvertaken::step(self : WaOvertaken) -> Unit noraise {
   self.at -= 1
   if self.at == 0 {
     (self.other)(self.inner) catch {
