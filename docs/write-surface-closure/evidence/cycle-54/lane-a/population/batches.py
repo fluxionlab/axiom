@@ -3,6 +3,8 @@
 # Input: the ids file of unadjudicated.py and b3/b3.txt. Checked here: each row once, none missing, at most 30 rows in a batch whose rows
 # are decided by reading code, at most 20 judgements, and no batch rests on one of the same or a later wave.
 # `B3` in a batch stands for the rows b3.txt gives that verdict. Judgements are an estimate (rows that differ only in facts a command gives count as one).
+# The order after the acceptance of the first step (lane-a-acceptor/acceptance.md, 切法): A7 before A8, A5 before A9, HX-117 in A5, A6 before A8.
+# The `after` column is written by hand; what the bases cite is checked by lane-a-acceptor/scripts/cite_check.py before two batches are merged.
 # usage (repository root): python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/batches.py <ids file>
 import re, sys
 O = 'docs/write-surface-closure/evidence/cycle-54/lane-a'
@@ -26,12 +28,12 @@ B = [
     ('A2 outbox, triggers, external processes, erasure', 1, 'read', 20, '-', 'TR-015 TR-017..019 TR-022..031 TR-033..042 TR-122..123'),
     ('A3 B3 group', 2, 'command', 8, 'A1', 'B3'),
     ('A4 the asynchronous engine, forwarding rows', 2, 'read', 18, 'A1 A2', 'AD-001..011 TR-006..014 TR-127 HX-092 HX-094..097'),
-    ('A5 output variants, sources of handles', 3, 'read', 18, 'A1 A4', 'OV-001..018 SC-001..005'),
-    ('A9 additions, first half', 3, 'read', 20, 'A1 A2 A4', 'HX-131..168'),
-    ('A6 the migration engine, stores and handles it gives out, setup hooks', 4, 'read', 18, 'A1', 'TR-086..097 HX-114..115 HX-001 HX-080..081 HX-117 HX-121..123 HX-062 HX-073 HX-078..079'),
-    ('A10 additions, second half', 4, 'read', 20, 'A9', 'HX-169..197'),
-    ('A7 what gives out handles and factories; trait methods', 5, 'read', 18, 'A1 A2 A3 A5', 'SC-018..042 HX-005 HX-074 HX-077 HX-084 HX-088..091'),
-    ('A8 locked rows, in place', 5, 'read', 18, 'A1 A4 A6', 'C'),
+    ('A5 output variants, sources of handles', 3, 'read', 19, 'A1 A4', 'OV-001..018 SC-001..005 HX-117'),
+    ('A6 the migration engine, stores and handles it gives out, setup hooks', 3, 'read', 17, 'A1', 'TR-086..097 HX-114..115 HX-001 HX-080..081 HX-121..123 HX-062 HX-073 HX-078..079'),
+    ('A9 additions, first half', 4, 'read', 20, 'A1 A2 A4 A5', 'HX-131..168'),
+    ('A7 what gives out handles and factories; trait methods', 4, 'read', 18, 'A1 A2 A3 A5', 'SC-018..042 HX-005 HX-074 HX-077 HX-084 HX-088..091'),
+    ('A10 additions, second half', 5, 'read', 20, 'A9', 'HX-169..197'),
+    ('A8 locked rows, in place', 5, 'read', 18, 'A1 A4 A6 A7', 'C'),
 ]
 C = {l.split('\t')[0] for l in open(f'{O}/population/carry-segments.txt', encoding='utf-8') if l.split('\t')[1:2] == ['重裁']}
 seen, bad, wave = {}, 0, {}

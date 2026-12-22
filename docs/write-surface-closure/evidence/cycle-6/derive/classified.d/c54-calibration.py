@@ -36,7 +36,9 @@ ROWS.update({
         '属主：`owner_of_declared_sequence`（`src/computations/scoped_sequence.mbt:2295`）用调用方所给存储的 schema 调 `ComputationOwner::of_sequence`（`src/runtime/write_authorization.mbt:47`），要求 schema 里有一条绑定声明的序列与本 handle 的 spec 完全相等，否则在开事务之前抛错（`src/computations/scoped_sequence.mbt:2335`）；'
         '`allocate_steps_in_tx_for_spec` 在读写之前再比一次 `ctx.declared_sequence()` 与 spec（`:2108`），`own_state_key` 又按属主得出命名空间。'
         '写集：`_RealDictionary_` 中这个序列名下、一个范围的计数器一行，附录 F SW-003、SW-009 两行，没有其它对象；不写任何实体或关系的行。调用方给范围键与个数，决定的是哪个范围、加多少，个数须为正，步长取自声明。按 P-1 口径 (a) 成立。'
-        '调用方还给存储与 driver：内核持有的 `Controller::storage`、`Controller::driver` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:476`、`:417`），所以这里只能是应用自己构造的存储、自己打开的 driver，那上面它本来就能执行任意 SQL（OOS-05），本行不增加能力。'
+        '调用方还给存储与 driver，两者的来源都有两种，都不改变归类。一是应用自己的：自己构造的存储、自己打开的 driver，那个 driver 上它本来就能执行任意 SQL（OOS-05）。'
+        '二是内核的：取用它们的 `Controller::storage`、`Controller::driver` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:476`、`:417`），但开放 trait 的四个建库钩子方法把两者一起交给应用（`:906`、`:951`、`:962`、`:963`），`AsyncCleanupHookContext` 也交出存储（`src/async_computations/pkg.generated.mbti:58`），都不带能力，应用可以留下来再传给本行；'
+        '用内核的存储时，核对属主用的就是内核编译过的 schema，仍只写得到它声明的序列的计数器；用内核的 driver 时，不论配哪一种存储，那个 driver 上本来就能执行任意 SQL（OOS-03）。所以两种来源下写哪张表、哪一族键都仍由所给 schema 的声明定死，本行不增加能力。'
         'P2 覆盖请求种类 `InternalState`，拒绝与接受各有探针。不带前提。'),
     'TR-032': ('校准', 'OutboxEngine::reclaim_expired_leases', _CLS,
         _A + _E + '本行（`src/async_computations/outbox.mbt:3562`–`:3619`）只发一条 `UPDATE`（`:3615`），不经存储写方法，也不经 D-19 的规则：它不是替计算写。'
@@ -44,7 +46,8 @@ ROWS.update({
         '行固定为 `status` 是 `Leased` 而租约已到期的（`:3604`–`:3614`），写成 `Pending`，租约两列写空，两个时间列写给定的时刻。语句里的标识符都是源码里的字面量，调用方的值全部作参数绑定。'
         '调用方给三样：driver、主题过滤（`:3569`，只缩小行的范围）与当前时刻（`:3575`）。给一个偏大的时刻，会把还没到期的租约收回，后果是条目被再投递一次，不改载荷、不新增也不删除条目；这是「值来自调用方」，按 P-1 口径 (a) 写哪张表、哪几列、哪种变更由声明静态确定。'
         '声明：表随 schema 的 `OutboxSpec`（`src/core/ports.mbt:46`）与框架的建表语句（`src/async_computations/managed_effects_ddl.mbt:36`）而有，条目由声明的订阅写入。框架表算作写面（P-4 补充结论八），所以本行留在人口里而不是非成员。'
-        '内核持有的 driver 带 `@kernel.Cap` 才给（`src/runtime/pkg.generated.mbti:417`），调用方只能给自己打开的 driver（OOS-05）。应用的实体与框架表同名是 OOS-24，不改变本行。不带前提。'),
+        '调用方给的 driver 有两种来源，都不改变归类：一是应用自己打开的（OOS-05）；二是内核持有的，取用它的 `Controller::driver` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:417`），但开放 trait 的四个建库钩子方法不带能力就把它交给应用（`:906`、`:951`、`:962`、`:963`，OOS-03），应用可以留下来再传给本行。'
+        '两种 driver 上应用本来就能执行任意 SQL，而本行在哪一种上都只发上面这一条语句，表、列与变更种类不随 driver 变，所以不增加能力。应用的实体与框架表同名是 OOS-24，不改变本行。不带前提。'),
     'OV-002': ('校准', 'ComputationOutput::RecordPatch(Map[String, @driver.SqlValue])', _CLS,
         _A + _E + '本行是计算交给内核应用的输出变体（`src/runtime/protocol.mbt:105`，`src/runtime/pkg.generated.mbti:283`）。内核应用它的位置有两处。'
         '(1) 运行期：`apply_computation_output`（`src/runtime/scheduler.mbt:1520`）的这一分支（`:1562`）只在目标是 `Property` 或 `Properties` 时调 `apply_record_patch_in_tx`（`:1416`），记录取自目标，行是调度器运行它的那一行；它以补丁的全部列（含 `_isDeleted_`）问规则（`:1435`，请求种类 `RecordColumns`），然后写。'
