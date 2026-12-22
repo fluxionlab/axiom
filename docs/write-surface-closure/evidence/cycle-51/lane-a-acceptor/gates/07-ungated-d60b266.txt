@@ -1,0 +1,11 @@
+# rev d60b266
+storage write methods ungated: 0 of       44
+absent Controller.storage (public field of Controller)
+gated Controller::driver
+gated Controller::read_replica_driver
+gated @driver.with_transaction
+gated Controller::blob_store
+gated ERStorage::blob_store
+gated ERStorage::ensure_blob_store
+other storage-side symbols ungated: 0
+ungated-storage-symbols: 0
