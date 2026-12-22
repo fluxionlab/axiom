@@ -1,0 +1,174 @@
+///|
+fn zba_schema(later : Bool, target : Array[String]) -> @core.Schema raise @core.SchemaError {
+  let states = if later {
+    [@core.StateNodeSpec::new("open"), @core.StateNodeSpec::new("over")]
+  } else {
+    [
+      @core.StateNodeSpec::new("open"),
+      @core.StateNodeSpec::new("stuck"),
+      @core.StateNodeSpec::new("over"),
+    ]
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zba",
+      entities=[
+        @core.Entity::new("Job", properties=[
+          @core.Property::string("name"),
+          @core.Property::string("phase", nullable=true),
+          @core.Property::int(
+            "version",
+            nullable=false,
+            default_value=Some(
+              @core.DefaultValueSpec::Literal(Json::number(0.0)),
+            ),
+          ),
+        ]),
+        @core.Entity::new("Step", properties=[@core.Property::string("job")]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("m"),
+          target=Properties(record="Job", properties=target),
+          spec=RecordStateMachine(
+            @core.RecordStateMachineSpec::new(
+              state_property="phase",
+              version_property=Some("version"),
+              states~,
+              initial_state="open",
+              transfers=[
+                @core.RecordStateTransferSpec::new(
+                  current="open",
+                  next="over",
+                  trigger_record="Step",
+                  target_id_path="job",
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn zba_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+  reported : Array[String]?,
+) -> @runtime.Controller {
+  let cbs = @computations.ComputationCallbacks::new()
+  let registry = @computations.builtin_computation_registry(
+    schema,
+    callbacks=Some(cbs),
+  )
+  if reported is Some(properties) {
+    registry.register_binding_factory("RecordStateMachine", (id, _, binding) => {
+      guard binding.spec is RecordStateMachine(spec) else {
+        raise Unsupported(id)
+      }
+      @computations.RecordStateMachineHandle::new(
+        id,
+        Properties(record="Job", properties~),
+        spec,
+        callbacks=Some(cbs),
+      )
+    })
+  }
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry~,
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn zba_jobs(driver : &@driver.DatabaseDriver) -> String raise Error {
+  let out = []
+  for
+    r in driver.query(
+      "SELECT \"id\", \"phase\", \"version\" FROM \"Job\" ORDER BY \"id\"",
+      [],
+    ) {
+    out.push("\{@debug.to_string(r.get("id"))}/\{@debug.to_string(r.get("phase"))}/\{@debug.to_string(r.get("version"))}")
+  }
+  out.join("  ")
+}
+
+///|
+async fn zba_run(
+  driver : &@driver.DatabaseDriver,
+  target : Array[String],
+  reported : Array[String]?,
+  mapped : Bool,
+  batch_size : Int32?,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = zba_controller(driver, zba_schema(false, target), reported)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let w = c1.test_writer(@test_support.TestCap::mint())
+  for id in ["j1", "j2"] {
+    let _ = w.create_fact("Job", Map([("id", Text(id)), ("name", Text(id))]))
+  }
+  let step = try {
+    let _ = w.create_fact("Step", Map([("job", Text("j1"))]))
+    "ok"
+  } catch {
+    e => @debug.to_string(e)
+  }
+  let head = "ZBA \{@debug.to_string(driver.dialect())} target=\{target} reported=\{@debug.to_string(reported)} mapped=\{mapped} batch=\{@debug.to_string(batch_size)}"
+  let line = "\{head}: run time: \{bb_short(step)} -> \{zba_jobs(driver)}"
+  if mapped {
+    let _ = driver.execute("UPDATE \"Job\" SET \"phase\" = 'stuck' WHERE \"id\" = 'j2'", [])
+  }
+  let c2 = zba_controller(driver, zba_schema(true, target), reported)
+  let ctx = manifest_data_context_for_target(
+    Properties(record="Job", properties=target),
+  )
+  let decision : ComputationDecisionKind = if mapped { StateOnly } else { Changed }
+  let handler : EventRebuildHandlerFn = _ => Some(Text("over"))
+  let handlers = MigrationHandlers::new(
+    event_rebuild=Map([("default_event_handler", handler), (ctx, handler)]),
+  )
+  let outcome = try {
+    let diff = engine.generate_migration_diff(c2, handlers~)
+    let decisions = sm_test_build_decisions(
+      diff,
+      comp_overrides=Map([("m", decision), (ctx, decision)]),
+      state_mappings=Map([(ctx, Map([("stuck", Some("over"))]))]),
+    )
+    let _ = engine.migrate(
+      c2,
+      options=MigrationOptions::new(
+        approved_diff=Some(approve_migration_diff(diff, decisions)),
+        batch_size~,
+        handlers~,
+      ),
+    )
+    "ok"
+  } catch {
+    e => @debug.to_string(e)
+  }
+  println("\{line} | migration: \{bb_short(outcome)} -> \{zba_jobs(driver)}")
+}
+
+///|
+async test "zz rsm" {
+  let cases : Array[(Array[String], Array[String]?)] = [
+    (["phase", "version"], None),
+    (["version"], None),
+    (["version"], Some(["phase", "version"])),
+    (["phase"], Some(["phase", "version"])),
+  ]
+  for case in cases {
+    for mapped in [true, false] {
+      for batch_size in ([None, Some(1)] : Array[Int32?]) {
+        iskm_on_both("zba_rsm", async fn(driver) {
+          zba_run(driver, case.0, case.1, mapped, batch_size)
+        })
+      }
+    }
+  }
+}

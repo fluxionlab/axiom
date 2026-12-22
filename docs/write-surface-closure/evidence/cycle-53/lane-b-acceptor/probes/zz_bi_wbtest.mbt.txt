@@ -1,0 +1,37 @@
+///|
+/// What the variant F9 changes: an account of a Transform with another id that
+/// names a row of the application in the record of the one replaced.
+async test "bi an account of another id" {
+  iskm_on_both("bi_account", async fn(driver) {
+    let target : @core.BindingTarget = Entity("E1")
+    let engine = MigrationEngine::new()
+    let make = fn(id : String) raise Error {
+      crp_controller(
+        driver,
+        [
+          crp_bind(id, target, crp_rows_of_src()),
+          crp_bind("w", Entity("E2"), crp_rows_of_src()),
+        ],
+        rows=crp_row(target, false, false),
+      )
+    }
+    let c1 = make("t")
+    let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+    crp_add_sources(c1)
+    let _ = driver.execute(
+      "INSERT INTO \"E1\" (\"id\",\"name\") VALUES ('app','app')",
+      [],
+    )
+    iskm_store_row(
+      driver,
+      @storage.internal_state_key("w", TransformSource(source_id="s9")),
+      "value_text",
+      Text("[{\"id\":\"app\"}]"),
+    )
+    let c2 = make("u")
+    let r = crp_migrate(engine, c2)
+    println(
+      "BI1 \{bb_be(driver)}: \{bb_short(r)} rows \{bc_ids(driver, "SELECT COUNT(*) FROM \"E1\"")} app \{bc_ids(driver, "SELECT \"id\" FROM \"E1\" WHERE \"id\"='app'")}",
+    )
+  })
+}

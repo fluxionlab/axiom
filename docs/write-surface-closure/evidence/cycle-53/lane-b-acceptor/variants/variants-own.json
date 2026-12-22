@@ -1,0 +1,231 @@
+{
+ "files": [
+  "src/migration/recompute_write_authorization_wbtest.mbt",
+  "src/migration/hard_delete_output_wbtest.mbt",
+  "src/migration/computation_replaced_wbtest.mbt",
+  "src/migration/internal_state_key_wbtest.mbt",
+  "src/migration/computation_output_window_migration_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "D1 order: only the single column ends rows",
+   "edits": [
+    {
+     "file": "src/migration/dependency_graph.mbt",
+     "old": "ca.decides_existence()",
+     "new": "ca.target_property == Some(@core.hard_deletion_property_name)"
+    }
+   ]
+  },
+  {
+   "name": "D2 audited record: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "comp.decides_existence()",
+     "new": "comp.target_property == Some(@core.hard_deletion_property_name)"
+    }
+   ]
+  },
+  {
+   "name": "D3 scope with no row: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "Some(c) if c.decides_existence() =>",
+     "new": "Some(c) if c.target_property == Some(@core.hard_deletion_property_name) =>"
+    }
+   ]
+  },
+  {
+   "name": "D4 inexact scope: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "            if c.decides_existence() {",
+     "new": "            if c.target_property == Some(@core.hard_deletion_property_name) {"
+    }
+   ]
+  },
+  {
+   "name": "D5 requirement of an inexact scope: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/diff_validation.mbt",
+     "old": "          c.decides_existence() &&",
+     "new": "          c.target_property == Some(@core.hard_deletion_property_name) &&"
+    }
+   ]
+  },
+  {
+   "name": "D6 blocking without a scope: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/diff_validation.mbt",
+     "old": "        if c.decides_existence() &&",
+     "new": "        if c.target_property == Some(@core.hard_deletion_property_name) &&"
+    }
+   ]
+  },
+  {
+   "name": "D7 gate in the run: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "comp_manifest.decides_existence()",
+     "new": "comp_manifest.target_property == Some(@core.hard_deletion_property_name)"
+    }
+   ]
+  },
+  {
+   "name": "E1 a one as an integer deletes nothing",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    Int(n) => n != 0L\n",
+     "new": "    Int(_) => false\n"
+    }
+   ]
+  },
+  {
+   "name": "E2 a false value deletes too",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    Bool(true) => true\n",
+     "new": "    Bool(_) => true\n"
+    }
+   ]
+  },
+  {
+   "name": "E3 columns next to the deletion are written first",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    return\n  }\n  let changed",
+     "new": "  }\n  let changed"
+    }
+   ]
+  },
+  {
+   "name": "E4 a change of a global value is not reported",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "      if change is Some(event) {\n        emitted_out.push(event)\n      }\n",
+     "new": "      ignore(change)\n"
+    }
+   ]
+  },
+  {
+   "name": "E5 the counters of an aggregate are written without asking",
+   "edits": [
+    {
+     "file": "src/migration/set_backfill.mbt",
+     "old": "      authorize_rebuild_write(\n        storage,\n        owner,\n        InternalState(family=BooleanCounters),\n      )\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "E6 a binding is found by its target",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    if @runtime.declared_computation_id(binding) == manifest.id {",
+     "new": "    if @runtime.ComputationTarget::of_binding_target(binding.target).source_key() == manifest.data_context {"
+    }
+   ]
+  },
+  {
+   "name": "F1 the state is cleared only when something is rebuilt",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n\n  if rebuild_plan.length() == 0 {\n    return {\n      emitted_events: emitted,\n      invalidated_async_task_count: invalidated_async_tasks,\n    }\n  }\n",
+     "new": "  if rebuild_plan.length() == 0 {\n    return {\n      emitted_events: emitted,\n      invalidated_async_task_count: invalidated_async_tasks,\n    }\n  }\n  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n"
+    }
+   ]
+  },
+  {
+   "name": "F2 an account that cannot be read is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    let account = @json.parse(raw) catch { _ => return None }\n    guard account is Array(entries) else { return None }\n",
+     "new": "    let account = @json.parse(raw) catch { _ => continue }\n    guard account is Array(entries) else { continue }\n"
+    }
+   ]
+  },
+  {
+   "name": "F3 an entry of another kind is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "        _ => return None\n",
+     "new": "        _ => ()\n"
+    }
+   ]
+  },
+  {
+   "name": "F4 links of an earlier computation stay",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      for link in links {\n        let (source_id, target_id) = link\n",
+     "new": "      for link in links[:0] {\n        let (source_id, target_id) = link\n"
+    }
+   ]
+  },
+  {
+   "name": "F5 rows without an account are looked for in entities only",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "        !storage.find_relations_in_tx(tx, c.target_record).is_empty()\n",
+     "new": "        false\n"
+    }
+   ]
+  },
+  {
+   "name": "F6 rows without an account are looked for in relations only",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "        storage.find_one_in_tx(tx, c.target_record, All) is Some(_)\n",
+     "new": "        false\n"
+    }
+   ]
+  },
+  {
+   "name": "F7 an identity is new for the relation of that name only",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      !(c.target_kind == \"entity\" &&\n",
+     "new": "      !(c.target_kind == \"relation\" &&\n"
+    }
+   ]
+  },
+  {
+   "name": "F8 the account of the next one is read",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      read_account_of_rows_in_tx(tx, earlier) is Some(rows)",
+     "new": "      read_account_of_rows_in_tx(tx, c) is Some(rows)"
+    }
+   ]
+  },
+  {
+   "name": "F9 the account is one of every id that begins alike",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "[Text(@storage.internal_state_namespace(TransformSource, c.id))]",
+     "new": "[Text(\"__axiom_state__:tf:\")]"
+    }
+   ]
+  }
+ ]
+}

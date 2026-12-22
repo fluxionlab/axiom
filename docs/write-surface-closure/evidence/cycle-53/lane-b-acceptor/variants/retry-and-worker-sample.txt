@@ -1,0 +1,46 @@
+Wed Dec 23 01:28:11 CST 2026
+   28.8  unchanged source: PASSES, 0 failing of 39 in the 5 selected files
+   31.0  2 trees ready, 2 variants
+   54.2  caught E6 a binding is found by its target: 21 failing of 39 (files, 23s)
+            migration/recompute_write_authorization_wbtest.mbt:239 ("a rebuilt computation returns a patch of all or some columns of its target")
+            migration/recompute_write_authorization_wbtest.mbt:523 ("mapping the states of a machine writes the state column its target has")
+            migration/recompute_write_authorization_wbtest.mbt:550 ("mapping the states of a machine deletes the jobs approved, if the target has their existence")
+  160.2  PASSES E5 the counters of an aggregate are written without asking: 0 failing of 1165 (whole native suite, 104s)
+  160.2  done: 1 PASSES, 1 caught
+Wed Dec 23 01:32:49 CST 2026
+   25.7  unchanged source: PASSES, 0 failing of 39 in the 5 selected files
+   27.7  2 trees ready, 12 variants
+   51.8  caught W07 a projection in one statement is written without asking: 1 failing of 39 (files, 24s)
+            migration/recompute_write_authorization_wbtest.mbt:841 ("every write a rebuild makes itself is refused to a computation that does not own it")
+   51.8  caught W02 only the first column of a patch is asked for: 1 failing of 39 (files, 24s)
+            migration/recompute_write_authorization_wbtest.mbt:203 ("a rebuilt computation returns a patch with a column its target does not have")
+   74.9  caught H04 what was deleted is not compared with what was approved: 2 failing of 39 (files, 23s)
+            migration/recompute_write_authorization_wbtest.mbt:586 ("a mapping that would delete a job nobody approved deletes nothing, in short transactions too")
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that would delete a row nobody approved deletes nothing")
+   75.0  caught W08 an aggregate in one statement is written without asking: 1 failing of 39 (files, 23s)
+            migration/recompute_write_authorization_wbtest.mbt:841 ("every write a rebuild makes itself is refused to a computation that does not own it")
+   98.1  caught H05 a target of columns goes in short transactions: 1 failing of 39 (files, 23s)
+            migration/recompute_write_authorization_wbtest.mbt:586 ("a mapping that would delete a job nobody approved deletes nothing, in short transactions too")
+  134.5  caught S01 a computation is its own successor by id alone: 4 failing of 39 (files, 36s)
+            migration/computation_replaced_wbtest.mbt:377 ("a state machine that moves to another record is in no state there")
+            migration/computation_replaced_wbtest.mbt:483 ("a Transform that moves to another record makes there what it makes in an empty database")
+            migration/computation_replaced_wbtest.mbt:523 ("two Transforms that trade their records make there what they make in an empty database")
+  170.9  caught S06 short transactions keep the state: 2 failing of 39 (files, 36s)
+            migration/computation_replaced_wbtest.mbt:377 ("a state machine that moves to another record is in no state there")
+            migration/computation_replaced_wbtest.mbt:257 ("a computation that moves to another target leaves behind all state kept under its id")
+  204.8  caught S08 the state is cleared before the account is read: 1 failing of 39 (files, 34s)
+            migration/computation_replaced_wbtest.mbt:523 ("two Transforms that trade their records make there what they make in an empty database")
+  213.1  caught H07 a link is not deleted: 2 failing of 1165 (whole native suite, 115s)
+            migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality gu
+            migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and 
+  225.5  caught S12 rows without an account are refused only in the run: 2 failing of 39 (files, 21s)
+            migration/computation_replaced_wbtest.mbt:713 ("rows of an earlier computation that kept no account of them are for an operator to decide on")
+            migration/computation_replaced_wbtest.mbt:888 ("a Transform that follows events from now on takes no notice of the account it kept")
+  233.5  caught S17 whatever was there under the same id has an account: 2 failing of 39 (files, 20s)
+            migration/computation_replaced_wbtest.mbt:713 ("rows of an earlier computation that kept no account of them are for an operator to decide on")
+            migration/computation_replaced_wbtest.mbt:888 ("a Transform that follows events from now on takes no notice of the account it kept")
+  246.2  caught S21 a computation with an account whose rows are not made anew: 2 failing of 39 (files, 21s)
+            migration/computation_replaced_wbtest.mbt:888 ("a Transform that follows events from now on takes no notice of the account it kept")
+            migration/computation_replaced_wbtest.mbt:819 ("a computation that keeps no account of its rows stops no migration that need not know them")
+  246.2  done: 12 caught
+Wed Dec 23 01:39:46 CST 2026
