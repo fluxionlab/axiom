@@ -172,3 +172,32 @@ O1 v21_transactional_audit_test.mbt:775 (v1 != v4)
             now_ms_default_insert_paths_test.mbt:773 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
             now_ms_default_insert_paths_test.mbt:778 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
    28.7  done: 2 caught
+# direct-write variants at d1545aa: only the 7 test files this step changed, no whole-suite run after a PASSES
+   15.2  unchanged source: PASSES, 0 failing of 61 in the 7 selected files
+   16.4  2 trees ready, 9 variants
+   30.1  PASSES H2 the scope's own delete_fact tells the async hooks nothing: 0 failing of 61 (files, 14s)
+   30.1  PASSES H1 the scope's own create_fact tells the async hooks nothing: 0 failing of 61 (files, 14s)
+   43.2  caught C1 the scope's own create_facts_batch reads the clock at the write: 2 failing of 61 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:394 ("NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)")
+            now_ms_default_insert_paths_test.mbt:399 ("NowMs default on insert paths: business transaction create_fact, batch and relation (pg)")
+   43.2  caught C2 the scope's own create_relation reads the clock at the write: 2 failing of 61 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:394 ("NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)")
+            now_ms_default_insert_paths_test.mbt:399 ("NowMs default on insert paths: business transaction create_fact, batch and relation (pg)")
+   56.3  caught C3 the rows computations make from the scope's own update_fact read the clock at the write: 2 failing of 61 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:773 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
+            now_ms_default_insert_paths_test.mbt:778 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
+   56.4  caught C4 the rows computations make from the scope's own create_facts_batch read the clock at the write: 2 failing of 61 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:773 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)")
+            now_ms_default_insert_paths_test.mbt:778 ("NowMs default on insert paths: computation rows inside business and storage transactions (pg)")
+   69.0  PASSES C5 the rows computations make from the scope's own create_relation read the clock at the write: 0 failing of 61 (files, 13s)
+   69.2  PASSES C6 the rows computations make from the scope's own delete_fact read the clock at the write: 0 failing of 61 (files, 13s)
+   81.4  PASSES R1 the scope's own create_relation may write a computed column: 0 failing of 61 (files, 12s)
+   81.4  done: 5 PASSES, 4 caught
+# those caught there, at 7940308
+   15.3  unchanged source: PASSES, 0 failing of 57 in the 7 selected files
+   16.4  2 trees ready, 4 variants
+  131.5  PASSES C1 the scope's own create_facts_batch reads the clock at the write: 0 failing of 1171 (whole native suite, 101s)
+  222.8  PASSES C2 the scope's own create_relation reads the clock at the write: 0 failing of 1171 (whole native suite, 193s)
+  310.6  PASSES C3 the rows computations make from the scope's own update_fact read the clock at the write: 0 failing of 1171 (whole native suite, 159s)
+  399.0  PASSES C4 the rows computations make from the scope's own create_facts_batch read the clock at the write: 0 failing of 1171 (whole native suite, 159s)
+  399.0  done: 4 PASSES
