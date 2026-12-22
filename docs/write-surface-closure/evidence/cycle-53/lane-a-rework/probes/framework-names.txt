@@ -1,0 +1,5 @@
+ZZ id/x: ERR Storage(InvalidRecord("cannot mutate primary key 'id' on entity M"))
+ZZ _rowId/x: h rec_1 p rec_2 [ { fields: { "id": Text("rec_1"), "__type": Text("Host"), "x": Text("v"), "y": Null, "_rowId": Text("rec_2"), }, relations: {}, }, ]
+ZZ p/fk_p_id: ERR Storage( Driver( QueryFailed( sqlstate=Some("SQLITE_1"), message="duplicate column name: fk_p_id", ), ), )
+ZZ _type/x: h rec_1 p rec_2 [ { fields: { "id": Text("rec_1"), "__type": Text("Host"), "x": Text("v"), "y": Null, "_type": Text("rec_2"), }, relations: {}, }, ]
+ZZ __type/x: ERR Storage(InvalidRecord("cannot mutate discriminator column '__type' on entity 'M'"))

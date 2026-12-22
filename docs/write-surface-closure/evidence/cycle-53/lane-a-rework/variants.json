@@ -542,7 +542,7 @@
    ]
   },
   {
-   "name": "s03 the state of the last kind is kept",
+   "name": "s04 JoinItem of an earlier target is kept",
    "killers": [
     "src/migration/computation_replaced_wbtest.mbt",
     "src/migration/internal_state_key_wbtest.mbt"
@@ -550,8 +550,176 @@
    "edits": [
     {
      "file": "src/migration/computation_succession.mbt",
-     "old": "Application => (true, None)",
-     "new": "Application => (false, None)"
+     "old": "      JoinItem => (true,",
+     "new": "      JoinItem => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 Sum of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      Sum => (true,",
+     "new": "      Sum => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 Average of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      Average => (true,",
+     "new": "      Average => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 BooleanCounters of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      BooleanCounters => (true,",
+     "new": "      BooleanCounters => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 RealTime of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      RealTime => (true,",
+     "new": "      RealTime => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 StateMachine of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      StateMachine => (true,",
+     "new": "      StateMachine => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 Extremum of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      Extremum => (true,",
+     "new": "      Extremum => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 ProjectionKey of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      ProjectionKey => (true,",
+     "new": "      ProjectionKey => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 ProjectionSource of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      ProjectionSource => (true,",
+     "new": "      ProjectionSource => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 TransformSource of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      TransformSource => (true,",
+     "new": "      TransformSource => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 TransformIndex of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      TransformIndex => (true,",
+     "new": "      TransformIndex => (false,"
+    }
+   ]
+  },
+  {
+   "name": "s04 Application of an earlier target is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "      Application => (true,",
+     "new": "      Application => (false,"
+    }
+   ]
+  },
+  {
+   "name": "k06 a foreign key is of its own record only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      claim_one(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })"
     }
    ]
   }
