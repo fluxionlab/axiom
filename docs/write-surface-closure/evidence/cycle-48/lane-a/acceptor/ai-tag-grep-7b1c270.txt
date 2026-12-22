@@ -1,0 +1,9 @@
+7b1c270:src/migration/execution_contract_wbtest.mbt:3606:  // Step B (add async property): v1 -> v2 ADDS brand-new async property Note.ai_tag (_AsyncTask_Note_ai_tag_v2)
+7b1c270:src/migration/execution_contract_wbtest.mbt:3630:                task_record_name="_AsyncTask_Note_ai_tag_v2",
+7b1c270:src/migration/execution_contract_wbtest.mbt:3640:  let ae2 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v2")
+7b1c270:src/migration/execution_contract_wbtest.mbt:3680:  // Post-migration write MUST succeed immediately against the newly created _AsyncTask_Note_ai_tag_v2 table!
+7b1c270:src/migration/execution_contract_wbtest.mbt:3696:  // Step C (rename task_record_name): v2 -> v3 RENAMES task_record_name to _AsyncTask_Note_ai_tag_v3
+7b1c270:src/migration/execution_contract_wbtest.mbt:3720:                task_record_name="_AsyncTask_Note_ai_tag_v3",
+7b1c270:src/migration/execution_contract_wbtest.mbt:3730:  let ae3 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
+7b1c270:src/migration/execution_contract_wbtest.mbt:3756:  // Step D (async to sync transition): v3 async -> v4 SYNCHRONOUS Transform MUST invalidate pending task in _AsyncTask_Note_ai_tag_v3!
+7b1c270:src/migration/execution_contract_wbtest.mbt:3830:  let ae5 = make_ae_for_prop("ai_tag", "_AsyncTask_Note_ai_tag_v3")
