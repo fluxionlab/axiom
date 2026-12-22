@@ -539,7 +539,8 @@ async fn gcl_settle(
   let _ = managed.dispatch_internal("Queue", @runtime.InteractionContext::new())
   let outcome = fn() -> @async_computations.ExternalProcessOutcome {
     let deep = Map([("uri", Json::string("given"))])
-    let list = [Json::string("given")]
+    let item = Map([("v", Json::string("given"))])
+    let list = [Json::object(item)]
     let own = Map([
       ("status", Json::string("given")),
       ("deep", Json::object(deep)),
@@ -548,7 +549,8 @@ async fn gcl_settle(
     later.change = Some(() => {
       own["status"] = Json::string("later")
       deep["uri"] = Json::string("later")
-      list[0] = Json::string("later")
+      item["v"] = Json::string("later")
+      list.push(Json::string("later"))
     })
     if completed {
       Completed(own)
@@ -571,7 +573,8 @@ async fn gcl_settle(
   let row = ["status", "uri", "list"]
     .map(c => {
       match job.get(c) {
-        Some(Text(s)) => s
+        // PostgreSQL gives JSON back with a space after each colon.
+        Some(Text(s)) => s.replace_all(old=" ", new="")
         other => @debug.to_string(other)
       }
     })
@@ -593,7 +596,7 @@ async test "an outcome of an external process changed after it was handed over i
         name +
         rcl_on_both("gcl_settle", db => gcl_settle(db, by_worker, completed)),
       )
-      wanted.push(name + "given/given/[\"given\"], told later false")
+      wanted.push(name + "given/given/[{\"v\":\"given\"}], told later false")
     }
   }
   assert_eq(actual.join("\n"), wanted.join("\n"))

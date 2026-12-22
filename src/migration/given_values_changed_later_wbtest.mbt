@@ -202,10 +202,18 @@ fn gcl_controller(
         @core.Entity::filtered(
           "Named",
           base_entity="Row",
-          match_exp=@core.BoolExp::atom(
-            "name",
-            Eq(Json::string(if later { "b" } else { "a" })),
-          ),
+          match_exp=@core.BoolExp::all([
+            @core.BoolExp::atom(
+              "name",
+              In([Json::string(if later { "b" } else { "a" })]),
+            ),
+            @core.BoolExp::exists(target_entity="Src", join_pairs=[
+              @core.KeyEquiJoinPair::new(
+                host_property="name",
+                source_property="id",
+              ),
+            ]),
+          ]),
         ),
         @core.Entity::new("Made", properties=[text("name")]),
       ],
@@ -324,14 +332,49 @@ async fn gcl_ready(
 }
 
 ///|
-/// The diff of the migration, approved; `old` turns into `kept`.
+/// The diff of the migration, approved; `old` turns into `kept`. Its JSON is
+/// its own, as that of a diff read from a file: that of a generated diff is
+/// partly that of the declared schema.
 async fn GclMigration::approved(
   self : GclMigration,
 ) -> MigrationDiff raise Error {
-  let diff = self.engine.generate_migration_diff(
+  let own = fn(json : Json?) -> Json? raise Error {
+    match json {
+      Some(json) => Some(@json.parse(json.stringify()))
+      None => None
+    }
+  }
+  let generated = self.engine.generate_migration_diff(
     self.ctrl,
     handlers=self.handlers,
   )
+  let changes : Array[MigrationChange] = []
+  for change in generated.changes {
+    changes.push(
+      match change {
+        FilteredPredicate(
+          id~,
+          record_name~,
+          is_relation~,
+          data_context~,
+          previous_filter_json~,
+          next_filter_json~,
+          reason~,
+        ) =>
+          FilteredPredicate(
+            id~,
+            record_name~,
+            is_relation~,
+            data_context~,
+            previous_filter_json=own(previous_filter_json),
+            next_filter_json=own(next_filter_json),
+            reason~,
+          )
+        _ => change
+      },
+    )
+  }
+  let diff = { ..generated, changes, }
   approve_migration_diff(
     diff,
     sm_test_build_decisions(
@@ -340,6 +383,29 @@ async fn GclMigration::approved(
       state_mappings=Map([("Row.phase", Map([("old", Some("kept"))]))]),
     ),
   )
+}
+
+///|
+/// Changes every object and every array of `json` and adds, for each, where it
+/// is to `found`.
+fn gcl_change_json(
+  json : Json,
+  place : String,
+  found : Map[String, Bool],
+) -> Unit {
+  match json {
+    Object(fields) => {
+      found["object in " + place] = true
+      fields.each((_, inner) => gcl_change_json(inner, "object", found))
+      fields["later"] = Json::string("later")
+    }
+    Array(items) => {
+      found["array in " + place] = true
+      items.each(inner => gcl_change_json(inner, "array", found))
+      items.push(Json::string("later"))
+    }
+    _ => ()
+  }
 }
 
 ///|
@@ -354,9 +420,8 @@ fn gcl_change(diff : MigrationDiff) -> String {
   for change in diff.changes {
     if change is FilteredPredicate(previous_filter_json~, next_filter_json~, ..) {
       for json in [previous_filter_json, next_filter_json] {
-        if json is Some(Object(fields)) {
-          found["filter"] = true
-          fields["later"] = Json::string("later")
+        if json is Some(json) {
+          gcl_change_json(json, "filter", found)
         }
       }
     }
@@ -416,7 +481,7 @@ fn gcl_change(diff : MigrationDiff) -> String {
 }
 
 ///|
-let gcl_all_changed : String = "filter, states, mapping, reasons, scope ids, approved ids, required ids"
+let gcl_all_changed : String = "states, mapping, reasons, scope ids, approved ids, required ids, array in object, object in array, object in filter, object in object"
 
 ///|
 /// The columns of `Row` a handler gave.
