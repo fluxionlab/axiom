@@ -1,0 +1,232 @@
+# evidence/cycle-51/lane-b/rev_compare.py at d1545aa and at 7940308: the lines on the 7 files, and the totals
+## d1545aa
+payloads restored src/now_ms_default_insert_paths_test.mbt: 1 place(s); equal to b3fda4d: NO
+  hunk src/facade_test.mbt baseline 1125-1125 (n=0): OUTSIDE every listed class-2 range
+DIFFERS src/facade_test.mbt: 1 hunk(s), outside listed ranges: 1
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 7-8 (n=2): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 63-74 (n=12): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 115-140 (n=26): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 217-227 (n=11): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 231-231 (n=1): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 236-236 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/insert_time_rsm_initial_state_write_api_test.mbt: 6 hunk(s), outside listed ranges: 4
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 176-177 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 212-222 (n=11): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 268-288 (n=21): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 456-476 (n=21): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 753-755 (n=3): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 821-821 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 825-825 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 827-833 (n=7): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 844-847 (n=4): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 854-855 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 859-860 (n=2): OUTSIDE every listed class-2 range
+DIFFERS src/now_ms_default_insert_paths_test.mbt: 11 hunk(s), outside listed ranges: 11
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 6-7 (n=2): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 34-40 (n=7): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 145-145 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 366-398 (n=33): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 529-531 (n=3): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 536-536 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 538-538 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 564-564 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 572-572 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 594-594 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 598-598 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 674-674 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 686-698 (n=13): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 746-746 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 753-757 (n=5): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 758-758 (n=0): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 814-814 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 824-824 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 845-845 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 860-860 (n=1): inside C2-51
+DIFFERS src/runtime/v21_transactional_audit_test.mbt: 20 hunk(s), outside listed ranges: 3
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 (n=0): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 (n=1): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 (n=1): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/runtime/v2_properties_and_routing_test.mbt: 4 hunk(s), outside listed ranges: 1
+  changed by aefaae5..d1545aa and not identical to the baseline: differ src/facade_test.mbt
+  changed by aefaae5..d1545aa and not identical to the baseline: differ src/insert_time_rsm_initial_state_write_api_test.mbt
+  changed by aefaae5..d1545aa and not identical to the baseline: differ src/now_ms_default_insert_paths_test.mbt
+  changed by aefaae5..d1545aa and not identical to the baseline: differ src/runtime/v21_transactional_audit_test.mbt
+  changed by aefaae5..d1545aa and not identical to the baseline: differ src/runtime/v2_properties_and_routing_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/facade_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/insert_time_rsm_initial_state_write_api_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/now_ms_default_insert_paths_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/v21_transactional_audit_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/v2_properties_and_routing_test.mbt
+## screening table: class-2 units outside README.mbt.md, unit text after reverse vs baseline
+| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1699–2058 | yes | yes |
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 73–178 | NO | NO |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 286–323 | yes | yes |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 654–686 | yes | yes |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1119–1170 | yes | yes |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1187–1288 | yes | yes |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1459–1534 | yes | yes |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1553–1588 | yes | yes |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1590–1664 | yes | yes |
+| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | yes | yes |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 167–527 | NO | NO |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 529–807 | NO | NO |
+| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | yes | yes |
+| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1126 | NO | NO |
+| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1614–1859 | yes | yes |
+| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1919–2255 | yes | yes |
+screened: 60; byte-identical to the baseline: 51; differ: 9; unknown: 0; identical to the reversed unit at aefaae5: 52, not: 8
+## 7940308
+payloads restored src/now_ms_default_insert_paths_test.mbt: 1 place(s); equal to b3fda4d: NO
+  hunk src/facade_test.mbt baseline 1125-1125 (n=0): OUTSIDE every listed class-2 range
+  hunk src/facade_test.mbt baseline 1774-1774 (n=0): inside C2-24
+  hunk src/facade_test.mbt baseline 1893-1895 (n=3): inside C2-24
+  hunk src/facade_test.mbt baseline 1942-1952 (n=11): inside C2-24
+  hunk src/facade_test.mbt baseline 1954-1954 (n=1): inside C2-24
+  hunk src/facade_test.mbt baseline 1977-1977 (n=1): inside C2-24
+  hunk src/facade_test.mbt baseline 1982-1982 (n=1): inside C2-24
+  hunk src/facade_test.mbt baseline 1984-1984 (n=1): inside C2-24
+  hunk src/facade_test.mbt baseline 2009-2014 (n=6): inside C2-24
+DIFFERS src/facade_test.mbt: 9 hunk(s), outside listed ranges: 1
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 2-3 (n=2): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 5-13 (n=9): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 19-24 (n=6): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 48-48 (n=1): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 63-75 (n=13): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 79-79 (n=1): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 115-140 (n=26): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 188-188 (n=1): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 192-196 (n=5): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 197-197 (n=0): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 204-227 (n=24): inside C2-26
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 231-231 (n=1): OUTSIDE every listed class-2 range
+  hunk src/insert_time_rsm_initial_state_write_api_test.mbt baseline 236-236 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/insert_time_rsm_initial_state_write_api_test.mbt: 13 hunk(s), outside listed ranges: 8
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 6-10 (n=5): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 176-177 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 212-222 (n=11): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 268-288 (n=21): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 367-476 (n=110): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 650-650 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 652-661 (n=10): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 664-665 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 689-689 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 752-755 (n=4): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 765-771 (n=7): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 773-782 (n=10): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 783-783 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 788-788 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 790-807 (n=18): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 811-811 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 816-816 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 821-821 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 825-825 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 827-833 (n=7): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 844-847 (n=4): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 850-850 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 854-855 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 859-860 (n=2): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 864-866 (n=3): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 968-968 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 1004-1004 (n=0): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 1010-1010 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 1014-1014 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 1018-1018 (n=1): OUTSIDE every listed class-2 range
+  hunk src/now_ms_default_insert_paths_test.mbt baseline 1023-1023 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/now_ms_default_insert_paths_test.mbt: 31 hunk(s), outside listed ranges: 31
+  hunk src/runtime/async_hook_test.mbt baseline 60-60 (n=1): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 76-76 (n=1): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 79-79 (n=0): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 94-101 (n=8): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 103-103 (n=1): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 107-113 (n=7): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 114-114 (n=0): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 117-117 (n=0): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 127-127 (n=0): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 143-143 (n=0): inside C2-45
+  hunk src/runtime/async_hook_test.mbt baseline 147-147 (n=0): inside C2-45
+DIFFERS src/runtime/async_hook_test.mbt: 11 hunk(s), outside listed ranges: 0
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 394-394 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 400-404 (n=5): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 470-470 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 532-532 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 623-627 (n=5): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 695-701 (n=7): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 723-723 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 726-726 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 853-853 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 903-938 (n=36): OUTSIDE every listed class-2 range
+  hunk src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 1701-1701 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/runtime/pg_business_tx_and_post_commit_test.mbt: 11 hunk(s), outside listed ranges: 11
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 6-7 (n=2): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 34-40 (n=7): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 145-145 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 366-398 (n=33): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 529-531 (n=3): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 536-536 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 538-538 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 564-564 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 572-572 (n=1): inside C2-50
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 594-594 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 598-598 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 670-670 (n=0): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 674-674 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 677-677 (n=0): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 686-698 (n=13): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 746-746 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 753-757 (n=5): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 758-758 (n=0): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 807-807 (n=0): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 814-814 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 824-824 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 845-845 (n=1): inside C2-51
+  hunk src/runtime/v21_transactional_audit_test.mbt baseline 860-860 (n=1): inside C2-51
+DIFFERS src/runtime/v21_transactional_audit_test.mbt: 23 hunk(s), outside listed ranges: 3
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 (n=0): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 (n=1): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 (n=1): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1481-1481 (n=0): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1485-1485 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1551-1551 (n=0): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1554-1555 (n=2): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1557-1557 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1559-1561 (n=3): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1563-1563 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1565-1575 (n=11): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1598-1598 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1602-1602 (n=1): OUTSIDE every listed class-2 range
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 1607-1607 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/runtime/v2_properties_and_routing_test.mbt: 15 hunk(s), outside listed ranges: 12
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/facade_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/insert_time_rsm_initial_state_write_api_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/now_ms_default_insert_paths_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/runtime/async_hook_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/runtime/pg_business_tx_and_post_commit_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/runtime/v21_transactional_audit_test.mbt
+  changed by aefaae5..7940308 and not identical to the baseline: differ src/runtime/v2_properties_and_routing_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/facade_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/insert_time_rsm_initial_state_write_api_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/now_ms_default_insert_paths_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/async_hook_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/pg_business_tx_and_post_commit_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/v21_transactional_audit_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/v2_properties_and_routing_test.mbt
+## screening table: class-2 units outside README.mbt.md, unit text after reverse vs baseline
+| C2-24 | `src/facade_test.mbt` | `facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation` | 1698–2057 | 1699–2065 | NO | NO |
+| C2-26 | `src/insert_time_rsm_initial_state_write_api_test.mbt` | `itrsw_run` | 86–228 | 62–159 | NO | NO |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 285–322 | yes | yes |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 602–634 | yes | yes |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1062–1113 | yes | yes |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1130–1231 | yes | yes |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1402–1477 | yes | yes |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1496–1531 | yes | yes |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1533–1607 | yes | yes |
+| C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | ? | UNKNOWN (unit not found after reverse) |
+| C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 167–527 | NO | NO |
+| C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 529–818 | NO | NO |
+| C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | yes | yes |
+| C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1126 | NO | NO |
+| C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1639–1884 | yes | yes |
+| C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1944–2280 | yes | yes |
+screened: 60; byte-identical to the baseline: 49; differ: 10; unknown: 1; identical to the reversed unit at aefaae5: 50, not: 9

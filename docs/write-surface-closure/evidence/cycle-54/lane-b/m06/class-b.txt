@@ -1,0 +1,131 @@
+# class_b.py on the trees rev_compare.py left; <file>... = the 7 test files M-06 step (2) changed
+## 7940308
+MISSING: src/facade_test.mbt baseline 1125-1125 in 926-1184 async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+listed 第 (2) 步: src/facade_test.mbt baseline 1773-1773 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1893-1895 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1942-1952 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1954-1954 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1977-1977 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1982-1982 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 1984-1984 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/facade_test.mbt baseline 2009-2014 in 1698-2057 async test "facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubb
+listed 第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 2-3 in comment outside the declarations
+listed 第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 5-13 in comment outside the declarations
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 19-24 in 17-84 fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 48-48 in 17-84 fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 63-75 in 17-84 fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 79-79 in 17-84 fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 115-140 in 86-228 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 188-188 in 86-228 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 192-196 in 86-228 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 197-197 in 86-228 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 204-227 in 86-228 async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 231-231 in 230-233 async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional au
+listed 第 (1) 步、第 (2) 步: src/insert_time_rsm_initial_state_write_api_test.mbt baseline 236-236 in 235-238 async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional au
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 6-10 in comment outside the declarations
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 176-177 in comment outside the declarations
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 210-220 in 180-226 fn nmd_write_api_schema() -> @core.Schema raise @core.SchemaError {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 268-288 in 228-291 async fn nmd_write_api_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 367-412 in 367-412 async fn nmd_business_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 414-417 in 414-417 async test "NowMs default on insert paths: business transaction create_fact, batch and relation (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 419-422 in 419-422 async test "NowMs default on insert paths: business transaction create_fact, batch and relation (pg)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 424-444 in 424-444 async fn nmd_storage_tx_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 446-449 in 446-449 async test "NowMs default on insert paths: storage transaction create_fact and batch (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 451-454 in 451-454 async test "NowMs default on insert paths: storage transaction create_fact and batch (pg)" {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 456-465 in 456-465 async fn nmd_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 467-470 in 467-470 async test "NowMs default on insert paths: transactional audit create_fact and batch (sqlite)" {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 472-475 in 472-475 async test "NowMs default on insert paths: transactional audit create_fact and batch (pg)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 650-650 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 652-661 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 664-665 in 636-692 async fn nmd_keyed_controller(
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 689-689 in 636-692 async fn nmd_keyed_controller(
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 752-755 in comment outside the declarations
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 765-771 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 773-782 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 783-783 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 788-788 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 790-807 in 758-808 async fn nmd_tx_computation_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 811-811 in 810-813 async test "NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)"
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 816-816 in 815-818 async test "NowMs default on insert paths: computation rows inside business and storage transactions (pg)" {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 821-821 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 825-825 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 827-833 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 844-847 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 849-849 in 820-851 async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 854-855 in 853-856 async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction 
+listed 第 (1) 步: src/now_ms_default_insert_paths_test.mbt baseline 859-860 in 858-861 async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction 
+listed 第 (1) 步、第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 864-866 in comment outside the declarations
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 968-968 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1004-1004 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1010-1010 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1014-1014 in 945-1015 async fn nmd_phase1_run(drv : &@driver.DatabaseDriver) -> Unit {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1018-1018 in 1017-1020 async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)" {
+listed 第 (2) 步: src/now_ms_default_insert_paths_test.mbt baseline 1023-1023 in 1022-1025 async test "NowMs default on insert paths: commit-time phase 1 wave of a business transaction (pg)" {
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 60-60 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 76-76 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 79-79 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 94-101 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 103-103 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 107-113 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 114-114 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 117-117 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 127-127 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 143-143 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/async_hook_test.mbt baseline 147-147 in 59-149 async test "AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across 
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 394-394 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 400-404 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 470-470 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 532-532 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 623-627 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 692-698 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 723-723 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 726-726 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 853-853 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 903-938 in 256-1052 async fn run_q02_c3_r4_suite(
+listed 第 (2) 步: src/runtime/pg_business_tx_and_post_commit_test.mbt baseline 1701-1701 in 1700-1717 async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 bo
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 6-7 in comment outside the declarations
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 33-39 in 12-153 fn build_tx_audit_schema() -> @core.Schema raise Error {
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 145-145 in 12-153 fn build_tx_audit_schema() -> @core.Schema raise Error {
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 365-397 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 529-531 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 536-536 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 538-538 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 564-564 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步: src/runtime/v21_transactional_audit_test.mbt baseline 572-572 in 175-573 async fn run_tx_audit_single_dispatch_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 594-594 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 598-598 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 670-670 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 674-674 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 677-677 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 686-698 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 746-746 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 753-757 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 758-758 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 807-807 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 814-814 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 824-824 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 845-845 in 575-861 async fn run_tx_audit_business_tx_suite(
+listed 第 (1) 步、第 (2) 步: src/runtime/v21_transactional_audit_test.mbt baseline 860-860 in 575-861 async fn run_tx_audit_business_tx_suite(
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 in 1127-1360 async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplica
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1481-1481 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1485-1485 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1551-1551 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1554-1555 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1557-1557 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1559-1561 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1563-1563 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1565-1575 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1598-1598 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1602-1602 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+listed 第 (2) 步: src/runtime/v2_properties_and_routing_test.mbt baseline 1607-1607 in 1470-1610 async test "Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation" {
+121 part(s), not listed: 5
+## d1545aa, only what is not listed
+MISSING: src/facade_test.mbt baseline 1125-1125 in 926-1184 async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchemaPlan, and runtime contracts" 
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 in 865-1125 async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties" {
+MISSING: src/runtime/v2_properties_and_routing_test.mbt baseline 1359-1359 in 1127-1360 async test "ComputationRegistry 6 new factory keys, binding_factory precedence, canonical Properties deduplica
+44 part(s), not listed: 5
