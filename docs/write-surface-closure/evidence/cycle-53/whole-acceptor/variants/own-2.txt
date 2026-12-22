@@ -1,0 +1,3 @@
+# 0ce7c06 with x01 of own-2.json (abort where a column with manual values gets a second owner), native
+src/core: Total tests: 91, passed: 91, failed: 0. 
+src/declaration_taboo_fuzz_test.mbt src/declared_column_owner_test.mbt src/foreign_key_column_owner_test.mbt src/settled_sequence_value_test.mbt: Total tests: 13, passed: 13, failed: 0. 

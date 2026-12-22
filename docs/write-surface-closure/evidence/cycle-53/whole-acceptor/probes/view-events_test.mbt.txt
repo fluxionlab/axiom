@@ -1,0 +1,223 @@
+// Acceptor's probe, cycle 53 whole. `Lk` is kept in the column `p` of `In2`;
+// `In1`, in the same table, has a fact `p` or its own relation `Rk` there. A
+// view of `Lk`, or `Lk`, triggers a state machine on `In2.stage`. `In1.stage` is
+// a fact; it starts as `stage`, so that the machine has a transition from it.
+// Shape `alone`: no `In1.p`, a control.
+
+///|
+async fn a53v(
+  driver : &@driver.DatabaseDriver,
+  shape : String,
+  trigger : String,
+  stage : String?,
+) -> String raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let rel = fn(name : String, on : String) {
+    @core.Relation::new(
+      name=Some(name),
+      source=on,
+      source_property="p",
+      target="Peer",
+      target_property="of_" + name,
+      cardinality=ManyToOne,
+    )
+  }
+  let relations = [rel("Lk", "In2")]
+  if shape == "relation" {
+    relations.push(rel("Rk", "In1"))
+  }
+  relations.push(
+    @core.Relation::filtered(
+      name="LkV",
+      base_relation="Lk",
+      source="In2",
+      source_property="pv",
+      target="Peer",
+      target_property="of_LkV",
+      cardinality=ManyToOne,
+      match_exp=@core.BoolExp::atom("source.name", Eq("b")),
+    ),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53v",
+      entities=[
+        @core.Entity::new("Peer", properties=[text("label")]),
+        @core.Entity::new(
+          "In1",
+          properties=if shape == "property" {
+            [text("name"), text("stage"), text("p")]
+          } else {
+            [text("name"), text("stage")]
+          },
+        ),
+        @core.Entity::new("In2", properties=[text("name"), text("stage")]),
+        @core.Entity::new("Made", properties=[text("link")]),
+        @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[
+          text("name"),
+        ]),
+      ],
+      relations~,
+      dictionaries=[@core.RealDictionary::new("links", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("stage"),
+          target=Property(record="In2", property="stage"),
+          spec=StateMachine(
+            @core.StateMachineSpec::new(
+              states=[
+                @core.StateNodeSpec::new("open"),
+                @core.StateNodeSpec::new("linked"),
+                @core.StateNodeSpec::new("gone"),
+              ],
+              initial_state="open",
+              transfers=[
+                @core.StateTransferSpec::new(
+                  current="open",
+                  next="linked",
+                  trigger_record=trigger,
+                  trigger_mutation=Create,
+                  target_id_path="record.source_id",
+                ),
+                @core.StateTransferSpec::new(
+                  current="linked",
+                  next="gone",
+                  trigger_record=trigger,
+                  trigger_mutation=Delete,
+                  target_id_path="old_record.source_id",
+                ),
+              ],
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("links"),
+          target=Global("links"),
+          spec=Count(@core.CountSpec::new(record_name="LkV", property_name=None)),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=Entity("Made"),
+          spec=Transform(
+            @core.TransformSpec::new(
+              track=EventTrack(event_deps=[
+                @core.EventDepSpec::new("made", trigger, mutation_type=Create),
+              ]),
+              callback_name="made",
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("made", fn(_ctx, ev) {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("link", @driver.SqlValue::Text(ev.record_id))]),
+      ),
+    ]
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let out : Array[String] = []
+  let value = fn(v : @driver.SqlValue?) {
+    match v {
+      Some(Text(s)) => s
+      Some(Null) | None => "-"
+      Some(v) => @debug.to_string(v)
+    }
+  }
+  let show = async fn(at : String) raise Error {
+    let rows : Array[String] = []
+    for e in ["In1", "In2"] {
+      for r in ctrl.find_records(e) {
+        rows.push(
+          "\{e} \{r.id().unwrap()} stage=\{value(r.get("stage"))} p=\{value(r.get("p"))}",
+        )
+      }
+    }
+    out.push(
+      "\{at}: \{rows.join("; ")}; links \{value(ctrl.get_global_value("links"))}, made \{ctrl.find_records("Made").length()}",
+    )
+  }
+  let step = async fn(at : String, f : async () -> Unit raise Error) raise Error {
+    f() catch {
+      e => out.push("\{at} FAILED " + @debug.to_string(e).replace_all(old="\n", new=" "))
+    }
+    show(at)
+  }
+  let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+  let a = tw
+    .create_fact(
+      "In1",
+      Map([
+        ("name", @driver.SqlValue::Text("b")),
+        (
+          "stage",
+          match stage {
+            Some(s) => @driver.SqlValue::Text(s)
+            None => @driver.SqlValue::Null
+          },
+        ),
+      ]),
+    )
+    .id()
+    .unwrap()
+  let b = tw
+    .create_fact("In2", Map([("name", @driver.SqlValue::Text("b"))]))
+    .id()
+    .unwrap()
+  show("rows")
+  let by = fn(id : String) { @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)) }
+  step("In1.p set", async fn() raise Error {
+    if shape == "alone" {
+      ()
+    } else if shape == "property" {
+      let _ = tw.update_fact("In1", by(a), Map([("p", @driver.SqlValue::Text(peer))]))
+    } else {
+      let _ = tw.create_relation("Rk", a, peer)
+    }
+  })
+  step("Lk linked", async fn() raise Error {
+    let _ = tw.create_relation("Lk", b, peer)
+  })
+  step("In1 renamed", async fn() raise Error {
+    let _ = tw.update_fact("In1", by(a), Map([("name", @driver.SqlValue::Text("c"))]))
+  })
+  step("In1 deleted", async fn() raise Error {
+    let _ = tw.delete_fact("In1", by(a))
+  })
+  out.join("\n    ")
+}
+
+///|
+async test "acc53c view events" {
+  for shape in ["property", "relation", "alone"] {
+    for trigger in ["LkV", "Lk"] {
+      for stage in [Some("open"), Some("linked"), None] {
+        let run = async fn(d : &@driver.DatabaseDriver) -> Unit {
+          let r = a53v(d, shape, trigger, stage) catch {
+            e => "raised " + @debug.to_string(e).replace_all(old="\n", new=" ")
+          }
+          println(
+            "A53V \{shape} \{trigger} In1.stage \{stage.unwrap_or("unset")} \{@debug.to_string(d.dialect())}\n    \{r}",
+          )
+        }
+        let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        run(sqlite)
+        let _ : Unit = @driver.with_isolated_pg_db("a53v", async fn(pg) {
+          run(pg)
+        })
+      }
+    }
+  }
+}

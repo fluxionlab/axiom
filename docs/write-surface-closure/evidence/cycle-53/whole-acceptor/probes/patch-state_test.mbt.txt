@@ -1,0 +1,63 @@
+// Acceptor's probe, cycle 53 whole. A process that does not name the state of
+// a record state machine as its `state_property` sets it by a patch: the state
+// must be one the machine declares.
+
+///|
+test "acc53c patch of a state the process does not name" {
+  for state in ["done", "crashed_unknown"] {
+    for names_it in [false, true] {
+      let r = try {
+        let _ = @core.Schema::compile([
+          @core.SchemaModule::new(
+            "m",
+            entities=[
+              @core.Entity::new("Host", properties=[
+                @core.Property::string("status"),
+                @core.Property::int("fence"),
+              ]),
+            ],
+            computation_bindings=[
+              @core.ComputationBinding::new(
+                target=Property(record="Host", property="status"),
+                spec=RecordStateMachine(
+                  @core.RecordStateMachineSpec::new(
+                    state_property="status",
+                    states=[
+                      @core.StateNodeSpec::new("idle"),
+                      @core.StateNodeSpec::new("done"),
+                    ],
+                    initial_state="idle",
+                    transfers=[],
+                  ),
+                ),
+              ),
+            ],
+            external_processes=[
+              @core.ExternalProcessSpec::new(
+                name="p",
+                host_entity="Host",
+                attempt_fence_property="fence",
+                outbox_topic="t",
+                state_property=if names_it { Some("status") } else { None },
+                on_failed=[
+                  @core.FieldPatchSpec::new(
+                    property="status",
+                    expr=Literal(Json::string(state)),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ])
+        "accepted"
+      } catch {
+        InvalidExternalProcess(process~, detail~) =>
+          "refused, process \{process}: \{detail}"
+        DuplicateDerivedOwner(target~, first_owner~, second_owner~) =>
+          "refused, \{target} has \{first_owner} and \{second_owner}"
+        _ => "refused otherwise"
+      }
+      println("A53P patch to \{state}, named as state_property \{names_it}: \{r}")
+    }
+  }
+}

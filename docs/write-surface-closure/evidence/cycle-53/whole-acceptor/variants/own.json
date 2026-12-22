@@ -1,0 +1,318 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "w01 only one view is taken off a host",
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }",
+     "new": "  if self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ]
+  },
+  {
+   "name": "w02 a host that is one input is any row",
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  if inputs.is_empty() {\n    match_exp\n  } else {\n    MatchExp::And(",
+     "new": "  if inputs.length() < 2 {\n    match_exp\n  } else {\n    MatchExp::And("
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ]
+  },
+  {
+   "name": "w03 the hosts of a merged entity are any row",
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  if inputs.is_empty() {\n    match_exp\n  } else {\n    MatchExp::And(",
+     "new": "  if inputs.length() != 1 {\n    match_exp\n  } else {\n    MatchExp::And("
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ]
+  },
+  {
+   "name": "w04 the source of a new link is not checked",
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "      if self.table_map.get_view(decl_rel.source) is Some(_) {",
+     "new": "      if false && self.table_map.get_view(decl_rel.source) is Some(_) {"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt",
+    "src/storage/merged_views_test.mbt"
+   ]
+  },
+  {
+   "name": "w05 the target of a new link is not checked",
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "      if self.table_map.get_view(decl_rel.target) is Some(_) {",
+     "new": "      if false && self.table_map.get_view(decl_rel.target) is Some(_) {"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ]
+  },
+  {
+   "name": "w06 a state machine and a process need not agree on the state",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (Computation(RecordStateMachine(rsm)), ProcessState(ep)) if rsm.state_property ==\n      column => {\n      validate_external_process_state_coownership(ep, column, rsm)\n      return\n    }",
+     "new": "    (Computation(RecordStateMachine(rsm)), ProcessState(_)) if rsm.state_property ==\n      column => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w07 a state machine and the patches of a process need not agree",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      if rsm.state_property == column {\n        validate_external_process_state_coownership(ep, column, rsm)\n      }\n      return",
+     "new": "      ignore((rsm, ep))\n      return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w08 a state machine and a trigger need not agree",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      if rsm.state_property == column {\n        validate_scheduled_trigger_state_coownership(st, column, rsm)\n      }\n      return",
+     "new": "      ignore((rsm, st))\n      return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w09 any computation may share a co-owned column",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (Computation(RecordStateMachine(_)), ProcessCoOwned(_)) => return",
+     "new": "    (Computation(_), ProcessCoOwned(_)) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w10 any computation may share the patch of a process",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (Computation(RecordStateMachine(_)), ProcessCoOwned(_)) => return",
+     "new": "    (Computation(RecordStateMachine(_)), ProcessCoOwned(_)) => return\n    (Computation(_), ProcessPatch(_)) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w11 any computation may share the patch of a trigger",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (Computation(RecordStateMachine(_)), ProcessCoOwned(_)) => return",
+     "new": "    (Computation(RecordStateMachine(_)), ProcessCoOwned(_)) => return\n    (Computation(_), TriggerPatch(_)) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w12 the fence of a process may be shared with the patch of another",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (Fence, ProcessPatch(_) | ProcessCoOwned(_) | ProcessState(_)) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w13 the fence of a process may be shared with a trigger",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (Fence, TriggerPatch(_)) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w14 a fence may be the foreign key of a relation",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact | Fence) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w15 a one to one is not a foreign key",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    ManyToOne | OneToOne => Some((r.source, r.source_property))",
+     "new": "    OneToOne => None\n    ManyToOne => Some((r.source, r.source_property))"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w16 an input of a merged relation is taken for a foreign key",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    in_merged_relation.contains(r.name) ||\n    r.properties.length() > 0",
+     "new": "    (false && in_merged_relation.contains(r.name)) ||\n    r.properties.length() > 0"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w17 a computed relation is compared as an ordinary one",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      let computed = owner_map.contains(\"relation:\" + r.name)",
+     "new": "      let computed = false && owner_map.contains(\"relation:\" + r.name)"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w18 only the first owner of a column is compared",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    for first in owners {\n      check_column_owners(record, column, first, owner)\n    }",
+     "new": "    for first in owners.iter().take(1) {\n      check_column_owners(record, column, first, owner)\n    }"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/open_schema_compile_test.mbt"
+   ]
+  },
+  {
+   "name": "w19 the inputs of an inner merged entity are not opened",
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "      if merged.get(next) is Some(inputs) {\n        pending.append(inputs)",
+     "new": "      if merged.get(next) is Some(inputs) {\n        out.append(inputs)"
+    }
+   ],
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "w20 merged relations are not looked at",
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "  for r in manifest.relations {\n    add(\n      r.name,\n      r.merged_json,",
+     "new": "  for r in manifest.relations {\n    add(\n      r.name,\n      None,"
+    }
+   ],
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "w21 every table is taken for a shared one",
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "  if merged.keys().any(name => own_rows(name).contains(rows[0])) {\n    rows",
+     "new": "  if true || merged.keys().any(name => own_rows(name).contains(rows[0])) {\n    rows"
+    }
+   ],
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "w22 the links of one input of a merged relation count as all",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "                  params.push(@driver.SqlValue::Text(mi.discriminator_value))\n                  \" WHERE \" +",
+     "new": "                  params.push(@driver.SqlValue::Text(mi.discriminator_value))\n                  \" WHERE 1 = 1 OR \" +"
+    }
+   ],
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ]
+  }
+ ]
+}

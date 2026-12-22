@@ -1,0 +1,169 @@
+# 0ce7c06; the output on 2b96e69 is the same, line by line
+A53V property LkV In1.stage open Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property LkV In1.stage open Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property LkV In1.stage linked Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property LkV In1.stage linked Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property LkV In1.stage unset Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property LkV In1.stage unset Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property Lk In1.stage open Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property Lk In1.stage open Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property Lk In1.stage linked Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property Lk In1.stage linked Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property Lk In1.stage unset Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property Lk In1.stage unset Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V relation LkV In1.stage open Sqlite
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV In1.stage open Postgres
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV In1.stage linked Sqlite
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV In1.stage linked Postgres
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV In1.stage unset Sqlite
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV In1.stage unset Postgres
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation Lk In1.stage open Sqlite
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk In1.stage open Postgres
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=open p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk In1.stage linked Sqlite
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk In1.stage linked Postgres
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=linked p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk In1.stage unset Sqlite
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk In1.stage unset Postgres
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=- p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone LkV In1.stage open Sqlite
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=open p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone LkV In1.stage open Postgres
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=open p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone LkV In1.stage linked Sqlite
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=linked p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone LkV In1.stage linked Postgres
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=linked p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone LkV In1.stage unset Sqlite
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=- p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone LkV In1.stage unset Postgres
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 renamed: In1 rec_2 stage=- p=-; In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 1
+A53V alone Lk In1.stage open Sqlite
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone Lk In1.stage open Postgres
+    rows: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=open p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone Lk In1.stage linked Sqlite
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone Lk In1.stage linked Postgres
+    rows: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=linked p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone Lk In1.stage unset Sqlite
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V alone Lk In1.stage unset Postgres
+    rows: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=- p=-; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
