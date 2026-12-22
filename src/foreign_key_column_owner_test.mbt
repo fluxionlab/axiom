@@ -325,18 +325,8 @@ async fn fko_run(
       compute_full=Some(fn(_ctx, _hid, _deps) {
         @runtime.ComputationOutput::Skip
       }),
-      resolve_target_ids=Some(async fn(
-        _ctx,
-        event,
-      ) -> Array[String] raise @runtime.RuntimeError {
-        [get(event, "host")]
-      }),
-      apply_event=Some(async fn(
-        _ctx,
-        event,
-        _hid,
-        _current,
-      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      resolve_target_ids=Some(fn(_ctx, event) { [get(event, "host")] }),
+      apply_event=Some(fn(_ctx, event, _hid, _current) {
         if get(event, "does") == "value" {
           @runtime.ComputationOutput::Value(@driver.SqlValue::Text("set"))
         } else {
@@ -421,7 +411,7 @@ async test "foreign key column owner: a link leaves the property of another decl
     ("merged_plain", "M", "In1", "computation", false, "In1", "In1", "In1"),
     ("nested_merged", "MM", "In2", "none", true, "In2", "In2", "In2"),
     ("input", "In1", "M", "none", true, "In1", "In1", "In1"),
-    ("same_merged", "M", "M", "computation", false, "In2", "In2", "In1"),
+    ("same_merged", "M", "M", "computation", false, "In2", "In2", "M"),
     // The rows of one are not rows of the other.
     ("inputs_facts", "In2", "In1", "none", true, "In1", "In2", ""),
     ("inputs_two", "In2", "In1", "computation", true, "In1", "In2", ""),
@@ -442,7 +432,7 @@ async test "foreign key column owner: a link leaves the property of another decl
       column,
     ) = c
     for at_target in [false, true] {
-      let run = async fn(driver : &@driver.DatabaseDriver) raise Error {
+      let run = async fn(driver : &@driver.DatabaseDriver) {
         fko_run(
           driver, relation_on, property_on, owner, computed, at_target, value_on,
           link_on,
