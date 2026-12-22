@@ -1,0 +1,24 @@
+# a copy of variants.py that expects 8 guard sites instead of 7
+## tw-no-guard
+NOT APPLIED, not run: src/runtime/test_writer.mbt: /^ *self\.derived_guard\.check_\w+\(.*\)\n/ matched 7 times, expected 8
+exit=0
+
+part 1: re-run of the worker's script at 7aaeb6d against its committed output
+   control identical
+   tw-commit-then-raise identical
+   projection-update-touches-clock identical
+   existing-host-is-rewritten identical
+   seq-allocates-on-rush-update identical
+   rules-before-clock identical
+   no-clock-link identical
+   decl-check-loose identical
+   drop-6 identical
+   drop-try-679 identical
+   tw-guard-too-strict identical
+part 2: assertions turned over, my variants against the worker's, baseline line numbers
+   tw-guard-off ~ tw-no-guard same
+   app-guard-off ~ awc-no-guard same
+   tw-mask-errors ~ tw-mask-error same
+   tw-clock-plus-7 ~ tw-clock-plus-1 same
+   row-rsm-initial-off ~ rules-before-clock same
+   tw-no-propagate ~ tw-no-propagate same
