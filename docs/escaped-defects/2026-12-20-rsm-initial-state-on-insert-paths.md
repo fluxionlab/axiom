@@ -66,6 +66,8 @@ fix-commit: e00e28b
   | `ComputationContext::ensure_group_host_by_key` | 否 | 按键 ensure | covered（本条，第二次修复） |
   | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 是 | 单行 / 批量 | covered（本条补充：`src/insert_time_rsm_initial_state_write_api_test.mbt`；此前无测试） |
 
+  后来的改动（写面收口任务 M-06）：`TransactionalAuditContext` 的两个写方法在 `29a0dd0` 删除，`StorageTransactionScope` 在 `1c2326a` 删除，各自的测试一并删除，这两行不再有对象。`BusinessTransactionScope::create_relation` 一行的测试在 `1c2326a` 改为在业务事务里派发、由处理器经 `ActionWriteContext::create_relation` 插入；直写方法在它被删除之前没有自己的测试。
+
   「既有」的依据（`docs/axiom-honoured-declarations/evidence/cycle-7/census-entry-call-sites-existing-tests.txt`）：
   - 入口不物化时 native 全套有 15 个既有测试失败；
   - 插桩确认每个调用点在哪些测试中物化了值；

@@ -1933,7 +1933,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
   assert_false(ensured_pair.1)
   @axiom.close_driver(st_drv)
 
-  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true), ManagedRuntime::create_facts_batch,
+  // 4. ManagedRuntime::setup(ignore_unsupported_index_methods=true),
   //    MigrationEngine::new(ignore_unsupported_index_methods=true),
   //    ActionWriteContext locking / batch, BusinessTransactionScope locking / with_savepoint / dispatch,
   //    OutboxEngine::fail_outbox(secret_values~), and PiiErasureHook::on_erase_subject_with_context

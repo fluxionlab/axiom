@@ -84,6 +84,11 @@ fix-commit: 556afca
   | `ComputationContext::create_owned_relation` | 关系 | 同上 | relation link inserted by a Transform |
   | `ComputationContext::ensure_group_host_by_key` | 按键 ensure | 同上 | auto-created group host（宿主行只由连接键构造，调用方无法给值，只断言缺省键与已有宿主不变） |
 
+  后来的改动（写面收口任务 M-06）：`TransactionalAuditContext` 的两个写方法在 `29a0dd0` 删除，`StorageTransactionScope` 在 `1c2326a` 删除，这两行不再有对象。测试组随之变化：
+  - 删除：transactional audit create_fact and batch、business transaction create_fact, batch and relation、storage transaction create_fact and batch。
+  - 改名：dispatch rows and commit-time audit rows of a business transaction 改为 dispatch rows of a business transaction；computation rows inside business and storage transactions 改为 computation rows of dispatches inside a business transaction；commit-time phase 1 wave of a business transaction 改为 phase 1 wave of a dispatch inside a business transaction。后两组改为断言派发的时刻。
+  - `BusinessTransactionScope` 的直写方法还在。它们「取事务开始时的读数」这一规则（含它们的传播与提交时的第 1 阶段波次）从 `1c2326a` 起没有测试，直到同一任务删除这些方法。
+
   计算与审计回调读到的时间（`ComputationContext.now_ms`、`TransactionalAuditContext::now_ms()`）不变。插入时钟是这两个上下文的私有字段，只用于它们建行时的 `NowMs` 列。例外有两处：
   - 应用异步返回：其变更传播改用异步返回上下文的读数，传播中的计算读到的 `now_ms` 也随之是这个值，此前是传播时另读的一次。
   - 迁移重建（`556afca` 起）：同一个迁移事务中重建的计算读到的 `now_ms` 是该事务开始时的读数，此前每个重建条目各读一次。

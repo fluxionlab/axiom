@@ -1648,7 +1648,7 @@ async fn run_q02_c3_r6_suite(driver : &@driver.DatabaseDriver) -> Unit {
 }
 
 ///|
-async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 6 boundary errors on SQLite and PostgreSQL" {
+async test "run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQL" {
   let sqlite_db = @driver.SqliteDriver::open_memory()
   run_q02_c3_r4_suite(sqlite_db, false) catch {
     @runtime.RuntimeError::ActionFailed(interaction~, message~) =>

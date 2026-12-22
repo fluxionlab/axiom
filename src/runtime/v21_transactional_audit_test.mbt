@@ -770,7 +770,7 @@ async fn run_tx_audit_business_tx_suite(
   assert_eq(bt_user_seen.val, Some("bt_actor"))
   assert_eq(bt_inter_names, ["AuditedStepA", "AuditedStepB"])
   // The callback reads inside the transaction: it sees what AuditedStepB wrote,
-  // which another connection cannot see before COMMIT (it reads balance 15).
+  // which another connection cannot see before COMMIT (it reads the name v1).
   let row_read = bt_row_read.val.unwrap()
   assert_eq(row_read.get("name"), Some(@driver.SqlValue::Text("v4")))
   assert_eq(row_read.get("balance"), Some(@driver.SqlValue::Int(40L)))
