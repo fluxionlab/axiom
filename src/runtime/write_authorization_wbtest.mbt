@@ -777,7 +777,12 @@ async test "write authorization: every write method changes only what the table 
               !allowed.contains(record + ".*")
             "+" => allowed.contains(record + ".+" + given.join(","))
             _ =>
-              allowed.contains(record + ".*") && columns_allowed && kind_matches
+              allowed.contains(record + ".*") &&
+              columns_allowed &&
+              kind_matches &&
+              // No sequence has numbered the rows here, so giving a number to
+              // a row that exists would change it.
+              !(meth.name == "update_owned_entity" && list.contains("serial"))
           }
           if (outcome != "refused") != expected {
             wrong.push(
@@ -1236,6 +1241,165 @@ async test "write authorization: columns added to a request after it was authori
       (label, []),
     )
     assert_true(seen.val.any(fn(change) { change.has_suffix("." + given) }))
+  }
+  db.close()
+}
+
+///|
+/// A connection on which `other` runs once, before the statement numbered
+/// `at`: a transaction that commits while the one here is between statements.
+priv struct WaOvertaken {
+  inner : &@driver.TransactionConn
+  mut at : Int32
+  other : async (&@driver.TransactionConn) -> Unit raise Error
+}
+
+///|
+async fn WaOvertaken::step(
+  self : WaOvertaken,
+) -> Unit raise @driver.DriverError {
+  self.at -= 1
+  if self.at == 0 {
+    (self.other)(self.inner) catch {
+      err => abort("the other transaction failed: " + @debug.to_string(err))
+    }
+  }
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn query(self, sql, params) {
+  self.step()
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn execute(self, sql, params) {
+  self.step()
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn savepoint(self, name) {
+  self.inner.savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn release_savepoint(
+  self,
+  name,
+) {
+  self.inner.release_savepoint(name)
+}
+
+///|
+impl @driver.TransactionConn for WaOvertaken with fn rollback_to_savepoint(
+  self,
+  name,
+) {
+  self.inner.rollback_to_savepoint(name)
+}
+
+///|
+/// The rows are compared before the write. A row that comes to match between
+/// the two is compared afterwards.
+async test "write authorization: a row that appears after the numbers were compared keeps its number" {
+  let (storage, db, _link_id) = wa_database()
+  let cap = @kernel.Cap::mint()
+  let text = fn(s : String) { @driver.SqlValue::Text(s) }
+  let update = async fn(ctx : ComputationContext, serial : Int64) raise Error {
+    ignore(
+      ctx.update_owned_entity(
+        "Out",
+        @storage.MatchExp::Eq("code", text("late")),
+        Map([("note", text("n")), ("serial", @driver.SqlValue::Int(serial))]),
+        [],
+      ),
+    )
+  }
+  let upsert = async fn(ctx : ComputationContext, serial : Int64) raise Error {
+    ignore(
+      ctx.upsert_owned_entity_by_key(
+        "Out",
+        ["code"],
+        Map([
+          ("code", text("late")),
+          ("note", text("n")),
+          ("serial", @driver.SqlValue::Int(serial)),
+        ]),
+        [],
+      ),
+    )
+  }
+  for
+    c in [
+      ("update", update, 5L, "refused"),
+      ("update", update, 6L, "Int(6)"),
+      ("upsert", upsert, 5L, "refused"),
+      ("upsert", upsert, 6L, "Int(6)"),
+    ] {
+    let (label, write, serial, expected) = c
+    let seen : Ref[String] = Ref("")
+    @driver.with_transaction(cap, db, async fn(tx) {
+      let conn = WaOvertaken::{
+        inner: tx,
+        at: 2,
+        other: async fn(inner) {
+          ignore(
+            insert_entity_row_in_tx(
+              storage,
+              inner,
+              "Out",
+              Map([
+                ("id", text("late")),
+                ("code", text("late")),
+                ("serial", @driver.SqlValue::Int(6L)),
+              ]),
+              [],
+              0L,
+            ),
+          )
+        },
+      }
+      let ctx = ComputationContext::new(
+        cap,
+        storage~,
+        tx=conn,
+        now_ms=0L,
+        active_owner=Some(
+          wa_owner(storage.schema, ComputationTarget::Entity("Out")),
+        ),
+      )
+      seen.val = try {
+        write(ctx, serial)
+        let row = storage.find_in_tx(
+            tx,
+            "Out",
+            match_exp=@storage.MatchExp::Eq("code", text("late")),
+          )[0]
+        // The write reached the row it was overtaken by.
+        assert_eq(row.get("note"), Some(text("n")))
+        @debug.to_string(row.get("serial").unwrap_or(@driver.SqlValue::Null))
+      } catch {
+        RuntimeError::DerivedFieldWriteForbidden(entity="Out", field="serial") =>
+          "refused"
+        err => raise err
+      }
+      raise WaRollback
+    }) catch {
+      WaRollback => ()
+      err => fail(label + ": " + @debug.to_string(err))
+    }
+    assert_eq((label, serial, seen.val), (label, serial, expected))
   }
   db.close()
 }

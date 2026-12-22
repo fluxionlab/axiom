@@ -278,11 +278,11 @@ fn ssv_rows(rows : Array[@storage.Record], name : String) -> String {
       _ => "-"
     }
   }
-  let out = rows.map(row => {
-    show(row, name) + "=" + show(row, "n") + "/" + show(row, "f")
-  })
-  out.sort()
-  out.join(" ")
+  let rows = rows.copy()
+  rows.sort_by((a, b) => show(a, name).compare(show(b, name)))
+  rows
+  .map(row => show(row, name) + "=" + show(row, "n") + "/" + show(row, "f"))
+  .join(" ")
 }
 
 ///|
@@ -513,7 +513,7 @@ async test "settled sequence value: a computation gives the number of its link w
       ("update a to its number", update("a", [("n", ssv_int(1L))])),
       (
         "update a to its number and a note",
-        update("a", [("n", ssv_int(1L)), ("note", ssv_text("a2"))]),
+        update("a", [("n", ssv_int(1L)), ("note", ssv_text("A"))]),
       ),
     ]),
   }
@@ -529,7 +529,7 @@ async test "settled sequence value: a computation gives the number of its link w
       #|update a to null: refused(Lk.n) | a=1/1 b=41/2 | 3
       #|update a to NaN: refused(Lk.f) | a=1/1 b=41/2 | 3
       #|update a to its number: written | a=1/1 b=41/2 | 3
-      #|update a to its number and a note: written | a2=1/1 b=41/2 | 4
+      #|update a to its number and a note: written | A=1/1 b=41/2 | 4
     ),
   )
 }

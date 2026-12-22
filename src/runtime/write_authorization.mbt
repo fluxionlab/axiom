@@ -161,7 +161,9 @@ pub(all) enum ComputationWriteRequest {
 /// - `Entity(X)` / `Relation(X)`: the rows of `X`, and of their columns those no
 ///   other declaration owns (`Schema::is_derived_field`), except a sequence
 ///   column that takes manual values, and no foreign key of a relation. A
-///   relation is a target of its own, wherever its foreign key is stored.
+///   relation is a target of its own, wherever its foreign key is stored. The
+///   value of a sequence column is given with a new row only: the write methods
+///   refuse one that differs from what an existing row has.
 /// - `Property` / `Properties`: the columns of the target. A `Property` whose
 ///   binding declares `auto_create_host` may also create a row of the entity it
 ///   is on, by the host columns of the binding's `KeyEquiJoin` and with those

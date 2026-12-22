@@ -687,10 +687,10 @@ async test "computation write authorization: updating rows of an entity the comp
 }
 
 ///|
-async test "computation write authorization: updating an owned row with its own columns is accepted" {
+async test "computation write authorization: updating an owned row with its own columns, and with the number it has, is accepted" {
   cwa_on_both(
     "update_ok",
-    "written Out=[seed/n/-/8/-/-] OutPlain=0 OutLinked=0 OutPeer=[1/-] propagated=[Update Out]",
+    "written Out=[seed/n/-/7/-/-] OutPlain=0 OutLinked=0 OutPeer=[1/-] propagated=[Update Out]",
     async fn(driver) {
       cwa_run(driver, "out_writer", async fn(
         ctx,
@@ -700,12 +700,30 @@ async test "computation write authorization: updating an owned row with its own 
         let _ = ctx.update_owned_entity(
           "Out",
           @storage.MatchExp::Eq("id", cwa_text(seed.out_id)),
-          Map([("note", cwa_text("n")), ("serial", cwa_int(8L))]),
+          Map([("note", cwa_text("n")), ("serial", cwa_int(7L))]),
           emitted,
         )
       })
     },
   )
+}
+
+///|
+async test "computation write authorization: updating an owned row with another number is refused" {
+  cwa_on_both("update_number", cwa_refused("Out", "serial"), async fn(driver) {
+    cwa_run(driver, "out_writer", async fn(
+      ctx,
+      seed,
+      emitted,
+    ) -> Unit raise @runtime.RuntimeError {
+      let _ = ctx.update_owned_entity(
+        "Out",
+        @storage.MatchExp::Eq("id", cwa_text(seed.out_id)),
+        Map([("note", cwa_text("n")), ("serial", cwa_int(8L))]),
+        emitted,
+      )
+    })
+  })
 }
 
 // Creating or updating a row of an owned entity by key.
