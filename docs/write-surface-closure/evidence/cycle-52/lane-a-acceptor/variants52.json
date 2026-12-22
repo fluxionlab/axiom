@@ -1,0 +1,287 @@
+{
+ "files": [
+  "src/computation_state_scope_test.mbt",
+  "src/computation_timer_test.mbt",
+  "src/internal_state_key_test.mbt",
+  "src/internal_state_key_joined_test.mbt",
+  "src/storage/internal_state_key_test.mbt",
+  "src/storage/computation_timer_key_test.mbt",
+  "src/migration/internal_state_key_wbtest.mbt",
+  "src/runtime/state_authorization_wbtest.mbt",
+  "src/runtime/computation_taken_id_test.mbt",
+  "src/async_definition_name_test.mbt",
+  "src/core/scoped_sequence_name_owner_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "O1 the scheduler runs setup under another id",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "    let target = handle.target()\n    let handle_ctx = ctx.with_owner_scope(\n      Some(ComputationOwner::of_handle(handle)),\n    )",
+     "new": "    let target = handle.target()\n    let handle_ctx = ctx.with_owner_scope(\n      Some({ id: handle.id() + \"#x\", target: handle.target(), }),\n    )"
+    }
+   ]
+  },
+  {
+   "name": "O2 a new host is initialized under another id",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        Some(ComputationOwner::of_handle(t_handle)),",
+     "new": "        Some({ id: t_handle.id() + \"#x\", target: t_handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O3 events are applied under another id",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      let handle_ctx = ctx.with_owner_scope(\n        Some(ComputationOwner::of_handle(handle)),",
+     "new": "      let handle_ctx = ctx.with_owner_scope(\n        Some({ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O4 migration recomputes under another id",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),",
+     "new": "      active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O5 keyset migration recomputes a whole target under another id",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "                active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),",
+     "new": "                active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "O6 keyset migration recomputes hosts under another id",
+   "edits": [
+    {
+     "file": "src/migration/keyset_batch.mbt",
+     "old": "                  active_owner=Some(\n                    @runtime.ComputationOwner::of_handle(handle),\n                  ),",
+     "new": "                  active_owner=Some(@runtime.ComputationOwner::{ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ]
+  },
+  {
+   "name": "N1 the manifest names a computation by the binding's id as written",
+   "edits": [
+    {
+     "file": "src/migration/manifest.mbt",
+     "old": "  let id = @runtime.declared_computation_id(binding)\n",
+     "new": "  let id = binding.id\n"
+    }
+   ]
+  },
+  {
+   "name": "N2 a default id is the key of the target",
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "  if binding.id != binding.target.canonical_key() {\n    return binding.id\n  }\n",
+     "new": "  if binding.id.length() >= 0 {\n    return binding.id\n  }\n"
+    }
+   ]
+  },
+  {
+   "name": "C JoinItem is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    JoinItem,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C Sum is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    Sum,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C BooleanCounters is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    BooleanCounters,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C RealTime is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    RealTime,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C Extremum is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    Extremum,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C ProjectionKey is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C ProjectionSource is not cleared before a rebuild",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n  ]"
+    }
+   ]
+  },
+  {
+   "name": "C TransformSource is not cleared on a takeover",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    families.push(TransformSource)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C TransformIndex is not cleared on a takeover",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    families.push(TransformIndex)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "C2 a rebuild clears state machines as well",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n    ProjectionSource,\n    StateMachine,\n  ]"
+    }
+   ]
+  },
+  {
+   "name": "C3 a rebuild clears what an application keeps as well",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "    ProjectionKey,\n    ProjectionSource,\n  ]",
+     "new": "    ProjectionKey,\n    ProjectionSource,\n    Application,\n  ]"
+    }
+   ]
+  },
+  {
+   "name": "F1 older rows are found by a pattern",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  begins_with(\"__axiom_\") +",
+     "new": "  d.quote_identifier(\"key\") + \" LIKE '__axiom_%'\" +"
+    }
+   ]
+  },
+  {
+   "name": "F2 a key without its own older row does not ask for the others",
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  if key.has_prefix(internal_state_marker) {\n    self.refuse_older_state(query, d)\n  }",
+     "new": "  if older is Some(_) {\n    self.refuse_older_state(query, d)\n  }"
+    }
+   ]
+  },
+  {
+   "name": "T1 a timer whose row is gone fires",
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "      if timer.host_id is Some(host_id) &&\n",
+     "new": "      if timer.host_id is Some(host_id) && host_id == \"\" &&\n"
+    }
+   ]
+  },
+  {
+   "name": "T2 a due timer of the older format is taken for one without a host",
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "        raise older_computation_timer_error(entry.trigger_key)\n      }",
+     "new": "        return (None, [])\n      }"
+    }
+   ]
+  },
+  {
+   "name": "T3 only pending older timers stop a request",
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "    \"', '\" +\n    ScheduledTriggerStatus::Leased.to_db_string() +\n    \"') LIMIT 1\"",
+     "new": "    \"') LIMIT 1\""
+    }
+   ]
+  },
+  {
+   "name": "Q1 a reservation compares the name only, in every place",
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "    if binding.spec is ScopedSequence(spec) && spec == sequence {",
+     "new": "    if binding.spec is ScopedSequence(spec) && spec.name == sequence.name {"
+    }
+   ]
+  },
+  {
+   "name": "Q2 a sequence's owner is found by target only",
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "      binding.target.canonical_key() == key &&\n      declared_computation_id(binding) == owner.id {",
+     "new": "      binding.target.canonical_key() == key {"
+    }
+   ]
+  },
+  {
+   "name": "S1 state is read for a context without a computation under an empty id",
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "  guard owner is Some(owner) else { return None }\n  match family {",
+     "new": "  guard owner is Some(owner) else { return Some(\"\") }\n  match family {"
+    }
+   ]
+  }
+ ]
+}
