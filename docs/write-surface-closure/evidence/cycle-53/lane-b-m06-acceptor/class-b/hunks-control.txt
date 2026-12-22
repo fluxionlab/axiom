@@ -1,0 +1,12 @@
+# hunks.py 0ce7c06 <rev> on the five files; two scratch commits on top of af29440, one assertion changed in each
+## af29440
+48 part(s), not listed: 0
+## outside every listed declaration: src/now_ms_default_insert_paths_test.mbt line 1385
+-  assert_eq(parts.join(";"), "15000/15000;15100/15100")
++  assert_eq(parts.join(";"), "15000/15000;15100/15101")
+MISSING src/now_ms_default_insert_paths_test.mbt 1448-1448: baseline 1368-1426 nmd_event_row_run
+49 part(s), not listed: 1
+## inside a listed declaration, an assertion that has nothing to do with the removed surface: src/now_ms_default_insert_paths_test.mbt line 801
+-    "h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL",
++    "h-batch-1=1;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL",
+49 part(s), not listed: 0
