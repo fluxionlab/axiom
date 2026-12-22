@@ -1145,7 +1145,10 @@ async fn query_record_count_in_tx(
               let cnt = storage.count_in_tx(
                 tx,
                 host_entity,
-                match_exp=@storage.MatchExp::IsNotNull(fk_property),
+                match_exp=storage.match_foreign_key_hosts(
+                  rel,
+                  @storage.MatchExp::IsNotNull(fk_property),
+                ),
               ) catch {
                 err => raise MigrationError::Storage(err)
               }

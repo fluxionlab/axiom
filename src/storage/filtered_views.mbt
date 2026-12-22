@@ -108,8 +108,9 @@ fn ERStorage::resolve_relation_target(
 /// column of that name belongs to other declarations.
 ///
 /// Every write that looks for hosts by the value of the foreign key, or is given
-/// one that may be of another input, asks here.
-fn ERStorage::match_foreign_key_hosts(
+/// one that may be of another input, asks here, and so does a migration that
+/// counts the links a computation is to take over.
+pub fn ERStorage::match_foreign_key_hosts(
   self : ERStorage,
   rel : RelationMapping,
   match_exp : MatchExp,

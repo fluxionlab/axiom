@@ -3582,39 +3582,6 @@ async fn query_table_non_null_count(
 }
 
 ///|
-async fn query_table_row_ids(
-  driver : &@driver.DatabaseDriver,
-  table_name : String,
-  where_not_null_col~ : String? = None,
-) -> Array[String] raise MigrationError {
-  let where_sql = match where_not_null_col {
-    Some(col) => " WHERE " + quote_sql_ident(col) + " IS NOT NULL"
-    None => ""
-  }
-  let sql = "SELECT \"id\" AS row_id FROM " +
-    quote_sql_ident(table_name) +
-    where_sql +
-    " ORDER BY \"id\" ASC"
-  let rows = driver.query(sql, []) catch {
-    err => raise MigrationError::Driver(err)
-  }
-  let ids : Array[String] = []
-  for row in rows {
-    match row.get("row_id") {
-      Some(v) => {
-        let s = sql_value_to_id_string(v)
-        if s.length() > 0 {
-          ids.push(s)
-        }
-      }
-      None => ()
-    }
-  }
-  ids.sort()
-  ids
-}
-
-///|
 fn find_storage_record(
   manifest : MigrationManifest,
   record_name : String,
@@ -3628,32 +3595,122 @@ fn find_storage_record(
 }
 
 ///|
-/// Single authoritative live host row-ID reader shared by computation takeover,
-/// provisional diff enrichment, and post-approval `_isDeleted_` validation.
-/// For `InlineForeignKey` relations, filters to rows where the foreign-key column is non-null.
+/// The inputs whose rows are rows of `record_name`, when these share a table
+/// with other inputs of a merged record; none when the table is its own.
+fn merged_inputs_in_manifest(
+  manifest : MigrationManifest,
+  record_name : String,
+) -> Array[String] {
+  let merged : Map[String, Array[String]] = Map([])
+  let bases : Map[String, String] = Map([])
+  let add = fn(
+    name : String,
+    merged_json : Json?,
+    inputs_key : String,
+    filtered_json : Json?,
+    base_key : String,
+  ) {
+    if merged_json is Some(Object(fields)) {
+      merged[name] = extract_string_array_field(fields, inputs_key)
+    }
+    if filtered_json is Some(Object(fields)) &&
+      extract_non_empty_string_field(fields, base_key) is Some(base) {
+      bases[name] = base
+    }
+  }
+  for e in manifest.entities {
+    add(e.name, e.merged_json, "input_entities", e.filtered_json, "base_entity")
+  }
+  for r in manifest.relations {
+    add(
+      r.name,
+      r.merged_json,
+      "input_relations",
+      r.filtered_json,
+      "base_relation",
+    )
+  }
+  // The records with rows of their own that `name` is made of.
+  let own_rows = fn(name : String) -> Array[String] {
+    let out : Array[String] = []
+    let pending = [name]
+    while pending.pop() is Some(next) {
+      if merged.get(next) is Some(inputs) {
+        pending.append(inputs)
+      } else if bases.get(next) is Some(base) {
+        pending.push(base)
+      } else if !out.contains(next) {
+        out.push(next)
+      }
+    }
+    out
+  }
+  let rows = own_rows(record_name)
+  if merged.keys().any(name => own_rows(name).contains(rows[0])) {
+    rows
+  } else {
+    []
+  }
+}
+
+///|
+/// The ids of the rows of `record_name` in a database `manifest` describes; for
+/// a relation kept in a foreign key, those of the rows that have a link. It is
+/// for a computation that takes the record over, and its approval: the rows of
+/// other records in the same table are not among them.
+///
+/// The migration deletes by `ERStorage::match_foreign_key_hosts` and the like,
+/// which know the schema it leads to. Here only the manifest is there for the
+/// schema the tables still have, so the same rule is read from that.
 async fn query_live_record_ids(
   driver : &@driver.DatabaseDriver,
   manifest : MigrationManifest,
   record_name : String,
 ) -> Array[String] raise MigrationError {
-  match find_storage_record(manifest, record_name) {
-    None => []
-    Some(srec) =>
-      match srec.table_name {
-        None => []
-        Some(tbl) =>
-          if srec.layout_kind == Some("InlineForeignKey") &&
-            srec.attributes.length() > 0 {
-            query_table_row_ids(
-              driver,
-              tbl,
-              where_not_null_col=Some(srec.attributes[0].column_name),
-            )
-          } else {
-            query_table_row_ids(driver, tbl)
-          }
-      }
+  guard find_storage_record(manifest, record_name) is Some(stored) &&
+    stored.table_name is Some(table) else {
+    return []
   }
+  let mut rows_of = record_name
+  let conditions : Array[String] = []
+  if stored.layout_kind is Some("InlineForeignKey") &&
+    stored.attributes is [key, ..] &&
+    manifest.relations.iter().find_first(r => r.name == record_name)
+    is Some(relation) {
+    rows_of = if relation.cardinality == @core.Cardinality::OneToMany.as_str() {
+      relation.target
+    } else {
+      relation.source
+    }
+    // A property of that name in the table is the column of the key.
+    let column = manifest.storage.records
+      .iter()
+      .filter(r => r.kind == "entity" && r.table_name == Some(table))
+      .flat_map(r => r.attributes.iter())
+      .find_first(a => a.name == key.name)
+      .map_or(key.column_name, a => a.column_name)
+    conditions.push(quote_sql_ident(column) + " IS NOT NULL")
+  }
+  let inputs = merged_inputs_in_manifest(manifest, rows_of)
+  if !inputs.is_empty() {
+    let dialect = driver.dialect()
+    let places = inputs.mapi((i, _) => dialect.placeholder(i + 1)).join(", ")
+    conditions.push(
+      quote_sql_ident(@storage.merged_type_column_name) + " IN (\{places})",
+    )
+  }
+  let sql = "SELECT \"id\" AS row_id FROM " +
+    quote_sql_ident(table) +
+    (if conditions.is_empty() { "" } else { " WHERE " }) +
+    conditions.join(" AND ")
+  let ids = driver
+    .query(sql, inputs.map(input => @driver.SqlValue::Text(input)))
+    .filter_map(row => row.get("row_id").map(sql_value_to_id_string))
+    .filter(id => !id.is_empty()) catch {
+      err => raise MigrationError::Driver(err)
+    }
+  ids.sort()
+  ids
 }
 
 ///|
