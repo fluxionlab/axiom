@@ -382,7 +382,8 @@ fn rwa_jobs_controller(
 }
 
 ///|
-/// Three jobs, two of them `stuck`; the migration maps `stuck` to `over`.
+/// Three jobs, two of them `stuck`; the migration maps `stuck` to `over`, whose
+/// value, if it has one, is what `gone` gives.
 async fn rwa_remap_jobs(
   driver : &@driver.DatabaseDriver,
   batch_size : Int32?,
@@ -392,6 +393,7 @@ async fn rwa_remap_jobs(
   handles~ : Bool = true,
   reported? : Array[String],
   decision~ : ComputationDecisionKind = StateOnly,
+  gone~ : () -> @driver.SqlValue = () => Bool(true),
   deleted? : Array[String],
 ) -> (MigrationError?, Bool) raise Error {
   let engine = MigrationEngine::new()
@@ -446,9 +448,7 @@ async fn rwa_remap_jobs(
         ]
     },
     handlers=MigrationHandlers::new(
-      state_values=Map([
-        ("gone", fn(_prev, _next) { @driver.SqlValue::Bool(true) }),
-      ]),
+      state_values=Map([("gone", fn(_prev, _next) { gone() })]),
       event_rebuild=Map([("default_event_handler", fn(_hctx) { None })]),
     ),
   )
@@ -579,6 +579,37 @@ async test "mapping the states of a machine deletes the jobs approved, if the ta
         })
       }
     }
+  }
+}
+
+///|
+async test "a mapping that would delete a job nobody approved deletes nothing, in short transactions too" {
+  for batch_size in rwa_batch_sizes {
+    iskm_on_both("rwa_jobs_late", async fn(driver) {
+      // The check of the approval maps both jobs once; only the run that
+      // counts ends them.
+      let calls = Ref(0)
+      let (outcome, unchanged) = rwa_remap_jobs(
+        driver,
+        batch_size,
+        "_isDeleted_",
+        ["_isDeleted_", "version"],
+        value="gone",
+        gone=() => {
+          calls.val += 1
+          if calls.val > 2 {
+            Bool(true)
+          } else {
+            Text("over")
+          }
+        },
+      )
+      guard outcome
+        is Some(DestructiveComputedOutput(unexpected_ids=["j2", "j3"], ..)) &&
+        unchanged else {
+        fail("\{calls.val} calls: \{@debug.to_string(outcome)}")
+      }
+    })
   }
 }
 
