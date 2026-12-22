@@ -51,6 +51,6 @@ fix-commit: 5791194
   计算自己经上下文写的，运行时已经由同一条规则判定。回填事实的列、迁移自己的运行记录不是替计算写，不在表里。
   全称检查是 D-19 的 P1：从全部入口出发，不经规则到达写语句的声明，减去排除表，为 0（`E/p1/p1.txt`）。
 - 持久化的旧数据：以前的迁移已写进别人列里的值留在库里，框架分不出来。计算拥有的列，下一次重算会改正；应用自己的列不会。
-- red-first 证明（修复后；命令与结果）：`bash E/proof.sh afe1f0c '*returns a patch with a column*' '*writes no column its target*' …`，两块都是 `ESCAPE-PROOF: red [test-failure]`，四块对照是 `green`，native 与 js。「every write a rebuild makes itself is refused …」一块随修复写成，在旧代码上编译不过，由 W 组变体证明它有判别力（`E/variants.txt`）。修复后：`E/green.txt`。
+- red-first 证明（修复后；命令与结果）：在 `afe1f0c` 的检出里 `bash E/proof.sh afe1f0c '*returns a patch with a column*' '*writes no column its target*' …`，两块都是 `ESCAPE-PROOF: red [test-failure]`，四块对照是 `green`，native 与 js。「every write a rebuild makes itself is refused …」一块随修复写成，在旧代码上编译不过，由 W 组变体证明它有判别力（`E/variants.txt`）。修复后：`E/green.txt`。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的设计查出）。
 - 依赖缺陷（仅 C2）：不适用。

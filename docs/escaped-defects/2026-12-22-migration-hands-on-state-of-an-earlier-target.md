@@ -42,6 +42,6 @@ fix-commit: 7a2c1d1
 
   名单是手写的（`computation_state_families`）。枚举新增一族时要在这里决定；上面第一项测试按枚举逐种放状态，只在测试的名单补上新的一族之后才会看到它。
 - 持久化的旧数据：删掉的计算留下的状态不在删的那次迁移里清，等同一个 id 再次声明时清。以前的迁移已经让新计算接着用了旧状态的，框架认不出来，要去掉再声明一次。
-- red-first 证明（修复后；命令与结果）：`bash E/proof.sh 248dadb …`，本条的四块（`a computation that moves …`、`a state machine that moves …`、`a Transform that moves …`、`two Transforms that trade …`）都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js。修复后：`E/green.txt`。变体 S01–S08、S15。
+- red-first 证明（修复后；命令与结果）：在 `248dadb` 的检出里 `bash E/proof.sh 248dadb …`，本条的四块（`a computation that moves …`、`a state machine that moves …`、`a Transform that moves …`、`two Transforms that trade …`）都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js。修复后：`E/green.txt`。变体 S01–S08、S15。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的验收查出）。
 - 依赖缺陷（仅 C2）：不适用。

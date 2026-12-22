@@ -30,7 +30,7 @@ fix-commit: 56a476a
 - 类别依据：既有测试只有单属性这一种目标；没有枚举「`_isDeleted_` 以哪种目标出现」。
 - 要补的覆盖（层、推导方法、目标文件）：两库，整体与分批两条路。
   - `src/migration/hard_delete_output_wbtest.mbt`：`_isDeleted_` 单独、与一列、与两列（次序不同）× 未批准、已批准、批准之后又多出一行、只在真正执行的那一次多删一行。
-  - `src/migration/recompute_write_authorization_wbtest.mbt`：状态机映射到带 `_isDeleted_` 的目标，删掉批准的行。
+  - `src/migration/recompute_write_authorization_wbtest.mbt`：状态机映射到带 `_isDeleted_` 的目标，删掉批准的行；到执行时才要删的，分批也整个不做。
 - 类别普查（修复后；B）：`ComputationManifest::decides_existence` 是唯一一处定义，用到它的地方：
 
   | 位置 | 决定什么 |
@@ -42,6 +42,6 @@ fix-commit: 56a476a
 
   写列的一侧，凡真值的 `_isDeleted_` 都在 `write_computation_columns_in_tx` 一处变成删行。
 - 持久化的旧数据：以前的迁移留下的「`_isDeleted_` 为真而行还在」的行。下一次重算同一计算会把它们列给审批。没有重算就不会动。
-- red-first 证明（修复后；命令与结果）：`bash E/proof.sh 7c46de1 '*asks for the rows it deletes*' '*nobody approved deletes nothing*' '*deletes the jobs approved*'`：三块都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js。修复后：`E/green.txt`。变体 H01–H07。
+- red-first 证明（修复后；命令与结果）：在 `7c46de1` 的检出里 `bash E/proof.sh 7c46de1 '*asks for the rows it deletes*' '*nobody approved deletes nothing*' '*deletes the jobs approved*'`：三块都是 `ESCAPE-PROOF: red [test-failure]`，native 与 js。修复后：`E/green.txt`。变体 H01–H07。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务执行中查出）。
 - 依赖缺陷（仅 C2）：不适用。

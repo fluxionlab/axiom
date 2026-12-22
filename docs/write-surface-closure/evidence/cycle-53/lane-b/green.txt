@@ -1,3 +1,3 @@
-# src/ of 850e541; src/migration/{recompute_write_authorization_wbtest.mbt,hard_delete_output_wbtest.mbt,computation_replaced_wbtest.mbt,internal_state_key_wbtest.mbt,computation_output_window_migration_wbtest.mbt}
-native	Total tests: 36, passed: 36, failed: 0.
-js	Total tests: 36, passed: 36, failed: 0.
+# src/ of 78f75ad; src/migration/{recompute_write_authorization_wbtest.mbt,hard_delete_output_wbtest.mbt,computation_replaced_wbtest.mbt,internal_state_key_wbtest.mbt,computation_output_window_migration_wbtest.mbt}
+native	Total tests: 39, passed: 39, failed: 0.
+js	Total tests: 39, passed: 39, failed: 0.
