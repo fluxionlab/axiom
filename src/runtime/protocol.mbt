@@ -32,24 +32,29 @@ pub(all) enum ComputationTarget {
 }
 
 ///|
-/// Canonical dependency key produced by this computation target.
-/// For `Properties`, the column list is sorted and deduplicated
-/// (`@core.canonical_target_properties`) so equivalent column sets always map
-/// to the same canonical key. Two targets with one key are one target; every
-/// other quantity derived from a `Properties` target takes its columns from
-/// the same function.
+/// The canonical key of this computation target: the `canonical_key` of the
+/// binding target it denotes, so a handle's target and a declared one are
+/// compared through a single encoding. Two targets have one key exactly when
+/// they are the same target, whatever strings they are made of; for
+/// `Properties` that is the same record and the same set of columns, in any
+/// order and with repetitions ignored.
 pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
+  self.binding_target().canonical_key()
+}
+
+///|
+/// The binding target this computation target denotes.
+fn ComputationTarget::binding_target(
+  self : ComputationTarget,
+) -> @core.BindingTarget {
   match self {
-    Global(name) => "global:" + name
-    Entity(name) => "entity:" + name
-    Property(entity~, property~) => "property:" + entity + "." + property
+    Global(name) => @core.BindingTarget::Global(name)
+    Entity(name) => @core.BindingTarget::Entity(name)
+    Relation(name) => @core.BindingTarget::Relation(name)
+    Property(entity~, property~) =>
+      @core.BindingTarget::Property(record=entity, property~)
     Properties(record~, properties~) =>
-      "properties:" +
-      record +
-      ".[" +
-      @core.canonical_target_properties(properties).join(",") +
-      "]"
-    Relation(name) => "relation:" + name
+      @core.BindingTarget::Properties(record~, properties~)
   }
 }
 
