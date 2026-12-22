@@ -4,8 +4,7 @@
 //
 // - `ActionWriteContext::create_relation` (a handler inserting a link);
 // - `BusinessTransactionScope::create_relation`;
-// - `StorageTransactionScope::create_fact` and `create_facts_batch`;
-// - `TransactionalAuditContext::create_fact` and `create_facts_batch`.
+// - `StorageTransactionScope::create_fact` and `create_facts_batch`.
 //
 // These paths already materialized the initial values before every runtime
 // insert went through the row-insert entry; the tests keep each of them bound
@@ -60,18 +59,6 @@ fn itrsw_schema() -> @core.Schema raise @core.SchemaError {
             ]),
           ),
         ),
-        @core.Interaction::public(
-          name="AuditedPing",
-          action=@core.Action::new(
-            "auditedPing",
-            kind=@core.ActionKind::Custom("auditedPing"),
-          ),
-          payload=Some(@core.Payload::new([itrs_string_item("title")])),
-          persistence=@core.EventPersistence::TransactionalAudit(
-            capture_result_ids=false,
-            retention_ttl_ms=None,
-          ),
-        ),
         itrs_advance_interaction("CloseWaDoc"),
         itrs_advance_interaction("CloseWaPin"),
       ],
@@ -112,32 +99,6 @@ async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
       properties=props,
     )
   })
-  ctrl.register_action("AuditedPing", async fn(wctx, ictx) {
-    let _ = wctx.create_fact(
-      "WaA",
-      Map([
-        ("title", ictx.payload.get("title").unwrap_or(@driver.SqlValue::Null)),
-      ]),
-    )
-  })
-  ctrl.register_transactional_audit_callback(
-    async fn(actx) {
-      if actx.interaction_name == "AuditedPing" {
-        let _ = actx.create_fact(
-          "WaDoc",
-          Map([("title", itrs_text("audit-1"))]),
-        )
-        let _ = actx.create_facts_batch("WaDoc", [
-          Map([("title", itrs_text("audit-2"))]),
-          Map([
-            ("title", itrs_text("audit-3")),
-            ("priority", itrs_text("urgent")),
-          ]),
-        ])
-      }
-    },
-    name="itrsw_audit",
-  )
   ctrl.setup()
   let a = ctrl
     .test_writer(@test_support.TestCap::mint())
@@ -218,25 +179,14 @@ async fn itrsw_run(drv : &@driver.DatabaseDriver) -> Unit {
     itrsp_stored(ctrl, "WaDoc", "title"),
     "stx-1:open:0;stx-2:open:0;stx-3:escalated:0",
   )
-
-  // `TransactionalAuditContext::create_fact` and `create_facts_batch`.
-  let _ = itrsp_dispatch(
-    ctrl,
-    "AuditedPing",
-    Map([("title", itrs_text("audited"))]),
-  )
-  assert_eq(
-    itrsp_stored(ctrl, "WaDoc", "title"),
-    "stx-1:open:0;stx-2:open:0;audit-1:open:0;audit-2:open:0;stx-3:escalated:0;audit-3:escalated:0",
-  )
 }
 
 ///|
-async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (sqlite)" {
+async test "insert-time RSM initial state write APIs: relation links and storage transaction inserts (sqlite)" {
   itrsp_on_sqlite(async fn(drv) { itrsw_run(drv) })
 }
 
 ///|
-async test "insert-time RSM initial state write APIs: relation links, storage transaction and transactional audit inserts (pg)" {
+async test "insert-time RSM initial state write APIs: relation links and storage transaction inserts (pg)" {
   itrsp_on_pg("itrsw", async fn(drv) { itrsw_run(drv) })
 }

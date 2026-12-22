@@ -1,0 +1,29 @@
+PROBE sqlite: rows the callback counts before COMMIT=2, rows after=2
+PROBE pg: rows the callback counts before COMMIT=2, rows after=2
+PROBE Sqlite Entity("E1") stored=Null before=s1,s2 -> ok after=s1,s1,s2
+PROBE Postgres Entity("E1") stored=Null before=s1,s2 -> ok after=s1,s1,s2
+PROBE Sqlite Entity("E1") stored=Text("[1]") before=s1,s2 -> refused: kept no account after=s1,s2
+PROBE Postgres Entity("E1") stored=Text("[1]") before=s1,s2 -> refused: kept no account after=s1,s2
+PROBE Sqlite Relation("L1") stored=Null before=s1-s1,s2-s2 -> Runtime(
+  Storage(
+    Driver(
+      UniqueViolation(
+        constraint=Some("rel_L1.source_id, rel_L1.target_id"),
+        message="UNIQUE constraint failed: rel_L1.source_id, rel_L1.target_id",
+      ),
+    ),
+  ),
+) after=s1-s1,s2-s2
+PROBE Postgres Relation("L1") stored=Null before=s1-s1,s2-s2 -> Runtime(
+  Storage(
+    Driver(
+      UniqueViolation(
+        constraint=Some("rel_L1_source_id_target_id_key"),
+        message="duplicate key value violates unique constraint \"rel_L1_source_id_target_id_key\"",
+      ),
+    ),
+  ),
+) after=s1-s1,s2-s2
+PROBE Sqlite Relation("L1") stored=Text("[1]") before=s1-s1,s2-s2 -> refused: kept no account after=s1-s1,s2-s2
+PROBE Postgres Relation("L1") stored=Text("[1]") before=s1-s1,s2-s2 -> refused: kept no account after=s1-s1,s2-s2
+Total tests: 2, passed: 2, failed: 0.

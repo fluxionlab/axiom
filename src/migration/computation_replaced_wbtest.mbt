@@ -346,6 +346,66 @@ async test "a computation that moves to another target leaves behind all state k
 }
 
 ///|
+async test "a computation that moves to another target leaves its state behind also when nothing is rebuilt" {
+  // The targets that can be moved to with nothing rebuilt; the others ask for
+  // a rebuild. The later one is there before, or is new.
+  let moves : Array[
+    (
+      String,
+      @core.ComputationSpec,
+      @core.BindingTarget,
+      @core.BindingTarget,
+      Bool,
+    ),
+  ] = [
+    ("entry", crp_own(), Global("g1"), Global("g2"), true),
+    ("rows", crp_rows_of_src(), Entity("E1"), Entity("E2"), false),
+    ("links", crp_rows_of_src(), Relation("L1"), Relation("L2"), false),
+  ]
+  for case in moves {
+    let (what, spec, earlier, later, there) = case
+    for batch_size in rwa_batch_sizes {
+      iskm_on_both("crp_unchanged", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let _ = engine.setup(
+          crp_controller(
+            driver,
+            [crp_bind("t", earlier, spec)],
+            without?=if there { None } else { Some(later) },
+          ),
+          options=SetupMigrationOptions::install(),
+        )
+        let kept = []
+        for owner in ["t", "t:"] {
+          for slot in crp_kinds {
+            let key = iskm_plant(driver, owner, slot)
+            // The counters of a sequence are kept under its name.
+            if owner != "t" || slot is SequenceCounter(..) {
+              kept.push(key)
+            }
+          }
+        }
+        kept.sort()
+        let c2 = crp_controller(driver, [crp_bind("t", later, spec)])
+        assert_eq(
+          (
+            what,
+            crp_migrate(
+              engine,
+              c2,
+              batch_size?,
+              decided=Map([("t", Unchanged)]),
+            ),
+          ),
+          (what, "ok"),
+        )
+        assert_eq((what, crp_planted_keys(driver)), (what, kept))
+      })
+    }
+  }
+}
+
+///|
 async test "a computation on the same target keeps what is no function of the facts, however its columns are listed" {
   let target = fn(properties : Array[String]) -> @core.BindingTarget {
     Properties(record="H1", properties~)
@@ -662,6 +722,89 @@ async test "a Transform declared in place of another deletes no row that was not
         assert_eq(iskm_state_keys(driver), state)
       })
     }
+  }
+}
+
+///|
+async test "a Transform declared in place of another whose account cannot be read makes no row" {
+  for target in crp_records {
+    for
+      stored in [
+        "not json", "{}", "[1]", "[{\"id\":7}]", "[{\"source_id\":\"s1\"}]",
+      ] {
+      iskm_on_both("crp_unreadable", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let controller = fn(id : String) raise Error {
+          crp_controller(
+            driver,
+            [crp_bind(id, target, crp_rows_of_src())],
+            rows=crp_row(target, false, false),
+          )
+        }
+        let c1 = controller("t")
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        // The entry of the one source; that of `s2` stays as it was kept.
+        iskm_store_row(
+          driver,
+          @storage.internal_state_key("t", TransformSource(source_id="s1")),
+          "value_text",
+          Text(stored),
+        )
+        let made = crp_contents(driver, c1, target)
+        assert_eq(made.length(), 2)
+        let state = iskm_state_rows(driver)
+        let refused = crp_migrate(engine, controller("u"))
+        assert_eq(
+          (stored, refused.contains("'t' kept no account")),
+          (stored, true),
+        )
+        assert_eq(crp_contents(driver, c1, target), made)
+        assert_eq(iskm_state_rows(driver), state)
+      })
+    }
+  }
+}
+
+///|
+async test "a Transform declared in place of another deletes no row that a third one has an account of" {
+  // Ids that begin alike, and one that has nothing in common.
+  for third in ["t:", "tt", "w"] {
+    iskm_on_both("crp_third", async fn(driver) {
+      let target : @core.BindingTarget = Entity("E1")
+      let engine = MigrationEngine::new()
+      let controller = fn(id : String) raise Error {
+        crp_controller(
+          driver,
+          [
+            crp_bind(id, target, crp_rows_of_src()),
+            crp_bind(third, Entity("E2"), crp_rows_of_src()),
+          ],
+          rows=crp_row(target, false, false),
+        )
+      }
+      let c1 = controller("t")
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      crp_add_sources(c1)
+      // A row of the application in `E1`, with the id of one of `E2` that the
+      // third one says it made.
+      let _ = driver.execute(
+        "INSERT INTO \"E1\" (\"id\",\"name\") VALUES ('app','app')",
+        [],
+      )
+      iskm_store_row(
+        driver,
+        @storage.internal_state_key(third, TransformSource(source_id="s9")),
+        "value_text",
+        Text("[{\"id\":\"app\"}]"),
+      )
+      let c2 = controller("u")
+      assert_eq((third, crp_migrate(engine, c2)), (third, "ok"))
+      assert_eq(
+        (third, crp_contents(driver, c2, target)),
+        (third, ["s1", "s2", "app"]),
+      )
+    })
   }
 }
 

@@ -1,0 +1,34 @@
+///|
+async fn bta_run(name : String, driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let ctrl = @runtime.Controller::new(build_tx_audit_schema(), driver)
+  ctrl.setup()
+  ctrl.register_action("AuditedStepA", async fn(wctx, _ictx) {
+    let _ = wctx.create_fact(
+      "AuditAccount",
+      Map([
+        ("name", @driver.SqlValue::Text("n")),
+        ("balance", @driver.SqlValue::Int(1L)),
+      ]),
+    )
+  })
+  let seen : Array[Int64] = []
+  ctrl.register_transactional_audit_callback(async fn(actx) {
+    seen.push(actx.count("AuditAccount"))
+  })
+  let _ = ctrl.run_in_business_transaction(
+    @runtime.BusinessTransactionOptions::new(name="p"),
+    async fn(bt) {
+      let _ = bt.dispatch("AuditedStepA", @runtime.InteractionContext::new())
+      let _ = bt.dispatch("AuditedStepA", @runtime.InteractionContext::new())
+    },
+  )
+  println("PROBE \{name}: rows the callback counts before COMMIT=\{seen.map(n => n.to_string()).join(",")}, rows after=\{ctrl.count("AuditAccount")}")
+}
+
+///|
+async test "PROBE a callback of a business transaction reads inside it" {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  bta_run("sqlite", db)
+  db.close()
+  let _ : Unit = @driver.with_isolated_pg_db("bta_probe", async fn(pg) { bta_run("pg", pg) })
+}

@@ -1,0 +1,62 @@
+# H-4: the deletion of the two write methods of TransactionalAuditContext
+# fix commit 29a0dd0d59ba9ba289e468d469ec5906f24c02c7, parent 5264e96488981ce9af970ecaca65ee8b2707cdb7
+
+$ git diff <parent> <fix> -- "*.mbti"
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index 2a8dffd..f2d6e77 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -885,8 +885,6 @@ pub struct TransactionalAuditContext {
+ }
+ pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+ pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+-pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+-pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+ pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
+ pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+ pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+
+$ grep -n "TransactionalAuditContext::" src/runtime/pkg.generated.mbti   (at the fix commit)
+886:pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
+887:pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
+888:pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
+889:pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
+890:pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError
+891:pub async fn TransactionalAuditContext::find_page(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery, order_by? : Array[@storage.OrderBy], page~ : @storage.PageRequest, include_total? : Bool, include_distance_as? : String?, iterative_scan? : @storage.HnswIterativeScan?) -> @storage.PageResult raise RuntimeError
+892:pub async fn TransactionalAuditContext::find_records(Self, String, match_exp? : @storage.MatchExp, query? : @storage.AttributeQuery) -> Array[@storage.Record] raise RuntimeError
+893:pub async fn TransactionalAuditContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
+894:pub async fn TransactionalAuditContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
+895:pub async fn TransactionalAuditContext::hydrate_lookups(Self, Array[@storage.Record], Array[@storage.EquiJoinLookupSpec]) -> Array[@storage.Record] raise RuntimeError
+896:pub fn TransactionalAuditContext::now_ms(Self) -> Int64
+
+$ positions of the two methods at the parent
+888:pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+889:pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+
+$ public methods whose name begins with create, update, delete, insert, upsert, ensure, atomic, set or compare,
+  by holder, in the pkg.generated.mbti outside internal/ (at the fix commit); those of ERStorage need the capability of the kernel
+  ActionWriteContext: atomic_compare_and_set, atomic_increment, create_fact, create_facts_batch, create_relation, delete_fact, delete_relation, update_fact, update_relation
+  BusinessTransactionScope: create_fact, create_facts_batch, create_relation, delete_fact, delete_relation, update_fact, update_relation
+  ComputationContext: atomic_compare_and_set_internal_state, atomic_delta_owned, atomic_increment_internal_state, compare_and_set_owned, compare_and_set_relation_owned, create_owned_entity, create_owned_relation, delete_owned_entity, delete_owned_relation, ensure_group_host_by_key, set_internal_state, set_owned_global_value, update_owned_entity, update_owned_property, update_owned_relation_by_id, upsert_owned_entity_by_key
+  Controller: set_read_replica_driver, set_telemetry_sink, setup, setup_with_mode
+  DecimalValue: compare
+  ERStorage: 43 methods
+  ExternalProcessEngine: settle_external_process
+  ManagedRuntime: settle_external_process, setup
+  ManualClock: set
+  MigrationEngine: create_migration_baseline, setup
+  Schema: insert_materialized_rsm_fields
+  StorageTransactionScope: create_fact, create_facts_batch
+  TestWriter: create_fact, create_facts_batch, create_relation, delete_fact, delete_relation, update_fact, update_relation
+
+$ the probe of the baseline (evidence/cycle-1), compiled at the fix commit: moon check --target native, js
+Warning: [0067]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:100:5 ]
+Error: [4015]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:103:24 ]
+Error: [4015]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:109:24 ]
+Error: failed when checking project	
+--
+Warning: [0067]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:100:5 ]
+Error: [4015]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:103:24 ]
+Error: [4015]	     ╭─[ src/audit_callback_write_propagation_probe_test.mbt:109:24 ]
+Error: failed when checking project	
+--

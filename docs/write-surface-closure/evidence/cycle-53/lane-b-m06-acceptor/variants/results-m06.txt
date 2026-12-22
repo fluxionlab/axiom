@@ -1,0 +1,57 @@
+## own, M-06
+   16.0  unchanged source: PASSES, 0 failing of 43 in the 5 selected files
+   17.1  2 trees ready, 5 variants
+   31.5  caught O2 the callback of a dispatch reads outside its transaction: 2 failing of 43 (files, 14s)
+            v21_managed_worker_and_audit_facade_test.mbt:259 ("root facade ManagedWorker and TransactionalAudit E2E (SQLite + PostgreSQL)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   47.2  caught O3 a dispatch in a business transaction is audited by itself too: 2 failing of 43 (files, 16s)
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   65.5  caught O4 a savepoint rolled back leaves its events to the audit: 2 failing of 43 (files, 18s)
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   84.1  caught O5 the callback takes its error for one of the last callback only: 2 failing of 43 (files, 19s)
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+  137.4  PASSES O1 in a business transaction the callback reads outside it: 0 failing of 1175 (whole native suite, 106s)
+  137.4  done: 1 PASSES, 4 caught
+## worker's, M-06
+   16.0  unchanged source: PASSES, 0 failing of 43 in the 5 selected files
+   17.1  2 trees ready, 9 variants
+   31.4  caught A2 a dispatch that is not audited runs the callbacks: 3 failing of 43 (files, 14s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   31.4  caught A1 every callback runs twice: 5 failing of 43 (files, 14s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            v21_managed_worker_and_audit_facade_test.mbt:259 ("root facade ManagedWorker and TransactionalAudit E2E (SQLite + PostgreSQL)")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+   44.9  caught A3 a business transaction collects the events of audited dispatches only: 2 failing of 43 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   45.3  CRASHED A4 a dispatch that is not audited keeps no full old record for the audit: 0 failing of 0 (files, 14s)
+            ters=200,ops=1400
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+Error: failed to run test for target Native
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/1896619084
+   58.5  caught A5 the callbacks see no delta: 5 failing of 43 (files, 14s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            v21_managed_worker_and_audit_facade_test.mbt:259 ("root facade ManagedWorker and TransactionalAudit E2E (SQLite + PostgreSQL)")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+   59.2  caught A6 the error of a callback is passed over: 3 failing of 43 (files, 14s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   72.1  caught A7 a dispatch in a business transaction takes the clock of the transaction: 2 failing of 43 (files, 14s)
+            now_ms_default_insert_paths_test.mbt:806 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:811 ("NowMs default on insert paths: dispatch rows of a business transaction (pg)")
+   73.2  caught A8 a replay runs the callbacks: 2 failing of 43 (files, 14s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   85.2  caught A9 the writes stay when a callback raises: 3 failing of 43 (files, 13s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   85.2  done: 1 CRASHED, 8 caught

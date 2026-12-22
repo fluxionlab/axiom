@@ -6,8 +6,8 @@ tier: full
 mechanism: incremental-derivation
 module: runtime
 lanes: facade-e2e, pg
-status: open
-fix-commit: none
+status: closed
+fix-commit: 29a0dd0d59ba9ba289e468d469ec5906f24c02c7
 ```
 
 本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的一条执行结论，对应候选 H-4：「`TransactionalAuditContext::create_fact` 丢弃变更事件」。四格都在基线上复现：{`TransactionalAuditContext::create_fact`、`create_facts_batch`} × {SQLite、PostgreSQL}。
@@ -17,7 +17,7 @@ fix-commit: none
 - 基线上复现该行为的测试及其输出，存在 `evidence/`，不进入 `src/`；
 - 加上这两个符号从 `src/runtime/pkg.generated.mbti` 消失的差异。
 
-原因是修复之后被测的方法不再存在，回归测试无法引用它；`scripts/escape-proof.sh` 对引用已删除符号的测试只能给出 `red [compile-failure]`，那不构成证明。删除由该任务里程碑 M-06 第 2–3 步交付，届时把 `status` 改为 `closed`、`fix-commit` 填删除提交，并补上 `.mbti` 差异的位置。在此之前本条保持 `open`；按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
+原因是修复之后被测的方法不再存在，回归测试无法引用它；`scripts/escape-proof.sh` 对引用已删除符号的测试只能给出 `red [compile-failure]`，那不构成证明。删除由该任务里程碑 M-06 第 (1) 步交付，删除提交是 `29a0dd0`；本条随之 `closed`，`.mbti` 差异的位置见下文「red-first 证明」。按 P-13，跟踪去向是该任务的设计与评审账本，不开 issue。
 
 ## 逐格结论
 
@@ -70,8 +70,16 @@ fix-commit: none
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：测试机制正常，断言的是写入的值。缺的是「回调写入的实体是某个计算的源」这一维度，以及「写入的行是否出现在派发结果的变更里」这一观察量。
 - 要补的覆盖（层、推导方法、目标文件）：不补回归测试。修复是删除这两个写方法（D-06），删除后没有可被测试引用的对象。审计回调保留为只读观察者（P-3 补充结论）；按事件的审计行改用 `Transform`，它的写入经调度器传播，由既有的 `Transform` 契约测试覆盖。
-- 类别普查（修复后；A / B）：待 M-06 第 2–3 步。届时核对审计回调上下文的公开方法里不再有写方法，并核对同类「回调上下文上的写方法丢弃事件」的其它持有者。`StorageTransactionScope::create_fact*` 随 D-06 一并删除；`BusinessTransactionScope` 的直写方法属 M-06 第 4–6 步。
-- red-first 证明（修复后；命令与结果）：不适用。证明形态是删除型（见上）：本文件「逐格结论」的基线输出，加删除提交上 `src/runtime/pkg.generated.mbti` 的差异，待 M-06 填入。
+- 类别普查（修复后；B）：权威登记处是删除提交上非内部 `pkg.generated.mbti` 里各持有者的建行、改行、删行方法（`docs/write-surface-closure/evidence/cycle-53/lane-b-m06/m06/h4-deletion.txt`）。问的是「写入产生的事件是否交给传播」。
+
+  | 持有者 | 写入的事件去哪里 | 覆盖 |
+  |---|---|---|
+  | `TransactionalAuditContext` | 没有写方法了；余下的公开方法只读，`dispatch` 报 `NestedDispatch` | covered（本条，删除） |
+  | `ActionWriteContext` | 进派发的事件，由调度器传播，并入 `DispatchResult.mutations`；两个原子写方法例外，不传播 | debt → `2026-12-20-action-context-atomic-writes-skip-downstream-propagation.md`（`open`） |
+  | `BusinessTransactionScope`、`StorageTransactionScope`、`TestWriter` | 每次写入之后就地传播 | 不属本条；前两个的写方法由该任务 M-06 的后续步删除 |
+  | `ComputationContext` | 进计算的输出事件，或由调度器收集 | 不属本条 |
+  | `ERStorage` | 交给调用者给的数组；调用要持有内核的能力 | 不属本条 |
+- red-first 证明（修复后；命令与结果）：删除型形态（见上）。修复提交 `29a0dd0d59ba9ba289e468d469ec5906f24c02c7` 删除这两个方法；`src/runtime/pkg.generated.mbti` 的差异是删除这两行（父提交 `5264e96` 上第 888、889 行），没有新增行，其余 `.mbti` 没有变化（`docs/write-surface-closure/evidence/cycle-53/lane-b-m06/m06/h4-deletion.txt`）。基线上的复现是本文件「逐格结论」所列的探针与输出（`evidence/cycle-1/`）。在修复提交上，探针编译失败，错误只有对这两个方法的 2 处 `[4015]`，native 与 js 相同，另有 1 处警告是包住它们的 `async fn` 不再挂起；这是删除型证明的预期形态，不是 `red [test-failure]`。受删除影响的既有测试的逐单元裁定见 `docs/write-surface-closure/test-changes.md`「M-06 第 (1) 步」。
 - 最小 schema 复现（下游报告时必填）：不适用。候选来自 issue #23 最后一条评论的读码推断，复现用的是本仓库的最小 schema：两个实体、一个 `Count` 绑定、两个交互、一个审计回调。
 - 依赖缺陷（仅 C2）：不适用。
 

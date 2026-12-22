@@ -122,7 +122,7 @@ pub struct BusinessTransactionScope {
   /// `Controller` clock read when the transaction started; the clock value
   /// (`DefaultValueSpec::NowMs`) of the rows the scope's own write calls insert,
   /// of the rows computations insert while propagating those writes, and of the
-  /// rows the commit-time phase 1 hooks and transactional audit callbacks insert.
+  /// rows the commit-time phase 1 hooks insert.
   /// Dispatches inside the transaction use their own `now_ms`.
   priv tx_started_at_ms : Int64
   priv mut active : Bool
@@ -1775,7 +1775,6 @@ pub async fn[T] Controller::run_in_business_transaction(
         interaction_names=all_names,
         event_ids=all_event_ids,
         business_transaction_name=Some(bt.name),
-        insert_clock_ms=Some(bt.tx_started_at_ms),
       )
     }
     res

@@ -1,0 +1,78 @@
+{
+ "files": [
+  "src/migration/hard_delete_output_wbtest.mbt",
+  "src/migration/computation_replaced_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "D3 scope with no row: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "Some(c) if c.decides_existence() =>",
+     "new": "Some(c) if c.target_property == Some(@core.hard_deletion_property_name) =>"
+    }
+   ]
+  },
+  {
+   "name": "D4 inexact scope: only the single column",
+   "edits": [
+    {
+     "file": "src/migration/destructive_audit.mbt",
+     "old": "            if c.decides_existence() {",
+     "new": "            if c.target_property == Some(@core.hard_deletion_property_name) {"
+    }
+   ]
+  },
+  {
+   "name": "E1 a one as an integer deletes nothing",
+   "edits": [
+    {
+     "file": "src/migration/computation_writes.mbt",
+     "old": "    Int(n) => n != 0L\n",
+     "new": "    Int(_) => false\n"
+    }
+   ]
+  },
+  {
+   "name": "F1 the state is cleared only when something is rebuilt",
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n\n  if rebuild_plan.length() == 0 {\n    return {\n      emitted_events: emitted,\n      invalidated_async_task_count: invalidated_async_tasks,\n    }\n  }\n",
+     "new": "  if rebuild_plan.length() == 0 {\n    return {\n      emitted_events: emitted,\n      invalidated_async_task_count: invalidated_async_tasks,\n    }\n  }\n  clear_state_of_earlier_targets_in_tx(\n    controller, tx, previous_manifest, next_manifest,\n  )\n"
+    }
+   ]
+  },
+  {
+   "name": "F2 an account that cannot be read is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "    let account = @json.parse(raw) catch { _ => return None }\n    guard account is Array(entries) else { return None }\n",
+     "new": "    let account = @json.parse(raw) catch { _ => continue }\n    guard account is Array(entries) else { continue }\n"
+    }
+   ]
+  },
+  {
+   "name": "F3 an entry of another kind is passed over",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "        _ => return None\n",
+     "new": "        _ => ()\n"
+    }
+   ]
+  },
+  {
+   "name": "F9 the account is one of every id that begins alike",
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "[Text(@storage.internal_state_namespace(TransformSource, c.id))]",
+     "new": "[Text(\"__axiom_state__:tf:\")]"
+    }
+   ]
+  }
+ ]
+}
