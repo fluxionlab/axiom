@@ -1,0 +1,37 @@
+# 374a350 + instrument.py, native
+== without the take at: -; src
+  log: Total tests: 306, passed: 306, failed: 0.
+  recorded 3153 = taken 3153 + dropped on rollback 0 + left at commit 0 + no end 0 + residual 0; take/ledger mismatches 0
+== without the take at: output; src
+  log: Total tests: 306, passed: 238, failed: 68.
+  recorded 2246 = taken 1222 + dropped on rollback 0 + left at commit 1024 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 4  propagate | framework  (1 targets)
+  left at commit: 1020  propagate | computation  (133 targets)
+== without the take at: resolve_hosts(DataBased); src
+  log: Total tests: 306, passed: 305, failed: 1.
+  recorded 3153 = taken 3151 + dropped on rollback 0 + left at commit 2 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 2  propagate | computation  (1 targets)
+== without the take at: resolve_hosts(EventBased); src
+  log: Total tests: 306, passed: 305, failed: 1.
+  recorded 3153 = taken 3151 + dropped on rollback 0 + left at commit 2 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 2  propagate | computation  (1 targets)
+== without the take at: batch; src
+  log: Total tests: 306, passed: 304, failed: 2.
+  recorded 3153 = taken 3111 + dropped on rollback 0 + left at commit 42 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 42  propagate | computation  (7 targets)
+== without the take at: async_hook(output); src
+  log: Total tests: 306, passed: 305, failed: 1.
+  recorded 3153 = taken 3153 + dropped on rollback 0 + left at commit 0 + no end 0 + residual 0; take/ledger mismatches 0
+== without the take at: async_hook(plan); src
+  log: Total tests: 306, passed: 305, failed: 1.
+  recorded 3153 = taken 3151 + dropped on rollback 0 + left at commit 2 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 2  propagate | computation  (1 targets)
+== without the take at: async_return; src
+  log: Total tests: 306, passed: 299, failed: 7.
+  recorded 3151 = taken 3078 + dropped on rollback 0 + left at commit 73 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 51  async_return | framework  (4 targets)
+  left at commit: 22  async_return | computation  (3 targets)
+== without the take at: migration_output; src/migration
+  log: Total tests: 85, passed: 80, failed: 5.
+  recorded 8680 = taken 8291 + dropped on rollback 275 + left at commit 114 + no end 0 + residual 0; take/ledger mismatches 0
+  left at commit: 114  migration | computation  (8 targets)

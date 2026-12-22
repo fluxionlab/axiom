@@ -852,6 +852,7 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/computation_batch_notification_test.mbt` | 账本 N-80 的 Q2「内建计算的通知须与现状逐条相同」 | 根包黑盒，一个测试块，两库：一次写入四条明细，内建 `Count`、`Summation` 走批量路径，断言通知与传播的逐条次序。只用步前已有的签名：在 `b3fda4d` 与步提交上都通过，期望相同（对照，不是红测试） |
 | `src/computation_input_event_handle_test.mbt` | 设计 D-13 (iii) 的 (I3)，按账本 N-80 的 Q3 含输入事件 | 根包黑盒，五个测试块，各两库：应用直接实现 `ComputationHandle` 的计算在 `plan_incremental`、`resolve_target_ids`（两种 kind）、`compute_incremental`、`apply_event` 里改动收到的事件，被传播的事件不变。`computation_write_events_test.mbt` 的同类测试走内建 handle 的回调，那里另有一份副本，看不见调度器这一份（变体 W11 在补这个文件之前没有被抓到）。在 `b3fda4d` 上五块全部失败，native 与 js |
 | `src/computation_write_order_test.mbt` | 设计 D-13 (iii) 的 (I1)「按写入次序」 | 根包黑盒，两个测试块，各两库：计算先经上下文写一列，再返回 `Value` 或 `RecordPatch`，断言被传播的两次更新按这个次序。在 `b3fda4d` 上两块都失败，native 与 js（变体 W20 在补这个文件之前没有被抓到） |
+| `src/computation_callback_event_copy_test.mbt` | 设计 D-13 (iii) 的 (I3)，按账本 N-80 的 Q3 含输入事件 | 根包黑盒，六个测试块，各两库：自定义计算（两种 kind）、全局字典、状态机、记录状态机、事件 `Transform` 各一块。每次回调先记下收到的事件是否原样，再改动它；断言同一计算的后一次回调（含另一个宿主的）读到的仍是原样。在 `b3fda4d` 上六块全部失败，native 与 js |
 | `src/runtime/computation_recorded_events_wbtest.mbt` | 设计 D-13 (iii) (I3) 的深拷贝（含关系内部、嵌套记录）与 (I4) 的记账规则 | 白盒（`detached_event` 与上下文的构造函数是私有的），两个测试块，SQLite 内存库：副本与原件不共享可变部分；同一本账由 `with_owner_scope` 共用、取走即清空、`for_runtime_hook` 的上下文不记账。判别见 `evidence/cycle-50/lane-a/mutations.txt` 的 W13、W15、W16、W17 |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）

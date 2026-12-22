@@ -1,0 +1,8 @@
+/Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/axiom.blackbox_test.js computation_callback_event_copy_test.mbt:0-6
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:195 ("computation callback event: the callbacks of a global dictionary computation each get the event as reported") ok
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:231 ("computation callback event: the callbacks of a state machine each get the event as reported") ok
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:108 ("computation callback event: the callbacks of a data-based custom computation each get the event as reported") ok
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:282 ("computation callback event: the callbacks of a record state machine each get the event as reported") ok
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:156 ("computation callback event: the callbacks of an event-based custom computation each get the event as reported") ok
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:344 ("computation callback event: the callbacks of an event-track transform each get the event as reported") ok
+Total tests: 6, passed: 6, failed: 0.

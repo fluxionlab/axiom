@@ -1,0 +1,31 @@
+escape-proof: package src, target js, pre-fix ref b3fda4d (b3fda4d), filter 'computation callback event:*'
+escape-proof: overlaid 51 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:282 ("computation callback event: the callbacks of a record state machine each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: target value(changed) patch(changed) value(changed) patch(changed)\npostgres: target value(changed) patch(changed) value(changed) patch(changed)" != "sqlite: target value patch value patch\npostgres: target value patch value patch"`
+diff:
+-"sqlite: target value(changed) patch(changed) value(changed) patch(changed)\npostgres: target value(changed) patch(changed) value(changed) patch(changed)"
++"sqlite: target value patch value patch\npostgres: target value patch value patch"
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:195 ("computation callback event: the callbacks of a global dictionary computation each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: plan plan(changed) compute(changed)\npostgres: plan plan(changed) compute(changed)" != "sqlite: plan plan compute\npostgres: plan plan compute"`
+diff:
+-"sqlite: plan plan(changed) compute(changed)\npostgres: plan plan(changed) compute(changed)"
++"sqlite: plan plan compute\npostgres: plan plan compute"
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:108 ("computation callback event: the callbacks of a data-based custom computation each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: plan resolve(changed) plan(changed) compute(changed) plan(changed) compute(changed)\npostgres: plan resolve(changed) plan(changed) compute(changed) plan(changed) compute(changed)" != "sqlite: plan resolve plan compute plan compute\npostgres: plan resolve plan compute plan compute"`
+diff:
+-"sqlite: plan resolve(changed) plan(changed) compute(changed) plan(changed) compute(changed)\npostgres: plan resolve(changed) plan(changed) compute(changed) plan(changed) compute(changed)"
++"sqlite: plan resolve plan compute plan compute\npostgres: plan resolve plan compute plan compute"
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:231 ("computation callback event: the callbacks of a state machine each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: target target(changed) value(changed) target(changed) value(changed)\npostgres: target target(changed) value(changed) target(changed) value(changed)" != "sqlite: target target value target value\npostgres: target target value target value"`
+diff:
+-"sqlite: target target(changed) value(changed) target(changed) value(changed)\npostgres: target target(changed) value(changed) target(changed) value(changed)"
++"sqlite: target target value target value\npostgres: target target value target value"
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:156 ("computation callback event: the callbacks of an event-based custom computation each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: resolve apply(changed) apply(changed)\npostgres: resolve apply(changed) apply(changed)" != "sqlite: resolve apply apply\npostgres: resolve apply apply"`
+diff:
+-"sqlite: resolve apply(changed) apply(changed)\npostgres: resolve apply(changed) apply(changed)"
++"sqlite: resolve apply apply\npostgres: resolve apply apply"
+[fluxionlab/axiom] test computation_callback_event_copy_test.mbt:344 ("computation callback event: the callbacks of an event-track transform each get the event as reported") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: target value(changed) value(changed)\npostgres: target value(changed) value(changed)" != "sqlite: target value value\npostgres: target value value"`
+diff:
+-"sqlite: target value(changed) value(changed)\npostgres: target value(changed) value(changed)"
++"sqlite: target value value\npostgres: target value value"
+Total tests: 6, passed: 0, failed: 6.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

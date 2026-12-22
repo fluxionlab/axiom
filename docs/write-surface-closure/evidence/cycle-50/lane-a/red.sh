@@ -28,9 +28,12 @@ run() { # <name> <pkg> <filter>
 }
 run 1-propagation src 'computation write events:*'
 run 2-migration src/migration 'computation write events migration:*'
-# Written after the step commit, when two variants (mutations.py, W11 and W20) were not caught: no test covered a handle
-# built by the application, and none the order of a write through the context and the returned one. They use only
+# Written after the step commit. The first two: variants W11 and W20 (mutations.py) were not caught, no test covered a
+# handle built by the application, nor the order of a write through the context and the returned one. The third: W14 undid
+# all 19 places at once and told nothing about a single one; no test looked at what the next callback of the same
+# computation reads. They use only
 # signatures PRE has, so they run against PRE in the same checkout.
-cp "$(git rev-parse --show-toplevel)"/src/computation_{input_event_handle,write_order}_test.mbt "$WT/src/"
+cp "$(git rev-parse --show-toplevel)"/src/computation_{input_event_handle,write_order,callback_event_copy}_test.mbt "$WT/src/"
 run 3-handle-input src 'computation input event:*'
 run 4-write-order src 'computation write order:*'
+run 5-callback-copy src 'computation callback event:*'

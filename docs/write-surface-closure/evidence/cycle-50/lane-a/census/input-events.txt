@@ -53,7 +53,7 @@ These 13 types are all the public callback types of src/computations/pkg.generat
 `RecordMutationEvent`. No call hands over an event without the copy. In the migration `StateValueMigrationFn` is called
 with `None` (src/migration/state_machine_migration.mbt:76).
 
-## 3. Not an event, but a record taken from one (observation, not changed)
+## 3. Not an event, but a record taken from one (not changed; put to the main agent, proposal section 3 item 9)
 The aggregate callbacks (CountPredicateFn, BoolPredicateFn, ValueExtractorFn, WeightedValueFn) take a `Record`. In the
 incremental step it is `event.record` or `event.old_record` of the handle's own copy
 (src/computations/agg_common.mbt, `compute_agg_incremental_step`: `matches_local`, `eval_present`). A callback that

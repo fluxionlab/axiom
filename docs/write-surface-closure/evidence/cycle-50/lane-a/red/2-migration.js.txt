@@ -2,14 +2,14 @@ escape-proof: package src/migration, target js, pre-fix ref b3fda4d (b3fda4d), f
 escape-proof: overlaid 31 test file(s) from the working tree
 escape-proof: building tests...
 escape-proof: running tests...
-[fluxionlab/axiom] test migration/computation_write_events_migration_wbtest.mbt:171 ("computation write events migration: rows a rebuilt computation deletes before Skip are named in the diff and approved") failed: src/migration/computation_write_events_migration_wbtest.mbt:164:3-167:4@fluxionlab/axiom FAILED: `"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0" != "sqlite: rows=2 named=2 accepted left=0\npostgres: rows=2 named=2 accepted left=0"`
-diff:
--"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0"
-+"sqlite: rows=2 named=2 accepted left=0\npostgres: rows=2 named=2 accepted left=0"
 [fluxionlab/axiom] test migration/computation_write_events_migration_wbtest.mbt:176 ("computation write events migration: rows a rebuilt computation deletes before Skip are refused without approval") failed: src/migration/computation_write_events_migration_wbtest.mbt:164:3-167:4@fluxionlab/axiom FAILED: `"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0" != "sqlite: rows=2 named=2 refused left=2\npostgres: rows=2 named=2 refused left=2"`
 diff:
 -"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0"
 +"sqlite: rows=2 named=2 refused left=2\npostgres: rows=2 named=2 refused left=2"
+[fluxionlab/axiom] test migration/computation_write_events_migration_wbtest.mbt:171 ("computation write events migration: rows a rebuilt computation deletes before Skip are named in the diff and approved") failed: src/migration/computation_write_events_migration_wbtest.mbt:164:3-167:4@fluxionlab/axiom FAILED: `"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0" != "sqlite: rows=2 named=2 accepted left=0\npostgres: rows=2 named=2 accepted left=0"`
+diff:
+-"sqlite: rows=2 named=0 accepted left=0\npostgres: rows=2 named=0 accepted left=0"
++"sqlite: rows=2 named=2 accepted left=0\npostgres: rows=2 named=2 accepted left=0"
 Total tests: 2, passed: 0, failed: 2.
 ESCAPE-PROOF: red [test-failure]
 shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

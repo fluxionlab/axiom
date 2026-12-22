@@ -1,4 +1,4 @@
-# variants on 08735b9, native, the seven new test files
+# variants on 374a350, native, the eight new test files
 passes  none (the step itself): 0 failing
 caught  W1  no window at the output point (scheduler): 17 failing
           computation write events: a compute that writes before replacing the rows of its entity is propagated in write order
@@ -43,8 +43,6 @@ caught  W13 the record's copy shares the relations: 5 failing
           computation write events: changing the reported events and the returned record changes nothing that is propagated
           computation write events: the writes a batch made before it is delivered event by event are propagated
           computation write events: the writes of a processed batch are propagated and notified by row
-caught  W14 callbacks get the handle's event: 1 failing
-          computation write events: state machine callbacks cannot change the event the state machine and other readers get
 caught  W15 a scoped context records on its own: 1 failing
           computation recorded events: scoped contexts share one list, taking empties it, a hook context records nothing
 caught  W16 a runtime hook's context records: 1 failing
@@ -64,4 +62,38 @@ caught  W19 a write reports its events twice: 30 failing
 caught  W20 the window comes after the scheduler's own write: 2 failing
           computation write order: a write through the context comes before the returned RecordPatch
           computation write order: a write through the context comes before the returned Value
+caught  W14 custom.mbt:183 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a data-based custom computation each get the event as reported
+caught  W14 custom.mbt:257 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of an event-based custom computation each get the event as reported
+caught  W14 custom.mbt:265 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a data-based custom computation each get the event as reported
+caught  W14 custom.mbt:376 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a data-based custom computation each get the event as reported
+caught  W14 custom.mbt:393 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a data-based custom computation each get the event as reported
+caught  W14 custom.mbt:437 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of an event-based custom computation each get the event as reported
+caught  W14 real_dictionary.mbt:197 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a global dictionary computation each get the event as reported
+caught  W14 real_dictionary.mbt:260 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a global dictionary computation each get the event as reported
+passes (nothing reads the event afterwards)  W14 real_dictionary.mbt:278 the callback gets the handle's event: 0 failing
+caught  W14 state_machine.mbt:138 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a state machine each get the event as reported
+caught  W14 state_machine.mbt:172 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a state machine each get the event as reported
+passes (nothing reads the event afterwards)  W14 state_machine.mbt:695 the callback gets the handle's event: 0 failing
+caught  W14 record_state_machine.mbt:244 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a record state machine each get the event as reported
+caught  W14 record_state_machine.mbt:360 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a record state machine each get the event as reported
+caught  W14 record_state_machine.mbt:1216 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of a record state machine each get the event as reported
+caught  W14 transform.mbt:976 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of an event-track transform each get the event as reported
+passes (nothing reads the event afterwards)  W14 transform.mbt:1270 the callback gets the handle's event: 0 failing
+passes (nothing reads the event afterwards)  W14 transform.mbt:1295 the callback gets the handle's event: 0 failing
+caught  W14 transform.mbt:1332 the callback gets the handle's event: 1 failing
+          computation callback event: the callbacks of an event-track transform each get the event as reported
 not as expected: 0

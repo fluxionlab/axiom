@@ -1,4 +1,4 @@
-# bash scripts/ci.sh at 68cb195 (src/ of 08735b9); compiler warnings and progress left out
+# bash scripts/ci.sh at 374a350 (src/ of 374a350; uncommitted files under docs/ only); compiler warnings and progress left out
 ==> [0/6] Ensuring Node pg modules & isolated PostgreSQL test instance (127.0.0.1:55439)...
 ==> [1/6] Checking formatting (moon fmt --check)...
 ==> [2/6] Updating & verifying package interfaces (.mbti)...
@@ -6,14 +6,13 @@
 ==> [4/6] Checking & testing FFI-free pure packages on wasm-gc (when present)...
 Total tests: 82, passed: 82, failed: 0.
 ==> [5/6] Running MoonBit Native test suites (moon test --target native)...
-Total tests: 963, passed: 963, failed: 0.
+Total tests: 969, passed: 969, failed: 0.
 ==> [6/6] Running MoonBit JS test suites (moon test --target js)...
-Total tests: 930, passed: 930, failed: 0.
+Total tests: 936, passed: 936, failed: 0.
 ==> All axiom CI gates passed.
 exit 0
 
-# afterwards: moon info && moon fmt; git status --short
+# afterwards: moon info && moon fmt; git status --short -- src
 moon info 0
 moon fmt 0
-?? docs/write-surface-closure/evidence/cycle-50/lane-a/ci.txt
 (end of status)

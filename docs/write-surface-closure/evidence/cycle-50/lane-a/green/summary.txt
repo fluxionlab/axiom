@@ -1,4 +1,4 @@
-# step 08735b9, red tests of d90a8c0
+# step 374a350, red tests of d90a8c0
 same as in d90a8c0: src/computation_write_events_test.mbt
 same as in d90a8c0: src/migration/computation_write_events_migration_wbtest.mbt
 src/computation_write_events_test.mbt native: exit 0, Total tests: 31, passed: 31, failed: 0.
@@ -13,5 +13,7 @@ src/computation_input_event_handle_test.mbt native: exit 0, Total tests: 5, pass
 src/computation_input_event_handle_test.mbt js: exit 0, Total tests: 5, passed: 5, failed: 0.
 src/computation_write_order_test.mbt native: exit 0, Total tests: 2, passed: 2, failed: 0.
 src/computation_write_order_test.mbt js: exit 0, Total tests: 2, passed: 2, failed: 0.
+src/computation_callback_event_copy_test.mbt native: exit 0, Total tests: 6, passed: 6, failed: 0.
+src/computation_callback_event_copy_test.mbt js: exit 0, Total tests: 6, passed: 6, failed: 0.
 src/runtime/computation_recorded_events_wbtest.mbt native: exit 0, Total tests: 2, passed: 2, failed: 0.
 src/runtime/computation_recorded_events_wbtest.mbt js: exit 0, Total tests: 2, passed: 2, failed: 0.

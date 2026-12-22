@@ -9,3 +9,5 @@ non-test files changed by d90a8c0: 0
 3-handle-input js: exit 0 : Total tests: 5, passed: 0, failed: 5. ESCAPE-PROOF: red [test-failure]
 4-write-order native: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
 4-write-order js: exit 0 : Total tests: 2, passed: 0, failed: 2. ESCAPE-PROOF: red [test-failure]
+5-callback-copy native: exit 0 : Total tests: 6, passed: 0, failed: 6. ESCAPE-PROOF: red [test-failure]
+5-callback-copy js: exit 0 : Total tests: 6, passed: 0, failed: 6. ESCAPE-PROOF: red [test-failure]

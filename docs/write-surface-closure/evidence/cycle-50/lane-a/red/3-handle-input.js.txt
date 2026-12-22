@@ -1,8 +1,12 @@
 escape-proof: package src, target js, pre-fix ref b3fda4d (b3fda4d), filter 'computation input event:*'
-escape-proof: overlaid 50 test file(s) from the working tree
+escape-proof: overlaid 51 test file(s) from the working tree
 escape-proof: building tests...
 escape-proof: running tests...
-[fluxionlab/axiom] test computation_input_event_handle_test.mbt:198 ("computation input event: an event-based handle that changes the event while resolving rows changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:191 ("computation input event: a data-based handle that changes the event while computing changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
+diff:
+-"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered"
++"sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:207 ("computation input event: an event-based handle that changes the event while applying it changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
 diff:
 -"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered"
 +"sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"
@@ -10,11 +14,7 @@ diff:
 diff:
 -"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered"
 +"sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"
-[fluxionlab/axiom] test computation_input_event_handle_test.mbt:191 ("computation input event: a data-based handle that changes the event while computing changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
-diff:
--"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered"
-+"sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"
-[fluxionlab/axiom] test computation_input_event_handle_test.mbt:207 ("computation input event: an event-based handle that changes the event while applying it changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
+[fluxionlab/axiom] test computation_input_event_handle_test.mbt:198 ("computation input event: an event-based handle that changes the event while resolving rows changes only its copy") failed: src/computation_write_events_test.mbt:190:3-193:4@fluxionlab/axiom FAILED: `"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered" != "sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"`
 diff:
 -"sqlite: called=1 propagated=tampered\npostgres: called=1 propagated=tampered"
 +"sqlite: called=1 propagated=real\npostgres: called=1 propagated=real"
