@@ -391,7 +391,7 @@
     {
      "file": "src/storage/filtered_views.mbt",
      "old": "  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }\n  let inputs",
-     "new": "  let inputs"
+     "new": "  if false {\n    host = declared.source\n  }\n  let inputs"
     }
    ]
   },

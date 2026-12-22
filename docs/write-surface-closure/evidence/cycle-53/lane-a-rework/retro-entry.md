@@ -5,8 +5,8 @@
 - **对上一轮预期的核对**（只写工作者一侧的事实，由验收者判定）：
   1. 三份探针的断言在 `ebbfc6d` 上失败、在返工提交上通过：是。
   2. 普查 48 加 4 格，一方由声明拥有的都不再接受，16 格照旧接受：是。
-  3. 三个点名的变体与 z02、z05 都被抓到：@@NAMED@@
-  4. `ci.sh` 退出码 0，不少于 91 / 1137 / 1104：@@CI@@
+  3. 三个点名的变体与 z02、z05 都被抓到：是，`variants.json` 的 k01 至 k05。
+  4. `ci.sh` 退出码 0，不少于 91 / 1137 / 1104：是，91 / 1172 / 1139。
 - **本轮写下的预期**：
   1. 验收者自己派生的变体，凡让 `check_column_owners` 多放行一对的，被 `src/foreign_key_column_owner_test.mbt` 或 `src/declared_column_owner_test.mbt` 抓到；凡在 `match_foreign_key_hosts` 的某个用处改回按整张表找的，被 `src/foreign_key_host_rows_test.mbt` 抓到。
   2. 在本提交上重跑全部入口的 P1，无闸的写声明为 0，23 条排除各报一次。
