@@ -474,6 +474,9 @@ pub fn AsyncComputationEngine::registered_computation_ids(
 }
 
 ///|
+/// Deletes the tasks of `entry` in `scope` whose result has not been applied, and
+/// no other. The table is the one the computation's pinned declaration names;
+/// a scope of one row is refused where the tasks belong to no row.
 async fn invalidate_unapplied_in_tx(
   tx : &@driver.TransactionConn,
   entry : AsyncComputationEntry,
@@ -485,7 +488,8 @@ async fn invalidate_unapplied_in_tx(
   match (scope, entry.def.target) {
     (
       AsyncInvalidationScope::PropertyHost(host_id),
-      @runtime.ComputationTarget::Property(..),
+      @runtime.ComputationTarget::Property(..)
+      | @runtime.ComputationTarget::Properties(..),
     ) => {
       if host_id.length() == 0 {
         return 0L
@@ -504,7 +508,11 @@ async fn invalidate_unapplied_in_tx(
       }
       res.rows_affected
     }
-    _ => {
+    (AsyncInvalidationScope::PropertyHost(_), _) =>
+      raise @runtime.RuntimeError::Unsupported(
+        "AsyncInvalidationScope::PropertyHost is only valid for Property and Properties targets",
+      )
+    (AsyncInvalidationScope::All, _) => {
       let sql = "DELETE FROM " +
         qtable +
         " WHERE " +

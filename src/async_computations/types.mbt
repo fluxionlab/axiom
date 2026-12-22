@@ -179,7 +179,9 @@ pub(all) struct AsyncCleanupHookContext {
 }
 
 ///|
-/// Scope selector for explicit unapplied task invalidation (`PropertyHost` vs whole table `All`).
+/// Which unapplied tasks of a computation to invalidate: those of one row
+/// (`PropertyHost`, for a computation of a property or properties of a record; refused
+/// for any other) or `All` of them.
 #derive(Eq, Debug)
 pub(all) enum AsyncInvalidationScope {
   PropertyHost(String)
