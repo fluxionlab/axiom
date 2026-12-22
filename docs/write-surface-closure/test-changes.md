@@ -380,6 +380,15 @@
 - **R-07。** 以上改动都不涉及被删除或加闸的符号。
 - **测试数。** 这 15 个文件没有增删测试块。
 
+### M-04 第 (6b) 步第二部分：上下文的状态与定时器方法改签名
+
+- **文件名单。** `git diff --name-only --diff-filter=M 3a14500 8b7dec2 -- '*_test.mbt' '*_wbtest.mbt'` 共 24 个。本节是其中只改实参、只改取编码函数输出的；改了断言的在第二类「M-04 第 (6b) 步第二部分」，两节可以指同一个文件。
+- **属主参数由目标改为「id 与目标」（6 个文件，只改实参）。** `src/computations/state_machine_contract_test.mbt`（补 `active_owner`：原来不给属主也能写状态）、`src/computations/v2_keyed_projection_contract_test.mbt`、`src/migration/computation_output_window_migration_wbtest.mbt`、`src/runtime/computation_owner_scope_wbtest.mbt`、`src/runtime/computation_recorded_events_wbtest.mbt`、`src/runtime/write_authorization_wbtest.mbt`（经新辅助函数 `wa_owner`，给出绑定声明的 id）。
+- **清缓存的函数多一个存储参数（2 个文件，只改实参）。** `src/migration/v2_bool_agg_backfill_wbtest.mbt`、`src/migration/v2_modular_migration_contract_wbtest.mbt`。
+- **`TimerScheduleRequest::new` 多 `computation_id`（1 个文件）。** `src/facade_test.mbt`。
+- **上下文方法改收子键，触发键改取编码函数的输出。** `src/async_computations/async_concurrency_and_retry_test.mbt`、`src/async_computations/scheduled_trigger_test.mbt`（`sub_rt_next`、`sub_rt_trigger_key`）、`src/runtime/runtime_test.mbt`（`mock_async_key`；两处按 `LIKE` 数行的改用同一个函数）、`src/computations/v2_sequence_range_and_realtime_timer_test.mbt`（`rt2_timer_request` 与 `V2RtTimerHookSpy` 的状态键；请求的到期时间、围栏、是否取消逐字段照旧断言）。
+- **`src/runtime/write_authorization_wbtest.mbt` 另加一个测试块**（账本 N-90 (4)）：组宿主只能带键列建出，多给一列就被拒、不建行。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-04 第 (2) 步：R-07 第一个分支触发的单元
@@ -475,6 +484,30 @@
 | 组 | 基线行 | 涉及的写面 | 断言 | 处置 | 理由 |
 |---|---|---|---|---|---|
 | G2 加闸的第二组 | 1440–1444；断言在循环（`cc6e9c7` 第 1560 行起的名单）中这一模式的一次 | `ComputationContext::advance_external_process_fence`（加闸，未删除） | 计算的回调推进围栏时，引起它的写报 `DerivedFieldWriteForbidden` 并整体回滚 | 留在加闸的入口 | (i) 组合成立：B 类反向替换之后，单元与基线只差两行，都是 `ComputationOutput::Mutations(emitted)` 的载荷，由第 (5b) 步删去并有自己的还原命令（上文「M-04 第 (5b) 步」）；本步之前的 `9174d67` 上就是这两行，本步没有带来新的差异（`evidence/cycle-51/lane-a2/rev-compare.txt`，筛选表 C2-65 因此前后都是 NO）。只去掉本步的能力实参，整个文件与 `9174d67` 逐字节相同（`restore.txt`）。(ii) 模块之内仍到达被断言行为的路径：`src/async_computations/external_process.mbt:1220` 调用这个方法，它的第一句（`src/runtime/protocol.mbt:1026`）在上下文不属于钩子时报这个错误，先于任何写入。读码限定：那条路径上的上下文总是钩子的，拒绝分支不会被命中；被断言的是这句检查，它在每一次调用上都先执行 |
+
+### M-04 第 (6b) 步第二部分：断言与设计或账本的决定相反的块
+
+都由主 agent 在第 52 圈 A 路的答复里准许，原文摘在 `evidence/cycle-52/lane-a2/proposal.md` 第 7 节。每行写旧断言、新断言与相反的决定。
+
+| 文件 | 块 | 旧断言 | 新断言 | 相反的决定 |
+|---|---|---|---|---|
+| `src/runtime/computation_handle_id_pinning_test.mbt` | 两块，改名为「… has the declared id, whatever it reports then or later」 | id 是解析 handle 时 handle 报的 `id_read_when_resolved`，后来再报别的也不变 | id 是声明的 `declared_on_shadow`，后来再报别的也不变 | N-66 (4)(b)、D-19 (b)：id 取绑定的，不取自报的 |
+| `src/computations/v2_sequence_range_and_realtime_timer_test.mbt` | `ScopedSequence reserve_sequence_range contract …` | 用 schema 没有声明的序列也能预留区间 | 溢出、各标量类型、上界的场景改为在 `SrMisc` 上声明的序列，断言不变；未声明的序列 `sr_undeclared` 被拒且不留计数器行。空作用域的一组删去，它只在未声明的序列上断言过 | D-19 (d)：预留只收声明的序列 |
+| `src/runtime/v2_runtime_contracts_test.mbt` | 「Two-phase hook assertion 7」 | 全局目标的计算给 `Job` 的一行排定时器，触发键由它自己写 | 全局目标的计算用 `host_id=None` 加名字排定；钩子收到的请求与计算给出的仍逐字段比较 | D-19 (b)：宿主记录只能是目标的记录。端到端的正对照在 `src/computation_timer_test.mbt` |
+| `src/storage/internal_state_key_test.mbt`（第一部分的文件） | 「state is accessible while no older row holds it …」拆成三块 | 别人的旧格式行不影响我的状态 | 有任何旧格式的行时，每一种访问都被拒，清理之后不用重启；没有时可以访问，其它键始终可以；一个存储只查一次（用计语句数的连接断言） | 主 agent 对第 6 项的更正：旧格式的键说不清是谁的 |
+| 同上 | 「clearing refuses …」 | 旧格式的行可能属于这个属主时清除被拒 | 旧格式的行不论是谁的，清除都被拒 | 同上 |
+| `src/async_computations/scheduled_trigger_test.mbt` | 三处读 `__axiom_st_prog__:` 键 | `get_global_value` 读到没有值或空值 | 直接查表，没有这一行 | 这族键不在框架保留名单里，按键读它现在被拒 |
+| `src/async_computations/async_hygiene_compat_test.mbt` | `run_c3_z3_coexistence_contract` | 应用的钩子收到定义自己的标签 `async:CompatItem.async_enriched`、`async:global.digest` | 收到声明的 id `CompatItem.async_enriched`、`global:async_global_digest` | N-66 (4)(b) |
+| `src/runtime/runtime_test.mbt` | `ComputationSourceMap Kahn sort …` | 拓扑次序里是 handle 自报的 `post_stage`、`post_badge` | 是声明的 `Post.stage`、`Post.badge`，次序不变 | 同上 |
+| `src/runtime/v2_properties_and_routing_test.mbt` | `ComputationRegistry 6 new factory keys …` | handle 的 id 是工厂给的 `direct_lookup_override` | 是声明的 `properties:Item.[cat_code,cat_label]`；工厂各被调用一次的断言不变 | 同上 |
+| `src/runtime/computation_target_key_test.mbt` | 「a directly registered handle does not displace …」 | 目标相同时名单是 `["direct"]` | 目标相同时名单是 `["declared"]`，另断言工厂没有被调用：分得清是直接注册的那个 | 同上 |
+| `src/async_task_table_pin_test.mbt` | 「of two definitions on one target …」 | 两个引擎各持一个与声明相等的定义，都被接受，一次排定插两条任务 | 被拒：`setup` 时，或第二个在 `setup` 之后注册的，第一次排定时；没有任务行。另加标签不同、晚注册的两种 | 一条绑定只有一个计算（主 agent 对第 5 处的答复） |
+| 同上 | 「a definition whose target has no asynchronous computation binding …」 | 七条路径都报「没有声明」 | `on_sync_output_produced`、`on_async_scheduled` 两条为 `accepted`，任务表的行不变；其余五条照旧 | 钩子按钉住的目标找定义，标签相同不再把别人的计算交给它（第 6 处的答复） |
+| `src/async_task_table_target_identity_test.mbt` | 「definitions in both orders …」 | 两个引擎各持一种列次序的定义，都被接受，各插一条任务 | `setup` 报同一个计算有两个，声明的任务表是空的 | 同第 5 处 |
+
+**`src/v2_patch_and_rsm_contracts_test.mbt` 的模式 `forbid_non_internal_dict`**（C2-65 的 G 组，处置见上文「M-04 第 (3) 步」）。这一组以任意键 `user_namespace_key` 调用 `set_internal_state`；方法改收子键之后，这个请求写不出来。改为经 `set_owned_global_value` 请求写同一个键，即这样的写现在唯一能走的上下文方法。断言没有动：派发报 `DerivedFieldWriteForbidden`、整体回滚、键没有值。原调用形式由编译器排除；`set_internal_state` 本身的拒绝由 `src/runtime/state_authorization_wbtest.mbt` 逐属主、逐子键覆盖。
+
+`src/migration/internal_state_key_wbtest.mbt`、`src/internal_state_key_test.mbt`（第一部分的文件）只加测试块；前者把一段场景提成了函数，断言不动。
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
 
@@ -995,6 +1028,12 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/storage/internal_state_key_test.mbt` | 同上，性质一侧 | 包级黑盒，九个测试块：编码可逆、命名空间互不为前缀（约一百个文本两两组合，全部键族与子键形状）；不合规范的写法不被当作键；SQL 拼出的键等于编码函数的输出；字典表的每种按键访问 × 每种子键形状，旧格式的行存在时都被拒、不留下任何行，新行同时存在时也是；清除只清指定属主的指定键族。用到新接口，在 `c81230d` 上编译不过，不作红测试；判别见 `evidence/cycle-52/lane-a/mutations.txt` |
 | `src/internal_state_key_joined_test.mbt` | 设计 D-19 同一条 (c)；台账同 `src/internal_state_key_test.mbt` | 根包黑盒，三个测试块，各两库：连接的逐条状态、整数列背后的精确和、投影的键状态以旧格式存着时，下一次改动被拒，库不变。与上面第一个文件合起来，十二个键族各有一条派发的场景。在 `c81230d` 上三块都失败，native 与 js（`evidence/cycle-52/lane-a/red/joined-c81230d.txt`） |
 | `src/core/scoped_sequence_name_owner_test.mbt` | 设计 D-19 同一条 (d) 第一点；台账 `docs/escaped-defects/2026-12-22-sequence-name-declared-twice-compiles.md`（`tier: full`） | 包级黑盒，三个测试块，native、js 与 wasm-gc：同一个序列名由两条绑定、绑定与属性、两个属性声明时，`Schema::compile` 与 `Schema::new` 都拒绝；对照是名字不同与声明在合并实体上的一条。前两块在 `c81230d` 上失败 |
+| `src/computation_state_scope_test.mbt` | 设计 D-19「内部状态键的命名空间」(a)(b)(d)；台账 `docs/escaped-defects/2026-12-22-computation-reaches-state-of-another.md`（`tier: full`） | 根包黑盒，八个测试块，各两库。一个计算经上下文的每个方法去读、改、锁别的计算的状态；没有计算在运行的钩子做同样的事；报别的 id 的 handle 的状态存在声明的 id 下；三个区间预留入口只收与声明相等的序列，写之前拒绝；应用自己造的序列 handle；两个计算的定时器不相遇；排定、取消别人的定时器或宿主在别的记录上。以上七块在 `3a14500` 上全部失败，native 与 js。第八块是应用的计算用自选名字存状态的正对照，随修复提交 |
+| `src/runtime/state_authorization_wbtest.mbt` | 同上，P2 的状态与定时器两种请求 | 白盒，三个测试块：每种属主（没有计算、六种目标、声明序列的计算）× 每种子键 × 每个上下文方法，做到或被拒与规则写明的允许集逐项相同，做到的只改自己命名空间里的那一行；定时器的每种属主 × 有无宿主；存状态与定时器的两张框架表不是计算能碰的记录，`__axiom_` 开头的键不能当字典项读写 |
+| `src/computation_timer_test.mbt` | 同上 (b)；N-98 | 根包黑盒，四个测试块，各两库：全局目标的两个有名字的定时器到期都触发，载荷各是各的，取消一个另一个照常；宿主行不在、或 id 属于别的记录时跳过，五种目标；旧格式的触发器使同一宿主上的排定与取消被拒，到期报错、进死信；引擎只收运行中的计算自己的请求 |
+| `src/storage/computation_timer_key_test.mbt` | 同上 | 包级黑盒，四个测试块：触发键单射，没有名字与空名字不同，不合规范的写法不被当作键，SQL 的旧格式条件与解码一致 |
+| `src/runtime/computation_taken_id_test.mbt` | 同上 (b)；N-66 (4) | 包级黑盒，两个测试块：没有声明的 handle 不能用任何声明的 id 或另一个 handle 的 id，`setup` 与不经 `setup` 的派发都拒绝，没有写任何行，两库。在 `3a14500` 上失败 |
+| `src/async_definition_name_test.mbt` | 同上 (b)；N-86 | 根包黑盒，一个测试块，两库：三个引擎里标签相同、或标签等于别的绑定 id 的定义，排定、完成、作废、清理各归各的；报错带声明的 id。在 `3a14500` 上失败于 `DuplicateComputation`：那时标签就是 id |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 
