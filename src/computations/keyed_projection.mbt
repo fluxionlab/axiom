@@ -1202,7 +1202,9 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
     patch,
     emitted,
     old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
-  )
+  ) catch {
+    err => raise @runtime.output_write_error(self.handle_id, err)
+  }
   if updated.length() > 0 {
     updated[0]
   } else {
@@ -1228,7 +1230,9 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
       fields,
       emitted,
     )
-  })
+  }) catch {
+    err => raise @runtime.output_write_error(self.handle_id, err)
+  }
 }
 
 ///|
@@ -1783,7 +1787,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         if diff_patch.length() > 0 {
           let _ = ctx.update_owned_relation_by_id(
             target_relation, lid, diff_patch, emitted,
-          )
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
         }
         return Some(lid)
       }
@@ -1797,7 +1803,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         entry.target_id,
         emitted,
         properties=entry.properties,
-      )
+      ) catch {
+        err => raise @runtime.output_write_error(self.handle_id, err)
+      }
       created.id()
     }
     None => {
@@ -1807,7 +1815,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
         entry.target_id,
         emitted,
         properties=entry.properties,
-      )
+      ) catch {
+        err => raise @runtime.output_write_error(self.handle_id, err)
+      }
       if is_inline_fk {
         None
       } else {

@@ -1,0 +1,28 @@
+# 0ce7c06 native
+increment by a key: does not compile ['4014'] Expr Type Mismatch
+compare and set by a key: does not compile ['4014'] Expr Type Mismatch
+lock by a key: does not compile ['4014'] Expr Type Mismatch
+write without the capability: does not compile ['4014', '4037', '4080'] This function has type async (@fluxionlab/axiom/runtime.ComputationContext, @fluxionlab/axiom/internal/kernel.Cap, @fluxionlab/axiom/storage.
+a timer by a request: does not compile ['4080', '4086'] The labels host_id~, due_at_ms~ are required by this function, but not supplied.
+a context for an owner of choice: does not compile ['4080'] Warning (unused_async): This `async` annotation is useless.
+clearing without the capability: does not compile ['4014', '4018', '4021', '4080'] This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.Transacti
+dictionary write without the capability: does not compile ['4014', '4018', '4080'] This function has type async (@fluxionlab/axiom/storage.ERStorage, @fluxionlab/axiom/internal/kernel.Cap, &@fluxionlab/axiom/driver.Transacti
+the capability: does not compile [] Cannot import internal package fluxionlab/axiom/internal/kernel@0.1.0 in outsider/app/x@0.1.0 due to internal visibility rules
+control: own state by a slot: compiles [] 
+control: own timer: compiles [] 
+R before: [ [ Text("__axiom_state__:avg:5:avg:b:0:"), Null, Text("{\"sum\":6,\"count\":2}"), ], [ Text("__axiom_state__:seq:3:inv:1:[[\"org\",\"string\",\"a\"]]"), Int(2), Null, ], ] | timers []
+R avg/read: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:avg:5:avg:b:0:", ); nothing changed
+R avg/write value: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:avg:5:avg:b:0:", ); nothing changed
+R avg/counter: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:seq:0::", ); nothing changed
+R avg/declared sequence: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:seq:3:inv:", ); nothing changed
+R avg/foreign row: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="d_app"); nothing changed
+R avg/forged request: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="d_avg"); nothing changed
+R rows/forged request: DerivedFieldWriteForbidden(entity="_ScheduledTrigger_", field="d_avg"); nothing changed
+R rows/counter: DerivedFieldWriteForbidden( entity="_RealDictionary_", field="__axiom_state__:seq:0::", ); nothing changed
+R avg/increment: accepted; CHANGED [ [Text("__axiom_state__:avg:3:avg:0:"), Int(1), Null], [ Text("__axiom_state__:avg:5:avg:b:0:"), Null, Text("{\"sum\":6,\"count\":2}"), ], [ Text("__axiom_state__:seq:3:inv:1:[[\"org\",\"string\",\"a\"]]"), Int(2), Null, ], ] | timers []
+R avg/swap: accepted; CHANGED [ [Text("__axiom_state__:avg:3:avg:0:"), Int(1), Null], [ Text("__axiom_state__:avg:5:avg:b:0:"), Null, Text("{\"sum\":6,\"count\":2}"), ], [ Text("__axiom_state__:seq:3:inv:1:[[\"org\",\"string\",\"a\"]]"), Int(2), Null, ], ] | timers []
+R avg/own: accepted; CHANGED [ [Text("__axiom_state__:app:3:avg:1:n"), Int(1), Null], [Text("__axiom_state__:avg:3:avg:0:"), Int(1), Null], [ Text("__axiom_state__:avg:5:avg:b:0:"), Null, Text("{\"sum\":6,\"count\":2}"), ], [ Text("__axiom_state__:seq:3:inv:1:[[\"org\",\"string\",\"a\"]]"), Int(2), Null, ], ] | timers [[Text("computation_timer:3:avg:0:0:"), Text("pending")]]
+R reserve with step 7: ComputationFailed( computation="ScopedSequence:inv", message="ScopedSequence 'inv' is not declared with this specification in the schema", )
+R reserve with step 1: [3, 4]
+R average Some(Float(4)), numbers [Some(Int(1)), Some(Int(5)), Some(Int(2))]
+Total tests: 1, passed: 1, failed: 0.

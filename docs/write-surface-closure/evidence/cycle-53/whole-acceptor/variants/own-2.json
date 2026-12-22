@@ -1,0 +1,18 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "x01 a column that takes manual values gets a second owner (expected: never reached)",
+   "edits": [
+    {
+     "file": "src/core/schema.mbt",
+     "old": "      } else if !accepts_manual_value {\n        manual.remove(key)\n",
+     "new": "      } else if !accepts_manual_value {\n        if manual.contains(key) {\n          abort(\"a second owner\")\n        }\n"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt"
+   ]
+  }
+ ]
+}

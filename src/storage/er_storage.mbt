@@ -3304,44 +3304,29 @@ async fn ERStorage::delete_in_tx_with_ledger(
         for rel in rel_list {
           let dependent_ids : Array[String] = []
           match rel.layout {
-            RelationLayout::InlineForeignKey(host_entity~, fk_column~, ..) =>
+            RelationLayout::InlineForeignKey(host_entity~, fk_property~, ..) =>
               if rel.cardinality == @core.Cardinality::OneToMany {
-                let target_mapping = self.require_entity(host_entity)
-                let q = "SELECT " +
-                  self.dialect.quote_identifier("id") +
-                  " FROM " +
-                  self.dialect.quote_identifier(target_mapping.table_name) +
-                  " WHERE " +
-                  self.dialect.quote_identifier(fk_column) +
-                  " = " +
-                  self.dialect.placeholder(1) +
-                  " ORDER BY " +
-                  self.dialect.quote_identifier("id") +
-                  " ASC"
-                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
-                  err => raise StorageError::Driver(err)
-                }
-                for row in rows {
-                  match row.get_at(0) {
-                    Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
-                    _ => ()
-                  }
-                }
+                dependent_ids.append(
+                  self.foreign_key_host_ids_in_tx(
+                    tx,
+                    rel,
+                    host_entity,
+                    fk_property,
+                    [cur_id],
+                  ),
+                )
               } else {
-                let source_mapping = self.require_entity(host_entity)
-                let q = "SELECT " +
-                  self.dialect.quote_identifier(fk_column) +
-                  " FROM " +
-                  self.dialect.quote_identifier(source_mapping.table_name) +
-                  " WHERE " +
-                  self.dialect.quote_identifier("id") +
-                  " = " +
-                  self.dialect.placeholder(1)
-                let rows = tx.query(q, [@driver.SqlValue::Text(cur_id)]) catch {
-                  err => raise StorageError::Driver(err)
-                }
-                for row in rows {
-                  match row.get_at(0) {
+                let hosts = self.find_in_tx(
+                  tx,
+                  host_entity,
+                  match_exp=self.match_foreign_key_hosts(
+                    rel,
+                    MatchExp::Eq("id", @driver.SqlValue::Text(cur_id)),
+                  ),
+                  query=AttributeQuery::Fields(["id", fk_property]),
+                )
+                for host in hosts {
+                  match host.get(fk_property) {
                     Some(@driver.SqlValue::Text(tid)) => dependent_ids.push(tid)
                     _ => ()
                   }
@@ -3747,41 +3732,26 @@ async fn ERStorage::delete_in_tx_with_ledger(
           continue
         }
         let host_mapping = self.require_entity(host_entity)
+        // A property of the same name may have given the column its own.
+        let fk_column = match host_mapping.column_by_property.get(fk_property) {
+          Some(column) => column.column_name
+          None => fk_column
+        }
         let surviving_host_ids : Array[String] = []
         let dying_host_ids : Array[String] = []
         let seen_hosts : Map[String, Bool] = Map([])
         for chunk in chunk_strings(tgt_ids, chunk_sz) {
-          let params : Array[@driver.SqlValue] = []
-          let placeholders : Array[String] = []
-          for tid in chunk {
-            params.push(@driver.SqlValue::Text(tid))
-            placeholders.push(self.dialect.placeholder(params.length()))
-          }
-          let sel_sql = "SELECT " +
-            self.dialect.quote_identifier("id") +
-            " FROM " +
-            self.dialect.quote_identifier(host_mapping.table_name) +
-            " WHERE " +
-            self.dialect.quote_identifier(fk_column) +
-            " IN (" +
-            placeholders.join(", ") +
-            ") ORDER BY " +
-            self.dialect.quote_identifier("id") +
-            " ASC"
-          let rows = tx.query(sel_sql, params) catch {
-            err => raise StorageError::Driver(err)
-          }
-          for row in rows {
-            match row.get_at(0) {
-              Some(@driver.SqlValue::Text(hid)) if !seen_hosts.contains(hid) => {
-                seen_hosts.set(hid, true)
-                if visited.contains(dying_record_key(host_entity, hid)) {
-                  dying_host_ids.push(hid)
-                } else {
-                  surviving_host_ids.push(hid)
-                }
+          for
+            hid in self.foreign_key_host_ids_in_tx(
+              tx, rel, host_entity, fk_property, chunk,
+            ) {
+            if !seen_hosts.contains(hid) {
+              seen_hosts.set(hid, true)
+              if visited.contains(dying_record_key(host_entity, hid)) {
+                dying_host_ids.push(hid)
+              } else {
+                surviving_host_ids.push(hid)
               }
-              _ => ()
             }
           }
         }
@@ -4543,9 +4513,12 @@ async fn ERStorage::delete_relation_in_tx_with_ledger(
       self.update_in_tx_with_ledger(
         tx,
         host_entity,
-        MatchExp::And(
-          MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
-          MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),
+        self.match_foreign_key_hosts(
+          rel,
+          MatchExp::And(
+            MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
+            MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),
+          ),
         ),
         patch,
         events,

@@ -1,0 +1,10 @@
+A53M merged/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53M merged/none postgres: value: written p=- | link: written p=<the peer's id>
+A53M merged/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53M merged/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53M merged/process sqlite  : COMPILE REFUSED UnknownReference(
+A53M merged/process postgres: COMPILE REFUSED UnknownReference(
+A53M merged/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53M merged/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+[fluxionlab/axiom] test zz_a53_mm_test.mbt:253 ("a53 a declaration never writes the column of another, both on the merged entity") failed: src/zz_a53_mm_test.mbt:284:3-284:23@fluxionlab/axiom FAILED: `[
+Total tests: 1, passed: 0, failed: 1.

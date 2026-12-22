@@ -1,0 +1,54 @@
+///|
+async fn zr(driver : &@driver.DatabaseDriver, shape : String) -> Unit raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let int = fn(n : String) { @core.Property::int(n, nullable=true) }
+  let rel = fn(name : String, on : String) {
+    @core.Relation::new(name=Some(name), source=on, source_property="p", target="Peer", target_property="of_" + name, cardinality=ManyToOne)
+  }
+  let relations = [rel("Lk", "In2")]
+  if shape == "relation" { relations.push(rel("Rk", "In1")) }
+  let count = fn(r : String, p : String?) { @core.ComputationSpec::Count(@core.CountSpec::new(record_name=r, property_name=p)) }
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zr", entities=[
+    @core.Entity::new("Peer", properties=[int("n"), text("label")]),
+    @core.Entity::new("In1", properties=if shape == "property" { [text("name"), text("p")] } else { [text("name")] }),
+    @core.Entity::new("In2", properties=[text("name")]),
+    @core.Entity::new("Made", properties=[text("link")]),
+    @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[text("name")]),
+  ], relations~, dictionaries=[@core.RealDictionary::new("links", @core.ScalarType::Int)], computation_bindings=[
+    @core.ComputationBinding::new(id=Some("n"), target=Property(record="Peer", property="n"), spec=count("In2", Some("of_Lk"))),
+    @core.ComputationBinding::new(id=Some("links"), target=Global("links"), spec=count("Lk", None)),
+    @core.ComputationBinding::new(id=Some("made"), target=Entity("Made"), spec=Transform(@core.TransformSpec::new(track=DataTrack(record_name="Lk", attribute_query=["id"]), callback_name="made"))),
+  ])])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("made", fn(_ctx, rec) { [@computations.TransformRowOutput::entity(Map([("link", @driver.SqlValue::Text(rec.id().unwrap_or("")))]))] })
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let show = async fn(at : String) raise Error {
+    let peer = ctrl.find_records("Peer").map(r => @debug.to_string(r.get("n"))).join(",")
+    let read = ctrl.find_relations("Lk").length()
+    let g = @debug.to_string(ctrl.get_global_value("links"))
+    let made = ctrl.find_records("Made").length()
+    println("ZR \{shape} \{at}: Lk read \{read}; Peer.n \{peer}; global \{g}; rows made \{made}")
+  }
+  let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+  let a = tw.create_fact("In1", if shape == "property" { Map([("p", @driver.SqlValue::Text(peer))]) } else { Map([]) }).id().unwrap()
+  if shape == "relation" { let _ = tw.create_relation("Rk", a, peer) }
+  show("In1 has the column, no link")
+  let b = tw.create_fact("In2", Map([])).id().unwrap()
+  let _ = tw.create_relation("Lk", b, peer)
+  show("one link")
+  let _ = tw.delete_fact("In1", @storage.MatchExp::Eq("id", @driver.SqlValue::Text(a)))
+  show("In1 row deleted")
+}
+
+///|
+async test "zz" {
+  for shape in ["property", "relation"] {
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    println("ZR sqlite")
+    zr(sqlite, shape) catch { e => println("ZR ERR " + @debug.to_string(e).replace_all(old="\n", new=" ")) }
+    println("ZR postgres")
+    let _ : Unit = @driver.with_isolated_pg_db("zr", async fn(pg) { zr(pg, shape) catch { e => println("ZR ERR " + @debug.to_string(e).replace_all(old="\n", new=" ")) } })
+  }
+}

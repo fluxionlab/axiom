@@ -1,0 +1,45 @@
+///|
+/// The same Transform of data in two versions, the later of which trades the
+/// rows of its two sources; `emptied` deletes all rows in between.
+async test "be plain bump that trades rows" {
+  for target in crp_records {
+    for named in [false, true] {
+      for emptied in [false, true] {
+        iskm_on_both("be_bump", async fn(driver) {
+          let engine = MigrationEngine::new()
+          let c1 = crp_controller(
+            driver,
+            [crp_bind("t", target, crp_rows_of_src(), version="1")],
+            rows=crp_row(target, false, named),
+          )
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          crp_add_sources(c1)
+          if emptied {
+            let storage = c1.storage(@kernel.Cap::mint())
+            @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+              tx,
+            ) -> Unit {
+              let cap = @kernel.Cap::mint()
+              if target is Entity(name) {
+                let _ = storage.delete_in_tx(cap, tx, name, All, [])
+              } else if target is Relation(name) {
+                for s in ["s1", "s2"] {
+                  let _ = storage.delete_relation_in_tx(cap, tx, name, s, s, [])
+                }
+              }
+            })
+          }
+          let c2 = crp_controller(
+            driver,
+            [crp_bind("t", target, crp_rows_of_src(), version="2")],
+            rows=crp_row(target, true, named),
+          )
+          let r = crp_migrate(engine, c2)
+          println(
+            "BE1 \{bb_be(driver)} \{@debug.to_string(target)} named=\{named} emptied=\{emptied}: \{bb_short(r)} \{crp_contents(driver, c2, target)}",
+          )
+        })
+      }
+    }
+  }
+}

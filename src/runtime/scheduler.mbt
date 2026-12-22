@@ -1399,25 +1399,15 @@ async fn hard_delete_host_in_tx(
 
 ///|
 /// Applies the authorization rule to a write the framework is about to make for
-/// the output a computation returned. A refusal is the computation's failure,
-/// not a forbidden write of whoever caused the computation to run, so it is
-/// raised as `RuntimeError::ComputationFailed` naming the computation.
+/// the output `computation` returned; a refusal is that computation's failure
+/// (`output_write_error`).
 fn authorize_output_write(
   ctx : ComputationContext,
   computation : String,
   request : ComputationWriteRequest,
 ) -> Unit raise RuntimeError {
   ctx.authorize_write(request) catch {
-    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      raise RuntimeError::ComputationFailed(
-        computation~,
-        message="output attempted to write unowned property '" +
-          field +
-          "' on '" +
-          entity +
-          "'",
-      )
-    err => raise err
+    err => raise output_write_error(computation, err)
   }
 }
 
@@ -1603,44 +1593,16 @@ async fn apply_computation_output(
       match target {
         ComputationTarget::Global(key) => {
           authorize_output_write(ctx, handle.id(), GlobalValue(key~))
-          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+          let change = ctx.storage.change_global_value_in_tx(
+            @kernel.Cap::mint(),
+            ctx.tx,
+            key,
+            new_val,
+          ) catch {
             err => raise RuntimeError::Storage(err)
           }
-          if old_val != Some(new_val) {
-            ctx.storage.set_global_value_in_tx(
-              @kernel.Cap::mint(),
-              ctx.tx,
-              key,
-              new_val,
-            ) catch {
-              err => raise RuntimeError::Storage(err)
-            }
-            let new_fields : Map[String, @driver.SqlValue] = Map([])
-            new_fields.set("key", @driver.SqlValue::Text(key))
-            new_fields.set("value", new_val)
-            let old_rec = match old_val {
-              Some(ov) => {
-                let ofields : Map[String, @driver.SqlValue] = Map([])
-                ofields.set("key", @driver.SqlValue::Text(key))
-                ofields.set("value", ov)
-                Some(@storage.Record::new(fields=ofields))
-              }
-              None => None
-            }
-            let kind = match old_val {
-              None => @core.MutationEventKind::Create
-              Some(_) => @core.MutationEventKind::Update
-            }
-            emitted_out.push(
-              @storage.RecordMutationEvent::new(
-                kind~,
-                record_name=real_dictionary_table_name,
-                record_id=key,
-                record=Some(@storage.Record::new(fields=new_fields)),
-                old_record=old_rec,
-                changed_keys=["value"],
-              ),
-            )
+          if change is Some(event) {
+            emitted_out.push(event)
           }
         }
         ComputationTarget::Property(entity~, property~) =>

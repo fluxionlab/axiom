@@ -1,0 +1,35 @@
+///|
+async fn zq(driver : &@driver.DatabaseDriver, own : Bool) -> Unit raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let schema = @core.Schema::compile([@core.SchemaModule::new("zq", entities=[
+    @core.Entity::new("Peer", properties=[text("label")]),
+    @core.Entity::new("In1", properties=if own { [text("name"), text("p")] } else { [text("name")] }),
+    @core.Entity::new("In2", properties=[text("name")]),
+    @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[text("name")]),
+  ], relations=[@core.Relation::new(name=Some("Lk"), source="In2", source_property="p", target="Peer", target_property="of_Lk", cardinality=ManyToOne)])])
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let peer = tw.create_fact("Peer", Map([("label", @driver.SqlValue::Text("L"))])).id().unwrap()
+  let b = tw.create_fact("In2", Map([])).id().unwrap()
+  let _ = tw.create_relation("Lk", b, peer)
+  let go = async fn(what : String, f : async () -> Int raise Error) raise Error {
+    let r = try { f().to_string() } catch { e => "ERR " + @debug.to_string(e).replace_all(old="\n", new=" ") }
+    println("ZQ property \{own} \{what}: \{r}")
+  }
+  go("rows of In2 whose p.label is L", () => ctrl.find_records("In2", match_exp=@storage.MatchExp::Eq("p.label", @driver.SqlValue::Text("L"))).length())
+  go("rows of Peer whose of_Lk.id is the host", () => ctrl.find_records("Peer", match_exp=@storage.MatchExp::Eq("of_Lk.id", @driver.SqlValue::Text(b))).length())
+  go("links by source", () => ctrl.find_relations("Lk", source_id=Some(b)).length())
+  go("links by target", () => ctrl.find_relations("Lk", target_id=Some(peer)).length())
+}
+
+///|
+async test "zz" {
+  for own in [false, true] {
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    println("ZQ sqlite")
+    zq(sqlite, own)
+    println("ZQ postgres")
+    let _ : Unit = @driver.with_isolated_pg_db("zq", async fn(pg) { zq(pg, own) })
+  }
+}

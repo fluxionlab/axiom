@@ -1,0 +1,57 @@
+///|
+/// `s1` goes while the Transform follows events, all rows go, and then the
+/// Transform of data makes for `s2` the row `s1` had. `events` false: the
+/// Transform is one of data all the time.
+async test "bf account of a source that is gone" {
+  for target in crp_records {
+    for events in [false, true] {
+      iskm_on_both("bf_gone", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let c1 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="1")],
+          rows=crp_row(target, false, true),
+        )
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        let c2 = if events {
+          let c2 = crp_controller(
+            driver,
+            [crp_bind("t", target, crp_rows_on_create(), version="2")],
+            rows=crp_row(target, false, true),
+          )
+          assert_eq(crp_migrate(engine, c2), "ok")
+          c2
+        } else {
+          c1
+        }
+        let _ = c2
+          .test_writer(@test_support.TestCap::mint())
+          .delete_fact("Src", Eq("id", Text("s1")))
+        let storage = c2.storage(@kernel.Cap::mint())
+        @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) -> Unit {
+          let cap = @kernel.Cap::mint()
+          if target is Entity(name) {
+            let _ = storage.delete_in_tx(cap, tx, name, All, [])
+          } else if target is Relation(name) {
+            for s in ["s1", "s2"] {
+              let _ = storage.delete_relation_in_tx(cap, tx, name, s, s, [])
+            }
+          }
+        })
+        let keys = iskm_state_keys(driver)
+        let c3 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="3")],
+          rows=crp_row(target, true, true),
+        )
+        let r = crp_migrate(engine, c3)
+        println(
+          "BF1 \{bb_be(driver)} \{@debug.to_string(target)} events=\{events} \{keys}: \{bb_short(r)} \{crp_contents(driver, c3, target)} \{iskm_state_keys(driver)}",
+        )
+      })
+    }
+  }
+}

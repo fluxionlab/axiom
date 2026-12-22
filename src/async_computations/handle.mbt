@@ -8,6 +8,9 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::RequireSerializableRetry(reason~)
     @runtime.RuntimeError::RetryableWriteConflict(reason~) =>
       @runtime.RuntimeError::RetryableWriteConflict(reason~)
+    // The callback asked for the write itself: the refusal names that write.
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
     @runtime.RuntimeError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @runtime.RuntimeError::Storage(s) => @runtime.RuntimeError::Storage(s)
     @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
@@ -173,23 +176,25 @@ async fn replace_relation_links_in_tx(
 }
 
 ///|
-/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. The rows and
-/// columns are written through `ctx`, which records their events. Returns the event of a
-/// `Global` value, which has no storage event of its own, or `None`.
+/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. Everything is
+/// written through `ctx`, which records the events. Rows and links with a column that
+/// `computation`, the one that returned `result`, may not write are its own failure; a
+/// value goes to `target` itself, which is always its own.
 async fn apply_return_result_in_tx(
+  computation : String,
   ctx : @runtime.ComputationContext,
   target : @runtime.ComputationTarget,
   host_id : String?,
   result : AsyncReturnApplyResult,
-) -> @storage.RecordMutationEvent? raise @runtime.RuntimeError {
+) -> Unit raise @runtime.RuntimeError {
   match result {
-    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => None
+    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => ()
     AsyncReturnApplyResult::EntityRecords(records) =>
       match target {
-        @runtime.ComputationTarget::Entity(entity_name) => {
-          replace_entity_records_in_tx(ctx, entity_name, records)
-          None
-        }
+        @runtime.ComputationTarget::Entity(entity_name) =>
+          replace_entity_records_in_tx(ctx, entity_name, records) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::EntityRecords is only valid for Entity targets",
@@ -197,10 +202,10 @@ async fn apply_return_result_in_tx(
       }
     AsyncReturnApplyResult::RelationLinks(links) =>
       match target {
-        @runtime.ComputationTarget::Relation(rel_name) => {
-          replace_relation_links_in_tx(ctx, rel_name, links)
-          None
-        }
+        @runtime.ComputationTarget::Relation(rel_name) =>
+          replace_relation_links_in_tx(ctx, rel_name, links) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::RelationLinks is only valid for Relation targets",
@@ -208,41 +213,9 @@ async fn apply_return_result_in_tx(
       }
     AsyncReturnApplyResult::Value(new_val) =>
       match target {
-        @runtime.ComputationTarget::Global(key) => {
-          let old_val = ctx.get_global_value(key)
-          if old_val != Some(new_val) {
-            ctx.set_owned_global_value(key, new_val)
-            let new_fields : Map[String, @driver.SqlValue] = Map([])
-            new_fields.set("key", @driver.SqlValue::Text(key))
-            new_fields.set("value", new_val)
-            let old_rec = match old_val {
-              Some(ov) => {
-                let ofields : Map[String, @driver.SqlValue] = Map([])
-                ofields.set("key", @driver.SqlValue::Text(key))
-                ofields.set("value", ov)
-                Some(@storage.Record::new(fields=ofields))
-              }
-              None => None
-            }
-            let kind = match old_val {
-              None => @core.MutationEventKind::Create
-              Some(_) => @core.MutationEventKind::Update
-            }
-            Some(
-              @storage.RecordMutationEvent::new(
-                kind~,
-                record_name=@runtime.real_dictionary_table_name,
-                record_id=key,
-                record=Some(@storage.Record::new(fields=new_fields)),
-                old_record=old_rec,
-                changed_keys=["value"],
-              ),
-            )
-          } else {
-            None
-          }
-        }
-        @runtime.ComputationTarget::Property(entity~, property~) => {
+        @runtime.ComputationTarget::Global(key) =>
+          ctx.set_owned_global_value(key, new_val)
+        @runtime.ComputationTarget::Property(entity~, property~) =>
           match host_id {
             Some(rid) =>
               if ctx.table_map().is_relation_or_relation_view(entity) {
@@ -281,8 +254,6 @@ async fn apply_return_result_in_tx(
               }
             None => ()
           }
-          None
-        }
         @runtime.ComputationTarget::Properties(..)
         | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) =>
@@ -308,7 +279,8 @@ async fn execute_compute_outcome_in_tx(
     AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
     AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
     AsyncComputeOutcome::SyncEntityRecords(records) => {
-      let _ = apply_return_result_in_tx(
+      apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
@@ -317,7 +289,8 @@ async fn execute_compute_outcome_in_tx(
       @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::SyncRelationLinks(links) => {
-      let _ = apply_return_result_in_tx(
+      apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
@@ -339,7 +312,7 @@ async fn execute_compute_outcome_in_tx(
         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
         AsyncReturnApplyResult::EntityRecords(_)
         | AsyncReturnApplyResult::RelationLinks(_) => {
-          let _ = apply_return_result_in_tx(ctx, def.target, host_id, applied)
+          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
           @runtime.ComputationOutput::Mutations
         }
         AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>

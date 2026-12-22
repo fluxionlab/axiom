@@ -71,7 +71,7 @@ fn ComputationTarget::binding_target(
 ///|
 /// The computation target a binding target denotes; shares no mutable array
 /// with it.
-fn ComputationTarget::of_binding_target(
+pub fn ComputationTarget::of_binding_target(
   target : @core.BindingTarget,
 ) -> ComputationTarget {
   match target {
@@ -742,15 +742,25 @@ pub fn ComputationContext::declared_sequence(
 ///|
 /// Writes the owned `Global(key)` dictionary entry inside the active transaction.
 /// The active owner must be `Global(key)`, and the write one that
-/// `authorize_computation_write` allows it.
+/// `authorize_computation_write` allows it. A change propagates like that of a
+/// value the computation returns; the value the entry has already writes and
+/// propagates nothing.
 pub async fn ComputationContext::set_owned_global_value(
   self : ComputationContext,
   key : String,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
   self.authorize_write(GlobalValue(key~))
-  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
+  let change = self.storage.change_global_value_in_tx(
+    @kernel.Cap::mint(),
+    self.tx,
+    key,
+    value,
+  ) catch {
     err => raise RuntimeError::Storage(err)
+  }
+  if change is Some(event) {
+    self.report_write([event], [])
   }
 }
 
@@ -781,9 +791,57 @@ pub async fn ComputationContext::create_owned_entity(
 }
 
 ///|
+/// Takes out of `fields` the values given for sequence columns of
+/// `record_name`. The number of a row is settled when the row is created, so
+/// these are part of a new row only; for a row that exists they are compared
+/// (`require_settled_values`) and never written.
+fn ComputationContext::take_settled_values(
+  self : ComputationContext,
+  record_name : String,
+  fields : Map[String, @driver.SqlValue],
+) -> Map[String, @driver.SqlValue] {
+  let settled : Map[String, @driver.SqlValue] = Map([])
+  for column in given_columns(fields) {
+    if self.storage.schema.accepts_manual_value(record_name, column) &&
+      fields.get(column) is Some(value) {
+      settled[column] = value
+      fields.remove(column)
+    }
+  }
+  settled
+}
+
+///|
+/// Raises `DerivedFieldWriteForbidden` when one of `rows`, which exist already,
+/// has another number than `settled` gives for it.
+fn require_settled_values(
+  record_name : String,
+  rows : Array[@storage.Record],
+  settled : Map[String, @driver.SqlValue],
+) -> Unit raise RuntimeError {
+  for row in rows {
+    for column, given in settled {
+      let same = match (row.get(column), given) {
+        (Some(Int(has)), Float(value)) | (Some(Float(value)), Int(has)) =>
+          has.to_double() == value
+        (Some(has), given) => has == given
+        (None, given) => given.is_null()
+      }
+      if !same {
+        raise RuntimeError::DerivedFieldWriteForbidden(
+          entity=record_name,
+          field=column,
+        )
+      }
+    }
+  }
+}
+
+///|
 /// Updates records in a derived entity owned by the active computation scope.
 /// The active owner must be `Entity(entity_name)`, and the write one that
-/// `authorize_computation_write` allows it.
+/// `authorize_computation_write` allows it. `patch` may repeat the number a
+/// sequence column of the rows has, and may not change it.
 pub async fn ComputationContext::update_owned_entity(
   self : ComputationContext,
   entity_name : String,
@@ -796,9 +854,17 @@ pub async fn ComputationContext::update_owned_entity(
   self.authorize_write(
     EntityRows(entity=entity_name, columns=given_columns(patch)),
   )
+  let settled = self.take_settled_values(entity_name, patch)
+  if !settled.is_empty() {
+    let rows = self.find_records(entity_name, match_exp~)
+    require_settled_values(entity_name, rows, settled)
+    if patch.is_empty() {
+      return rows
+    }
+  }
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
-  self.storage.update_in_tx(
+  let rows = self.storage.update_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     entity_name,
@@ -809,12 +875,17 @@ pub async fn ComputationContext::update_owned_entity(
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
+  // Rows that came to match after they were compared.
+  require_settled_values(entity_name, rows, settled)
+  rows
 }
 
 ///|
 /// Upserts a record by natural key in a derived entity owned by the active computation scope.
 /// The active owner must be `Entity(entity_name)`, and the write one that
-/// `authorize_computation_write` allows it.
+/// `authorize_computation_write` allows it. A number given for a sequence
+/// column is that of a new row; for a row that exists it may repeat the number
+/// the row has, and may not change it.
 pub async fn ComputationContext::upsert_owned_entity_by_key(
   self : ComputationContext,
   entity_name : String,
@@ -830,9 +901,35 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
       columns=key_properties + given_columns(fields),
     ),
   )
+  // A sequence column that is part of the key is found by, not written.
+  let settled = self.take_settled_values(entity_name, fields)
+  for column in key_properties {
+    if settled.get(column) is Some(value) {
+      fields[column] = value
+      settled.remove(column)
+    }
+  }
+  if !settled.is_empty() {
+    let mut by_key = @storage.MatchExp::All
+    for i, column in key_properties {
+      let is_key = @storage.MatchExp::Eq(
+        column,
+        fields.get(column).unwrap_or(@driver.SqlValue::Null),
+      )
+      by_key = if i == 0 {
+        is_key
+      } else {
+        @storage.MatchExp::And(by_key, is_key)
+      }
+    }
+    if !key_properties.is_empty() {
+      let rows = self.find_records(entity_name, match_exp=by_key)
+      require_settled_values(entity_name, rows, settled)
+    }
+  }
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
-  upsert_entity_row_by_key_in_tx(
+  let outcome = upsert_entity_row_by_key_in_tx(
     self.storage,
     self.tx,
     entity_name,
@@ -840,7 +937,15 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
     fields,
     written,
     self.insert_clock_ms,
+    new_row_only=settled,
   )
+  match outcome {
+    Inserted(_) => ()
+    // A row another transaction created after the comparison.
+    Updated(row) | Unchanged(row) =>
+      require_settled_values(entity_name, [row], settled)
+  }
+  outcome
 }
 
 ///|
@@ -900,7 +1005,8 @@ pub async fn ComputationContext::create_owned_relation(
 ///|
 /// Updates a join-table link by `id` in a derived relation owned by the active computation scope.
 /// The active owner must be `Relation(relation_name)`, and the write one that
-/// `authorize_computation_write` allows it.
+/// `authorize_computation_write` allows it. `patch` may repeat the number a
+/// sequence column of the link has, and may not change it.
 pub async fn ComputationContext::update_owned_relation_by_id(
   self : ComputationContext,
   relation_name : String,
@@ -912,6 +1018,14 @@ pub async fn ComputationContext::update_owned_relation_by_id(
   self.authorize_write(
     RelationLinks(relation=relation_name, columns=given_columns(patch)),
   )
+  let settled = self.take_settled_values(relation_name, patch)
+  if !settled.is_empty() &&
+    self.find_relation_by_id(relation_name, link_id) is Some(link) {
+    require_settled_values(relation_name, [link], settled)
+    if patch.is_empty() {
+      return link
+    }
+  }
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.update_relation_by_id_in_tx(

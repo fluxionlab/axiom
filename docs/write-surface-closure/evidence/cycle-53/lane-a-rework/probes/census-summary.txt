@@ -1,0 +1,59 @@
+# before: lane-a-acceptor/probes/census.txt (ebbfc6d)
+no common rows | computed relation, computation property | accepted | 16
+no common rows | computed relation, plain property | accepted | 16
+no common rows | computed relation, process property | accepted | 14
+no common rows | computed relation, process property | other refusal | 2
+no common rows | plain relation, computation property | accepted | 16
+no common rows | plain relation, plain property | accepted | 16
+no common rows | plain relation, process property | accepted | 14
+no common rows | plain relation, process property | other refusal | 2
+one column, same merged entity | computed relation, computation property | accepted | 4
+one column, same merged entity | computed relation, plain property | accepted | 4
+one column, same merged entity | computed relation, process property | other refusal | 4
+one column, same merged entity | plain relation, computation property | accepted | 4
+one column, same merged entity | plain relation, plain property | accepted | 4
+one column, same merged entity | plain relation, process property | other refusal | 4
+one column, two records | computed relation, computation property | accepted | 48
+one column, two records | computed relation, plain property | accepted | 48
+one column, two records | computed relation, process property | accepted | 16
+one column, two records | computed relation, process property | other refusal | 32
+one column, two records | plain relation, computation property | accepted | 48
+one column, two records | plain relation, plain property | accepted | 48
+one column, two records | plain relation, process property | accepted | 16
+one column, two records | plain relation, process property | other refusal | 32
+same record | computed relation, computation property | other refusal | 14
+same record | computed relation, plain property | other refusal | 14
+same record | computed relation, process property | other refusal | 14
+same record | plain relation, computation property | other refusal | 14
+same record | plain relation, plain property | other refusal | 14
+same record | plain relation, process property | other refusal | 14
+
+# after: 4c084f2
+no common rows | computed relation, computation property | accepted | 16
+no common rows | computed relation, plain property | accepted | 16
+no common rows | computed relation, process property | accepted | 14
+no common rows | computed relation, process property | other refusal | 2
+no common rows | plain relation, computation property | accepted | 16
+no common rows | plain relation, plain property | accepted | 16
+no common rows | plain relation, process property | accepted | 14
+no common rows | plain relation, process property | other refusal | 2
+one column, same merged entity | computed relation, computation property | two owners | 4
+one column, same merged entity | computed relation, plain property | two owners | 4
+one column, same merged entity | computed relation, process property | other refusal | 4
+one column, same merged entity | plain relation, computation property | two owners | 4
+one column, same merged entity | plain relation, plain property | accepted | 4
+one column, same merged entity | plain relation, process property | other refusal | 4
+one column, two records | computed relation, computation property | two owners | 48
+one column, two records | computed relation, plain property | two owners | 48
+one column, two records | computed relation, process property | other refusal | 32
+one column, two records | computed relation, process property | two owners | 16
+one column, two records | plain relation, computation property | two owners | 48
+one column, two records | plain relation, plain property | accepted | 48
+one column, two records | plain relation, process property | other refusal | 32
+one column, two records | plain relation, process property | two owners | 16
+same record | computed relation, computation property | other refusal | 14
+same record | computed relation, plain property | other refusal | 14
+same record | computed relation, process property | other refusal | 14
+same record | plain relation, computation property | other refusal | 14
+same record | plain relation, plain property | other refusal | 14
+same record | plain relation, process property | other refusal | 14

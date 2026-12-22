@@ -1,0 +1,5 @@
+# 0ce7c06 with E3 of lane-b-acceptor/variants/variants-own.json, state_machine_and_audit_contract_wbtest.mbt
+ 66 │ ╭─▶       "failed: " +
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality guard on SQLite and real PostgreSQL") failed: sr
+[fluxionlab/axiom] test migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and real PostgreSQL") failed: src/migration/state_
+Total tests: 2, passed: 0, failed: 2.

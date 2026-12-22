@@ -1,0 +1,76 @@
+// Acceptor probe (cycle 53, lane A): the join key written inside the
+// specification of Min, Max and LatestBy names host columns too.
+
+///|
+fn sk_compile(kind : String, key : String) -> String {
+  let join_key = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property=key, source_property="code"),
+  ])
+  let spec = match kind {
+    "min" => @core.ComputationSpec::Min(@core.MinSpec::new(record_name="Src", value_field="v", join_key=Some(join_key)))
+    "max" => @core.ComputationSpec::Max(@core.MaxSpec::new(record_name="Src", value_field="v", join_key=Some(join_key)))
+    _ => @core.ComputationSpec::LatestBy(@core.LatestBySpec::new(record_name="Src", order_field="v", value_field="v", join_key=Some(join_key)))
+  }
+  try {
+    ignore(@core.Schema::compile([
+      @core.SchemaModule::new("sk",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("code"), @core.Property::int("v")]),
+          @core.Entity::new("Host", properties=[
+            @core.Property::string("own", nullable=true), @core.Property::string("other", nullable=true), @core.Property::int("n", nullable=true),
+          ], indexes=[@core.IndexSpec::new("a", ["own"], unique=true), @core.IndexSpec::new("b", ["other"], unique=true)]),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(id=Some("agg"), target=@core.BindingTarget::Property(record="Host", property="n"), spec~, auto_create_host=true),
+          @core.ComputationBinding::new(id=Some("o"), target=@core.BindingTarget::Property(record="Host", property="other"), spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="o"))),
+        ]),
+    ]))
+    "accepted"
+  } catch { err => "refused " + @debug.to_string(err) }
+}
+
+///|
+/// A relation with a column of its own is stored in a table, so the entity at
+/// its end has no foreign key to be found by.
+fn sk_linked(properties : Array[@core.Property], key? : String = "peer") -> String {
+  try {
+    ignore(@core.Schema::compile([
+      @core.SchemaModule::new("sl",
+        entities=[
+          @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+          @core.Entity::new("Peer", properties=[@core.Property::string("own", nullable=true)]),
+          @core.Entity::new("Host", properties=[@core.Property::int("n", nullable=true)],
+            indexes=[@core.IndexSpec::new("a", [key], unique=true)]),
+        ],
+        relations=[
+          @core.Relation::new(name=Some("Lk"), source="Host", source_property="peer", target="Peer", target_property="hosts",
+            cardinality=@core.Cardinality::OneToOne, properties~),
+          @core.Relation::filtered(name="LkView", base_relation="Lk", source="Host", source_property="seen_peer", target="Peer", target_property="seen_hosts", cardinality=@core.Cardinality::OneToOne,
+            match_exp=@core.BoolExp::atom("source.n", @core.MatchOp::Eq(Json::number(1)))),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(id=Some("agg"), target=@core.BindingTarget::Property(record="Host", property="n"),
+            spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+            join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property=key, source_property="code")])),
+            auto_create_host=true),
+        ]),
+    ]))
+    "accepted"
+  } catch { err => "refused " + @debug.to_string(err) }
+}
+
+///|
+test "a53 the end of a relation with a column of its own is no key" {
+  println("A53K plain relation: " + sk_linked([]).split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+  println("A53K end of a view on the relation: " + sk_linked([], key="seen_peer").split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+  println("A53K relation with a column: " + sk_linked([@core.Property::string("w", nullable=true)]).split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+}
+
+///|
+test "a53 key inside the specification" {
+  for kind in ["min", "max", "latest"] {
+    for key in ["own", "other"] {
+      println("A53K " + kind + " " + key + ": " + sk_compile(kind, key).split("\n").map(s => s.to_string().trim().to_string()).join(" "))
+    }
+  }
+}

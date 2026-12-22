@@ -1,0 +1,3 @@
+# src/migration/acc48_comma_migration_probe_wbtest.mbt on src/ of 0ce7c06
+[fluxionlab/axiom] test migration/acc48_comma_migration_probe_wbtest.mbt:8 ("acc48 comma migration probe: a definition whose single column is written name,note, then pp_async is removed") failed: fluxionlab/axiom/driver.DriverError.QueryFailed
+Total tests: 1, passed: 0, failed: 1.

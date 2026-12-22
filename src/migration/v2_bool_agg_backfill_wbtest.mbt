@@ -164,7 +164,7 @@ async fn run_bool_agg_migration_takeover_and_incremental(
     clear_computation_internal_cache_in_tx(
       c1.storage(@kernel.Cap::mint()),
       tx,
-      "bm_all_ok_vac",
+      { id: "bm_all_ok_vac", target: Global("bm_all_ok_vac"), },
     )
   })
   assert_eq(

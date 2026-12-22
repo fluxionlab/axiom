@@ -191,7 +191,10 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
           None => async_configs.set(target_key, [config])
         }
         let table_key = table_name_key(
-          resolve_task_table_name(declared_target(binding.target), config),
+          resolve_task_table_name(
+            @runtime.ComputationTarget::of_binding_target(binding.target),
+            config,
+          ),
         )
         match task_tables.get(table_key) {
           Some(targets) =>
@@ -223,26 +226,6 @@ fn DeclaredTables::computation_id(
   self.computation_ids
   .get(entry.def.target.source_key())
   .unwrap_or(entry.def.id)
-}
-
-///|
-/// The computation target a binding target denotes (same canonical key).
-fn declared_target(target : @core.BindingTarget) -> @runtime.ComputationTarget {
-  match target {
-    @core.BindingTarget::Global(name) =>
-      @runtime.ComputationTarget::Global(name)
-    @core.BindingTarget::Entity(name) =>
-      @runtime.ComputationTarget::Entity(name)
-    @core.BindingTarget::Relation(name) =>
-      @runtime.ComputationTarget::Relation(name)
-    @core.BindingTarget::Property(record~, property~) =>
-      @runtime.ComputationTarget::Property(entity=record, property~)
-    @core.BindingTarget::Properties(record~, properties~) =>
-      @runtime.ComputationTarget::Properties(
-        record~,
-        properties=properties.copy(),
-      )
-  }
 }
 
 ///|
@@ -491,6 +474,9 @@ pub fn AsyncComputationEngine::registered_computation_ids(
 }
 
 ///|
+/// Deletes the tasks of `entry` in `scope` whose result has not been applied, and
+/// no other. The table is the one the computation's pinned declaration names;
+/// a scope of one row is refused where the tasks belong to no row.
 async fn invalidate_unapplied_in_tx(
   tx : &@driver.TransactionConn,
   entry : AsyncComputationEntry,
@@ -502,7 +488,8 @@ async fn invalidate_unapplied_in_tx(
   match (scope, entry.def.target) {
     (
       AsyncInvalidationScope::PropertyHost(host_id),
-      @runtime.ComputationTarget::Property(..),
+      @runtime.ComputationTarget::Property(..)
+      | @runtime.ComputationTarget::Properties(..),
     ) => {
       if host_id.length() == 0 {
         return 0L
@@ -521,7 +508,11 @@ async fn invalidate_unapplied_in_tx(
       }
       res.rows_affected
     }
-    _ => {
+    (AsyncInvalidationScope::PropertyHost(_), _) =>
+      raise @runtime.RuntimeError::Unsupported(
+        "AsyncInvalidationScope::PropertyHost is only valid for Property and Properties targets",
+      )
+    (AsyncInvalidationScope::All, _) => {
       let sql = "DELETE FROM " +
         qtable +
         " WHERE " +
@@ -1279,7 +1270,8 @@ pub async fn AsyncComputationEngine::handle_async_return(
       let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
         err => raise lift_async_callback_error(owner.id, err)
       }
-      let global_event = apply_return_result_in_tx(
+      apply_return_result_in_tx(
+        owner.id,
         comp_ctx,
         entry.def.target,
         task.host_record_id,
@@ -1288,9 +1280,6 @@ pub async fn AsyncComputationEngine::handle_async_return(
       // Both the writes `async_return` made through its context and those of
       // the result applied above, in write order.
       let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())
-      if global_event is Some(ev) {
-        emitted.push(ev)
-      }
       controller.propagate_mutations_in_tx(
         @kernel.Cap::mint(),
         tx,

@@ -1,0 +1,62 @@
+// Acceptor's probe, cycle 53 whole. A link whose target is a row outside the
+// view, or of another input than the one, the relation declares as its target.
+
+///|
+async test "acc53c link target" {
+  for on in ["In1", "V"] {
+    for card in [@core.Cardinality::ManyToOne, OneToMany, ManyToMany] {
+      let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "m",
+          entities=[
+            @core.Entity::new("Src", properties=[text("name")]),
+            @core.Entity::new("In1", properties=[text("name")]),
+            @core.Entity::new("In2", properties=[text("name")]),
+            @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[
+              text("name"),
+            ]),
+            @core.Entity::filtered(
+              "V",
+              base_entity="In1",
+              match_exp=@core.BoolExp::atom("name", Eq("in")),
+            ),
+          ],
+          relations=[
+            @core.Relation::new(
+              name=Some("Lk"),
+              source="Src",
+              source_property="p",
+              target=on,
+              target_property="of",
+              cardinality=card,
+            ),
+          ],
+        ),
+      ])
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let ctrl = @runtime.Controller::new(
+        schema,
+        driver,
+        registry=@computations.builtin_computation_registry(schema),
+      )
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let src = tw.create_fact("Src", Map([])).id().unwrap()
+      let other = tw
+        .create_fact(
+          if on == "V" { "In1" } else { "In2" },
+          Map([("name", @driver.SqlValue::Text("out"))]),
+        )
+        .id()
+        .unwrap()
+      let r = try {
+        let _ = tw.create_relation("Lk", src, other)
+        "linked"
+      } catch {
+        e => "refused " + @debug.to_string(e).replace_all(old="\n", new=" ")
+      }
+      println("A53L target \{on} \{@debug.to_string(card)}: \{r}")
+    }
+  }
+}

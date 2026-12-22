@@ -101,6 +101,74 @@ fn ERStorage::resolve_relation_target(
 }
 
 ///|
+/// Keeps `match_exp`, over the table that has the foreign key `rel` is stored
+/// as, to the rows that can have a link of `rel`: those of the entity its end
+/// is declared on, whether or not they are in the view it may be declared on.
+/// The inputs of a merged entity share a table, and in the rows of the others a
+/// column of that name belongs to other declarations.
+///
+/// Every write that looks for hosts by the value of the foreign key, or is given
+/// one that may be of another input, asks here, and so does a migration that
+/// counts the links a computation is to take over.
+pub fn ERStorage::match_foreign_key_hosts(
+  self : ERStorage,
+  rel : RelationMapping,
+  match_exp : MatchExp,
+) -> MatchExp {
+  guard self.schema.find_relation(rel.relation_name) is Some(declared) else {
+    return match_exp
+  }
+  let mut host = if rel.cardinality == @core.Cardinality::OneToMany {
+    declared.target
+  } else {
+    declared.source
+  }
+  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {
+    host = view.base_entity
+  }
+  let inputs = merged_inputs_of(
+    host,
+    self.table_map.merged_entity_inputs,
+    self.table_map.merged_entity_members,
+  )
+  if inputs.is_empty() {
+    match_exp
+  } else {
+    MatchExp::And(
+      match_exp,
+      MatchExp::In(
+        merged_type_column_name,
+        inputs.map(input => @driver.SqlValue::Text(input)),
+      ),
+    )
+  }
+}
+
+///|
+/// The ids, in order, of the rows whose foreign key of `rel` is one of `ids`.
+async fn ERStorage::foreign_key_host_ids_in_tx(
+  self : ERStorage,
+  tx : &@driver.TransactionConn,
+  rel : RelationMapping,
+  host_entity : String,
+  fk_property : String,
+  ids : Array[String],
+) -> Array[String] raise StorageError {
+  self
+  .find_in_tx(
+    tx,
+    host_entity,
+    match_exp=self.match_foreign_key_hosts(
+      rel,
+      MatchExp::In(fk_property, ids.map(id => @driver.SqlValue::Text(id))),
+    ),
+    query=AttributeQuery::Fields(["id"]),
+    modifier=Some(Modifier::new(order_by=[OrderBy::asc("id")])),
+  )
+  .filter_map(host => host.id())
+}
+
+///|
 fn replace_match_atom_key(exp : MatchExp, new_key : String) -> MatchExp {
   match exp {
     MatchExp::Eq(_, v) => MatchExp::Eq(new_key, v)

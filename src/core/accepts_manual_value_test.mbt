@@ -1,6 +1,6 @@
 // `Schema::accepts_manual_value`: the derived columns the writer of a row may
-// give a value for are the columns of a scoped sequence that allows it, and
-// only while no other declaration owns the column.
+// give a value for are the columns of a scoped sequence that allows it:
+// the one declaration that owns the column decides it.
 
 ///|
 fn amv_sequence(
@@ -104,21 +104,25 @@ test "accepts manual value: a sequence that allows it, a sequence that does not,
 }
 
 ///|
-test "accepts manual value: a column of a merged entity follows its declaration, and one other owner is enough to refuse" {
+test "accepts manual value: a column of a merged entity follows its declaration, which is the only one" {
   let manual = amv_schema([("Both", amv_sequence(true))])
   for record in ["Both", "In1", "In2"] {
     assert_true(manual.is_derived_field(record, "n"))
     assert_true(manual.accepts_manual_value(record, "n"))
   }
-  // `In1.n` has two owners, in either order of declaration.
+  // A second owner of `In1.n` is refused, in either order of declaration.
   for
     bindings in [
       [("Both", amv_sequence(true)), ("In1", amv_custom())],
       [("In1", amv_custom()), ("Both", amv_sequence(true))],
     ] {
-    let schema = amv_schema(bindings)
-    assert_true(schema.is_derived_field("In1", "n"))
-    assert_false(schema.accepts_manual_value("In1", "n"))
-    assert_true(schema.accepts_manual_value("In2", "n"))
+    let refused = try {
+      ignore(amv_schema(bindings))
+      "accepted"
+    } catch {
+      DuplicateDerivedOwner(target~, ..) => target
+      err => raise err
+    }
+    assert_eq(refused, "property:In1.n")
   }
 }

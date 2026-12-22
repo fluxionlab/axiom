@@ -272,6 +272,7 @@ pub async fn ERStorage::atomic_increment_global(Self, @kernel.Cap, &@driver.Data
 pub async fn ERStorage::atomic_increment_global_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+pub async fn ERStorage::change_global_value_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, @driver.SqlValue) -> RecordMutationEvent? raise StorageError
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
 pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
@@ -319,6 +320,7 @@ pub async fn ERStorage::hydrate_equi_joins(Self, &@driver.DatabaseDriver, Array[
 pub async fn ERStorage::hydrate_equi_joins_in_tx(Self, &@driver.TransactionConn, Array[Record], Array[EquiJoinLookupSpec]) -> Array[Record] raise StorageError
 pub async fn ERStorage::load_dispatch_idempotency_in_tx(Self, &@driver.TransactionConn, String, String, supports_for_update? : Bool?) -> DispatchIdempotencyRow? raise StorageError
 pub async fn ERStorage::lock_global_key_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String) -> @driver.SqlValue? raise StorageError
+pub fn ERStorage::match_foreign_key_hosts(Self, RelationMapping, MatchExp) -> MatchExp
 pub fn ERStorage::new(@core.Schema, @driver.Dialect, property_types? : PropertyTypeRegistry?, blob_store? : &ExternalBlobStore?, ignore_unsupported_index_methods? : Bool) -> Self
 pub async fn ERStorage::read_external_blob(Self, ExternalBlobDescriptor) -> Bytes raise ExternalBlobReadError
 pub async fn ERStorage::set_global_value(Self, @kernel.Cap, &@driver.DatabaseDriver, String, @driver.SqlValue) -> Unit raise StorageError

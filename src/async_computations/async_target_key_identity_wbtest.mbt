@@ -296,7 +296,7 @@ async test "async target key: a definition is admitted exactly on a declared tar
   let bound = schema
     .resolved_bindings()
     .filter(b => b.spec.async_config() is Some(_))
-    .map(b => declared_target(b.target))
+    .map(b => @runtime.ComputationTarget::of_binding_target(b.target))
   assert_eq(bound.length(), 4)
   let freshness = fn(
     target : @runtime.ComputationTarget,

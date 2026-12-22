@@ -161,12 +161,14 @@ pub(all) enum ComputationWriteRequest {
 /// - `Entity(X)` / `Relation(X)`: the rows of `X`, and of their columns those no
 ///   other declaration owns (`Schema::is_derived_field`), except a sequence
 ///   column that takes manual values, and no foreign key of a relation. A
-///   relation is a target of its own, wherever its foreign key is stored.
+///   relation is a target of its own, wherever its foreign key is stored. The
+///   value of a sequence column is given with a new row only: the write methods
+///   refuse one that differs from what an existing row has.
 /// - `Property` / `Properties`: the columns of the target. A `Property` whose
 ///   binding declares `auto_create_host` may also create a row of the entity it
 ///   is on, by the host columns of the binding's `KeyEquiJoin` and with those
-///   columns only, unless another declaration owns one of them: the column
-///   itself, or the relation whose foreign key it is.
+///   columns only. `Schema::compile` refuses the binding when another
+///   declaration owns one of them, so that is not asked again here.
 /// - `Global(key)`: that dictionary entry.
 /// - every computation: its own state. The counters of a sequence belong to the
 ///   computation whose binding declares the sequence.
@@ -306,31 +308,6 @@ pub fn authorize_computation_write(
           }
         }
       }
-      for column in host_columns {
-        let foreign_key = match entity_column(entity, column) {
-          Some(mapping) => mapping.is_foreign_key
-          None => false
-        }
-        let mut relation_owned_by_other = foreign_key
-        if foreign_key {
-          for name, relation in table_map.relations {
-            if relation.layout
-              is @storage.RelationLayout::InlineForeignKey(
-                host_entity~,
-                fk_property~,
-                ..
-              ) &&
-              host_entity == entity_table(entity) &&
-              fk_property == column {
-              relation_owned_by_other = schema.find_relation(name) is None ||
-                schema.is_derived_relation(name)
-            }
-          }
-        }
-        if relation_owned_by_other || owned_by_other(entity, column) {
-          refuse(entity, column)
-        }
-      }
     }
     (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
       ()
@@ -362,6 +339,37 @@ pub fn authorize_computation_write(
     (Timer(..), target) =>
       raise forbidden_timer(target.map_or("*", t => t.record_name()))
     (ProcessFence(process~, ..), _) => refuse(process, "attempt_fence")
+  }
+}
+
+///|
+/// The error to raise when `err` stopped a write the framework was making for
+/// what the computation `computation` returned: rows, links, a patch or a
+/// value. A column or an entry the computation may not write, or a column the
+/// record does not have, is then the failure of that computation and not of
+/// whoever caused it to run, whose own write named only columns it may write.
+/// Any other error is given back as it is.
+///
+/// This is the only place that says so. A computation that asks for the write
+/// itself, through a method of its context, gets the refusal of
+/// `authorize_computation_write` unchanged.
+pub fn output_write_error(
+  computation : String,
+  err : RuntimeError,
+) -> RuntimeError {
+  let failed = fn(what : String, property : String, record : String) {
+    RuntimeError::ComputationFailed(
+      computation~,
+      message="output attempted to write \{what} property '\{property}' on '\{record}'",
+    )
+  }
+  match err {
+    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      failed("unowned", field, entity)
+    RuntimeError::Storage(
+      @storage.StorageError::UnknownProperty(entity~, property~),
+    ) => failed("unknown", property, entity)
+    _ => err
   }
 }
 

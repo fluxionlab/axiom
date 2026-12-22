@@ -1,0 +1,149 @@
+// Probe for item 7: a Transform with the id of one that is gone. What the
+// later one makes is compared with what a fresh database gets.
+
+///|
+/// `on`: the record the Transform `t` makes, "" for no Transform. `has`: the
+/// records of the schema among R1, R2, E1, E2.
+fn zz7_controller(
+  driver : &@driver.DatabaseDriver,
+  on : String,
+  has : Array[String],
+  swapped : Bool,
+  id? : String = "t",
+) -> @runtime.Controller raise Error {
+  let entities = [
+    @core.Entity::new("P", properties=[@core.Property::string("n")]),
+    @core.Entity::new("Q", properties=[@core.Property::string("n")]),
+    @core.Entity::new("Src", properties=[
+      @core.Property::string("p"),
+      @core.Property::string("q"),
+    ]),
+  ]
+  let relations = []
+  for name in has {
+    if name.has_prefix("E") {
+      entities.push(
+        @core.Entity::new(name, properties=[
+          @core.Property::string("p", nullable=true),
+          @core.Property::string("q", nullable=true),
+        ]),
+      )
+    } else {
+      relations.push(
+        @core.Relation::new(
+          source="P",
+          target="Q",
+          name=Some(name),
+          source_property="qs_" + name,
+          target_property="ps_" + name,
+          cardinality=@core.Cardinality::ManyToMany,
+        ),
+      )
+    }
+  }
+  let bindings = []
+  if on != "" {
+    bindings.push(
+      @core.ComputationBinding::new(
+        id=Some(id),
+        target=if on.has_prefix("E") { Entity(on) } else { Relation(on) },
+        spec=Transform(
+          @core.TransformSpec::new(
+            track=@core.TransformTrack::DataTrack(
+              record_name="Src",
+              attribute_query=["p", "q"],
+            ),
+            callback_name="cb",
+          ),
+        ),
+      ),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zz7", entities~, relations~, computation_bindings=bindings),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("cb", fn(_c, rec) {
+    let n = rec.id().unwrap()
+    let n = if swapped { if n == "s1" { "2" } else { "1" } } else if n == "s1" { "1" } else { "2" }
+    let p = "p" + n
+    let q = "q" + n
+    if on.has_prefix("E") {
+      [
+        @computations.TransformRowOutput::entity(
+          if id == "auto" || on == "EA" { Map([("p", @driver.SqlValue::Text(p)), ("q", Text(q))]) } else { Map([("id", @driver.SqlValue::Text("e_" + p)), ("p", Text(p)), ("q", Text(q))]) },
+        ),
+      ]
+    } else {
+      [@computations.TransformRowOutput::RelationLink(source_id=p, target_id=q, properties=Map([]))]
+    }
+  })
+  @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+}
+
+///|
+async fn zz7_show(driver : &@driver.DatabaseDriver, c : @runtime.Controller, on : String) -> String raise Error {
+  let out = if on.has_prefix("E") {
+    c.find_records(on).map(r => @debug.to_string((r.get("p"), r.get("q"))))
+  } else {
+    c.storage(@kernel.Cap::mint()).find_relations(driver, on).map(r => @debug.to_string((r.get("source_id"), r.get("target_id"))))
+  }
+  out.sort()
+  out.join(" ").replace_all(old="\n", new="")
+}
+
+///|
+async fn zz7_migrate(engine : MigrationEngine, c : @runtime.Controller) -> String {
+  try {
+    let diff = engine.generate_migration_diff(c)
+    let _ = engine.migrate(c, options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, exec_test_build_decisions(diff)))))
+    "ok"
+  } catch { e => "raised " + @debug.to_string(e).replace_all(old="\n", new="") }
+}
+
+///|
+async fn zz7_run(db : String, driver : &@driver.DatabaseDriver, label : String, versions : Array[(String, Array[String])]) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = zz7_controller(driver, versions[0].0, versions[0].1, false)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let w = c1.test_writer(@test_support.TestCap::mint())
+  for n in ["1", "2"] {
+    let _ = w.create_fact("P", Map([("id", Text("p" + n)), ("n", Text(n))]))
+    let _ = w.create_fact("Q", Map([("id", Text("q" + n)), ("n", Text(n))]))
+  }
+  for n in ["1", "2"] {
+    let _ = w.create_fact("Src", Map([("id", Text("s" + n)), ("p", Text("p" + n)), ("q", Text("q" + n))]))
+  }
+  let mut last = c1
+  for i, v in versions {
+    if i == 0 { continue }
+    // The later Transform gives each source what the earlier gave the other.
+    let c = zz7_controller(driver, v.0, v.1, i == versions.length() - 1, id=if label.contains("renamed") { "u" } else { "t" })
+    println("Z7 \{db} \{label} step \{i}: \{zz7_migrate(engine, c)}")
+    last = c
+  }
+  let on = versions[versions.length() - 1].0
+  let keys = driver.query("SELECT \"key\", \"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%' ORDER BY \"key\"", []).map(r => @debug.to_string(r.values).replace_all(old="\n", new=""))
+  println("Z7 \{db} \{label}: \{zz7_show(driver, last, on)}")
+  println("Z7 \{db} \{label} state: \{keys.join(" ")}")
+}
+
+///|
+async test "zz7" {
+  let cases : Array[(String, Array[(String, Array[String])])] = [
+    ("relation: gone, record stays as facts, declared again", [("R1", ["R1"]), ("", ["R1"]), ("R1", ["R1"])]),
+    ("entity: gone, record stays as facts, declared again", [("E1", ["E1"]), ("", ["E1"]), ("E1", ["E1"])]),
+    ("relation: gone, record stays, declared on another", [("R1", ["R1"]), ("", ["R1"]), ("R2", ["R1", "R2"])]),
+    ("entity: gone, record stays, declared on another", [("E1", ["E1"]), ("", ["E1"]), ("E2", ["E1", "E2"])]),
+    ("relation: id moves, record stays", [("R1", ["R1"]), ("R2", ["R1", "R2"])]),
+    ("entity: id moves, record stays", [("E1", ["E1"]), ("E2", ["E1", "E2"])]),
+    ("relation: gone with its record", [("R1", ["R1"]), ("", []), ("R1", ["R1"])]),
+    ("relation: renamed on its record", [("R1", ["R1"]), ("R1", ["R1"])]),
+    ("entity: renamed on its record", [("E1", ["E1"]), ("E1", ["E1"])]),
+    ("entity with generated ids: renamed on its record", [("EA", ["EA"]), ("EA", ["EA"])]),
+  ]
+  for c in cases {
+    zz7_run("sqlite", @driver.SqliteDriver::open_memory(), c.0, c.1) catch { e => println("Z7 sqlite \{c.0} RAISED \{@debug.to_string(e)}") }
+    let _ : Unit = @driver.with_isolated_pg_db("zz7", async fn(pg) { zz7_run("postgres", pg, c.0, c.1) catch { e => println("Z7 pg \{c.0} RAISED \{@debug.to_string(e)}") } })
+  }
+}

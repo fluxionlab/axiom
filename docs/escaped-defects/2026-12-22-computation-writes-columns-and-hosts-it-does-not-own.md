@@ -55,7 +55,7 @@ fix-commit: cc6e9c7
   | 内建分组聚合建宿主（`src/computations/agg_common.mbt` 两处） | 经 `ensure_group_host_by_key` | covered：按 `id`、按列各有合法的一例；越出的各例走按列的一处，两处调用同一个方法 |
   | 外部过程推进围栏（`src/async_computations/external_process.mbt`） | 经 `advance_external_process_fence`，请求只能是声明的过程、它的宿主与围栏列 | covered：规则的直接用例；既有的外部过程测试是合法写入 |
   | 异步计算同步返回与送达回写的行（`src/runtime/scheduler.mbt`、`src/async_computations/engine.mbt`） | 经上下文的写方法 | covered：场景四块 |
-  | 迁移重算替计算写入的 11 个声明（`src/migration/`） | 还没有经过规则 | debt：该任务 M-04 第 (6c) 步 |
+  | 迁移重算替计算写入的 11 个声明（`src/migration/`） | 经同一条规则 | covered：第 (6c) 步修复，`2026-12-22-migration-writes-what-a-computation-does-not-own.md` |
   | 内部状态键与 `ComputationContext::schedule_timer` | 不在这条规则的请求里 | debt：该任务 M-04 第 (6b) 步 |
 
 - red-first 证明（修复后；命令与结果）：

@@ -1,0 +1,79 @@
+Z7 sqlite relation: gone, record stays as facts, declared again step 1: ok
+Z7 sqlite relation: gone, record stays as facts, declared again step 2: ok
+Z7 sqlite relation: gone, record stays as facts, declared again: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite relation: gone, record stays as facts, declared again state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_5\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_6\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD sqlite _isDeleted_ None: asked [DestructiveScope(  data_context="Out._isDeleted_",  record_name=Some("Out"),  ids=[],  reason="hard deletion computed property on existing record 'Out' (cascade-aware simulation found 0 deletions)",)] -> accepted | [Text("o1"), Int(1)] [Text("o2"), Null]
+Z7 postgres relation: gone, record stays as facts, declared again step 1: ok
+ZD postgres _isDeleted_ None: asked [DestructiveScope(  data_context="Out._isDeleted_",  record_name=Some("Out"),  ids=[],  reason="hard deletion computed property on existing record 'Out' (cascade-aware simulation found 0 deletions)",)] -> accepted | [Text("o1"), Bool(true)] [Text("o2"), Null]
+Z7 postgres relation: gone, record stays as facts, declared again step 2: ok
+Z7 postgres relation: gone, record stays as facts, declared again: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres relation: gone, record stays as facts, declared again state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_7\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_8\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD sqlite _isDeleted_ Some(1): asked [DestructiveScope(  data_context="Out._isDeleted_",  record_name=Some("Out"),  ids=[],  reason="hard deletion computed property on existing record 'Out' (cascade-aware simulation found 0 deletions)",)] -> accepted | [Text("o1"), Int(1)] [Text("o2"), Null]
+Z7 sqlite entity: gone, record stays as facts, declared again step 1: ok
+Z7 sqlite entity: gone, record stays as facts, declared again step 2: ok
+Z7 sqlite entity: gone, record stays as facts, declared again: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite entity: gone, record stays as facts, declared again state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD postgres _isDeleted_ Some(1): asked [DestructiveScope(  data_context="Out._isDeleted_",  record_name=Some("Out"),  ids=[],  reason="hard deletion computed property on existing record 'Out' (cascade-aware simulation found 0 deletions)",)] -> accepted | [Text("o1"), Bool(true)] [Text("o2"), Null]
+Z7 postgres entity: gone, record stays as facts, declared again step 1: ok
+Z7 postgres entity: gone, record stays as facts, declared again step 2: ok
+Z7 postgres entity: gone, record stays as facts, declared again: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres entity: gone, record stays as facts, declared again state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD sqlite _isDeleted_,note None: asked [] -> accepted | [Text("o1"), Int(1)] [Text("o2"), Null]
+Z7 sqlite relation: gone, record stays, declared on another step 1: ok
+Z7 sqlite relation: gone, record stays, declared on another step 2: ok
+Z7 sqlite relation: gone, record stays, declared on another: (Some(Text("p1")), Some(Text("q1")))
+Z7 sqlite relation: gone, record stays, declared on another state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_3\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_4\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD postgres _isDeleted_,note None: asked [] -> accepted | [Text("o1"), Bool(true)] [Text("o2"), Null]
+Z7 postgres relation: gone, record stays, declared on another step 1: ok
+ZD sqlite _isDeleted_,note Some(1): asked [] -> accepted | [Text("o1"), Int(1)] [Text("o2"), Null]
+Z7 postgres relation: gone, record stays, declared on another step 2: ok
+Z7 postgres relation: gone, record stays, declared on another: (Some(Text("p1")), Some(Text("q1")))
+Z7 postgres relation: gone, record stays, declared on another state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_3\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_4\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+ZD postgres _isDeleted_,note Some(1): asked [] -> accepted | [Text("o1"), Bool(true)] [Text("o2"), Null]
+Z7 sqlite entity: gone, record stays, declared on another step 1: ok
+Z7 sqlite entity: gone, record stays, declared on another step 2: ok
+Z7 sqlite entity: gone, record stays, declared on another: (Some(Text("p1")), Some(Text("q1")))
+Z7 sqlite entity: gone, record stays, declared on another state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres entity: gone, record stays, declared on another step 1: ok
+Z7 postgres entity: gone, record stays, declared on another step 2: ok
+Z7 postgres entity: gone, record stays, declared on another: (Some(Text("p1")), Some(Text("q1")))
+Z7 postgres entity: gone, record stays, declared on another state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite relation: id moves, record stays step 1: ok
+Z7 sqlite relation: id moves, record stays: (Some(Text("p1")), Some(Text("q1")))
+Z7 sqlite relation: id moves, record stays state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_3\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_4\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres relation: id moves, record stays step 1: ok
+Z7 postgres relation: id moves, record stays: (Some(Text("p1")), Some(Text("q1")))
+Z7 postgres relation: id moves, record stays state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_3\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_4\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite entity: id moves, record stays step 1: ok
+Z7 sqlite entity: id moves, record stays: (Some(Text("p1")), Some(Text("q1")))
+Z7 sqlite entity: id moves, record stays state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres entity: id moves, record stays step 1: ok
+Z7 postgres entity: id moves, record stays: (Some(Text("p1")), Some(Text("q1")))
+Z7 postgres entity: id moves, record stays state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite relation: gone with its record step 1: raised PhysicalLayoutChange(  logical_path="R1",  old_physical_path=Some("rel_R1"),  new_physical_path=None,  reason="computed output record physical cleanup is not supported by compute-route schema migration",)
+Z7 sqlite relation: gone with its record step 2: ok
+Z7 sqlite relation: gone with its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite relation: gone with its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_1\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_2\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres relation: gone with its record step 1: raised PhysicalLayoutChange(  logical_path="R1",  old_physical_path=Some("rel_R1"),  new_physical_path=None,  reason="computed output record physical cleanup is not supported by compute-route schema migration",)
+Z7 postgres relation: gone with its record step 2: ok
+Z7 postgres relation: gone with its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres relation: gone with its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_1\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_2\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite relation: renamed on its record step 1: raised Runtime(  Storage(    Driver(      UniqueViolation(        constraint=Some("rel_R1.source_id, rel_R1.target_id"),        message="UNIQUE constraint failed: rel_R1.source_id, rel_R1.target_id",      ),    ),  ),)
+Z7 sqlite relation: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite relation: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_1\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_2\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres relation: renamed on its record step 1: raised Runtime(  Storage(    Driver(      UniqueViolation(        constraint=Some("rel_R1_source_id_target_id_key"),        message="duplicate key value violates unique constraint \"rel_R1_source_id_target_id_key\"",      ),    ),  ),)
+Z7 postgres relation: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres relation: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"link_id\":\"rec_1\",\"source_id\":\"p1\",\"target_id\":\"q1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"link_id\":\"rec_2\",\"source_id\":\"p2\",\"target_id\":\"q2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite entity: renamed on its record step 1: raised Runtime(  Storage(    Driver(      UniqueViolation(        constraint=Some("E1.id"),        message="UNIQUE constraint failed: E1.id",      ),    ),  ),)
+Z7 sqlite entity: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite entity: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres entity: renamed on its record step 1: raised Runtime(  Storage(    Driver(      UniqueViolation(        constraint=Some("E1_pkey"),        message="duplicate key value violates unique constraint \"E1_pkey\"",      ),    ),  ),)
+Z7 postgres entity: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres entity: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"e_p1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"e_p2\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 sqlite entity with generated ids: renamed on its record step 1: ok
+Z7 sqlite entity with generated ids: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 sqlite entity with generated ids: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"rec_1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"rec_2\"}]"),] [  Text("__axiom_state__:tf:1:u:1:s1"),  Text("[{\"index\":0,\"id\":\"rec_7\"}]"),] [  Text("__axiom_state__:tf:1:u:1:s2"),  Text("[{\"index\":0,\"id\":\"rec_8\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")] [Text("__axiom_state__:tf_idx:1:u:0:"), Text("[\"s1\",\"s2\"]")]
+Z7 postgres entity with generated ids: renamed on its record step 1: ok
+Z7 postgres entity with generated ids: renamed on its record: (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p1")), Some(Text("q1"))) (Some(Text("p2")), Some(Text("q2"))) (Some(Text("p2")), Some(Text("q2")))
+Z7 postgres entity with generated ids: renamed on its record state: [  Text("__axiom_state__:tf:1:t:1:s1"),  Text("[{\"index\":0,\"id\":\"rec_1\"}]"),] [  Text("__axiom_state__:tf:1:t:1:s2"),  Text("[{\"index\":0,\"id\":\"rec_2\"}]"),] [  Text("__axiom_state__:tf:1:u:1:s1"),  Text("[{\"index\":0,\"id\":\"rec_7\"}]"),] [  Text("__axiom_state__:tf:1:u:1:s2"),  Text("[{\"index\":0,\"id\":\"rec_8\"}]"),] [Text("__axiom_state__:tf_idx:1:t:0:"), Text("[\"s1\",\"s2\"]")] [Text("__axiom_state__:tf_idx:1:u:0:"), Text("[\"s1\",\"s2\"]")]
+Total tests: 2, passed: 2, failed: 0.

@@ -1,0 +1,384 @@
+// The number a scoped sequence gives a row is settled when the row is created:
+// the writer of the row gives it (`allow_manual_value`), or the sequence does.
+// A computation that owns the rows may afterwards repeat the number a row has,
+// which changes nothing, and may not change it.
+//
+// Every case runs on SQLite and on PostgreSQL.
+
+///|
+fn ssk_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn ssk_int(n : Int64) -> @driver.SqlValue {
+  @driver.SqlValue::Int(n)
+}
+
+///|
+fn ssk_on_trig(name : String) -> @core.ComputationSpec {
+  @core.ComputationSpec::Custom(
+    @core.CustomComputationSpec::new(name~, event_deps=[
+      @core.EventDepSpec::new(
+        name + "_on_trig",
+        "Trig",
+        mutation_type=@core.MutationEventKind::Create,
+      ),
+    ]),
+  )
+}
+
+///|
+/// The sequence `id` on `record.property`, one counter for each value of `g`.
+fn ssk_sequence(
+  id : String,
+  record : String,
+  property : String,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Property(record~, property~),
+    spec=@core.ComputationSpec::ScopedSequence(
+      @core.ScopedSequenceSpec::new(name=id, allow_manual_value=true, scope=[
+        @core.ScopedSequenceScopeItem::ScalarScope(
+          name="g",
+          scalar_type=@core.ScalarType::String,
+          path="g",
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+fn ssk_numbered(extra : Array[@core.Property]) -> Array[@core.Property] {
+  [
+    ..extra,
+    @core.Property::string("g"),
+    @core.Property::string("note", nullable=true),
+    @core.Property::int("n", nullable=true),
+    @core.Property::float("f", nullable=true),
+  ]
+}
+
+///|
+/// `writer` owns the rows of `Out` and `linker` the links of `Lk`; `n` and `f`
+/// of both are sequences. `te` and `tr` turn each `Src` row into a row of
+/// `Copy` and a link of `CopyLk` and pass its `num` on as their `n`. `heard`
+/// counts the updates of `Out` and `Lk` that reach other computations, a number
+/// a sequence gives included.
+fn ssk_schema() -> @core.Schema raise @core.SchemaError {
+  let transform = fn(id : String, target : @core.BindingTarget) {
+    @core.ComputationBinding::new(
+      id=Some(id),
+      target~,
+      spec=@core.ComputationSpec::Transform({
+        track: @core.TransformTrack::DataTrack(record_name="Src", attribute_query=[
+          "num", "note", "peer",
+        ]),
+        callback_name: id,
+        async_config: None,
+      }),
+    )
+  }
+  let many = fn(name : String, source : String) {
+    @core.Relation::new(
+      name=Some(name),
+      source~,
+      source_property="peers_" + name,
+      target="Peer",
+      target_property="of_" + name,
+      cardinality=@core.Cardinality::ManyToMany,
+      properties=ssk_numbered([]),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ssv",
+      entities=[
+        @core.Entity::new("Trig", properties=[@core.Property::string("mode")]),
+        @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+        @core.Entity::new(
+          "Out",
+          properties=ssk_numbered([@core.Property::string("code")]),
+          constraints=[@core.UniqueConstraint::new("out_n", ["n"])],
+        ),
+        @core.Entity::new("Src", properties=[
+          @core.Property::int("num", nullable=true),
+          @core.Property::string("note"),
+          @core.Property::string("peer"),
+        ]),
+        @core.Entity::new("Copy", properties=ssk_numbered([])),
+      ],
+      relations=[many("Lk", "Trig"), many("CopyLk", "Src")],
+      dictionaries=[@core.RealDictionary::new("heard", @core.ScalarType::Int)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("writer"),
+          target=@core.BindingTarget::Entity("Out"),
+          spec=ssk_on_trig("writer"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("linker"),
+          target=@core.BindingTarget::Relation("Lk"),
+          spec=ssk_on_trig("linker"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("heard"),
+          target=@core.BindingTarget::Global("heard"),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="heard", event_deps=[
+              @core.EventDepSpec::new(
+                "heard_out",
+                "Out",
+                mutation_type=@core.MutationEventKind::Update,
+              ),
+              @core.EventDepSpec::new(
+                "heard_lk",
+                "Lk",
+                mutation_type=@core.MutationEventKind::Update,
+              ),
+            ]),
+          ),
+        ),
+        transform("te", @core.BindingTarget::Entity("Copy")),
+        transform("tr", @core.BindingTarget::Relation("CopyLk")),
+        ssk_sequence("out_n", "Out", "n"),
+        ssk_sequence("out_f", "Out", "f"),
+        ssk_sequence("lk_n", "Lk", "n"),
+        ssk_sequence("lk_f", "Lk", "f"),
+        ssk_sequence("copy_n", "Copy", "n"),
+        ssk_sequence("copy_f", "Copy", "f"),
+        ssk_sequence("copy_lk_n", "CopyLk", "n"),
+        ssk_sequence("copy_lk_f", "CopyLk", "f"),
+      ],
+    ),
+  ])
+}
+
+///|
+/// The writes `writer` and `linker` make on a `Trig` row, by its `mode`.
+priv struct SskWrites {
+  entity : Map[
+    String,
+    async (@runtime.ComputationContext) -> Unit raise @runtime.RuntimeError,
+  ]
+  link : Map[
+    String,
+    async (@runtime.ComputationContext, String) -> Unit raise @runtime.RuntimeError,
+  ]
+}
+
+///|
+fn ssk_controller(
+  driver : &@driver.DatabaseDriver,
+  writes : SskWrites,
+) -> @runtime.Controller raise Error {
+  let schema = ssk_schema()
+  let mode_of = fn(event : @storage.RecordMutationEvent) {
+    event.record
+    .bind(r => r.get("mode"))
+    .bind(@driver.SqlValue::as_text)
+    .unwrap_or("")
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  let register = fn(
+    name : String,
+    apply_event : async (
+      @runtime.ComputationContext,
+      @storage.RecordMutationEvent,
+      String?,
+      @driver.SqlValue?,
+    ) -> @runtime.ComputationOutput raise @runtime.RuntimeError,
+  ) {
+    cbs.register_custom_handlers(
+      name,
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some(fn(_ctx, _hid, _deps) {
+          @runtime.ComputationOutput::Skip
+        }),
+        apply_event=Some(apply_event),
+      ),
+    )
+  }
+  register("writer", async fn(
+    ctx,
+    event,
+    _hid,
+    _cur,
+  ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    if writes.entity.get(mode_of(event)) is Some(write) {
+      write(ctx)
+    }
+    @runtime.ComputationOutput::Skip
+  })
+  register("linker", async fn(
+    ctx,
+    event,
+    _hid,
+    _cur,
+  ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    if writes.link.get(mode_of(event)) is Some(write) {
+      write(ctx, event.record_id)
+    }
+    @runtime.ComputationOutput::Skip
+  })
+  register("heard", async fn(
+    ctx,
+    _event,
+    _hid,
+    _cur,
+  ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+    let before = match ctx.get_global_value("heard") {
+      Some(Int(n)) => n
+      _ => 0L
+    }
+    @runtime.ComputationOutput::Value(ssk_int(before + 1L))
+  })
+  let copied = fn(src : @storage.Record) {
+    let fields : Map[String, @driver.SqlValue] = Map([
+      ("g", ssk_text("x")),
+      ("note", src.get("note").unwrap_or(@driver.SqlValue::Null)),
+    ])
+    if src.get("num") is Some(Int(n)) {
+      fields["n"] = ssk_int(n)
+    }
+    fields
+  }
+  cbs.register_transform_data("te", fn(_ctx, src) {
+    [@computations.TransformRowOutput::entity(copied(src))]
+  })
+  cbs.register_transform_data("tr", fn(_ctx, src) {
+    [
+      @computations.TransformRowOutput::relation(
+        source_id=src.id().unwrap_or(""),
+        target_id=src.get("peer").bind(@driver.SqlValue::as_text).unwrap_or(""),
+        properties=copied(src),
+      ),
+    ]
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+}
+
+///|
+/// The rows as `<name>=<n>/<f>`, `-` for null, in the order of their names.
+fn ssk_rows(rows : Array[@storage.Record], name : String) -> String {
+  let show = fn(row : @storage.Record, column : String) {
+    match row.get(column) {
+      Some(Int(n)) => n.to_string()
+      Some(Float(f)) => f.to_string()
+      Some(Text(s)) => s
+      _ => "-"
+    }
+  }
+  let rows = rows.copy()
+  rows.sort_by((a, b) => show(a, name).compare(show(b, name)))
+  rows
+  .map(row => show(row, name) + "=" + show(row, "n") + "/" + show(row, "f"))
+  .join(" ")
+}
+
+///|
+fn ssk_error(err : Error) -> String {
+  match err {
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      "refused(" + entity + "." + field + ")"
+    @runtime.RuntimeError::ComputationFailed(computation~, ..) =>
+      "failed(" + computation + ")"
+    other => "other(" + @debug.to_string(other) + ")"
+  }
+}
+
+///|
+async fn ssk_on_both(
+  label : String,
+  run : async (&@driver.DatabaseDriver) -> String raise Error,
+) -> String raise Error {
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let on_sqlite = run(sqlite)
+  sqlite.close()
+  let on_postgres = @driver.with_isolated_pg_db("ssk_" + label, async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    run(db)
+  })
+  if on_sqlite == on_postgres {
+    on_sqlite
+  } else {
+    "sqlite: " + on_sqlite + "\npostgres: " + on_postgres
+  }
+}
+
+///|
+/// Runs each write on a `Trig` row of its own and returns, for each, how it
+/// ended, the rows afterwards and the number of updates heard so far.
+async fn ssk_run(
+  driver : &@driver.DatabaseDriver,
+  writes : SskWrites,
+  relation : Bool,
+) -> String raise Error {
+  let ctrl = ssk_controller(driver, writes)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Peer", Map([("label", ssk_text("p"))]))
+  let modes = if relation {
+    writes.link.keys().collect()
+  } else {
+    writes.entity.keys().collect()
+  }
+  let lines : Array[String] = []
+  for mode in modes {
+    let outcome = try {
+      let _ = tw.create_fact("Trig", Map([("mode", ssk_text(mode))]))
+      "written"
+    } catch {
+      err => ssk_error(err)
+    }
+    let rows = if relation {
+      ssk_rows(ctrl.find_relations("Lk"), "note")
+    } else {
+      ssk_rows(ctrl.find_records("Out"), "code")
+    }
+    let heard = match ctrl.get_global_value("heard") {
+      Some(Int(n)) => n.to_string()
+      _ => "0"
+    }
+    lines.push(mode + ": " + outcome + " | " + rows + " | " + heard)
+  }
+  lines.join("\n")
+}
+///|
+/// The key of `Out` is a sequence column that takes manual values.
+async test "a53 a number that is the key finds the row it belongs to" {
+  let upsert = fn(code : String, note : String) {
+    async fn(
+      ctx : @runtime.ComputationContext,
+    ) -> Unit raise @runtime.RuntimeError {
+      let _ = ctx.upsert_owned_entity_by_key(
+        "Out",
+        ["n"],
+        Map([
+          ("n", ssk_int(41L)),
+          ("code", ssk_text(code)),
+          ("g", ssk_text("x")),
+          ("note", ssk_text(note)),
+        ]),
+        [],
+      )
+    }
+  }
+  let writes : SskWrites = {
+    entity: Map([("first", upsert("a", "one")), ("second", upsert("b", "two"))]),
+    link: Map([]),
+  }
+  assert_eq(
+    ssk_on_both("key", async fn(driver) { ssk_run(driver, writes, false) }),
+    "first: written | a=41/1 | 1\nsecond: written | b=41/1 | 2",
+  )
+}

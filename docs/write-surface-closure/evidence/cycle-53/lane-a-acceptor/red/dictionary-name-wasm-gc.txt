@@ -1,0 +1,4 @@
+escape-proof.sh --target wasm-gc src/core 02816a1 'reserved dictionary name*'
+[fluxionlab/axiom] test core/reserved_dictionary_name_test.mbt:17 ("reserved dictionary name: a schema that declares one does not compile") failed: src/core/reserved_dictionary_name_test.mbt:52:5-52:52@fluxionlab/axiom FAILED: `("__axiom_", "compiled") != ("__axiom_", "refused RealDictionary __axiom_")`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

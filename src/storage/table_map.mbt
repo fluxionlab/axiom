@@ -1178,6 +1178,21 @@ fn combine_match_or(items : Array[MatchExp]) -> MatchExp {
 }
 
 ///|
+/// The inputs of a merged entity whose rows are rows of `entity`, which is no
+/// view: `entity` itself when it is an input, all of them below it when it is a
+/// merged entity, and none when it has a table of its own.
+fn merged_inputs_of(
+  entity : String,
+  merged_entity_inputs : Map[String, MergedInputMapping],
+  merged_entity_members : Map[String, Array[String]],
+) -> Array[String] {
+  match merged_entity_members.get(entity) {
+    Some(members) => members.copy()
+    None => if merged_entity_inputs.contains(entity) { [entity] } else { [] }
+  }
+}
+
+///|
 fn register_input_relation_prop_for_entity(
   decl_entity : String,
   rel_prop : String,
@@ -1187,15 +1202,9 @@ fn register_input_relation_prop_for_entity(
   merged_entity_members : Map[String, Array[String]],
 ) -> Unit {
   let (root_name, _) = unwrap_entity_filter_chain(decl_entity, raw_entities)
-  let targets : Array[String] = match merged_entity_members.get(root_name) {
-    Some(members) => members.copy()
-    None =>
-      if merged_entity_inputs.contains(root_name) {
-        [root_name]
-      } else {
-        []
-      }
-  }
+  let targets = merged_inputs_of(
+    root_name, merged_entity_inputs, merged_entity_members,
+  )
   for t in targets {
     match merged_entity_inputs.get(t) {
       Some(inp) => {

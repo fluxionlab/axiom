@@ -1,0 +1,284 @@
+// One-off probe: the re-check of host key columns that 005b01f removed, as it
+// was, asked about every schema below that Schema::compile accepts.
+
+///|
+priv struct ZzRel {
+  on : String
+  prop : String
+  card : @core.Cardinality
+  itself : Bool
+  computed : Bool
+}
+
+///|
+fn zz_old_refuses(
+  schema : @core.Schema,
+  table_map : @storage.EntityToTableMap,
+  entity : String,
+  column : String,
+) -> Bool {
+  let entity_table = match table_map.get_merged_entity_input(entity) {
+    Some(input) => input.physical_base_name
+    None => entity
+  }
+  let mapping = match table_map.get_merged_entity_input(entity) {
+    Some(input) if !input.writable_properties.contains(column) => None
+    _ =>
+      table_map
+      .get_entity(entity_table)
+      .bind(fn(m) { m.column_by_property.get(column) })
+  }
+  let foreign_key = match mapping {
+    Some(m) => m.is_foreign_key
+    None => false
+  }
+  let mut by_other = foreign_key
+  if foreign_key {
+    for name, relation in table_map.relations {
+      if relation.layout
+        is @storage.RelationLayout::InlineForeignKey(
+          host_entity~,
+          fk_property~,
+          ..
+        ) &&
+        host_entity == entity_table &&
+        fk_property == column {
+        by_other = schema.find_relation(name) is None ||
+          schema.is_derived_relation(name)
+      }
+    }
+  }
+  by_other ||
+  (
+    schema.is_derived_field(entity, column) &&
+    !schema.accepts_manual_value(entity, column)
+  )
+}
+
+///|
+fn zz_schema(
+  host : String,
+  rels : Array[ZzRel],
+  extra : String,
+) -> @core.Schema raise Error {
+  let base = fn(name : String) {
+    @core.Entity::new(
+      name,
+      properties=[
+        @core.Property::string("code", nullable=true),
+        @core.Property::int("n", nullable=true),
+        @core.Property::int("flag", nullable=true),
+      ],
+      indexes=if name == host {
+        [@core.IndexSpec::new("by_key", ["k"], unique=true)]
+      } else {
+        []
+      },
+    )
+  }
+  let yes = @core.BoolExp::atom("flag", @core.MatchOp::Eq(Json::number(1.0)))
+  let entities = [
+    base("Plain"),
+    base("Base"),
+    base("In1"),
+    base("In2"),
+    @core.Entity::filtered("Va", base_entity="Base", match_exp=yes),
+    @core.Entity::filtered("Vb", base_entity="Va", match_exp=yes),
+    @core.Entity::merged("Both", input_entities=["In1", "In2"]),
+    @core.Entity::new("Peer", properties=[
+      @core.Property::string("label", nullable=true),
+    ]),
+    @core.Entity::new("Src", properties=[@core.Property::string("peer")]),
+  ]
+  let relations : Array[@core.Relation] = []
+  let bindings : Array[@core.ComputationBinding] = [
+    @core.ComputationBinding::new(
+      id=Some("count"),
+      target=@core.BindingTarget::Property(record=host, property="n"),
+      spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name="Src")),
+      join_key=Some(
+        @core.JoinKeySpec::equi_join([
+          @core.KeyEquiJoinPair::new(host_property="k", source_property="peer"),
+        ]),
+      ),
+      auto_create_host=true,
+    ),
+  ]
+  for i, r in rels {
+    let name = "R" + i.to_string()
+    let far = "e" + i.to_string()
+    let peer = if r.itself { r.on } else { "Peer" }
+    relations.push(
+      if r.card is OneToMany {
+        @core.Relation::new(
+          name=Some(name),
+          source=peer,
+          source_property=far,
+          target=r.on,
+          target_property=r.prop,
+          cardinality=r.card,
+        )
+      } else {
+        @core.Relation::new(
+          name=Some(name),
+          source=r.on,
+          source_property=r.prop,
+          target=peer,
+          target_property=far,
+          cardinality=r.card,
+        )
+      },
+    )
+    if r.computed {
+      bindings.push(
+        @core.ComputationBinding::new(
+          id=Some("links_" + name),
+          target=@core.BindingTarget::Relation(name),
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(name="links"),
+          ),
+        ),
+      )
+    }
+  }
+  if extra == "view" {
+    let first = relations[0]
+    relations.push(
+      @core.Relation::filtered(
+        name="Rv",
+        base_relation="R0",
+        source=first.source,
+        source_property="view_a",
+        target=first.target,
+        target_property="view_b",
+        cardinality=first.cardinality,
+        match_exp=@core.BoolExp::atom(
+          "source.id",
+          @core.MatchOp::Ne(Json::string("x")),
+        ),
+      ),
+    )
+  } else if extra == "merged" {
+    let first = relations[0]
+    let twin = @core.Relation::new(
+      name=Some("Rt"),
+      source=first.source,
+      source_property="twin_a",
+      target=first.target,
+      target_property="twin_b",
+      cardinality=first.cardinality,
+    )
+    relations.push(twin)
+    relations.push(
+      @core.Relation::merged(
+        name="Rm",
+        input_relations=["R0", "Rt"],
+        source=first.source,
+        source_property="merged_a",
+        target=first.target,
+        target_property="merged_b",
+        cardinality=first.cardinality,
+      ),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities~,
+      relations~,
+      computation_bindings=bindings,
+    ),
+  ])
+}
+
+///|
+test "zz host key probe" {
+  let counts : Map[String, Int32] = Map([])
+  let add = fn(k : String) { counts[k] = counts.get(k).unwrap_or(0) + 1 }
+  let wrong : Array[String] = []
+  let cards : Array[@core.Cardinality] = [OneToOne, ManyToOne, OneToMany]
+  for
+    family in [
+      ("Plain", ["Plain"]),
+      ("Base", ["Base", "Va", "Vb"]),
+      ("In1", ["In1", "In2", "Both"]),
+    ] {
+    let (host, records) = family
+    let specs : Array[ZzRel] = []
+    for on in records {
+      for card in cards {
+        for itself in [false, true] {
+          for computed in [false, true] {
+            specs.push({ on, prop: "k", card, itself, computed, })
+          }
+        }
+      }
+    }
+    let lists : Array[(Array[ZzRel], String)] = []
+    for a in specs {
+      for extra in ["", "view", "merged"] {
+        lists.push(([a], extra))
+      }
+      for b in specs {
+        lists.push(([a, b], ""))
+        lists.push(([a, { ..b, prop: "j", }], ""))
+      }
+    }
+    for c in lists {
+      let (rels, extra) = c
+      let schema = zz_schema(host, rels, extra) catch {
+        err => {
+          let text = @debug.to_string(err)
+          let kind = if text.contains("is not one computation") {
+            "key column refused"
+          } else if text.contains("DuplicateDerivedOwner") {
+            "two owners"
+          } else {
+            "other: " +
+            (if text.length() > 110 { text[:110].to_owned() } else { text })
+          }
+          add(host + " " + kind)
+          continue
+        }
+      }
+      let table_map = @storage.EntityToTableMap::from_schema(schema)
+      let decided = wa_decide(
+        schema,
+        table_map,
+        Some(ComputationTarget::Property(entity=host, property="n")),
+        GroupHost(entity=host, key_columns=["k"], columns=["k"]),
+      )
+      let old = zz_old_refuses(schema, table_map, host, "k")
+      add(
+        host +
+        " " +
+        extra +
+        " accepted, now " +
+        decided +
+        ", before " +
+        (if old { "refused" } else { "allowed" }),
+      )
+      if old {
+        let shape = rels.map(r => {
+          r.on +
+          "." +
+          r.prop +
+          " " +
+          @debug.to_string(r.card) +
+          (if r.itself { " self" } else { "" }) +
+          (if r.computed { " computed" } else { "" })
+        })
+        wrong.push(host + ": " + shape.join(" | ") + " " + extra)
+      }
+    }
+  }
+  for k, v in counts {
+    println(k + ": " + v.to_string())
+  }
+  println("accepted and refused before: " + wrong.length().to_string())
+  for i, w in wrong {
+    if i < 40 {
+      println(w)
+    }
+  }
+}

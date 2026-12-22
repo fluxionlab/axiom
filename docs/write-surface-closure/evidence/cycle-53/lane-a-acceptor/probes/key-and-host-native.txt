@@ -1,0 +1,13 @@
+A53H properties, one: a:pending b:pending | host=false pending | -:pending a:pending b:pending
+A53H properties, two: a:pending b:pending | host=false pending | -:pending a:pending b:pending
+A53H property: a:pending b:pending | host=false pending | -:pending b:pending
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K latest other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K latest own: accepted
+A53K max other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K max own: accepted
+A53K min other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K min own: accepted
+A53K plain relation: accepted
+A53K relation with a column: refused InvalidComputation( owner="Host.n", detail="key column 'Host.peer' is not one computation 'agg' can write", )
+Total tests: 4, passed: 4, failed: 0.

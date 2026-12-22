@@ -1,0 +1,148 @@
+{
+ "O5 keyset migration recomputes a whole target under another id": {
+  "verdict": "caught",
+  "failing": 2,
+  "total": 12,
+  "stage": "files",
+  "seconds": 15.2,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:687 (\"a rebuild host by host keeps its state under the declared ids, in one transaction and in short ones\")",
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C JoinItem is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 15.3,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C BooleanCounters is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 16.0,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "O6 keyset migration recomputes hosts under another id": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 16.8,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:687 (\"a rebuild host by host keeps its state under the declared ids, in one transaction and in short ones\")"
+  ]
+ },
+ "O4 migration recomputes under another id": {
+  "verdict": "caught",
+  "failing": 4,
+  "total": 12,
+  "stage": "files",
+  "seconds": 16.8,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:687 (\"a rebuild host by host keeps its state under the declared ids, in one transaction and in short ones\")",
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")",
+   "migration/internal_state_key_wbtest.mbt:886 (\"a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one\")",
+   "migration/internal_state_key_wbtest.mbt:450 (\"the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts\")"
+  ]
+ },
+ "C Sum is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 17.3,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C RealTime is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.3,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C Extremum is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.2,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C ProjectionKey is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.2,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C TransformSource is not cleared on a takeover": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.5,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:886 (\"a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one\")"
+  ]
+ },
+ "C ProjectionSource is not cleared before a rebuild": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.7,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")"
+  ]
+ },
+ "C TransformIndex is not cleared on a takeover": {
+  "verdict": "caught",
+  "failing": 1,
+  "total": 12,
+  "stage": "files",
+  "seconds": 14.5,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:886 (\"a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one\")"
+  ]
+ },
+ "C2 a rebuild clears state machines as well": {
+  "verdict": "caught",
+  "failing": 2,
+  "total": 12,
+  "stage": "files",
+  "seconds": 11.9,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")",
+   "migration/internal_state_key_wbtest.mbt:886 (\"a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one\")"
+  ]
+ },
+ "C3 a rebuild clears what an application keeps as well": {
+  "verdict": "caught",
+  "failing": 2,
+  "total": 12,
+  "stage": "files",
+  "seconds": 12.1,
+  "tests": [
+   "migration/internal_state_key_wbtest.mbt:783 (\"a rebuild takes the state of the kinds it makes anew, of its own computations, and nothing an application keeps\")",
+   "migration/internal_state_key_wbtest.mbt:886 (\"a Transform that takes over the rows of a record, and what replaces a Transform, start without the state of an earlier one\")"
+  ]
+ }
+}

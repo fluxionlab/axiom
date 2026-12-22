@@ -1,0 +1,21 @@
+   16.8  unchanged source: PASSES, 0 failing of 11 in the 4 selected files
+   19.0  2 trees ready, 22 variants
+   32.3  caught w02 a host that is one input is any row: 3 failing of 3 (killers, 13s)
+            foreign_key_host_rows_test.mbt:506 ("foreign key host rows: replacing the links of a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:436 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:396 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+   48.3  caught w03 the hosts of a merged entity are any row: 2 failing of 3 (killers, 16s)
+            foreign_key_host_rows_test.mbt:436 ("foreign key host rows: deleting a record leaves the rows of the other inputs")
+            foreign_key_host_rows_test.mbt:396 ("foreign key host rows: removing a link leaves the rows of the other inputs")
+  142.6  PASSES w01 only one view is taken off a host: 0 failing of 1172 (whole native suite, 110s)
+  250.4  caught w04 the source of a new link is not checked: 2 failing of 1172 (whole native suite, 185s)
+            storage/merged_views_test.mbt:2265 ("regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on SQLite")
+            storage/merged_views_test.mbt:2272 ("regressions (abstract JoinTable/InlineFK pollution, 2/3-level Filtered*, per-input reliance, zero synthetic base event leak) on PostgreSQL")
+  347.9  caught w05 the target of a new link is not checked: 1 failing of 1172 (whole native suite, 187s)
+            runtime/v2_hierarchy_retention_audit_test.mbt:395 ("AdmissionSnapshot HierarchyMatch subtree lock (SQLite + PostgreSQL 18.4 concurrent FOR UPDATE serialization)")
+  437.0  caught w06 a state machine and a process need not agree on the state: 3 failing of 1172 (whole native suite, 161s)
+            declaration_taboo_fuzz_test.mbt:5258 ("declaration_taboo_fuzz random surrounding-schema taboo matrix and legal twins")
+            core/open_schema_compile_test.mbt:508 ("Open Schema Theorem 1: unique derived owner rejection matrix and ExternalProcess/RecordStateMachine co-ownership rules")
+            core/open_schema_compile_test.mbt:2126 ("RecordStateMachine target_lookup_key uniqueness validation, Pass 5 index inference, and strict co-owned state checks")
+  528.4  PASSES w07 a state machine and the patches of a process need not agree: 0 failing of 1172 (whole native suite, 162s)
+exit 70

@@ -1,0 +1,5 @@
+   15.7  unchanged source: PASSES, 0 failing of 3 in the 1 selected files
+   16.8  1 trees ready, 1 variants
+  125.3  PASSES w05 the target of a new link is not checked: 0 failing of 1172 (whole native suite, 96s)
+  125.3  done: 1 PASSES
+exit 0

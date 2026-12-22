@@ -687,10 +687,10 @@ async test "computation write authorization: updating rows of an entity the comp
 }
 
 ///|
-async test "computation write authorization: updating an owned row with its own columns is accepted" {
+async test "computation write authorization: updating an owned row with its own columns, and with the number it has, is accepted" {
   cwa_on_both(
     "update_ok",
-    "written Out=[seed/n/-/8/-/-] OutPlain=0 OutLinked=0 OutPeer=[1/-] propagated=[Update Out]",
+    "written Out=[seed/n/-/7/-/-] OutPlain=0 OutLinked=0 OutPeer=[1/-] propagated=[Update Out]",
     async fn(driver) {
       cwa_run(driver, "out_writer", async fn(
         ctx,
@@ -700,12 +700,30 @@ async test "computation write authorization: updating an owned row with its own 
         let _ = ctx.update_owned_entity(
           "Out",
           @storage.MatchExp::Eq("id", cwa_text(seed.out_id)),
-          Map([("note", cwa_text("n")), ("serial", cwa_int(8L))]),
+          Map([("note", cwa_text("n")), ("serial", cwa_int(7L))]),
           emitted,
         )
       })
     },
   )
+}
+
+///|
+async test "computation write authorization: updating an owned row with another number is refused" {
+  cwa_on_both("update_number", cwa_refused("Out", "serial"), async fn(driver) {
+    cwa_run(driver, "out_writer", async fn(
+      ctx,
+      seed,
+      emitted,
+    ) -> Unit raise @runtime.RuntimeError {
+      let _ = ctx.update_owned_entity(
+        "Out",
+        @storage.MatchExp::Eq("id", cwa_text(seed.out_id)),
+        Map([("note", cwa_text("n")), ("serial", cwa_int(8L))]),
+        emitted,
+      )
+    })
+  })
 }
 
 // Creating or updating a row of an owned entity by key.
@@ -1309,35 +1327,41 @@ async fn cwa_async_run(
 
 ///|
 async test "computation write authorization: rows an asynchronous computation returns at once cannot carry the foreign key of a relation" {
-  cwa_on_both("sync_records_fk", "refused(Doc.src) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, false, fn(src_id) {
-      Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
-    })
-  })
+  cwa_on_both(
+    "sync_records_fk",
+    "failed(doc_feed: unowned property 'src' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, false, fn(src_id) {
+        Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
+      })
+    },
+  )
 }
 
 ///|
 async test "computation write authorization: rows a delivered asynchronous result carries cannot hold the foreign key of a relation" {
-  cwa_on_both("async_records_fk", "refused(Doc.src) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, true, fn(src_id) {
-      Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
-    })
-  })
+  cwa_on_both(
+    "async_records_fk",
+    "failed(doc_feed: unowned property 'src' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, true, fn(src_id) {
+        Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
+      })
+    },
+  )
 }
 
 ///|
 async test "computation write authorization: rows an asynchronous computation returns cannot carry a column another computation owns" {
-  cwa_on_both("sync_records_derived", "refused(Doc.tagged) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, false, fn(_src_id) {
-      Map([("code", cwa_text("d")), ("tagged", cwa_text("forged"))])
-    })
-  })
+  cwa_on_both(
+    "sync_records_derived",
+    "failed(doc_feed: unowned property 'tagged' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, false, fn(_src_id) {
+        Map([("code", cwa_text("d")), ("tagged", cwa_text("forged"))])
+      })
+    },
+  )
 }
 
 ///|
@@ -1510,7 +1534,7 @@ async test "computation write authorization: a grouped aggregate creates the hos
 /// of `Host`: `id`; `name`, which the computation `name_writer` owns;
 /// `attempt`, the fence of an external process; `owner`, the foreign key of a
 /// relation no computation owns; or `agent`, the foreign key of a relation the
-/// computation `agent_writer` owns.
+/// computation `agent_writer` owns. Says so when the declarations are refused.
 async fn cwa_host_key_run(
   driver : &@driver.DatabaseDriver,
   key : (String, String),
@@ -1576,7 +1600,10 @@ async fn cwa_host_key_run(
         ),
       ],
     ),
-  ])
+  ]) catch {
+    InvalidComputation(detail~, ..) => return "not compiled(" + detail + ")"
+    err => raise err
+  }
   let cbs = @computations.ComputationCallbacks::new()
   for name in ["name_writer", "agent_writer"] {
     cbs.register_custom_handlers(
@@ -1631,7 +1658,7 @@ async fn cwa_host_key_run(
 async test "computation write authorization: a grouped aggregate creates no host row by a column another computation owns" {
   cwa_on_both(
     "host_key_derived",
-    "refused(Host.name) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.name' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("name", "text")) },
   )
 }
@@ -1640,7 +1667,7 @@ async test "computation write authorization: a grouped aggregate creates no host
 async test "computation write authorization: a grouped aggregate creates no host row by the fence column of an external process" {
   cwa_on_both(
     "host_key_fence",
-    "refused(Host.attempt) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.attempt' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("attempt", "number")) },
   )
 }
@@ -1649,7 +1676,7 @@ async test "computation write authorization: a grouped aggregate creates no host
 async test "computation write authorization: a grouped aggregate creates no host row by the foreign key of a relation another computation owns" {
   cwa_on_both(
     "host_key_linked",
-    "refused(Host.agent) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.agent' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("agent", "peer")) },
   )
 }

@@ -1127,9 +1127,12 @@ async fn ERStorage::unbind_exclusive_conflicts_for_link_in_tx(
         let conflicting = self.find_in_tx(
           tx,
           host_entity,
-          match_exp=MatchExp::And(
-            MatchExp::Eq(fk_property, @driver.SqlValue::Text(target_id)),
-            MatchExp::Ne("id", @driver.SqlValue::Text(source_id)),
+          match_exp=self.match_foreign_key_hosts(
+            rel,
+            MatchExp::And(
+              MatchExp::Eq(fk_property, @driver.SqlValue::Text(target_id)),
+              MatchExp::Ne("id", @driver.SqlValue::Text(source_id)),
+            ),
           ),
           query=AttributeQuery::Fields(["id"]),
         )
@@ -1243,7 +1246,10 @@ async fn ERStorage::prune_existing_links_for_owner_in_tx(
         let targets = self.find_in_tx(
           tx,
           host_entity,
-          match_exp=MatchExp::Eq(fk_property, @driver.SqlValue::Text(owner_id)),
+          match_exp=self.match_foreign_key_hosts(
+            rel,
+            MatchExp::Eq(fk_property, @driver.SqlValue::Text(owner_id)),
+          ),
           query=AttributeQuery::Fields(["id"]),
         )
         let to_unlink_ids : Array[@driver.SqlValue] = []

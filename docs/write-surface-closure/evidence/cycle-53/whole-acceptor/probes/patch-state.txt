@@ -1,0 +1,18 @@
+== 0ce7c06
+A53P patch to done, named as state_property false: accepted
+A53P patch to done, named as state_property true: accepted
+A53P patch to crashed_unknown, named as state_property false: refused, process p: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine
+A53P patch to crashed_unknown, named as state_property true: refused, process p: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine
+Total tests: 1, passed: 1, failed: 0.
+== 2b96e69
+A53P patch to done, named as state_property false: accepted
+A53P patch to done, named as state_property true: accepted
+A53P patch to crashed_unknown, named as state_property false: refused, process p: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine
+A53P patch to crashed_unknown, named as state_property true: refused, process p: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine
+Total tests: 1, passed: 1, failed: 0.
+== 0ce7c06 with w07
+A53P patch to done, named as state_property false: accepted
+A53P patch to done, named as state_property true: accepted
+A53P patch to crashed_unknown, named as state_property false: accepted
+A53P patch to crashed_unknown, named as state_property true: refused, process p: on_failed sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine
+Total tests: 1, passed: 1, failed: 0.

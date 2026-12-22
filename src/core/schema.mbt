@@ -759,10 +759,11 @@ pub fn Schema::is_derived_field(
 }
 
 ///|
-/// Whether the writer of a row may give a value for the derived column
-/// `(record_name, property_name)`: true when every declaration that owns the
+/// Whether the writer who creates a row may give a value for the derived column
+/// `(record_name, property_name)`: true when the declaration that owns the
 /// column (`Schema::is_derived_field`) is a `ScopedSequence` declared with
-/// `allow_manual_value = true`. False for a column no declaration owns.
+/// `allow_manual_value = true`. The value of a row that exists is settled. False
+/// for a column no declaration owns.
 pub fn Schema::accepts_manual_value(
   self : Schema,
   record_name : String,
@@ -4174,6 +4175,15 @@ fn validate_schema_base(schema : Schema) -> SchemaIndex raise SchemaError {
   let dict_map : Map[String, RealDictionary] = Map([])
   for d in schema.dictionaries {
     assert_valid_identifier("RealDictionary", d.name)
+    // The keys with this prefix hold the state of computations: no read or
+    // write of a declared entry would ever be let through to one.
+    if d.name.has_prefix("__axiom_") {
+      raise SchemaError::InvalidIdentifier(
+        kind="RealDictionary",
+        name=d.name,
+        detail="names that begin with '__axiom_' are kept for the state of computations",
+      )
+    }
     if dict_map.contains(d.name) {
       raise SchemaError::DuplicateName(kind="RealDictionary", name=d.name)
     }

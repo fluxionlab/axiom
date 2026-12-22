@@ -1,0 +1,7 @@
+# Statements that carry no judgement from the old derivation because their text moved or is new, judged on 850e541: reads.
+# <table> <TAB> <site> <TAB> <why>. evidence/cycle-52/lane-a2/p1/relabel.py stops when a site is not there or already has a judgement.
+storage-sites.tsv	src/storage/global_state.mbt:363	get_global_value_in_tx: as judged in cycle 52; one SELECT and the reads of admit_key and refuse_older_state
+storage-sites.tsv	src/storage/global_state.mbt:380	get_global_value: the same, on the driver
+sites-s4.tsv	src/async_computations/scheduled_trigger.mbt:1032	refuse_older_timer_on_host_in_tx: one SELECT, written out above the call
+sites-s4.tsv	src/migration/set_backfill.mbt:2712	try_recompute_abelian_agg_set_sql_in_tx: SELECT 1, written out in the call
+sites-s4.tsv	src/migration/computation_succession.mbt:224	read_account_of_rows_in_tx: one SELECT, written out in the call

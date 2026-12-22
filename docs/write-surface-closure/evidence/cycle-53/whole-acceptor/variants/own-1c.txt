@@ -1,0 +1,17 @@
+   16.8  unchanged source: PASSES, 0 failing of 16 in the 4 selected files
+   18.9  2 trees ready, 6 variants
+  133.5  caught w09 any computation may share a co-owned column: 2 failing of 1172 (whole native suite, 100s)
+            core/external_process_coownership_and_settle_match_test.mbt:124 ("ExternalProcessSpec co_owned_properties and settle_host_match negative controls")
+            core/external_process_coownership_and_settle_match_test.mbt:507 ("ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership")
+  228.4  caught w12 the fence of a process may be shared with the patch of another: 2 failing of 1172 (whole native suite, 195s)
+            core/external_process_coownership_and_settle_match_test.mbt:124 ("ExternalProcessSpec co_owned_properties and settle_host_match negative controls")
+            core/external_process_coownership_and_settle_match_test.mbt:507 ("ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem 1 ownership")
+  318.2  PASSES w14 a fence may be the foreign key of a relation: 0 failing of 1172 (whole native suite, 160s)
+  405.1  PASSES w18 only the first owner of a column is compared: 0 failing of 1172 (whole native suite, 157s)
+  495.7  PASSES w19 the inputs of an inner merged entity are not opened: 0 failing of 1172 (whole native suite, 162s)
+  578.5  caught w21 every table is taken for a shared one: 15 failing of 1172 (whole native suite, 157s)
+            migration/v2_column_promotion_and_takeover_wbtest.mbt:5322 ("TakeoverPreserveExisting & Takeover negative fail-closed guards (non-null, state, version/fence, CheckConstraint, invalid strateg
+            migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality gu
+            migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and 
+  578.5  done: 3 PASSES, 3 caught
+exit 0

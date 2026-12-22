@@ -1,0 +1,989 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "c01 two computations may own one column",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "Some(first_owner) if first_owner != label =>",
+     "new": "Some(first_owner) if first_owner != label && false =>"
+    }
+   ]
+  },
+  {
+   "name": "c02 a column of a computation is one record's only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      for owner_rec in expand_derived_field_owners(schema, rec) {",
+     "new": "      for owner_rec in [rec] {"
+    }
+   ]
+  },
+  {
+   "name": "c03 the columns of a state machine are one record's only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "        for owner_rec in expand_derived_field_owners(schema, host) {",
+     "new": "        for owner_rec in [host] {"
+    }
+   ]
+  },
+  {
+   "name": "c04 a fence is one record's only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    let ep_label = \"external_process:\" + ep.name\n    for owner_rec in expand_derived_field_owners(schema, ep.host_entity) {",
+     "new": "    let ep_label = \"external_process:\" + ep.name\n    for owner_rec in [ep.host_entity] {"
+    }
+   ]
+  },
+  {
+   "name": "c05 the results of a process are one record's only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    let host_owners = expand_derived_field_owners(schema, ep.host_entity)",
+     "new": "    let host_owners = [ep.host_entity]"
+    }
+   ]
+  },
+  {
+   "name": "c06 the columns of a trigger are one record's only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    let st_owners = expand_derived_field_owners(schema, st.host_entity)",
+     "new": "    let st_owners = [st.host_entity]"
+    }
+   ]
+  },
+  {
+   "name": "c07 a computed relation may share its foreign key",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "          if computed_relations.contains(first) ||\n            computed_relations.contains(r.name) {",
+     "new": "          if false {"
+    }
+   ]
+  },
+  {
+   "name": "c08 the shared foreign key is seen when the computed relation comes first only",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "          if computed_relations.contains(first) ||\n            computed_relations.contains(r.name) {",
+     "new": "          if computed_relations.contains(first) {"
+    }
+   ]
+  },
+  {
+   "name": "c09 key columns are not looked at",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "  validate_named_write_columns(cached_draft, idx)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "c10 a key column of another declaration compiles",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    if !writable || owned_by_other(record, column) {",
+     "new": "    if !writable {"
+    }
+   ]
+  },
+  {
+   "name": "c11 a key column need not be writable",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    if !writable || owned_by_other(record, column) {",
+     "new": "    if owned_by_other(record, column) {"
+    }
+   ]
+  },
+  {
+   "name": "c12 a host key may be the end of a computed relation",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    !schema.is_derived_relation(name) &&\n    idx.relation_map",
+     "new": "    idx.relation_map"
+    }
+   ]
+  },
+  {
+   "name": "c13 a host key may be any end of a relation",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    relation_foreign_key(r, in_merged_relation) == Some((entity, column))",
+     "new": "    relation_foreign_key(r, in_merged_relation) != None"
+    }
+   ]
+  },
+  {
+   "name": "c14 a relation of a merged one keeps its foreign key",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    in_merged_relation.contains(r.name) ||\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "c15 the id of a link may be a key",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "          require(b, relation, column, column != \"id\")",
+     "new": "          require(b, relation, column, true)"
+    }
+   ]
+  },
+  {
+   "name": "c16 no foreign key may be a host key",
+   "killers": [
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "            own_column(record, column) || plain_foreign_key(record, column),",
+     "new": "            own_column(record, column),"
+    }
+   ]
+  },
+  {
+   "name": "d01 any dictionary name compiles",
+   "killers": [
+    "src/core/reserved_dictionary_name_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/schema.mbt",
+     "old": "    if d.name.has_prefix(\"__axiom_\") {",
+     "new": "    if false {"
+    }
+   ]
+  },
+  {
+   "name": "d02 more names are refused than are kept",
+   "killers": [
+    "src/core/reserved_dictionary_name_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/schema.mbt",
+     "old": "    if d.name.has_prefix(\"__axiom_\") {",
+     "new": "    if d.name.has_prefix(\"__axiom\") {"
+    }
+   ]
+  },
+  {
+   "name": "n01 no number is compared",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      if !same {",
+     "new": "      if false {"
+    }
+   ]
+  },
+  {
+   "name": "n02 an update changes the number unseen",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    require_settled_values(entity_name, rows, settled)\n    if patch.is_empty() {",
+     "new": "    if patch.is_empty() {"
+    }
+   ]
+  },
+  {
+   "name": "n03 an update does not look at rows that came to match",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  // Rows that came to match after they were compared.\n  require_settled_values(entity_name, rows, settled)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "n04 an upsert does not compare before it writes",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      let rows = self.find_records(entity_name, match_exp=by_key)\n      require_settled_values(entity_name, rows, settled)",
+     "new": "      ignore(by_key)"
+    }
+   ]
+  },
+  {
+   "name": "n05 an upsert does not compare the row it met",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    Updated(row) | Unchanged(row) =>\n      require_settled_values(entity_name, [row], settled)",
+     "new": "    Updated(_) | Unchanged(_) => ()"
+    }
+   ]
+  },
+  {
+   "name": "n06 an upsert loses the number of a new row",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    new_row_only=settled,\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "n07 a link takes another number unseen",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "    require_settled_values(relation_name, [link], settled)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "n08 the number is written as well",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "      settled[column] = value\n      fields.remove(column)",
+     "new": "      settled[column] = value"
+    }
+   ]
+  },
+  {
+   "name": "n09 an Int and a Float are never one number",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "          has.to_double() == value",
+     "new": "          { ignore(has.to_double() == value); false }"
+    }
+   ]
+  },
+  {
+   "name": "n10 null for a numbered row is let through",
+   "killers": [
+    "src/settled_sequence_value_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "        (Some(has), given) => has == given",
+     "new": "        (Some(has), given) => has == given || given.is_null()"
+    }
+   ]
+  },
+  {
+   "name": "g01 the same value has an event",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "  if old_value == Some(value) {\n    return None",
+     "new": "  if old_value == Some(value) && false {\n    return None"
+    }
+   ]
+  },
+  {
+   "name": "g02 the context does not record the change",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/protocol.mbt",
+     "old": "  if change is Some(event) {\n    self.report_write([event], [])\n  }",
+     "new": "  ignore(change)"
+    }
+   ]
+  },
+  {
+   "name": "g03 a returned value has no event",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          if change is Some(event) {\n            emitted_out.push(event)\n          }",
+     "new": "          ignore(change)"
+    }
+   ]
+  },
+  {
+   "name": "g04 the event of a delivered value counts twice",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n      controller.propagate",
+     "new": "      let emitted = comp_ctx.take_recorded_events(@kernel.Cap::mint())\n      if entry.def.target is Global(_) {\n        emitted.append(emitted.copy())\n      }\n      controller.propagate"
+    }
+   ]
+  },
+  {
+   "name": "g05 a first value is an update",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "      kind=if old_value is None {",
+     "new": "      kind=if false {"
+    }
+   ]
+  },
+  {
+   "name": "g06 the event has no old value",
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "      old_record=old_value.map(entry),",
+     "new": "      old_record=None,"
+    }
+   ]
+  },
+  {
+   "name": "a01 a transform: write 1 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "ty, sid, outputs, emitted,\n            ) catch {\n              err => raise @runtime.output_write_error(self.handle_id, err)\n            }",
+     "new": "ty, sid, outputs, emitted,\n            )"
+    }
+   ]
+  },
+  {
+   "name": "a02 a transform: write 2 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "on, sid, outputs, emitted,\n            ) catch {\n              err => raise @runtime.output_write_error(self.handle_id, err)\n            }",
+     "new": "on, sid, outputs, emitted,\n            )"
+    }
+   ]
+  },
+  {
+   "name": "a03 a transform: write 3 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "source(\n            ctx, target_entity, source_id, outputs, emitted,\n          ) catch {\n            err => raise @runtime.output_write_error(self.handle_id, err)\n          }",
+     "new": "source(\n            ctx, target_entity, source_id, outputs, emitted,\n          )"
+    }
+   ]
+  },
+  {
+   "name": "a04 a transform: write 4 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "urce(\n            ctx, target_relation, source_id, outputs, emitted,\n          ) catch {\n            err => raise @runtime.output_write_error(self.handle_id, err)\n          }",
+     "new": "urce(\n            ctx, target_relation, source_id, outputs, emitted,\n          )"
+    }
+   ]
+  },
+  {
+   "name": "a05 a transform: write 5 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "d_entity(target_entity, fields, emitted) catch {\n                  err => raise @runtime.output_write_error(self.handle_id, err)\n                }",
+     "new": "d_entity(target_entity, fields, emitted)"
+    }
+   ]
+  },
+  {
+   "name": "a06 a transform: write 6 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/transform.mbt",
+     "old": "          properties~,\n                ) catch {\n                  err => raise @runtime.output_write_error(self.handle_id, err)\n                }",
+     "new": "          properties~,\n                )"
+    }
+   ]
+  },
+  {
+   "name": "a07 a projection: write 1 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/keyed_projection.mbt",
+     "old": "UpdateOldRecordPolicy::FullSnapshot,\n  ) catch {\n    err => raise @runtime.output_write_error(self.handle_id, err)\n  }",
+     "new": "UpdateOldRecordPolicy::FullSnapshot,\n  )"
+    }
+   ]
+  },
+  {
+   "name": "a08 a projection: write 2 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/keyed_projection.mbt",
+     "old": "\n      fields,\n      emitted,\n    )\n  }) catch {\n    err => raise @runtime.output_write_error(self.handle_id, err)\n  }",
+     "new": "\n      fields,\n      emitted,\n    )\n  })"
+    }
+   ]
+  },
+  {
+   "name": "a09 a projection: write 3 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/keyed_projection.mbt",
+     "old": " catch {\n            err => raise @runtime.output_write_error(self.handle_id, err)\n          }",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "a10 a projection: write 4 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/keyed_projection.mbt",
+     "old": "emitted)\n      }\n      let created = ctx.create_owned_relation(\n        target_relation,\n        entry.source_id,\n        entry.target_id,\n        emitted,\n        properties=entry.properties,\n      ) catch {\n        err => raise @runtime.output_write_error(self.handle_id, err)\n      }",
+     "new": "emitted)\n      }\n      let created = ctx.create_owned_relation(\n        target_relation,\n        entry.source_id,\n        entry.target_id,\n        emitted,\n        properties=entry.properties,\n      )"
+    }
+   ]
+  },
+  {
+   "name": "a11 a projection: write 5 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/computations/keyed_projection.mbt",
+     "old": " }\n    None => {\n      let created = ctx.create_owned_relation(\n        target_relation,\n        entry.source_id,\n        entry.target_id,\n        emitted,\n        properties=entry.properties,\n      ) catch {\n        err => raise @runtime.output_write_error(self.handle_id, err)\n      }",
+     "new": " }\n    None => {\n      let created = ctx.create_owned_relation(\n        target_relation,\n        entry.source_id,\n        entry.target_id,\n        emitted,\n        properties=entry.properties,\n      )"
+    }
+   ]
+  },
+  {
+   "name": "a12 the asynchronous engine: write 1 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/handle.mbt",
+     "old": "records_in_tx(ctx, entity_name, records) catch {\n            err => raise @runtime.output_write_error(computation, err)\n          }",
+     "new": "records_in_tx(ctx, entity_name, records)"
+    }
+   ]
+  },
+  {
+   "name": "a13 the asynchronous engine: write 2 is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/handle.mbt",
+     "old": "lation_links_in_tx(ctx, rel_name, links) catch {\n            err => raise @runtime.output_write_error(computation, err)\n          }",
+     "new": "lation_links_in_tx(ctx, rel_name, links)"
+    }
+   ]
+  },
+  {
+   "name": "a90 a refusal in a callback is turned into a failure",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/handle.mbt",
+     "old": "    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>\n      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "a91 a column nothing declares is not attributed",
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/write_authorization.mbt",
+     "old": "    ) => failed(\"unknown\", property, entity)",
+     "new": "    ) => { ignore((failed, property, entity)); err }"
+    }
+   ]
+  },
+  {
+   "name": "i01 a row of a computation of properties is refused",
+   "killers": [
+    "src/async_invalidation_scope_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "      @runtime.ComputationTarget::Property(..)\n      | @runtime.ComputationTarget::Properties(..),\n    ) => {\n      if host_id",
+     "new": "      @runtime.ComputationTarget::Property(..),\n    ) => {\n      if host_id"
+    }
+   ]
+  },
+  {
+   "name": "i02 a value computed for one row takes all tasks",
+   "killers": [
+    "src/async_invalidation_scope_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "            Some(rid) => AsyncInvalidationScope::PropertyHost(rid)",
+     "new": "            Some(_) => AsyncInvalidationScope::All"
+    }
+   ]
+  },
+  {
+   "name": "i03 a row is taken for all where there is none",
+   "killers": [
+    "src/async_invalidation_scope_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "    (AsyncInvalidationScope::PropertyHost(_), _) =>\n      raise @runtime.RuntimeError::Unsupported(\n        \"AsyncInvalidationScope::PropertyHost is only valid for Property and Properties targets\",\n      )\n    (AsyncInvalidationScope::All, _) => {",
+     "new": "    _ => {"
+    }
+   ]
+  },
+  {
+   "name": "i04 a row where there is none deletes nothing and says nothing",
+   "killers": [
+    "src/async_invalidation_scope_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/engine.mbt",
+     "old": "    (AsyncInvalidationScope::PropertyHost(_), _) =>\n      raise @runtime.RuntimeError::Unsupported(\n        \"AsyncInvalidationScope::PropertyHost is only valid for Property and Properties targets\",\n      )\n",
+     "new": "    (AsyncInvalidationScope::PropertyHost(_), _) => 0L\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G3  a write goes through beside an older row",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "build_upsert_global_sql(d, unless_older=older is Some(_)),\n    params,",
+     "new": "build_upsert_global_sql(d),\n    params[:6].to_owned(),"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G4  a write kept out is not reported",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "older is Some(older_key) && result.rows_affected == 0L",
+     "new": "older is Some(older_key) && result.rows_affected < 0L"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G5  a lock leaves a row beside an older one",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/global_state.mbt",
+     "old": "build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),\n      params,",
+     "new": "build_ensure_global_placeholder_sql(d, unless_older=false),\n      [params[0]],"
+    }
+   ]
+  },
+  {
+   "name": "k m52a C3  clearing takes an older owner for the start of another",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "older_params.push(@driver.SqlValue::Text(prefix + owner + \":\"))",
+     "new": "older_params.push(@driver.SqlValue::Text(prefix + owner))"
+    }
+   ]
+  },
+  {
+   "name": "k m52a C4  clearing takes the older index of another owner for its own",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "older.push(key + \" = \" + d.placeholder(n))",
+     "new": "older.push(starts_with(n))"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G11.1 an increment leaves a row beside an older one",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "  @driver.SqlValue::Int(n) => {\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvi +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'int', 0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2))\n",
+     "new": "  @driver.SqlValue::Int(n) => {\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvi +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'int', 0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2)) + \" OR 1 = 1\"\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G11.2 an increment leaves a row beside an older one",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": ",\n            )\n          }\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvf +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'float', 0.0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2))\n",
+     "new": ",\n            )\n          }\n          let seed_sql = \"INSERT INTO \" +\n            qdict +\n            \" (\" +\n            qk +\n            \", \" +\n            qvt +\n            \", \" +\n            qvf +\n            \") SELECT \" +\n            d.placeholder(1) +\n            \", 'float', 0.0 WHERE \" +\n            (if older is Some(_) {\n              no_older_row_sql(d, d.placeholder(2)) + \" OR 1 = 1\"\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a G6  an increment kept out is reported as another failure",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n            let _ = self.get_global_value_in_tx(tx, key)\n",
+     "new": "          let rows = tx.query(upd_sql, [@driver.SqlValue::Int(n), ..key_params]) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n"
+    },
+    {
+     "file": "src/storage/atomic.mbt",
+     "old": "          let rows = tx.query(\n            upd_sql,\n            [@driver.SqlValue::Float(f), ..key_params],\n          ) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n            let _ = self.get_global_value_in_tx(tx, key)\n",
+     "new": "          let rows = tx.query(\n            upd_sql,\n            [@driver.SqlValue::Float(f), ..key_params],\n          ) catch {\n            err => raise StorageError::Driver(err)\n          }\n          if rows.length() == 0 {\n            // Refuses when it was the older format that kept the row out.\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of JoinItem is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(\"?\" + start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of ProjectionKey is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(\"?\" + start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of ProjectionSource is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(\"?\" + start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of TransformSource is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(\"?\" + start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of TransformIndex is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(\"?\" + start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of SequenceCounter is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(\"?\" + start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of RealTime is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(\"?\" + start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k m52a O  the older key of Sum is not known",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n",
+     "new": "fn older_internal_state_key(\n  owner : String,\n  slot : InternalStateSlot,\n) -> String? {\n  guard slot.family().older_prefix() is Some(prefix) else { return None }\n  let start = prefix + owner\n  let host = fn(host_id : String?) { host_id.unwrap_or(\"__global__\") }\n  match slot {\n    JoinItem(host_id~, link_id~) => Some(start + \":\" + host_id + \":\" + link_id)\n    Sum(host_id~)\n    | Average(host_id~)\n    | BooleanCounters(host_id~)\n    | Extremum(host_id~)\n    | StateMachine(host_id~) => Some(\"?\" + start + \":\" + host(host_id))\n    RealTime(part~, host_id~) =>\n      Some(start + \":\" + host(host_id) + \":\" + part.token())\n    ProjectionKey(canonical_key~) => Some(start + \":\" + canonical_key)\n    ProjectionSource(source_alias~, source_id~) =>\n      Some(start + \":\" + source_alias + \":\" + source_id)\n    TransformSource(source_id~) => Some(start + \":\" + source_id)\n    TransformIndex => Some(start)\n    SequenceCounter(scope_json~) => Some(start + \":\" + scope_json)\n    Application(..) => None\n  }\n}\n\n///|\n"
+    }
+   ]
+  },
+  {
+   "name": "k F1 older rows are found by a pattern",
+   "killers": [
+    "src/storage/internal_state_key_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/internal_state_key.mbt",
+     "old": "  begins_with(\"__axiom_\") +",
+     "new": "  d.quote_identifier(\"key\") + \" LIKE '__axiom_%'\" +"
+    }
+   ]
+  },
+  {
+   "name": "k T3 only pending older timers stop a request",
+   "killers": [
+    "src/computation_timer_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/async_computations/scheduled_trigger.mbt",
+     "old": "    \"', '\" +\n    ScheduledTriggerStatus::Leased.to_db_string() +\n    \"') LIMIT 1\"",
+     "new": "    \"') LIMIT 1\""
+    }
+   ]
+  },
+  {
+   "name": "k h a value computed at once does not ask who keeps the tasks",
+   "killers": [
+    "src/async_task_table_pin_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  require_one_task_keeper(async_hooks, computation_id, target)\n  for ahook in async_hooks {\n    ahook.on_sync_output_produced",
+     "new": "  for ahook in async_hooks {\n    ahook.on_sync_output_produced"
+    }
+   ]
+  }
+ ]
+}

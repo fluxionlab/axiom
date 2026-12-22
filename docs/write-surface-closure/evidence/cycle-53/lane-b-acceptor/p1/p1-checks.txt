@@ -1,0 +1,40 @@
+# lane-b/p1/run.sh on edb1d33 (the difference from the p1.txt of the worker, on 850e541, follows)
+1c1
+< # P1 on 850e541; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
+---
+> # P1 on edb1d33; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
+3,5c3,5
+< --at 0 sink-encl.tsv: 850e541	rows=139	resolve=139	stale=0 exit=0
+< --at 0 all-edges2.tsv: 850e541	rows=550	resolve=550	stale=0 exit=0
+< --at 2 all-edges2.tsv: 850e541	rows=379	resolve=379	stale=0 exit=0
+---
+> --at 0 sink-encl.tsv: edb1d33	rows=139	resolve=139	stale=0 exit=0
+> --at 0 all-edges2.tsv: edb1d33	rows=550	resolve=550	stale=0 exit=0
+> --at 2 all-edges2.tsv: edb1d33	rows=379	resolve=379	stale=0 exit=0
+
+# a write that asks nothing, called in the Property branch of write_migration_scalar_value_in_tx, whose Global branch asks: not reported
+ src/migration/computation_writes.mbt | 23 +++++++++++++++++++++++
+ src/migration/recompute_executor.mbt |  2 +-
+ 2 files changed, 24 insertions(+), 1 deletion(-)
+(union line)
+entries 268 reached 406 guarded-stops 32 unguarded write declarations 0 excluded 23
+
+# the same write called in apply_event_rebuild_properties_row_in_tx, which does not ask: difference from edb1d33
+1c1
+< # P1 on edb1d33; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
+---
+> # P1 on cef2301; stops: authorize_computation_write authorize_write authorize_output_write own_state_key authorize_rebuild_write
+3,5c3,5
+< --at 0 sink-encl.tsv: edb1d33	rows=139	resolve=139	stale=0 exit=0
+< --at 0 all-edges2.tsv: edb1d33	rows=550	resolve=550	stale=0 exit=0
+< --at 2 all-edges2.tsv: edb1d33	rows=379	resolve=379	stale=0 exit=0
+---
+> --at 0 sink-encl.tsv: cef2301	rows=140	resolve=140	stale=0 exit=0
+> --at 0 all-edges2.tsv: cef2301	rows=551	resolve=551	stale=0 exit=0
+> --at 2 all-edges2.tsv: cef2301	rows=379	resolve=379	stale=0 exit=0
+61c61
+< entries 268 reached 406 guarded-stops 32 unguarded write declarations 0 excluded 23
+---
+> entries 268 reached 407 guarded-stops 32 unguarded write declarations 1 excluded 23
+93a94
+> REPORT	src/migration/computation_writes.mbt:179	zz_unasked_write_in_tx

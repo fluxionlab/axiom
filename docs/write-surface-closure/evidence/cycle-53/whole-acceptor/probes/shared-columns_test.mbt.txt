@@ -1,0 +1,100 @@
+// Acceptor's probe, cycle 53 whole. Three pairs of owners on `Host.p`:
+// a state machine that is not a record state machine and a process that
+// co-owns the column; the fence of a process and the patch or the co-owned
+// column of another; the fence of a process and the foreign key of a relation
+// on a view.
+
+///|
+test "acc53c pairs of owners" {
+  let int = fn(n : String) { @core.Property::int(n, nullable=true) }
+  let process = fn(name : String, fence : String, patched : Bool, co : Bool) {
+    @core.ExternalProcessSpec::new(
+      name~,
+      host_entity="Host",
+      attempt_fence_property=fence,
+      outbox_topic="t",
+      on_failed=if patched {
+        [@core.FieldPatchSpec::new(property="p", expr=Literal(Json::number(1.0)))]
+      } else {
+        []
+      },
+      co_owned_properties=if co { ["p"] } else { [] },
+    )
+  }
+  for shape in [
+    "machine and co-owner", "fence and patch", "fence and co-owner", "fence and foreign key",
+    "foreign key alone",
+  ] {
+    let r = try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "m",
+          entities=[
+            @core.Entity::new("Peer", properties=[int("n")]),
+            @core.Entity::new("Host", properties=[
+              if shape == "machine and co-owner" {
+                @core.Property::string("p", nullable=true)
+              } else {
+                int("p")
+              },
+              int("f"),
+              int("k"),
+            ]),
+            @core.Entity::filtered(
+              "V",
+              base_entity="Host",
+              match_exp=@core.BoolExp::atom("k", Gt(Json::number(0.0))),
+            ),
+          ],
+          relations=if shape.contains("foreign key") {
+            [
+              @core.Relation::new(
+                name=Some("Lk"),
+                source="V",
+                source_property="p",
+                target="Peer",
+                target_property="of",
+                cardinality=ManyToOne,
+              ),
+            ]
+          } else {
+            []
+          },
+          computation_bindings=if shape == "machine and co-owner" {
+            [
+              @core.ComputationBinding::new(
+                target=Property(record="Host", property="p"),
+                spec=StateMachine(
+                  @core.StateMachineSpec::new(
+                    states=[@core.StateNodeSpec::new("idle")],
+                    initial_state="idle",
+                    transfers=[],
+                  ),
+                ),
+              ),
+            ]
+          } else {
+            []
+          },
+          external_processes=match shape {
+            "machine and co-owner" => [process("a", "f", false, true)]
+            "fence and patch" =>
+              [process("a", "p", false, false), process("b", "f", true, false)]
+            "fence and co-owner" =>
+              [process("a", "p", false, false), process("b", "f", false, true)]
+            "fence and foreign key" => [process("a", "p", false, false)]
+            _ => []
+          },
+        ),
+      ])
+      "accepted"
+    } catch {
+      InvalidExternalProcess(process~, detail~) =>
+        "refused, process \{process}: \{detail}"
+      DuplicateDerivedOwner(target~, first_owner~, second_owner~) =>
+        "refused, \{target} has \{first_owner} and \{second_owner}"
+      _ => "refused otherwise"
+    }
+    println("A53Q \{shape}: \{r}")
+  }
+}

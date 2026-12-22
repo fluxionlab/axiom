@@ -1,0 +1,5 @@
+# ci.sh on a clean clone of edb1d33, under the lock; exit 0; git status clean afterwards
+11:Total tests: 91, passed: 91, failed: 0.
+266369:Total tests: 1165, passed: 1165, failed: 0.
+266396:Total tests: 1132, passed: 1132, failed: 0.
+266397:==> All axiom CI gates passed.
