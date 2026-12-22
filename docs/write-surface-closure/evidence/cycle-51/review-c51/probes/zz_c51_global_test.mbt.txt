@@ -1,0 +1,127 @@
+///|
+priv struct Z51vSpy {
+  g1 : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for Z51vSpy with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Z51vSpy with fn before_commit(self, _tx, events) {
+  for ev in events {
+    if ev.record_id == "g1" {
+      self.g1.push(match ev.record { Some(r) => @debug.to_string(r.get("value")); None => "?" })
+    }
+  }
+}
+
+///|
+impl @runtime.RuntimeHook for Z51vSpy with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for Z51vSpy with fn on_async_scheduled(_self, _c, _i, _t, _h, _p) {
+  ()
+}
+
+///|
+fn z51v_schema(async_config : @core.AsyncConfig?) -> @core.Schema raise Error {
+  @core.Schema::compile([@core.SchemaModule::new("z51v",
+    entities=[@core.Entity::new("Src", properties=[@core.Property::int("base")])],
+    dictionaries=[@core.RealDictionary::new("g1", @core.ScalarType::Int), @core.RealDictionary::new("g2", @core.ScalarType::Int)],
+    computation_bindings=[
+      @core.ComputationBinding::new(id=Some("up"), target=Global("g1"), spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="up",
+        data_deps=[@core.DataDepSpec::new("s", @core.DataDepKind::RecordDep(record_name="Src", attribute_query=["base"], match_exp=None))], async_config~))),
+      @core.ComputationBinding::new(id=Some("down"), target=Global("g2"), spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="down",
+        data_deps=[@core.DataDepSpec::new("g", @core.DataDepKind::DictionaryDep(dictionary_name="g1"))]))),
+    ])])
+}
+
+///|
+fn z51v_down(cbs : @computations.ComputationCallbacks) -> Unit {
+  cbs.register_custom_handlers("down", @computations.CustomComputationHandlers::new(
+    compute_full=Some(async fn(ctx, _h, _d) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      match ctx.get_global_value("g1") { Some(Int(n)) => @runtime.ComputationOutput::Value(cwe_int(n * 10L)); _ => @runtime.ComputationOutput::Skip }
+    })))
+}
+
+///|
+async fn z51v_show(ctrl : @runtime.Controller, spy : Z51vSpy) -> String raise Error {
+  "g1=" + @debug.to_string(ctrl.get_global_value("g1")) + " g2=" + @debug.to_string(ctrl.get_global_value("g2")) +
+  " g1 events " + spy.g1.join(",")
+}
+
+///|
+async fn z51v_sync(db : String, driver : &@driver.DatabaseDriver, label : String,
+  body : async (@runtime.ComputationContext) -> @runtime.ComputationOutput raise @runtime.RuntimeError) -> Unit raise Error {
+  let schema = z51v_schema(None)
+  let on : Ref[Bool] = { val: false }
+  let cbs = @computations.ComputationCallbacks::new()
+  z51v_down(cbs)
+  cbs.register_custom_handlers("up", @computations.CustomComputationHandlers::new(
+    compute_full=Some(async fn(ctx, _h, _d) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+      if on.val { body(ctx) } else { @runtime.ComputationOutput::Skip }
+    })))
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let spy : Z51vSpy = { g1: [], }
+  ctrl.register_hook(spy)
+  ctrl.setup()
+  on.val = true
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("base", cwe_int(1L))]))
+  println("V " + db + " sync " + label + ": " + z51v_show(ctrl, spy))
+}
+
+///|
+async fn z51v_async(db : String, driver : &@driver.DatabaseDriver, label : String,
+  compute : async (@runtime.ComputationContext, String?) -> @async_computations.AsyncComputeOutcome,
+  async_return : async (@async_computations.AsyncReturnContext, Json?, Json) -> @async_computations.AsyncReturnApplyResult) -> Unit raise Error {
+  let config = @core.AsyncConfig::new()
+  let schema = z51v_schema(Some(config))
+  let cbs = @computations.ComputationCallbacks::new()
+  z51v_down(cbs)
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let spy : Z51vSpy = { g1: [], }
+  ctrl.register_hook(spy)
+  let eng = @async_computations.AsyncComputationEngine::new()
+  eng.register(@async_computations.AsyncComputationDef::new("up", @runtime.ComputationTarget::Global("g1"),
+    data_dep_sources=["Src"], watched_properties=Map([("Src", ["base"])]), config~, skip_setup_init=Some(true), compute~, async_return~))
+  eng.attach(ctrl)
+  ctrl.setup()
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("base", cwe_int(1L))]))
+  for task in eng.list_tasks(driver, "up") {
+    let _ = eng.complete_task_as_worker(driver, "up", task.id, Json::string("done"))
+    let _ = eng.handle_async_return(ctrl, "up", task.id)
+  }
+  println("V " + db + " async " + label + ": " + z51v_show(ctrl, spy))
+}
+
+///|
+async fn z51v_all(db : String, mk : async (String, async (&@driver.DatabaseDriver) -> Unit raise Error) -> Unit raise Error) -> Unit raise Error {
+  let set = async fn(ctx : @runtime.ComputationContext, n : Int64) -> Unit raise @runtime.RuntimeError { ctx.set_owned_global_value("g1", cwe_int(n)) }
+  mk("v1", async fn(d) { z51v_sync(db, d, "Value only (control)", fn(_c) { Value(cwe_int(5L)) }) })
+  mk("v2", async fn(d) { z51v_sync(db, d, "set, Skip", async fn(c) -> @runtime.ComputationOutput raise @runtime.RuntimeError { set(c, 5L); Skip }) })
+  mk("v3", async fn(d) { z51v_sync(db, d, "set, same Value", async fn(c) -> @runtime.ComputationOutput raise @runtime.RuntimeError { set(c, 5L); Value(cwe_int(5L)) }) })
+  mk("v4", async fn(d) { z51v_sync(db, d, "set, other Value", async fn(c) -> @runtime.ComputationOutput raise @runtime.RuntimeError { set(c, 5L); Value(cwe_int(6L)) }) })
+  mk("v5", async fn(d) { z51v_sync(db, d, "set twice the same, Skip", async fn(c) -> @runtime.ComputationOutput raise @runtime.RuntimeError { set(c, 5L); set(c, 5L); Skip }) })
+  mk("v6", async fn(d) { z51v_sync(db, d, "set, Mutations", async fn(c) -> @runtime.ComputationOutput raise @runtime.RuntimeError { set(c, 5L); Mutations }) })
+  let later : async (@runtime.ComputationContext, String?) -> @async_computations.AsyncComputeOutcome = async fn(_c : @runtime.ComputationContext, _h : String?) { @async_computations.AsyncComputeOutcome::Async(args=Json::null(), freshness_key=None) }
+  let resolved : async (@runtime.ComputationContext, String?) -> @async_computations.AsyncComputeOutcome = async fn(_c : @runtime.ComputationContext, _h : String?) { @async_computations.AsyncComputeOutcome::Resolved(result=Json::null(), args=Json::null()) }
+  mk("v7", async fn(d) { z51v_async(db, d, "compute: set, Skip", async fn(c, _h) { set(c, 5L); Skip }, fn(_r, _a, _b) { NoOp }) })
+  mk("v8", async fn(d) { z51v_async(db, d, "resolved: set, NoOp", resolved, async fn(r, _a, _b) { set(r.comp_ctx, 5L); NoOp }) })
+  mk("v9", async fn(d) { z51v_async(db, d, "delivered: set, NoOp", later, async fn(r, _a, _b) { set(r.comp_ctx, 5L); NoOp }) })
+  mk("va", async fn(d) { z51v_async(db, d, "delivered: Value only (control)", later, fn(_r, _a, _b) { Value(cwe_int(5L)) }) })
+  mk("vb", async fn(d) { z51v_async(db, d, "delivered: set, other Value", later, async fn(r, _a, _b) { set(r.comp_ctx, 5L); Value(cwe_int(6L)) }) })
+}
+
+///|
+async test "z51v a global value written through the context" {
+  z51v_all("sqlite", async fn(_n, body) {
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    body(d)
+    d.close()
+  })
+  z51v_all("postgres", async fn(n, body) { let _ : Unit = @driver.with_isolated_pg_db("z51" + n, async fn(pg) { body(pg) }) })
+}
