@@ -1,0 +1,80 @@
+=== 5728649 native src/zz_c51_seqname_test.mbt
+sqlite S1 same name, equal specs: compile: accepted
+sqlite S1 same name, equal specs: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S1 same name, equal specs: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+sqlite S1 same name, equal specs: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+sqlite S2 same name, each seeded from its own rows: compile: accepted
+sqlite S2 same name, each seeded from its own rows: existing InvB no=2
+sqlite S2 same name, each seeded from its own rows: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S2 same name, each seeded from its own rows: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+sqlite S2-control distinct names: compile: accepted
+sqlite S2-control distinct names: existing InvB no=2
+sqlite S2-control distinct names: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S2-control distinct names: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+sqlite S3 same name, steps 1 and 10: compile: accepted
+sqlite S3 same name, steps 1 and 10: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S3 same name, steps 1 and 10: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(11))
+sqlite S3 same name, steps 1 and 10: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(12))
+sqlite S4 same name, scoped by tenant and by region: compile: accepted
+sqlite S4 same name, scoped by tenant and by region: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+sqlite S4 same name, scoped by tenant and by region: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+sqlite S4 same name, scoped by tenant and by region: create InvB(tenant=other,region=x,manual=None) -> no=Some(Int(3))
+sqlite InvA no=Some(Int(1))
+sqlite increment of another computation's counter accepted: Int(501)
+sqlite trigger: accepted
+sqlite InvA no=Some(Int(502))
+postgres S1 same name, equal specs: compile: accepted
+postgres InvA no=Some(Int(1))
+postgres S1 same name, equal specs: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres increment of another computation's counter accepted: Int(501)
+postgres trigger: accepted
+postgres S1 same name, equal specs: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+postgres InvA no=Some(Int(502))
+postgres S1 same name, equal specs: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+postgres S2 same name, each seeded from its own rows: compile: accepted
+postgres S2 same name, each seeded from its own rows: existing InvB no=2
+postgres S2 same name, each seeded from its own rows: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres S2 same name, each seeded from its own rows: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+postgres S2-control distinct names: compile: accepted
+postgres S2-control distinct names: existing InvB no=2
+postgres S2-control distinct names: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres S2-control distinct names: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(3))
+postgres S3 same name, steps 1 and 10: compile: accepted
+postgres S3 same name, steps 1 and 10: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres S3 same name, steps 1 and 10: create InvB(tenant=x,region=r,manual=None) -> no=Some(Int(11))
+postgres S3 same name, steps 1 and 10: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(12))
+postgres S4 same name, scoped by tenant and by region: compile: accepted
+postgres S4 same name, scoped by tenant and by region: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(1))
+postgres S4 same name, scoped by tenant and by region: create InvA(tenant=x,region=r,manual=None) -> no=Some(Int(2))
+postgres S4 same name, scoped by tenant and by region: create InvB(tenant=other,region=x,manual=None) -> no=Some(Int(3))
+Total tests: 2, passed: 2, failed: 0.
+=== 5728649 native src/zz_c51_n8_test.mbt
+N8-control sqlite invoice tenant=A no=Some(Int(1))
+N8-control sqlite invoice tenant=A no=Some(Int(2))
+N8-control sqlite reserve with the declared spec: [3]
+N8-control sqlite invoice tenant=A no=Some(Int(4))
+N8-control sqlite invoice tenant=B no=Some(Int(1))
+N8 sqlite invoice tenant=A no=Some(Int(1))
+N8 sqlite reserve with forged step: [1001]
+N8 sqlite reserve on a fresh scope with forged initial_value: [900]
+N8 sqlite ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 sqlite reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 sqlite invoice tenant=A no=Some(Int(8052))
+N8 sqlite invoice tenant=B no=Some(Int(901))
+N8-control postgres invoice tenant=A no=Some(Int(1))
+N8-control postgres invoice tenant=A no=Some(Int(2))
+N8-control postgres reserve with the declared spec: [3]
+N8-control postgres invoice tenant=A no=Some(Int(4))
+N8-control postgres invoice tenant=B no=Some(Int(1))
+N8 postgres invoice tenant=A no=Some(Int(1))
+N8 postgres reserve with forged step: [1001]
+N8 postgres reserve on a fresh scope with forged initial_value: [900]
+N8 postgres ScopedSequenceHandle::reserve_sequence_range with step 50: [1051]
+N8 postgres reserve_sequence_range_in_tx inside n8_app: [8051]
+N8 postgres invoice tenant=A no=Some(Int(8052))
+N8 postgres invoice tenant=B no=Some(Int(901))
+Total tests: 1, passed: 1, failed: 0.
+=== 5728649 native src/zz_c51_oldkey_test.mbt
+sqlite persisted old-format counter 41, next create: no=Some(Int(42))
+postgres persisted old-format counter 41, next create: no=Some(Int(42))
+Total tests: 1, passed: 1, failed: 0.

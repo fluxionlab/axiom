@@ -1,0 +1,33 @@
+///|
+/// A counter persisted in the old key format, then a create under the new one.
+async fn z51_old(label : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let declared = @axiom.ScopedSequenceSpec::new(name="inv_no", scope=z51_scope("tenant"))
+  let schema = @axiom.Schema::compile([
+    @axiom.SchemaModule::new("z51o", entities=[z51_entity("InvA")], computation_bindings=[z51_bind("inv_no_seq", "InvA", declared)]),
+  ])
+  let key = @axiom.encode_scoped_sequence_key(declared, Map([("k", @axiom.SqlValue::Text("x"))]))
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema))
+  ctrl.setup()
+  let _ = driver.execute(
+    "INSERT INTO \"_RealDictionary_\" (\"key\",\"value_type\",\"value_int\") VALUES ('__axiom_seq__:inv_no:" + key + "','int',41)",
+    [],
+  )
+  // A second controller on the same database that never calls setup, as a worker process may.
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema))
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let out = try {
+    let r = tw.create_fact("InvA", Map([("tenant", @axiom.SqlValue::Text("x")), ("region", @axiom.SqlValue::Text("r"))]))
+    let st = ctrl.find_records("InvA", match_exp=@axiom.MatchExp::Eq("id", @axiom.SqlValue::Text(r.id().unwrap_or(""))))
+    "no=" + @debug.to_string(st[0].get("no"))
+  } catch { e => "REFUSED " + @debug.to_string(e) }
+  println(label + " persisted old-format counter 41, next create: " + out)
+}
+
+///|
+async test "z51 old-format counter" {
+  let s = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = s
+  z51_old("sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("z51old", async fn(pg) { z51_old("postgres", pg) })
+}

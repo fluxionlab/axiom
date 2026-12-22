@@ -1,0 +1,15 @@
+== src/zz_c51_seqname_test.mbt	Total tests: 2, passed: 2, failed: 0.
+== src/zz_c51_n8_test.mbt	Total tests: 1, passed: 1, failed: 0.
+== src/zz_c51_oldkey_test.mbt	Total tests: 1, passed: 1, failed: 0.
+== src/computations/scoped_sequence_contract_test.mbt	Total tests: 8, passed: 8, failed: 0.
+== src/computations/scoped_sequence_host_boundary_test.mbt	Total tests: 6, passed: 6, failed: 0.
+== src/computations/v2_sequence_range_and_realtime_timer_test.mbt	Total tests: 4, passed: 4, failed: 0.
+== src/computations/v2_pg_concurrency_stress_test.mbt	Total tests: 7, passed: 7, failed: 0.
+== src/computations/event_computation_generative_fuzz_test.mbt	Total tests: 3, passed: 3, failed: 0.
+== src/computations/computations_test.mbt	Total tests: 12, passed: 12, failed: 0.
+== src/migration/execution_contract_wbtest.mbt	Total tests: 2, passed: 2, failed: 0.
+== src/migration/kill_resume_contract_wbtest.mbt	Total tests: 2, passed: 2, failed: 0.
+== src/facade_test.mbt	Total tests: 9, passed: 9, failed: 0.
+== src/mesh_reference_archetype_test.mbt	Total tests: 4, passed: 4, failed: 0.
+== src/full_stack_parity_e2e_test.mbt	Total tests: 2, passed: 2, failed: 0.
+== src/vertical_spine_e2e_test.mbt	Total tests: 5, passed: 5, failed: 0.
