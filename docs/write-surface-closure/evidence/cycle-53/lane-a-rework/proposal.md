@@ -58,7 +58,7 @@
    - 没有试的：别的聚合、`Custom` 的记录依赖（读码上它读到的就是 `find_relations`）、关系的视图（读码上会为 `In1` 的行报进出视图的事件）。
    - 证据 `R/probes/read-side-runtime.txt`、`read-side-migration.txt`。
    - 「读出再逐条删」的 `delete_computation_rows_in_tx`：多读出的行在删的一侧被挡住，迁移完成，别的行不变（`takeover_merged_input_wbtest.mbt`）。
-   - 「读出再判断」的 `rows_of_replaced_computations_in_tx`（`computation_succession.mbt`，B 路的文件，没有改）**会误拒**：上一个计算没有记下自己的行、`Lk` 一条连接也没有时，`In1` 的列有值就报 `UnrebuildableComputation`；没有值则迁移成功（`R/probes/takeover-without-account.txt`，两种形状，两库）。失败关闭，报错里写的两步走法可以走（读码，没有在这一形状上试）。读的一侧改好之后它随之消失。
+   - 「读出再判断」的 `rows_of_replaced_computations_in_tx`（`computation_succession.mbt`，B 路的文件，没有改）**会误拒**：上一个计算没有记下自己的行、`Lk` 一条连接也没有时，`In1` 的列有值就报 `UnrebuildableComputation`；没有值则迁移成功（`R/probes/takeover-without-account.txt`，两种形状，两库）。失败关闭，报错里写的两步走法在这一形状上试过，走得通。读的一侧改好之后它随之消失。
 2. **迁移按整张表数行，多拒**（既有，失败关闭，没有写任何行）：
    - 计算接手合并实体的输入上的一个属性：别的输入有行时总是拒绝，报 `live non-null count drifted`，没有可走的迁移（`R/probes/property-takeover-native.txt`，两库）。改法与第 3 节相同，数的时候加同一个条件，约二十行。
    - 保留旧值接手时的非空核对、无种子序列的空表核对：读码得出，没有试。

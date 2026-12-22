@@ -52,6 +52,11 @@ async test "zz takeover" {
         let c2 = zt_controller(false, driver, shape, "u")
         let out = crp_migrate(engine, c2).split("\n").map(s => s.trim().to_owned()).join(" ")
         println("ZT \{shape}, In1 has the column: \{set}, Lk has no link -> \{out}")
+        if out != "ok" {
+          let one = crp_migrate(engine, zt_controller(false, driver, shape, ""))
+          let two = crp_migrate(engine, c2)
+          println("ZT   in two steps -> \{one}, \{two}")
+        }
       })
     }
   }
