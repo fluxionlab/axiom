@@ -52,7 +52,7 @@ fix-commit: 8b7dec2
   | 内建序列 handle 分配号码 | 与绑定的声明比较，不相等就拒绝 |
   | `ComputationContext::schedule_timer`、`ScheduledTriggerEngine` 的 `on_schedule_timer` | 前者只收宿主、名字与时间；后者是公开的，写之前再核对一次 |
   | `insert_pending_task_in_tx`、`invalidate_unapplied_in_tx`、两个触发器引擎的 `before_commit` | 同一机制；归该任务第 (6c) 步 |
-  | 迁移的 11 处写声明 | 同一机制；归该任务第 (6c) 步 |
+  | 迁移的 11 处写声明 | 第 (6c) 步修复：`2026-12-22-migration-writes-what-a-computation-does-not-own.md` |
 
 - 持久化的旧数据：
   - 旧格式的状态键说不清是谁的，库里有任何一行时，没有一条路径读、写、锁、删计算状态而不报错（`OlderInternalState`），清理之后不用重启。测试在 `src/internal_state_key_test.mbt`、`src/storage/internal_state_key_test.mbt`、`src/migration/internal_state_key_wbtest.mbt`。

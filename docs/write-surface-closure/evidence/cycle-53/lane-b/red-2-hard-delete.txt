@@ -1,0 +1,7 @@
+# tests of the working tree on 7c46de1, code of 7c46de1
+native	ESCAPE-PROOF: red [test-failure]	*asks for the rows it deletes*
+native	ESCAPE-PROOF: red [test-failure]	*nobody approved deletes nothing*
+native	ESCAPE-PROOF: red [test-failure]	*deletes the jobs approved*
+js	ESCAPE-PROOF: red [test-failure]	*asks for the rows it deletes*
+js	ESCAPE-PROOF: red [test-failure]	*nobody approved deletes nothing*
+js	ESCAPE-PROOF: red [test-failure]	*deletes the jobs approved*

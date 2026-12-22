@@ -1,0 +1,10 @@
+# A sequence declared under the same id and name on another record (H1.no, three rows, then H2.no); working tree on 248dadb with the fix of step 7, native. 'true' is PostgreSQL.
+Z8 false from=false H2 had 0: ok H2=(Some(Text("new")), Some(Int(4)))
+Z8 true from=false H2 had 0: ok H2=(Some(Text("new")), Some(Int(4)))
+Z8 false from=false H2 had 2: ok H2=(Some(Text("old")), Some(Int(2))) (Some(Text("new")), Some(Int(4)))
+Z8 true from=false H2 had 2: ok H2=(Some(Text("old")), Some(Int(2))) (Some(Text("new")), Some(Int(4)))
+Z8 false from=true H2 had 2: ok H2=(Some(Text("old")), Some(Int(2))) (Some(Text("new")), Some(Int(4)))
+Z8 true from=true H2 had 2: ok H2=(Some(Text("old")), Some(Int(2))) (Some(Text("new")), Some(Int(4)))
+Z8 false from=true H2 had 9: ok H2=(Some(Text("old")), Some(Int(9))) (Some(Text("new")), Some(Int(10)))
+Z8 true from=true H2 had 9: ok H2=(Some(Text("old")), Some(Int(9))) (Some(Text("new")), Some(Int(10)))
+Total tests: 1, passed: 1, failed: 0.

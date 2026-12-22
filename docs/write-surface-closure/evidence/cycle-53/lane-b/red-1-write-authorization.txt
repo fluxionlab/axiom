@@ -1,0 +1,13 @@
+# tests of the working tree on afe1f0c, code of afe1f0c
+native	ESCAPE-PROOF: red [test-failure]	*returns a patch with a column*
+native	ESCAPE-PROOF: red [test-failure]	*writes no column its target*
+native	ESCAPE-PROOF: green	*returns a patch of all or some*
+native	ESCAPE-PROOF: green	*writes the state column its target has*
+native	ESCAPE-PROOF: green	*whose target has their existence*
+native	ESCAPE-PROOF: green	*without a handle writes*
+js	ESCAPE-PROOF: red [test-failure]	*returns a patch with a column*
+js	ESCAPE-PROOF: red [test-failure]	*writes no column its target*
+js	ESCAPE-PROOF: green	*returns a patch of all or some*
+js	ESCAPE-PROOF: green	*writes the state column its target has*
+js	ESCAPE-PROOF: green	*whose target has their existence*
+js	ESCAPE-PROOF: green	*without a handle writes*

@@ -1,0 +1,5 @@
+# tests of the working tree on 926e60e, code of c8616c4
+native	ESCAPE-PROOF: red [test-failure]	*for an operator to decide on*
+native	ESCAPE-PROOF: red [test-failure]	*takes no notice of the account*
+js	ESCAPE-PROOF: red [test-failure]	*for an operator to decide on*
+js	ESCAPE-PROOF: red [test-failure]	*takes no notice of the account*

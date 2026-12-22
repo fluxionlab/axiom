@@ -1549,8 +1549,7 @@ fn MigrationDependencyGraph::has_dependency_edge(
       if (ca.target_kind == "entity" || ca.target_kind == "relation") &&
         reach_a.channels.contains("lifecycle:" + hr) {
         return true
-      } else if ca.target_kind == "property" &&
-        ca.target_property == Some(@core.hard_deletion_property_name) &&
+      } else if ca.decides_existence() &&
         ca.target_record != hr &&
         reach_a.channels.contains("lifecycle:" + hr) &&
         !self.has_data_edge(reach_b, cons_a) {
