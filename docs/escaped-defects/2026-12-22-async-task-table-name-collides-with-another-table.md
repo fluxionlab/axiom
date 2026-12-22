@@ -14,6 +14,8 @@ fix-commit: 7b1c2703a1fa7ede3cf8736d273c467fed7ac397
 
 修复与跟踪：按该任务价值判断 P-13，跟踪去向是该任务的设计与评审账本，不开 issue、不在 issue 上评论。
 
+合并时的加注（该任务运行期复评 c48，评审账本 N-77）：本条「钉住放行即推出同样的量」的蕴含，对列名里含分隔符的定义目前不成立（该任务第 48 圈 A 路验收记录的卡片 4：目标的键用逗号连接列名而不转义，`Properties(Acct, ["name,note"])` 与声明的 `[name, note]` 得同一个键）。它由该任务 M-04 第 (6a) 步在键的编码处修复，届时更新本条的症状、根因与 `fix-commit`；在那之前 `status: closed` 只对本条已列出的形态成立。
+
 ## Escaped defect
 
 - 症状：异步计算的任务表名取自 `AsyncConfig.task_record_name`（为空时由目标推出），引擎与迁移引擎按这个名字建表、建索引，并执行 `DELETE ... WHERE status IN ('pending', 'success')`、`UPDATE` 等语句。名字等于同库里另一张表的物理名时，这些语句作用在那张表上：

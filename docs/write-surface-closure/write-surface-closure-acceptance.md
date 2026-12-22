@@ -1655,6 +1655,1201 @@
 
 ---
 
+# 验收记录 · 第 43 圈 A 路（M-04 第 (5a) 步）
+
+本文件是第 43 圈 A 路的验收结论。按设计第 6 节「派发的补充」(2)「各路写哪些文件」，它写在本路证据目录，合并后由主 agent 原样拼进验收记录。
+
+**判据来源：**
+- `ea8c3ce` 上的验收记录（下称「上一版记录」）A 路一节的「下一步要达成的结果」第 1–3 条与「门禁」；
+- `ea8c3ce` 的状态头 `next-step` 与 `retro.md` 最后两条主 agent 的派发记录：本步做第 1–3 条与预期第 1、2 条，另加 A1（账本 N-57 (1)，事实在上一版记录 B 路一节「不阻塞的记录」第 1 条），第 4 条与预期第 3 条留给第 (5b) 步；
+- 设计 D-13、F-16、R-10，契约 1 A 类第 (7) 段，契约 3 B 类、C 类，第 6 节 M-04。
+
+工作者提案在同目录 `proposal.md`，工作者的运行记录在同目录 `retro-entry.md`。
+
+第 43 圈 A 路验收者，Claude Opus 5.5（新起）。
+
+**核验对象。** 本路分支 `claude/charming-noyce-71b73c-lane-a` 的 `d9d3633`；`src/` 最后一次改动在 `40ff5e7`，两者的 `src/` 相同。改 `src/` 的提交：红测试 `043a734`、修复 `321fac5`、迁移一侧的红测试 `5fabe8c`、迁移一侧的修复 `8815f70`、补测试 `52e6566` 与 `553378e`、补正 `40ff5e7`。核验都在本角色暂存子目录里 `d9d3633` 的干净克隆上做。
+
+**读序（如实记录）。**
+1. 提交号取自派发说明（`ea8c3ce`、`d9d3633`、`ad3a996`、`40ff5e7`），其余用 `git log --format='%h %p'`、`%ci` 与逐个提交的 `git diff --name-only` 取得。逐个提交的文件清单里看到了工作者证据的文件名。
+2. 读任务文件「验收者」段、设计与上一版记录，建判据。
+3. 本步的 `src/` 差异与四个新测试文件是核验对象，直接读了。CI、红转绿、变体、模块之外的攻击、自己的探针、普查与各门禁都由本角色自跑。`06-new-pub-lines.sh` 的输出里看到了新增两行的编号 HX-144、HX-145。
+4. 独立判断写在 `acceptor/01-independent-judgment.md`，连同 `acceptor/` 下的全部输出单独提交为 `7e4004f`。在此之前没有打开 `proposal.md`、`retro-entry.md`、步提交说明、`test-changes.md` 本步的差异、两个台账新条目、`population-additions.md` 新增行的内容与工作者证据目录里的文件。
+5. **更正（顾问意见后查出，事实在 `acceptor/03-post-advisor-checks.txt` 第 1 节）。** `01` 第 12 行写「除 `gates.sh` 内部外没有运行 `--stat`」，这句不成立：
+   - 在 `7e4004f` 之前，本角色直接运行过三次 `git diff --stat`：五份治理文件，输出为空；`ea8c3ce d9d3633 -- src`，看到了文件名与行数；C2-54 所在文件在 `e225a67..ea8c3ce` 的差异。派发说明禁止带 `--stat` 的命令。
+   - 还对 `ad3a996` 的 `docs` 运行过一次 `git grep`，范围包含工作者新写的台账条目与 `test-changes.md`；显示的 20 行都是更早圈的证据。
+   - 在暂存子目录之外（`/tmp`）建过两个临时文件，都已删除。
+   - 这些是否构成偏离、对独立性有无影响，本角色不自判，交主 agent 与下一次复评。
+6. 之后读了这些文件，比对结果写在下文「根因与范围」第 6 条。C2-54 的 D1–D4 四组是在读过工作者材料之后核对的（见「已核验并锁定保留的条目」）；这一点同样交主 agent 与复评判断。
+7. 顾问调用在初稿 `ef34355` 之后。按意见补做的核对在 `acceptor/03-post-advisor-checks.txt`，处理见 `retro-entry.md` 本角色一条。
+
+**本圈输出**在 `acceptor/`。`01-independent-judgment.md` 逐条写了命令与对应的输出文件；脚本 `run-probes.sh`（探针 `acc43_probes_test.mbt.txt`）、`mutations43.py`、`outsider43.py` 也在这里。
+
+**结论：不接受。M-04 仍为 `开放`；`next-step` 的 A 路仍指向 M-04 第 (5a) 步，只返工卡片 1。**
+- **成立的部分（锁定，见「已核验并锁定保留的条目」）。** D-13 (i) 先红后绿，模块之外的攻击修复前成功、修复后被拒，对照照常硬删除；`hard_delete_host_in_tx` 的两个调用点各有依据；受影响的既有测试恰为 C2-54 一个，第二类裁定成立；A1 在 `attach`、`on_setup`、三个按控制器的引擎函数与迁移三个入口上的拒绝，两库相同，先红后绿；实体名与框架表名的普查；`ci.sh` 退出码 0，82 / 869 / 836；各项不得退化成立。
+- **不成立的部分（卡片 1，阻塞）。** 引擎在 `attach` 之后注册、其后没有经过 `on_setup` 的定义，任务表名不经对照。三种时序都复现了，同名实体 `Tk` 的 3 行里删掉 2 行，SQLite 与 PostgreSQL 都是这样：
+  - 定义在 `setup` 之后注册，宿主行被删除时，生命周期钩子 `on_mutations_propagated` 对这个名字执行 `DELETE` 与 `UPDATE`；引擎经 `attach` 登记或只经 `register_async_hook` 登记，结果相同；
+  - 定义在 `attach` 与一次跳过初始化的 `setup` 之间注册，`on_setup` 不被调用，删除宿主时同上。实测的是 `setup_with_mode(Attach)`；`SetupAcceptanceHook` 返回 `SkipInit` 或 `Handled` 时同样不调 `on_setup`，这一点只读了码（`controller.mbt:2114`–`:2128`），未运行；
+  - 定义在 `setup` 之后注册、id 等于控制器里一个同步计算的 id，该计算产出值时钩子 `on_sync_output_produced` 以 `All` 范围对这个名字执行失效 `DELETE`。
+  - 派发写明的「同名实体的行不动」在这些路上不成立。
+
+**进度量（M-04，按「派发的补充」(2)「圈与状态头」写在本路）：** `ungated-plumbing(down)`：1 → **1**。本角色在 `d9d3633` 上运行 `evidence/cycle-34/acceptor/m04-initial.sh`：17 个符号只剩 TR-158 `ComputationContext::ensure_group_host_by_key` 未加闸（`acceptor/m04-initial-d9d3633.txt`）。本步关闭的两条路不是这个量的成员。
+
+**对上一圈预期的核对**（上一版记录 A 路「下一圈的预期」；派发把第 3 条移到第 (5b) 步，另加一条）：
+1. **命中。** 预期：「第 (7) 段的红测试在修复前的提交上是 `red [test-failure]`，在步提交上是 `green`；应当通过的对照在两边都通过；台账有条目或更新」。
+   - `escape-proof.sh src/runtime ea8c3ce 'record patch hard deletion*'`：native、js 都是 3 测 2 败，`red [test-failure]`，两处都是 `(false, 0) != (true, 1)`；对照通过。对 `40ff5e7` 两个目标 3/3，`green`。
+   - 台账条目 `docs/escaped-defects/2026-12-22-record-patch-hard-deletion-without-declaration.md`，`fix-commit` 能被 git 解析。
+2. **命中。** 预期：「`ci.sh` 退出码 0，测试数在 82 / 857 / 824 上只增不减，或每处减少都有登记；第二类单元在 `test-changes.md` 有处置行」。实测 82 / 869 / 836（`acceptor/ci-summary.txt`），+12 等于四个新文件的测试块数；C2-54 有一节。
+3. **不在本步。** R-10 判据的全树运行，派发移到第 (5b) 步。
+4. **命中（派发加的一条）。** 预期：「A1 的红测试在修复前的提交上是 red [test-failure]、在步提交上是 green，两库相同」。
+   - 引擎一侧：`ea8c3ce` 上 native、js 都是 5 测 4 败，`40ff5e7` 上 5/5。
+   - 迁移一侧：去掉引用新符号的名字测试后，`ea8c3ce` 上 3 测 2 败，`40ff5e7` 上 3/3。
+   - 两库的测试期望同一个值，都通过。
+   - 这条预期按字面命中，但它的测试没有覆盖卡片 1 的时序，见下文。
+
+**预计投入。**
+- 工作者：计划 60–120 分钟（含 R-10，派发后移出）。按提交时刻约 52 分钟（派发 `ea8c3ce` 02:17:47，最后一个提交 `d9d3633` 03:09:34）。
+- 验收者：计划 50–70 分钟，实际见本路 `retro-entry.md` 本角色一条。
+
+**两路试行的对照量（设计第 7 节 B6）**：本路本步首验接受 0/1，阻塞卡片 1。
+- 累计：第 38 圈起的两路轮是 38、40、41、42、43，已满 4 个，本圈作 B6 判定；第 43 圈 B 路验收没有写这一判定。
+- 各路各步首验接受 9/10（不计 B 路的 R-10 判据试跑为 8/9）；阻塞卡片每步 0.1（1/10，或 1/9 ≈ 0.11）。
+- 基线首验接受 6/8、每步阻塞卡片 0.375（设计第 7 节「对照量」），两项都不比基线差，按 B6 继续两路。
+- B 路各圈没有写 B6 行，按「该步只有一份验收结论」计为首验；逐圈来源在 `acceptor/03-post-advisor-checks.txt` 第 6 节。
+
+## 未闭合缺陷
+
+### 卡片 1：引擎在 `attach` 之后注册、其后没有经过 `on_setup` 的定义，任务表名不经对照，经生命周期钩子删改同名实体的行（阻塞）
+
+- **现象（三种时序，都已运行）。**
+  - **P3，`setup` 之后注册。** 先 `attach` 引擎（没有定义，或只有不撞名的定义），再 `setup` 控制器，之后 `register` 一个定义：`Property` 目标、宿主实体 `Hst`、任务表名 `Tk`、`orphan_policy = DeleteOnHostDelete`。删掉一行 `Hst` 时，钩子 `on_mutations_propagated` 调 `detach_host_tasks_on_delete_in_tx`（`engine.mbt:360` 起），对 `"Tk"` 执行 `DELETE … WHERE host_record_id = ? AND status IN ('pending','success')` 与 `UPDATE … SET host_record_id = NULL`。实体 `Tk` 有 `host_record_id`、`status` 两列，原有 3 行（`pending`、`done`、`success`），删后只剩 `t2/done`。
+  - **P6，在 `attach` 与跳过初始化的 `setup` 之间注册。** 第一个控制器先建好库；第二个控制器 `attach` 引擎（无定义）、`register` 同样的定义、`setup_with_mode(Attach)`。这一模式不调 `on_setup`（`controller.mbt:2114`–`:2128`），删除宿主时结果同 P3。`SetupAcceptanceHook` 返回 `SkipInit` 或 `Handled` 也不调 `on_setup`：只读码，未运行。
+  - **P7，`setup` 之后注册、id 与控制器里的同步计算相同。** schema 有一个 `Global` 目标的 `Count(Hst)`，绑定 id `hst_count`。`setup` 之后注册 id 为 `hst_count`、`Global` 目标、任务表名 `Tk` 的定义，然后建一行 `Hst`。该同步计算产出值时，调度器调 `on_sync_output_produced(tx, "hst_count", …)`。引擎在自己的 id 索引里查到这个定义，以 `All` 范围执行 `invalidate_unapplied_in_tx`：`DELETE FROM "Tk" WHERE status IN (…)`，只需要 `status` 一列。结果同上。
+- **证据。**
+  - P3：`acceptor/probes-40ff5e7.txt` 中三处 `[after] Tk rows: 1 ["t2/done"]`：
+    - SQLite，经 `attach` 登记；
+    - SQLite，只经公开的 `Controller::register_async_hook` 在 `setup` 之后登记；
+    - PostgreSQL（`127.0.0.1:55439` 的隔离库），经 `attach` 登记。
+  - P6、P7：`acceptor/probes2-40ff5e7.txt`，SQLite 与 PostgreSQL 都是 `[after] Tk rows: 1 ["t2/done"]`。
+  - 对照：三者都改用默认任务表名，分别报 `no such table: _AsyncTask_Hst_name` 或 `no such table: _AsyncTask_hst_count`，`Tk` 三行都在。
+  - `ea8c3ce` 上结果相同（`acceptor/probes-ea8c3ce.txt`、`acceptor/probes2-ea8c3ce.txt`）。
+  - 复现：脚本 `acceptor/run-probes.sh <提交> <输出>`，探针源码 `acceptor/acc43_probes_test.mbt.txt` 的 `acc_p3`、`acc_p6`、`acc_p7`。
+- **根因机制 · 模块。** 手工注册表遗漏 · `src/async_computations`。
+  - 不变量「引擎对任务表的语句不落在别的表上」是按入口逐个补检查实现的：`attach`、`on_setup`、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`。
+  - `attach` 之后注册的定义只在 `on_setup` 被调用时才受检查，而 `on_setup` 不一定在注册之后发生：`setup` 已经跑过，或这次 `setup` 跳过初始化。
+  - 三个生命周期钩子方法（`on_sync_output_produced`、`on_async_scheduled`、`on_mutations_propagated`）也到达任务表语句，没有进入这张清单。
+    - `on_mutations_propagated` 按宿主实体名遍历全部 `Property` 定义；
+    - `on_sync_output_produced` 按计算 id 在引擎自己的索引里查。
+    - 两者都不经控制器的注册。
+  - 台账 A1 条目的类别普查表（`docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md`）与 `09-a1-same-class-census.txt` 第 C 节，列的是取 `require_entry` 的公开方法，不含钩子方法。普查表因此漏了这些路，同时属「证据归属或范围误差」。
+- **能否在任务基线上复现。** 能：`ea8c3ce` 上三种时序都已运行复现；`register`、两个钩子方法与 `setup_with_mode` 的这一部分本步未改。
+- **逃逸证明。** 工作者在步提交上运行的验收命令（`ci.sh`、三个过滤的 `escape-proof.sh`、16 个变体）都看不到它。
+  - 新测试里「`attach` 之后注册」的一例，只覆盖注册之后跟着一次完整 `setup` 的时序，由 `on_setup` 拒绝。
+  - 没有一个测试在注册之后不经 `on_setup`、再经钩子到达任务表。
+  - 工作者的变体逐个去掉已有的检查点，不检验检查点清单本身是否完整。
+- **逃逸类别。** B 用例不足，B1 缺维度。缺的维度：注册相对 `setup` 的时序、`setup` 的模式、定义 id 与控制器计算 id 是否相同、引擎的登记方式。补救按「同类一次处理」：不是只补这几例，而是由「引擎里哪些路径对任务表执行语句」的检索列全，逐条写出它怎样被覆盖。
+- **同类普查（本角色做到的范围）。**
+  - `on_mutations_propagated`：P3、P6 已运行复现。
+  - `on_sync_output_produced`：P7 已运行复现。
+  - `on_async_scheduled`：只读码，未核实。它按控制器给的 id 在引擎索引里查定义并插入任务行；要到达它，控制器里须有一个输出 `AsyncScheduled`、id 等于某个晚注册定义的 handle，本角色没有构造出这样的运行。
+  - 只取 driver 的 `list_tasks`、`find_task`、`complete_task_as_worker` 是工作者提的问题 1，不在本卡（见「不阻塞的记录」第 2 条）。
+- **复现与结构性修改。** 本卡与第 42 圈 B 路的 A1 违反的是同一条规则（任务表名不得等于别的表的物理名），本步修了其中按入口列出的部分。漏检的原因是同类普查从「谁取 `require_entry`」出发，而钩子方法不取它，`on_setup` 的检查也假定注册总在一次完整 `setup` 之前。这次要求普查从「谁执行对任务表的语句」出发列全，见「下一步要达成的结果」。
+- **阻塞判断与依据。** 阻塞。派发写明的结果是「同名实体的行不动」，本卡在步提交上给出了同名实体的行被引擎删改、可复现的运行；所在内容正是本步要修复的对象（概念 8 第一条），由本步要关闭的缺陷延续而来。
+
+### 已核验并锁定保留的条目
+
+返工不改下列部分，续验只复核卡片 1 的改动与受它牵连的台账、测试清单行：
+- **D-13 (i)。** `scheduler.mbt` 本步的改动；`src/runtime/record_patch_hard_deletion_declared_test.mbt` 三个测试；`hard_delete_host_in_tx` 两个调用点的依据（`scheduler.mbt:1431` 记录补丁，键须在目标属性里；`:1617` 目标即 `_isDeleted_`）；台账 D-13 条目。该条目本角色在顾问意见后读了全文并核了字段，见 `acceptor/03-post-advisor-checks.txt` 第 5 节。
+- **C2-54 的第二类裁定。** `test-changes.md`「M-04 第 (5a) 步：C2-54」一节的 5 组：D5 一组本角色在独立判断里先于读工作者材料裁定（断言不改，行为在声明 `_isDeleted_` 的合法写法上仍被断言，未声明一侧由新测试断言）；D1–D4 四组本角色在读过工作者材料后对照 `e225a67` 第 1036–1122 行原文核对，处置与理由成立。5 个判断。
+- **A1 已有的检查与测试。** `task_table_collision` 的比较规则与名单（本角色由全树 `CREATE` 与 `*_table_name` 常量独立派生的对象与名单一致）；`attach`、`on_setup`、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks` 与迁移 `setup`、`migrate`、`create_migration_baseline` 的拒绝；四个新测试文件现有的 12 个测试块。
+- **普查（实体名能否等于框架表名）。** 本角色与工作者各跑一次，结论相同：能（下文「不阻塞的记录」第 1 条）。
+- **HX-144、HX-145 两行。** 归类栏「未归类」，裁定步 M-04 第 (8) 步，位置与读码事实与源码一致。卡片 1 的返工若改变这两个符号或新增公开符号，按契约 1 B (5) 更新或补行。
+- **M-05 的锁定部分本步未改。** 划分（C1-001–C1-273、C2-01–C2-66）、筛选表、C2-01–C2-06 与 C2-65 的处置；`test-changes.md` 本步只加 C2-54 一节与「新增测试文件」四行。
+
+### 不阻塞的记录
+
+1. **实体名可以等于框架表名（普查结果）。**
+   - 本角色用 12 个名字各建一个实体：10 个框架表名（含 `_axiom_id_seq`）、`__axiom_shadow_X`、`_AsyncTask_x`。`Schema::compile` 全部接受，物理表名就是实体名，SQLite 上 `setup` 全部成功（`acceptor/probes-*.txt` 的 P4）。
+   - 工作者的普查（`03-census-entity-framework-names.txt`）另有「实体名等于默认任务表名」「实体名等于另一关系的连接表名」两例，同样被接受。
+   - 后果是同类撞名的另一对对象：框架表用 `CREATE TABLE IF NOT EXISTS`，先建的一方占有这张表。本步的要求只是普查并存输出，已做到。是否另立一项由主 agent 定（工作者提案第 4 节问题 2）。
+2. **工作者问题 1：只取 driver 的三个引擎方法。** `list_tasks`、`find_task`、`complete_task_as_worker` 不经控制器，看不到 schema。
+   - 本角色的事实核对，只读了码、未运行：调用它们要有 `&DatabaseDriver`，即应用自己建的 driver；`Controller::driver()` 已加闸。持有 driver 的应用本来就能执行任意 SQL，所以这三处不给应用新增越出的写。它们的语句错误地落在别的表上，仍是与 A1 同类的稳健性问题。
+   - 与卡片 1 的区别：卡片 1 的语句由控制器自己的写（删宿主、同步计算产出值）经钩子触发，应用不持有 driver 也会到达；这三处只有持有 driver 的调用方才能到达。
+   - 判断：不阻塞本步。做法与是否在本任务内做，由主 agent 按「对话边界」定。卡片 1 的返工不以它为前提。
+3. **「在任何 DDL 之前」的取舍（概念 4，本圈取舍，写入本记录）。** 在 `attach` 之后、`setup` 之前注册的一路上，成立的是「在任何任务表 DDL 之前」：`setup` 先建实体表与框架表，再调钩子，`on_setup` 才拒绝。工作者如实写明了这一点，第五个测试断言了全部表。
+   - 取舍后的口径：撞名时，异步引擎与迁移引擎都不执行任何以该任务表名为对象的 DDL 或 DML；控制器为 schema 自己的实体、关系与框架表执行的 DDL 不在此限。
+   - 依据：派发这一句保护的结果是「同名实体的行不动、两库相同」。第 42 圈 B 路探针里，PostgreSQL 的报错来自任务表的索引语句落在实体表上，那是以任务表名为对象的 DDL。控制器建自己的表不以任务表名为对象，不会落在别的表上。这一取舍只改证明方法，不改应覆盖的对象：卡片 1 的三种时序都在这个口径之内。
+   - 证据位置：工作者 `async_task_table_collision_test.mbt` 第五个测试（断言全部表），以及本角色 `acceptor/probes-*.txt` 的 P1、P5。
+   - 下一圈按这一口径二元判定（「下一步要达成的结果」第 1 条）。若返工在注册时就拒绝，这一路会提前到任何 DDL 之前，也满足该口径。
+4. **迁移重算对 `RecordPatch` 不做键检查**（`recompute_executor.mbt:2858`，以铸造的能力整体 `update_in_tx`）。补丁里的 `_isDeleted_` 在调度器里是硬删除，在迁移重算里是一次列写；补丁写未声明的列在迁移一侧不被拒。本角色与工作者独立地都记了这一点。它不调用 `hard_delete_host_in_tx`，不在 D-13 (i) 之内；该函数已在 D-19 的 P1 输出里（第 22、25 圈），交第 (6) 步（D-19）与第 (8) 步的裁定参考。
+5. **迁移引擎一侧超出派发的字面范围。** 派发与第 42 圈 B 路的探针只走异步引擎，工作者按同类普查查出迁移引擎从 schema 取同一个名字建表并执行失效 `DELETE`，一并修了，先红后绿。本角色同意，这是同一条规则的另一条路。由此新增公开函数 HX-144，异步包按值列出迁移包的四个表名，由迁移包的白盒测试防漂移（本角色的变体 A10 证明它能抓到）。
+6. **`gates.sh` 中「rules 1-3 与 rules 1-5 不同的文件数」一行由 106 变为 107。** 它不在 (i)–(iv) 之内，与工作者在 `52e6566`、`40ff5e7` 上的输出相同。
+   - 本角色在 `bash -c` 下复算出 107 个文件（`acceptor/rules13-vs-15-d9d3633.txt`；初稿在 zsh 下复算得 0，是 zsh 不对 `$L` 分词）。
+   - 新增的一个是本步新建的 `src/runtime/record_patch_hard_deletion_declared_test.mbt`：它用 `TestWriter`，规则 4、5 会改写它。不影响 (i)–(iv)。
+7. **`create_migration_baseline` 的红只证明错误种类变了。** 工作者已写明：修复前它在空库上也报 `SchemaSuperset`。本角色的 P5 与此一致；`setup(install)` 一例是实质的红（修复前建出了表）。
+8. **迁移失效旧任务表一行（台账 A1 条目普查表第二个 `debt`）。** 迁移按数据库里上一份 manifest 记下的旧任务表名执行失效 `DELETE`（`recompute_executor.mbt:1688` 起），旧名字等于新 schema 里某个新实体的表名时不被拒。
+   - 判断：不阻塞本步。
+   - 依据：派发对 A1 的要求是「异步任务表名」（当前 schema 或引擎声明的名字）不得等于同库别的表，本步按入口与卡片 1 补齐的正是这一方向。这一行是反方向：新 schema 的实体名占用了旧 schema 拥有的表名，与「实体名可以等于框架表名」是同一缺口（第 1 条）；派发对该缺口只要求普查。
+   - 本角色没有运行这一路，行是否真被删掉未核实。交主 agent，与工作者问题 2 一并定。
+9. **台账 A1 条目的 `fix-commit` 是 `40ff5e7`。** 卡片 1 的返工若改动产品代码，`fix-commit` 与类别普查表随之更新，条目在返工被接受之前不应视为已关闭。
+
+## 根因与范围
+
+本步修复两条缺陷，各有台账条目（`tier: full`，`closed`）：
+- D-13 (i)：`mechanism: admission-policy`，`module: runtime`；同机制连本条 7 条（`grep -l` 实测 7）。
+- A1：`mechanism: ddl-generation`，`module: async_computations, migration`；逃逸类别 B1。
+
+本角色核对过：两个 `fix-commit` 都能被 git 解析为提交；`issue: #23` 与本任务其余条目一致；按 P-13 不开 issue。
+
+**判据。** 上一版记录 A 路「下一步要达成的结果」第 1–3 条与「门禁」中「不得退化」各条；派发加的 A1；本文件开头列出的设计条目。
+
+**逐条结果。**
+
+1. **D-13 (i) 先红后绿，有对照。成立。**
+   - 红转绿：见上文「对上一圈预期的核对」第 1 条（`acceptor/escape-d13-*.txt`）。
+   - 模块之外（契约 1 A 类第 (7) 段，`acceptor/outsider43.py`，输出 `outsider43-<提交>-<目标>.txt`）：宿主行经 `Controller::dispatch` 写入。`ea8c3ce` 上 A7 的行被硬删除（1 → 0）；`40ff5e7` 上第二次 `setup` 报 `ComputationFailed`，行还在。对照 C7（实体声明 `_isDeleted_`、目标列出它）两边都硬删除。native、js 相同。
+   - 变体 D1（放回豁免）被两个红测试抓到（`acceptor/mutations-40ff5e7.txt`）；工作者另有 D13-b（去掉经补丁的硬删除）被对照抓到。
+
+2. **`hard_delete_host_in_tx` 的调用点各有依据。成立。**
+   - 非测试调用点 2 个，与设计期相同：`scheduler.mbt:1431`（记录补丁，补丁的每个键含 `_isDeleted_` 都须在目标属性里）；`:1617`（`Property` 目标且属性就是 `_isDeleted_`，目标即声明）。
+   - 不调用它的同类位置：迁移重算的 `_isDeleted_` 值输出自带删行，依据同第二处；迁移重算的 `RecordPatch` 见「不阻塞的记录」第 4 条。
+   - 工作者的依据（提案第 2 节、台账普查表）与此一致。
+
+3. **受影响的既有测试按第二类裁定。成立。**
+   - 恰为 1 个单元 C2-54：把 `ea8c3ce` 的测试文件放回修复后的源码上，runtime 包 109 测 1 败，就是它（`acceptor/old-v2-test-on-fixed-src.txt`）。
+   - 改动 3 行声明，不落在断言行；裁定见「已核验并锁定保留的条目」。
+
+4. **A1。部分成立，卡片 1 不成立。**
+   - 成立的部分：P1、P2、P5 与先红后绿，见 `acceptor/01-independent-judgment.md` 第 5、6 条。迁移的名字测试在 `ea8c3ce` 上不改动运行是 `red [compile-failure]`（`acceptor/escape-a1mig-unmodified-ea8c3ce-native.txt`），迁移一侧实质的红是去掉该文件后的 `test-failure`。
+   - 不成立的部分：P3、P6、P7，见卡片 1。
+   - 名单的完整性：本角色独立派生的对象与工作者 `15-physical-names-reconciliation.txt` 的对账结论相同。
+   - 13 个变体全部被抓到。工作者的 16 个变体与本角色的大体对应，结论相同；本角色另有 A10（名单少一个迁移表名）。
+   - 普查：见「不阻塞的记录」第 1 条。
+
+5. **「不得退化」。成立。** 都在 `d9d3633`（`src/` 同 `40ff5e7`）上：
+   - `ci.sh` 退出码 0，之后工作树无差异。
+   - 第 38 圈 `gates.sh`：与第 42 圈 `gates38-on-4f36b1c.txt` 比，(i)–(iv) 只差暂存路径；`.mbti` 差异恰为本步两行；新增 pub 行 85，缺失 0；反向比对 identical 35、differ 107 不变，new 8 → 12；唯一的 `[exit 1]` 与上一圈相同。
+   - `outsider_ts.py` 两个目标 4/4；第 34 圈 `outsider.py` 两个目标 13 例失败 0；`outsider41.py` 两个目标 4/4；`outsider42.py` 两个目标 x 包 4/4、y 包 2/2。
+   - `body_cmp.py aefaae5 d9d3633` 与第 42 圈逐字节相同，末行「methods differing or unknown: 1」。
+   - `07-ungated-storage-symbols.sh` 为 0；五种泄漏形态 0（`gates.sh` 的 D-02 一节）。
+   - B (7) 上溯：铸造点 358 不变，按所在函数只有行号移动；不在人口文件里的公开函数仍只有 `ManagedRuntime::close`、`Controller::build_source_map`。
+   - D-11 (ii)(iii) 的六个测试与 D-12 的八个测试在 `ci.sh` 中通过。
+   - `population.md`、`README.mbt.md` 本步未改。
+
+6. **工作者的提案与记录。** 在 `7e4004f` 之后读。
+   - 与本角色一致的：D-13 的红转绿与对照、两个调用点的依据、C2-54 恰为 1 个且 109 测 1 败、A1 的红转绿（工作者引擎一侧当时 4 测 3 败，第五个测试后加并单独证明红，本角色用最终的 5 个测试对 `ea8c3ce` 是 5 测 4 败）、迁移一侧的红转绿（工作者对 `321fac5`，本角色对 `ea8c3ce`）、CI 计数、普查结论、新增 pub 行与 B (7)。
+   - 工作者没有的：卡片 1（`attach` 之后注册、其后不经 `on_setup`，经钩子）；模块之外的 A (7) 攻击（工作者的红证明在包内）。
+   - 工作者条目的四条偏离都已回应：迁移一侧超出字面范围见「不阻塞的记录」第 5 条；红证明从工作区运行，本角色在干净克隆上复跑，结论相同；第五个测试晚于修复，本角色以最终测试对 `ea8c3ce` 复跑；脚本从 `git archive` 取树，不动工作区。
+   - 提案第 4 节的两个问题与五条观察：问题 1、2 见「不阻塞的记录」第 2、1 条；迁移重算的 `RecordPatch` 见第 4 条；PostgreSQL 上按不分大小写拒绝、迁移表名按值列出、`create_migration_baseline` 的红、`from_schema` 每次重建的代价，本角色核对过事实，不另作要求。
+   - 提案第 1 节写 C2-54 的处置「都是留在测试支撑入口」，D5 写「夹具改为如实声明」，与本角色对 D5 的表述（留在保留的入口，夹具改为声明）实质相同。
+   - 工作者条目中的提交时刻与 `git log --format=%ci` 一致。
+
+## 下一步要达成的结果
+
+**A 路（改 `src/`）：M-04 第 (5a) 步返工，只做卡片 1。**
+- 依据：本文件卡片 1；派发对 A1 的要求（`ea8c3ce` 的 `next-step`）；任务文件「同类一次处理」「复现与结构性修改」。
+- 遵守「验收的范围与局部保留续验」：不改「已核验并锁定保留的条目」，续验只复核卡片 1 的改动与受它牵连的台账、`test-changes.md`、`population-additions.md` 行。
+- 模型：Opus 5.5 high。
+
+要成立的不变量与完成条件：
+1. **引擎对任务表执行的每一条语句都不落在实体表、关系连接表或框架表上。**
+   - 范围：
+     - 注册时机：定义在 `attach` 之前、在 `attach` 与 `setup` 之间、在 `setup` 之后注册；
+     - `setup` 的模式：完整初始化，或跳过初始化（`setup_with_mode(Attach)`；`SetupAcceptanceHook` 返回 `SkipInit` / `Handled`）；
+     - 定义的 id：与控制器里某个计算的 id 相同或不同；
+     - 引擎的登记方式：经 `attach`，或只经 `Controller::register_async_hook`；
+     - 两库。
+   - 名字撞上时，同名实体的行不动。
+   - 口径按「不阻塞的记录」第 3 条的取舍：撞名时不执行任何以该任务表名为对象的 DDL 或 DML。
+2. **先交红测试，再修。** 卡片 1 的 P3、P6、P7（`acceptor/acc43_probes_test.mbt.txt` 的 `acc_p3`、`acc_p6`、`acc_p7`）可移作红测试：在 `40ff5e7` 上 `escape-proof.sh` 为 `red [test-failure]`，返工提交上 `green`，SQLite 与 PostgreSQL 都有；另有不撞名的正对照。
+3. **同类普查从「谁执行对任务表的语句」出发列全。** 用一条检索命令列出引擎里对任务表执行语句的全部函数，包括三个生命周期钩子方法，逐条写明它怎样被覆盖、或为什么到达不了。更新台账 A1 条目的类别普查表与 `fix-commit`。工作者问题 1 的三个只取 driver 的方法照旧列为 `debt`，等主 agent 定。
+4. 若改变公开签名或新增公开符号，按契约 1 B (5) 在 `population-additions.md` 更新或补行。
+
+**下一圈的预期**（二元可判）：
+1. 卡片 1 的红测试覆盖三种时序（`setup` 之后注册、注册后跳过初始化的 `setup`、id 与控制器同步计算相同），在 `40ff5e7` 上是 `red [test-failure]`，在返工提交上是 `green`，SQLite 与 PostgreSQL 相同；去掉新加的检查的变体被它抓到。
+2. `ci.sh` 退出码 0，测试数在 82 / 869 / 836 上只增不减；本步已有的 12 个新测试块与 C2-54 照旧通过。
+3. 台账 A1 条目的普查表列出三个生命周期钩子方法，每行有状态。
+
+**预计投入。**
+- 工作者 30–60 分钟：红测试与对照、修复、普查表与台账更新、`ci.sh` 与相关门禁。
+- 验收者 30–45 分钟：`escape-proof.sh` 复跑、P3、P6、P7 探针复跑、变体、普查表逐行核对、`ci.sh` 与不得退化各条。
+
+**交主 agent 的事项**（不是本步的完成条件）：
+- 工作者提案第 4 节的两个问题（只取 driver 的三个引擎方法；实体名可以等于框架表名），见「不阻塞的记录」第 2、1 条；迁移失效旧任务表一行与问题 2 同一缺口，见第 8 条。
+- 本角色读序上的更正（`--stat` 三次、一次 `git grep`、暂存目录之外的临时文件），见开头「读序」第 5 条，是否构成偏离交主 agent 与下一次复评。
+- 迁移重算对 `RecordPatch` 不做键检查，交第 (6) 步（D-19），见「不阻塞的记录」第 4 条。
+- 第 (5b) 步（事件通道按 R-10 处置与预期第 3 条）照派发，等 B 路的 R-10 判据试跑被接受；它与本步的返工改动的文件可能相交（`engine.mbt`），先后由主 agent 排。
+
+## 门禁
+
+- **不得退化**（M-04、M-05 各步的提交上）：
+  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 869 / 836 只增不减，减少的须逐个登记；
+  - `moon info && moon fmt` 之后工作树无差异；
+  - 测试支撑边界：`evidence/cycle-38/lane-a/gates.sh <步提交> <暂存目录>` 的 (i)(iii) 与本圈 `acceptor/gates38-on-d9d3633.txt` 除暂存路径外相同，(ii)(iv) 除 `.mbti` 行号外相同；`python3 -B evidence/cycle-38/lane-a/acceptor/outsider_ts.py <仓库> <步提交> native|js <工作目录>` 两个目标 4/4；
+  - 非内部 `.mbti` 中不再出现 `Controller` 的七个直写方法与 `ManagedRuntime` 的两个转发；
+  - `python3 -I evidence/cycle-40/lane-a/acceptor/body_cmp.py <仓库> aefaae5 <步提交>`：末行「methods differing or unknown: 1」，唯一差异是 `delete_relation` 块尾一个空行；
+  - `@kernel.Cap` 的五种泄漏形态为 0，`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` 为 0，`evidence/cycle-34/outsider.py` 两个目标 13 例失败 0；
+  - `Controller::register_computation` 与 `ComputationRegistry::register_handle` 带 `@kernel.Cap`；第 41 圈 `acceptor/outsider41.py` 两个目标 4/4；第 42 圈 `acceptor/outsider42.py` 在步提交上 x 包 4/4、y 包 2/2；
+  - D-11 (ii)(iii) 的六个测试、D-12 的八个测试、D-13 (i) 的三个测试与 A1 的九个测试照旧通过；本圈 `acceptor/outsider43.py` 在步提交上 A7 被拒、行还在，C7 硬删除；
+  - B (7) 上溯（`evidence/cycle-38/lane-b/b7/trace.sh`）不在人口文件里的公开函数不多于 `ManagedRuntime::close`、`Controller::build_source_map` 两个，新增的铸造点逐处说明；
+  - `06-new-pub-lines.sh` 缺失 0；`population.md` 只经生成器改写；
+  - 锁定的划分（C1-001–C1-273、C2-01–C2-66）、筛选表、C2-01–C2-06、C2-65 与 C2-54 的处置不改；
+  - README 只经交互派发写入，不出现 `@test_support`、`TestCap`、`@kernel.Cap`。
+- **当前应红：**
+  - 卡片 1：`acceptor/run-probes.sh 40ff5e7 <输出>` 中 P3 三处、P6 两处、P7 两处 `[after] Tk rows: 1`；
+  - `m04-initial.sh` 报 `ungated 1`（TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置）。
+- **完成应绿：**
+  - M-04 第 (5a) 步返工：上面「下一圈的预期」三条；
+  - M-04 第 (5b) 步：上一版记录 A 路「下一步要达成的结果」第 4 条与预期第 3 条（R-10）；
+  - M-04 第 (6) 步与第 (8) 步起各步：照设计第 6 节 M-04。
+
+---
+
+# 验收记录 · 第 45 圈 A 路（M-04 第 (5a) 步返工的续验）
+
+本文件是第 45 圈 A 路的验收结论。按设计第 6 节「各路写哪些文件」，它写在本路证据目录，合并后由主 agent 原样拼进验收记录。
+
+**判据来源：**
+- 本路 `evidence/cycle-43/lane-a/acceptance.md`（上一圈本路验收结论）：
+  - 卡片 1、「已核验并锁定保留的条目」、「不阻塞的记录」第 3 条的口径；
+  - 「下一步要达成的结果」第 1–4 条、三条预期与「门禁」。
+- 设计状态头 `next-step` 的 A 路一段；账本 N-60 (2)、N-61 (1)(2)(3)、N-62 (2)。
+- 任务文件「验收的范围与局部保留续验」：可执行门禁主导的步，复跑受影响的自动化测试与门禁，人工对抗审查聚焦未闭合卡片、本次差异与受影响的跨模块接口。
+
+工作者提案在同目录 `proposal.md`，工作者的运行记录在同目录 `retro-entry.md`。
+
+第 45 圈 A 路验收者，Claude Opus 5.5（新起）。
+
+**核验对象。** 本路分支的 `0054564`（主 agent 的合并提交，`src/` 与 `04e0447` 相同）。
+- 改 `src/` 的返工提交：红测试 `d8dd70e`、`6306473`、`558037e`，修复 `e86b4ba`、`e550800`，补测试 `04e0447`。
+- 提案提交 `236f925`，父提交 `b46611a`。
+- 核验在本角色暂存子目录的两个干净克隆上做：`0054564` 一份跑 `ci.sh` 与门禁，`04e0447` 一份跑探针、红转绿与变体。
+
+**读序。**
+1. 提交号取自派发说明，另用 `git log --format='%h %p %ci %s'` 与逐个提交的 `git diff --name-only` 核对。
+2. 读任务文件「验收者」段、设计契约 1 C 类读入步骤、上一圈本路验收结论与账本 N-60–N-62，建判据。
+3. 返工的 `src/` 差异与三个新测试文件是核验对象，直接读了。
+   - 运行过一次 `git diff --stat 2bd8f36 04e0447 -- src`，看到文件名与行数，按复评 c42 不算偏离。
+   - 对 `2bd8f36`（返工之前）的两个人口文件运行过一次 `git grep`，查被删的公开 `impl` 是不是人口行。
+4. 独立判断写在 `acceptor/01-independent-judgment.md`，连同 `acceptor/` 下的输出单独提交为 `95e6200`。在此之前没有打开：
+   - `proposal.md`（含 `b46611a` 树上的初稿）与 `retro-entry.md`；
+   - 工作者证据目录里的文件，只看到了文件名；
+   - 提交正文；
+   - 台账 A1 条目、`test-changes.md`、`population-additions.md` 本步的改动。
+5. 之后读了这些文件、`src/` 提交的正文与工作者的 `03-census.txt`、`04-mutations.txt`、`12-probe-driver-only-unbound.txt`；比对结果在「根因与范围」第 7 条。
+6. 初稿 `8c5694c` 的结论是「接受」。顾问调用在它之后，按意见补做的核对在 `acceptor/03-post-advisor-checks.txt`，其中第 1 节查出卡片 2，结论因此改为「不接受」。处理见本角色 `retro-entry.md` 一条。
+7. 暂存文件都在本角色子目录 `c45a-acceptor` 内，没有用 `/tmp`。
+
+**更正 `01-independent-judgment.md`（已提交的文件不改，在此更正）。**
+- 第 5 节把 P10b 写成「(e2) 复现」，不成立。v1 里 `Tk` 只是任务表，没有实体 `Tk`；被删的两行是退役任务表的任务行，删掉它们是设计行为。`40ff5e7` 上 P10b 显示的是 (e1)：迁移照常进行，v2 的实体 `Tk` 绑到旧任务表上。
+- (e2) 的证据只有工作者的 `retired name` 第二个测试块。本角色读了它（`03-post-advisor-checks.txt` 第 3 节）：v1 同时有实体 `Tk` 与任务表 `Tk`，清单经 `save_migration_manifest` 记下，写入三行实体行，期望两库被拒且行不动。本角色跑过它的红转绿：`40ff5e7` 上红，返工上绿。
+- 第 3 节「全部 29 处」只检索了两个包。补做的三项核对都没有找到新的语句位置（`03-post-advisor-checks.txt` 第 2 节）：
+  - 两个包之外只有 `facade.mbt` 重导出 `resolve_task_table_name`；
+  - 只取 driver 的三个方法在 `src/` 里没有非测试调用方；
+  - `destructive_audit.mbt:758` 所在的 `get_cascade_aware_deletion_scope` 只经 `enrich_diff_with_live_db` 与 `validate_approved_diff` 到达，都在 `plan_migration_schema` 之后。
+
+**本圈输出**在 `acceptor/`。`01-independent-judgment.md` 与 `03-post-advisor-checks.txt` 逐条写了命令与对应的输出文件。可复跑的脚本有：
+- `run-probes.sh <提交> <输出> <暂存目录> [探针]`：探针源码与脚本同目录，有 `acc45_probes_test.mbt.txt`、`acc45_compile_probe_test.mbt.txt`、`acc45_longname_probe_test.mbt.txt`；
+- `mutations45.py`；
+- `run-gates.sh`（本圈的运行记录，路径写死在本角色暂存目录）。
+
+**结论：不接受。M-04 仍为 `开放`；`next-step` 的 A 路仍指向 M-04 第 (5a) 步，只返工卡片 2。**
+- **同一步连续第二次「不接受」。** 第 43 圈是第一次。按任务文件「何时复评」①，应起运行期独立复评。另照「模型放置」的升级规则，由主 agent 决定是否更换工作者的模型。
+- **成立的部分（锁定，见「已核验并锁定保留的条目」）。**
+  - 卡片 1 闭合。它的三种时序与上一圈列出的全部维度，在返工上都被拒绝，同名实体的行不动，两库相同，先红后绿：
+    - 维度有注册时机、`setup` 模式（含 `SkipInit` / `Handled`）、id 相同、登记方式与两库；
+    - N-61 的三项：(1) 迁移按上一份清单的任务表名，(2) 钩子按控制器绑定，(3) 只取 driver 的方法。
+  - 普查从「谁执行对任务表的语句」出发，本角色独立列出 29 处，每处都核对过准入。
+  - 十个变体全部被抓到。「不得退化」各条成立。
+  - N-61 (3) 的余下情形不阻塞。
+- **不成立的部分（卡片 2，阻塞）。** 准入按字符串比较名字，只折叠 ASCII 大小写。PostgreSQL 把超过 63 字节的标识符截断到前 63 字节。
+  - 晚注册的定义，任务表名为「63 字节的实体名 + `_late`」：准入放行。
+  - 删除宿主时，钩子在 PostgreSQL 上对这个名字执行的 `DELETE` 落在实体表上，三行删掉两行。
+  - `40ff5e7` 上结果相同。SQLite 不截断，报 `no such table`。
+- **登记文件的编号错误（不阻塞）。** 工作者把 N-61 的分项编号排错了，随返工改正，见「不阻塞的记录」第 2 条。
+
+**进度量（M-04，按设计第 6 节「圈与状态头」写在本路）：** `ungated-plumbing(down)`：1 → **1**。
+- 本角色在 `0054564` 上运行 `evidence/cycle-34/acceptor/m04-initial.sh`：17 个符号只剩 TR-158 `ComputationContext::ensure_group_host_by_key` 未加闸（`acceptor/m04-initial-04e0447.txt`）。
+- 本步关闭的路径不是这个量的成员。
+
+**对上一圈预期的核对**（上一圈本路验收结论「下一圈的预期」）：
+1. **命中。** 预期：「卡片 1 的红测试覆盖三种时序（`setup` 之后注册、注册后跳过初始化的 `setup`、id 与控制器同步计算相同），在 `40ff5e7` 上是 `red [test-failure]`，在返工提交上是 `green`，SQLite 与 PostgreSQL 相同；去掉新加的检查的变体被它抓到」。
+   - `escape-proof.sh src 40ff5e7 'async task table late registration*'`：native、js 都是 8 测 5 败，`red [test-failure]`。`04e0447` 上两个目标都是 8/8（`acceptor/escape-late-*.txt`、`green-late-*.txt`）。
+   - 七条路径都是两库，含三种时序与 `SkipInit`、`Handled`、`on_async_scheduled`。
+   - 本角色的 P3、P6、P7 探针：`40ff5e7` 上两库都只剩 `t2/done`，返工上两库都被拒、三行都在（`acceptor/probes-*.txt`）。
+   - 变体 M1–M3、M7 去掉钩子的准入，都被抓到。
+2. **命中。** 预期：「`ci.sh` 退出码 0，测试数在 82 / 869 / 836 上只增不减；本步已有的 12 个新测试块与 C2-54 照旧通过」。实测退出码 0，82 / 880 / 847（`acceptor/ci-summary.txt`），全部通过。
+3. **命中。** 预期：「台账 A1 条目的普查表列出三个生命周期钩子方法，每行有状态」。
+   - 条目的类别普查表把 `on_sync_output_produced`、`on_async_scheduled`、`on_mutations_propagated` 列为到达入口（标 †），状态都是 covered。
+   - 另列 `on_setup`、`attach`、经 `register_async_hook` 登记（不可表达）、只取 driver 的三个方法（「余下情形未闭合，是否阻塞由验收者判」）与迁移的旧清单一行。
+   - `fix-commit` 为 `e550800…`，能被 git 解析。
+   - 这三条预期按字面都命中，但没有一条检验名字在库里的等价（卡片 2）。
+
+**预计投入。**
+- 工作者：计划 30–60 分钟，按提交时刻约 52 分钟（派发 `2bd8f36` 03:44:01，最后一个提交 `236f925` 04:36:14）；其间范围两次扩大（迁移一路的更正与 N-61）。
+- 验收者：计划 30–45 分钟，实际见本路 `retro-entry.md` 本角色一条。
+
+**两路试行的对照量（设计第 7 节 B6）。** 本圈是返工后的续验，不是首验，不改变首验接受率（各路各步 9/10，见第 43 圈本路结论）。第 45 圈 B 路的结论由该路验收者写。
+
+## 未闭合缺陷
+
+### 卡片 2：PostgreSQL 截断超过 63 字节的标识符，准入不按截断比较名字，晚注册的长名任务表经钩子删改实体的行（阻塞）
+
+- **现象。**
+  - 实体名 `Tk` 加 61 个 `a`，共 63 字节，物理表名就是它本身。实体有 `status`、`label`、`host_record_id` 三列，宿主实体为 `Hst`。
+  - 路径与卡片 1 的 P3 相同：先 `attach`（无定义），再 `setup`，写入宿主与三行实体行（pending、done、success），然后 `register` 一个 `Property(Hst.name)` 定义。该定义的 `task_record_name` 为实体名加 `_late`，共 68 字节，`orphan_policy = DeleteOnHostDelete`。
+  - 删除宿主时，`on_mutations_propagated` 的准入放行：68 字节的名字与任何表名都不是同一个字符串。`detach_host_tasks_on_delete_in_tx` 随后执行 `DELETE`、`UPDATE`。
+  - PostgreSQL 把标识符截断到前 63 字节，语句落在实体表上：三行只剩 `t2/done`。
+  - SQLite 不截断，报 `no such table: Tkaaa…_late`，三行都在。
+- **证据。**
+  - `acceptor/longname-04e0447.txt` 与 `longname-40ff5e7.txt`，两个版本结果相同。
+  - 复现：`bash acceptor/run-probes.sh <提交> <输出> <暂存目录> acc45_longname_probe_test.mbt`，探针源码 `acceptor/acc45_longname_probe_test.mbt.txt`。
+- **根因机制 · 模块。** 上游契约不符 · `src/async_computations`。
+  - 准入的比较键是「小写后的字符串」。它模拟了 SQLite 的大小写不敏感，没有模拟 PostgreSQL 对标识符的截断。
+  - 标识符长度只在建表时检查：`setup_async_task_table` 调 `validate_identifier_length`，`ddl.mbt:234`。只有 `on_setup` 一路经过它。
+  - 晚注册后经钩子、按控制器的方法、只取 driver 的方法，这些路都不检查长度。
+  - 实体名、连接表名超过 63 字节时，存储层截断并加哈希，物理名不超过 63 字节；任务表名原样取自 `task_record_name`（`resolve_task_table_name`，`ddl.mbt:5`）。
+- **迁移一侧。** 只读了码、未运行，按以下两点判为不受影响（`03-post-advisor-checks.txt` 第 1 节）：
+  - 建任务表前 `compile_migration_async_task_table_ddl` 检查长度（`ddl_executor.mbt:847`）；
+  - 失效语句只在实时目录里有完全相同的名字时才执行（`recompute_executor.mbt:1643`），PostgreSQL 目录里的名字不超过 63 字节。
+- **能否在任务基线上复现。** 能，`40ff5e7` 上已运行复现。比较规则自第 43 圈（`321fac5`）起就是这样。
+- **逃逸证明。**
+  - A1 与卡片 1 的全部测试都用同一个短名 `Tk` 撞名，没有一个用超过 63 字节的名字。
+  - 工作者的 17 个与本角色的 10 个变体，都是去掉某处准入，不检验比较键本身。
+  - 第 43 圈本角色独立派生过名单，对比较规则只核了大小写，没有核标识符截断，并把「比较规则与名单」列入了锁定条目。锁定不使缺陷免于成立，本卡解除对比较规则的锁定，只为改这一处。
+- **逃逸类别。** B 用例不足，B1 缺维度。缺的维度是「名字在各库的标识符解析下何时指向同一张表」。
+- **同类普查（本角色做到的范围）。**
+  - ASCII 大小写：已由 `to_lower` 覆盖。SQLite 只折叠 ASCII，`to_lower` 若折叠更多字符只会多拒，不漏。
+  - PostgreSQL 的 63 字节截断：本卡。
+  - 引擎对标识符一律加引号，不经过 PostgreSQL 对无引号名字的小写折叠；`quote_identifier` 转义引号，名字里的点不构成「库.表」限定。这一点只读了码。
+  - 受影响的路径是不经 `on_setup` 的全部路径。
+    - 已运行：经 `on_mutations_propagated`。
+    - 只读码、同理：`on_sync_output_produced`、`on_async_scheduled`、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`（在另一个没经本引擎 `setup` 的控制器上），以及只取 driver 的三个方法。
+- **复现与结构性修改。** 违反的规则与卡片 1 相同，即 A1：任务表名不得与同库别的表是同一张表。失效的因果不同：卡片 1 是「哪些路径做核对」，本卡是「核对时怎样判定两个名字是同一张表」。所以不是卡片 1 的同因复发，是同一规则下的另一个缺维度。
+- **阻塞判断与依据。** 阻塞。
+  - 上一圈要求的结果是「名字撞上时，同名实体的行不动」，两库都要成立。本卡在步提交上给出 PostgreSQL 上同名实体的行被删、可复现的运行。
+  - 所在内容正是本步修改的准入规则（概念 8 第一条）。
+  - 输入只经公开入口构造（`AsyncConfig::new(task_record_name=…)`、`register`、`TestWriter`），不是假想写法。
+
+### 已核验并锁定保留的条目
+
+返工只改卡片 2 牵涉的比较键与它的测试、台账，续验只复核这些改动。下列部分不改：
+- **第 43 圈锁定的条目照旧**：D-13 (i)（`scheduler.mbt` 的改动、三个测试、两个调用点的依据）；C2-54 的第二类裁定；实体名与框架表名的普查；M-05 的锁定部分。
+  - 例外：「`task_table_collision` 的比较规则」按卡片 2 解除锁定，只限比较键。名单不变。
+- **卡片 1 的修复（本圈锁定）：**
+  - 准入的结构：异步引擎一侧全部 29 处语句位置之前都经 `admission_refusal`，各路径各传入它所落的库的表；
+  - `ControllerBoundHook` 与「引擎不实现 `AsyncTaskLifecycleHook`」；
+  - 迁移的 `require_distinct_async_task_tables(schema, previous?)` 及其在 `plan_migration_schema` 开头的调用；
+  - A1 与卡片 1 的五个测试文件共 20 个测试块：`async_task_table_collision_test.mbt` 5 个、`async_task_table_collision_migration_wbtest.mbt` 3 个、`async_task_table_migration_names_wbtest.mbt` 1 个、`async_task_table_late_registration_test.mbt` 8 个、`async_task_table_retired_name_migration_wbtest.mbt` 3 个；
+  - 台账 A1 条目普查表的现有各行。
+- **人口文件**：HX-144、HX-145 的位置更新与新增的 HX-146；`test-changes.md` 新增的两行。编号错误一处待改，见「不阻塞的记录」第 2 条。
+
+### 不阻塞的记录
+
+1. **只取 driver 的三个方法，传入引擎从未绑定过的库的 driver（N-61 (3) 的余下情形）。**
+   - 事实（本角色 P9 (b) 只在 SQLite 上运行；工作者 `12-probe-driver-only-unbound.txt` 两库、native 与 js 都相同）：
+     - 引擎只 `attach` 到库 A，对库 B（实体 `Tk`）调用，语句落在 B 的 `Tk` 上；
+     - `complete_task_as_worker(1)` 被接受，影响 0 行，因为实体 `id` 是文本 `rec_N`；
+     - `list_tasks` 解码失败；
+     - B 的三行不变。
+   - 判断：不阻塞本步。依据：
+     - 三个方法的签名里没有可核对的 schema。改为绑定控制器是对外部 worker 接口的改动，N-61 (3) 已写明不在本步。
+     - 能到达这一情形的调用方持有那个库的原始 driver，本来就能执行任意 SQL；引擎没有替它新增越出的写。卡片 1、卡片 2 的路径不同：它们由控制器自己的写经钩子触发，不需要持有 driver。
+     - `src/` 里这三个方法没有非测试调用方（`03-post-advisor-checks.txt` 第 2 节）。
+     - 框架表名不论绑定与否都在核对名单里。实测中整数 `id` 条件不改动实体的行。
+   - 是否另立一项（例如外部 worker 接口改为按控制器绑定），由主 agent 定。台账普查表如实写为「余下情形未闭合」，与本判断不冲突。
+2. **N-61 分项编号排错（登记文件的引用错误，「证据归属或范围误差」）。**
+   - 账本 N-61 的分项是：(1) 迁移按上一份清单的任务表名，(2) 钩子按控制器绑定，(3) 只取 driver 的方法。
+   - 工作者的提案、运行记录与下列登记文件把它们排成了 (1) 钩子、(2) 只取 driver、(3) 迁移：
+     - 台账 A1 条目第 28、40、41、59、63 行；
+     - `population-additions.md` HX-146（「账本 N-61 (1)」）；
+     - `test-changes.md` 第 745、746 行。
+   - 各处写的内容本身正确，读者能据内容对上，所以不阻塞。这些登记会被后续角色引用，随卡片 2 的返工改正。
+3. **迁移的拒绝面。** 上一份清单的任务表名等于新 schema 的实体、连接表或框架表名时，迁移整体被拒。本角色认为这是失败关闭：旧表仍在库里，新实体的建表会被跳过（(e1)），没有不丢数据又能继续的做法。
+   - 本角色的 P10b 用正常的 v1 → v2 迁移造出了 (e1)，没有造出 (e2)：v1 去掉异步绑定，v2 新增实体 `Tk`。
+   - `40ff5e7` 上两库都迁移通过，v2 的实体 `Tk` 绑到旧任务表上。返工上两库都在 `generate_migration_diff` 与 `migrate` 被拒。
+4. **名字的两个来源不互相对照**（引擎定义的 config 与 schema 绑定，工作者提案「请主 agent 知悉」第 2 条）。两侧各自按库里的表核对，各自的语句都不落在别的表上，不在本步不变量之外。是否要求一致性检查，由主 agent 定。
+5. **第一版之后、返工之内的测试改写。**
+   - 工作者删去了第一版自己写的两条 `register_async_hook` 路径：N-61 (2) 之后它们不再能编译。
+   - 「第二个库」一块的期望由 `refused` 改为 `accepted`：去掉了第一版按并集准入造成的过度拒绝。
+   - 两处都不涉及锁定条目。本角色的外部编译探针证明裸登记不再能编译：`40ff5e7` 上通过，返工上报 `[4018]`。
+
+## 根因与范围
+
+台账条目 `docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md`：
+- 元数据：`tier: full`，`mechanism: ddl-generation`，`module: async_computations, migration`，`status: closed`，`fix-commit` 为 `e550800`。
+- 卡片 1 已闭合（见下）。卡片 2 与该条目是同一规则，返工应更新同一条目（`fix-commit`、症状、普查）。在卡片 2 闭合之前，`status: closed` 不应视为最终。
+
+**判据。** 上一圈本路「下一步要达成的结果」第 1–4 条、「门禁」中「不得退化」各条；账本 N-60 (2)、N-61、N-62 (2)。
+
+**逐条结果。**
+
+1. **不变量（第 1 条）。卡片 1 的维度成立；名字等价的维度不成立（卡片 2）。**
+   - 本角色探针 P3、P6、P7：两库被拒、三行都在；默认名对照报 `no such table: _AsyncTask_…`。
+   - 工作者测试的七条路径覆盖其余维度：`SkipInit`、`Handled`、`on_async_scheduled`、「先挂接另一个 schema」。本角色读过这段测试代码并看到它先红后绿。
+   - 口径照第 43 圈的取舍：撞名时不执行以该任务表名为对象的 DDL 或 DML。`on_setup` 一路在建任何任务表之前准入。
+2. **先红后绿（第 2 条）。成立。**
+   - 见「对上一圈预期的核对」第 1 条。
+   - 迁移一侧 `escape-proof.sh src/migration 40ff5e7 'async task table retired name*'`：两个目标都是 3 测 2 败，`red [test-failure]`；返工上 3/3。
+   - 工作者另对中间版本 `e86b4ba` 做了 N-61 的红：钩子 8 测 2 败、迁移 3 测 2 败。
+3. **普查（第 3 条）。按「谁执行语句」成立。**
+   - 本角色的检索（`acceptor/census-statements-04e0447.txt`）得 29 处，两个包之外的补查没有新的位置。逐处的准入见 `01-independent-judgment.md` 第 3 节。
+   - 工作者 `03-census.txt` 第 (1)(2)(5) 节与台账普查表列出的函数与调用处，本角色逐行对过，都在本角色的 29 处之内，没有本角色有而它缺的位置。
+   - 一处权威：
+     - 异步引擎一侧的准入全部经 `admission_refusal`，差别只在传入哪个库的表；
+     - 迁移一侧对两个名字来源都在 `plan_migration_schema` 开头经 `require_distinct_async_task_tables` 核对；
+     - 两侧的比较规则同源，都是 `collision_with_tables`。
+   - 正因为只有一处，卡片 2 的比较键缺陷对全部路径都成立，修一处即可。
+4. **N-61 (1) 迁移。成立。**
+   - (e2)：工作者的 `retired name` 第二个测试块在 `40ff5e7` 上红、返工上绿，两库。
+   - (e1)：本角色的 P10b 与工作者的第一个测试块，`40ff5e7` 上迁移通过，返工上被拒。
+   - 全部迁移语句位置都在规划或入口检查之后。
+   - 变体 M8、M9 被工作者的迁移测试抓到。
+5. **N-61 (2) 钩子按控制器。成立。**
+   - `.mbti` 删去 `pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine`。
+   - 外部编译探针：裸登记在返工上编译失败。
+   - P8：一台引擎绑定两个库，B 上被拒、A 上照常；变体 M7 被抓到。
+   - 无引用环：适配器持有引擎，引擎不持有控制器。
+6. **人口文件（第 4 条）。成立。**
+   - 删去的公开 `impl` 对应 `population.md` 的 TR-007–TR-010。HX-146 记了删除，并写明这四行此后指向适配器的同名实现，由 M-04 第 (8) 步裁定。
+   - `06-new-pub-lines.sh` 新增 pub 行 85、缺失 0。
+   - `population.md` 本步未改。
+   - HX-146 的账本编号见「不阻塞的记录」第 2 条。
+7. **工作者的提案与记录。** 在 `95e6200` 之后读。
+   - 与本角色一致的：
+     - 准入的结构、语句位置的覆盖、迁移检查的位置与理由；
+     - `ci.sh` 82 / 880 / 847；
+     - 余下情形的事实，工作者的探针另有 PostgreSQL 与 js；
+     - `gates.sh`、`body_cmp`、B (7)、`m04-initial.sh` 的结果。
+   - 变体：工作者 `04-mutations.txt` 列了 17 个，末行 `all variants caught`。本角色 10 个，全部被抓到。去掉准入的位置两组大体对应。工作者另有 B-c（钩子按并集准入），由「两个控制器」一块抓到，本角色没有对应项。
+   - 工作者写的「返工前 82 / 875 / 842」指中间版本 `e86b4ba`。相对上一圈锁定的 82 / 869 / 836，各加 11，等于两个返工测试文件的块数（根包 8 + 迁移 3）。
+   - 工作者没有的：卡片 2。
+   - 工作者条目的五条偏离都已回应：
+     - 第 1、2 条，见「不阻塞的记录」第 5 条；
+     - 第 3、4 条，补测试晚于修复、红绿重跑：本角色以最终测试对 `40ff5e7` 复跑红绿，结论相同；
+     - 第 5 条，迁移检查放在规划函数里：见本节第 4 条。
+   - 工作者条目里的提交时刻与 `git log --format=%ci` 一致。
+
+**「不得退化」。成立。** 都在 `src/` = `04e0447` 上，各输出在 `acceptor/` 下：
+- `ci.sh` 退出码 0，之后工作树无差异。
+- 第 38 圈 `gates.sh`：与第 43 圈 `gates38-on-d9d3633.txt` 比，(i)–(iv) 只差暂存路径。
+  - `.mbti` 差异多一行删除的 `pub impl`；
+  - 反向比对 identical 35、differ 107 不变，new 12 → 14；
+  - rules 1-3 与 1-5 不同的文件数 107 不变；
+  - 唯一的 `[exit 1]` 与上一圈相同。
+- 外部模块攻击，都是两个目标：
+  - `outsider_ts.py` 4/4；
+  - 第 34 圈 `outsider.py` 13 例失败 0；
+  - `outsider41.py` 4/4；
+  - `outsider42.py` x 包 4/4、y 包 2/2；
+  - `outsider43.py` A7 被拒、行还在，C7 硬删除。
+- `body_cmp.py aefaae5 04e0447` 除提交号外与第 43 圈相同，末行「methods differing or unknown: 1」。
+- `07-ungated-storage-symbols.sh` 为 0。
+- B (7) 上溯 `summary.txt` 与第 43 圈相同：铸造点 358，不在人口文件里的公开函数仍只有 `ManagedRuntime::close`、`Controller::build_source_map`。
+- `population.md`、README 本步未改。
+
+## 下一步要达成的结果
+
+**A 路（改 `src/`）：M-04 第 (5a) 步返工，只做卡片 2。** 前提是主 agent 按「何时复评」① 起运行期复评，复评的结论不改变本节。
+- 依据：本文件卡片 2；第 43 圈本路结论的不变量第 1 条与取舍口径；任务文件「同类一次处理」「复现与结构性修改」。
+- 遵守「验收的范围与局部保留续验」：不改「已核验并锁定保留的条目」，续验只复核卡片 2 的改动与受它牵连的台账、`test-changes.md`、`population-additions.md` 行。
+- 证据目录与提案位置照主 agent 的派发。
+
+要成立的不变量与完成条件：
+1. **名字在库里的等价。** 任务表名与实体表、关系连接表或框架表在该库的标识符解析下是同一张表时，引擎对它不执行任何语句。
+   - 库的标识符解析：PostgreSQL 截断到 63 字节；SQLite 不分 ASCII 大小写。
+   - 范围：卡片 1 已锁定的全部路径与维度，加名字等价这一维度，两库。
+   - 同名实体的行不动。
+2. **先交红测试，再修。** 卡片 2 的探针（`acceptor/acc45_longname_probe_test.mbt.txt`）可移作红测试：
+   - 在 `04e0447` 上 PostgreSQL 一侧为 `red [test-failure]`，返工提交上为 `green`，native 与 js；
+   - 另有应当通过的对照，例如不超过 63 字节、不撞名的自定义名字照常可用。
+3. **同类普查按「名字怎样指向一张表」列全。**
+   - 对两库各写出：标识符的大小写规则、长度与截断、引号；逐条写明准入怎样覆盖，或为什么不适用。
+   - 写进台账 A1 条目的普查表，更新 `fix-commit`。
+   - 迁移一侧本角色判为不受影响，只读了码；返工确认或推翻并写明。
+4. **附带改正**「不阻塞的记录」第 2 条：台账 A1 条目、`population-additions.md` HX-146、`test-changes.md` 第 745、746 行中 N-61 的分项编号，按账本改为 (1) 迁移、(2) 钩子、(3) 只取 driver。只改编号。
+5. 若改变公开签名或新增公开符号，按契约 1 B (5) 在 `population-additions.md` 更新或补行。
+
+**下一圈的预期**（二元可判）：
+1. 卡片 2 的红测试在 `04e0447` 上是 `red [test-failure]`、在返工提交上是 `green`，native 与 js；把比较键改回「只折叠大小写的字符串相等」的变体被它抓到。
+2. `ci.sh` 退出码 0，测试数在 82 / 880 / 847 上只增不减；本圈锁定的 20 个 A1 与卡片 1 测试块照旧通过。
+3. 台账 A1 条目有按名字等价列出的普查，两库各行有状态；N-61 的分项编号已按账本改正。
+
+**预计投入。**
+- 工作者 30–60 分钟：红测试与对照、比较键的修复、普查与台账、`ci.sh` 与相关门禁。
+- 验收者 30–45 分钟：`escape-proof.sh` 复跑、长名探针与本圈探针复跑、变体、普查逐行核对、`ci.sh` 与不得退化各条。
+
+**交主 agent 的事项**（不是下一步的完成条件）：
+- **复评。** 同一步连续第二次「不接受」，按「何时复评」① 起运行期复评。两次的缺陷都在 A1 这一条规则内：第 43 圈缺路径，本圈缺名字等价。
+- **模型。** 「模型放置」的升级规则：high 的步被连续两次退回时换为 Claude Fable 5.2 high。是否适用由主 agent 定。
+- 只取 driver 的三个方法的余下情形是否另立一项，见「不阻塞的记录」第 1 条。
+- 名字的两个来源是否要求一致性检查，见第 4 条。
+- **OOS-24。** 存储层对超过 63 字节的实体名截断并加哈希，任务表名不经这一步。实体与实体之间的截断撞名是 OOS-24 的一项，本卡只涉及任务表名，按 OOS-24 末句「涉及任务表名的…属 A1 同类」归在本步。
+- 第 (5b) 步照设计原文，等本步接受后派发。
+
+## 门禁
+
+- **不得退化**（M-04、M-05 各步的提交上）：
+  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 880 / 847 只增不减，减少的须逐个登记；
+  - `moon info && moon fmt` 之后工作树无差异；
+  - 测试支撑边界：
+    - `evidence/cycle-38/lane-a/gates.sh <步提交> <暂存目录>` 的 (i)(iii) 与本圈 `acceptor/gates38-on-04e0447.txt` 除暂存路径外相同，(ii)(iv) 除 `.mbti` 行号与本步逐条说明的差异外相同；
+    - `python3 -B evidence/cycle-38/lane-a/acceptor/outsider_ts.py <仓库> <步提交> native|js <工作目录>` 两个目标 4/4；
+  - 非内部 `.mbti` 中不再出现以下各行：`Controller` 的七个直写方法、`ManagedRuntime` 的两个转发、`pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine`；
+  - `python3 -I evidence/cycle-40/lane-a/acceptor/body_cmp.py <仓库> aefaae5 <步提交>`：末行「methods differing or unknown: 1」；
+  - `@kernel.Cap` 的五种泄漏形态为 0，`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` 为 0，`evidence/cycle-34/outsider.py` 两个目标 13 例失败 0；
+  - 第 41 圈 `acceptor/outsider41.py` 两个目标 4/4；第 42 圈 `acceptor/outsider42.py` x 包 4/4、y 包 2/2；第 43 圈 `acceptor/outsider43.py` A7 被拒、行还在，C7 硬删除；
+  - D-11 (ii)(iii) 的六个测试、D-12 的八个测试、D-13 (i) 的三个测试照旧通过；A1 与卡片 1 的 20 个测试块照旧通过；
+  - `acc45_compile_probe_test.mbt`（`acceptor/run-probes.sh`）照旧编译失败；
+  - B (7) 上溯（`evidence/cycle-38/lane-b/b7/trace.sh`）不在人口文件里的公开函数不多于 `ManagedRuntime::close`、`Controller::build_source_map` 两个，新增的铸造点逐处说明；
+  - `06-new-pub-lines.sh` 缺失 0；`population.md` 只经生成器改写；
+  - 锁定的划分（C1-001–C1-273、C2-01–C2-66）、筛选表、C2-01–C2-06、C2-65 与 C2-54 的处置不改；
+  - README 只经交互派发写入，不出现 `@test_support`、`TestCap`、`@kernel.Cap`。
+- **当前应红：**
+  - 卡片 2：`bash acceptor/run-probes.sh 04e0447 <输出> <暂存目录> acc45_longname_probe_test.mbt` 中 `LONG postgres [after] entity rows: ["t2/done"]`；
+  - `m04-initial.sh` 报 `ungated 1`（TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置）。
+- **完成应绿：**
+  - M-04 第 (5a) 步返工：上面「下一圈的预期」三条；
+  - M-04 第 (5b) 步：设计第 6 节 M-04「(5b) 要成立的结果」；
+  - M-04 第 (6) 步与第 (8) 步起各步：照设计第 6 节 M-04。
+
+---
+
+# 验收记录 · 第 46 圈 A 路（M-04 第 (5a) 步第三次提交）
+
+本文件是第 46 圈 A 路的验收结论。按设计第 6 节「各路写哪些文件」，它写在本路证据目录，合并后由主 agent 原样拼进验收记录。工作者提案在同目录 `proposal.md`，工作者的运行记录在同目录 `retro-entry.md`。
+
+第 46 圈 A 路验收者，Claude Opus 5.5（新起）。
+
+**判据来源：**
+- 设计 D-12 A1（不变量、名字的三个来源、钉住、「同一张表」、边界、普查与停止条件）；第 6 节 M-04「(5a) 第三次提交要成立的结果」。
+- 验收记录「运行期复评 c44 · A 路」一节，含「下一圈的预期」。
+- 第 45 圈本路验收结论（`evidence/cycle-45/lane-a/acceptance.md`）的锁定条目、卡片 2 与「门禁」。
+- 账本 N-67、N-69、N-71（主 agent 在本步的答复）；N-65 (3)、N-70 (7)（合并后的树上跑一次 `ci.sh`）。
+
+**核验对象。**
+- 改 `src/` 的提交：红测试 `dc56e22`，修复 `da4a842`（`src/` 定稿）。记录类提交 `20af374`、`9f68015`、`c5fb179`。
+- 起点 `7c9e4b7`，其 `src/` 与 `04e0447` 相同。
+- 合并提交 `96d8efb`：`src/` 等于 `da4a842` 加任务分支带来的 `src/v21_batch_create_and_facade_test.mbt`。
+
+**读序。**
+1. 提交号取自派发说明，另用 `git log --format='%h %p %ci %s'` 与逐个提交的 `git diff --stat` 核对。
+2. 读任务文件「验收者」段、设计各节与账本 N-64–N-71，建判据。
+3. `da4a842` 的 `src/` 差异、四个新测试文件与改动的锁定测试文件是核验对象，直接读了。
+4. 独立判断写在 `acceptor/01-independent-judgment.md`，连同 `acceptor/` 下的输出单独提交为 `fe05775`。在此之前没有打开：
+   - `proposal.md`、`retro-entry.md`；
+   - 工作者证据目录里的文件，只看到文件名；
+   - 提交正文；
+   - 台账 A1 条目、`test-changes.md`、`population-additions.md` 本步的改动。
+5. 之后读了提案、运行记录、台账 A1 条目的普查表与 `population-additions.md` 的改动。比对结果在「根因与范围」第 6 条。
+6. 暂存文件都在本角色子目录 `c46a-acceptor` 内，没有用 `/tmp`。
+
+**本圈输出**在 `acceptor/`，`01-independent-judgment.md` 逐条写了命令与输出文件。可复跑的有：
+- `red.sh`：在 `da4a842` 的干净克隆里运行。它的第一版用 `-p src` 跑绿的一半，没有匹配到包、跑了 0 个测试。`green/` 里的输出来自按文件路径的命令，脚本已改成这种写法。
+- `mut46.py`（变体）：
+  - `mutations-da4a842-final.txt` 是顾问之后用定稿脚本从头到尾一次运行的原始输出，22 个变体全部 `caught`。首行 `(none: unmutated)` 是未改动的基线，47 个测试全部通过。
+  - 独立判断提交里的两份分段输出已删去：第一份的 P8–P10 因辅助函数写法编译失败，第二份是修正后补跑，复制时又用 `sed` 删过编译告警行。
+- `run-gates46.sh`（门禁）；
+- 探针源码 `acc46_probes_test.mbt.txt`（根包）与 `acc46_migration_probe_wbtest.mbt.txt`（迁移包白盒），放进 `src/` 或 `src/migration/` 后用 `moon test --target native <文件>` 运行。
+
+## 结论：提请复评（本步不接受）
+
+M-04 仍为 `开放`。`next-step` 的 A 路仍指向 M-04 第 (5a) 步。
+
+- **为什么提请复评。**
+  - 同一步连续第三次「不接受」（第 43、45、46 圈），属任务文件「何时复评」①。
+  - 方案的关键假设被证伪（「何时复评」③）。卡片 3 的根因在设计 D-12 A1「钉住」一条的推论上。该条说钉住之后「(a) 与 (b) 合一，任务表名只来自声明与上一份清单」。按该条写的比较（目标有异步绑定、`async_config` 相等），这个推论对 `Properties` 目标不成立。
+  - 改钉住的定义是改冻结的决定（D-12 A1），不由工作者或主 agent 自定。
+- **成立的部分。** 复评不推翻的话，这些在下一次提交里锁定不改，见「已核验并锁定保留的条目」。
+  - 比较键一处、三处共用，两库解析的维度齐全。卡片 2 闭合。
+  - 任务表之间：引擎与迁移两侧都失败关闭。
+  - 钉住在异步引擎的 20 处语句位置逐处成立，以设计写的比较为准。迁移的 9 处照旧在 `plan_migration_schema` 开头的检查之后。
+  - 三组先红后绿：native 与 js 都是 `red [test-failure]` → `green`。
+  - 我派生的 22 个变体全部被抓到。
+  - 两路合并后的树上 `ci.sh` 退出码 0，82 / 903 / 870。
+  - 「不得退化」各条成立。
+  - 主 agent 的三处偏离（N-67、N-69、N-71）都满足目的。
+- **不成立的部分（卡片 3，阻塞）。** 定义的目标若写成声明的 `Properties` 目标但列序不同或列重复，会出现两种情况：
+  - 钉住放行它，引擎按定义的列表拼出默认任务表名，建并使用一张 schema 没有声明的表。这一步就推翻了「(a) 与 (b) 合一」与「名字的来源只有三处」。
+  - 后果：随后一次迁移新声明另一个目标，它的默认任务表名恰是这张表。迁移被接受，并删光原 `Properties` 计算的任务。两库相同。
+
+**进度量（M-04，按设计第 6 节「圈与状态头」写在本路）：** `ungated-plumbing(down)`：1 → **1**。
+- 本角色在 `96d8efb` 上运行 `evidence/cycle-34/acceptor/m04-initial.sh`：17 个符号只剩 TR-158 `ComputationContext::ensure_group_host_by_key` 未加闸（`acceptor/m04-initial-da4a842.txt`）。
+- 本步关闭的路径不是这个量的成员。
+
+**对上一圈预期的核对**（验收记录「运行期复评 c44 · A 路」的「下一圈的预期」）：
+1. **未命中。** 预期：「第 (5a) 步第三次提交首验接受，没有阻塞的卡片」。实际有阻塞的卡片 3。
+2. **命中。** 预期：三组红测试由 `escape-proof.sh` 给出，在 `04e0447` 上是 `red [test-failure]`，在步提交上是 `green`，native 与 js；比较键回退的变体与按路径去掉钉住的各个变体都被抓到。
+   - 实测（`acceptor/red/`、`acceptor/green/`），两目标相同：
+     - name key 7 测 5 败；
+     - between 6 测 4 败；
+     - pin 7 测 6 败；
+     - late registration 8 测 2 败；
+     - `da4a842` 上全部通过。
+   - 变体（`acceptor/mutations-da4a842*.txt`）全部被抓到：
+     - K1–K5（比较键，含「只折叠大小写」）；
+     - P0–P10（按路径去掉钉住：`on_setup`、三个钩子、只取 driver、`invalidate_unapplied_tasks`、`handle_async_return`、`cleanup_async_tasks`）。
+   - `attach` 没有钉住变体，出自 N-69，判为满足目的（见「根因与范围」第 4 条）。
+3. **命中。** 预期：「`ci.sh` 退出码 0，测试数不少于 82 / 880 / 847；第 (5a) 步之前就有的测试，没有一个因新的比较或钉住而改动」。
+   - `96d8efb` 上退出码 0，82 / 903 / 870，之后工作树无差异（`acceptor/ci-96d8efb-summary.txt`）。
+   - 改动的既有测试文件只有第 (5a) 步自己新加的 `async_task_table_late_registration_test.mbt`。
+   - `async_declared_target_test.mbt` 未改。
+
+**预计投入。**
+- 工作者：计划 75–120 分钟。按提交时刻，派发 `7c9e4b7` 05:34:26，`c5fb179` 06:50:50，约 76 分钟，其间三次等主 agent 答复。
+- 验收者：计划 45–70 分钟，实际见本路 `retro-entry.md` 本角色一条。
+
+**两路试行的对照量（设计第 7 节 B6）。** 本步不是首验（第三次提交），不改变各路各步的首验接受率。阻塞卡片数：本步 1。
+
+## 未闭合缺陷
+
+### 卡片 3：钉住按规范键比较目标，默认任务表名按定义里的列序拼出；`Properties` 目标换列序时，引擎用 schema 没有声明的任务表，迁移不知道它，删掉了它的任务（阻塞）
+
+- **现象。**
+  - schema 声明 `Properties(Acct, [name, note])` 上的异步 Custom 计算，默认 `AsyncConfig`。绑定所指的任务表是 `_AsyncTask_Acct_name_note`。
+  - 定义写成 `Properties(Acct, [note, name])`，配置与绑定相等。
+    - 钉住放行：`source_key` 先排序列，两边相同，`AsyncConfig` 也相等。
+    - `register_declared_computation` 同样放行：按规范键对照。
+    - 引擎按 `resolve_task_table_name(def.target, def.config)` 建并使用 `_AsyncTask_Acct_note_name`。
+  - 定义写成 `[name, note, name]`（`source_key` 去重后与绑定相同）：同样被接受，引擎建并使用 `_AsyncTask_Acct_name_note_name`。
+  - 两个定义各写一种列序：都被接受，一个声明对应两张任务表。
+  - v1 如上，引擎在 `_AsyncTask_Acct_note_name` 里有 `pending`、`success` 两个任务。v2 再声明实体 `Acct_note` 的属性 `name` 为异步 Custom，默认名，它的任务表也是 `_AsyncTask_Acct_note_name`。
+    - v1 → v2 迁移被接受。
+    - 迁移之后这张表空了，`Properties` 计算的两个任务被删。
+    - SQLite 与 PostgreSQL 相同。
+  - 对照：定义按声明的列序写时，同一迁移之后两个任务都在。
+- **证据。**
+  - `acceptor/probes-da4a842.txt`：探针 A，四种写法。
+  - `acceptor/migration-probe-da4a842.txt`、`migration-probe-04e0447.txt`：探针 M，两库，含对照。
+  - 源码在 `acceptor/acc46_probes_test.mbt.txt` 与 `acc46_migration_probe_wbtest.mbt.txt`。
+- **违反的规则。** 不必借迁移就成立的是前两条，探针 A 一次运行即可证伪：
+  - D-12 A1「钉住」一条的推论「(a) 与 (b) 合一，任务表名只来自声明与上一份清单」不成立：引擎执行语句所用的任务表名，既不是绑定所指的那张，也不在上一份清单里。
+  - D-12 A1「名字的来源只有三处」所依赖的事实不成立：(a) 经钉住之后仍能给出 (b)(c) 之外的名字，普查按三处列全因此漏了它。
+  - 后果一层，D-12 A1 不变量：迁移引擎以任务表为对象的语句，落在了同库另一个异步计算（`Properties(Acct,[name,note])`）实际使用的任务表上，对方的行被删。
+    - 这张表不属「边界」所列「库里应用自建、schema 没有声明的表」：它是引擎在 `on_setup` 里用自己的 DDL、为一个 schema 已声明的计算建的任务表，里面是那个计算的任务。应用没有建任何表，它只写了定义的目标。
+    - 从迁移一侧看，`DELETE` 落在 v2 为 `Acct_note.name` 声明的那张表上。但库里那张表此时是另一条声明的计算正在使用的任务表。A1 不变量说的是库里落在哪张表，不是迁移以为是哪张。
+  - 台账 A1 条目普查第三张表「(a) × 同库另一个异步计算的任务表」一格的第 ③ 种写的是「它的任务表因此就是 schema 声明的任务表」，也不成立。
+  - 提案第 3 节「合法的形态只剩同一个声明被两个引擎各持一份，它们用同一张任务表」也不成立。这是 N-67 (4) 所问「同一目标两个定义是否还有合法形态」：有，且两份定义用两张表。
+- **根因机制 · 模块。** 多副本漂移 · `src/async_computations`（迁移一侧受牵连）。
+  - 任务表名由「目标 + 配置」推出。目标有两份：定义里的与绑定里的。
+  - 钉住与 `register_declared_computation` 判两份目标「相同」的依据是规范键（列排序、去重）。
+  - `resolve_task_table_name` 的默认名用的是列的原有顺序。
+  - 两边对「同一个目标」的判定不一致，名字因此可以不同。
+  - 迁移只从 (b)(c) 取名字，看不到 (a) 多出来的那张表。
+- **能否在任务基线上复现。** 能。`04e0447` 上探针 M 结果相同：那时没有钉住，同样放行。
+- **逃逸证明。**
+  - 本步的钉住测试、晚注册测试与 N-67 的正对照，全部用 `Property` 目标或显式的 `task_record_name`。没有一例用默认名的 `Properties` 目标并换列序。
+  - 工作者的 31 + 19 个变体与本角色的 22 个变体，都是去掉或削弱某处检查，没有一个检验「钉住相等 ⇒ 任务表相同」这个推论。
+  - 设计的试跑（`evidence/cycle-45/review-c44/04-*`）只统计 `config` 的相等与不等，没有比较推出的任务表名。
+- **逃逸类别。** B 用例不足，B1 缺维度。缺的维度是：目标在规范键下相同、在名字推导下不同。
+  - 设计「钉住」一条的推论同样缺这一维，所以根因同时落在设计的文字上。这是提请复评的原因之一。
+- **同类普查（本角色做到的范围）。**
+  - 名字推导用到目标的地方：`resolve_task_table_name` 的五个变体里，只有 `Properties` 用到可重排的部分（`properties.join("_")`）。
+    - `Property`、`Global`、`Entity`、`Relation` 的规范键与默认名一一对应，没有这一问题。
+  - 显式 `task_record_name` 的定义：名字取自配置，配置相等则名字相等，不受影响。
+  - 规范键两套写法：`BindingTarget::canonical_key` 对 `Properties` 只排序，`ComputationTarget::source_key` 排序并去重。默认名用原列表，不排序也不去重。
+    - 定义一侧的列重复：`source_key` 去重后与绑定相同，钉住放行，默认名多出重复的列。已运行，属本卡（探针 A「a property listed twice」）。
+    - 绑定一侧的列有重复：两键不同，钉住拒绝，是多拒。未运行，读码。
+    - 本卡涉及「键相同、名字不同」的两种：列序不同、定义一侧列重复。
+  - 受影响的路径：异步引擎的 20 处语句位置都按 `entry.task_table_name` 执行。迁移一侧的失效与建表按 (b)(c)。
+- **复现与结构性修改。**
+  - 违反的规则与卡片 1、2 相同，都是 A1。
+  - 失效的因果不同：
+    - 卡片 1 是「哪些路径做核对」；
+    - 卡片 2 是「两个名字在库里是否同一张表」；
+    - 本卡是「定义经钉住之后，用的名字是否就是声明的名字」。
+  - 不是同因复发。
+  - 结构性原因：「这个定义用哪张任务表」有两处推导，一处从定义的目标，一处从绑定的目标，钉住没有使它们重合。要成立的结构写在「下一步要达成的结果」。
+- **阻塞判断与依据。** 阻塞。
+  - 所在内容正是本步新建的钉住，以及本步重写的普查（概念 8 第一条）。
+  - 本步要成立的 A1 不变量在一条只经公开入口构造的路径上不成立，两库都有可复现的删行。
+  - 输入只用 `AsyncComputationDef::new` 的目标与 schema 声明，不是假想写法。
+
+### 已核验并锁定保留的条目
+
+若复评不改变下列部分，下一次提交不改它们，续验只经门禁确认没有退化：
+- 第 43、45 圈锁定的条目照旧，例外是本步已按设计解除锁定的那几项。
+- **比较键**：`table_name_key`（HX-147，放置照 N-71）及它在 8 处的使用。卡片 2 闭合，变体 K1–K5 都被抓到。
+- **任务表之间**：
+  - 引擎 `register` 按键占用；
+  - `collision_refusal` 对 schema 为别的目标声明的任务表；
+  - 迁移 `require_distinct_async_task_tables` 的两处检查；
+  - `collect_schema_async_task_targets` 按目标去重。
+  - 变体 T1–T4 都被抓到。
+- **准入与钉住的结构**：
+  - `DeclaredTables`、`ControllerBoundHook { engine, declared }`；
+  - `admission_refusal` 先撞名后钉住；
+  - 异步引擎的 20 处语句位置逐处经它（迁移的 9 处在 `plan_migration_schema` 开头的检查之后）；
+  - 只取 driver 的方法对挂接过的每个控制器准入；
+  - `attach` 只做撞名检查（N-69）。
+  - 变体 P0、P3–P10、C1、C2 都被抓到。
+  - 钉住的比较本身（`pin_refusal`）因卡片 3 不锁定。
+- **测试**：
+  - 四个新文件共 23 块；
+  - 锁定晚注册文件本步的改动（schema 一侧，及 N-67 的两块）；
+  - `async_task_table_collision_test.mbt` 不改。
+- **人口与登记**：
+  - `population-additions.md` 的 HX-144–HX-147 本步的改动；
+  - `test-changes.md` 本步的行；
+  - N-61 分项编号已改正，台账、HX-146、`test-changes.md` 都已改。
+- **台账普查**：第一、二张表（比较键的使用处；29 处语句位置与准入）。第三张表中「(a) × 同库另一个异步计算的任务表」一格与「钉住之后 (a) 与 (b) 合一」一句不锁定，随卡片 3 改。
+
+### 不阻塞的记录
+
+1. **D-12 自己的两处检查不再被它的反例触发。**
+   - 第 42 圈的变体在 `da4a842` 上重跑（`acceptor/cycle42-n-variants-on-da4a842.txt`）：
+     - N1 仍被 `computation_handle_id_pinning_test.mbt` 抓到；
+     - N2、N8 不再被抓到。N8 的原锚点现在出现 3 次，只换 `handle_async_return` 那一处后另跑。
+   - 原因：
+     - 两个 `self_chosen` 反例现在先由 `on_setup` 的钉住拒绝；
+     - 「从未挂接的引擎应用结果」一例先由准入的「任务表之间」拒绝；
+     - 能过准入的定义，钉住已保证它的目标有异步绑定。`handle_async_return` 里 D-12 的核对因此不能单独失败（工作者提案的请求 3）。
+   - 判断：不阻塞。设计写明 D-12 的反例不改，拒绝可以先由钉住给出。
+   - 损失的是「按声明目标写入时用哪个键限定」的区分力（N8）。由主 agent 决定是否在第 (5b) 或 (6) 步补一个过准入、经 `handle_async_return` 写入的用例。
+2. **只取 driver 的三个方法收紧为「挂接过的每个控制器都要声明」**（工作者请求 2）。
+   - 这是「对照引擎绑定过的各控制器」在钉住上的直接结果。
+   - 多拒，失败关闭。`async_task_table_pin_test.mbt` 最后一块断言了这一点。
+   - 判为成立，不另立项。N-61 (3) 的余下情形照第 45 圈判断。
+3. **`table_name_key` 公开**（N-71）：纯函数，不到达写汇点。照答复交第 (8) 步与 HX-144 一起裁定。
+4. **多拒的两种**（工作者提案第 1 节 (A)）：PostgreSQL 上只差大小写；SQLite 上前 63 字节相同的超长名，以及实体名不短于 52 字节时两个属性的默认名。都在设计「多拒可以接受」之内。
+
+## 根因与范围
+
+**台账条目** `docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md`：`fix-commit` 为 `da4a842`。卡片 3 与它是同一规则。返工应更新同一条目：症状、根因、第三张普查表中受影响的一格与「(a)(b) 合一」一句、`fix-commit`。在此之前，`status: closed` 不应视为最终。
+
+**逐条结果**（设计第 6 节 (5a) 第三次提交各项）：
+
+1. **卡片 2 与比较键。成立。**
+   - 一处定义，8 处使用：准入、引擎占用、迁移。
+   - 键取 63 个 UTF-8 字节内的整字符前缀，再做 ASCII 小写。
+   - 长名探针 `acc45_longname_probe_test.mbt` 在 `da4a842` 上两库都被拒、三行都在（`acceptor/longname-da4a842.txt`）。
+   - 回退变体 K1 被抓到；K2–K4 分别破坏折叠、字节上限、字节计数，也都被抓到。
+2. **任务表之间。成立。**
+   - 引擎、迁移各自先红后绿，`1c` 一例是「一个计算的作废删掉另一个计算的任务」的第一次运行。
+   - 迁移对上一份清单的名字按目标区分，变体 T3 被抓到。
+   - 同一目标重复遍历照旧合并，变体 T4 被抓到。
+3. **钉住。以设计写的比较为准，成立。推论不成立，见卡片 3。**
+   - 没有绑定、任务表名不同、只有别的字段不同三种都被拒，任务表不动。按字段逐一的一块覆盖六个字段。
+   - 29 处语句位置：本角色按第 45 圈的检索式在 `da4a842` 上重跑（`acceptor/census-statements-da4a842.txt`），得同样 29 处，只差行号。
+     - 异步引擎 20 处，每处之前经 `admission_refusal`；
+     - 迁移 9 处，都在 `plan_migration_schema` 开头的 `require_distinct_async_task_tables` 之后，迁移一侧没有钉住（它只有 (b)(c)）。
+     - 独立判断文件第 3 节写「29 处」时，迁移的 7 处辅助函数调用还没有重跑，在此补上。
+   - 锁定测试的报错文本，本角色对两份锁定文件插桩取得（`acceptor/locked-error-texts-da4a842.txt`）：
+     - 期望撞名被拒的全部是撞名文本；
+     - 钉住文本只出现在 N-67 改的第 3、7 块；
+     - 另 6 次是「从未挂接」。
+   - 次序变体 C1、C2 被锁定测试抓到。
+4. **主 agent 的偏离。**
+   - N-67：锁定晚注册文件第 3、7 块改为期望因钉住被拒，按文本区分原因并断言行不动。「只改 schema 一侧做不到」的那些事实（补绑定后成为派生列、缺 Custom 处理器等）只有工作者运行过，本角色未复跑，只读了码，认为成立。原正对照在新文件里七条路径、两个控制器、两库重立，修复前后都通过。目的满足。
+   - N-69：`attach` 不钉住。本角色核对了定义进入引擎到第一处语句之间没有不经准入的语句（只有 `register` 压入 `entries`，`attach` 不执行语句）。三个 D-12 反例的拒绝点见「不阻塞的记录」第 1 条，探针 B 在 `acceptor/probes-da4a842.txt`。目的满足。
+   - N-71：见「不阻塞的记录」第 3 条。
+   - 三处都交下一次复评按目的核对，本角色判为满足。
+5. **普查（台账第三张表）。不成立。** 「(a) × 同库另一个异步计算的任务表」一格的第 ③ 种，以及表前「钉住之后 (a) 与 (b) 合一」一句，被卡片 3 推翻。其余各格本角色逐格对过独立建的表（`01-independent-judgment.md` 第 3 节），一致。
+6. **工作者的提案与记录**（在 `fe05775` 之后读）。
+   - 与本角色一致的：
+     - 三组红绿的计数；
+     - 29 处与第 45 圈逐处相同；
+     - `ci.sh` 82 / 903 / 870；
+     - 门禁各条的结果；
+     - N1–N8 的重跑结果与原因（N2、N8 不再被抓到）；
+     - D-12 反例的拒绝点与文本。
+   - 变体：工作者 31 + 19 个，本角色 22 个，去掉检查的位置大体对应，全部被抓到。工作者另有 S-2（钩子按第一个控制器准入）、S-10–S-14 等结构变体，本角色没有对应项。
+   - 工作者没有的：卡片 3。提案第 3 节「同一目标上的两个定义」的表只列了 `Property` 目标的形态。
+   - 提案与运行记录的六条偏离都已回应：
+     - 第 1、2 条即 N-67、N-69；
+     - 第 3 条即 N-71；
+     - 第 4、5 条是重跑；
+     - 第 6 条见「不阻塞的记录」第 2 条。
+
+**「不得退化」。成立。** 都对 `src/` = `da4a842`，在 `96d8efb` 的干净克隆上运行，`acceptor/run-gates-log.txt` 各步退出码 0：
+- `ci.sh` 退出码 0，82 / 903 / 870，之后工作树无差异。
+- 第 38 圈 `gates.sh`：与第 45 圈 `gates38-on-04e0447.txt` 比，只差本步文件的统计行、`.mbti` 新增 `pub fn table_name_key`（新增行 99 → 101）、反向比对 new 14 → 18。identical 35、differ 107 不变。
+- 外部模块攻击，都是两个目标：
+  - `outsider_ts.py` 4/4；
+  - 第 34 圈 `outsider.py` 13 例失败 0；
+  - `outsider41.py` 4/4；
+  - `outsider42.py` x 包 4/4、y 包 2/2。与第 45 圈本路验收者的输出相比只差三行报错文本（`acceptor/outsider42-*.txt`）：两处 `setup error` 变为钉住的文本，`handle_async_return error` 变为「任务表之间」的文本；
+  - `outsider43.py` A7 被拒、行还在，C7 硬删除。
+- `body_cmp.py aefaae5 da4a842` 末行「methods differing or unknown: 1」；`07-ungated-storage-symbols.sh` 为 0。
+- B (7) 上溯：铸造点 358，不在人口文件里的公开函数仍只有 `ManagedRuntime::close`、`Controller::build_source_map`。
+- `06-new-pub-lines.sh`：pub 行 86，`table_name_key` 对应 HX-147，缺失 0。
+- `acc45_compile_probe_test.mbt` 照旧编译失败（`[4018]`）。
+- D-11 (ii)(iii)、D-12、D-13 (i) 的测试与 A1、卡片 1 的 20 个块照旧通过。18 块断言未改，2 块按 N-67 改。
+- `population.md`、README 本步未改。
+
+## 下一步要达成的结果
+
+**A 路：复评（任务文件「何时复评」①：第 (5a) 步连续第三次不接受；③：D-12 A1「钉住」一条的关键推论被证伪）。** 恢复点：M-04 `开放`，第 (5a) 步第三次提交不接受，锁定条目见上。
+
+复评之后若继续第 (5a) 步，本角色认为要成立的结果如下（不写实现）：
+1. **任务表名只来自声明。** 引擎对一个定义的任务表执行任何语句时，语句所用的表名必须就是该库 schema 在这个目标上的异步绑定所指的那张表（由绑定的目标与 `async_config` 推出）。
+   - 在异步引擎的 20 处语句位置逐处成立。
+   - 同一个声明不得对应两张任务表。
+   - 迁移所知的 (b)(c) 因此覆盖引擎用到的全部任务表名。
+2. **先红后绿。** 卡片 3 的两个探针可移作红测试：
+   - 在 `04e0447` 与 `da4a842` 上是 `red [test-failure]`，在返工提交上是 `green`，native 与 js，两库；
+   - 另有应当通过的对照：定义按声明的列序写；显式 `task_record_name` 的 `Properties` 目标。
+3. **变体。** 「钉住只比较规范键与 `async_config`、不比较推出的任务表名」的变体，要被红测试抓到。
+4. **普查。** 台账第三张表「(a) × 同库另一个异步计算的任务表」一格按新的事实重写，「(a)(b) 合一」一句写出它依据的比较。按「名字怎样由目标推出」列出 `resolve_task_table_name` 的各变体。提案第 3 节的表补上 `Properties` 的形态。
+5. 若改变公开签名或新增公开符号，照契约 1 B (5)。
+
+**下一圈的预期**（二元可判，供复评采用或改写）：
+1. 卡片 3 的红测试在 `da4a842` 上是 `red [test-failure]`、在返工提交上是 `green`，native 与 js；上面第 3 条的变体被它抓到。
+2. `ci.sh` 退出码 0，测试数不少于 82 / 903 / 870；本圈锁定的测试块照旧通过，断言不改。
+3. 台账第三张表受影响的一格已改写，并引用红测试。
+
+**预计投入**（返工）：工作者 30–60 分钟；验收者 30–45 分钟。
+
+**交主 agent 的事项**（不是下一步的完成条件）：
+- 起运行期复评。三次「不接受」都在 A1 一条规则内：第 43 圈缺路径，第 45 圈缺名字等价，本圈缺「钉住 ⇒ 同一张表」。
+- 「不阻塞的记录」第 1 条：D-12 自己的检查失去区分力，是否补用例由主 agent 定。
+- 第 (5b) 步照设计，排在第 (5a) 步接受之后。
+
+## 门禁
+
+- **不得退化**（M-04、M-05 各步的提交上）：
+  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 903 / 870 只增不减，减少的须逐个登记；
+  - `moon info && moon fmt` 之后工作树无差异；
+  - 第 45 圈「门禁」所列「不得退化」各条照旧，对照基线换为本圈 `acceptor/` 下 `da4a842` 上的同名输出（`gates38-on-da4a842.txt`、`body-cmp-da4a842.txt`、`b7-da4a842/summary.txt`、`new-pub-lines-da4a842.txt`、`outsider*`）；
+  - A1、卡片 1、卡片 2、任务表之间、钉住的测试块照旧通过：
+    - 第 45 圈锁定的 20 块；
+    - 本步新增的 23 块；
+  - 变体 K1–K5、T1–T4、P0、P3–P10、C1–C2（`acceptor/mut46.py`）照旧都被抓到。P1、P2 的锚点在 `pin_refusal` 里，它随卡片 3 解除锁定，返工后要按新的比较重写锚点再跑。
+- **当前应红：**
+  - 卡片 3：`acceptor/acc46_migration_probe_wbtest.mbt.txt` 在 `da4a842` 上两库 `[after migration] _AsyncTask_Acct_note_name: []`；`acc46_probes_test.mbt.txt` 的 `reversed order` 与 `both orders` 用了声明之外的任务表；
+  - `m04-initial.sh` 报 `ungated 1`（TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置）。
+- **完成应绿：**
+  - M-04 第 (5a) 步：上面「下一圈的预期」三条，以复评的写法为准；
+  - M-04 第 (5b) 步：设计第 6 节 M-04「(5b) 要成立的结果」；
+  - M-04 第 (6) 步与第 (8) 步起各步：照设计第 6 节 M-04。
+
+---
+
+# 验收记录 · 第 48 圈 A 路（M-04 第 (5a) 步第四次提交）
+
+本文件是第 48 圈 A 路的验收结论。按设计第 6 节「各路写哪些文件」，它写在本路证据目录，合并后由主 agent 原样拼进验收记录。工作者提案在同目录 `proposal.md`，运行记录在同目录 `retro-entry.md`。
+
+第 48 圈 A 路验收者，Claude Opus 5.5（新起）。
+
+**判据来源：**
+- 设计 D-12 A1「钉住」的现行文字（复评 c46：推出的量只依赖目标的身份）、「被蕴含的检查」、「普查与验收的停止条件」新加的一维；第 6 节 M-04「(5a) 第四次提交要成立的结果」。
+- 验收记录末节「运行期复评 c46 · A 路」，含「下一圈的预期」。
+- 第 46 圈本路验收结论（`evidence/cycle-46/lane-a/acceptance.md`）：卡片 3、已核验并锁定保留的条目、门禁。
+- 账本 N-74、N-75、N-76 与 OOS-27（主 agent 在本步的答复，写明了对设计文字的偏离）；OOS-26。
+
+**核验对象。**
+- 起点 `d8a064e`：`src/` 等于 `da4a842` 加任务分支带来的 `src/v21_batch_create_and_facade_test.mbt`。
+- 改 `src/` 的提交：红测试 `ce42994`，步提交 `7b1c270`（`src/` 定稿；另含后加的一个测试块）。记录类提交 `a48b46d`、`3b83541`、`c33754f`。
+- 分支顶端 `85caee0`：只带进账本 N-74–N-76 与 OOS-27，`git diff --stat 7b1c270 85caee0 -- src` 为空。
+
+**读序与独立性。**
+1. 读任务文件「验收者」段、设计 D-12 A1 与第 6 节该块、验收记录末节、第 46 圈本路验收结论、账本 N-73–N-76 与 OOS-26、OOS-27，建判据。
+2. 直接读 `7b1c270` 的 `src/` 差异与两个新测试文件；自己检索全仓由 `Properties` 目标推出的量；自己跑红、绿与 `ci.sh`。
+3. 独立判断写在 `acceptor/01-independent-judgment.md`，连同当时的输出单独提交为 `6312f18`。此前没有打开 `proposal.md`、`retro-entry.md`、`census.txt`、`properties-list-readers.txt`、`trial/` 与台账 A1 条目本步的改动。
+   - 例外照实写在该文件开头：为取红测试的名字读了 `red.sh`；读了 `population-additions.md` 与 `test-changes.md` 本步的差异；编写变体脚本时看到了工作者 `mutations.txt` 的前 40 行（变体名与是否被抓到）。
+   - 本角色的变体 R1–R9 是从设计与代码独立派生的，其中 R6–R9（各推导调用处单独回退）工作者没有对应项。
+4. 之后读了提案、运行记录、台账 A1 条目的「推出的量」一节与第三张表改动的一格、试跑的插桩与汇总。
+5. 结论先按「接受」写成并提交（`85a3cd1`），之后调用顾问。顾问提到「带重复列的绑定的键不可能等于任何 `source_key`」，本角色据此回头核对「两个键相等 ⇒ 两个列集合相等」这一步，查出卡片 4。
+   - 独立判断第 3 节写的「两者是同一个集合的同一种写法，所以钉住放行 ⇒ 名字相同」漏了这一步，以本文件为准。工作者的普查与复评 c46 的设计文字都有同一个漏洞（见卡片 4 的逃逸证明）。
+6. 暂存文件都在本角色子目录 `c48a-acceptor` 内（下称 `$S`），没有用 `/tmp`。
+
+**本圈输出**在 `acceptor/`：
+- `01-independent-judgment.md`：判据、代码、独立普查表、红绿与 `ci.sh`。
+- `red/`、`green/`、`red.sh`：红绿的原始输出。
+  - `red/full-*.txt`：把两个新测试文件放进 `da4a842` 的克隆直接运行的完整输出，带测试名。
+  - `red/engine.*`、`migration.*`：`escape-proof.sh` 的结论。
+  - `red/control.*`：对照单独运行。
+- `ci-85caee0-summary.txt`：`ci.sh` 的各段与计数。
+- `mut48.py`、`mutations-7b1c270.txt`：变体在 `7b1c270` 上 native 运行；首行是未改动的基线，61 个测试全部通过。
+  - 包括第 46 圈验收者的 22 个变体，其中 P9 的锚点改到删去的注释之后仍在的下一行；
+  - 加本步的 R1–R9。
+- `run-gates48.sh`、`run-gates-log.txt` 与各门禁输出：第 46 圈 `run-gates46.sh` 只改提交号与路径，在 `85caee0` 的干净克隆上运行。
+- `trial-rerun-7b1c270-native.txt`：工作者的试跑插桩在 `7b1c270` 上由本角色重跑一次（native）。`ai-tag-grep-7b1c270.txt`：试跑里不一致的那两个任务表名在 `src/` 中的全部出现。
+- 卡片 4 的探针：
+  - 源码：`acc48_comma_probe_test.mbt.txt`（根包）、`acc48_comma_migration_probe_wbtest.mbt.txt`（迁移包白盒）；
+  - 输出：`comma-7b1c270.txt`、`comma-da4a842.txt`、`comma-migration-7b1c270.txt`、`comma-migration-da4a842.txt`。
+- `acc48_r7_probe_test.mbt.txt`、`acc48_r7_probe-output.txt`：为变体 R7 补的一次性探针。
+- `properties-sites-7b1c270.txt`、`derivation-sites-7b1c270.txt`：独立普查的检索输出。
+
+## 结论：提请复评（本步不接受）
+
+M-04 仍为 `开放`。`next-step` 的 A 路仍指向 M-04 第 (5a) 步。
+
+- **为什么提请复评。**
+  - **卡片 4（阻塞）。** `Properties` 目标的列串里含逗号时，键相等推不出列集合相等。
+    - 钉住比较的是定义的 `source_key` 与绑定的 `canonical_key` 两个字符串。它们把列用 `,` 连接，对列的列表不是单射。
+    - 定义写成 `Properties(Acct, ["name,note"])` 时，`source_key` 是 `properties:Acct.[name,note]`，与绑定 `Properties(Acct, [name, note])` 的键相同，钉住放行。
+    - 推导取的是规范化的列表 `["name,note"]`，引擎于是建并使用 `_AsyncTask_Acct_name,note`，这张表 schema 没有声明。
+    - 随后删掉这个计算的迁移被接受，引擎那张表里的任务原样留下。
+    - 两库相同，`da4a842` 与 `7b1c270` 相同。
+  - **违反的是本步要成立的结论。** D-12 A1「钉住」现行文字写：「让推导只依赖身份之后，三个来源是同一个函数作用在同一个身份上，推出的每个量必然相同。钉住按身份比较即足够，这一点不靠列举输入的形态。」第 6 节「清单一致」也要求引擎用的表、按绑定建的表与清单记的名字三者相同。
+    - 钉住比较的并不是身份（列的集合），而是身份的一种有损写法。
+    - 这条推论与卡片 3 是同一条规则、同一种失效：钉住比较的关系粗于推导所依赖的关系。卡片 3 是集合与有序列表的差别，本卡是字符串与集合的差别。
+  - **改它要动冻结项。** 设计写明本次「钉住的比较不改」。可能的修法都落在钉住的比较、`source_key` 的编码，或准入的结构（第 46 圈锁定）上：按列表比较、给键换成无歧义的编码、在准入时校验定义的列。所以不由工作者或主 agent 自定。
+  - **复评的依据。**
+    - 同一步连续第四次「不接受」（第 43、45、46、48 圈），属「何时复评」①。
+    - D-12 A1 的关键推论再次被证伪（③）。
+    - 同一种失效因果跨提交重复逃逸，而复评 c46 为它设的停止条件「读两处，核对推导取的身份正是钉住比较的那个」，在首验中没有拦住（④）：工作者没有拦住，本角色的独立判断起初也没有。
+- **成立的部分。** 复评不推翻的话，这些在下一次提交里锁定不改，见「已核验并锁定保留的条目」。
+  - **规范化一处。** `@core.canonical_target_properties`：去重，按 `lexical_compare` 排序。
+    - 调用者是 `source_key`、`resolve_task_table_name`、`resolve_freshness_key`，共三处。
+    - `source_key` 原先的内联代码与它逐行相同，所以输出对任何输入不变。
+    - 引擎（定义一侧 `engine.mbt:83`、绑定一侧 `:175`）、迁移（`ddl_executor.mbt:828`、`recompute_executor.mbt:1678`）与清单（`manifest.mbt:1590`）取任务表名，都经 `resolve_task_table_name`。
+  - **对列都是标识符的定义，钉住放行 ⇒ 推出的量相同。**
+    - 编译保证绑定的列是标识符（`assert_valid_identifier("Property", …)`，`src/core/schema.mbt:1498`），且不重复。
+    - 当定义的列也不含 `,` 时，两个键相等当且仅当规范化的列表相等。
+    - 带重复列的绑定，其键不可能等于任何 `source_key`（后者去重），所以它过不了钉住。这一点不依赖 `Schema::compile`。
+    - 卡片 3 的全部写法（列序、重复、两种列序并存、迁移删光任务）都已关闭。
+  - **被蕴含的检查已删去。** 被删的对照与钉住比较的是同一对字符串（`controller_tables` 以 `canonical_key` 为键，`schema_declares_async_computation_on` 也比较 `canonical_key`，另一侧都是定义的 `source_key`）。同一控制器、同一 schema 之下，它不能单独失败。卡片 4 对两者是同一个漏洞，所以删去仍成立。注释已改正，变体 P9 照旧被抓到。
+  - **两组先红后绿。**
+    - 在 `da4a842` 上：根包 8 测 7 败，迁移包 6 测 5 败。12 个失败就是全部非对照块，两个对照通过。
+    - native 与 js 逐名相同；`escape-proof.sh` 四次都是 `red [test-failure]`。
+    - 在 `85caee0` 上 8/8、6/6，native 与 js。每块两库。
+  - **变体。**
+    - R1（推导改回原列序）12 测败，R2（只把任务表名改回）11 测败。
+    - R3–R6、R8、R9 也被抓到。R7 见「不阻塞的记录」第 1 条。
+    - 第 46 圈的 22 个照旧被抓到，失败数不少于第 46 圈。
+  - **`ci.sh`。** `85caee0` 的干净克隆上退出码 0，82 / 917 / 884，比第 46 圈 native 与 js 各多 14；之后工作区无差异。
+  - **锁定的测试。** 第 46 圈锁定的 23 块与更早的测试没有改，都在 `ci.sh` 里通过。
+  - **「不得退化」各条成立。**
+  - **普查。** 台账 A1 条目「推出的量」一节逐项与本角色独立的普查表一致。只有一处不成立：该节「各量与钉住比较的关系」一段从「是同一个字符串」推到「推出的名字相等」，被卡片 4 推翻。
+  - **主 agent 的三处偏离**（N-74、N-75、N-76），判为满足目的，交下一次复评核对。
+
+**进度量**（M-04，按设计第 6 节「圈与状态头」写在本路）：`ungated-plumbing(down)` 1 → **1**。
+- 本角色在 `85caee0` 上运行 `evidence/cycle-34/acceptor/m04-initial.sh`，结果是 `distinct symbols 17; ungated 1`，只剩 TR-158（`acceptor/m04-initial-7b1c270.txt`）。
+- 本步关闭的不是这个量的成员。
+
+**对上一圈预期的核对**（验收记录「运行期复评 c46 · A 路」的「下一圈的预期」）：
+1. **未命中。** 预期：「第 (5a) 步第四次提交首验接受，没有阻塞的卡片」。实际有阻塞的卡片 4。
+2. **命中。** 预期：卡片 3 与「清单一致」两组红测试，在 `da4a842` 上 `red [test-failure]`、在步提交上 `green`，native 与 js，迁移各例两库；推导改回原列序的变体被它们抓到。
+3. **未命中（其中一项）。** 预期：「`ci.sh` 退出码 0，测试数不少于 82 / 903 / 870；第 46 圈锁定的测试块断言不改、照旧通过；步提交上语句位置的插桩试跑，native 与 js 各 0 处不一致，正对照在 `da4a842` 上报出不一致」。
+   - 成立的部分：`ci.sh`、锁定块，以及绑定一侧 0 处不一致。
+   - 不成立的部分：清单一侧不是 0。工作者 native 19,517 次比较、js 19,513 次比较，都是「不同」2 次、「清单里没有这个目标」6 次。
+   - 本角色重跑 native（插桩与工作者的逐行相同）：19,520 次比较，同样这 8 次。多出的 3 次在 `mark_task_status_in_tx`。
+   - 这 8 次全部出自 `execution_contract_wbtest.mbt` 的 E2。本角色用 `git grep -n '_AsyncTask_Note_ai_tag_v' 7b1c270 -- src` 核对，两个任务表名在 `src/` 中只出现在这个文件里，9 处（`ai-tag-grep-7b1c270.txt`）；这个文件本步没有改。
+   - 这个测试用挂在迁移之前那版 schema 的控制器上的引擎，在迁移之后继续使用。目标是 `Property`，任务表名是显式的，不经推导。
+   - 判断：试跑要核对的推导一致性成立，不一致的原因在范围外（OOS-27），理由见「根因与范围」第 3 条。
+   - 试跑只插桩了测试里出现过的输入，所以分不出卡片 4。设计也写明试跑「分不出现有测试没有覆盖的输入形态」。
+   - 正对照：本角色没有重跑工作者的 `positive-controls.sh`。本角色在 `da4a842` 上运行的红测试，在失败输出里直接给出了同样的不一致（`red/full-*.txt`）。
+
+**预计投入。**
+- 工作者：计划 40–75 分钟（续用时取下端）。按提交时刻，派发 `d8a064e` 07:54:04，交验前的提交 `3b83541` 08:56:01，约 62 分钟；顾问之后的提交 `c33754f` 09:07:47，共约 74 分钟。其间三次等主 agent 答复。
+- 验收者：计划 35–55 分钟。实际见本路 `retro-entry.md` 本角色一条。
+
+**两路试行的对照量（设计第 7 节 B6）。** 本步不是首验（第四次提交），不改变各路各步的首验接受率。阻塞卡片数：本步 1。
+
+## 未闭合缺陷
+
+### 卡片 4：钉住按键的字符串比较目标，键对列的列表不是单射；列串里含逗号的定义通过钉住，引擎用 schema 没有声明的任务表，迁移不知道它（阻塞）
+
+- **现象**（`7b1c270`，native，SQLite 与 PostgreSQL）：
+  - schema 在 `Properties(Acct, [name, note])` 上声明异步 Custom 计算 `pp_async`，默认 `AsyncConfig`，任务表是 `_AsyncTask_Acct_name_note`。
+  - 定义写成 `AsyncComputationDef::new("pp_async", Properties(record="Acct", properties=["name,note"]), …)`，配置与绑定相等：
+    - `register`、`attach`、`setup`、建宿主都被接受，两库相同；
+    - 引擎的任务表是 `_AsyncTask_Acct_name,note`，建宿主之后这张表里有一行 `pending/h1`；
+    - 声明的 `_AsyncTask_Acct_name_note` 不存在（`comma-7b1c270.txt`）。
+  - 迁移一侧，用本步迁移测试的夹具（`comma-migration-7b1c270.txt`），先迁到声明 `pp_async` 的 schema，挂引擎，往引擎的表里放 `pending`、`success` 两个任务，再迁到去掉 `pp_async` 的 schema：
+    - 定义写成 `["name,note"]`：迁移建的表与清单记的名字都是 `_AsyncTask_Acct_name_note`，引擎用 `_AsyncTask_Acct_name,note`。删掉该计算的迁移被接受，引擎那张表里两个任务原样留下。两库相同。
+    - 对照，定义写成 `["name", "note"]`：三处都是 `_AsyncTask_Acct_name_note`，迁移之后任务清空。
+- **证据。** 源码 `acceptor/acc48_comma_probe_test.mbt.txt` 与 `acc48_comma_migration_probe_wbtest.mbt.txt`，输出见上。它们借用本步两个新测试文件的夹具，放进 `src/`、`src/migration/` 后按文件运行。
+- **违反的规则。**
+  - D-12 A1「钉住」：「绑定的目标与定义的目标是同一个目标。按目标的身份比较：`Properties` 的身份是列的集合」。`{"name,note"}` 与 `{"name","note"}` 不是同一个集合，钉住却判为同一个。
+  - 同一条的推论：「三个来源是同一个函数作用在同一个身份上，推出的每个量必然相同。钉住按身份比较即足够，这一点不靠列举输入的形态」，以及「这样 (a)(b)(c) 合一，任务表名只来自声明与上一份清单」。上面三个名字不同，引擎用了第四张表。
+  - 第 6 节「清单一致」要成立的结果：三个名字相同，「随后删掉这个计算的迁移，只清这一张表」。经过钉住的定义可以使三个名字不同，删除迁移也清不到引擎的表。
+  - 台账 A1 条目「推出的量」一节「各量与钉住比较的关系」一段：「通过钉住的定义推出的名字等于按绑定推出的名字」。
+  - 这张表不属 A1「边界」所列「库里应用自建、schema 没有声明的表」：它是引擎在 `on_setup` 里为一个通过钉住的定义建的。理由与第 46 圈卡片 3 相同。
+- **根因机制 · 模块。** 多副本漂移 · `src/async_computations` 与 `src/runtime`（钉住与 `register_declared_computation` 都按 `source_key` 对照），迁移一侧受牵连。
+  - 「这个定义的目标是不是声明的目标」有两种判定：
+    - 钉住按键的字符串比较；
+    - 推导按规范化的列表取名。
+  - 键把列用 `,` 连接。绑定的列是标识符，不含 `,`；定义的列是 `AsyncComputationDef::new` 收下的任意字符串，没有校验。
+  - 所以对定义而言，字符串相等推不出列表相等。
+- **能否在任务基线上复现。** 能。
+  - `da4a842` 上两个探针的结果相同（`comma-da4a842.txt`、`comma-migration-da4a842.txt`）。
+  - `04e0447` 及更早没有钉住，任何定义都放行。
+- **逃逸证明。**
+  - 本步的红测试与全部既有测试，定义的列都是 schema 里真实的列名。
+  - 工作者的 I-1–I-8 与本角色的 R1–R9 都是改推导或改规范化，没有一个改「键相等 ⇒ 列表相等」这一步。
+  - 试跑只覆盖测试里出现过的输入。
+  - 复评 c46 的停止条件要求「读规范化的定义及其调用者与 `pin_refusal`，核对推导取的身份正是钉住比较的那个」。工作者的普查（台账「推出的量」一节）与本角色的独立判断（`01-independent-judgment.md` 第 3 节）都读了这两处，都因为「推导与键用的是同一个规范化列表」就判为同一身份，没有核对键的编码是否单射。设计文字「与 `source_key` 相同」本身也把编码当成了身份。
+- **逃逸类别。** B 用例不足，B1 缺维度。缺的维度是：键相同、列集合不同（列串含分隔符）。根因同时在设计文字（「按身份比较」被落实为按键比较），这是提请复评的原因之一。
+- **同类普查**（本角色做到的范围；读码，各目标的键与名字见 `src/runtime/protocol.mbt:41`–`:54`、`src/async_computations/ddl.mbt:11`–`:30`）：
+  - `Global`、`Entity`、`Relation`：键是前缀加名字，名字是前缀加同一字符串，都是单射，没有这一问题。
+  - `Property`：键是 `property:` + 记录 + `.` + 属性。绑定的两段都是标识符，键里恰有一个 `.`。定义要得出同一个键，只能把它在这个 `.` 处切开，所以定义的两段与绑定相同，名字也相同。没有这一问题。
+  - `Properties`：键是 `properties:` + 记录 + `.[` + 列用 `,` 连接 + `]`。
+    - 记录名里含 `.[`，或某一列含 `]`、为空串，都得不出绑定的键（读码推得）。
+    - 列含 `,` 可以得出，即本卡。三列时同样可以，例如 `["a,b", "c"]` 对 `[a, b, c]`（读码推得，未运行）。
+  - 同一个键的其它使用者：
+    - `register_declared_computation`（`resolve_schema_handles` 按 `source_key` 对照）同样放行。本卡的探针里 `setup` 被接受，即经过了它。
+    - 调度器与所有者范围按这个目标做什么，没有运行。
+  - 名字推导一侧：只有 `Properties` 的默认任务表名与 `ByComputationGlobal` 的新鲜度键读列，见台账「推出的量」一节。新鲜度键对两种写法恰好相同（`Acct.[name,note]`），任务表名不同。
+- **复现与结构性修改。**
+  - 违反的规则与卡片 3 相同（D-12 A1「钉住」及其推论），失效的因果也相同：钉住比较的关系粗于推导所依赖的关系。属同因复发。
+  - 上次的定向排查为什么漏掉：复评 c46 把卡片 3 的修法定为「推导改取规范化的列表」，停止条件是「推导取的身份正是钉住比较的那个」，并且以「同一处规范化」为判据。它核对的是两侧调用了同一段代码，没有核对比较的输入与推导的输入之间是一一对应。
+  - 这次怎样修正判定方法：把要成立的性质写成对输入的全称陈述，并且不以共用代码为证据，见「下一步要达成的结果」。
+- **阻塞判断与依据。** 阻塞。
+  - 所在内容正是本步与第 (5a) 步新建的钉住与推导（概念 8 第一条）。
+  - 本步要成立的结论「钉住放行 ⇒ 推出的量相同」与「清单一致」，在一条只经公开入口的路径上不成立，两库可复现。
+  - 输入只用 `AsyncComputationDef::new` 的目标与 schema 声明，与第 46 圈卡片 3 的输入同类，不是假想写法。
+
+### 已核验并锁定保留的条目
+
+若复评不改变下列部分，下一次提交不改它们，续验只经门禁确认没有退化：
+- 第 46 圈及之前锁定的条目照旧，例外是复评另行解除的。
+- **规范化与推导**：
+  - `@core.canonical_target_properties`（HX-148）；
+  - `source_key` 调用它；
+  - `resolve_task_table_name` 与 `resolve_freshness_key` 调用它。
+  - 变体 R1–R6、R8、R9 都被抓到。
+- **被蕴含的检查已删去**，`handle_async_return` 的注释已改。
+- **测试**：两个新文件共 14 块。
+- **人口与登记**：
+  - `population-additions.md` 的 HX-148 与 HX-142 本步的改动；
+  - `test-changes.md` 本步的两行。
+- **台账 A1 条目**：
+  - 「推出的量」一节的量表与「读取列而不推出量」的归类；
+  - 第三张表「(a) × 同库另一个异步计算的任务表」一格；
+  - 「被蕴含的检查」一段；
+  - `fix-commit`。
+  - 例外：「各量与钉住比较的关系」一段与「(a)(b)(c) 合一」一句随卡片 4 改。
+- **提案第 3 节「同一目标上的两个定义」的表。**
+- 钉住的比较本身（`pin_refusal`）与 `source_key` 的编码，因卡片 4 不锁定。是否解除、怎样改，由复评定。
+
+### 不阻塞的记录
+
+1. **变体 R7 没有被抓到，当前树没有被它掩盖的成员。**
+   - R7：只把引擎 `controller_tables` 里按绑定推出的任务表名（`engine.mbt:175`）换成按写下的列序推出，相当于另起一处推导。
+   - 原因：现有测试里，`Properties` 声明的列不按字典序、而另一个定义要按它的声明任务表被拒的情形，只有一例，即「两个声明规范化后同表」。那一例注册的是 `Properties` 一侧的定义，被拒是因为它自己的名字撞上了 `Acct_name.note` 的声明；反方向没有测试。
+   - 本角色补了探针 `acc48_r7_probe_test.mbt.txt`：schema 声明 `Properties(Acct, [note, name])` 与 `Acct_name.note`，引擎只持 `Acct_name.note` 的定义。
+     - 在 `7b1c270` 上 `attach` 被拒；
+     - 在 R7 上被接受（`acc48_r7_probe-output.txt`）。
+   - 当前代码只有一个推导函数，所以这是假想写法，不掩盖当前树中的成员。按任务文件「验收者」第 2 步只记录，交下一次独立评审参考。这个探针可以直接改成测试块。
+2. **试跑的清单一侧与 OOS-27。**
+   - 工作者读码推得、未验证的一句是：再隔一次迁移、退役的名字被别的声明占用之后，旧引擎会对那张表执行语句。本角色也没有运行它。
+   - 本角色不据此提卡片或提请复评，理由有三：
+     - 它没有被证实。A1「若边界错了」要求「被证实」。
+     - 它落在第 46 圈锁定的准入结构上，不在本步解除锁定的条目里。
+     - 设计写明准入对照的是引擎绑定过的控制器。
+   - 若被证实，它会违反 A1 不变量，因为 A1 明文保护「同库另一个异步计算的任务表」。
+   - 往 A1 的边界里加「旧控制器」一条是改冻结项，只能由复评做。OOS-27 的登记不等于 A1 已改，本步的判断不依赖这一改动。
+   - 请复评核对：A1 不变量中「该库里另一条声明」与准入所用的「引擎绑定的控制器的声明」在旧控制器下分开，是否要写进边界。
+3. **列名长度不同的形态，在设计文字与 OOS-26 里有三句不成立。**
+   - 这三句是：
+     - D-12 A1「为什么」里的「第三处推导本来就取规范化的列表」；
+     - D-12 A1「已部署的库」里的「上一份清单记的本来就是规范化的名字」；
+     - OOS-26 的同一句。
+   - 清单按 `sorted_strings` 排列（先比长度），本步之前的推导按传入的次序拼名字。所以 `[name, nb]` 在清单里记作 `_AsyncTask_Acct_nb_name`，库里的表却是 `_AsyncTask_Acct_name_nb`。这是红测试 2e 在 `da4a842` 上的输出，也是 N-75 的事实。
+   - 新建的库在本步之后没有这个问题。已部署的库里，「声明按字典序、列名长度不同」的情形是 OOS-26 没有列出的一种。本角色没有运行它在新代码上的表现。交复评改正这三句。
+4. **公开符号 HX-148。**
+   - 登记齐全：`06-new-pub-lines.sh` 的 pub 行 86 → 87，多出的一行对应 HX-148；`.mbti` 只多这一行。
+   - N-74 放在 core 的三个条件，本角色核对成立：
+     - 代码逐行相同；
+     - 本步没有改任何 `moon.pkg`；
+     - `ci.sh` 第 4 段 wasm-gc 82/82。
+5. **清单自己的身份键**（N-75）。
+   - 写的一侧（`manifest.mbt:3152`）与读的一侧（`recompute_executor.mbt:1310`）都用 `sorted_strings`，两侧一致。它不参与拼任务表名与新鲜度键。
+   - 三套规范键收为一处，照 N-75 (4) 交第 (6a) 步。若复评为卡片 4 改键的编码，三套写法会一并受影响。
+6. **`binding_owner_display` 的去向。** 本角色核对了它传给的六个校验函数的返回类型：五个是 `Unit raise SchemaError`，`resolve_binding_join_key` 是 `JoinKeySpec? raise SchemaError`。它只进报错，`Schema::compile` 也不执行语句，所以不影响任何语句所用的名字。
+7. **N8 的区分力。** 设计已写明 N2、N8 作废。工作者重跑了第 42 圈变体，结果在 `gates/cycle42-n-variants-on-7b1c270.txt`；本角色没有重跑。
+
+## 根因与范围
+
+1. **卡片 3 的写法已关闭；规则本身没有闭合（卡片 4）。** 本步把推导收为同一个函数作用在规范化的列表上，单一的推导与规范化已成立。缺的是比较一侧：钉住比较的是键的字符串，不是推导的那个输入。
+2. **逃逸证明与类别**：卡片 3 沿用第 46 圈；卡片 4 见上。两张卡片同因，同一机制累计已是第 4 张卡片（卡片 1–4 同属 A1，其中 3、4 同因）。
+3. **主 agent 的三处偏离，按目的判断：**
+   - **N-74（新增公开函数，放 core）。** 目的是规范化一处、`source_key` 共用。已满足；三个条件见「不阻塞的记录」第 4 条。卡片 4 不涉及它的形状与放置。
+   - **N-75（设计的对照「按字典序声明，在 `da4a842` 上已经通过」在清单一侧不成立）。**
+     - 对照的目的是确认已经正确的形态不受影响。保留的对照（`[name, note]`，列名等长）在 `da4a842` 上通过（`red/control.*`）。
+     - 不成立的形态（`[name, nb]`）改为红测试，在 `da4a842` 上红、在步提交上绿，比设计要求的更严。
+     - 清单自己的排序不改：它不参与名字推导，读码核对过。
+     - 判为满足。
+   - **N-76（试跑清单一侧 8 次不一致）。**
+     - 绑定一侧全部相同。清单一侧的 8 次全部来自旧控制器：名字是显式的，出处由 `git grep` 核对。
+     - 排除这个测试后两目标都是 0：native 19,467 次，js 19,463 次，用的是工作者的计数；本角色重跑的 native 结果同类同数。
+     - 判为满足；范围外的部分见「不阻塞的记录」第 2 条。
+4. **工作者的提案与记录**（在 `6312f18` 之后读）。
+   - 与本角色一致的：
+     - 产品代码的五个文件；
+     - 推出的量的清单；
+     - 红绿计数；
+     - `ci.sh` 82 / 917 / 884；
+     - 第 46 圈变体（P9 改锚点后被抓到）；
+     - 门禁各条；
+     - 试跑的不一致类别。
+   - 变体：工作者的 I-6、I-7（按先长度后内容排序）与 I-8（`source_key` 回退）本角色没有对应项；本角色的 R6–R9 工作者没有对应项。
+   - 提案第 3 节「偏离」七条的回应：
+     - 第 1、2 条：上面第 3 条；
+     - 第 3 条：「不阻塞的记录」第 4 条；
+     - 第 4 条：「不阻塞的记录」第 5 条；
+     - 第 5 条：「不阻塞的记录」第 3 条；
+     - 第 6 条：行号不符属实，删去的就是 `schema_declares_async_computation_on` 的调用与报错一段；
+     - 第 7 条：迁移一侧没有插桩。迁移包本步未改，名字经同一函数，由红测试 2a–2e 两库覆盖。
+   - 工作者没有的：卡片 4。
+5. **「不得退化」，成立。** 都对 `src/` = `7b1c270`，在 `85caee0` 的干净克隆上运行，`acceptor/run-gates-log.txt` 各步退出码 0。基线是第 46 圈本路验收者在 `da4a842` 上的同名输出。
+   - `ci.sh`：退出码 0，82 / 917 / 884，之后工作区无差异。
+   - 第 38 圈 `gates.sh`：与基线相比只差以下几项，各段 `[exit 0]`：
+     - 本步文件的统计行；
+     - `.mbti` 新增 `pub fn canonical_target_properties`（新增行 101 → 103）；
+     - 反向比对的 new 18 → 20。identical 35、differ 107 不变。
+   - 外部模块攻击（`outsider_ts.py`、第 34 圈 `outsider.py`、`outsider41.py`、`outsider42.py`、`outsider43.py`，两个目标）：与基线只差暂存目录的路径。
+   - `body_cmp.py aefaae5 7b1c270` 末行仍是 `methods differing or unknown: 1`；`07-ungated-storage-symbols.sh` 与基线相同。
+   - B (7) 上溯：`summary.txt` 与基线相同。
+   - `06-new-pub-lines.sh`：pub 行 87，多出的一行对应 HX-148。
+   - `acc45_compile_probe_test.mbt` 照旧编译失败（`[4018]`）；长名探针与 `acc45_probes` 与基线相同，后者排序后比较。
+   - 29 处语句位置：本步对 `engine.mbt` 只删去一段不含语句的检查并改注释，迁移包未改，所以 29 处不变（读差异核对）。
+   - `population.md`、README 本步没有改。
+
+## 下一步要达成的结果
+
+**A 路：复评。** 依据：任务文件「何时复评」①（第 (5a) 步连续第四次不接受）、③（D-12 A1「钉住按身份比较即足够」被卡片 4 证伪）、④（同一失效因果跨提交重复逃逸，现行停止条件在首验未拦住）。恢复点：M-04 `开放`，第 (5a) 步第四次提交不接受，锁定条目见上。
+
+复评之后若继续第 (5a) 步，本角色认为要成立的结果如下（不写实现）：
+1. **钉住放行的定义与绑定推出同样的量。**
+   - 性质：对 `AsyncComputationDef::new` 能收下的任意目标（字符串不限于标识符），只要钉住放行，定义推出的任务表名与新鲜度键，就等于该库 schema 的绑定推出的。迁移所知的 (b)(c) 因此覆盖引擎用到的全部任务表名。
+   - 判据不得是「两侧调用同一段代码」，而是比较的输入与推导的输入之间的对应：钉住判为相同的两个目标，推导所取的输入必须相同。
+   - 同一个键的另一个使用者 `register_declared_computation` 也须成立。
+2. **先红后绿。** 卡片 4 的两个探针可移作红测试：
+   - 在 `7b1c270` 上 `red [test-failure]`，在返工提交上 `green`，native 与 js，两库；
+   - 另有三列的形态（如 `["a,b", "c"]`）。
+3. **变体。** 「钉住比较键的字符串」的变体要被红测试抓到；第 46 圈与本圈的变体集合照旧被抓到。
+4. **普查。**
+   - 台账「推出的量」一节「各量与钉住比较的关系」一段与「(a)(b)(c) 合一」一句，写出依据的对应关系。
+   - 同一个键的全部使用者列出：钉住、`register_declared_computation`、调度器、所有者范围、内部状态键等，各写是否受键不单射的影响。
+5. 公开签名若有变化，照契约 1 B (5)。
+
+**下一圈的预期**（二元可判，供复评采用或改写）：
+1. 卡片 4 的红测试在 `7b1c270` 上 `red [test-failure]`、在返工提交上 `green`，native 与 js，两库；上面第 3 条的变体被抓到。
+2. `ci.sh` 退出码 0，测试数不少于 82 / 917 / 884；本圈与第 46 圈锁定的测试块断言不改、照旧通过。
+3. 台账「各量与钉住比较的关系」一段已改写，并引用红测试。
+
+**预计投入**（返工；以复评的写法为准）：工作者 40–75 分钟；验收者 35–55 分钟。
+
+**交主 agent 的事项**（不是下一步的完成条件）：
+- 起运行期复评。
+- 「不阻塞的记录」第 2、3 条一并交复评：A1 不变量与旧控制器；三句关于清单排序的错话。
+- 第 1 条的探针可改成测试块。
+- 第 (5b) 步照设计，排在第 (5a) 步接受之后。
+
+## 门禁
+
+- **不得退化**（M-04、M-05 各步的提交上）：
+  - `bash scripts/ci.sh` 退出码 0，测试数 82 / 917 / 884 只增不减，减少的须逐个登记；
+  - `moon info && moon fmt` 之后工作区无差异；
+  - 第 46 圈「门禁」所列「不得退化」各条照旧，对照基线换为本圈 `acceptor/` 下 `7b1c270` 上的同名输出：
+    - `gates38-on-7b1c270.txt`、`body-cmp-7b1c270.txt`、`b7-7b1c270/summary.txt`、`new-pub-lines-7b1c270.txt`、`outsider*`；
+    - `m04-initial-7b1c270.txt`、`07-ungated-7b1c270.txt`；
+  - A1 的测试块照旧通过：第 45 圈锁定的 20 块、第 46 圈新增的 23 块、本步的 14 块（`src/async_task_table_target_identity_test.mbt`、`src/migration/async_task_table_target_identity_migration_wbtest.mbt`）；
+  - 变体（`acceptor/mut48.py`）K1–K5、T1–T4、P0–P10、C1–C2、R1–R6、R8–R9 照旧都被抓到。P1、P2 的锚点在 `pin_refusal` 里，若它随卡片 4 改动，按新的比较重写锚点再跑。
+- **当前应红：**
+  - 卡片 4：`acceptor/acc48_comma_probe_test.mbt.txt` 在 `7b1c270` 上，引擎用 `_AsyncTask_Acct_name,note`；`acc48_comma_migration_probe_wbtest.mbt.txt` 在迁移之后 `pp_tasks: ["pending", "success"]`。
+  - `m04-initial.sh` 报 `ungated 1`（TR-158，按 D-11 (iv) 在 M-04 第 (6) 步处置）。
+- **完成应绿：**
+  - M-04 第 (5a) 步：上面「下一圈的预期」三条，以复评的写法为准；
+  - M-04 第 (5b) 步：设计第 6 节 M-04「(5b) 要成立的结果」，其中 (I2) 按「非内部 `.mbti`」判；
+  - M-04 第 (6a)(6b)(6c) 步与第 (8) 步起各步：照设计第 6 节 M-04。
+
+---
+
 # 运行期复评 c44 · A 路「下一步要达成的结果」的修订
 
 本节由复评 c44 写（账本「结论 · 运行期复评 · c44」）。第 45 圈 A 路验收记录（A 路分支 `37dce36` 的 `evidence/cycle-45/lane-a/acceptance.md`，未合并）的「下一步要达成的结果」范围是「只做卡片 2」。主 agent 拼入该记录时，以本节为准。该记录的其余部分照旧适用：卡片 2、不阻塞的记录、根因与范围、门禁。两处例外：
