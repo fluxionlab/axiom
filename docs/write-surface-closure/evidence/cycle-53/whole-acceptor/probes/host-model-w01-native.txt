@@ -1,0 +1,15 @@
+# probes/host-model_test.mbt.txt on 0ce7c06 with variant w01 (one view is taken off a host, not all): native, first mismatches
+A53 MISMATCH seed 4 Lk on VV2 card 1 false, property on In3
+  got  rec_2:In3:a:- rec_10:In2:b:- | rec_1 rec_3 rec_4 rec_6 rec_9 rec_11 rec_12 rec_14
+  want rec_10:In2:b:- rec_2:In3:a:rec_4 | rec_1 rec_3 rec_4 rec_6 rec_9 rec_11 rec_12 rec_14
+  peer rec_1; row rec_2 In3; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In1; peer rec_9; link Lk rec_5 rec_4 (false); unlink Lk rec_2 rec_9; delete peer rec_7; unlink Lk rec_5 rec_9; delete row rec_5; delete row rec_8; row rec_10 In2; link Lk rec_2 rec_4 (false); peer rec_11; kind rec_2 a; link Lk rec_2 rec_6 (false); peer rec_12; row rec_13 In2; unlink Lk rec_10 rec_
+A53 MISMATCH seed 21 Lk on VV2 card 1 true, property on In1
+  got  rec_16:In1:a:- rec_17:In1:a:- | rec_4 rec_7 rec_13
+  want rec_17:In1:a:- rec_16:In1:a:rec_7 | rec_4 rec_7 rec_13
+  peer rec_1; row rec_2 In3; peer rec_3; peer rec_4; row rec_5 In3; peer rec_6; peer rec_7; row rec_8 In2; peer rec_9; link Lk rec_5 rec_1 (false); unlink Lk rec_5 rec_1; unlink Lk rec_8 rec_1; unlink Lk rec_8 rec_7; delete peer rec_9; peer rec_10; link Lk rec_8 rec_4 (false); unlink Lk rec_2 rec_7; unlink Lk rec_2 rec_3; delete row rec_5; delete peer rec_3; delete row rec_2; delete peer rec_1; ro
+A53 MISMATCH seed 22 Lk on VV2 card 1 true, property on In3
+  got  rec_8:In3:a:- rec_10:In2:b:- | rec_4 rec_6 rec_11 rec_12
+  want rec_10:In2:b:- rec_8:In3:a:rec_12 | rec_4 rec_6 rec_11 rec_12
+  peer rec_1; row rec_2 In2; peer rec_3; peer rec_4; row rec_5 In2; peer rec_6; peer rec_7; row rec_8 In3; peer rec_9; kind rec_8 a; row rec_10 In2; unlink Lk rec_10 rec_1; link Lk rec_2 rec_9 (true); link Lk rec_5 rec_9 (true); delete row rec_5; link Lk rec_10 rec_7 (false); unlink Lk rec_10 rec_1; unlink Lk rec_8 rec_1; delete peer rec_7; link Lk rec_10 rec_6 (false); unlink Lk rec_2 rec_4; dele
+mismatches printed: 44
+Total tests: 2, passed: 0, failed: 2.

@@ -1,0 +1,16 @@
+== 0ce7c06
+A53L target In1 ManyToOne: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'In1' of relation 'Lk'"))
+A53L target In1 OneToMany: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'In1' of relation 'Lk'"))
+A53L target In1 ManyToMany: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'In1' of relation 'Lk'"))
+A53L target V ManyToOne: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'V' of relation 'Lk'"))
+A53L target V OneToMany: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'V' of relation 'Lk'"))
+A53L target V ManyToMany: refused Storage(InvalidRecord("target record 'rec_2' does not belong to declared target entity 'V' of relation 'Lk'"))
+Total tests: 1, passed: 1, failed: 0.
+== 0ce7c06 with w05
+A53L target In1 ManyToOne: linked
+A53L target In1 OneToMany: refused Storage(UnknownProperty(entity="In2", property="of"))
+A53L target In1 ManyToMany: linked
+A53L target V ManyToOne: linked
+A53L target V OneToMany: linked
+A53L target V ManyToMany: linked
+Total tests: 1, passed: 1, failed: 0.

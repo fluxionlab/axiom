@@ -1,0 +1,299 @@
+// Acceptor's probe, cycle 53 whole. The foreign key of a relation at the end `p`
+// is the column `fk_p_id`; a property may have that very name.
+
+///|
+fn a53n_controller(
+  driver : &@driver.DatabaseDriver,
+  with_property : Bool,
+  with_relation : Bool,
+  computed : Bool,
+) -> @runtime.Controller raise Error {
+  let text = fn(name : String) { @core.Property::string(name, nullable=true) }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53n",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::float("v", nullable=true),
+        ]),
+        @core.Entity::new("Peer", properties=[text("label")]),
+        @core.Entity::new(
+          "Host",
+          properties=if with_property {
+            [text("name"), text("fk_p_id")]
+          } else {
+            [text("name")]
+          },
+        ),
+      ],
+      relations=if with_relation {
+        [
+          @core.Relation::new(
+            name=Some("Lk"),
+            source="Host",
+            source_property="p",
+            target="Peer",
+            target_property="of_Lk",
+            cardinality=ManyToOne,
+          ),
+        ]
+      } else {
+        []
+      },
+      computation_bindings=if computed {
+        [crp_bind("taker", Relation("Lk"), crp_rows_of_src())]
+      } else {
+        []
+      },
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("rows", (_ctx, _source) => [])
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+}
+
+///|
+async fn a53n_say(what : String, body : async () -> String raise Error) -> Unit {
+  let r = body() catch {
+    err =>
+      "failed: " +
+      @debug.to_string(err).replace_all(old="\n", new=" ")[0:400].to_owned() catch {
+        _ => "failed: " + @debug.to_string(err).replace_all(old="\n", new=" ")
+      }
+  }
+  println("A53N \{what}: \{r}")
+}
+
+///|
+async test "acc53c fk name" {
+  iskm_on_both("a53n", async fn(driver) {
+    let d = @debug.to_string(driver.dialect())
+    a53n_say("\{d} fresh setup, both declared", async fn() {
+      let c = a53n_controller(driver, true, true, false)
+      let _ = MigrationEngine::new().setup(
+        c,
+        options=SetupMigrationOptions::install(),
+      )
+      "accepted"
+    })
+  })
+  for first_property in [true, false] {
+    for computed in [false, true] {
+      iskm_on_both("a53n", async fn(driver) {
+        let d = @debug.to_string(driver.dialect())
+        a53n_say(
+          "\{d} \{if first_property { "property" } else { "relation" }} first, then both, computed \{computed}",
+          async fn() {
+            let engine = MigrationEngine::new()
+            let c1 = a53n_controller(
+              driver,
+              first_property,
+              !first_property,
+              false,
+            )
+            let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+            let tw = c1.test_writer(@test_support.TestCap::mint())
+            let host = tw
+              .create_fact(
+                "Host",
+                if first_property {
+                  Map([("fk_p_id", @driver.SqlValue::Text("mine"))])
+                } else {
+                  Map([])
+                },
+              )
+              .id()
+              .unwrap()
+            let c2 = a53n_controller(driver, true, true, computed)
+            let outcome = crp_migrate(engine, c2)
+            if outcome != "ok" {
+              return outcome
+            }
+            let tw = c2.test_writer(@test_support.TestCap::mint())
+            let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+            let seen = fn(rows : Array[@storage.Record]) {
+              @debug.to_string(rows.map(r => r.get("fk_p_id")))
+            }
+            let before = seen(c2.find_records("Host"))
+            let linked = try {
+              let _ = tw.create_relation("Lk", host, peer)
+              "linked"
+            } catch {
+              err => @debug.to_string(err).replace_all(old="\n", new=" ")
+            }
+            "migrated; before \{before}; \{linked}; after \{seen(c2.find_records("Host"))}, peer \{peer}"
+          },
+        )
+      })
+    }
+  }
+}
+
+///|
+/// The relation, or the property, is a computation's; the other is written by
+/// applications.
+fn a53n_owned(
+  driver : &@driver.DatabaseDriver,
+  later : Bool,
+  relation_computed : Bool,
+) -> @runtime.Controller raise Error {
+  let text = fn(name : String) { @core.Property::string(name, nullable=true) }
+  let custom = fn(id : String, target : @core.BindingTarget) {
+    @core.ComputationBinding::new(
+      id=Some(id),
+      target~,
+      spec=@core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name=id, event_deps=[
+          @core.EventDepSpec::new(id + "_on_step", "Step", mutation_type=Create),
+        ]),
+      ),
+    )
+  }
+  let bindings = []
+  if !relation_computed {
+    bindings.push(custom("value", Property(record="Host", property="fk_p_id")))
+  } else if later {
+    bindings.push(custom("links", Relation("Lk")))
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53o",
+      entities=[
+        @core.Entity::new("Step", properties=[text("host"), text("peer")]),
+        @core.Entity::new("Peer", properties=[text("label")]),
+        @core.Entity::new("Host", properties=[text("name"), text("fk_p_id")]),
+      ],
+      relations=if later {
+        [
+          @core.Relation::new(
+            name=Some("Lk"),
+            source="Host",
+            source_property="p",
+            target="Peer",
+            target_property="of_Lk",
+            cardinality=ManyToOne,
+          ),
+        ]
+      } else {
+        []
+      },
+      computation_bindings=bindings,
+    ),
+  ])
+  let get = fn(event : @storage.RecordMutationEvent, name : String) {
+    event.record
+    .bind(r => r.get(name))
+    .bind(@driver.SqlValue::as_text)
+    .unwrap_or("")
+  }
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "links",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      apply_event=Some(async fn(
+        ctx,
+        event,
+        _hid,
+        _current,
+      ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+        let _ = ctx.create_owned_relation(
+          "Lk",
+          get(event, "host"),
+          get(event, "peer"),
+          [],
+        )
+        @runtime.ComputationOutput::Skip
+      }),
+    ),
+  )
+  cbs.register_custom_handlers(
+    "value",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _hid, _deps) {
+        @runtime.ComputationOutput::Skip
+      }),
+      resolve_target_ids=Some(fn(_ctx, event) { [get(event, "host")] }),
+      apply_event=Some(fn(_ctx, _event, _hid, _current) {
+        @runtime.ComputationOutput::Value(@driver.SqlValue::Text("derived"))
+      }),
+    ),
+  )
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+}
+
+///|
+async test "acc53c fk name, one side a computation's" {
+  for relation_computed in [true, false] {
+    iskm_on_both("a53o", async fn(driver) {
+      let d = @debug.to_string(driver.dialect())
+      a53n_say(
+        "\{d} \{if relation_computed { "computed relation, fact" } else { "plain relation, computed property" }}",
+        async fn() {
+          let engine = MigrationEngine::new()
+          let c1 = a53n_owned(driver, false, relation_computed)
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          let tw = c1.test_writer(@test_support.TestCap::mint())
+          let host = tw
+            .create_fact(
+              "Host",
+              if relation_computed {
+                Map([("fk_p_id", @driver.SqlValue::Text("mine"))])
+              } else {
+                Map([])
+              },
+            )
+            .id()
+            .unwrap()
+          let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+          let step = async fn(tw : @runtime.TestWriter) raise Error {
+            let _ = tw.create_fact(
+              "Step",
+              Map([
+                ("host", @driver.SqlValue::Text(host)),
+                ("peer", @driver.SqlValue::Text(peer)),
+              ]),
+            )
+          }
+          if !relation_computed {
+            step(tw)
+          }
+          let c2 = a53n_owned(driver, true, relation_computed)
+          let outcome = crp_migrate(engine, c2)
+          if outcome != "ok" {
+            return outcome
+          }
+          let tw = c2.test_writer(@test_support.TestCap::mint())
+          let seen = async fn() raise Error {
+            @debug.to_string(
+              c2.find_records("Host").map(r => r.get("fk_p_id")),
+            )
+          }
+          let before = seen()
+          if relation_computed {
+            step(tw)
+          } else {
+            let _ = tw.create_relation("Lk", host, peer)
+          }
+          "migrated; before \{before}; after \{seen()}, peer \{peer}"
+        },
+      )
+    })
+  }
+}

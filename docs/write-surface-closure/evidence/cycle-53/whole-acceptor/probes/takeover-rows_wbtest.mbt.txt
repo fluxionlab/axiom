@@ -1,0 +1,602 @@
+// Acceptor's probe, cycle 53 whole. A computation takes over an entity or a
+// relation: the rows asked for against the rows that changed, for every host,
+// cardinality and holder of the other inputs' column, and a few schemas that
+// change at the same time.
+
+///|
+priv struct A53t {
+  label : String
+  /// (name, on, card, reliance); card: 0 n:1, 1 1:1, 2 1:n, 3 n:n, 4 n:1 with a column.
+  before : Array[(String, String, Int32, Bool)]
+  after : Array[(String, String, Int32, Bool)]
+  property_on : String?
+  target : @core.BindingTarget
+  /// Entities of `N` before and after; `In2` first.
+  n_before : Array[String]
+  n_after : Array[String]
+  /// "" or how `Lk`, `Rk`, `Tk` are merged: "flat", "nested", "view".
+  merged_relations : String
+}
+
+///|
+fn a53t_controller(
+  driver : &@driver.DatabaseDriver,
+  c : A53t,
+  later : Bool,
+  earlier? : (Double) -> Array[@computations.TransformRowOutput],
+  on_events? : Bool = false,
+) -> @runtime.Controller raise Error {
+  let text = fn(name : String) { @core.Property::string(name, nullable=true) }
+  let own = fn(name : String) {
+    @core.Entity::new(
+      name,
+      properties=if c.property_on == Some(name) {
+        [text("name"), text("p")]
+      } else {
+        [text("name")]
+      },
+    )
+  }
+  let is_b = fn() { @core.BoolExp::atom("name", Eq("b")) }
+  let relations = (if later { c.after } else { c.before }).map(r => {
+    let (name, on, card, reliance) = r
+    if card == 2 {
+      @core.Relation::new(
+        name=Some(name),
+        source="Peer",
+        source_property="of_" + name,
+        target=on,
+        target_property="p",
+        cardinality=OneToMany,
+        is_target_reliance=reliance,
+      )
+    } else {
+      @core.Relation::new(
+        name=Some(name),
+        source=on,
+        source_property=if card == 3 { "to_" + name } else { "p" },
+        target="Peer",
+        target_property="of_" + name,
+        cardinality=match card {
+          1 => OneToOne
+          3 => ManyToMany
+          _ => ManyToOne
+        },
+        properties=if card == 4 { [text("note")] } else { [] },
+        is_target_reliance=reliance,
+      )
+    }
+  })
+  let merge = fn(name : String, inputs : Array[String]) {
+    @core.Relation::merged(
+      name~,
+      input_relations=inputs,
+      source="In2",
+      source_property="to_" + name,
+      target="Peer",
+      target_property="of_" + name,
+      cardinality=ManyToMany,
+    )
+  }
+  match c.merged_relations {
+    "flat" => relations.push(merge("Ls", ["Lk", "Rk"]))
+    "nested" => {
+      relations.push(merge("Ls", ["Lk", "Rk"]))
+      relations.push(merge("Lss", ["Ls", "Tk"]))
+    }
+    _ => ()
+  }
+  let entities = [
+    @core.Entity::new("Src", properties=[
+      @core.Property::float("v", nullable=true),
+    ]),
+    @core.Entity::new("Peer", properties=[text("label")]),
+    own("In1"),
+    own("In2"),
+    own("In3"),
+    own("In4"),
+    own("Own"),
+    @core.Entity::filtered("VO", base_entity="Own", match_exp=is_b()),
+    @core.Entity::filtered("VVO", base_entity="VO", match_exp=is_b()),
+    @core.Entity::filtered("V2", base_entity="In2", match_exp=is_b()),
+  ]
+  let n = if later { c.n_after } else { c.n_before }
+  if n.length() > 0 {
+    entities.push(
+      @core.Entity::merged("N", input_entities=n, common_properties=[
+        text("name"),
+      ]),
+    )
+    entities.push(
+      @core.Entity::filtered("VN", base_entity="N", match_exp=is_b()),
+    )
+    entities.push(
+      @core.Entity::merged("M", input_entities=["In1", "N"], common_properties=[
+        text("name"),
+      ]),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "a53t",
+      entities~,
+      relations~,
+      computation_bindings=if later {
+        [
+          crp_bind(
+            "taker",
+            c.target,
+            if on_events {
+              crp_rows_on_create()
+            } else {
+              crp_rows_of_src()
+            },
+          ),
+        ]
+      } else if earlier is Some(_) {
+        [crp_bind("earlier", c.target, crp_rows_of_src())]
+      } else {
+        []
+      },
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("row", (_ctx, _event) => [])
+  cbs.register_transform_data("rows", (_ctx, source) => {
+    match (earlier, source.get("v")) {
+      (Some(make), Some(Float(v))) => make(v)
+      _ => []
+    }
+  })
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+  )
+}
+
+///|
+async fn a53t_contents(
+  ctrl : @runtime.Controller,
+  c : A53t,
+) -> Map[String, String] raise Error {
+  let out : Map[String, String] = Map([])
+  for input in ["In1", "In2", "In3", "In4", "Own", "Peer"] {
+    for row in ctrl.find_records(input) {
+      out[row.id().unwrap()] = input +
+        " " +
+        (match row.get("p") {
+          Some(Text(s)) => s
+          _ => "-"
+        })
+    }
+  }
+  for r in c.before {
+    if r.2 >= 3 {
+      for link in ctrl.find_relations(r.0) {
+        out[link.id().unwrap()] = r.0
+      }
+    }
+  }
+  out
+}
+
+///|
+async fn a53t_run(
+  driver : &@driver.DatabaseDriver,
+  c : A53t,
+) -> String raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = a53t_controller(driver, c, false)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Src", Map([]))
+  let mut links = 0
+  let inputs_of = fn(on : String) -> Array[String] {
+    match on {
+      "V2" => ["In2"]
+      "VO" | "VVO" => ["Own"]
+      "N" | "VN" => c.n_before
+      "M" => ["In1", ..c.n_before]
+      x => [x]
+    }
+  }
+  for input in ["In1", "In2", "In3", "In4", "Own"] {
+    for name in ["b", "b", "c"] {
+      let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+      let fields = Map([("name", @driver.SqlValue::Text(name))])
+      if c.property_on == Some(input) {
+        fields["p"] = Text(peer)
+      }
+      let row = tw.create_fact(input, fields).id().unwrap()
+      if name == "b" {
+        for r in c.before {
+          if inputs_of(r.1).contains(input) {
+            let _ = if r.2 == 2 {
+              tw.create_relation(r.0, peer, row)
+            } else {
+              tw.create_relation(r.0, row, peer)
+            }
+            links += 1
+          }
+        }
+      }
+    }
+  }
+  let before = a53t_contents(c1, c)
+  let c2 = a53t_controller(driver, c, true)
+  let asked : Array[String] = []
+  let mut scopes = 0
+  let refused = try {
+    for
+      d in exec_test_build_decisions(engine.generate_migration_diff(c2)) {
+      if d is DestructiveScope(ids~, ..) {
+        asked.append(ids)
+        scopes += 1
+      }
+    }
+    ""
+  } catch {
+    err => @debug.to_string(err).replace_all(old="\n", new=" ")
+  }
+  let outcome = if refused == "" { crp_migrate(engine, c2) } else { refused }
+  // Read with the schema the database has.
+  let after = a53t_contents(if outcome == "ok" { c2 } else { c1 }, c)
+  let changed = before
+    .keys()
+    .filter(id => after.get(id) != before.get(id))
+    .collect()
+  changed.sort()
+  asked.sort()
+  let kinds = fn(ids : Array[String]) {
+    ids.map(id => "\{id}(\{before.get(id).unwrap_or("?")})").join(",")
+  }
+  if outcome == "ok" && asked == changed && !changed.is_empty() {
+    "EQUAL \{asked.length()} rows, \{links} links, \{scopes} scope"
+  } else if outcome == "ok" {
+    "DIFFERENT asked [\{kinds(asked)}] changed [\{kinds(changed)}]"
+  } else {
+    "REFUSED unchanged=\{changed.is_empty()} asked \{asked.length()}: " +
+    outcome.replace_all(old="\n", new=" ").replace_all(old="  ", new="")
+  }
+}
+
+///|
+/// The list estimated without simulating: the takeover follows events and the
+/// diff is made without its handler.
+async fn a53t_fallback(
+  driver : &@driver.DatabaseDriver,
+  c : A53t,
+) -> String raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = a53t_controller(driver, c, false)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Src", Map([]))
+  let mut links = 0
+  let inputs_of = fn(on : String) -> Array[String] {
+    match on {
+      "V2" => ["In2"]
+      "VO" | "VVO" => ["Own"]
+      "N" | "VN" => c.n_before
+      "M" => ["In1", ..c.n_before]
+      x => [x]
+    }
+  }
+  for input in ["In1", "In2", "In3", "In4", "Own"] {
+    for name in ["b", "b", "c"] {
+      let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+      let fields = Map([("name", @driver.SqlValue::Text(name))])
+      if c.property_on == Some(input) {
+        fields["p"] = Text(peer)
+      }
+      let row = tw.create_fact(input, fields).id().unwrap()
+      if name == "b" {
+        for r in c.before {
+          if inputs_of(r.1).contains(input) {
+            let _ = if r.2 == 2 {
+              tw.create_relation(r.0, peer, row)
+            } else {
+              tw.create_relation(r.0, row, peer)
+            }
+            links += 1
+          }
+        }
+      }
+    }
+  }
+  let before = a53t_contents(c1, c)
+  let c2 = a53t_controller(driver, c, true, on_events=true)
+  let deletions : Array[MigrationDecision] = []
+  let mut estimated = false
+  let asked : Array[String] = []
+  let mut scopes = 0
+  let refused = try {
+    for
+      d in exec_test_build_decisions(engine.generate_migration_diff(c2)) {
+      if d is DestructiveScope(ids~, reason~, ..) {
+        estimated = estimated || reason.contains("analytic")
+        deletions.push(d)
+        asked.append(ids)
+        scopes += 1
+      }
+    }
+    ""
+  } catch {
+    err => @debug.to_string(err).replace_all(old="\n", new=" ")
+  }
+  let outcome = if refused == "" { crp_migrate(engine, c2, deletions~) } else { refused }
+  // Read with the schema the database has.
+  let after = a53t_contents(if outcome == "ok" { c2 } else { c1 }, c)
+  let changed = before
+    .keys()
+    .filter(id => after.get(id) != before.get(id))
+    .collect()
+  changed.sort()
+  asked.sort()
+  let kinds = fn(ids : Array[String]) {
+    ids.map(id => "\{id}(\{before.get(id).unwrap_or("?")})").join(",")
+  }
+  if outcome == "ok" && asked == changed && !changed.is_empty() {
+    "EQUAL (estimated \{estimated}) \{asked.length()} rows, \{links} links, \{scopes} scope"
+  } else if outcome == "ok" {
+    "DIFFERENT asked [\{kinds(asked)}] changed [\{kinds(changed)}]"
+  } else {
+    "REFUSED unchanged=\{changed.is_empty()} asked \{asked.length()}: " +
+    outcome.replace_all(old="\n", new=" ").replace_all(old="  ", new="")
+  }
+}
+
+///|
+fn a53t_add(
+  out : Array[A53t],
+  label : String,
+  before : Array[(String, String, Int32, Bool)],
+  target : @core.BindingTarget,
+  property_on? : String,
+  after? : Array[(String, String, Int32, Bool)],
+  n_before? : Array[String] = ["In2", "In3"],
+  n_after? : Array[String] = ["In2", "In3"],
+  merged_relations? : String = "",
+) -> Unit {
+  out.push({
+    label,
+    before,
+    after: after.unwrap_or(before),
+    property_on,
+    target,
+    n_before,
+    n_after,
+    merged_relations,
+  })
+}
+
+///|
+fn a53t_cases() -> Array[A53t] {
+  let out : Array[A53t] = []
+  let n = ["In2", "In3"]
+  // The key of `Lk` at every end, next to every holder of the same column.
+  for on in ["In1", "In2", "In3", "V2", "N", "VN", "M", "Own", "VO", "VVO"] {
+    let covered : Array[String] = match on {
+      "V2" => ["In2"]
+      "N" | "VN" => n
+      "M" => ["In1", "In2", "In3"]
+      "VO" | "VVO" => ["Own"]
+      x => [x]
+    }
+    let other = ["In3", "In1", "In2"].iter().find_first(x => !covered.contains(x))
+    for card in [0, 1, 2] {
+      let lk = ("Lk", on, card, false)
+      a53t_add(out, "Lk on \{on} card \{card}", [lk], Relation("Lk"))
+      if other is Some(other) {
+        a53t_add(out, "Lk on \{on} card \{card}, property on \{other}",
+          [lk],
+          Relation("Lk"),
+          property_on=other,
+        )
+        a53t_add(out, "Lk on \{on} card \{card}, Rk on \{other}",
+          [("Rk", other, 0, false), lk],
+          Relation("Lk"),
+        )
+      }
+    }
+    a53t_add(out, "Lk on \{on} with a column", [("Lk", on, 4, false)], Relation("Lk"))
+    a53t_add(out, "Lk on \{on} n:n", [("Lk", on, 3, false)], Relation("Lk"))
+    a53t_add(out, "Lk on \{on} reliance", [("Lk", on, 1, true)], Relation("Lk"))
+  }
+  for e in ["In1", "In2", "In3", "Own"] {
+    a53t_add(out, "rows of \{e}", [], Entity(e))
+    a53t_add(out, "rows of \{e}, linked", [("Lk", e, 0, false)], Entity(e))
+    a53t_add(out, "rows of \{e}, reliance 1:1", [("Lk", e, 1, true)], Entity(e))
+  }
+  a53t_add(out, "peers, 1:n reliance", [("Lk", "In2", 2, true)], Entity("Peer"))
+  for m in ["flat", "nested"] {
+    a53t_add(out, "merged relation \{m}",
+      [
+        ("Lk", "In2", 3, false),
+        ("Rk", "In2", 3, false),
+        ("Tk", "In2", 3, false),
+      ],
+      Relation("Lk"),
+      merged_relations=m,
+    )
+  }
+  // The schema changes at the same time.
+  a53t_add(out, "N gains In4, rows of In2",
+    [],
+    Entity("In2"),
+    n_after=["In2", "In3", "In4"],
+  )
+  a53t_add(out, "N gains In4, Lk on N",
+    [("Lk", "N", 0, false)],
+    Relation("Lk"),
+    n_after=["In2", "In3", "In4"],
+  )
+  a53t_add(out, "N is new, rows of In2", [], Entity("In2"), n_before=[])
+  a53t_add(out, "N is new, Lk on In2", [("Lk", "In2", 0, false)], Relation("Lk"), n_before=[])
+  a53t_add(out, "N goes, rows of In2", [], Entity("In2"), n_after=[])
+  a53t_add(out, "N goes, Lk on In2", [("Lk", "In2", 0, false)], Relation("Lk"), n_after=[])
+  a53t_add(out, "Lk moves from In2 to N",
+    [("Lk", "In2", 0, false)],
+    Relation("Lk"),
+    after=[("Lk", "N", 0, false)],
+  )
+  a53t_add(out, "Lk moves from N to In2",
+    [("Lk", "N", 0, false)],
+    Relation("Lk"),
+    after=[("Lk", "In2", 0, false)],
+  )
+  a53t_add(out, "Lk moves from In2 to V2",
+    [("Lk", "In2", 0, false)],
+    Relation("Lk"),
+    after=[("Lk", "V2", 0, false)],
+  )
+  a53t_add(out, "Lk from n:1 to n:n",
+    [("Lk", "In2", 0, false)],
+    Relation("Lk"),
+    after=[("Lk", "In2", 3, false)],
+  )
+  out
+}
+
+///|
+async test "acc53c takeover" {
+  for c in a53t_cases() {
+    iskm_on_both("a53t", async fn(driver) {
+      let r = a53t_run(driver, c) catch {
+        err => "raised: " + @debug.to_string(err).replace_all(old="\n", new=" ")
+      }
+      println("A53T \{c.label} \{@debug.to_string(driver.dialect())}: \{r}")
+    })
+  }
+}
+
+///|
+/// As `a53t_run`, but the rows of the target are those a Transform `earlier`
+/// made, which `taker` replaces.
+async fn a53t_replaced(
+  driver : &@driver.DatabaseDriver,
+  c : A53t,
+) -> String raise Error {
+  let engine = MigrationEngine::new()
+  let plan : Array[@computations.TransformRowOutput] = []
+  let c1 = a53t_controller(driver, c, false, earlier=v => {
+    if v.to_int() < plan.length() {
+      [plan[v.to_int()]]
+    } else {
+      []
+    }
+  })
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let tw = c1.test_writer(@test_support.TestCap::mint())
+  for input in ["In1", "In2", "In3", "In4", "Own"] {
+    if c.target == Entity(input) {
+      plan.push(EntityRow({ "name": Text("b") }))
+      plan.push(EntityRow({ "name": Text("c") }))
+      continue
+    }
+    for name in ["b", "b", "c"] {
+      let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+      let fields = Map([("name", @driver.SqlValue::Text(name))])
+      if c.property_on == Some(input) {
+        fields["p"] = Text(peer)
+      }
+      let row = tw.create_fact(input, fields).id().unwrap()
+      if name == "b" {
+        for r in c.before {
+          let inputs = match r.1 {
+            "V2" => ["In2"]
+            "VO" | "VVO" => ["Own"]
+            "N" | "VN" => c.n_before
+            "M" => ["In1", ..c.n_before]
+            x => [x]
+          }
+          if inputs.contains(input) {
+            let (source, target) = if r.2 == 2 { (peer, row) } else { (row, peer) }
+            if c.target == Relation(r.0) {
+              plan.push(
+                RelationLink(
+                  source_id=source,
+                  target_id=target,
+                  properties=Map([]),
+                ),
+              )
+            } else {
+              let _ = tw.create_relation(r.0, source, target)
+            }
+          }
+        }
+      }
+    }
+  }
+  for i in 0..<plan.length() {
+    let _ = tw.create_fact(
+      "Src",
+      Map([("v", @driver.SqlValue::Float(i.to_double()))]),
+    )
+  }
+  let before = a53t_contents(c1, c)
+  let c2 = a53t_controller(driver, c, true)
+  let asked : Array[String] = []
+  let refused = try {
+    for d in exec_test_build_decisions(engine.generate_migration_diff(c2)) {
+      if d is DestructiveScope(ids~, ..) {
+        asked.append(ids)
+      }
+    }
+    ""
+  } catch {
+    err => @debug.to_string(err).replace_all(old="\n", new=" ")
+  }
+  let outcome = if refused == "" { crp_migrate(engine, c2) } else { refused }
+  let after = a53t_contents(if outcome == "ok" { c2 } else { c1 }, c)
+  let changed = before
+    .keys()
+    .filter(id => after.get(id) != before.get(id))
+    .collect()
+  changed.sort()
+  asked.sort()
+  if outcome == "ok" && asked == changed && changed.length() == plan.length() {
+    "EQUAL \{asked.length()} rows"
+  } else {
+    "DIFFERENT planned \{plan.length()} asked [\{asked.join(",")}] changed [\{changed.join(",")}]: " +
+    outcome.replace_all(old="\n", new=" ").replace_all(old="  ", new="")
+  }
+}
+
+///|
+async test "acc53c replaced" {
+  for c in a53t_cases() {
+    if c.label.contains("reliance") ||
+      c.n_before != c.n_after ||
+      c.before != c.after {
+      continue
+    }
+    iskm_on_both("a53r", async fn(driver) {
+      let r = a53t_replaced(driver, c) catch {
+        err => "raised: " + @debug.to_string(err).replace_all(old="\n", new=" ")
+      }
+      println("A53R \{c.label} \{@debug.to_string(driver.dialect())}: \{r}")
+    })
+  }
+}
+
+///|
+async test "acc53c fallback" {
+  for c in a53t_cases() {
+    if c.label.contains("reliance") ||
+      c.n_before != c.n_after ||
+      c.before != c.after {
+      continue
+    }
+    iskm_on_both("a53f", async fn(driver) {
+      let r = a53t_fallback(driver, c) catch {
+        err => "raised: " + @debug.to_string(err).replace_all(old="\n", new=" ")
+      }
+      println("A53F \{c.label} \{@debug.to_string(driver.dialect())}: \{r}")
+    })
+  }
+}

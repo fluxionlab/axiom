@@ -1,0 +1,33 @@
+A53V property LkV Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property LkV Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V property Lk Sqlite
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("SQLITE_1"),       message="no such column: s0.fk_p_id",     ),   ), )
+A53V property Lk Postgres
+    raised Storage(   Driver(     QueryFailed(       sqlstate=Some("42703"),       message="column s0.fk_p_id does not exist",     ),   ), )
+A53V relation LkV Sqlite
+    rows: In1 rec_2 stage=mine p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation LkV Postgres
+    rows: In1 rec_2 stage=mine p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 1
+    Lk linked: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 renamed: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+    In1 deleted: In2 rec_3 stage=linked p=rec_1; links Int(1), made 2
+A53V relation Lk Sqlite
+    rows: In1 rec_2 stage=mine p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+A53V relation Lk Postgres
+    rows: In1 rec_2 stage=mine p=-; In2 rec_3 stage=open p=-; links Int(0), made 0
+    In1.p set: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=-; links Int(0), made 0
+    Lk linked: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 renamed: In1 rec_2 stage=mine p=rec_1; In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+    In1 deleted: In2 rec_3 stage=open p=rec_1; links Int(1), made 0
+Total tests: 1, passed: 1, failed: 0.

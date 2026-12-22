@@ -1,0 +1,302 @@
+same: gates/07-ungated-0ce7c06.txt
+DIFFERS: gates/b7-summary-0ce7c06.txt
+    1,2c1,2
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 373
+    < mint-site table rows: 373
+    ---
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
+    > mint-site table rows: 368
+    6,7c6,7
+    < enclosing declaration private without one (climbed): 248 in 69 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 102, 'public': 938}
+    ---
+    > enclosing declaration private without one (climbed): 243 in 75 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 102, 'public': 922}
+    14,16c14,16
+    < lines 445
+    < call argument @kernel.Cap::mint(): 373
+    < parameter declaration (in a function signature): 72
+    ---
+    > lines 441
+    > call argument @kernel.Cap::mint(): 365
+    > parameter declaration (in a function signature): 73
+    18c18,21
+    < mint not directly a call argument: 0
+    ---
+    > mint not directly a call argument: 3
+    > not-an-argument src/migration/computation_succession.mbt:N: let cap = @kernel.Cap::mint()
+    > not-an-argument src/migration/computation_succession.mbt:N: let cap = @kernel.Cap::mint()
+    > not-an-argument src/migration/computation_writes.mbt:N: let cap = @kernel.Cap::mint()
+same: gates/body-cmp-0ce7c06.txt
+same: gates/comma-0ce7c06.txt
+same: gates/comma-migration-0ce7c06.txt
+same: gates/compile-probe-0ce7c06.txt
+DIFFERS: gates/gates38-on-0ce7c06.txt
+    21c21
+    <  src/async_computations/engine.mbt                  |  558 +++++-
+    ---
+    >  src/async_computations/engine.mbt                  |  549 +++++-
+    25c25
+    <  src/async_computations/handle.mbt                  |  104 +-
+    ---
+    >  src/async_computations/handle.mbt                  |  127 +-
+    33c33
+    <  src/async_computations/types.mbt                   |    9 +-
+    ---
+    >  src/async_computations/types.mbt                   |   13 +-
+    41a42
+    >  src/async_invalidation_scope_test.mbt              |  295 +++
+    45c46
+    <  src/async_task_table_pin_test.mbt                  |  781 ++++++++
+    ---
+    >  src/async_task_table_pin_test.mbt                  |  804 ++++++++
+    54,55c55,56
+    <  src/computation_timer_test.mbt                     |  674 +++++++
+    <  src/computation_write_authorization_test.mbt       | 1965 ++++++++++++++++++++
+    ---
+    >  src/computation_timer_test.mbt                     |  695 +++++++
+    >  src/computation_write_authorization_test.mbt       | 1992 ++++++++++++++++++++
+    65c66
+    <  src/computations/computations_test.mbt             |  718 +++----
+    ---
+    >  src/computations/computations_test.mbt             |  718 ++++---
+    70c71
+    <  src/computations/keyed_projection.mbt              |  142 +-
+    ---
+    >  src/computations/keyed_projection.mbt              |  162 +-
+    86c87
+    <  src/computations/transform.mbt                     |   77 +-
+    ---
+    >  src/computations/transform.mbt                     |  101 +-
+    94c95
+    <  .../v2_keyed_projection_contract_test.mbt          |  832 +++++----
+    ---
+    >  .../v2_keyed_projection_contract_test.mbt          |  832 ++++----
+    102c103
+    <  src/core/accepts_manual_value_test.mbt             |  124 ++
+    ---
+    >  src/core/accepts_manual_value_test.mbt             |  128 ++
+    104c105
+    <  src/core/compile.mbt                               |   16 +-
+    ---
+    >  src/core/compile.mbt                               |  581 +++---
+    107c108,109
+    <  src/core/schema.mbt                                |   56 +-
+    ---
+    >  src/core/reserved_dictionary_name_test.mbt         |   56 +
+    >  src/core/schema.mbt                                |   66 +-
+    109a112
+    >  src/declared_column_owner_test.mbt                 | 1194 ++++++++++++
+    118a122,123
+    >  src/foreign_key_column_owner_test.mbt              |  460 +++++
+    >  src/foreign_key_host_rows_test.mbt                 |  551 ++++++
+    119a125
+    >  src/global_value_events_test.mbt                   |  465 +++++
+    138c144,146
+    <  .../computation_output_window_migration_wbtest.mbt |  104 ++
+    ---
+    >  .../computation_output_window_migration_wbtest.mbt |  296 +++
+    >  src/migration/computation_replaced_wbtest.mbt      |  942 +++++++++
+    >  src/migration/computation_succession.mbt           |  309 +++
+    139a148
+    >  src/migration/computation_writes.mbt               |  176 ++
+    141c150,152
+    <  src/migration/diff.mbt                             |    7 +
+    ---
+    >  src/migration/dependency_graph.mbt                 |    3 +-
+    >  src/migration/destructive_audit.mbt                |   27 +-
+    >  src/migration/diff.mbt                             |  170 +-
+    142a154
+    >  src/migration/diff_validation.mbt                  |    9 +-
+    144,145c156,158
+    <  src/migration/internal_state_key_wbtest.mbt        |  567 ++++++
+    <  src/migration/keyset_batch.mbt                     |   12 +-
+    ---
+same: gates/longname-0ce7c06.txt
+same: gates/m04-initial-0ce7c06.txt
+DIFFERS: gates/new-pub-lines-0ce7c06.txt
+    3c3
+    < added lines: 222
+    ---
+    > added lines: 227
+    19a20
+    > 
+    99c100
+    < ## added pub lines: 128
+    ---
+    > ## added pub lines: 132
+    114a116
+    > output_write_error HX-192
+    134a137
+    > ComputationTarget::of_binding_target HX-194
+    186a190
+    > ERStorage::change_global_value_in_tx HX-193
+    210a215
+    > ERStorage::match_foreign_key_hosts HX-195
+same: gates/outsider-ts-js.txt
+same: gates/outsider-ts-native.txt
+same: gates/outsider34-js.txt
+same: gates/outsider34-native.txt
+same: gates/outsider41-js.txt
+same: gates/outsider41-native.txt
+same: gates/outsider42-adapted-js.txt
+same: gates/outsider42-adapted-native.txt
+same: gates/outsider43-js.txt
+same: gates/outsider43-native.txt
+same lines, other order: gates/probes45-0ce7c06.txt
+DIFFERS: closure/js.txt
+    4c4
+    < js-core: Total tests: 90, passed: 90, failed: 0.
+    ---
+    > js-core: Total tests: 91, passed: 91, failed: 0.
+    6,9c6,9
+    < js-migration: Total tests: 98, passed: 98, failed: 0.
+    < js-root: Total tests: 390, passed: 390, failed: 0.
+    < js-runtime: Total tests: 131, passed: 131, failed: 0.
+    < js-storage: Total tests: 95, passed: 95, failed: 0.
+    ---
+    > js-migration: Total tests: 127, passed: 127, failed: 0.
+    > js-root: Total tests: 417, passed: 417, failed: 0.
+    > js-runtime: Total tests: 132, passed: 132, failed: 0.
+    > js-storage: Total tests: 98, passed: 98, failed: 0.
+    11,17c11,17
+    < ## recorded (context | who wrote): 38990
+    <       24  async_return | computation
+    <      271  async_return | framework
+    <      200  direct | computation
+    <      811  migration | computation
+    <    28411  propagate | computation
+    <       32  propagate | framework
+    ---
+    > ## recorded (context | who wrote): 40362
+    >       30  async_return | computation
+    >      368  async_return | framework
+    >      212  direct | computation
+    >     1443  migration | computation
+    >    28996  propagate | computation
+    >       72  propagate | framework
+    20,24c20,24
+    < ## taken for propagation (context | take site | who wrote): 38783
+    <       24  async_return | async_return | computation
+    <      271  async_return | async_return | framework
+    <        4  direct | migration_output | computation
+    <      802  migration | migration_output | computation
+    ---
+    > ## taken for propagation (context | take site | who wrote): 40127
+    >       30  async_return | async_return | computation
+    >      360  async_return | async_return | framework
+    >       14  direct | migration_output | computation
+    >     1436  migration | migration_output | computation
+    28,29c28,29
+    <    28351  propagate | output | computation
+    <       32  propagate | output | framework
+    ---
+    >    28932  propagate | output | computation
+    >       56  propagate | output | framework
+    34c34,36
+    < ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 200
+    ---
+    > ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 228
+    >        4  async_return | framework | entity:Out
+    >        4  async_return | framework | relation:Lk
+    36c38,39
+    <      108  direct | computation | entity:Out
+    ---
+    >      109  direct | computation | entity:Out
+    >        1  direct | computation | global:own
+    49c52
+    <        9  migration | computation | entity:MigMir
+    ---
+    >        7  migration | computation | entity:MigMir
+    50a54,56
+    >        4  propagate | computation | relation:Lk
+    >        8  propagate | framework | entity:Out
+    >        8  propagate | framework | relation:Lk
+    62,63c68,69
+    < ## not recorded: buffer of automatically created hosts: 25
+    <       25  automatically created hosts
+    ---
+    > ## not recorded: buffer of automatically created hosts: 33
+    >       33  automatically created hosts
+    65c71
+    < recorded 38990 = taken 38783 + dropped on rollback 200 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+    ---
+    > recorded 40362 = taken 40127 + dropped on rollback 228 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+DIFFERS: closure/native.txt
+    4c4
+    < native-core: Total tests: 90, passed: 90, failed: 0.
+    ---
+    > native-core: Total tests: 91, passed: 91, failed: 0.
+    6,9c6,9
+    < native-migration: Total tests: 98, passed: 98, failed: 0.
+    < native-root: Total tests: 390, passed: 390, failed: 0.
+    < native-runtime: Total tests: 131, passed: 131, failed: 0.
+    < native-storage: Total tests: 95, passed: 95, failed: 0.
+    ---
+    > native-migration: Total tests: 127, passed: 127, failed: 0.
+    > native-root: Total tests: 417, passed: 417, failed: 0.
+    > native-runtime: Total tests: 132, passed: 132, failed: 0.
+    > native-storage: Total tests: 98, passed: 98, failed: 0.
+    12,18c12,18
+    < ## recorded (context | who wrote): 39002
+    <       24  async_return | computation
+    <      272  async_return | framework
+    <      200  direct | computation
+    <      811  migration | computation
+    <    28422  propagate | computation
+    <       32  propagate | framework
+    ---
+    > ## recorded (context | who wrote): 40371
+    >       30  async_return | computation
+    >      369  async_return | framework
+    >      212  direct | computation
+    >     1443  migration | computation
+    >    29004  propagate | computation
+    >       72  propagate | framework
+    21,25c21,25
+    < ## taken for propagation (context | take site | who wrote): 38795
+    <       24  async_return | async_return | computation
+    <      272  async_return | async_return | framework
+    <        4  direct | migration_output | computation
+    <      802  migration | migration_output | computation
+    ---
+    > ## taken for propagation (context | take site | who wrote): 40136
+    >       30  async_return | async_return | computation
+    >      361  async_return | async_return | framework
+    >       14  direct | migration_output | computation
+    >     1436  migration | migration_output | computation
+    29,30c29,30
+    <    28362  propagate | output | computation
+    <       32  propagate | output | framework
+    ---
+    >    28940  propagate | output | computation
+    >       56  propagate | output | framework
+    35c35,37
+    < ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 200
+    ---
+    > ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 228
+    >        4  async_return | framework | entity:Out
+    >        4  async_return | framework | relation:Lk
+    37c39,40
+    <      108  direct | computation | entity:Out
+    ---
+    >      109  direct | computation | entity:Out
+    >        1  direct | computation | global:own
+    50c53
+    <        9  migration | computation | entity:MigMir
+    ---
+    >        7  migration | computation | entity:MigMir
+    51a55,57
+    >        4  propagate | computation | relation:Lk
+    >        8  propagate | framework | entity:Out
+    >        8  propagate | framework | relation:Lk
+    63,64c69,70
+    < ## not recorded: buffer of automatically created hosts: 25
+    <       25  automatically created hosts
+    ---
+    > ## not recorded: buffer of automatically created hosts: 33
+    >       33  automatically created hosts
+    66c72
+    < recorded 39002 = taken 38795 + dropped on rollback 200 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+    ---
+    > recorded 40371 = taken 40136 + dropped on rollback 228 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0

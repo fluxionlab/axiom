@@ -1,0 +1,278 @@
+A53T Lk on In1 card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In1 with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In1 reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In2 with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In2 reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 0, property on In1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 0, property on In1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 0, Rk on In1 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 card 0, Rk on In1 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 1, property on In1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 1, property on In1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 1, Rk on In1 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 card 1, Rk on In1 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 2, property on In1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 2, property on In1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 card 2, Rk on In1 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 card 2, Rk on In1 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on In3 with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on In3 reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on V2 with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on V2 reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on N card 0 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 0 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 0, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 0, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 0, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N card 0, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N card 1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 1, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 1, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 1, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N card 1, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N card 2 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 2 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 2, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 2, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N card 2, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N card 2, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on N with a column Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N with a column Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N n:n Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N n:n Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N reliance Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on N reliance Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 0 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 0 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 0, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 0, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 0, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN card 0, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN card 1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 1, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 1, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 1, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN card 1, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN card 2 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 2 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 2, property on In1 Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 2, property on In1 Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN card 2, Rk on In1 Sqlite: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN card 2, Rk on In1 Postgres: EQUAL 4 rows, 6 links, 1 scope
+A53T Lk on VN with a column Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN with a column Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN n:n Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN n:n Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN reliance Sqlite: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on VN reliance Postgres: EQUAL 4 rows, 4 links, 1 scope
+A53T Lk on M card 0 Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M card 0 Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M card 1 Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M card 1 Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M card 2 Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M card 2 Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M with a column Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M with a column Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M n:n Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M n:n Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M reliance Sqlite: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on M reliance Postgres: EQUAL 6 rows, 6 links, 1 scope
+A53T Lk on Own card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on Own with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on Own reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VO with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VO reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 0 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 0 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 0, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 0, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 0, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO card 0, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO card 1 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 1 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 1, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 1, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 1, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO card 1, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO card 2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 2, property on In3 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 2, property on In3 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO card 2, Rk on In3 Sqlite: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO card 2, Rk on In3 Postgres: EQUAL 2 rows, 4 links, 1 scope
+A53T Lk on VVO with a column Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO with a column Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO n:n Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO n:n Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO reliance Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk on VVO reliance Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T rows of In1 Sqlite: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In1 Postgres: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In1, linked Sqlite: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In1, linked Postgres: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In1, reliance 1:1 Sqlite: DIFFERENT asked [rec_3(In1 rec_2),rec_5(In1 rec_4),rec_7(In1 -)] changed [rec_2(Peer -),rec_3(In1 rec_2),rec_4(Peer -),rec_5(In1 rec_4),rec_7(In1 -)]
+A53T rows of In1, reliance 1:1 Postgres: DIFFERENT asked [rec_3(In1 rec_2),rec_5(In1 rec_4),rec_7(In1 -)] changed [rec_2(Peer -),rec_3(In1 rec_2),rec_4(Peer -),rec_5(In1 rec_4),rec_7(In1 -)]
+A53T rows of In2 Sqlite: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In2 Postgres: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In2, linked Sqlite: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In2, linked Postgres: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In2, reliance 1:1 Sqlite: DIFFERENT asked [rec_9(In2 rec_8),rec_11(In2 rec_10),rec_13(In2 -)] changed [rec_8(Peer -),rec_9(In2 rec_8),rec_10(Peer -),rec_11(In2 rec_10),rec_13(In2 -)]
+A53T rows of In2, reliance 1:1 Postgres: DIFFERENT asked [rec_9(In2 rec_8),rec_11(In2 rec_10),rec_13(In2 -)] changed [rec_8(Peer -),rec_9(In2 rec_8),rec_10(Peer -),rec_11(In2 rec_10),rec_13(In2 -)]
+A53T rows of In3 Sqlite: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In3 Postgres: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of In3, linked Sqlite: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In3, linked Postgres: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of In3, reliance 1:1 Sqlite: DIFFERENT asked [rec_15(In3 rec_14),rec_17(In3 rec_16),rec_19(In3 -)] changed [rec_14(Peer -),rec_15(In3 rec_14),rec_16(Peer -),rec_17(In3 rec_16),rec_19(In3 -)]
+A53T rows of In3, reliance 1:1 Postgres: DIFFERENT asked [rec_15(In3 rec_14),rec_17(In3 rec_16),rec_19(In3 -)] changed [rec_14(Peer -),rec_15(In3 rec_14),rec_16(Peer -),rec_17(In3 rec_16),rec_19(In3 -)]
+A53T rows of Own Sqlite: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of Own Postgres: EQUAL 3 rows, 0 links, 1 scope
+A53T rows of Own, linked Sqlite: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of Own, linked Postgres: EQUAL 3 rows, 2 links, 1 scope
+A53T rows of Own, reliance 1:1 Sqlite: DIFFERENT asked [rec_27(Own rec_26),rec_29(Own rec_28),rec_31(Own -)] changed [rec_26(Peer -),rec_27(Own rec_26),rec_28(Peer -),rec_29(Own rec_28),rec_31(Own -)]
+A53T rows of Own, reliance 1:1 Postgres: DIFFERENT asked [rec_27(Own rec_26),rec_29(Own rec_28),rec_31(Own -)] changed [rec_26(Peer -),rec_27(Own rec_26),rec_28(Peer -),rec_29(Own rec_28),rec_31(Own -)]
+A53T peers, 1:n reliance Sqlite: DIFFERENT asked [rec_2(Peer -),rec_4(Peer -),rec_6(Peer -),rec_8(Peer -),rec_10(Peer -),rec_12(Peer -),rec_14(Peer -),rec_16(Peer -),rec_18(Peer -),rec_20(Peer -),rec_22(Peer -),rec_24(Peer -),rec_26(Peer -),rec_28(Peer -),rec_30(Peer -)] changed [rec_2(Peer -),rec_4(Peer -),rec_6(Peer -),rec_8(Peer -),rec_9(In2 rec_8),rec_10(Peer -),rec_11(In2 rec_10),rec_12(Peer -),rec_14(Peer -),rec_16(Peer -),rec_18(Peer -),rec_20(Peer -),rec_22(Peer -),rec_24(Peer -),rec_26(Peer -),rec_28(Peer -),rec_30(Peer -)]
+A53T peers, 1:n reliance Postgres: DIFFERENT asked [rec_2(Peer -),rec_4(Peer -),rec_6(Peer -),rec_8(Peer -),rec_10(Peer -),rec_12(Peer -),rec_14(Peer -),rec_16(Peer -),rec_18(Peer -),rec_20(Peer -),rec_22(Peer -),rec_24(Peer -),rec_26(Peer -),rec_28(Peer -),rec_30(Peer -)] changed [rec_2(Peer -),rec_4(Peer -),rec_6(Peer -),rec_8(Peer -),rec_9(In2 rec_8),rec_10(Peer -),rec_11(In2 rec_10),rec_12(Peer -),rec_14(Peer -),rec_16(Peer -),rec_18(Peer -),rec_20(Peer -),rec_22(Peer -),rec_24(Peer -),rec_26(Peer -),rec_28(Peer -),rec_30(Peer -)]
+A53T merged relation flat Sqlite: EQUAL 2 rows, 6 links, 1 scope
+A53T merged relation flat Postgres: EQUAL 2 rows, 6 links, 1 scope
+A53T merged relation nested Sqlite: EQUAL 2 rows, 6 links, 1 scope
+A53T merged relation nested Postgres: EQUAL 2 rows, 6 links, 1 scope
+A53T N gains In4, rows of In2 Sqlite: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="In4", old_physical_path=Some("In4"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N gains In4, rows of In2 Postgres: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="In4", old_physical_path=Some("In4"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N gains In4, Lk on N Sqlite: REFUSED unchanged=true asked 4: PhysicalLayoutChange( logical_path="In4", old_physical_path=Some("In4"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N gains In4, Lk on N Postgres: REFUSED unchanged=true asked 4: PhysicalLayoutChange( logical_path="In4", old_physical_path=Some("In4"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N is new, rows of In2 Sqlite: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="In1", old_physical_path=Some("In1"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N is new, rows of In2 Postgres: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="In1", old_physical_path=Some("In1"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N is new, Lk on In2 Sqlite: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="Lk", old_physical_path=Some("In2"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N is new, Lk on In2 Postgres: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="Lk", old_physical_path=Some("In2"), new_physical_path=Some("M"), reason="record physical table changed", )
+A53T N goes, rows of In2 Sqlite: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="M", old_physical_path=Some("M"), new_physical_path=None, reason="fact record was removed from the new schema", )
+A53T N goes, rows of In2 Postgres: REFUSED unchanged=true asked 3: PhysicalLayoutChange( logical_path="M", old_physical_path=Some("M"), new_physical_path=None, reason="fact record was removed from the new schema", )
+A53T N goes, Lk on In2 Sqlite: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="M", old_physical_path=Some("M"), new_physical_path=None, reason="fact record was removed from the new schema", )
+A53T N goes, Lk on In2 Postgres: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="M", old_physical_path=Some("M"), new_physical_path=None, reason="fact record was removed from the new schema", )
+A53T Lk moves from In2 to N Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk moves from In2 to N Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk moves from N to In2 Sqlite: REFUSED unchanged=true asked 4: PhysicalLayoutChange( logical_path="In3.p", old_physical_path=Some("M.fk_p_id"), new_physical_path=None, reason="fact attribute was removed from the new schema", )
+A53T Lk moves from N to In2 Postgres: REFUSED unchanged=true asked 4: PhysicalLayoutChange( logical_path="In3.p", old_physical_path=Some("M.fk_p_id"), new_physical_path=None, reason="fact attribute was removed from the new schema", )
+A53T Lk moves from In2 to V2 Sqlite: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk moves from In2 to V2 Postgres: EQUAL 2 rows, 2 links, 1 scope
+A53T Lk from n:1 to n:n Sqlite: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="Lk", old_physical_path=Some("M"), new_physical_path=Some("rel_Lk"), reason="record physical table changed", )
+A53T Lk from n:1 to n:n Postgres: REFUSED unchanged=true asked 2: PhysicalLayoutChange( logical_path="Lk", old_physical_path=Some("M"), new_physical_path=Some("rel_Lk"), reason="record physical table changed", )
