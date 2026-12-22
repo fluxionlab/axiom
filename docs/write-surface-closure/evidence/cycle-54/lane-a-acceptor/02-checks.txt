@@ -99,7 +99,7 @@ A8 TR-132 cites HX-074(A7)
 ### A5 with A9
 A9 HX-145 cites SC-004(A5)
 # rows citing: 1
-### batches-reordered.tsv, pair by pair
+### the first form of batches-reordered.tsv, pair by pair (section 7 moves HX-117; the pairs are 0 again)
 A1 A2: # rows citing: 0
 A3 A4: # rows citing: 0
 A5 A6: # rows citing: 0
@@ -111,3 +111,13 @@ J = 353 rows x 1.0, no B3 group: 19 steps
 J = (353-108) x 1.0 + 8 for the B3 group = 253: 14 steps
 design section 7, J = 196: 11
 estimate of the batches without B3 / their rows: 0.71; J of the design / its rows: 0.67
+
+## 7. Added after the advisor's reading
+### cite_check.py reads only what is written now. Rows of the batches without any basis yet: A2, A3, A4, A5, A7 all; A1 14 of 26; A6 20 of 24. Its 0 says nothing about them.
+### Read by symbol instead: Controller::initialize_scheduler_only (HX-117) is one call of Controller::ensure_scheduler (controller.mbt:1534), and SC-001 is a position inside ensure_scheduler. HX-117 is moved from A6 to A5 in batches-reordered.tsv (347 rows, each once; at most 30 a batch read by hand). CustomHandle::new, LookupHandle::new and RealDictionaryHandle::new (HX-121 to HX-123) build a value and touch neither the registry nor the scheduler.
+### A6 and A8 cite each other: HX-001, HX-080, HX-081 cite HX-002, SN-007, TR-001, TR-142; TR-001 and TR-128 cite HX-062, HX-073, HX-078, HX-079. Two different rounds; the rows of A8 are locked.
+### B2, by the count of rows (ratio 1.0; B3 group = 8 judgements for 108 rows)
+rows 315 = 282 + 29 (locked rows to adjudicate again) + 4 (D-12): J = 215, 12 steps; without the B3 group 17
+rows 353 = all three sources less the 16 gated rows:                J = 253, 14 steps; without the B3 group 19
+### Isolated databases: the hashes of this role's clones (4c5e6adc, 0cb8a43e, 92794c5f, 01f34f97, db9e139e) have no database left. Others were not touched.
+### Steps counted for P-20 (ii): cycles 32, 34, 40, 41, 42, 43, 44, 45 (lane B), 46 (lane B, two), 51 (lane B, two); cycle 38 (one judgement, not a batch of rows) left out
