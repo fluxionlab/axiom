@@ -1,0 +1,15 @@
+ebbfc6d, target native, 13 files:
+src/async_computations/async_target_key_identity_wbtest.mbt
+src/async_invalidation_scope_test.mbt
+src/async_task_table_pin_test.mbt
+src/computation_timer_test.mbt
+src/computation_write_authorization_test.mbt
+src/core/accepts_manual_value_test.mbt
+src/core/reserved_dictionary_name_test.mbt
+src/declared_column_owner_test.mbt
+src/global_value_events_test.mbt
+src/output_attribution_test.mbt
+src/runtime/write_authorization_wbtest.mbt
+src/settled_sequence_value_test.mbt
+src/storage/internal_state_key_test.mbt
+Total tests: 109, passed: 109, failed: 0.
