@@ -58,9 +58,8 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 后绿 | `bash E/green.sh 3a14500 8b7dec2 E/green` | 30 个文件合成一次调用，173 块全部通过，native 与 js | `E/green/` |
 | 变体 | `python3 -I docs/write-surface-closure/evidence/process-review-3/variants.py "$PWD" 8b7dec2 <暂存> E/variants.json` | 37 个：35 个被抓到，都由清单里写的测试文件抓到；2 个等价（s06、s07，理由在清单里） | `E/variants.txt` |
 | P1 | `TMPDIR=<暂存> bash E/p1/run.sh 8b7dec2` | TR-146–TR-149 与 `schedule_timer` 不再报出。运行时各组报 4 处：`insert_pending_task_in_tx`、`invalidate_unapplied_in_tx`、`upsert_scheduled_trigger_in_tx`、`cancel_scheduled_trigger_by_key_in_tx`；全部入口再加迁移的 11 处。都是放进 (6c) 的 | `E/p1/` |
-| 全量 | `moon test --target native`、`--target js` | 在修复提交之前的工作区上 native 1111、js 1077，没有失败；其后只有两个新测试文件加了断言，单独重跑通过 | 无 |
-| `ci.sh` | `bash scripts/ci.sh` | @CI@ | `E/ci.txt` |
-| 新的公开符号 | `evidence/cycle-28/lane-a/06-new-pub-lines.sh`、`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` | 多出的符号都对到 HX-165–HX-191；后者为 0 | 无 |
+| `ci.sh` | `bash scripts/ci.sh` | 退出码 0；`d18d8b9`（`src/` 同 `8b7dec2`）上 wasm-gc 90、native 1111、js 1078（基线 90、1084、1051）；其后只有记录的提交 | `E/ci.txt` |
+| 新的公开符号 | `evidence/cycle-28/lane-a/06-new-pub-lines.sh`、`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` | 多出的符号都对到 HX-165–HX-191（脚本不认 `pub let`，仍把 `external_process_settlement_prefix` 列为 MISSING，它登记在 HX-177）；后者为 0 | 无 |
 
 **P1 的脚本与第 51 圈有两处不同**，写在 `E/p1/run.sh` 开头：
 
@@ -78,7 +77,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 经上下文只碰自己的状态 | `src/runtime/state_authorization_wbtest.mbt`，两库：每种属主 × 15 种子键 × 5 个方法。库里预先放好 8 个名字 × 15 种子键的状态，每次之后比较全表，改动的行恰是允许集里的那一行 |
 | 只为自己的绑定排定、取消 | 同一文件第二块：每种属主 × 有无宿主，收到的请求逐字段比较；`src/computation_timer_test.mbt` 第四块：引擎收到别人的计算 id、记录、宿主、触发键时都拒绝 |
 | 没有绑定在运行时允许集为空 | 同一文件第一、二块里属主为 `None` 的各行；`src/computation_state_scope_test.mbt` 第二块，由钩子端到端 |
-| 内建计算的全部合法写装得下 | 全量没有失败；十二个键族各有派发场景（第一部分的文件） |
+| 内建计算的全部合法写装得下 | `ci.sh` 的全量没有失败；十二个键族各有派发场景（第一部分的文件） |
 | 有旧格式的行时没有一条路径继续 | `src/internal_state_key_test.mbt` 新加的一块：`setup`、没有调用过 `setup` 的控制器、预留的三个入口、清理之后恢复；`src/migration/internal_state_key_wbtest.mbt` 新加的一块：迁移的重算 |
 
 **控制器与存储的实例普查**（更正第 2 点）：`ERStorage` 只在四处新建。`controller.mbt` 一处，每个控制器一个，状态都经它。`external_process.mbt`、`scheduled_trigger.mbt` 的后备各一处，只碰结算键与记录。`recompute_executor.mbt` 一处，临时 schema，只算视图成员。没有一处每次重查，也没有一处漏查。
@@ -92,7 +91,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 - 状态：每个控制器一生多一条查询，每次访问不多。
 - 定时器：每次排定或取消多一条查询，有部分索引 `…_older_timer_host`，升级后的库里索引为空。
 - 异步钩子：不多。
-- **`Serializable` 下的冲突**：全表查一次会让两个都是第一次访问状态的并发事务相撞，后提交的那个报 40001。只有一个在查时不撞（`E/ssi-probe.cjs`、`E/ssi-probe.txt`，在隔离库上：`one looks` 两个都提交，`both look` 一个 40001）。「没有查到」在回滚时也保留，所以重试那一次不再查，每个控制器至多因此多重试一次。这次查询在事务里做，回滚不影响它的结论：旧格式的行不会由新版本写出。
+- **`Serializable` 下的冲突**：全表查一次会让两个都是第一次访问状态的并发事务相撞，后提交的那个报 40001。只有一个在查时不撞（`E/ssi-probe.cjs`、`E/ssi-probe.txt`，在隔离库上：`one looks` 两个都提交，`both look` 一个 40001）。「没有查到」在回滚时也保留，所以重试那一次不再查，一个事务至多因此多重试一次（探针直接发 SQL；重试这一步是读码得出的，没有用控制器实测）。这次查询在事务里做，回滚不影响它的结论：旧格式的行不会由新版本写出。
 
 ## 6. 偏离、设计没有写明的取舍与请主 agent 知悉的事
 
@@ -104,10 +103,9 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 6. **`clear_computation_internal_cache_in_tx` 不清** `Application`、`StateMachine` 与计数器的状态。前者是应用的，重算时是否该清没有规定；后两者照旧。请定是否归 (6c)。
 7. **空作用域的预留**：编译拒绝空作用域的序列，预留只收声明的，所以 `normalize_scope_key_for_spec` 里空作用域的一支现在到不了。没有删。
 8. **没有做的**：放进 (6c) 的各项；第一部分的代码没有别的改动。
-
 9. **性质依赖的两个前提，都已登记为范围外**：
    - schema 在编译之后不变（OOS-09）。属主声明的序列从 `resolved_bindings()` 查，它返回的是共享的数组。
-   - 没有实体或关系与框架表同名（OOS-24，N-78 定为另立任务）。编译与 `setup` 都接受名为 `_RealDictionary_` 的实体。用一次性的探针试过只声明 `key` 一列的情形：框架表没有建成，两库都在第一次写状态时报缺列。把框架表的各列都声明出来时会怎样没有试；读码看，`find_records` 会读到那张表。
+   - 没有实体或关系与框架表同名（OOS-24，N-78 定为另立任务）。编译与 `setup` 都接受名为 `_RealDictionary_` 的实体。用一次性的探针试过只声明 `key` 一列的情形：库里建出的是只有实体各列的表，两库都在第一次写状态时报缺列。把框架表的各列都声明出来时会怎样没有试；读码看，`find_records` 会读到那张表。
 10. **顾问没有给出意见**：按要求在产出与记录提交之后调用了一次，超时。没有再调。代替它做的是对读取一侧再查一遍，结果就是上一条。
 
 **一条声明为异步的绑定排了任务、而没有引擎持有它的定义时**（主 agent 第四次答复第 6 处的问题）：每个钩子都不认它，任务不入队，不报错。改动之前标签对不上或没有引擎时也一样，是既有行为，并入 OOS-28。本步新造成的只有已准许的那一种：标签相同而目标没有绑定，原来报错，现在不认。同一类的还有：控制器没有定时器引擎时 `schedule_timer` 不做事；`async_return` 的上下文没有钩子，在那里排定时器也不做事。两者都是既有行为。
