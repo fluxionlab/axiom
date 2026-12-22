@@ -8,12 +8,13 @@
 let rwa_batch_sizes : Array[Int32?] = [None, Some(1)]
 
 ///|
-/// `Out`, with one column of each kind of owner next to those `w` may write.
+/// `Out`, with one column of each kind of owner next to those `w` may write;
+/// `output` is what `w` returns for a host.
 fn rwa_controller(
   driver : &@driver.DatabaseDriver,
   version : String,
   target : Array[String],
-  output : @runtime.ComputationOutput,
+  output : (String) -> @runtime.ComputationOutput,
 ) -> @runtime.Controller raise Error {
   let schema = @core.Schema::compile([
     @core.SchemaModule::new(
@@ -69,7 +70,7 @@ fn rwa_controller(
   cbs.register_custom_handlers(
     "w",
     @computations.CustomComputationHandlers::new(
-      compute_full=Some(fn(_ctx, _host, _deps) { output }),
+      compute_full=Some(fn(_ctx, host, _deps) { output(host.unwrap_or("")) }),
     ),
   )
   @runtime.Controller::new(
@@ -103,6 +104,7 @@ async fn rwa_migrate(
   comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   state_mappings~ : Map[String, Map[String, String?]] = Map([]),
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
+  more_decisions~ : Array[MigrationDecision] = [],
 ) -> MigrationError? {
   try {
     let diff = engine.generate_migration_diff(ctrl)
@@ -111,6 +113,7 @@ async fn rwa_migrate(
       comp_overrides~,
       state_mappings~,
     )
+    decisions.append(more_decisions)
     let _ = engine.migrate(
       ctrl,
       options=MigrationOptions::new(
@@ -167,7 +170,7 @@ async fn rwa_rebuild(
       first[column] = Text("first")
     }
   }
-  let c1 = rwa_controller(driver, "1", target, RecordPatch(first))
+  let c1 = rwa_controller(driver, "1", target, _ => RecordPatch(first))
   let _ = engine.setup(c1, options=SetupMigrationOptions::install())
   for id in ["o1", "o2"] {
     let _ = c1
@@ -181,7 +184,7 @@ async fn rwa_rebuild(
       )
   }
   let before = rwa_rows(driver, "Out")
-  let c2 = rwa_controller(driver, "2", target, output)
+  let c2 = rwa_controller(driver, "2", target, _ => output)
   let outcome = rwa_migrate(engine, c2, batch_size)
   (outcome, rwa_rows(driver, "Out") == before)
 }
@@ -362,6 +365,7 @@ async fn rwa_remap_jobs(
   value? : String,
   handles~ : Bool = true,
   decision~ : ComputationDecisionKind = StateOnly,
+  deleted? : Array[String],
 ) -> (MigrationError?, Bool) raise Error {
   let engine = MigrationEngine::new()
   let c1 = rwa_jobs_controller(
@@ -401,6 +405,18 @@ async fn rwa_remap_jobs(
     batch_size,
     comp_overrides=Map([("m", decision), (ctx, decision)]),
     state_mappings=Map([(ctx, Map([("stuck", Some("over"))]))]),
+    more_decisions=match deleted {
+      None => []
+      Some(ids) =>
+        [
+          DestructiveScope(
+            data_context=ctx,
+            record_name=Some("Job"),
+            ids~,
+            reason="the jobs mapped to a state that ends them",
+          ),
+        ]
+    },
     handlers=MigrationHandlers::new(
       state_values=Map([
         ("gone", fn(_prev, _next) { @driver.SqlValue::Bool(true) }),
@@ -476,26 +492,37 @@ async test "mapping the states of a machine writes the state column its target h
 }
 
 ///|
-async test "mapping the states of a machine deletes the jobs whose target has their existence" {
+async test "mapping the states of a machine deletes the jobs approved, if the target has their existence" {
   for handles in [true, false] {
     for batch_size in rwa_batch_sizes {
-      iskm_on_both("rwa_jobs_gone", async fn(driver) {
-        let (outcome, _) = rwa_remap_jobs(
-          driver,
-          batch_size,
-          "_isDeleted_",
-          ["_isDeleted_", "version"],
-          value="gone",
-          handles~,
-        )
-        guard outcome is None else { fail(@debug.to_string(outcome)) }
-        assert_eq(
-          driver
-          .query("SELECT \"id\" FROM \"Job\" ORDER BY \"id\"", [])
-          .map(fn(r) { r.get("id").bind(@driver.SqlValue::as_text) }),
-          [Some("j1")],
-        )
-      })
+      for deleted in [None, Some(["j2"]), Some(["j2", "j3"])] {
+        iskm_on_both("rwa_jobs_gone", async fn(driver) {
+          let (outcome, unchanged) = rwa_remap_jobs(
+            driver,
+            batch_size,
+            "_isDeleted_",
+            ["_isDeleted_", "version"],
+            value="gone",
+            handles~,
+            deleted?,
+          )
+          if deleted == Some(["j2", "j3"]) {
+            guard outcome is None else { fail(@debug.to_string(outcome)) }
+            assert_eq(
+              driver
+              .query("SELECT \"id\" FROM \"Job\" ORDER BY \"id\"", [])
+              .map(fn(r) { r.get("id").bind(@driver.SqlValue::as_text) }),
+              [Some("j1")],
+            )
+          } else {
+            guard outcome is Some(DestructiveComputedOutput(..)) && unchanged else {
+              fail(
+                "approved \{@debug.to_string(deleted)}: \{@debug.to_string(outcome)}",
+              )
+            }
+          }
+        })
+      }
     }
   }
 }
