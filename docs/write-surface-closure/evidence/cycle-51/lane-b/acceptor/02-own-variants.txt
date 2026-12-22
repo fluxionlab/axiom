@@ -1,0 +1,346 @@
+## variant control on 561530e
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
+## variant tw-guard-off on 561530e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=2
+   SOFT-FAIL true src/async_computations/external_process_test.mbt:1164:3-1164:33@fluxionlab/axiom
+   SOFT-FAIL true src/async_computations/external_process_test.mbt:1187:3-1187:34@fluxionlab/axiom
+   SOFT-FAIL eq src/async_computations/external_process_test.mbt:1272:3-1272:30@fluxionlab/axiom
+   SOFT-FAIL eq src/async_computations/external_process_test.mbt:1276:3-1276:68@fluxionlab/axiom
+   SOFT-FAIL eq src/async_computations/external_process_test.mbt:1284:11-1284:75@fluxionlab/axiom
+   SOFT-FAIL eq src/async_computations/external_process_test.mbt:1702:3-1702:30@fluxionlab/axiom
+   [fluxionlab/axiom] test async_computations/external_process_test.mbt:1842 ("ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL") failed: src/async_computations/external_process_test.mbt:1711:7-1714:8@fluxionlab/axiom FAILED: expec
+   Total tests: 1, passed: 0, failed: 1.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:842:3-842:22@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=2
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1033:3-1033:17@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1052:3-1052:17@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1070:3-1070:18@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1084:3-1084:18@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1104:3-1104:17@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1119:3-1119:18@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1133:3-1133:18@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:1162:3-1162:54@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1933:3-1933:31@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1951:3-1951:31@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1972:3-1972:31@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1990:3-1990:31@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:2011:3-2011:31@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:2029:3-2029:31@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2062:3-2062:54@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2096:3-2096:54@fluxionlab/axiom
+   [fluxionlab/axiom] test runtime/runtime_test.mbt:935 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+   Total tests: 2, passed: 1, failed: 1.
+## variant app-guard-off on 561530e
+  edit src/runtime/controller.mbt: 7 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   SOFT-FAIL true src/runtime/runtime_test.mbt:1160:3-1160:17@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:1162:3-1162:54@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:1163:3-1166:4@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:2061:3-2061:34@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2062:3-2062:54@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2063:3-2066:4@fluxionlab/axiom
+   SOFT-FAIL true src/runtime/runtime_test.mbt:2095:3-2095:34@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2096:3-2096:54@fluxionlab/axiom
+   SOFT-FAIL eq src/runtime/runtime_test.mbt:2097:3-2100:4@fluxionlab/axiom
+   Total tests: 2, passed: 2, failed: 0.
+## variant tw-mask-errors on 561530e
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 2 site(s)
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  edit src/runtime/test_writer.mbt: 1 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:795:3-795:27@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:813:3-813:33@fluxionlab/axiom
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:1742:3-1742:28@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:1798:3-1798:30@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   SOFT-FAIL true src/now_ms_default_insert_paths_test.mbt:1611:3-1611:59@fluxionlab/axiom
+   SOFT-FAIL true src/now_ms_default_insert_paths_test.mbt:1621:3-1621:65@fluxionlab/axiom
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
+## variant tw-clock-plus-7 on 561530e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:358:3-361:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:362:3-365:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:737:3-740:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:750:3-753:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1575:3-1575:76@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1598:3-1601:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1768:3-1768:67@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1769:3-1772:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1686:3-1686:56@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1687:3-1687:68@fluxionlab/axiom
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
+## variant row-clock-default-off on 561530e
+  edit src/runtime/row_insert.mbt: 1 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=2
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:298:3-301:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:302:3-305:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:358:3-361:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:362:3-365:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:415:3-418:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:419:3-422:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:737:3-740:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:750:3-753:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1370:3-1373:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1575:3-1575:76@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1598:3-1601:4@fluxionlab/axiom
+   SOFT-FAIL true src/now_ms_default_insert_paths_test.mbt:1611:3-1611:59@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1612:3-1612:43@fluxionlab/axiom
+   SOFT-FAIL true src/now_ms_default_insert_paths_test.mbt:1621:3-1621:65@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1622:3-1622:43@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1629:3-1629:57@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1768:3-1768:67@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1769:3-1772:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1686:3-1686:56@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1687:3-1687:68@fluxionlab/axiom
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:458 ("NowMs default on insert paths: storage transaction create_fact and batch (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:451:3-454:4@fluxionlab/axiom FAILED: `"s-batch-1=NULL;s-batch-2=NULL;s-batch-null=NULL;s-default=NULL;s-explicit=42;s-null=NULL
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:479 ("NowMs default on insert paths: transactional audit create_fact and batch (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:472:3-475:4@fluxionlab/axiom FAILED: `"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-null=NULL" != "a-batch-1=90
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:536 ("NowMs default on insert paths: dispatch_event_source row (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:529:3-532:4@fluxionlab/axiom FAILED: `"e-default=NULL;e-explicit=42;e-later=NULL;e-null=NULL" != "e-default=10000;e-explicit=42;e-later=10300;e
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:634 ("NowMs default on insert paths: EventTrack Transform rows (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:627:3-630:4@fluxionlab/axiom FAILED: `"f-default=NULL;f-explicit=42;f-null=NULL;f-pair-1=NULL;f-pair-2=NULL" != "f-default=11000;f-explicit=42;
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:826 ("NowMs default on insert paths: computation rows inside business and storage transactions (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:801:3-804:4@fluxionlab/axiom FAILED: `"pb-batch-1=NULL;pb-default=NULL;pb-explicit=42;pb-moved=NULL;pb-null=NUL
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:869 ("NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:858:3-861:4@fluxionlab/axiom FAILED: `"a-batch-1=NULL;a-batch-2=NULL;a-default=NULL;a-explicit=42;a-nu
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1033 ("NowMs default on insert paths: commit-time phase 1 wave of a business transaction (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1029:3-1029:61@fluxionlab/axiom FAILED: `"ph-default=NULL" != "ph-default=22000"`
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1183 ("NowMs default on insert paths: async return and its propagation (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:1178:3-1178:63@fluxionlab/axiom FAILED: `"as-default=NULL" != "as-default=23100"`
+   [fluxionlab/axiom] test now_ms_default_insert_paths_test.mbt:1452 ("NowMs default on insert paths: interaction event row of a dedicated event entity (sqlite)") failed: src/now_ms_default_insert_paths_test.mbt:149:7-149:77@fluxionlab/axiom FAILED: dispatch(NmdPing) raised: Storage(
+         message="NOT NULL constraint failed: NmdPingEvent.received_at",
+   Total tests: 18, passed: 9, failed: 9.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
+## variant row-rsm-initial-off on 561530e
+  edit src/runtime/row_insert.mbt: 2 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   REACH saw_missing_scope=false SqInvoice rows=9
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1575:3-1575:76@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1598:3-1601:4@fluxionlab/axiom
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
+## variant tw-no-propagate on 561530e
+  edit src/runtime/test_writer.mbt: 7 site(s)
+  soft assertions in C2-09 (lines 1085-1839): 65
+  soft assertions in C2-13 (lines 29-1355): 37
+  soft assertions in C2-14 (lines 1379-2011): 15
+  soft assertions in C2-37 (lines 319-366): 2
+  soft assertions in C2-38 (lines 719-754): 2
+  soft assertions in C2-39 (lines 1198-1254): 1
+  soft assertions in C2-40 (lines 1272-1374): 1
+  soft assertions in C2-41 (lines 1546-1630): 7
+  soft assertions in C2-42 (lines 1650-1690): 3
+  soft assertions in C2-43 (lines 1693-1773): 2
+  soft assertions in app-handler (lines 294-306): 2
+  soft assertions in app-business-tx (lines 379-423): 2
+  soft assertions in C2-48 (lines 935-1182): 11
+  soft assertions in C2-49 (lines 1789-2102): 17
+-- src/async_computations/external_process_test.mbt [ExternalProcess full lifecycle, RecordStateMachine co-ownership*] exit=0
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [ScopedSequence full contract*SQLite] exit=0
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:417:3-417:72@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:440:3-440:72@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:462:3-462:72@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:485:3-485:68@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:486:3-486:71@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:488:3-491:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:513:3-513:68@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:514:3-514:71@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:515:3-518:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:534:3-546:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:560:3-572:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:585:3-585:40@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:595:3-604:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:622:3-629:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:630:3-637:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:638:3-645:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:696:7-696:70@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:717:3-729:4@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:795:3-795:27@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:813:3-813:33@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:814:3-814:58@fluxionlab/axiom
+   REACH saw_missing_scope=false SqInvoice rows=9
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1003:3-1015:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1178:3-1190:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1308:3-1317:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1318:3-1327:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1335:3-1344:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1345:3-1354:4@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- src/computations/scoped_sequence_contract_test.mbt [Custom EventBased (4 scopes*SQLite] exit=0
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1666:3-1666:51@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1667:3-1670:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1671:3-1674:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1675:3-1684:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1696:3-1705:4@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1706:3-1709:4@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:1742:3-1742:28@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1743:3-1743:51@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1744:3-1744:51@fluxionlab/axiom
+   SOFT-FAIL eq src/computations/scoped_sequence_contract_test.mbt:1745:3-1748:4@fluxionlab/axiom
+   SOFT-FAIL true src/computations/scoped_sequence_contract_test.mbt:1798:3-1798:30@fluxionlab/axiom
+   Total tests: 1, passed: 1, failed: 0.
+-- src/now_ms_default_insert_paths_test.mbt [NowMs default on insert paths*(sqlite)] exit=0
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:737:3-740:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:750:3-753:4@fluxionlab/axiom
+   SOFT-FAIL eq src/now_ms_default_insert_paths_test.mbt:1250:3-1253:4@fluxionlab/axiom
+   Total tests: 18, passed: 18, failed: 0.
+-- src/runtime/runtime_test.mbt [DerivedFieldGuard blocks *] exit=0
+   Total tests: 2, passed: 2, failed: 0.
