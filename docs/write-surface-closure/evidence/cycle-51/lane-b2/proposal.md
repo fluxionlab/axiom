@@ -1,0 +1,35 @@
+# 工作者提案 · 第 51 圈 B 路 · M-05 第 (6) 步第三批第二部分
+
+- **本批单元**（4 个，账本 N-83 (1) 所列全部）：C2-64、C2-53、C2-55、C2-56。
+- **步提交。** `9b27b2f`（逐组内容、筛选表、证据），`7a0a07e`（顾问意见之后修订同一节的「判别」一条与脚本的说明文字，见 `retro-entry.md`）。本提案所在的提交只改本文件与同目录的 `retro-entry.md`。
+- **逐组内容的位置。** `test-changes.md`「M-05 第 (6) 步第三批第二部分：四个单元（第 51 圈 B 路）」一节，`7a0a07e` 第 860–903 行。
+- **修改的文件**（`git diff --name-only 4fd225b 7a0a07e`）：
+  - `docs/write-surface-closure/test-changes.md`：新增上述一节；第 (1b) 步筛选表中本批 4 个单元所在行的「裁定在」一栏（第 654、656、657、665 行）。
+  - `docs/write-surface-closure/evidence/cycle-51/lane-b2/` 下 5 个新文件：`variants.py`、`variants-4fd225b.txt`、`rev-compare-4fd225b.txt`、`body-cmp-4fd225b.txt`、`ci-4fd225b.txt`。
+- **账本 N-65 (2)(4)、N-83 (1) 的限制**（命令输出）：
+  - `git diff --name-only 4fd225b 7a0a07e -- src | wc -l`：0。
+  - `git diff -U0 4fd225b 7a0a07e -- docs/write-surface-closure/test-changes.md | grep '^@@'`：`-654 +654`、`-656,2 +656,2`、`-665 +665`、`-859,0 +860,45`。没有改第 419 行附近，没有在文件末尾追加，没有改已锁定单元的行。
+  - 读的 `src/` 是派发提交 `4fd225b`；`git diff --name-only 648c0d3 4fd225b -- src scripts README.mbt.md moon.mod moon.pkg | wc -l`：0。
+- **判断数。** 4（计法见该节「判断数」一条），每单元 1.0。
+- **执行的验证与退出码。**
+  - `bash scripts/ci.sh`，在本路工作副本上、`4fd225b` 的树上运行：退出码 0；wasm-gc 82、native 969、js 936，全部通过（`ci-4fd225b.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-51/lane-b/rev_compare.py 4fd225b <暂存目录>`：退出码 0（`rev-compare-4fd225b.txt`）。
+    - 还原后与 `b3fda4d` 逐字节相同的文件 15 / 15；所列范围之外的差异块 14。
+    - 筛选表 60 个单元：相同 57，不同 3（C2-11、C2-54、C2-59），未知 0；本批 4 行两栏都是 `yes`。
+    - 在步提交 `7a0a07e` 上重跑：退出码 0，输出除提交号外逐字相同（`diff` 为空）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/acceptor/body_cmp.py . aefaae5 4fd225b`：输出与第一部分的 `body-cmp-648c0d3.txt` 相同（`body-cmp-4fd225b.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-51/lane-b2/variants.py <暂存目录> 4fd225b`：退出码 0，输出 `variants-4fd225b.txt`，1 个对照加 25 个变体。
+    - 最后一个变体 `id-of-no-tag` 是完整运行之后加的，用同一脚本单独运行，退出码 0，输出接在同一文件末尾。
+    - 「替换处数不符、不运行」0 个。
+    - 对照覆盖本批 27 处调用，全部执行到；对照的全部断言成立。
+- **进度量** `m05-class2-units-open(down)`：本步之前（`4fd225b`）4，本步之后（`7a0a07e`）0。命令：`git show <提交>:docs/write-surface-closure/test-changes.md | grep '^| 筛 C2-' | awk -F'|' '{s=$(NF-1); gsub(/^ +| +$/,"",s); if (s=="M-05") n++} END {print n+0}'`。
+- **M-05「完成应绿」中各条在 `7a0a07e` 上的命令输出**：
+  - 筛选表「裁定在」一栏的分布：M-05 第 (6) 步各批 38，M-04 第 (3) 步 1，M-04 第 (5) 步 1，M-06 20，合计 60。
+  - 契约 1 B (2)：在 `src/` 的 9 份非内部 `pkg.generated.mbti` 中检索 `fn (Controller|ManagedRuntime)::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(`：0 行；同一检索在基线 `e225a67` 上 9 行。
+  - 契约 1 B (6)：`internal/test_support` 在主导入块里只出现在 `src/runtime/moon.pkg`；`src`、`src/async_computations`、`src/computations`、`src/migration` 四处都在 `for "test"` 或 `for "wbtest"` 块里。
+  - 契约 3 B：上文 `rev_compare.py` 一条。
+  - 契约 3 C：上文「逐组内容的位置」，由验收者裁定。
+- **剩余单元**：0 个。
+- **下一步。** M-05 第 (6) 步没有剩余单元；M-05 的关闭另需第 (8) 步（第一部分验收记录「下一步要达成的结果」）。
+- **向主 agent 的提问。** 无。
+- **实际投入。** 约 25 分钟：本路分支快进到 `4fd225b` 在 14:18:23，第一个步提交 `9b27b2f` 在 14:36:13，修订提交 `7a0a07e` 在 14:41:08，提案提交在其后。

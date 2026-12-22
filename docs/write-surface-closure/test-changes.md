@@ -667,10 +667,10 @@
 | 筛 C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | 是 | 是 | M-06 |
 | 筛 C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | 是 | 是 | M-06 |
 | 筛 C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 656–852 | 656–852 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
-| 筛 C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | 是 | 是 | M-05 |
+| 筛 C2-53 | `src/runtime/v2_properties_and_routing_test.mbt` | `Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event` | 246–814 | 246–814 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
 | 筛 C2-54 | `src/runtime/v2_properties_and_routing_test.mbt` | `RecordPatch unowned-column rejection, _isDeleted_ hard delete, and Relation Properties` | 865–1125 | 865–1125 | 是 | 是 | M-04 第 (5) 步 |
-| 筛 C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | 是 | 是 | M-05 |
-| 筛 C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | 是 | 是 | M-05 |
+| 筛 C2-55 | `src/runtime/v2_properties_and_routing_test.mbt` | `External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members` | 1612–1857 | 1612–1857 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
+| 筛 C2-56 | `src/runtime/v2_properties_and_routing_test.mbt` | `run_d_c7_01_invariant_c_on_driver` | 1917–2253 | 1917–2253 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
 | 筛 C2-57 | `src/runtime/v2_update_policy_pushdown_test.mbt` | `run_runtime_update_policy_pushdown_suite` | 364–808 | 364–808 | 是 | 是 | M-06 |
 | 筛 C2-58 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_create_full_stack` | 8–313 | 8–313 | 是 | 是 | M-06 |
 | 筛 C2-59 | `src/v21_batch_create_and_facade_test.mbt` | `run_batch_260_benchmark` | 327–459 | 327–459 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈；本步改写，两栏是 `652d219` 上的结果，改写后见该节「反向还原」） |
@@ -678,7 +678,7 @@
 | 筛 C2-61 | `src/v21_record_reader_and_policy_test.mbt` | `run_record_reader_all_8_types_suite` | 203–564 | 203–564 | 是 | 是 | M-06 |
 | 筛 C2-62 | `src/v21_record_reader_and_policy_test.mbt` | `run_policy_decision_and_action_rejected_suite` | 566–1641 | 566–1641 | 是 | 是 | M-06 |
 | 筛 C2-63 | `src/v21_related_record_lock_test.mbt` | `PostgreSQL RelatedRecordLock deterministic zero AB-BA deadlock and FK drift TOCTOU retry convergence` | 779–1284 | 779–1284 | 是 | 是 | M-06 |
-| 筛 C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 是 | 是 | M-05 |
+| 筛 C2-64 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_patch_eval_div_mod_zero_parity_suite` | 19–662 | 19–662 | 是 | 是 | M-05 第 (6) 步第三批第二部分（第 51 圈） |
 | 筛 C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | 是 | 是 | M-04 第 (3) 步 |
 | 筛 C2-66 | `src/vertical_spine_e2e_test.mbt` | `e2e vertical spine: unidirectional data flow DerivedFieldGuard across direct writes, actions, derived entities, and derived relation inline FKs` | 2079–2451 | 2079–2451 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 
@@ -872,6 +872,51 @@
 - **判断数。** 按设计第 6 节「契约 3 C 类的判断数」第二条：12 个单元的处置都是留在测试支撑入口，行范围经反向替换后与基线逐字节相同（下一条），各整体计 1。合计 12 个判断，每单元 1.0。
 - **反向还原（契约 3 B 类）。** 第 (5b) 步改了测试里手工构造的事件，所以在原脚本之前加一步还原：`evidence/cycle-51/lane-b/rev_compare.py` 先用 `evidence/cycle-50/lane-a/restore/restore_payloads.py` 的 `restore` 函数还原 15 个文件（还原后与 `b3fda4d` 逐字节相同，15/15），其余与 `evidence/cycle-40/lane-a/rev_compare.py` 相同。在 `648c0d3` 上：自 `e225a67` 起改动或新增 172 个文件；不在所列第二类范围内的差异块 14 块，与第 (5b) 步之前的 `b3fda4d` 上原脚本的结果相同。筛选表：60 个单元里与基线逐字节相同 57、不同 3（C2-11、C2-54、C2-59），未知 0；本批 12 个单元两栏都是 yes（`rev-compare-648c0d3.txt`，`rev-compare-b3fda4d.txt`）。不做还原一步时范围外差异块为 51，不同的单元为 5（`rev-compare-648c0d3-no-restore.txt`）。本步不改测试文件，所以步提交上的结果与之相同。
 - **测试数。** 本步没有增删测试块。`ci.sh` 在派发提交 `648c0d3` 的树上退出码 0，82 / 969 / 936，与第 (5b) 步合并时相同（`evidence/cycle-51/lane-b/ci-648c0d3.txt`）；本步只改 `docs/`。
+
+### M-05 第 (6) 步第三批第二部分：四个单元（第 51 圈 B 路）
+
+被删除的符号同第 (5) 步一节。本批单元在第 (1b) 步已改经测试支撑入口；本批没有处置为迁移或删除的组，所以没有改测试文件。
+
+- **取批。** 账本 N-83 (1) 所列余下的全部 4 个单元：C2-64、C2-53、C2-55、C2-56。做完之后，「裁定在」为 M-05 的第二类单元没有剩余。
+- **组的数法。** 同首批、第二批两节。
+- **读的版本。** 原文读基线 `e225a67`，表中行号都是基线行号；产品代码读派发提交 `4fd225b`，它的 `src/` 与 `648c0d3` 相同。本批单元在本步都未改。
+- **共用的依据。** 「理由」一栏的 (a)、(b)、(e) 沿用第二批一节的定义，它们在第三批第一部分一节已按 `648c0d3` 重新核对，`src/` 此后未变（方法体比对在 `4fd225b` 上重跑，输出相同：`evidence/cycle-51/lane-b2/body-cmp-4fd225b.txt`）。本批的补充：
+  - (a) 还包括两点。`TestWriter` 把建出的记录原样交还调用方（`create_fact`，`src/runtime/test_writer.mbt` 86 行）；提交之前，把这次写入的全部事件（写入自己的与传播产生的）交给已注册的钩子（`update_fact`，236–238 行）。
+  - (b) 守卫拦哪些列，由 schema 的声明决定：
+    - 外部过程各结局的补丁列与定时触发器的补丁列（`src/core/schema.mbt` 377–396 行）；
+    - 派生关系的内联外键，连同合并实体的各成员（`src/runtime/protocol.mbt` 2050–2076 行）。
+  - 新增一条：**(g) 计算绑定的列在物理表上可空。** 由外部 `ComputationBinding` 计算的列，即使声明 `nullable=false`，建表时也不加非空约束（`src/storage/table_map.mbt` 296 行；实体 360 行，关系 643 行，合并实体的成员 1449 行）。所以只给普通列的建行能先插入，再由传播填上计算值。这由表的定义决定，与经哪个写入口无关。
+- **判别**（`evidence/cycle-51/lane-b2/variants.py`，输出 `variants-4fd225b.txt`；方法同第一部分，只在 `4fd225b` 的暂存副本里改代码）。对照里，4 个单元的 27 处被删调用全部执行到，全部断言成立；报错的调用报的都是守卫的 `DerivedFieldWriteForbidden`，四个单元的 `setup()` 都在 `try` 之外。C2-64 一个测试块跑两种库，C2-53、C2-55 只有 SQLite，C2-56 的对照与 (g) 的三个变体在两种库上各跑一遍，其余变体只跑 SQLite。行号是断言行：
+  - **(b)** 删去 `TestWriter` 的七行守卫（`tw-no-guard`）：C2-64 的 466、489，C2-53 的 696（五轮都是），C2-55 的 1758、1783、1803、1823、1847（两轮都是），C2-56 的 2184（三轮都是）不成立；C2-56 在 2203 的写入撞唯一约束，走到 2215 的 `fail`，其后执行不到。只删 `create_fact` 的一行（`tw-no-guard-on-create-fact`）：C2-56 走完，2184、2251 不成立。漏进来的值还使 C2-53 的 732、736 不成立。只放开交互一侧的守卫（`awc-no-guard`）：四个单元全部成立。
+  - **(b) 的列从哪条声明来。** 守卫不认派生关系的内联外键（`guard-without-inline-fk`）：只有 C2-55 不成立，是 1717–1722 与上述五条；只不认合并成员（`guard-without-inline-fk-of-members`）：1721、1722、1847 不成立。派生列不含外部过程与触发器的补丁列（`derived-without-process-and-trigger-patches`）：只有 C2-64 的 466、489 不成立。
+  - **(b) 的另一侧。** 让 `TestWriter` 多拦普通列或普通建链（`tw-refuses-ordinary-1` 至 `-3`）：测试在 C2-53 的 672，C2-55 的 1760、1849，C2-56 的 2152、2193、2221 中止。
+  - **(a)** `create_fact` 只交还 `id`（`tw-returns-only-id`）：C2-55 的 1853，C2-56 的 2229、2230 不成立，其余成立。`update_fact` 不在提交前通知钩子（`tw-no-before-commit`）：C2-53 的 729 不成立，随后取第一个事件时中止。通知时少给写入自己的那个事件（`tw-before-commit-without-own-event`）：只有 748 不成立。
+  - **(e)** 去掉 `TestWriter` 的传播（`tw-no-propagate`）：C2-53 的 662、663、667、722、723、729 不成立，随后中止；C2-56 的 2160–2162、2200 不成立；C2-55、C2-64 全部成立。不对新建的行做初始计算（`no-initialization-of-created-rows`）：C2-56 的同四条不成立，C2-53 全部成立，因为它的计算也由建行事件触发。改计算一侧：补丁按列分开写（`patch-writes-one-event-per-column`），C2-53 的 729、731、744、760、762 不成立；除以零给出空值而不报错（`division-by-zero-gives-null`），C2-64 的 533（五轮都是）、542 不成立。
+  - **初始状态。** 建行助手不物化状态机的初始状态（`no-initial-state-on-insert`）：C2-53、C2-64 全部成立；再去掉传播（`no-initial-state-on-insert-and-no-propagate`）：C2-53 的 668、C2-64 的 542 不成立。即初始状态由建行助手或该次写入的传播给出，任一条在就够。
+  - **(g)** 让计算绑定的列照声明加非空约束：实体（`bound-entity-column-not-null`）使 C2-56 的 2152、关系（`bound-relation-column-not-null`）使 2193、合并实体的成员（`bound-member-column-not-null`，同一写法在合并关系一侧的 2083 行也一并改，本单元没有合并关系）使 2221 报 `NotNullViolation`，两种库相同；另三个单元全部成立。
+
+| 单元 | 组 | 基线行 | 原断言表达的行为 | 处置 | 理由 |
+|---|---|---|---|---|---|
+| C2-64 | G1 守卫拦截补丁列 | 446（断言 466）、469（断言 489） | 直接写外部过程的非状态补丁列 `ep_note`、定时触发器的补丁列 `due_hits` 都报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)。这份 `ExternalProcessSpec` 没有声明 `co_owned_properties`，所以交互之内的写在任何可见性下也不放行这两列；本单元没有交互一侧的断言 |
+| C2-64 | G2 播种账户 | 492（断言 562–568、586、587、607、633–639）、503（断言 533、542、661） | 同步与异步的补丁求值：除零与取模零快速失败，`If`、`SubDecimal`、`AddInt`、`SubInt` 的结果，按 `tier` 分支的 `CheckConstraint` | 留在测试支撑入口 | (e)：写入只放入两行账户，其后都经派发与 `settle_external_process`；661 的约束也由派发触发，不由被删写入触发。略去 492，562 起执行不到；略去 503，533 不成立，542 起执行不到。542 读到的 `ready` 是建行时的初始状态，断言要求五次失败的派发没有改动它 |
+| C2-53 | G1 建行驱动初始计算 | 631、640（断言 657–669；这两行也供其后的断言使用） | 建行之后，`badge` 与 `Lookup` 的两列已由计算填好，状态为 `draft`，普通列保留写入的值 | 留在测试支撑入口 | (e)：662、663、667 依赖传播；657、658 是写入的值；668 见「初始状态」；669 的列此时本来为空 |
+| C2-53 | G2 守卫放行普通列 | 672 | 写普通列 `raw_tag` 成功。没有断言读回它 | 留在测试支撑入口 | (b) 的另一侧：守卫若连它也拦，测试在此中止。略去它，全部断言仍成立；原注释说的「不触及派生列」没有被断言 |
+| C2-53 | G3 守卫拦截派生列 | 683（五轮，断言 690、691、696） | 直接改 `proj_name`、`proj_size`、`status`、`settled_at`、`badge` 都报 `DerivedFieldWriteForbidden`，并指出该列 | 留在测试支撑入口 | (b) |
+| C2-53 | G4 多列补丁合成一个事件 | 708（断言 722、723、729–748） | 改 `FileVersion` 一次，`FileNode` 的两列一起更新，只产生一个 `Update` 事件，事件带两列的新旧值；钩子至少收到两个事件 | 留在测试支撑入口 | (e)：被测对象是调度器对 `RecordPatch` 的写入（`src/runtime/scheduler.mbt` 1399 行起）；事件经 (a) 的提交前钩子读到，748 还要求其中有写入自己的事件。经派发的同一行为在同一单元 757–762，读的是 `DispatchResult.mutations` |
+| C2-55 | G1 供引用的三行 | 1724、1729、1734 | 无。只给其后被拦的写入提供外键值 | 留在测试支撑入口 | (e) 的播种，但没有断言依赖它：守卫在查找外键所指的行之前就拒绝。把这三个 `id` 与 1760 所建行的 `id` 换成不存在的值（`ids-of-no-row`），全部断言仍成立 |
+| C2-55 | G2 守卫拦截派生的内联外键 | 1743（断言 1752、1753、1758）、1766（1776、1777、1783）、1788（1797、1798、1803）、1808（1817、1818、1823）、1829（两轮，1838、1839、1847） | 外部绑定所派生的关系，其内联外键在多对一、一对多、一对一与合并实体的成员上都不能直接写 | 留在测试支撑入口 | (b)。本单元没有交互一侧的断言；经派发写派生内联外键被拒的覆盖在 C2-49（`src/runtime/runtime_test.mbt` 基线 2003–2071，多对一与一对多） |
+| C2-55 | G3 守卫放行普通列 | 1760、1849（两轮，断言 1853） | 只带普通列的建行成功，返回的记录带该值 | 留在测试支撑入口 | (b) 的另一侧；1853 另依据 (a) 的交还记录。1760 的结果没有断言，只作 1766 的更新对象 |
+| C2-56 | G1 实体上声明非空的计算列 | 2152（断言 2160–2162） | 只给 `title` 建行成功，三个声明 `nullable=false` 的计算列随后有值 | 留在测试支撑入口 | (g) 使插入成功；三个值依据 (e)，出自对新建行的初始计算 |
+| C2-56 | G2 守卫拦截这些列 | 2168（三轮，断言 2177、2178、2184） | 直接给 `badge`、`status`、`reason` 赋值都报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b) |
+| C2-56 | G3 关系上声明非空的计算列 | 2188、2193（断言 2199、2200） | 不带属性建链成功，`computed_weight` 随后有值 | 留在测试支撑入口 | (g) 使插入成功；2200 依据 (e)。2188 只提供端点：换成不存在的 `id`（`id-of-no-tag`），2193 报外键错误 |
+| C2-56 | G4 守卫拦截关系上的计算列 | 2203（断言 2211、2212、2217） | 建链时给 `computed_weight` 赋值报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)，关系一侧是 `check_relation_write`。去掉守卫后写入仍失败，但错误换成唯一约束冲突（2193 已建同一条链），断言认的是守卫的错误 |
+| C2-56 | G5 合并实体成员上声明非空的计算列 | 2221、2225（断言 2229、2230） | 只给 `title` 建成员行成功，返回的记录带该值 | 留在测试支撑入口 | (g)，以及 (a) 的交还记录。计算列的值没有被断言：去掉传播，两条仍成立 |
+| C2-56 | G6 守卫拦截成员上的计算列 | 2236（两轮，断言 2245、2246、2251） | 直接给 `triage_state`、`triage_owner` 赋值报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b) |
+
+- **处置合计。** 4 个单元，表中 15 行：全部留在测试支撑入口；迁到交互派发 0，随写面删除 0。没有改动测试文件，断言行没有改动，也没有删除。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」第二条，各整体计 1，合计 4 个判断，每单元 1.0。M-05 第 (6) 步各批合计 39 个判断、38 个单元。
+- **反向还原（契约 3 B 类）。** 用第一部分的 `evidence/cycle-51/lane-b/rev_compare.py`，在 `4fd225b` 上：不在所列第二类范围内的差异块 14 块；60 个单元里与基线逐字节相同 57、不同 3（C2-11、C2-54、C2-59），未知 0；本批 4 个单元两栏都是 yes（`evidence/cycle-51/lane-b2/rev-compare-4fd225b.txt`，与第一部分 `648c0d3` 上的输出只差提交号）。本步不改测试文件，所以步提交上的结果与之相同。
+- **测试数。** 本步没有增删测试块。`ci.sh` 在派发提交 `4fd225b` 的树上退出码 0，82 / 969 / 936，与第一部分相同（`evidence/cycle-51/lane-b2/ci-4fd225b.txt`）；本步只改 `docs/`。
 
 ## 可执行文档
 

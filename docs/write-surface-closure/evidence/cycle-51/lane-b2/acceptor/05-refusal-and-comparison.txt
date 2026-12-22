@@ -1,0 +1,49 @@
+# refusal control: worker's variants.py with the expected count of the guard lines changed from 7 to 8
+
+## tw-no-guard
+NOT APPLIED, not run: src/runtime/test_writer.mbt: /^ *self\.derived_guard\.check_\w+\(.*\)\n/ matched 7 times, expected 8
+
+# rerun of all 26 runs at 7a0a07e against variants-4fd225b.txt, blocks sorted by name, commit id normalised: diff lines
+(end of diff)
+
+# 05-comparison.py
+tw-guard-off  <->  tw-no-guard
+   C2-53: same; mine [696, 732, 736]
+   C2-55: same; mine [1758, 1783, 1803, 1823, 1847]
+   C2-56: only mine [2217, 2251] (of these not reached in the worker's run: [2217, 2251]), only the worker's []; mine [2184, 2217, 2251]
+   C2-64: same; mine [466, 489]
+app-guard-off  <->  awc-no-guard
+   C2-53: same; mine none
+   C2-55: same; mine none
+   C2-56: same; mine none
+   C2-64: same; mine none
+tw-no-propagate  <->  tw-no-propagate
+   C2-53: same; mine [662, 663, 667, 722, 723, 729]
+   C2-55: same; mine none
+   C2-56: same; mine [2160, 2161, 2162, 2200]
+   C2-64: same; mine none
+tw-no-before-commit  <->  tw-no-before-commit
+   C2-53: same; mine [729]
+   C2-55: not run by the worker; mine none
+   C2-56: not run by the worker; mine none
+   C2-64: not run by the worker; mine none
+rsm-initial-off  <->  no-initial-state-on-insert
+   C2-53: same; mine none
+   C2-55: not run by the worker; mine none
+   C2-56: not run by the worker; mine none
+   C2-64: same; mine none
+initial-state-both-off  <->  no-initial-state-on-insert-and-no-propagate
+   C2-53: same; mine [662, 663, 667, 668, 722, 723, 729]
+   C2-55: not run by the worker; mine none
+   C2-56: not run by the worker; mine [2160, 2161, 2162, 2200]
+   C2-64: same; mine [542]
+guard-no-inline-fk  <->  guard-without-inline-fk
+   C2-53: same; mine none
+   C2-55: same; mine [1717, 1718, 1719, 1720, 1721, 1722, 1758, 1783, 1803, 1823, 1847]
+   C2-56: same; mine none
+   C2-64: same; mine none
+guard-no-merged-member  <->  guard-without-inline-fk-of-members
+   C2-53: same; mine none
+   C2-55: same; mine [1721, 1722, 1847]
+   C2-56: same; mine none
+   C2-64: same; mine none
