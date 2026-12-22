@@ -1,0 +1,58 @@
+///|
+fn zt_controller(
+  on_create : Bool,
+  driver : &@driver.DatabaseDriver,
+  shape : String,
+  made_by : String,
+) -> @runtime.Controller raise Error {
+  let text = fn(n : String) { @core.Property::string(n, nullable=true) }
+  let input = fn(n : String) {
+    @core.Entity::new(n, properties=if n == "In1" && shape == "property" { [text("name"), text("p")] } else { [text("name")] })
+  }
+  let rel = fn(name : String, on : String) {
+    @core.Relation::new(name=Some(name), source=on, source_property="p", target="Peer", target_property="of_" + name, cardinality=ManyToOne)
+  }
+  let relations = [rel("Lk", "In2")]
+  if shape == "relation" { relations.push(rel("Rk", "In1")) }
+  let target : @core.BindingTarget = if shape == "entity" { Entity("In2") } else { Relation("Lk") }
+  let bindings = if made_by == "" { [] } else { [@core.ComputationBinding::new(id=Some(made_by), target~, spec=if on_create { crp_rows_on_create() } else { crp_rows_of_src() })] }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zt", entities=[
+      @core.Entity::new("Src", properties=[@core.Property::float("v", nullable=true)]),
+      @core.Entity::new("Peer", properties=[text("label")]),
+      input("In1"), input("In2"),
+      @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[text("name")]),
+    ], relations~, computation_bindings=bindings),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_event("row", fn(_c, _e) { [] })
+  cbs.register_transform_data("rows", async fn(ctx, _rec) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError {
+    if shape == "entity" { return [@computations.TransformRowOutput::entity(Map([("name", @driver.SqlValue::Text("made"))]))] }
+    let own = ctx.find_records("In2")
+    let peer = ctx.find_records("Peer")
+    if own.is_empty() || peer.is_empty() { return [] }
+    [@computations.TransformRowOutput::relation(source_id=own[0].id().unwrap(), target_id=peer[0].id().unwrap())]
+  })
+  @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+}
+
+///|
+async test "zz takeover" {
+  for shape in ["property", "relation"] {
+    for set in [false, true] {
+      iskm_on_both("zt", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let c1 = zt_controller(true, driver, shape, "t")
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        let tw = c1.test_writer(@test_support.TestCap::mint())
+        let peer = tw.create_fact("Peer", Map([])).id().unwrap()
+        let a = tw.create_fact("In1", if shape == "property" && set { Map([("p", @driver.SqlValue::Text("mine"))]) } else { Map([]) }).id().unwrap()
+        let _ = tw.create_fact("In2", Map([]))
+        if shape == "relation" && set { let _ = tw.create_relation("Rk", a, peer) }
+        let c2 = zt_controller(false, driver, shape, "u")
+        let out = crp_migrate(engine, c2).split("\n").map(s => s.trim().to_owned()).join(" ")
+        println("ZT \{shape}, In1 has the column: \{set}, Lk has no link -> \{out}")
+      })
+    }
+  }
+}

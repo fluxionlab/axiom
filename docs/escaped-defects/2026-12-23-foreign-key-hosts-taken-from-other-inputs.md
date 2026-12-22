@@ -10,7 +10,7 @@ status: closed
 fix-commit: 42549df5161d60d6cb540aa9bfdbd7b7bccbc0f9
 ```
 
-本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的执行结论，对应设计 D-11 (iv) 与账本 N-108、N-110、N-111，在该任务 M-04 第 (6c) 步的返工里修复：存储层在 `42549df`，迁移在 `6cd762f`。`fix-commit` 写改写数据的那一处。
+本条是写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）的执行结论，对应设计 D-11 (iv) 与账本 N-108、N-110、N-111，在该任务 M-04 第 (6c) 步的返工里修复：存储层在 `42549df`，迁移在 `6cd762f`。`fix-commit` 写改写数据的那一处。同机制的既有条目 0 条（`grep -l 'mechanism: sql-pushdown' docs/escaped-defects/*.md`），`sql-pushdown` 首次出现；按缺陷协议第 5 节，合并时在 PR 描述里点出。
 
 修复与跟踪：按该任务价值判断 P-13，跟踪去向是该任务的设计与评审账本，不开 issue、不在 issue 上评论。
 
@@ -46,7 +46,9 @@ fix-commit: 42549df5161d60d6cb540aa9bfdbd7b7bccbc0f9
   | `delete_in_tx_with_ledger`：1:n 找依赖的宿主，1:1、n:1 由宿主找依赖方，清对端 | 同上，三处；清列时用真实的列名 |
   | `relation_writes.mbt`：从别的源上取走目标、清掉一个源的旧连接 | 同上，两处 |
   | `create_relation_in_tx` | 宿主由调用方给出，写之前核对它是声明的端的行，不是就报 `InvalidRecord` |
-  | `update_relation`、`update_relation_by_id` | 不写：以外键存储的关系没有自己的列，报 `InvalidQuery` |
+  | `update_relation`、`update_relation_by_id` | 不写：以外键存储的关系没有自己的列，两个入口都落到 `update_relation_in_tx_with_ledger`，补丁里写了什么都被拒 |
+  | 建行、批量建行、按键写入、改行时认出「这一行带着外键」（`er_storage.mbt` 三处、`concurrency_primitives.mbt` 两处，条件是 `host_entity == …`） | 不找也不写别的行：只收集并比较视图的进出，然后报事件。它按表认关系，所以会替 `In1` 的行报 `Lk` 的视图事件，属读的一侧 |
+  | 迁移：上一个计算没有记下自己的行时，问该记录有没有行（`rows_of_replaced_computations_in_tx`） | `find_relations_in_tx`，会读出别的输入的行，见下 |
   | 迁移：`query_record_count_in_tx`（执行前核对行数） | 同上，外键的一支；连接表的一支按 `__type` |
   | 迁移：`query_live_record_ids`（列给审批的行，分析式的后备名单也用它） | `merged_inputs_in_manifest`，同一规则从旧清单读出：那时库还是旧 schema 的，没有它的存储对象 |
   | 迁移：`set_backfill.mbt` 的四条 `UPDATE` | 宿主是合并的输入时都带 `__type` 条件 |
@@ -56,7 +58,7 @@ fix-commit: 42549df5161d60d6cb540aa9bfdbd7b7bccbc0f9
 
   不在本条，交该任务登记：
   - 计算接手合并实体的输入上的一个属性时，数的是整张表，与执行时按记录数的不符，别的输入有行就拒绝迁移（`R/probes/property-takeover-native.txt`）。没有写任何行。
-  - 读的一侧没有改：`find_relations("Lk")`、以关系为来源的计算与关系的视图，仍会读出 `In1` 的行（`R/probes/read-side-runtime.txt`、`read-side-migration.txt`）。
+  - 读的一侧没有改：`find_relations("Lk")`、以关系为来源的计算与关系的视图，仍会读出 `In1` 的行（`R/probes/read-side-runtime.txt`、`read-side-migration.txt`）。因此还有一处误拒：换掉 `Lk` 上没有记下自己的行的计算时，`Lk` 一条连接也没有、只有 `In1` 的列有值，迁移也报 `UnrebuildableComputation`（`R/probes/takeover-without-account.txt`，两库）。失败关闭，报错里写的两步走法可以走。
   - 1:1 关系的唯一索引建在整张表上，`In2` 与 `In1` 的两条关系不能连同一个对端，失败关闭。
 - red-first 证明：
   - `bash scripts/escape-proof.sh --target <native|js> src 24fd530 'foreign key host rows*'` → 3 块全部失败，`ESCAPE-PROOF: red [test-failure]`；`42549df` 上通过。
