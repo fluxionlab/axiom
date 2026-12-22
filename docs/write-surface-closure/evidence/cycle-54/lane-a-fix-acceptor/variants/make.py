@@ -50,6 +50,25 @@ for j in sorted(glob.glob(E + '/**/*.json', recursive=True), key=lambda j: 'whol
             print('does not apply any more:', name, os.path.relpath(j, E)); continue
         seen.add(name)
         again.append({'name': name, 'from': os.path.relpath(j, E), 'edits': es, 'killers': x.get('killers') or d.get('files') or []})
+# Two older lists are kept in scripts only: the W variants of cycle 50 and one of cycle 51 (lane-b2). Those whose text is in a changed declaration:
+import ast
+src = open(E + '/cycle-50/lane-a/mutations.py').read(); tree = ast.parse(src); env = {}
+for n in tree.body:
+    if isinstance(n, ast.Assign) and any(getattr(t, 'id', '') in ('T', 'OUT', 'HOOK', 'V') or isinstance(t, ast.Tuple) for t in n.targets):
+        try: exec(compile(ast.Module([n], []), '', 'exec'), env)
+        except Exception: pass
+KILL = ['src/computation_write_events_test.mbt', 'src/computation_write_events_batch_test.mbt', 'src/computation_write_order_test.mbt',
+        'src/computation_callback_event_copy_test.mbt', 'src/computation_batch_notification_test.mbt']
+older = []
+def old(name, src, es):
+    if not any(o in b for f, o, _ in es for b in changed.get(f, [])): return
+    if any(now(f).count(o) != 1 for f, o, _ in es): print('does not apply any more:', name, [now(f).count(o) for f, o, _ in es]); return
+    older.append({'name': name, 'from': src, 'edits': [{'file': f, 'old': o, 'new': n} for f, o, n in es], 'killers': KILL})
+for name, es in env['V'].items(): old(name, 'cycle-50/lane-a/mutations.py', es)
+old('no-initialization-of-created-rows', 'cycle-51/lane-b2/variants.py', [('src/runtime/scheduler.mbt',
+    '      if initialized_by_node[t_node_idx].contains(rid) {\n', '      if true || initialized_by_node[t_node_idx].contains(rid) {\n')])
+json.dump({'files': [], 'variants': older}, open(os.path.join(OUT, 'older.json'), 'w'), ensure_ascii=False, indent=1)
+print(len(older), 'older:', [x['name'] for x in older])
 json.dump({'files': [], 'variants': again}, open(os.path.join(OUT, 'again.json'), 'w'), ensure_ascii=False, indent=1)
 print(len(own), 'own;', len(again), 'again:', '; '.join(x['name'] for x in again))
 print('without killers:', [x['name'] for x in again if not x['killers']])

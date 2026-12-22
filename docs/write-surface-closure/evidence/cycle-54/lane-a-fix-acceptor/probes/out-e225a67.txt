@@ -1,6 +1,20 @@
 # zz_base_test.mbt on e225a67, native, the lines with ZA, sorted
+ZA after | after_dispatch | returned={"top":{"v":"CHANGED","more":"CHANGED"},"list":["returned","CHANGED"]} replayed={"top":{"v":"CHANGED","more":"CHANGED"},"list":["returned","CHANGED"]} stored=Some(Text("{\"top\":{\"v\":\"CHANGED\",\"more\":\"CHANGED\"},\"list\":[\"returned\",\"CHANGED\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | audit | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | none | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | post_commit | returned={"top":"CHANGED","list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | side effect | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA settle | direct | status=CHANGED uri=CHANGED fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"CHANGED","uri":"CHANGED"}
+ZA settle | keys only | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | none direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | none | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | worker | status=CHANGED uri=CHANGED fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"CHANGED","uri":"CHANGED"}
+ZA write | action batch pushed | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
 ZA write | action batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
 ZA write | action batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | action create id | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
 ZA write | action create link | outbox=false | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
 ZA write | action create link | outbox=true | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
 ZA write | action create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
@@ -19,8 +33,14 @@ ZA write | action update where | outbox=false | [peer=p own=-] links [code=c tag
 ZA write | action update where | outbox=true | [peer=p own=-] links [code=c tagged=-]
 ZA write | action update | outbox=false | [peer=q own=FORGED] links [code=c tagged=-]
 ZA write | action update | outbox=true | [peer=q own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create link | outbox=false | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx create link | outbox=true | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
 ZA write | business tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
 ZA write | business tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx update link | outbox=false | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update link | outbox=true | [peer=p own=-] links [code=new tagged=FORGED]
 ZA write | business tx update | outbox=false | [peer=q own=FORGED] links [code=c tagged=-]
 ZA write | business tx update | outbox=true | [peer=q own=FORGED] links [code=c tagged=-]
 ZA write | nothing | outbox=false | [peer=p own=-] links [code=c tagged=-]

@@ -1,0 +1,167 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "W1  no window at the output point (scheduler)",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {",
+     "new": "  match output {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W3  no window after resolving hosts (data-based)",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly",
+     "new": "        let newly"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W4  the batch window is dropped when the batch answers false",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            propagate_own_event(em)\n          }\n          if processed {",
+     "new": "            if processed { propagate_own_event(em) }\n          }\n          if processed {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W6  no window after on_async_scheduled of a plan",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "                  emitted.append(\n                    handle_ctx.take_recorded_events(@kernel.Cap::mint()),\n                  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W7  no window after resolving hosts (event-based)",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))\n            for host_id in hosts",
+     "new": "            for host_id in hosts"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W11 the computation gets the kernel's event (one by one)",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        let ev = detached_event(recorded)",
+     "new": "        let ev = recorded"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W12 the computation gets the kernel's events (batch)",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          batch_events.push(detached_event(item.0))",
+     "new": "          batch_events.push(item.0)"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "W20 the window comes after the scheduler's own write",
+   "from": "cycle-50/lane-a/mutations.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {",
+     "new": "  defer emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "no-initialization-of-created-rows",
+   "from": "cycle-51/lane-b2/variants.py",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      if initialized_by_node[t_node_idx].contains(rid) {\n",
+     "new": "      if true || initialized_by_node[t_node_idx].contains(rid) {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  }
+ ]
+}

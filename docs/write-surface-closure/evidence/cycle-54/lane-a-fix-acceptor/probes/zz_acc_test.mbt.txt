@@ -28,6 +28,7 @@ fn za_schema() -> @core.Schema raise Error {
         @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None),
           idempotency=Some(@core.IdempotencySpec::new("key"))),
       ],
+      side_effects=[@core.RecordMutationSideEffect::new(name="se", record_name="Src", handler_name="se", mutation_types=[Create])],
       outboxes=[@core.OutboxSpec::new(name="src_ob", topic="src", source_record="Src", payload_fields=["peer"], mutation_types=[Create, Update, Delete], include_old_record=true)],
     ),
   ])
@@ -242,6 +243,15 @@ async fn za_after(inner : &@driver.DatabaseDriver, how : String) -> String raise
     }
     Some(Json::object(posted))
   })
+  ctrl.register_side_effect_handler("se", async fn(c, ev) {
+    let own : Map[String, Json] = Map([("v", Json::string("returned"))])
+    if how == "side effect" {
+      rcl_meddle([ev])
+      later.change = Some(() => own["v"] = Json::string("CHANGED"))
+    }
+    let _ = c.find_records("Src")
+    Some(Json::object(own))
+  })
   ctrl.setup()
   let ctx = fn() { @runtime.InteractionContext::new(user_id=Some("u"), payload=Map([("key", rcl_text("k"))])) }
   let r = ctrl.dispatch("Act", ctx())
@@ -257,7 +267,7 @@ async fn za_after(inner : &@driver.DatabaseDriver, how : String) -> String raise
 
 ///|
 async test "za after" {
-  for how in ["none", "after_dispatch", "audit", "post_commit"] {
+  for how in ["none", "after_dispatch", "audit", "post_commit", "side effect"] {
     println("ZA after | \{how} | " + rcl_on_both("za_a", d => za_after(d, how)))
   }
 }
