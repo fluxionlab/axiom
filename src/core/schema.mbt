@@ -759,10 +759,11 @@ pub fn Schema::is_derived_field(
 }
 
 ///|
-/// Whether the writer of a row may give a value for the derived column
-/// `(record_name, property_name)`: true when every declaration that owns the
+/// Whether the writer who creates a row may give a value for the derived column
+/// `(record_name, property_name)`: true when the declaration that owns the
 /// column (`Schema::is_derived_field`) is a `ScopedSequence` declared with
-/// `allow_manual_value = true`. False for a column no declaration owns.
+/// `allow_manual_value = true`. The value of a row that exists is settled. False
+/// for a column no declaration owns.
 pub fn Schema::accepts_manual_value(
   self : Schema,
   record_name : String,
