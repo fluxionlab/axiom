@@ -1015,7 +1015,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
             let outputs = data_fn(ctx, rec)
             let kept = self.align_entity_source(
               ctx, target_entity, sid, outputs, emitted,
-            )
+            ) catch {
+              err => raise @runtime.output_write_error(self.handle_id, err)
+            }
             if kept {
               push_unique_str(next_index, sid)
             }
@@ -1061,7 +1063,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
             let outputs = data_fn(ctx, rec)
             let kept = self.align_relation_source(
               ctx, target_relation, sid, outputs, emitted,
-            )
+            ) catch {
+              err => raise @runtime.output_write_error(self.handle_id, err)
+            }
             if kept {
               push_unique_str(next_index, sid)
             }
@@ -1151,7 +1155,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let emitted : Array[@storage.RecordMutationEvent] = []
           let kept = self.align_entity_source(
             ctx, target_entity, source_id, outputs, emitted,
-          )
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
           update_tf_source_index_entry(ctx, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
@@ -1186,7 +1192,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let emitted : Array[@storage.RecordMutationEvent] = []
           let kept = self.align_relation_source(
             ctx, target_relation, source_id, outputs, emitted,
-          )
+          ) catch {
+            err => raise @runtime.output_write_error(self.handle_id, err)
+          }
           update_tf_source_index_entry(ctx, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
@@ -1259,7 +1267,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
           for item in items {
             match item {
               TransformRowOutput::EntityRow(fields) => {
-                let _ = ctx.create_owned_entity(target_entity, fields, emitted)
+                let _ = ctx.create_owned_entity(target_entity, fields, emitted) catch {
+                  err => raise @runtime.output_write_error(self.handle_id, err)
+                }
               }
               TransformRowOutput::RelationLink(..) =>
                 raise @runtime.RuntimeError::ComputationFailed(
@@ -1294,7 +1304,9 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
                   target_id,
                   emitted,
                   properties~,
-                )
+                ) catch {
+                  err => raise @runtime.output_write_error(self.handle_id, err)
+                }
               }
               TransformRowOutput::EntityRow(_) =>
                 raise @runtime.RuntimeError::ComputationFailed(

@@ -571,6 +571,27 @@ async test "a timer under the older key format stops the next one on its row, an
       assert_true(outcome.contains("upgrade"))
       assert_eq((mode, ct_triggers(driver)), (mode, before))
     }
+    // Also while a process has claimed it.
+    let mark = async fn(status : String) raise Error {
+      let n = driver.execute(
+        "UPDATE \"_ScheduledTrigger_\" SET \"status\" = '" +
+        status +
+        "' WHERE \"trigger_key\" = 'realtime:timed:a1'",
+        [],
+      )
+      assert_eq(n.rows_affected, 1L)
+    }
+    mark(@async_computations.ScheduledTriggerStatus::Leased.to_db_string())
+    let leased = ct_triggers(driver)
+    assert_true(leased != before)
+    for mode in ["set", "cancel"] {
+      let outcome = css_outcome(async fn() raise Error {
+        ct_command(ctrl, mode, "a1")
+      })
+      assert_eq((mode, outcome.contains("OlderInternalState")), (mode, true))
+      assert_eq((mode, ct_triggers(driver)), (mode, leased))
+    }
+    mark(@async_computations.ScheduledTriggerStatus::Pending.to_db_string())
     // The timers of other rows go on.
     ct_command(ctrl, "cancel", "a2")
     ct_command(ctrl, "set", "a2")

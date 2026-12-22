@@ -351,6 +351,7 @@ pub(all) enum ComputationTarget {
   Properties(record~ : String, properties~ : Array[String])
   Relation(String)
 }
+pub fn ComputationTarget::of_binding_target(@core.BindingTarget) -> Self
 pub fn ComputationTarget::owned_copy(Self) -> Self
 pub fn ComputationTarget::record_name(Self) -> String
 pub fn ComputationTarget::source_key(Self) -> String

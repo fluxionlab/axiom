@@ -1327,35 +1327,41 @@ async fn cwa_async_run(
 
 ///|
 async test "computation write authorization: rows an asynchronous computation returns at once cannot carry the foreign key of a relation" {
-  cwa_on_both("sync_records_fk", "refused(Doc.src) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, false, fn(src_id) {
-      Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
-    })
-  })
+  cwa_on_both(
+    "sync_records_fk",
+    "failed(doc_feed: unowned property 'src' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, false, fn(src_id) {
+        Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
+      })
+    },
+  )
 }
 
 ///|
 async test "computation write authorization: rows a delivered asynchronous result carries cannot hold the foreign key of a relation" {
-  cwa_on_both("async_records_fk", "refused(Doc.src) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, true, fn(src_id) {
-      Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
-    })
-  })
+  cwa_on_both(
+    "async_records_fk",
+    "failed(doc_feed: unowned property 'src' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, true, fn(src_id) {
+        Map([("code", cwa_text("d")), ("src", cwa_text(src_id))])
+      })
+    },
+  )
 }
 
 ///|
 async test "computation write authorization: rows an asynchronous computation returns cannot carry a column another computation owns" {
-  cwa_on_both("sync_records_derived", "refused(Doc.tagged) Doc=0 DocSrc=0", async fn(
-    driver,
-  ) {
-    cwa_async_run(driver, false, fn(_src_id) {
-      Map([("code", cwa_text("d")), ("tagged", cwa_text("forged"))])
-    })
-  })
+  cwa_on_both(
+    "sync_records_derived",
+    "failed(doc_feed: unowned property 'tagged' on 'Doc') Doc=0 DocSrc=0",
+    async fn(driver) {
+      cwa_async_run(driver, false, fn(_src_id) {
+        Map([("code", cwa_text("d")), ("tagged", cwa_text("forged"))])
+      })
+    },
+  )
 }
 
 ///|

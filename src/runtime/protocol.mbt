@@ -71,7 +71,7 @@ fn ComputationTarget::binding_target(
 ///|
 /// The computation target a binding target denotes; shares no mutable array
 /// with it.
-fn ComputationTarget::of_binding_target(
+pub fn ComputationTarget::of_binding_target(
   target : @core.BindingTarget,
 ) -> ComputationTarget {
   match target {

@@ -509,6 +509,21 @@
 
 `src/migration/internal_state_key_wbtest.mbt`、`src/internal_state_key_test.mbt`（第一部分的文件）只加测试块；前者把一段场景提成了函数，断言不动。
 
+### M-04 第 (6c) 步（运行期与声明一侧）：断言与本步要成立的性质相反的块
+
+第 53 圈 A 路。「依据」一栏：「设计点名」指设计第 6 节 M-04 (6)「复评 c51 放进 (6c) 的结果」写明解除锁定；「性质相反」指没有点名、只因那条性质直接相反而改，照派发列给主 agent。
+
+| 文件 | 块 | 旧断言 | 新断言 | 依据 |
+|---|---|---|---|---|
+| `src/core/accepts_manual_value_test.mbt` | 「a column of a merged entity follows its declaration, …」 | `In1.n` 有两个属主时编译通过，`accepts_manual_value` 为否 | 两种声明次序都报 `DuplicateDerivedOwner(target="property:In1.n")` | 性质相反：一个物理列只有一条声明拥有（D-11 (iv)） |
+| `src/computation_write_authorization_test.mbt` | 「a grouped aggregate creates no host row by …」三块（别的计算的列、外部过程的围栏列、由计算拥有的关系的外键） | 派发报 `refused(Host.X)`，没有写任何行 | 编译报 `key column 'Host.X' is not one computation 'host_total' can write` | 性质相反：点名写的列在编译期核对，运行期的再核对删去（D-13 (iii) (I1)） |
+| `src/runtime/write_authorization_wbtest.mbt` | 「records that share a table with others …」 | 键列为 `plain` 时允许、为 `agent` 时拒绝 | 只留 `plain`；键列为 `agent` 的 schema 编译不过，由 `src/declared_column_owner_test.mbt` 断言。其余断言不变 | 同上 |
+| 同上 | 「every write method changes only what the table …」 | 拥有实体的计算用 `update_owned_entity` 给已有的行写 `serial` 被接受 | 被拒：库里的行没有发过号，写号就是改号。允许集的其余各项不变 | 性质相反：手工给的序号只在建行时有效 |
+| `src/computation_write_authorization_test.mbt` | 「updating an owned row with its own columns, and with the number it has, …」（原名没有中间一句） | 号由 7 改为 8 被接受 | 给出已有的 7 被接受，其余列照写；另加一块：给出 8 被拒 | 同上 |
+| 同上 | 异步返回的行三块（当场的外键列、送达的外键列、当场的派生列） | `refused(Doc.src)`、`refused(Doc.tagged)` | `failed(doc_feed: unowned property 'src' on 'Doc')` 等；行数仍为 0 | 设计点名（D-19「拒绝归属到谁」） |
+
+`src/async_computations/async_target_key_identity_wbtest.mbt` 只把调用的函数由 `declared_target` 换成 `ComputationTarget::of_binding_target`，断言不变。`src/storage/internal_state_key_test.mbt` 加三块、`src/computation_timer_test.mbt` 与 `src/async_task_table_pin_test.mbt` 各加一段场景（第 52 圈 A 路验收「不阻塞的记录」第 1 条的 c、e、f、g、h 组），已有的断言不变。
+
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
 
 被删除的符号：`Controller::atomic_increment`、`Controller::atomic_compare_and_set`、`BusinessTransactionScope::atomic_increment`、`BusinessTransactionScope::atomic_compare_and_set`。
@@ -1034,6 +1049,12 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/storage/computation_timer_key_test.mbt` | 同上 | 包级黑盒，四个测试块：触发键单射，没有名字与空名字不同，不合规范的写法不被当作键，SQL 的旧格式条件与解码一致 |
 | `src/runtime/computation_taken_id_test.mbt` | 同上 (b)；N-66 (4) | 包级黑盒，两个测试块：没有声明的 handle 不能用任何声明的 id 或另一个 handle 的 id，`setup` 与不经 `setup` 的派发都拒绝，没有写任何行，两库。在 `3a14500` 上失败 |
 | `src/async_definition_name_test.mbt` | 同上 (b)；N-86 | 根包黑盒，一个测试块，两库：三个引擎里标签相同、或标签等于别的绑定 id 的定义，排定、完成、作废、清理各归各的；报错带声明的 id。在 `3a14500` 上失败于 `DuplicateComputation`：那时标签就是 id |
+| `src/declared_column_owner_test.mbt` | 设计 D-11 (iv)、D-13 (iii) (I1)；台账 `docs/escaped-defects/2026-12-22-one-column-has-two-declared-owners.md`（`tier: full`） | 根包黑盒，四个测试块：两条计算经不同的记录名拥有同一列（合并、视图、嵌套、重叠与不相交的视图）；关系、外部过程、定时触发、状态机参与时；由计算拥有的关系的外键列；`KeyedProjection` 与 `auto_create_host` 的键列。接受的情形经派发核对值。在 `bccb5bb` 上四块都失败，native 与 js；触发器与状态机在视图上的两种情形是修复之后补的 |
+| `src/core/reserved_dictionary_name_test.mbt` | 账本 N-103 (4)；台账 `docs/escaped-defects/2026-12-22-reserved-dictionary-name-compiles.md`（`tier: full`） | 包级黑盒，一个测试块，native、js 与 wasm-gc。在 `02816a1` 上失败 |
+| `src/settled_sequence_value_test.mbt` | 设计 D-13 (iii) (I1)；台账 `docs/escaped-defects/2026-12-22-computation-changes-a-settled-sequence-number.md`（`tier: full`） | 根包黑盒，三个测试块，各两库：实体、关系、`Transform`。在 `707f145` 上都失败，native 与 js。`Transform` 一块的两行期望在 `f037f72` 里由「被拒」收紧为「算作计算 `te` 的失败」 |
+| `src/global_value_events_test.mbt` | 账本 N-80 (6)；台账 `docs/escaped-defects/2026-12-22-global-value-written-through-context-does-not-propagate.md`（`tier: full`） | 根包黑盒，两个测试块，各两库：同步 7 种、异步 6 种写法。在 `c093e66` 上都失败，native 与 js |
+| `src/output_attribution_test.mbt` | 设计 D-19「拒绝归属到谁」；台账 `docs/escaped-defects/2026-12-22-refused-output-blames-the-writer-of-the-fact.md`（`tier: full`） | 根包黑盒，七个测试块，各两库：六条途径 × 实体与关系 × 建行、改行、换端、`setup`。在 `ac33ea2` 上失败六块，合法输出的对照通过，native 与 js；换端与 `setup` 两块是修复之后补的 |
+| `src/async_invalidation_scope_test.mbt` | 账本 N-93；台账 `docs/escaped-defects/2026-12-22-async-invalidation-deletes-tasks-of-other-rows.md`（`tier: full`） | 根包黑盒，三个测试块，各两库：目标的种类 × 两个入口 × 两种范围。在 `609b339` 上失败两块，「全部」的对照通过，native 与 js |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

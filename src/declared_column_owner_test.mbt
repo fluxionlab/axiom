@@ -440,6 +440,13 @@ test "declared column owner: relations, external processes and scheduled trigger
       "two owners(property:Base.fence)",
     ),
     (
+      "a column a trigger on a view patches, a computation on the base",
+      [dco_custom("a", property("Base", "p"))],
+      [],
+      [dco_trigger("Va", "p", one)],
+      "two owners(property:Base.p)",
+    ),
+    (
       "a state machine on the base, a process and a trigger on the base",
       [dco_machine("Base")],
       [dco_process("proc", "Base", "s", done)],
@@ -450,6 +457,13 @@ test "declared column owner: relations, external processes and scheduled trigger
       "a state machine on the base, a process on a view and a trigger on the base",
       [dco_machine("Base")],
       [dco_process("proc", "Va", "s", done)],
+      [dco_trigger("Base", "s", done)],
+      "accepted",
+    ),
+    (
+      "a state machine on a view, a process and a trigger on the base",
+      [dco_machine("Va")],
+      [dco_process("proc", "Base", "s", done)],
       [dco_trigger("Base", "s", done)],
       "accepted",
     ),

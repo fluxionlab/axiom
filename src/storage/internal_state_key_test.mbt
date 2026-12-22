@@ -765,3 +765,106 @@ async test "clearing refuses while a row is of the older format, whoever it belo
     }
   })
 }
+
+///|
+/// `_` stands for any character in a pattern, so these are what a search for the
+/// older format by pattern finds as well.
+async test "keys that only look like the older format stop nothing" {
+  isk_on_both("isk_like", async fn(driver) {
+    let storage = isk_storage(driver)
+    let near = ["myaxiom_total", "xxaxiomxx", "__AXIOM_avg__:c:h", "--axiom-x"]
+    for key in near {
+      isk_put_raw(driver, key)
+    }
+    let key = @storage.internal_state_key("c", Average(host_id=Some("h")))
+    for k in [key, ..near] {
+      for access in isk_accesses {
+        assert_eq(
+          (k, access.0, isk_outcome(storage, driver, access.1, k)),
+          (k, access.0, "accepted"),
+        )
+      }
+    }
+  })
+}
+
+///|
+/// A version that still runs writes a row under the older key after this
+/// storage has looked for one and found none.
+async test "a row under the older key format that comes after the first look stops the state it holds" {
+  isk_on_both("isk_late", async fn(driver) {
+    let storage = isk_storage(driver)
+    let _ = storage.get_global_value(
+      driver,
+      @storage.internal_state_key("first", Sum(host_id=None)),
+    )
+    let wrong : Array[String] = []
+    for entry in isk_older_keys {
+      let (owner, slot, older) = entry
+      let key = @storage.internal_state_key(owner, slot)
+      for with_current in [false, true] {
+        let _ = driver.execute("DELETE FROM \"_RealDictionary_\"", [])
+        isk_put_raw(driver, older)
+        if with_current {
+          isk_put_raw(driver, key)
+        }
+        let before = isk_rows(driver)
+        for access in isk_accesses {
+          let got = isk_outcome(storage, driver, access.1, key)
+          if got != "older " + older || isk_rows(driver) != before {
+            wrong.push("\{access.0} \{key} \{with_current}: \{got}")
+            let _ = driver.execute("DELETE FROM \"_RealDictionary_\"", [])
+            isk_put_raw(driver, older)
+            if with_current {
+              isk_put_raw(driver, key)
+            }
+          }
+        }
+      }
+    }
+    assert_eq(wrong, [])
+  })
+}
+
+///|
+async test "after the first look a clearing refuses for the older rows that may be of its owner, and no other" {
+  isk_on_both("isk_clear_late", async fn(driver) {
+    let storage = isk_storage(driver)
+    let _ = storage.get_global_value(
+      driver,
+      @storage.internal_state_key("first", Sum(host_id=None)),
+    )
+    let results = []
+    for
+      older in [
+        "__axiom_avg__:avg2:h", "__axiom_tf_idx__:avg2", "__axiom_tf_idx__:avg:b",
+        "__axiom_avg__:avg:h", "__axiom_avg__:avg:b:h", "__axiom_tf_idx__:avg",
+      ] {
+      let _ = driver.execute("DELETE FROM \"_RealDictionary_\"", [])
+      isk_put_raw(driver, older)
+      let outcome = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+        tx,
+      ) {
+        try {
+          storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, "avg", [
+            Average,
+            TransformIndex,
+          ])
+          "accepted"
+        } catch {
+          @storage.StorageError::OlderInternalState(..) => "older"
+          _ => "another error"
+        }
+      })
+      results.push((older, outcome, isk_rows(driver).contains(older)))
+    }
+    assert_eq(results, [
+      ("__axiom_avg__:avg2:h", "accepted", true),
+      ("__axiom_tf_idx__:avg2", "accepted", true),
+      ("__axiom_tf_idx__:avg:b", "accepted", true),
+      ("__axiom_avg__:avg:h", "older", true),
+      ("__axiom_avg__:avg:b:h", "older", true),
+      ("__axiom_tf_idx__:avg", "older", true),
+    ])
+  })
+}

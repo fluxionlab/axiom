@@ -587,8 +587,6 @@ async test "settled sequence value: a transform passes the number of its source 
         )
         "written"
       } catch {
-        @runtime.RuntimeError::DerivedFieldWriteForbidden(..)
-        | @runtime.RuntimeError::ComputationFailed(..) => "refused"
         err => ssv_error(err)
       }
       show(label, outcome)
@@ -601,8 +599,8 @@ async test "settled sequence value: a transform passes the number of its source 
       #|created: written | given=41/1 numbered=1/2 | given=41/1 numbered=1/2
       #|given: note: written | given2=41/1 numbered=1/2 | given2=41/1 numbered=1/2
       #|numbered: note: written | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
-      #|given: 41 to 42: refused | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
-      #|numbered: none to 7: refused | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
+      #|given: 41 to 42: failed(te) | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
+      #|numbered: none to 7: failed(te) | given2=41/1 numbered2=1/2 | given2=41/1 numbered2=1/2
     ),
   )
 }
