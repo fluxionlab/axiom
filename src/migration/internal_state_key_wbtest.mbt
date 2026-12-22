@@ -899,8 +899,13 @@ async test "a Transform that takes over the rows of a record, and what replaces 
     for owner in ["out", "n", "out:", "out:i", "OUT", "N"] {
       for slot in iskm_kept_kinds {
         let key = iskm_plant(driver, owner, slot)
-        if !(owner is ("out" | "n") &&
-          slot is (TransformSource(..) | TransformIndex)) {
+        // `n` was on its target before and `out` was not.
+        let taken = match owner {
+          "n" => slot is (TransformSource(..) | TransformIndex)
+          "out" => !(slot is SequenceCounter(..))
+          _ => false
+        }
+        if !taken {
           expected.push(key)
         }
       }

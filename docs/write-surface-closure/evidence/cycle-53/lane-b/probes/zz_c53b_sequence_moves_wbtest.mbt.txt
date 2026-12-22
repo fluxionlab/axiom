@@ -1,0 +1,88 @@
+///|
+fn zzs_controller(
+  driver : &@driver.DatabaseDriver,
+  on : String,
+  from : Bool,
+) -> @runtime.Controller raise Error {
+  let host = fn(name : String) {
+    @core.Entity::new(name, properties=[
+      @core.Property::string("name", nullable=true),
+      @core.Property::string("team", nullable=true),
+      @core.Property::int("no", nullable=true),
+      @core.Property::int("legacy", nullable=true),
+    ])
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zzs", entities=[host("H1"), host("H2")], computation_bindings=[
+      @core.ComputationBinding::new(
+        id=Some("s"),
+        target=Property(record=on, property="no"),
+        spec=ScopedSequence(
+          @core.ScopedSequenceSpec::new(
+            name="tickets",
+            scope=[ScalarScope(name="team", scalar_type=String, path="team")],
+            initialize_from=if from {
+              Some(
+                @core.ScopedSequenceInitializer::new(
+                  record_name=on,
+                  value_path="no",
+                  scope_paths=[("team", "team")],
+                ),
+              )
+            } else {
+              None
+            },
+          ),
+        ),
+      ),
+    ]),
+  ])
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+}
+
+///|
+async test "zzs" {
+  for case in [(false, 0L), (false, 2L), (true, 2L), (true, 9L)] {
+    let (from, value) = case
+    let rows = value != 0L
+    iskm_on_both("zzs", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let c1 = zzs_controller(driver, "H1", from)
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let w = c1.test_writer(@test_support.TestCap::mint())
+      for n in ["a", "b", "c"] {
+        let _ = w.create_fact(
+          "H1",
+          Map([("team", Text("x")), ("name", Text(n))]),
+        )
+      }
+      if rows {
+        let _ = w.create_fact(
+          "H2",
+          Map([("team", Text("x")), ("name", Text("old")), ("no", Int(value))]),
+        )
+      }
+      let c2 = zzs_controller(driver, "H2", from)
+      let r = crp_migrate(engine, c2)
+      let w2 = c2.test_writer(@test_support.TestCap::mint())
+      try {
+        let _ = w2.create_fact(
+          "H2",
+          Map([("team", Text("x")), ("name", Text("new"))]),
+        )
+      } catch {
+        e =>
+          println(
+            "Z8 create \{@debug.to_string(e).replace_all(old="\n", new="")}",
+          )
+      }
+      println(
+        "Z8 \{driver.dialect() is Postgres} from=\{from} H2 had \{value}: \{r.replace_all(old="\n", new="")} H2=\{c2.find_records("H2").map(r => @debug.to_string((r.get("name"), r.get("no")))).join(" ").replace_all(old="\n", new="")}",
+      )
+    })
+  }
+}

@@ -1580,6 +1580,9 @@ pub async fn MigrationEngine::validate_approved_diff(
     already_promoted_tables~,
     resuming_checkpointed_run~,
   )
+  require_account_of_replaced_rows(
+    controller, previous_manifest, next_manifest, rebuild_plan,
+  )
   let verified_diff = approved_diff.unwrap()
   assert_destructive_scope_allowed(
     verified_diff,

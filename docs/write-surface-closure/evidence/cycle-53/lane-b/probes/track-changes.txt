@@ -1,0 +1,7 @@
+# One id on one record, first a Transform of the creation of Src, then a Transform of the data of Src; two sources, the same row or link for each.
+# Working tree with the fix of the state and rows of a replaced computation, native. SQLite, then PostgreSQL. Test: event Transform "row" and
+# data Transform "rows" of src/migration/computation_replaced_wbtest.mbt, both under the id "t"; prints the migration's result and the record.
+entity E1    SQLite      ok  s1,s1,s2,s2
+entity E1    PostgreSQL  ok  s1,s1,s2,s2
+relation L1  SQLite      UniqueViolation rel_L1.source_id, rel_L1.target_id   s1-s1,s2-s2
+relation L1  PostgreSQL  UniqueViolation rel_L1_source_id_target_id_key       s1-s1,s2-s2

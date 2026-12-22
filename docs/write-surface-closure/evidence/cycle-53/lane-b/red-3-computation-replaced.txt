@@ -1,0 +1,15 @@
+# tests of the working tree on 248dadb, code of 248dadb
+native	ESCAPE-PROOF: red [test-failure]	a computation that moves to another target*
+native	ESCAPE-PROOF: red [test-failure]	a state machine that moves*
+native	ESCAPE-PROOF: red [test-failure]	a Transform that moves*
+native	ESCAPE-PROOF: red [test-failure]	two Transforms that trade*
+native	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another makes*
+native	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another deletes*
+native	ESCAPE-PROOF: red [test-failure]	rows of an earlier computation*
+js	ESCAPE-PROOF: red [test-failure]	a computation that moves to another target*
+js	ESCAPE-PROOF: red [test-failure]	a state machine that moves*
+js	ESCAPE-PROOF: red [test-failure]	a Transform that moves*
+js	ESCAPE-PROOF: red [test-failure]	two Transforms that trade*
+js	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another makes*
+js	ESCAPE-PROOF: red [test-failure]	a Transform declared in place of another deletes*
+js	ESCAPE-PROOF: red [test-failure]	rows of an earlier computation*

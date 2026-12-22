@@ -530,7 +530,8 @@ async fn run_batched_short_tx_phase2(
   )
 
   // Stage 0: Pre-recompute setup (constraint cleanup, takeover live-count check, retired async
-  // task invalidation, entity identity indexes) — runs once before batch 1.
+  // task invalidation, state left under the id of a computation by another target, entity
+  // identity indexes) — runs once before batch 1.
   if cp.stage == "init" {
     heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
     let stage0_invalidated = with_migration_tx(
@@ -554,6 +555,9 @@ async fn run_batched_short_tx_phase2(
         let inv_tables : Map[String, Bool] = Map([])
         let inv_cnt = invalidate_retired_async_task_tables_in_tx(
           tx, previous_manifest, next_manifest, catalog_in_tx, inv_tables,
+        )
+        clear_state_of_earlier_targets_in_tx(
+          controller, tx, previous_manifest, next_manifest,
         )
         ensure_entity_identity_indexes_in_tx(
           controller.storage(@kernel.Cap::mint()),

@@ -1762,17 +1762,7 @@ async fn clear_computation_internal_cache_in_tx(
     families.push(TransformSource)
     families.push(TransformIndex)
   }
-  for family in families {
-    authorize_rebuild_write(storage, owner, InternalState(family~))
-  }
-  storage.clear_internal_state_in_tx(
-    @kernel.Cap::mint(),
-    tx,
-    owner.id,
-    families,
-  ) catch {
-    err => raise MigrationError::Storage(err)
-  }
+  clear_computation_state_in_tx(storage, tx, owner, families)
 }
 
 ///|
@@ -3426,6 +3416,14 @@ async fn run_migration_recomputations_in_tx(
   let mut invalidated_async_tasks : Int64 = invalidate_retired_async_task_tables_in_tx(
     tx, previous_manifest, next_manifest, catalog_in_tx, invalidated_tables,
   )
+  let rows_of_replaced = rows_of_replaced_computations_in_tx(
+    controller.storage(@kernel.Cap::mint()),
+    tx,
+    replaced_computations(previous_manifest, next_manifest, rebuild_plan),
+  )
+  clear_state_of_earlier_targets_in_tx(
+    controller, tx, previous_manifest, next_manifest,
+  )
 
   if rebuild_plan.length() == 0 {
     return {
@@ -4034,6 +4032,14 @@ async fn run_migration_recomputations_in_tx(
         controller.storage(@kernel.Cap::mint()),
         tx,
         owner,
+        item_events,
+      )
+    } else if rows_of_replaced.get(item.data_context) is Some(earlier) {
+      delete_rows_of_replaced_computation_in_tx(
+        controller.storage(@kernel.Cap::mint()),
+        tx,
+        owner,
+        earlier,
         item_events,
       )
     }
