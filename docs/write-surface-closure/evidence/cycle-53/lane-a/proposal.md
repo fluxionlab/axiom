@@ -45,7 +45,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 后绿 | `bash E/green.sh 2b96e69 ebbfc6d E/green` | 13 个文件合成一次调用，109 块全部通过，native 与 js；字典名在 wasm-gc 上 1 块通过 | `E/green/` |
 | 变体 | `python3 -I docs/write-surface-closure/evidence/process-review-3/variants.py "$PWD" 28288b6 <暂存> E/variants.json` | 72 个：53 个对着本步自己的改动；19 个对着 c、e、f、g、h 组，其中 18 个取自第 52 圈验收者的变体，h 组的一个由本路写。71 个被抓到；c06（触发器的列只按自己的记录名核对）没有。补两种情形之后，在 `ebbfc6d` 上重跑 c03、c06，都由指定的文件抓到 | `E/variants.txt` |
 | P1，运行时各组入口 | `TMPDIR=<暂存> bash E/p1/run.sh 28288b6` | 无闸的写声明 0；排除 13 条，其中本步新加的 4 条都恰好报出一次。报 `EXCLUSION-NOT-APPLIED` 的 10 条只从迁移入口到达，本次没有跑那些入口，所以 `p1t.py` 退出码 3 | `E/p1/` |
-| `ci.sh` | `bash scripts/ci.sh`，经锁 | @@CI@@ | `E/ci.txt` |
+| `ci.sh` | `bash scripts/ci.sh`，经锁 | 退出码 0；`dca7d9b`（`src/` 同 `ebbfc6d`）上 wasm-gc 91、native 1137、js 1104（基线 90、1111、1078）；其后只有记录的提交 | `E/ci.txt` |
 
 ## 4. 偏离与请主 agent 定的事
 
