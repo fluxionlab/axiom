@@ -17,20 +17,37 @@ fn MigrationManifest::has_no_earlier(
 /// The kinds of state kept under the id of a computation. The counters of a
 /// sequence are not among them: they are kept under its name, and a sequence
 /// goes on counting wherever it is declared.
-let computation_state_families : Array[@storage.InternalStateFamily] = [
-  JoinItem,
-  Sum,
-  Average,
-  BooleanCounters,
-  RealTime,
-  StateMachine,
-  Extremum,
-  ProjectionKey,
-  ProjectionSource,
-  TransformSource,
-  TransformIndex,
-  Application,
-]
+///
+/// Every kind has an arm, which says whether it is one of them and which kind
+/// comes next, and there is no arm for the rest: a new kind does not compile
+/// until it is given its place here. One left out would be read by the next
+/// computation of the same id as its own.
+fn computation_state_families() -> Array[@storage.InternalStateFamily] {
+  let kept : Array[@storage.InternalStateFamily] = []
+  let mut current : @storage.InternalStateFamily? = Some(JoinItem)
+  while current is Some(family) {
+    let (by_id, next) : (Bool, @storage.InternalStateFamily?) = match family {
+      JoinItem => (true, Some(Sum))
+      Sum => (true, Some(Average))
+      Average => (true, Some(BooleanCounters))
+      BooleanCounters => (true, Some(RealTime))
+      RealTime => (true, Some(StateMachine))
+      StateMachine => (true, Some(Extremum))
+      Extremum => (true, Some(ProjectionKey))
+      ProjectionKey => (true, Some(ProjectionSource))
+      ProjectionSource => (true, Some(TransformSource))
+      TransformSource => (true, Some(TransformIndex))
+      TransformIndex => (true, Some(SequenceCounter))
+      SequenceCounter => (false, Some(Application))
+      Application => (true, None)
+    }
+    if by_id {
+      kept.push(family)
+    }
+    current = next
+  }
+  kept
+}
 
 ///|
 /// Clears what is stored under the ids of the computations of `next` that have
@@ -49,7 +66,7 @@ async fn clear_state_of_earlier_targets_in_tx(
         storage,
         tx,
         rebuilt_computation_owner(controller.schema, c),
-        computation_state_families,
+        computation_state_families(),
       )
     }
   }
