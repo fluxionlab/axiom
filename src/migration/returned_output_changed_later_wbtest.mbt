@@ -250,3 +250,170 @@ async test "a deletion added to the approved ones after they were checked is ref
   }
   assert_eq(wrong.join("\n"), "")
 }
+
+///|
+async test "a value changed in a patch after a rebuilt computation returned it is written as returned" {
+  let wrong : Array[String] = []
+  for batch_size in rwa_batch_sizes {
+    iskm_on_both("mcl_value", async fn(driver) {
+      let actual = mcl_patch_run(
+        driver,
+        "code",
+        @driver.SqlValue::Text("later"),
+        batch_size,
+      )
+      if actual !=
+        "migrated: a/given/returned x1/given/returned y1/given/returned" {
+        wrong.push(
+          "\{@debug.to_string(driver.dialect())}, batch \{@debug.to_string(batch_size)}: \{actual}",
+        )
+      }
+    })
+  }
+  assert_eq(wrong.join("\n"), "")
+}
+
+///|
+/// Five rows `a` to `e` get a value for `tag` from the application, which is
+/// given each row and changes its `id`: from a default generator, if
+/// `generated`, else from the handler that rebuilds the computation of the
+/// column. Gives the outcome and the values.
+async fn mcl_row_run(
+  driver : &@driver.DatabaseDriver,
+  generated : Bool,
+  batch_size : Int32?,
+) -> String raise Error {
+  let controller = fn(version : String) -> @runtime.Controller raise Error {
+    let name = @core.Property::string("name")
+    let schema = if generated {
+      let tag = @core.Property::string(
+        "tag",
+        nullable=true,
+        default_value=Some(@core.DefaultValueSpec::NamedGenerator("tag")),
+      )
+      @core.Schema::compile([
+        @core.SchemaModule::new("mcl", entities=[
+          @core.Entity::new(
+            "Row",
+            properties=if version == "1" { [name] } else { [name, tag] },
+          ),
+        ]),
+      ])
+    } else {
+      @core.Schema::compile([
+        @core.SchemaModule::new(
+          "mcl",
+          entities=[
+            @core.Entity::new("Row", properties=[
+              name,
+              @core.Property::string("tag", nullable=true),
+            ]),
+            @core.Entity::new("Src", properties=[@core.Property::string("code")]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("w"),
+              version=Some(version),
+              target=Property(record="Row", property="tag"),
+              spec=Custom(
+                @core.CustomComputationSpec::new(name="w", event_deps=[
+                  @core.EventDepSpec::new(
+                    "e",
+                    "Src",
+                    mutation_type=@core.MutationEventKind::Create,
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        ),
+      ])
+    }
+    let cbs = @computations.ComputationCallbacks::new()
+    cbs.register_custom_handlers(
+      "w",
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_ctx, _host, _deps) => Skip),
+        apply_event=Some((_ctx, _event, _host, _current) => Skip),
+      ),
+    )
+    @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(
+        schema,
+        callbacks=Some(cbs),
+      ),
+      clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    )
+  }
+  let engine = MigrationEngine::new()
+  let first = controller("1")
+  let _ = engine.setup(first, options=SetupMigrationOptions::install())
+  for id in ["a", "b", "c", "d", "e"] {
+    let _ = first
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Row",
+        Map([
+          ("id", @driver.SqlValue::Text(id)),
+          ("name", @driver.SqlValue::Text(id)),
+        ]),
+      )
+  }
+  let name_of = fn(row : @storage.Record) -> @driver.SqlValue {
+    let name = row.get("name").unwrap_or(Null)
+    row.fields["id"] = Text("zzz")
+    name
+  }
+  let handler : EventRebuildHandlerFn = ctx => ctx.record.map(name_of)
+  let second = controller("2")
+  let event_rebuild = Map([("default_event_handler", handler)])
+  for c in engine.build_manifest(second.schema).computations {
+    event_rebuild[c.data_context] = handler
+  }
+  let handlers = MigrationHandlers::new(
+    event_rebuild~,
+    default_generators=Map([
+      ("tag", (_record, _property, row, _now_ms) => name_of(row)),
+    ]),
+  )
+  let outcome = try {
+    let diff = engine.generate_migration_diff(second, handlers~)
+    let _ = engine.migrate(
+      second,
+      options=MigrationOptions::new(
+        approved_diff=Some(
+          approve_migration_diff(diff, exec_test_build_decisions(diff)),
+        ),
+        batch_size~,
+        handlers~,
+      ),
+    )
+    "migrated"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  let tags = driver
+    .query("SELECT \"tag\" FROM \"Row\" ORDER BY \"id\"", [])
+    .map(r => r.get("tag").bind(@driver.SqlValue::as_text).unwrap_or("-"))
+  outcome + ": " + tags.join(" ")
+}
+
+///|
+async test "a row changed by the callback it was given to is not what the migration goes on from" {
+  let wrong : Array[String] = []
+  for generated in [true, false] {
+    for batch_size in ([None, Some(1), Some(2)] : Array[Int32?]) {
+      iskm_on_both("mcl_row", async fn(driver) {
+        let actual = mcl_row_run(driver, generated, batch_size)
+        if actual != "migrated: a b c d e" {
+          wrong.push(
+            "\{@debug.to_string(driver.dialect())}, generated \{generated}, batch \{@debug.to_string(batch_size)}: \{actual}",
+          )
+        }
+      })
+    }
+  }
+  assert_eq(wrong.join("\n"), "")
+}
