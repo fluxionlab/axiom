@@ -191,7 +191,10 @@ fn controller_tables(controller : @runtime.Controller) -> DeclaredTables {
           None => async_configs.set(target_key, [config])
         }
         let table_key = table_name_key(
-          resolve_task_table_name(declared_target(binding.target), config),
+          resolve_task_table_name(
+            @runtime.ComputationTarget::of_binding_target(binding.target),
+            config,
+          ),
         )
         match task_tables.get(table_key) {
           Some(targets) =>
@@ -223,26 +226,6 @@ fn DeclaredTables::computation_id(
   self.computation_ids
   .get(entry.def.target.source_key())
   .unwrap_or(entry.def.id)
-}
-
-///|
-/// The computation target a binding target denotes (same canonical key).
-fn declared_target(target : @core.BindingTarget) -> @runtime.ComputationTarget {
-  match target {
-    @core.BindingTarget::Global(name) =>
-      @runtime.ComputationTarget::Global(name)
-    @core.BindingTarget::Entity(name) =>
-      @runtime.ComputationTarget::Entity(name)
-    @core.BindingTarget::Relation(name) =>
-      @runtime.ComputationTarget::Relation(name)
-    @core.BindingTarget::Property(record~, property~) =>
-      @runtime.ComputationTarget::Property(entity=record, property~)
-    @core.BindingTarget::Properties(record~, properties~) =>
-      @runtime.ComputationTarget::Properties(
-        record~,
-        properties=properties.copy(),
-      )
-  }
 }
 
 ///|
