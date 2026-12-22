@@ -2623,39 +2623,16 @@ async fn write_migration_scalar_value_in_tx(
   match target {
     @runtime.ComputationTarget::Global(key) => {
       authorize_rebuild_write(storage, owner, GlobalValue(key~))
-      let old_val = storage.get_global_value_in_tx(tx, key) catch {
+      let change = storage.change_global_value_in_tx(
+        @kernel.Cap::mint(),
+        tx,
+        key,
+        new_val,
+      ) catch {
         err => raise MigrationError::Storage(err)
       }
-      if old_val != Some(new_val) {
-        storage.set_global_value_in_tx(@kernel.Cap::mint(), tx, key, new_val) catch {
-          err => raise MigrationError::Storage(err)
-        }
-        let new_fields : Map[String, @driver.SqlValue] = Map([])
-        new_fields.set("key", @driver.SqlValue::Text(key))
-        new_fields.set("value", new_val)
-        let old_rec = match old_val {
-          Some(ov) => {
-            let ofields : Map[String, @driver.SqlValue] = Map([])
-            ofields.set("key", @driver.SqlValue::Text(key))
-            ofields.set("value", ov)
-            Some(@storage.Record::new(fields=ofields))
-          }
-          None => None
-        }
-        let kind = match old_val {
-          None => @core.MutationEventKind::Create
-          Some(_) => @core.MutationEventKind::Update
-        }
-        emitted_out.push(
-          @storage.RecordMutationEvent::new(
-            kind~,
-            record_name=@storage.real_dictionary_table_name,
-            record_id=key,
-            record=Some(@storage.Record::new(fields=new_fields)),
-            old_record=old_rec,
-            changed_keys=["value"],
-          ),
-        )
+      if change is Some(event) {
+        emitted_out.push(event)
       }
     }
     @runtime.ComputationTarget::Property(entity~, property~) => {
