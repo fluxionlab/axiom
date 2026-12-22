@@ -1,0 +1,4 @@
+engine native exit 0 ESCAPE-PROOF: red [test-failure]
+migration native exit 0 ESCAPE-PROOF: red [test-failure]
+engine js exit 0 ESCAPE-PROOF: red [test-failure]
+migration js exit 0 ESCAPE-PROOF: red [test-failure]

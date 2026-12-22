@@ -1,0 +1,106 @@
+7b1c270:src/async_computations/ddl.mbt:21:    @runtime.ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/async_computations/ddl.mbt:255:    | @runtime.ComputationTarget::Properties(..) => "host_record_id"
+7b1c270:src/async_computations/ddl.mbt:270:    | @runtime.ComputationTarget::Properties(..) => col + " TEXT"
+7b1c270:src/async_computations/ddl.mbt:361:    | @runtime.ComputationTarget::Properties(..) => {
+7b1c270:src/async_computations/ddl.mbt:441:    @runtime.ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/async_computations/ddl.mbt:457:        | @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/async_computations/ddl.mbt:553:    | @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/async_computations/engine.mbt:207:    @core.BindingTarget::Properties(record~, properties~) =>
+7b1c270:src/async_computations/engine.mbt:208:      @runtime.ComputationTarget::Properties(
+7b1c270:src/async_computations/engine.mbt:518:    | @runtime.ComputationTarget::Properties(..) => {
+7b1c270:src/async_computations/engine.mbt:738:        | @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/async_computations/engine.mbt:1277:    | @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/async_computations/handle.mbt:270:        @runtime.ComputationTarget::Properties(..)
+7b1c270:src/async_computations/types.mbt:242:        | @runtime.ComputationTarget::Properties(..) => false
+7b1c270:src/computations/agg_common.mbt:1084:    @runtime.ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/computations/lookup.mbt:60:    @runtime.ComputationTarget::Properties(record~, ..) => record
+7b1c270:src/computations/real_time.mbt:96:    @runtime.ComputationTarget::Properties(record~, ..) => record
+7b1c270:src/computations/record_state_machine.mbt:52:    @runtime.ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/computations/state_machine.mbt:543:    | @runtime.ComputationTarget::Properties(..) => {
+7b1c270:src/computations/state_machine.mbt:699:    | @runtime.ComputationTarget::Properties(..) => {
+7b1c270:src/computations/transform.mbt:813:        | @runtime.ComputationTarget::Properties(..) => {
+7b1c270:src/computations/transform.mbt:1121:        @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/computations/transform.mbt:1238:        @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/computations/transform.mbt:1341:        @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/core/compile.mbt:14:    Properties(record~, properties~) => "\{record}.[\{properties.join(",")}]"
+7b1c270:src/core/compile.mbt:25:    Properties(record~, ..) => Some(record)
+7b1c270:src/core/compile.mbt:703:      BindingTarget::Properties(record~, properties~) => {
+7b1c270:src/core/compile.mbt:947:          Property(record~, ..) | Properties(record~, ..) => record
+7b1c270:src/core/compile.mbt:1025:          Properties(properties~, ..) => {
+7b1c270:src/core/compile.mbt:1088:          Property(record~, ..) | Properties(record~, ..) => record
+7b1c270:src/core/compile.mbt:1287:          Properties(properties~, ..) =>
+7b1c270:src/core/compile.mbt:2023:    BindingTarget::Properties(record~, properties~) => {
+7b1c270:src/core/compile.mbt:2050:    BindingTarget::Property(..) | BindingTarget::Properties(..) => {
+7b1c270:src/core/compile.mbt:2661:  RecordProperties(String, Array[String])
+7b1c270:src/core/compile.mbt:3277:        NodeProduct::RecordProperties(pr, props) =>
+7b1c270:src/core/compile.mbt:3282:            NodeProduct::RecordProperties(cr, _) => cr != pr
+7b1c270:src/core/compile.mbt:3290:        NodeProduct::RecordProperties(pr, props) =>
+7b1c270:src/core/compile.mbt:3297:        NodeProduct::RecordProperties(pr, _) =>
+7b1c270:src/core/compile.mbt:3302:              NodeProduct::RecordProperties(cr, _) => cr != pr
+7b1c270:src/core/compile.mbt:3424:      | BindingTarget::Properties(record~, ..) => {
+7b1c270:src/core/compile.mbt:3429:        NodeProduct::RecordProperties(record, props)
+7b1c270:src/core/open_schema.mbt:9:  Properties(record~ : String, properties~ : Array[String])
+7b1c270:src/core/open_schema.mbt:41:    Properties(record~, properties~) => {
+7b1c270:src/core/schema.mbt:351:      BindingTarget::Properties(record~, properties~) => {
+7b1c270:src/core/schema.mbt:523:      BindingTarget::Properties(record~, properties~) => {
+7b1c270:src/core/schema.mbt:623:      BindingTarget::Properties(properties~, ..) => properties.contains(prop)
+7b1c270:src/core/schema.mbt:632:          | BindingTarget::Properties(record~, ..) => Some(record)
+7b1c270:src/migration/ddl_executor.mbt:848:      @core.BindingTarget::Properties(record~, properties~) =>
+7b1c270:src/migration/ddl_executor.mbt:849:        @runtime.ComputationTarget::Properties(
+7b1c270:src/migration/ddl_executor.mbt:901:    | @runtime.ComputationTarget::Properties(..) =>
+7b1c270:src/migration/keyset_batch.mbt:1349:          @runtime.ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/migration/keyset_batch.mbt:1629:        | @runtime.ComputationTarget::Properties(record=entity, ..) => {
+7b1c270:src/migration/manifest.mbt:1561:      @runtime.ComputationTarget::Properties(
+7b1c270:src/migration/manifest.mbt:3151:    @core.BindingTarget::Properties(record~, properties~) => {
+7b1c270:src/migration/recompute_executor.mbt:1309:    @runtime.ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/migration/recompute_executor.mbt:1502:      @core.BindingTarget::Properties(record~, properties~) =>
+7b1c270:src/migration/recompute_executor.mbt:1503:        @runtime.ComputationTarget::Properties(
+7b1c270:src/migration/recompute_executor.mbt:1531:      @core.BindingTarget::Properties(record~, properties~) =>
+7b1c270:src/migration/recompute_executor.mbt:1532:        @runtime.ComputationTarget::Properties(
+7b1c270:src/migration/recompute_executor.mbt:1580:    @runtime.ComputationTarget::Properties(..) => ()
+7b1c270:src/migration/recompute_executor.mbt:1599:      @runtime.ComputationTarget::Properties(
+7b1c270:src/migration/recompute_executor.mbt:2162:    @runtime.ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/migration/recompute_executor.mbt:2777:    @runtime.ComputationTarget::Properties(..)
+7b1c270:src/migration/recompute_executor.mbt:2799:          @runtime.ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/migration/recompute_executor.mbt:2861:          @runtime.ComputationTarget::Properties(record~, ..)
+7b1c270:src/migration/recompute_executor.mbt:3934:        @runtime.ComputationTarget::Properties(..)
+7b1c270:src/migration/recompute_executor.mbt:4060:        @runtime.ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/migration/recompute_executor.mbt:4304:      | @runtime.ComputationTarget::Properties(record=entity, ..) => {
+7b1c270:src/migration/set_backfill.mbt:3013:      | @runtime.ComputationTarget::Properties(record=host_record, ..),
+7b1c270:src/migration/state_machine_migration.mbt:20:    @runtime.ComputationTarget::Properties(..) => target.source_key()
+7b1c270:src/migration/state_machine_migration.mbt:250:    @runtime.ComputationTarget::Properties(..)
+7b1c270:src/migration/state_machine_migration.mbt:389:    @runtime.ComputationTarget::Properties(..)
+7b1c270:src/migration/state_machine_migration.mbt:403:    @runtime.ComputationTarget::Properties(record~, ..) => Some(record)
+7b1c270:src/runtime/controller.mbt:1388:      ComputationTarget::Properties(record~, ..) => mark(record)
+7b1c270:src/runtime/protocol.mbt:30:  Properties(record~ : String, properties~ : Array[String])
+7b1c270:src/runtime/protocol.mbt:46:    Properties(record~, properties~) =>
+7b1c270:src/runtime/protocol.mbt:507:    Some(ComputationTarget::Properties(record~, properties~)) if record ==
+7b1c270:src/runtime/protocol.mbt:1370:    ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/runtime/protocol.mbt:1371:      ComputationTarget::Properties(record~, properties=properties.copy())
+7b1c270:src/runtime/protocol.mbt:1392:      ComputationTarget::Properties(record~, properties~),
+7b1c270:src/runtime/protocol.mbt:1399:      ComputationTarget::Properties(record~, properties~),
+7b1c270:src/runtime/protocol.mbt:1400:      ComputationTarget::Properties(
+7b1c270:src/runtime/protocol.mbt:1692:      @core.BindingTarget::Properties(record~, properties~) =>
+7b1c270:src/runtime/protocol.mbt:1695:          ComputationTarget::Properties(record~, properties=properties.copy()),
+7b1c270:src/runtime/protocol.mbt:2006:              | @core.BindingTarget::Properties(record~, ..) =>
+7b1c270:src/runtime/rsm_init.mbt:509:    @core.BindingTarget::Properties(properties~, ..) =>
+7b1c270:src/runtime/rsm_init.mbt:526:          | @core.BindingTarget::Properties(record~, ..) => Some(record)
+7b1c270:src/runtime/scheduler.mbt:62:    ComputationTarget::Properties(record=ce, ..) => ce == record_name
+7b1c270:src/runtime/scheduler.mbt:102:    ComputationTarget::Properties(record=e, properties=ps) => {
+7b1c270:src/runtime/scheduler.mbt:182:      ComputationTarget::Properties(record=pe, properties=ps) =>
+7b1c270:src/runtime/scheduler.mbt:212:      ComputationTarget::Properties(record=pr, properties=ps) =>
+7b1c270:src/runtime/scheduler.mbt:272:        ComputationTarget::Properties(record=pe, properties=ps) => {
+7b1c270:src/runtime/scheduler.mbt:369:    | ComputationTarget::Properties(record=ce, ..) =>
+7b1c270:src/runtime/scheduler.mbt:423:    (ComputationTarget::Entity(pe), ComputationTarget::Properties(record=ce, ..)
+7b1c270:src/runtime/scheduler.mbt:429:      ComputationTarget::Properties(record=ce, ..),
+7b1c270:src/runtime/scheduler.mbt:438:      ComputationTarget::Properties(record=pe, properties=ps) if ps.contains(
+7b1c270:src/runtime/scheduler.mbt:451:          | ComputationTarget::Properties(record=ce, ..) =>
+7b1c270:src/runtime/scheduler.mbt:1297:    ComputationTarget::Properties(..)
+7b1c270:src/runtime/scheduler.mbt:1310:    ComputationTarget::Property(..) | ComputationTarget::Properties(..) => {
+7b1c270:src/runtime/scheduler.mbt:1542:        ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/runtime/scheduler.mbt:1676:        ComputationTarget::Properties(record~, properties~) =>
+7b1c270:src/runtime/scheduler.mbt:1786:      ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/runtime/scheduler.mbt:2035:        ComputationTarget::Properties(record~, properties~) => {
+7b1c270:src/runtime/scheduler.mbt:2123:        ComputationTarget::Properties(record~, ..) =>
+7b1c270:src/runtime/scheduler.mbt:2138:        ComputationTarget::Properties(record~, ..) => Some(record)
+7b1c270:src/runtime/scheduler.mbt:2169:                  ComputationTarget::Properties(record~, ..) =>

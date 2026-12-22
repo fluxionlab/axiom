@@ -1,0 +1,617 @@
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:464 ("async task table target identity: two declarations whose default task tables are one table are refused, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:475:3-483:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: another computation's task table",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: another computation's task table",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      -"attach: accepted" +"attach: another computation's task table",
+      -"setup: accepted",
+      -"create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["no table"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      -"attach: accepted" +"attach: another computation's task table",
+      -"setup: accepted",
+      -"create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["no table"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:446 ("async task table target identity: a binding whose properties are not in lexical order names the task table of the property set, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:452:3-457:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:340 ("async task table target identity: definitions in both orders share the one declared task table, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:354:3-359:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      "register pp_async_2 [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      "pp_async_2 -> _AsyncTask_Acct_note_name",
+    ],
+    name_note: ["pending/h1"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      "register pp_async_2 [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      "pp_async_2 -> _AsyncTask_Acct_note_name",
+    ],
+    name_note: ["pending/h1"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      "register pp_async_2 [note,name]: claimed",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      "pp_async_2 -> not registered",
+    ],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      "register pp_async_2 [note,name]: claimed",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      "pp_async_2 -> not registered",
+    ],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      -"register pp_async_2 [note,name]: accepted"
+      +"register pp_async_2 [note,name]: claimed",
+      -"attach: accepted",
+      -"setup: accepted",
+      -"create host: accepted",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      -"pp_async_2 -> _AsyncTask_Acct_note_name"
+      +"pp_async_2 -> not registered",
+    ],
+    name_note: -["pending/h1"] +["no table"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note]: accepted",
+      -"register pp_async_2 [note,name]: accepted"
+      +"register pp_async_2 [note,name]: claimed",
+      -"attach: accepted",
+      -"setup: accepted",
+      -"create host: accepted",
+    ],
+    engine_tables: [
+      "pp_async -> _AsyncTask_Acct_name_note",
+      -"pp_async_2 -> _AsyncTask_Acct_note_name"
+      +"pp_async_2 -> not registered",
+    ],
+    name_note: -["pending/h1"] +["no table"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:378 ("async task table target identity: the ByComputationGlobal freshness key does not depend on the order of the properties, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:387:3-395:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/Acct.[note,name]"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/Acct.[note,name]"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/Acct.[name,note]"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/Acct.[name,note]"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/Acct.[name,note]"],
+    note_name: -["pending/Acct.[note,name]"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/Acct.[name,note]"],
+    note_name: -["pending/Acct.[note,name]"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:307 ("async task table target identity: a definition listing the declared properties in another order uses the declared task table, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:313:3-318:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_note_name"],
+    name_note: ["no table"],
+    note_name: ["pending/h1"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: -["pending/h1"] +["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:415 ("async task table target identity: with an explicit task table name the ByComputationGlobal freshness key still does not depend on the order of the properties, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:427:3-438:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["pending/Acct.[note,name]"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["pending/Acct.[note,name]"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["pending/Acct.[name,note]"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["pending/Acct.[name,note]"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: -["pending/Acct.[note,name]"] +["pending/Acct.[name,note]"],
+  },
+  {
+    steps: [
+      "register pp_async [note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> PpTasks"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: -["pending/Acct.[note,name]"] +["pending/Acct.[name,note]"],
+  },
+)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:322 ("async task table target identity: a definition listing a declared property twice uses the declared task table, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:328:3-333:4@fluxionlab/axiom FAILED: `(
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note_name"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["pending/h1"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note_name"],
+    name_note: ["no table"],
+    note_name: ["no table"],
+    name_note_name: ["pending/h1"],
+    pp_tasks: ["no table"],
+  },
+) != (
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: ["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: ["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  },
+)`
+diff:
+(
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_name_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: -["pending/h1"] +["no table"],
+    pp_tasks: ["no table"],
+  },
+  {
+    steps: [
+      "register pp_async [name,note,name]: accepted",
+      "attach: accepted",
+      "setup: accepted",
+      "create host: accepted",
+    ],
+    engine_tables: -["pp_async -> _AsyncTask_Acct_name_note_name"]
+    +["pp_async -> _AsyncTask_Acct_name_note"],
+    name_note: -["no table"] +["pending/h1"],
+    note_name: ["no table"],
+    name_note_name: -["pending/h1"] +["no table"],
+    pp_tasks: ["no table"],
+  },
+)
+Total tests: 8, passed: 1, failed: 7.

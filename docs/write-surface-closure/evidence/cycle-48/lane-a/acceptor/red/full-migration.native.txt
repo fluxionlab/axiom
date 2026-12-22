@@ -1,0 +1,382 @@
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:411 ("async task table target identity: migrating to a declaration whose default task table is a Properties declaration's is refused and the tasks stay, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:422:3-432:4@fluxionlab/axiom FAILED: `(
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+) != (
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+)`
+diff:
+(
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "rejected",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+)
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:302 ("async task table target identity: a binding whose properties are not in lexical order has one task table in the engine, the migration's tables and the manifest, and removing it clears that table only, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:313:3-321:4@fluxionlab/axiom FAILED: `(
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "accepted",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_note_name"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_note_name",
+    migration: "accepted",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+) != (
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "accepted",
+    pp_tasks: [],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_note",
+    migration: "accepted",
+    pp_tasks: [],
+    shadow_tasks: ["pending", "success"],
+  },
+)`
+diff:
+(
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "accepted",
+    pp_tasks: -["pending", "success"] +[],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: -["_AsyncTask_Acct_note_name"] +["_AsyncTask_Acct_name_note"],
+    recorded: "_AsyncTask_Acct_name_note",
+    engine: "accepted",
+    engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+    migration: "accepted",
+    pp_tasks: -["pending", "success"] +[],
+    shadow_tasks: ["pending", "success"],
+  },
+)
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:359 ("async task table target identity: installing, baselining or migrating to a Properties declaration whose default task table is another declaration's is refused before a table is created, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:400:3-404:5@fluxionlab/axiom FAILED: `[
+  ("setup(install)", ("accepted", false), ("accepted", false)),
+  (
+    "create_migration_baseline",
+    (
+      "other error: SchemaSuperset(\n  declared_model_hash=\"1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct\\\" (records: Acct)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct_name\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct_name\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct_name\\\" (records: Acct_name)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966, database=<no-manifest>, manifestMode=exact, violations=6): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Acct\\\" (records: Acct); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"Acct_name\\\" (records: Acct_name); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)",
+      true,
+    ),
+    (
+      "other error: SchemaSuperset(\n  declared_model_hash=\"1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct\\\" (records: Acct)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct_name\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct_name\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct_name\\\" (records: Acct_name)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966, database=<no-manifest>, manifestMode=exact, violations=6): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Acct\\\" (records: Acct); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"Acct_name\\\" (records: Acct_name); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)",
+      true,
+    ),
+  ),
+  ("migrate", ("accepted", false), ("accepted", false)),
+] != [
+  ("setup(install)", ("rejected", true), ("rejected", true)),
+  ("create_migration_baseline", ("rejected", true), ("rejected", true)),
+  ("migrate", ("rejected", true), ("rejected", true)),
+]`
+diff:
+[
+  (
+    "setup(install)",
+    -("accepted", false) +("rejected", true),
+    -("accepted", false) +("rejected", true),
+  ),
+  (
+    "create_migration_baseline",
+    (
+      -"other error: SchemaSuperset(\n  declared_model_hash=\"1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct\\\" (records: Acct)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct_name\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct_name\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct_name\\\" (records: Acct_name)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966, database=<no-manifest>, manifestMode=exact, violations=6): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Acct\\\" (records: Acct); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"Acct_name\\\" (records: Acct_name); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)"
+      +"rejected",
+      true,
+    ),
+    (
+      -"other error: SchemaSuperset(\n  declared_model_hash=\"1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct\\\" (records: Acct)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Acct_name\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Acct_name\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Acct_name\\\" (records: Acct_name)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=1effe318f8b9bbcd4b7fe39d844f2cc59d26799916b60bdbcf89330539ce9966, database=<no-manifest>, manifestMode=exact, violations=6): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Acct\\\" (records: Acct); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"Acct_name\\\" (records: Acct_name); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)"
+      +"rejected",
+      true,
+    ),
+  ),
+  (
+    "migrate",
+    -("accepted", false) +("rejected", true),
+    -("accepted", false) +("rejected", true),
+  ),
+]
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:330 ("async task table target identity: a binding whose properties differ in length has one task table in the engine, the migration's tables and the manifest, and removing it clears that table only, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:342:3-350:4@fluxionlab/axiom FAILED: `(
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: "_AsyncTask_Acct_nb_name",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: "_AsyncTask_Acct_nb_name",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: ["pending", "success"],
+    shadow_tasks: ["pending", "success"],
+  },
+) != (
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: "_AsyncTask_Acct_name_nb",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: [],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: "_AsyncTask_Acct_name_nb",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: [],
+    shadow_tasks: ["pending", "success"],
+  },
+)`
+diff:
+(
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: -"_AsyncTask_Acct_nb_name" +"_AsyncTask_Acct_name_nb",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: -["pending", "success"] +[],
+    shadow_tasks: ["pending", "success"],
+  },
+  {
+    declared: "accepted",
+    built: ["_AsyncTask_Acct_name_nb"],
+    recorded: -"_AsyncTask_Acct_nb_name" +"_AsyncTask_Acct_name_nb",
+    engine: "accepted",
+    engine_table: "_AsyncTask_Acct_name_nb",
+    migration: "accepted",
+    pp_tasks: -["pending", "success"] +[],
+    shadow_tasks: ["pending", "success"],
+  },
+)
+[fluxionlab/axiom] test migration/async_task_table_target_identity_migration_wbtest.mbt:262 ("async task table target identity: a migration adding the computation on Acct_note.name keeps the tasks of a Properties computation whose definition lists the columns in another order, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_identity_migration_wbtest.mbt:273:3-293:4@fluxionlab/axiom FAILED: `[
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_note_name",
+      migration: "accepted",
+      pp_tasks: [],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_note_name",
+      migration: "accepted",
+      pp_tasks: [],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note_name",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note_name",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+] != [
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: "_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+]`
+diff:
+[
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: -[] +["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: -[] +["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+  (
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_name_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+    {
+      declared: "accepted",
+      built: ["_AsyncTask_Acct_name_note"],
+      recorded: "_AsyncTask_Acct_name_note",
+      engine: "accepted",
+      engine_table: -"_AsyncTask_Acct_name_note_name" +"_AsyncTask_Acct_name_note",
+      migration: "accepted",
+      pp_tasks: ["pending", "success"],
+      shadow_tasks: ["pending", "success"],
+    },
+  ),
+]
+Total tests: 6, passed: 1, failed: 5.
