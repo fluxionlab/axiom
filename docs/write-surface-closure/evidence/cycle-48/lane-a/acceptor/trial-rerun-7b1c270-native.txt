@@ -1,0 +1,41 @@
+# cycle 48 lane A acceptor: worker's trial/instrument.py rerun on 7b1c270 in $S/trial-tree, moon test --target native, summarized with trial/summarize.sh; the instrumentation diff equals trial/instrument-7b1c270.diff apart from the file header lines
+## test totals
+Total tests: 917, passed: 917, failed: 0.
+## comparisons: 19520
+## by result (binding, manifest)
+   2 binding=same manifest=MISMATCH
+19288 binding=same manifest=no-manifest
+   6 binding=same manifest=not-recorded
+ 224 binding=same manifest=same
+## by site
+ 502 cleanup_single_task_table_in_tx#1
+ 251 cleanup_single_task_table_in_tx#2
+  95 cleanup_single_task_table_in_tx#3
+ 251 cleanup_single_task_table_in_tx#4
+ 909 complete_task_as_worker#1
+  38 detach_host_tasks_on_delete_in_tx#1
+  38 detach_host_tasks_on_delete_in_tx#2
+ 405 detach_host_tasks_on_delete_in_tx#3
+ 396 find_task#1
+1412 handle_async_return#1
+ 581 handle_async_return#2
+1106 handle_async_return#3
+ 823 handle_async_return#4
+ 615 insert_pending_task_in_tx#1
+ 615 insert_pending_task_in_tx#2
+ 558 insert_pending_task_in_tx#3
+ 831 invalidate_unapplied_in_tx#1
+ 796 invalidate_unapplied_in_tx#2
+8450 list_tasks#1
+ 488 mark_task_status_in_tx#1
+ 360 on_setup#create
+## targets of kind properties, with the name used (distinct)
+   2 target=properties:Acct.[name,nb] used=_AsyncTask_Acct_name_nb binding=same manifest=same
+  12 target=properties:Acct.[name,note] used=PpTasks binding=same manifest=no-manifest
+  48 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=no-manifest
+  12 target=properties:Acct.[name,note] used=_AsyncTask_Acct_name_note binding=same manifest=same
+   1 target=properties:Acct.[name] used=_AsyncTask_name binding=same manifest=no-manifest
+## every line that is not (binding=same, manifest=same|no-manifest), distinct with count
+   2 TRIAL48 site=complete_task_as_worker#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v3 binding=same manifest=not-recorded
+   2 TRIAL48 site=list_tasks#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v2 binding=same manifest=MISMATCH(_AsyncTask_Note_ai_tag_v3)
+   4 TRIAL48 site=list_tasks#1 target=property:Note.ai_tag used=_AsyncTask_Note_ai_tag_v3 binding=same manifest=not-recorded

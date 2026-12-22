@@ -1,0 +1,7 @@
+# acc48_r7_probe_test.mbt (src/ of the tree, with src/async_task_table_target_identity_test.mbt for tid_schema), moon test --target native, SQLite
+## on 7b1c270
+ACC48-R7 refused: InvalidConfiguration("async task table '_AsyncTask_Acct_name_note' of computation 'x_async' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'")
+Total tests: 1, passed: 1, failed: 0.
+## on 7b1c270 with variant R7 of mut48.py (DeclaredTables derives the binding's task table name from the columns as written)
+ACC48-R7 attach and setup accepted; x_async uses _AsyncTask_Acct_name_note
+Total tests: 1, passed: 1, failed: 0.
