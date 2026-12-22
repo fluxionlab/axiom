@@ -984,8 +984,13 @@ async fn mark_task_status_in_tx(
 /// 7. Invoke `async_return`, write result to target scope, propagate downstream via `Scheduler`,
 ///    mark task `applied` prior to `before_commit`, invoke `before_commit`, commit, and notify `after_commit`.
 ///
-/// Before any of this, raises `AsyncError::InvalidConfiguration` when the schema
-/// declares no asynchronous computation binding on the definition's target.
+/// Before any of this, the definition is admitted against `controller`'s
+/// schema (`admission_refusal`), whether or not the engine was ever attached:
+/// `AsyncError::InvalidConfiguration` when its task table is another declared
+/// table, or when the schema declares no asynchronous computation binding on
+/// the definition's target with the definition's configuration. The result is
+/// applied under that target, so this is also what keeps a result from being
+/// applied under a target the schema does not declare.
 pub async fn AsyncComputationEngine::handle_async_return(
   self : AsyncComputationEngine,
   controller : @runtime.Controller,
@@ -994,22 +999,6 @@ pub async fn AsyncComputationEngine::handle_async_return(
   options~ : @runtime.DispatchOptions = @runtime.DispatchOptions::default(),
 ) -> AsyncReturnOutcome raise AsyncError {
   let entry = self.admitted_entry(computation_id, controller_tables(controller))
-  // The result is applied under this definition's target. An engine can be
-  // asked to apply a result without ever having been attached, so the target is
-  // checked against the schema here as well.
-  let target_key = entry.def.target.source_key()
-  if !@runtime.schema_declares_async_computation_on(
-      controller.schema,
-      target_key,
-    ) {
-    raise AsyncError::InvalidConfiguration(
-      "async computation '" +
-      computation_id +
-      "' targets '" +
-      target_key +
-      "' but the schema declares no asynchronous computation binding on it",
-    )
-  }
   let use_for_update = controller.capabilities().supports_for_update
   let op_name = "asyncReturn:" + entry.task_table_name
   let ((outcome, emitted), _attempts, _iso) : (

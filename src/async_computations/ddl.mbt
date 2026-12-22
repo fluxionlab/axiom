@@ -2,6 +2,12 @@
 /// Resolves the physical SQL task table name for an asynchronous computation.
 /// Uses `config.task_record_name` when non-empty; otherwise generates a deterministic
 /// scope-qualified `_AsyncTask_*` table name.
+///
+/// The name is a function of the target's identity (`source_key`) and the
+/// config: for `Properties` it is built from the canonical column list
+/// (`@core.canonical_target_properties`, the list `source_key` is built from),
+/// so the engine's definition, the schema's binding and the migration manifest
+/// name one table for one target however each of them lists the columns.
 pub fn resolve_task_table_name(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
@@ -13,7 +19,10 @@ pub fn resolve_task_table_name(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       "_AsyncTask_" + entity + "_" + property
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      "_AsyncTask_" + record + "_" + properties.join("_")
+      "_AsyncTask_" +
+      record +
+      "_" +
+      @core.canonical_target_properties(properties).join("_")
     @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
     @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
     @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
@@ -398,6 +407,11 @@ fn json_value_as_freshness_key(v : Json) -> String? {
 /// 1. Explicit `freshness_key` argument on `AsyncComputeOutcome::Async`;
 /// 2. `args["freshnessKey"]` property when `args` is a JSON object;
 /// 3. `AsyncConfig.freshness_strategy` (`CustomKey`, `ByComputationGlobal`, `ByRecordAndComputation`).
+///
+/// The `ByComputationGlobal` key names the target; for `Properties` it is
+/// built from the canonical column list (`@core.canonical_target_properties`),
+/// as the task table name is, so one target has one key however its columns
+/// are listed.
 fn resolve_freshness_key(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
@@ -425,7 +439,10 @@ fn resolve_freshness_key(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       entity + "." + property
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      record + ".[" + properties.join(",") + "]"
+      record +
+      ".[" +
+      @core.canonical_target_properties(properties).join(",") +
+      "]"
     @runtime.ComputationTarget::Global(name) => name
     @runtime.ComputationTarget::Entity(name) => name
     @runtime.ComputationTarget::Relation(name) => name

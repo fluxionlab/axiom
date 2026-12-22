@@ -8,13 +8,13 @@
 // that differs in one of the three places leaves tasks behind in a table no
 // declaration names, or clears the tasks of another declaration.
 //
-// The record is `Acct` (name, note, other); `pp_async` is declared on
+// The record is `Acct` (name, note, nb, other); `pp_async` is declared on
 // `Properties(Acct, <declared>)` with the default task table name.
 // `Shadow.tag` is a second asynchronous computation with a task table of its
 // own.
 
 ///|
-/// `Acct` (name, note, other) and `Shadow` (name, tag) with `Shadow.tag` an
+/// `Acct` (name, note, nb, other) and `Shadow` (name, tag) with `Shadow.tag` an
 /// asynchronous Custom computation. `pp` declares `pp_async` on
 /// `Properties(Acct, pp)`. `with_acct_note` adds the entity `Acct_note` (label,
 /// name) whose `name` is an asynchronous Custom computation (default task
@@ -29,6 +29,7 @@ fn tidm_schema(
     @core.Entity::new("Acct", properties=[
       @core.Property::string("name", nullable=true),
       @core.Property::string("note", nullable=true),
+      @core.Property::string("nb", nullable=true),
       @core.Property::string("other", nullable=true),
     ]),
     @core.Entity::new("Shadow", properties=[
@@ -124,13 +125,14 @@ async fn tidm_manifest_table(driver : &@driver.DatabaseDriver) -> String {
 }
 
 ///|
-/// The names of the tables of `driver` among the three default names a column
-/// list of name and note can give.
+/// The names of the tables of `driver` among the default names a column list
+/// of name and note, or of name and nb, can give.
 async fn tidm_pp_tables(driver : &@driver.DatabaseDriver) -> Array[String] {
   let found : Array[String] = []
   for
     table in [
       "_AsyncTask_Acct_name_note", "_AsyncTask_Acct_note_name", "_AsyncTask_Acct_name_note_name",
+      "_AsyncTask_Acct_name_nb", "_AsyncTask_Acct_nb_name",
     ] {
     if between_statuses(driver, table) != ["no table"] {
       found.push(table)
@@ -313,6 +315,35 @@ async test "async task table target identity: a binding whose properties are not
       "tidm_manifest",
       fn() raise Error { tidm_schema(Some(["note", "name"])) },
       ["note", "name"],
+      fn() raise Error { tidm_schema(None) },
+    ),
+    (cleared, cleared),
+  )
+}
+
+///|
+/// The binding lists [name, nb] and the definition is written exactly as the
+/// binding. The list is in lexical order (`name` before `nb`), but the
+/// manifest keeps a target's properties ordered by length first (`nb` before
+/// `name`). The name the manifest records is still the one the engine and the
+/// migration engine use, and removing `pp_async` clears that table only.
+async test "async task table target identity: a binding whose properties differ in length has one task table in the engine, the migration's tables and the manifest, and removing it clears that table only, on SQLite and PostgreSQL" {
+  let table = "_AsyncTask_Acct_name_nb"
+  let cleared : TidmRun = {
+    declared: "accepted",
+    built: [table],
+    recorded: table,
+    engine: "accepted",
+    engine_table: table,
+    migration: "accepted",
+    pp_tasks: [],
+    shadow_tasks: ["pending", "success"],
+  }
+  assert_eq(
+    tidm_run_on_both(
+      "tidm_lengths",
+      fn() raise Error { tidm_schema(Some(["name", "nb"])) },
+      ["name", "nb"],
       fn() raise Error { tidm_schema(None) },
     ),
     (cleared, cleared),

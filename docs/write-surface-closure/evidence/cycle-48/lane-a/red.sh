@@ -29,6 +29,7 @@ run 2a-migration-keeps-tasks src/migration "$P: a migration adding the computati
 # One name in the engine, the migration's tables and the manifest.
 run 1f-declaration-not-in-lexical-order src "$P: a binding whose properties are not in lexical order*"
 run 2b-one-name-in-three-places src/migration "$P: a binding whose properties are not in lexical order*"
+run 2e-one-name-columns-of-different-length src/migration "$P: a binding whose properties differ in length*"
 # Two declarations that name one task table once the columns are normalized.
 run 1g-two-declarations-one-table src "$P: two declarations whose default task tables are one table*"
 run 2c-install-baseline-migrate src/migration "$P: installing, baselining or migrating*"

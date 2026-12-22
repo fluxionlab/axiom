@@ -33,25 +33,22 @@ pub(all) enum ComputationTarget {
 
 ///|
 /// Canonical dependency key produced by this computation target.
-/// For `Properties`, the column list is sorted and deduplicated so equivalent
-/// column sets always map to the same canonical key.
+/// For `Properties`, the column list is sorted and deduplicated
+/// (`@core.canonical_target_properties`) so equivalent column sets always map
+/// to the same canonical key. Two targets with one key are one target; every
+/// other quantity derived from a `Properties` target takes its columns from
+/// the same function.
 pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
   match self {
     Global(name) => "global:" + name
     Entity(name) => "entity:" + name
     Property(entity~, property~) => "property:" + entity + "." + property
-    Properties(record~, properties~) => {
-      let uniq : Array[String] = []
-      let seen : Map[String, Bool] = Map([])
-      for p in properties {
-        if !seen.contains(p) {
-          seen.set(p, true)
-          uniq.push(p)
-        }
-      }
-      uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
-      "properties:" + record + ".[" + uniq.join(",") + "]"
-    }
+    Properties(record~, properties~) =>
+      "properties:" +
+      record +
+      ".[" +
+      @core.canonical_target_properties(properties).join(",") +
+      "]"
     Relation(name) => "relation:" + name
   }
 }
