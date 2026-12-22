@@ -70,3 +70,28 @@ MT postgres given: num 41 -> 42: REFUSED DerivedFieldWriteForbidden(entity="Out"
 M postgres upsert e n=50 again: accepted | ((Text("a")), (Int(1)), (Float(1))) ((Text("d")), (Int(1)), (Float(3))) ((Text("b")), (Int(41)), (Float(2))) ((Text("e")), (Int(50)), (Float(4)))
 MT postgres auto: num none -> 7: REFUSED DerivedFieldWriteForbidden(entity="Out", field="n") | Out ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
 Total tests: 2, passed: 2, failed: 0.
+
+## base (native): only the relation transform passes the number
+ML sqlite created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML sqlite given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite given: num 41 -> 42: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(42)))
+ML sqlite auto: num none -> 7: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(7))) ((Text("given2")), (Int(42)))
+ML postgres created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML postgres given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres given: num 41 -> 42: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(42)))
+ML postgres auto: num none -> 7: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(7))) ((Text("given2")), (Int(42)))
+Total tests: 2, passed: 2, failed: 0.
+## trial with (G)(E)(C)(F)(H) (native): the same
+ML sqlite created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML sqlite given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite given: num 41 -> 42: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML sqlite auto: num none -> 7: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres created: Out ((Text("auto")), (Int(2))) ((Text("given")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given")), (Int(41)))
+ML postgres given: note only: accepted | Out ((Text("auto")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres given: num 41 -> 42: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+ML postgres auto: num none -> 7: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
+Total tests: 2, passed: 2, failed: 0.

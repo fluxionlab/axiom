@@ -80,7 +80,7 @@ async test "z51m a computation gives values for sequence columns of its rows" {
 
 ///|
 /// A transform and a relation transform pass the number of their source on.
-async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver, only_link : Bool) -> Unit raise Error {
   let tf = fn(name : String) { @core.ComputationSpec::Transform({ track: @core.TransformTrack::DataTrack(record_name="Src", attribute_query=["num", "note", "peer"]), callback_name: name, async_config: None }) }
   let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("z51mt",
     entities=[
@@ -102,7 +102,7 @@ async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise E
     m
   }
   let cbs = @axiom.ComputationCallbacks::new()
-  cbs.register_transform_data("te", fn(_c, r) { [@computations.TransformRowOutput::entity(props(r))] })
+  cbs.register_transform_data("te", fn(_c, r) { let m = props(r); if only_link { m.remove("n") }; [@computations.TransformRowOutput::entity(m)] })
   cbs.register_transform_data("tr", fn(_c, r) {
     [@computations.TransformRowOutput::relation(source_id=r.id().unwrap_or(""), target_id=r.get("peer").bind(@axiom.SqlValue::as_text).unwrap_or(""), properties=props(r))]
   })
@@ -116,7 +116,7 @@ async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise E
   }
   let s1 = tw.create_fact("Src", Map([("num", Int(41L)), ("note", t("given")), ("peer", t(peer))])).id().unwrap_or("")
   let s2 = tw.create_fact("Src", Map([("note", t("auto")), ("peer", t(peer))])).id().unwrap_or("")
-  println("MT " + db + " created: " + show())
+  println((if only_link { "ML " } else { "MT " }) + db + " created: " + show())
   let steps : Array[(String, String, Map[String, @axiom.SqlValue])] = [
     ("given: note only", s1, Map([("note", t("given2"))])), ("auto: note only", s2, Map([("note", t("auto2"))])),
     ("given: num 41 -> 42", s1, Map([("num", Int(42L))])), ("auto: num none -> 7", s2, Map([("num", Int(7L))])),
@@ -124,15 +124,16 @@ async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise E
   for st in steps {
     let (l, id, patch) = st
     let r = try { ignore(tw.update_fact("Src", @axiom.MatchExp::Eq("id", t(id)), patch)); "accepted" } catch { e => "REFUSED " + @debug.to_string(e).replace_all(old="\n", new=" ") }
-    println("MT " + db + " " + l + ": " + r + " | " + show())
+    println((if only_link { "ML " } else { "MT " }) + db + " " + l + ": " + r + " | " + show())
   }
 }
 
 ///|
 async test "z51m transforms pass a sequence value on" {
-  let s = @axiom.SqliteDriver::open_memory()
-  let d : &@axiom.DatabaseDriver = s
-  z51mt_run("sqlite", d)
-  d.close()
-  let _ : Unit = @axiom.with_isolated_pg_db("z51mt", async fn(pg) { z51mt_run("postgres", pg) })
+  for only_link in [false, true] {
+    let d : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+    z51mt_run("sqlite", d, only_link)
+    d.close()
+    let _ : Unit = @axiom.with_isolated_pg_db("z51mt" + (if only_link { "l" } else { "" }), async fn(pg) { z51mt_run("postgres", pg, only_link) })
+  }
 }
