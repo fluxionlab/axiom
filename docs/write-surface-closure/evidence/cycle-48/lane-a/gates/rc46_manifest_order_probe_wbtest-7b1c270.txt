@@ -1,0 +1,4 @@
+# src/migration/rc46_manifest_order_probe_wbtest.mbt on src/ of 7b1c270
+[fluxionlab/axiom] test migration/rc46_manifest_order_probe_wbtest.mbt:154 ("c46 review probe: manifest records sorted Properties for the task table name") failed: fluxionlab/axiom/migration.MigrationError.Runtime
+Total tests: 1, passed: 0, failed: 1.
+exit=2
