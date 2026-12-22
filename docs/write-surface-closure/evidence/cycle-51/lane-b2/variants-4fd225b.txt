@@ -1,0 +1,676 @@
+# tree: 4fd225b; line numbers: baseline e225a67
+
+## control
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2; 492(x2) 503(x2)
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4; 631 640 672 708
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5; 1724 1729 1734 1760 1849(x2)
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5; 2152 2188 2193 2221 2225
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+C2-56 [postgres, block 8]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5; 2152 2188 2193 2221 2225
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## tw-no-guard
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 16; ok: 14; FAILED: 466(2 of 2) 489(2 of 2); not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 5
+   assertions: 38; ok: 33; FAILED: 696(5 of 5) 732 736; not reached: 690 691
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 10
+   assertions: 26; ok: 11; FAILED: 1758 1783 1803 1823 1847(2 of 2); not reached: 1752 1753 1776 1777 1797 1798 1817 1818 1838 1839
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 4
+     2203 (x1 of 1): err Storage(   Driver(     UniqueViolation(       constraint=Some("rel_OrderTag.source_id, rel_OrderTag.target_id"),       message="UNIQUE constraint failed: rel_OrderTag.source_id, rel_OrderTag.target_id",     ),   ), )
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 14; FAILED: 2184(3 of 3); not reached: 2177 2178 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+
+## tw-no-guard-on-create-fact
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 16; ok: 14; FAILED: 466(2 of 2) 489(2 of 2); not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 9
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+   assertions: 26; ok: 14; FAILED: 1758 1803 1823 1847(2 of 2); not reached: 1752 1753 1797 1798 1817 1818 1838 1839
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 7
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+   assertions: 25; ok: 19; FAILED: 2184(3 of 3) 2251(2 of 2); not reached: 2177 2178 2245 2246
+
+## awc-no-guard
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## guard-without-inline-fk
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 10
+   assertions: 26; ok: 5; FAILED: 1717 1718 1719 1720 1721 1722 1758 1783 1803 1823 1847(2 of 2); not reached: 1752 1753 1776 1777 1797 1798 1817 1818 1838 1839
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## guard-without-inline-fk-of-members
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 6
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+   assertions: 26; ok: 21; FAILED: 1721 1722 1847(2 of 2); not reached: 1838 1839
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## derived-without-process-and-trigger-patches
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 16; ok: 14; FAILED: 466(2 of 2) 489(2 of 2); not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## tw-refuses-ordinary-1
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 0, failed: 1.
+   writes: 5 calls; returned: 2
+     672 (x1 of 1): err DerivedFieldWriteForbidden(entity="FileNode", field="variant")
+     683: NOT REACHED
+     708: NOT REACHED
+   assertions: 38; ok: 18; FAILED: none; not reached: 690 691 696 722 723 729 730 731 732 736 740 744 748 760 761 762 770 771 784 811
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:247 ("Properties + RecordPatch full pipeline, DerivedFieldGuard precision, same-table coexistence without false cycles, and consolidated event") failed: fluxionlab
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 0, failed: 1.
+   writes: 10 calls; returned: 3
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1760 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="variant")
+     1766: NOT REACHED
+     1788: NOT REACHED
+     1808: NOT REACHED
+     1829: NOT REACHED
+     1849: NOT REACHED
+   assertions: 26; ok: 13; FAILED: none; not reached: 1776 1777 1783 1797 1798 1803 1817 1818 1823 1838 1839 1847 1853
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1753 ("External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members"
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 0
+     2152 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="variant")
+     2168: NOT REACHED
+     2188: NOT REACHED
+     2193: NOT REACHED
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 9; FAILED: none; not reached: 2160 2161 2162 2177 2178 2184 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+
+## tw-refuses-ordinary-2
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 0, failed: 1.
+   writes: 10 calls; returned: 4
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 1): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1849 (x1 of 1): err DerivedFieldWriteForbidden(entity="StdOrder", field="variant")
+   assertions: 26; ok: 25; FAILED: none; not reached: 1853
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:1753 ("External ComputationBinding Invariant A: external ComputationBinding(Relation) guards inline FK on ManyToOne, OneToMany, OneToOne, and MergedEntity members"
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 3
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2221 (x1 of 1): err DerivedFieldWriteForbidden(entity="BugItem", field="variant")
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 20; FAILED: none; not reached: 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+
+## tw-refuses-ordinary-3
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 2
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2193 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="variant")
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 15; FAILED: none; not reached: 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+
+## tw-returns-only-id
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 25; FAILED: 1853(2 of 2); not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 23; FAILED: 2229 2230; not reached: none
+
+## tw-no-before-commit
+C2-53 [sqlite, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 23; FAILED: 729; not reached: 730 731 732 736 740 744 748 760 761 762 770 771 784 811
+
+## tw-before-commit-without-own-event
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 37; FAILED: 748; not reached: none
+
+## tw-no-propagate
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 18; FAILED: 662 663 667 722 723 729; not reached: 730 731 732 736 740 744 748 760 761 762 770 771 784 811
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 21; FAILED: 2160 2161 2162 2200; not reached: none
+
+## no-initialization-of-created-rows
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 21; FAILED: 2160 2161 2162 2200; not reached: none
+
+## no-initial-state-on-insert
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+
+## no-initial-state-on-insert-and-no-propagate
+C2-53 [sqlite, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 17; FAILED: 662 663 667 668 722 723 729; not reached: 730 731 732 736 740 744 748 760 761 762 770 771 784 811
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 15; FAILED: 542(2 of 2); not reached: none
+
+## patch-writes-one-event-per-column
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 33; FAILED: 729 731 744 760 762; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 1, failed: 0.
+   writes: 8 calls; returned: 5
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="BugItem", field="triage_state")
+     2236 (x1 of 2): err DerivedFieldWriteForbidden(entity="TaskItem", field="triage_owner")
+   assertions: 25; ok: 25; FAILED: none; not reached: none
+
+## division-by-zero-gives-null
+C2-64 [both databases, block 0]: Total tests: 1, passed: 0, failed: 1.
+   writes: 4 calls; returned: 2
+     446 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 13; FAILED: 533(5 of 5) 542; not reached: 661
+   ended by: [fluxionlab/axiom] test v2_patch_and_rsm_contracts_test.mbt:721 ("patch_eval_div_mod_zero_parity: sync and async If, SubDecimal, AddInt, SubInt, CheckConstraint CASE, and Div/Mod zero parity on SQLite and real PostgreSQL") failed:
+
+## bound-entity-column-not-null
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 0
+     2152 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("Order.badge"),       message="NOT NULL constraint failed: Order.badge",     ),   ), )
+     2168: NOT REACHED
+     2188: NOT REACHED
+     2193: NOT REACHED
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 9; FAILED: none; not reached: 2160 2161 2162 2177 2178 2184 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+C2-56 [postgres, block 8]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 0
+     2152 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("badge"),       message="null value in column \"badge\" of relation \"Order\" violates not-null constraint",     ),   ), )
+     2168: NOT REACHED
+     2188: NOT REACHED
+     2193: NOT REACHED
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 9; FAILED: none; not reached: 2160 2161 2162 2177 2178 2184 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2568 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL de
+
+## bound-relation-column-not-null
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 2
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2193 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("rel_OrderTag.computed_weight"),       message="NOT NULL constraint failed: rel_OrderTag.computed_weight",     ),   ), )
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 15; FAILED: none; not reached: 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+C2-56 [postgres, block 8]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 2
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2193 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("computed_weight"),       message="null value in column \"computed_weight\" of relation \"rel_OrderTag\" violates not-null constraint",     ),   ), )
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 15; FAILED: none; not reached: 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2568 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL de
+
+## bound-member-column-not-null
+C2-64 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 2
+     446 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x2 of 2): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+   assertions: 16; ok: 16; FAILED: none; not reached: none
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 4
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 3
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2221 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("WorkItem.triage_state"),       message="NOT NULL constraint failed: WorkItem.triage_state",     ),   ), )
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 20; FAILED: none; not reached: 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2561 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
+C2-56 [postgres, block 8]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 3
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2203 (x1 of 1): err DerivedFieldWriteForbidden(entity="OrderTag", field="computed_weight")
+     2221 (x1 of 1): err Storage(   Driver(     NotNullViolation(       column=Some("triage_state"),       message="null value in column \"triage_state\" of relation \"WorkItem\" violates not-null constraint",     ),   ), )
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 20; FAILED: none; not reached: 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2568 ("External ComputationBinding Invariant C (PostgreSQL): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL de
+
+## ids-of-no-row
+C2-55 [sqlite, block 5]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 5
+     1743 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1766 (x1 of 1): err DerivedFieldWriteForbidden(entity="Order", field="owner")
+     1788 (x1 of 1): err DerivedFieldWriteForbidden(entity="Member", field="team")
+     1808 (x1 of 1): err DerivedFieldWriteForbidden(entity="User", field="profile")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="StdOrder", field="assigned_user")
+     1829 (x1 of 2): err DerivedFieldWriteForbidden(entity="VipOrder", field="assigned_user")
+   assertions: 26; ok: 26; FAILED: none; not reached: none
+
+## drop-1
+C2-53 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3
+     672: left out by the variant
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+   assertions: 38; ok: 38; FAILED: none; not reached: none
+C2-56 [sqlite, block 7]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 8 calls; returned: 2
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2193: left out by the variant
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 15; FAILED: 2199; not reached: 2200 2211 2212 2217 2229 2230 2245 2246 2251
+C2-64 [both databases, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 4 calls; returned: 1
+     446 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+     492: left out by the variant
+   assertions: 16; ok: 4; FAILED: none; not reached: 562 563 567 568 586 587 607 633 634 638 639 661
+
+## drop-2
+C2-53 [sqlite, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 5 calls; returned: 3
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="badge")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_name")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="proj_size")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="settled_at")
+     683 (x1 of 5): err DerivedFieldWriteForbidden(entity="FileNode", field="status")
+     708: left out by the variant
+   assertions: 38; ok: 21; FAILED: 722 723 729; not reached: 730 731 732 736 740 744 748 760 761 762 770 771 784 811
+C2-64 [both databases, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 4 calls; returned: 1
+     446 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="ep_note")
+     469 (x1 of 1): err DerivedFieldWriteForbidden(entity="ParityAccount", field="due_hits")
+     503: left out by the variant
+   assertions: 16; ok: 2; FAILED: 533(5 of 5); not reached: 542 562 563 567 568 586 587 607 633 634 638 639 661
+
+## id-of-no-tag
+C2-56 [sqlite, block 7]: Total tests: 1, passed: 0, failed: 1.
+   writes: 8 calls; returned: 2
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="badge")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="reason")
+     2168 (x1 of 3): err DerivedFieldWriteForbidden(entity="Order", field="status")
+     2193 (x1 of 1): err Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed")))
+     2203: NOT REACHED
+     2221: NOT REACHED
+     2225: NOT REACHED
+     2236: NOT REACHED
+   assertions: 25; ok: 15; FAILED: none; not reached: 2199 2200 2211 2212 2217 2229 2230 2245 2246 2251
+   ended by: [fluxionlab/axiom] test runtime/v2_properties_and_routing_test.mbt:2562 ("External ComputationBinding Invariant C (SQLite): external binding on nullable=false Property, Properties, Relation, and MergedEntity avoids NOT NULL deadlo
