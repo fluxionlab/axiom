@@ -86,24 +86,30 @@ priv enum EarlierRows {
 }
 
 ///|
-/// The Transforms of data in `rebuild_plan` that are on their record in place
-/// of another computation, each with that one.
+/// The computations in `rebuild_plan` that make the rows of their record anew
+/// and have no account of those there are, each with the earlier one on that
+/// record. A computation has an account if it kept one under the same id. When
+/// the identity of the record changes, all its rows go and none is asked for.
 fn replaced_computations(
+  table_map : @storage.EntityToTableMap,
   previous : MigrationManifest,
   next : MigrationManifest,
   rebuild_plan : Array[ComputationRebuildItem],
 ) -> Array[(ComputationManifest, ComputationManifest)] {
+  let new_identity = entities_of_new_identity(table_map, previous, next)
   let out : Array[(ComputationManifest, ComputationManifest)] = []
   for c in next.computations {
     if keeps_account_of_rows(c) &&
-      previous.has_no_earlier(c) &&
       rebuild_plan
       .iter()
       .any(item => item.computation_id == c.id && item.rebuild_output) &&
+      !(c.target_kind == "entity" &&
+      new_identity.contains(table_map.resolve_base_entity_name(c.target_record))) &&
       previous.computations
       .iter()
       .find_first(p => p.data_context == c.data_context)
-      is Some(earlier) {
+      is Some(earlier) &&
+      !(earlier.id == c.id && keeps_account_of_rows(earlier)) {
       out.push((c, earlier))
     }
   }
@@ -141,13 +147,13 @@ async fn rows_of_replaced_computations_in_tx(
       raise MigrationError::UnrebuildableComputation(
         data_context=c.data_context,
         computation_id=c.id,
-        reason="The computation '" +
-          earlier.id +
-          "' that '" +
+        reason="'" +
           c.id +
-          "' replaces on '" +
+          "' is to make the rows of '" +
           c.data_context +
-          "' kept no account of the rows it made, and there are rows. Remove '" +
+          "' anew, and the computation '" +
+          earlier.id +
+          "' kept no account of those it made there, so that they cannot be told from others. Remove '" +
           earlier.id +
           "' in a migration of its own; the takeover by '" +
           c.id +
@@ -167,11 +173,16 @@ async fn require_account_of_replaced_rows(
   next : MigrationManifest,
   rebuild_plan : Array[ComputationRebuildItem],
 ) -> Unit raise MigrationError {
-  let replaced = replaced_computations(previous, next, rebuild_plan)
+  let cap = @kernel.Cap::mint()
+  let replaced = replaced_computations(
+    controller.storage(cap).table_map,
+    previous,
+    next,
+    rebuild_plan,
+  )
   if replaced.is_empty() {
     return
   }
-  let cap = @kernel.Cap::mint()
   with_migration_tx(
     controller.driver(cap),
     @driver.IsolationLevel::ReadCommitted,
@@ -188,10 +199,12 @@ async fn require_account_of_replaced_rows(
 
 ///|
 /// Whether `c` keeps under its id which rows it made: of the computations of
-/// whole records only a Transform of data does.
+/// whole records only a Transform of data does, unless a worker makes them. It
+/// is also the only one whose rows a migration makes anew by itself.
 fn keeps_account_of_rows(c : ComputationManifest) -> Bool {
   c.computation_type == "Transform" &&
   !c.is_event_based &&
+  !c.is_async &&
   c.target_kind is ("entity" | "relation")
 }
 

@@ -2871,6 +2871,28 @@ priv struct RecomputePlanMetadata {
 }
 
 ///|
+/// The base entities whose identity in `next` is not the one they had, if any,
+/// in `previous`.
+fn entities_of_new_identity(
+  table_map : @storage.EntityToTableMap,
+  previous : MigrationManifest,
+  next : MigrationManifest,
+) -> Map[String, Bool] {
+  let earlier : Map[String, Json?] = Map([])
+  for e in previous.entities {
+    earlier.set(e.name, e.identity_json)
+  }
+  let out : Map[String, Bool] = Map([])
+  for e in next.entities {
+    if e.identity_json is Some(_) &&
+      earlier.get(e.name).unwrap_or(None) != e.identity_json {
+      out.set(table_map.resolve_base_entity_name(e.name), true)
+    }
+  }
+  out
+}
+
+///|
 fn prepare_recompute_plan_metadata(
   controller : @runtime.Controller,
   previous_manifest : MigrationManifest,
@@ -2945,24 +2967,11 @@ fn prepare_recompute_plan_metadata(
     rebuild_plan, next_manifest, comp_by_id, rank_by_ctx,
   )
 
-  let prev_entity_identity_by_name : Map[String, Json?] = Map([])
-  for pe in previous_manifest.entities {
-    prev_entity_identity_by_name.set(pe.name, pe.identity_json)
-  }
-  let identity_changed_entities : Map[String, Bool] = Map([])
-  for ne in next_manifest.entities {
-    if ne.identity_json is Some(_) {
-      let prev_id = prev_entity_identity_by_name.get(ne.name).unwrap_or(None)
-      if prev_id != ne.identity_json {
-        identity_changed_entities.set(
-          controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
-            ne.name,
-          ),
-          true,
-        )
-      }
-    }
-  }
+  let identity_changed_entities = entities_of_new_identity(
+    controller.storage(@kernel.Cap::mint()).table_map,
+    previous_manifest,
+    next_manifest,
+  )
   let deferred_identity_entities : Map[String, Bool] = Map([])
   let reset_for_identity_change : Map[String, Bool] = Map([])
   takeover_by_ctx.each(fn(dc, pair) {
@@ -3419,7 +3428,12 @@ async fn run_migration_recomputations_in_tx(
   let rows_of_replaced = rows_of_replaced_computations_in_tx(
     controller.storage(@kernel.Cap::mint()),
     tx,
-    replaced_computations(previous_manifest, next_manifest, rebuild_plan),
+    replaced_computations(
+      controller.storage(@kernel.Cap::mint()).table_map,
+      previous_manifest,
+      next_manifest,
+      rebuild_plan,
+    ),
   )
   clear_state_of_earlier_targets_in_tx(
     controller, tx, previous_manifest, next_manifest,
