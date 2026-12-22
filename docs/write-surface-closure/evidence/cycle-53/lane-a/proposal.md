@@ -20,7 +20,7 @@
 
 其后只有测试与注释：`c74be0f`（作废的测试不用新接口，才能放到旧代码上编译）、`28288b6` 与它之前的一个文档注释提交、`ebbfc6d`。产品代码在 `ceac3b6` 定稿，`src/` 在 `ebbfc6d` 定稿。
 
-1. **一个物理列一条声明**（`src/core/compile.mbt`）。唯一属主的核对与授权规则改用同一个展开 `expand_derived_field_owners`，含视图。授权规则问「这一列属于谁」时用的就是这个展开，所以编译通过之后答案至多一个。由计算拥有、以外键存储的关系，外键列不与任何别的关系共用。点名写的键列由 `validate_named_write_columns` 核对：不属于别的声明，并且这条计算写得到。运行期对宿主键列的再核对问的是同一个条件，已删去；删之前把它改为 `abort` 跑过全量，没有一次到达（`E/01-host-key-recheck-implied.txt`）。
+1. **一个物理列一条声明**（`src/core/compile.mbt`）。唯一属主的核对与授权规则改用同一个展开 `expand_derived_field_owners`，含视图。授权规则问「这一列属于谁」时用的就是这个展开，所以编译通过之后答案至多一个。由计算拥有、以外键存储的关系，外键列不与任何别的关系共用。点名写的键列由 `validate_named_write_columns` 核对：不属于别的声明，并且这条计算写得到。运行期对宿主键列的再核对已删去。删之前把它改为 `abort` 跑过全量，没有一次到达（`E/01-host-key-recheck-implied.txt`）；又把旧代码放进探针，与现在的规则在枚举出的声明上逐一比较，编译接受而旧的会拒的只有一种形状，见第 4 节第 7 条。
 2. **字典名**（`src/core/schema.mbt`）。报 `InvalidIdentifier(kind="RealDictionary")`；`Schema::new` 同样。
 3. **序号**（`src/runtime/protocol.mbt`、`row_insert.mbt`）。计算给的序号不进改行的语句：先取出，与已有的行比，相同就继续写其余的列，不同就报 `DerivedFieldWriteForbidden`；写之后对改到的行再比一次，挡住两步之间别的事务建出的行。按键写入时，号只作为新行的值。
 4. **全局值**（`src/storage/global_state.mbt` 的 `change_global_value_in_tx`）。比较、写入、造事件在一处，值没有变就没有事件。上下文方法把事件记进这次调用的写入事件，与写行相同；返回 `Value` 与异步结果都经它。
@@ -50,18 +50,22 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 ## 4. 偏离与请主 agent 定的事
 
 1. **没有点名而改的既有断言**，都因性质直接相反：一列两个属主（1 块）、写不了的键列（4 块）、给已有的行改号（2 块）。逐条在 `test-changes.md`。
-2. **第 1 条比复评的试改多拒三种声明**，都是照旧编译、每次派发必然失败的：外键列与由计算拥有的关系共用（合并与输入、视图与基两个方向）；关系的 `id` 作 `KeyedProjection` 的键；连接表、对端、存进合并关系的关系的端点作宿主键。
+2. **第 1 条比复评的试改多拒三种声明**，都符合设计写的性质。(a) 由计算拥有的关系，外键列与别的关系共用（合并与输入、视图与基，两个方向）：原来能编译，两方写同一列。(b) 关系的 `id` 作 `KeyedProjection` 的键，(c) 连接表、对端、存进合并关系的关系的端点作宿主键：原来能编译，每次派发必然失败。
 3. **范围与目标不相配时报 `Unsupported`**，不用复评试改里的 `ComputationFailed`：这是调用方给错了参数，不是计算失败。
 4. **给有号的行写空值也被拒**。`Transform` 的输出若对有号的行显式给空，原来会把号清掉，现在失败。不给这一列的不受影响。
 5. **不存在的列也归属到计算**（`Storage(UnknownProperty)` → `ComputationFailed`），D-19 只写了越出。
 6. **`NaN`**：值为 `NaN` 时与自身不等，再写一次仍有事件。三处旧的比较都如此，没有改。
+7. **删去的再核对有一种形状与编译的答案不同**：合并实体的两个输入各有一条端点名相同的关系，别的输入的那条由计算拥有。旧代码按物理表找外键，拒绝了本输入自己的键列，而且只在那条关系后声明时才拒。按「各输入的列各是各的」（`src/runtime/write_authorization_wbtest.mbt` 的「records that share a table …」），现在的放行是对的。这种声明的写在运行时仍不成功，原因是第 5 节第一项的第 4 条，没有越权的写。
+8. **`docs/architecture/axiom-v2-architectural-decisions.md` 第 77 行的「派生目标唯一写者定理」没有改**。它写的仍然成立，但没有说合并、视图的别名也算同一列。建议随 M-07 的文档一起补，请定。
 
 ## 5. 要登记账本的内容
 
-- **不在本步范围、没有改的三处**（都不涉及计算的写权限）：
+- **设计 D-19 P1 的排除表加四行**：`insert_pending_task_in_tx`、`invalidate_unapplied_in_tx`、`upsert_scheduled_trigger_in_tx`、`cancel_scheduled_trigger_by_key_in_tx`，依据在 `E/p1/facts.md`。
+- **不在本步范围、没有改的四处**（都不涉及计算的写权限）：
   1. 两条都没有计算的关系，经视图与基共用一个外键列，仍被接受。
   2. 视图上的关系，外键列名与基的属性同名时，外键列不会被建出来，编译接受。
   3. `src/core/compiler_passes.mbt` 的 `inline_fk_map` 没有排除存进合并关系的关系。
+  4. `auto_create_host` 的宿主是合并实体的输入时，建宿主总是失败：`ON CONFLICT` 与唯一约束不匹配，两库相同，与关系无关。失败关闭，既有行为（`E/02-host-key-recheck-compared.txt`、`E/probes/`）。
 - **OOS-26 的升级说明要加的**：第 1、2 条使原来能编译的声明不再编译；改号被拒；经上下文写全局值现在会引起下游计算；异步返回的越出由 `DerivedFieldWriteForbidden` 变为 `ComputationFailed`，回调自己越权则相反；`invalidate_unapplied_tasks` 对没有行的目标给一行的范围时报错。
 - **以前各步的变体**：`mut50` 里「异步回写全局值的次序」改的那几行已不存在，该变体作废。
 - **PR 描述里要点出的机制条目数**：`compile-validation` 加 2，`incremental-derivation` 加 2，`admission-policy` 加 1，`error-classification` 首次出现。

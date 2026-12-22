@@ -4,7 +4,7 @@
 issue: #23
 tier: full
 mechanism: error-classification
-module: computations, async_computations
+module: computations, async_computations, runtime
 lanes: facade-e2e, pg
 status: closed
 fix-commit: f037f721fbff2f66ba14451df01afdd8be8e265e
@@ -37,7 +37,7 @@ fix-commit: f037f721fbff2f66ba14451df01afdd8be8e265e
   | `src/computations/transform.mbt` | 数据轨对齐的行与连接（建、改），事件轨的行与连接 |
   | `src/computations/keyed_projection.mbt` | 锁定后更新、按键写入、连接的建与改 |
   | `src/async_computations/handle.mbt` | 结果里的行与连接，当场应用与送达后应用共用 |
-  | `src/migration/recompute_executor.mbt` | 迁移重算替计算写的位置，由该任务同一步的另一路改用同一个函数 |
+  | `src/migration/recompute_executor.mbt` | 本条的修复没有改。派给该任务同一步的另一路改用同一个函数，本条没有核对 |
 
   `Value` 写的总是目标自己的列，不会越出。
 - red-first 证明：`bash scripts/escape-proof.sh --target <native|js> src ac33ea2 'output attribution*'` → 7 块里 6 块失败，`ESCAPE-PROOF: red [test-failure]`，通过的一块是合法输出的对照；修复后 7 块通过，native 与 js（`E/green/`）。7 块里有两块（连接换端、`setup` 全量计算）是修复之后补的。

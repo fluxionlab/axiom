@@ -41,9 +41,13 @@ fix-commit: 005b01fcd501d26f5c718534f808a3190a24d50a
   | 由计算拥有、以外键存储的关系 | 外键列按宿主实体展开，不与任何别的关系共用 |
   | 点名写的键列（`KeyedProjection`、`auto_create_host`） | `validate_named_write_columns`：不属于别的声明，并且是这条计算写得到的列 |
 
-  不在本条：两条都没有计算的关系共用一个外键列仍被接受。它不涉及计算的写权限，交该任务登记。
+  不在本条，交该任务登记：
+  - 两条都没有计算的关系共用一个外键列仍被接受。它不涉及计算的写权限。
+  - `auto_create_host` 的宿主是合并实体的输入时，建宿主的语句总是报 `ON CONFLICT` 与唯一约束不匹配，两库相同，与有没有关系无关（`E/02-host-key-recheck-compared.txt` 后一半）。没有写入任何行。
 - red-first 证明：`bash scripts/escape-proof.sh --target <native|js> src bccb5bb 'declared column owner*'` → 4 块全部失败，`ESCAPE-PROOF: red [test-failure]`；修复后 4 块通过，native 与 js（`E/green/`）。
-- 运行期再核对的删除：把那一段改为 `abort` 后跑 native 全量，1115 个测试通过，没有一次到达（`E/01-host-key-recheck-implied.txt`）；编译保证的是同一个条件，所以删去。
+- 运行期再核对的删除：两项证据。
+  1. 把那一段改为 `abort` 后跑 native 全量，1115 个测试通过，没有一次到达（`E/01-host-key-recheck-implied.txt`）。
+  2. 把旧的那一段原样放进探针，对枚举出的声明与现在的规则逐一比较（`E/02-host-key-recheck-compared.txt`，探针在 `E/probes/`）：宿主是普通实体、有视图的基、合并实体的输入，一至两条关系在三种基数、是否自关联、是否由计算拥有、两种次序上的组合。编译接受的 900 例里 864 例旧的也放行。其余 36 例都是一种形状：合并实体的两个输入各有一条端点名相同的关系，别的输入的那条由计算拥有。旧的核对按物理表找外键，把那一列当成本输入的，拒绝有误，且只在那条关系后声明时才拒。这种形状的写在运行时另有原因不能成功（见普查末尾）。
 - 既有测试：`src/core/accepts_manual_value_test.mbt`、`src/computation_write_authorization_test.mbt`、`src/runtime/write_authorization_wbtest.mbt` 里把两个属主或写不了的键列当作合法声明的块，改为在编译期被拒（该任务 `test-changes.md`）。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的复评查出）。
 - 依赖缺陷（仅 C2）：不适用。

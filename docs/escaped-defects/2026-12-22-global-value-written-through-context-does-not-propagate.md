@@ -34,9 +34,9 @@ fix-commit: 3bc5ce74587a5b10a0bd0885ab2693b43de41346
   | `ComputationContext::set_owned_global_value` | 经 `ERStorage::change_global_value_in_tx`，事件记进这次调用的写入事件 |
   | 调度器应用 `Value`（`src/runtime/scheduler.mbt`） | 同一个函数 |
   | 异步结果的应用（`src/async_computations/handle.mbt`） | 经 `set_owned_global_value` |
-  | 迁移重算（`src/migration/recompute_executor.mbt`） | 有自己的一份比较，由该任务同一步的另一路替换为同一个函数 |
+  | 迁移重算（`src/migration/recompute_executor.mbt`） | 本条的修复没有改：它有自己的一份比较。派给该任务同一步的另一路替换为同一个函数，本条没有核对 |
 
-  其余调用 `set_global_value_in_tx` 的位置写的是框架自己的键，不是声明的字典项。
+  其余调用 `set_global_value_in_tx` 的位置写的是框架自己的键，不是声明的字典项：外部过程与定时触发的结算标记（`src/async_computations/external_process.mbt`、`scheduled_trigger.mbt`），迁移写的状态机状态与序列计数器（`src/migration/state_machine_migration.mbt`、`recompute_executor.mbt`），`ComputationContext::set_internal_state`。
 - red-first 证明：`bash scripts/escape-proof.sh --target <native|js> src c093e66 'global value events*'` → 2 块全部失败，`ESCAPE-PROOF: red [test-failure]`；修复后通过，native 与 js（`E/green/`）。
 - 既有测试：没有改动断言。
 - 最小 schema 复现（下游报告时必填）：不适用（该任务的执行中查出）。
