@@ -1,0 +1,8 @@
+escape-proof: package src, target native, pre-fix ref 9174d67 (9174d67), filter 'computation_context_encapsulation*'
+escape-proof: overlaid 55 test file(s) from the working tree
+escape-proof: building tests...
+scripts/escape-proof.sh: child setpgid (52374 to 52374): Operation not permitted
+escape-proof: running tests...
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

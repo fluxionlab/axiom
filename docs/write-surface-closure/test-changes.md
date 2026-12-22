@@ -361,6 +361,14 @@
 - **还原命令。** `python3 -I docs/write-surface-closure/evidence/cycle-50/lane-a/restore/restore_payloads.py b3fda4d 8e161af`（仓库根目录）。它只在上述三种位置把载荷补回，15 个文件还原后与 `b3fda4d` 逐字节相同，所以断言与其余代码都没有改动。同一命令在 `b3fda4d` 的文本上给每一处载荷分类：载荷是所在块里新建的空数组、交回之前只作为写方法（或以上下文为首个实参的辅助函数）的事件出参使用的，记 `plain`，其余记 `SEPARATE`。40 处载荷，分出 0 处，因此没有单元进第二类。对照组 `restore/control.mbt.txt` 的 7 个单元里，断言依赖载荷的 5 个（编造一条、清空、重复一条、手工填入、回调返回编造的一条）都被分出，另 2 个不分出。输出：`restore/restore.txt`。
 - **测试数。** 这 15 个文件没有增删测试块。
 
+### M-04 第 (6a) 步：`ComputationContext::ensure_group_host_by_key` 与 `ComputationContext::advance_external_process_fence` 加闸
+
+- **文件名单。** `git diff --name-only --diff-filter=M 9174d67 cc6e9c7 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md'` 共 3 个，各 1 处，都是 `advance_external_process_fence` 的调用：`src/v2_patch_and_rsm_contracts_test.mbt`、`src/runtime/v2_runtime_contracts_test.mbt`、`src/runtime/computation_recorded_events_wbtest.mbt`（第 50 圈新增的文件）。`ensure_group_host_by_key` 没有测试调用它。
+- **唯一的记号。** 调用处多一个 `@kernel.Cap::mint()` 实参，再经 `moon fmt`（设计契约 3 B 类第 2 条；账本 N-85 (4)）。
+- **还原命令。** `python3 -I docs/write-surface-closure/evidence/cycle-51/lane-a2/restore.py 9174d67 cc6e9c7 <暂存目录>`：去掉这个实参再 `moon fmt`，3 个文件与 `9174d67` 逐字节相同（`restore.txt`），断言没有改动。
+- **R-07 第一个分支。** 根包的一处触发：`src/v2_patch_and_rsm_contracts_test.mbt` 第 1469 行在 Custom 回调里，被测对象就是这个方法的拒绝。它所在的单元 `run_computation_context_encapsulation_negative_suite` 在第 (2) 步已触发并在第 (3) 步裁定过（C2-65），本步的一处见「第二类」的「M-04 第 (6a) 步」一节。另两处在子包 `src/runtime`，不触发（R-07 释义）。
+- **测试数。** 这 3 个文件没有增删测试块。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-04 第 (2) 步：R-07 第一个分支触发的单元
@@ -448,6 +456,14 @@
 - **反向替换。** 步提交上按契约 3 B 类反向替换后，本单元与基线差 3 个差异块，都在本单元之内，都是上面的 3 行声明：基线第 874 行之后插入实体属性、第 897 行与第 928 行的属性列表各加一项（`evidence/cycle-43/lane-a/06-rev-compare-8815f70.txt`，该文件「screening table」中 C2-54 一行两栏为 NO，文件级比对 3 个差异块都标 `inside C2-54`）。所以「断言未变」这一句不由命令给出，由这 3 个差异块的内容给出。
 - **测试结果。** 修复提交上单元在 native、js 通过（`ci.sh`）；修复前的提交上它也通过（`evidence/cycle-43/lane-a/08-escape-proof-nearest-tests.txt`）：它只覆盖声明了的一侧。
 - **`register_computation` 的两处调用**（基线 1032–1033）以铸造的能力调用加闸的入口，不在回调体里，按设计契约 3 C 类「加闸、未删除的符号」的「范围」一条不因此入第二类，本步不裁定。
+
+### M-04 第 (6a) 步：C2-65 里第二个加闸的符号（R-07 第一个分支，工作者处置，第 51 圈 A 路）
+
+`run_computation_context_encapsulation_negative_suite` 的模式 `forbid_fence_escalation` 在 Custom 回调里调用 `ComputationContext::advance_external_process_fence`（基线 `e225a67` 第 1441 行，`cc6e9c7` 第 1469 行）。这个符号在本步加闸。单元的其余各组在第 (3) 步已处置（C2-65），本步没有碰。
+
+| 组 | 基线行 | 涉及的写面 | 断言 | 处置 | 理由 |
+|---|---|---|---|---|---|
+| G2 加闸的第二组 | 1440–1444；断言在循环（`cc6e9c7` 第 1560 行起的名单）中这一模式的一次 | `ComputationContext::advance_external_process_fence`（加闸，未删除） | 计算的回调推进围栏时，引起它的写报 `DerivedFieldWriteForbidden` 并整体回滚 | 留在加闸的入口 | (i) 去掉能力实参后整个文件与 `9174d67` 逐字节相同（`evidence/cycle-51/lane-a2/restore.txt`），与基线的比对沿用 C2-65 的一行。(ii) 模块之内仍到达被断言行为的路径：`src/async_computations/external_process.mbt:1220` 调用这个方法，它的第一句（`src/runtime/protocol.mbt:1026`）在上下文不属于钩子时报这个错误，先于任何写入。读码限定：那条路径上的上下文总是钩子的，拒绝分支不会被命中；被断言的是这句检查，它在每一次调用上都先执行 |
 
 ### M-01 第 4 步：删除 `Controller` 与 `BusinessTransactionScope` 上的四个原子写方法
 
@@ -912,6 +928,12 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/migration/async_task_table_target_key_migration_wbtest.mbt` | 卡片 4 的迁移一半 | 白盒（复用本包测试的 `between_migrate`、`between_statuses`、`tidm_def`），两个测试块，各两库：迁移建出声明的任务表并写入两条任务，挂上把声明的列写成一列的定义后被拒、没有第二张任务表，删掉计算的迁移清空声明的那张表。在 `7b1c270` 与 `648c0d3` 上失败，native 与 js；对照（定义与声明同列）在修复前后都通过 |
 | `src/runtime/computation_target_key_test.mbt` | 设计 D-11 (ii)、D-12 的按声明注册，与直接注册的覆盖判断（卡片 4） | 包级黑盒，三个测试块，SQLite，复用 `OwnerProbeHandle`：handle 报告把声明的列写成一列的目标时，工厂构造的与按声明注册的都在 `setup` 被拒，直接注册的不顶掉声明的计算；换序与重复的写法照旧视为同一目标。在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js |
 | `src/core/binding_target_key_test.mbt` | 设计 D-12 A1「钉住」的「键是身份的单射编码」 | 包级黑盒，三个测试块，native、js 与 wasm-gc：标识符组成的目标的键与绑定的默认 id 逐字节固定（修复前后都通过）；重复的列不改变键；名字含分隔符、转义符与空名的几组目标各有自己的键（后两块在 `7b1c270` 与 `648c0d3` 上失败）。五个文件的判别见 `evidence/cycle-51/lane-a/mutations.txt` |
+| `src/computation_write_authorization_test.mbt` | 设计 D-19 的 P2、D-11 (iii)、契约 1 A 类第 (8) 段的模块之内一半；台账 `docs/escaped-defects/2026-12-22-computation-writes-columns-and-hosts-it-does-not-own.md`（`tier: full`） | 根包黑盒，49 个测试块，各两库，只经公开入口：每种写请求的越出与合法写入各成一块（对照见 `evidence/cycle-51/lane-a2/proposal.md` 第 4 节），另有异步两条路、应用输出时的错误归属、拒绝之后计算继续。在 `9174d67` 上 26 块失败，native 与 js；另 23 块是对照 |
+| `src/runtime/write_authorization_wbtest.mbt` | 设计 D-19：规则放行当且仅当声明允许，且放行之后实际写入都在允许集内（账本 N-84 (5)） | 白盒（写方法的上下文构造函数带能力参数，规则用例直接调用），六个测试块，SQLite 内存库。第一块穷举：schema 里每条绑定的目标与没有目标（17 个）× 12 个写方法的 13 种写法 × 每个记录 × 列的取法，19,652 个请求，放行 193 个，对照手写的允许表与库的前后快照。其余：字典（第 13 个写方法）与围栏、上下文持有属主的副本、拒绝时报出的记录与列、授权之后再给请求加列、与别的记录共用一张表的记录 |
+| `src/runtime/computation_declared_target_pinning_test.mbt` | 设计 D-11 (ii)：钉住的是声明的值，不是 handle 报告的写法（账本 N-85 (5)） | 包级黑盒，四个测试块，复用 `ctk_schema`、`ctk_handle`：工厂构造的、按声明注册的 handle 重复或换序报告声明的列时，留下的是声明的列；状态机报告的列集去重后留下，报告不归它的列或别的记录时被拒 |
+| `src/core/accepts_manual_value_test.mbt` | 设计 D-19 里手工序列列的一条（账本 N-85 (6)） | 包级黑盒，两个测试块，native、js 与 wasm-gc：只有声明了 `allow_manual_value` 的 `ScopedSequence` 独占的列为真；同一列另有属主时为假 |
+| `src/migration/computation_output_window_migration_wbtest.mbt` | 设计 D-13 (iii) (I1)：迁移应用计算输出之前先传播它经上下文写入的事件（第 50 圈验收记录「不阻塞的记录」要的补充，账本 N-84 (4)） | 白盒，两个测试块。产品代码在第 (5b) 步已满足，两块在 `9174d67` 上也通过；判别见 `evidence/cycle-51/lane-a2/mutations.txt` 的 G1–G3 |
+| `src/computation_callback_old_record_test.mbt` | 设计 D-13 (iii) (I3)：回调拿到的事件的 `old_record` 也是副本（同上） | 根包黑盒，一个测试块。在 `9174d67` 上也通过；判别见同一文件的 G4 |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

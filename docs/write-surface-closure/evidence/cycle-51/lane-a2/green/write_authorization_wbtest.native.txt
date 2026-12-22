@@ -1,0 +1,8 @@
+./_build/native/debug/test/runtime/runtime.whitebox_test.exe 'write_authorization_wbtest.mbt:3-4,5-6,0-3,4-5'
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:914 ("write authorization: a refusal names the record and the column that is not allowed") ok
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:1338 ("write authorization: records that share a table with others are decided by their own declarations") ok
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:674 ("write authorization: every write method changes only what the table of its owner allows") ok
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:805 ("write authorization: a dictionary entry and an attempt fence are written only by their owner") ok
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:846 ("write authorization: the owner of a context does not change with the value it was given") ok
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:1056 ("write authorization: columns added to a request after it was authorized are not written") ok
+Total tests: 6, passed: 6, failed: 0.

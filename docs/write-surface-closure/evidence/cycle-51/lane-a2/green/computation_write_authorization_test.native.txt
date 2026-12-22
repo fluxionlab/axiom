@@ -1,0 +1,51 @@
+./_build/native/debug/test/axiom.blackbox_test.exe computation_write_authorization_test.mbt:0-49
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:502 ("computation write authorization: creating an owned row with a column another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:553 ("computation write authorization: creating a row of an entity the computation does not own is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:570 ("computation write authorization: creating an owned row with its own columns and a manual sequence value is accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:485 ("computation write authorization: creating an owned row with an empty foreign key is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:616 ("computation write authorization: updating an owned row with the foreign key of a relation another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:536 ("computation write authorization: creating an owned row with a column a scheduled trigger writes is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:598 ("computation write authorization: updating an owned row with the foreign key of a relation no computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:466 ("computation write authorization: creating an owned row with the foreign key of a relation another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:449 ("computation write authorization: creating an owned row with the foreign key of a relation no computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:519 ("computation write authorization: creating the host row of an external process with its fence column is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:654 ("computation write authorization: updating the fence column of an external process is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:636 ("computation write authorization: updating a column of an owned row another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:690 ("computation write authorization: updating an owned row with its own columns is accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:672 ("computation write authorization: updating rows of an entity the computation does not own is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:714 ("computation write authorization: upserting an owned row with the foreign key of a relation no computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:788 ("computation write authorization: upserting a row of an entity the computation does not own is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:752 ("computation write authorization: upserting an owned row with a column another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:732 ("computation write authorization: upserting an owned row with the foreign key of a relation another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:770 ("computation write authorization: upserting an owned row with the fence column of an external process is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:806 ("computation write authorization: upserting owned rows with their own columns is accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:840 ("computation write authorization: deleting rows of an entity the computation does not own is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:853 ("computation write authorization: deleting an owned row is accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:876 ("computation write authorization: creating a link with a column another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:915 ("computation write authorization: writing links of a relation the computation does not own is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:895 ("computation write authorization: updating a column of an owned link another computation owns is refused") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:964 ("computation write authorization: writing links of an owned relation with its own columns is accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:986 ("computation write authorization: the computation that owns a relation whose foreign key is on another entity writes its links") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1010 ("computation write authorization: a computation of one column writes no other column through any of its write methods") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1071 ("computation write authorization: the computation of one column writes it on an entity and on a relation") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1124 ("computation write authorization: a computation continues after a refused write and only its accepted write is propagated") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1311 ("computation write authorization: rows an asynchronous computation returns at once cannot carry the foreign key of a relation") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1322 ("computation write authorization: rows a delivered asynchronous result carries cannot hold the foreign key of a relation") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1159 ("computation write authorization: a column the entity does not have is reported as unknown") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1344 ("computation write authorization: rows an asynchronous computation returns with their own columns are accepted") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1333 ("computation write authorization: rows an asynchronous computation returns cannot carry a column another computation owns") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1488 ("computation write authorization: a grouped aggregate creates no host row by a key its declaration does not name") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1475 ("computation write authorization: a grouped aggregate creates no host row when its declaration does not allow it") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1501 ("computation write authorization: a grouped aggregate creates the host row its declaration allows") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1640 ("computation write authorization: a grouped aggregate creates no host row by the fence column of an external process") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1631 ("computation write authorization: a grouped aggregate creates no host row by a column another computation owns") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1649 ("computation write authorization: a grouped aggregate creates no host row by the foreign key of a relation another computation owns") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1846 ("computation write authorization: a record patch with the foreign key of a relation fails the computation") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1658 ("computation write authorization: a grouped aggregate creates the host row its declaration keys by id") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1667 ("computation write authorization: a grouped aggregate creates the host row its declaration keys by the foreign key of a relation no computation owns") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1833 ("computation write authorization: a record patch with a column outside the declared target fails the computation") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1948 ("computation write authorization: a handle that repeats a declared column writes the declared target") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1859 ("computation write authorization: a record patch that deletes the row fails the computation when the target does not declare it") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1924 ("computation write authorization: a computation of one dictionary entry writes no other entry") ok
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1878 ("computation write authorization: outputs within the declared target are written") ok
+Total tests: 49, passed: 49, failed: 0.

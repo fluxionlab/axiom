@@ -1,0 +1,40 @@
+# cc6e9c7
+control: no binding => accepted
+Entity(View), Base.p owned => rejected: DuplicateDerivedOwner(  target="entity:View",  first_owner="filtered_entity:View",  second_owner="binding(compile_facts):w",)
+Entity(Base), View.p owned => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="View.p",)
+Entity(View), Entity(Base) => rejected: DuplicateDerivedOwner(  target="entity:View",  first_owner="filtered_entity:View",  second_owner="binding(compile_facts):w",)
+Entity(View) alone => rejected: DuplicateDerivedOwner(  target="entity:View",  first_owner="filtered_entity:View",  second_owner="binding(compile_facts):w",)
+Entity(Both), In1.p owned => rejected: DuplicateDerivedOwner(  target="entity:Both",  first_owner="merged_entity:Both",  second_owner="binding(compile_facts):w",)
+Entity(In1), Both.p owned => accepted derived(Both.p)=true derived(In1.p)=true derived(In2.p)=true
+Entity(Both), Entity(In1) => rejected: DuplicateDerivedOwner(  target="entity:Both",  first_owner="merged_entity:Both",  second_owner="binding(compile_facts):w",)
+Relation(LinkView), Link.p owned => rejected: DuplicateDerivedOwner(  target="relation:LinkView",  first_owner="filtered_relation:LinkView",  second_owner="binding(compile_facts):w",)
+Relation(LinkBoth), LinkA.p owned => rejected: DuplicateDerivedOwner(  target="relation:LinkBoth",  first_owner="merged_relation:LinkBoth",  second_owner="binding(compile_facts):w",)
+Relation(LinkA), LinkBoth.p owned => accepted derived(LinkBoth.p)=true derived(LinkA.p)=true derived(LinkB.p)=true
+Relation(BaseOwner) => accepted
+Property(Base.owner), the foreign key => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="Base.owner",)
+Properties(Base.[p,owner]) => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="Base.owner",)
+Property(Base.id) => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="Base.id",)
+machine owns the foreign key => rejected: UnknownReference(  owner_kind="RecordStateMachine",  owner_name="Base.status",  ref_kind="Property",  ref_name="Base.owner",)
+machine owns an undeclared column => rejected: UnknownReference(  owner_kind="RecordStateMachine",  owner_name="Base.status",  ref_kind="Property",  ref_name="Base.nope",)
+machine owns a column another binding owns => rejected: DuplicateDerivedOwner(  target="property:Base.p",  first_owner="binding(compile_facts):m",  second_owner="binding(compile_facts):o",)
+machine owns a column a view binding owns => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="View.p",)
+machine owns the fence of a process => rejected: DuplicateDerivedOwner(  target="property:Base.attempt",  first_owner="binding(compile_facts):m",  second_owner="external_process:proc",)
+Property(Base.attempt), the fence of a process => rejected: DuplicateDerivedOwner(  target="property:Base.attempt",  first_owner="binding(compile_facts):o",  second_owner="external_process:proc",)
+Property(View.p) and Property(Base.p) => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="w",  ref_kind="Property",  ref_name="View.p",)
+Property(Both.p) and Property(In1.p) => accepted derived(In1.p)=true
+auto host: Base.total by code => accepted derived(Base.total)=true
+auto host: Base.total by its own column => rejected: InvalidComputation(  owner="Base.total",  detail="auto_create_host requires host join key [total] on entity 'Base' to be 'id' or backed by an unconditional Entity.identity, UniqueConstraint, or unique BTree IndexSpec",)
+auto host: View.total by code => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="count",  ref_kind="Property",  ref_name="View.total",)
+auto host: In1.total by code => accepted derived(In1.total)=true
+auto host: Both.total by code => rejected: InvalidComputation(  owner="Both.total",  detail="auto_create_host target 'Both' must be a concrete non-derived Entity",)
+auto host: Base.total by p, Base.p owned => accepted derived(Base.p)=true
+auto host: Base.total by p, View.p owned => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="o",  ref_kind="Property",  ref_name="View.p",)
+auto host: View.total by p, Base.p owned => rejected: UnknownReference(  owner_kind="ComputationBinding",  owner_name="count",  ref_kind="Property",  ref_name="View.total",)
+auto host: Base.total by attempt, the fence => accepted derived(Base.attempt)=true
+auto host: Base.total by id => accepted
+View declares p: Entity(Base), View.p owned => accepted derived(View.p)=true derived(Base.p)=true
+View declares p: Property(View.p) and Property(Base.p) => accepted derived(View.p)=true derived(Base.p)=true
+View declares p: Entity(View), Base.p owned => rejected: DuplicateDerivedOwner(  target="entity:View",  first_owner="filtered_entity:View",  second_owner="binding(compile_facts):w",)
+View declares total: auto host View.total by code => rejected: InvalidComputation(  owner="View.total",  detail="auto_create_host target 'View' must be a concrete non-derived Entity",)
+View declares p: auto host Base.total by p, View.p owned => accepted derived(Base.p)=true
+Total tests: 1, passed: 1, failed: 0.

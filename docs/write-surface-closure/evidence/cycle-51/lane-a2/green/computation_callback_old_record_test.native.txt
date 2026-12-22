@@ -1,0 +1,3 @@
+./_build/native/debug/test/axiom.blackbox_test.exe computation_callback_old_record_test.mbt:0-1
+[fluxionlab/axiom] test computation_callback_old_record_test.mbt:89 ("computation callback event: each callback gets its own copy of the record an update replaced") ok
+Total tests: 1, passed: 1, failed: 0.
