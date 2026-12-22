@@ -1,0 +1,81 @@
+{
+ "files": [
+  "src/perceus_stress_test.mbt",
+  "src/runtime/v21_transactional_audit_test.mbt",
+  "src/v21_managed_worker_and_audit_facade_test.mbt",
+  "src/insert_time_rsm_initial_state_write_api_test.mbt",
+  "src/now_ms_default_insert_paths_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "A1 every callback runs twice",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "  for entry in self.transactional_audit_callbacks {\n    let _ = entry.name\n",
+     "new": "  for entry in [\n      ..self.transactional_audit_callbacks, ..self.transactional_audit_callbacks,\n    ] {\n    let _ = entry.name\n"
+    }
+   ]
+  },
+  {
+   "name": "A2 a dispatch that is not audited runs the callbacks",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if !defer_transactional_audit &&\n    is_tx_audit &&\n",
+     "new": "  if !defer_transactional_audit &&\n"
+    }
+   ]
+  },
+  {
+   "name": "A3 a business transaction collects the events of audited dispatches only",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      for ev in final_events {\n        self.audit_events.push(ev)\n      }\n      if is_transactional_audit_persistence(interaction.persistence) {\n",
+     "new": "      if is_transactional_audit_persistence(interaction.persistence) {\n        for ev in final_events {\n          self.audit_events.push(ev)\n        }\n"
+    }
+   ]
+  },
+  {
+   "name": "A4 a dispatch that is not audited keeps no full old record for the audit",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          force_audit_full_snapshot=!self.controller.transactional_audit_callbacks.is_empty(),\n",
+     "new": "          force_audit_full_snapshot=false,\n"
+    }
+   ]
+  },
+  {
+   "name": "A5 the callbacks see no delta",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "    isolation,\n    deltas,\n    interaction_names: eff_names,\n",
+     "new": "    isolation,\n    deltas: deltas.filter(_ => false),\n    interaction_names: eff_names,\n"
+    }
+   ]
+  },
+  {
+   "name": "A6 the error of a callback is passed over",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "        raise sanitize_runtime_error_with_keys(\n          lift_runtime_error(interaction_name, err),\n          secret_keys,\n          secret_values,\n        )\n      }\n    }\n  }\n}\n",
+     "new": "        ignore(\n          sanitize_runtime_error_with_keys(\n            lift_runtime_error(interaction_name, err),\n            secret_keys,\n            secret_values,\n          ),\n        )\n      }\n    }\n  }\n}\n"
+    }
+   ]
+  },
+  {
+   "name": "A7 a dispatch in a business transaction takes the clock of the transaction",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "          sched,\n          now_ms,\n          self.isolation,\n          use_for_update,\n",
+     "new": "          sched,\n          self.tx_started_at_ms,\n          self.isolation,\n          use_for_update,\n"
+    }
+   ]
+  }
+ ]
+}

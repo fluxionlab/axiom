@@ -1,0 +1,19 @@
+# evidence/process-review-3/variants.py <worktree> 5264e96 <scratch> migration-gaps/variants.json --trees 2
+   27.9  unchanged source: PASSES, 0 failing of 18 in the 2 selected files
+   30.1  2 trees ready, 7 variants
+   54.4  caught D3 scope with no row: only the single column: 2 failing of 18 (files, 24s)
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+   54.4  caught D4 inexact scope: only the single column: 1 failing of 18 (files, 24s)
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+   77.9  caught F1 the state is cleared only when something is rebuilt: 1 failing of 18 (files, 24s)
+            migration/computation_replaced_wbtest.mbt:349 ("a computation that moves to another target leaves its state behind also when nothing is rebuilt")
+   77.9  caught E1 a one as an integer deletes nothing: 1 failing of 18 (files, 24s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+  102.2  caught F2 an account that cannot be read is passed over: 1 failing of 18 (files, 24s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+  102.4  caught F3 an entry of another kind is passed over: 1 failing of 18 (files, 25s)
+            migration/computation_replaced_wbtest.mbt:729 ("a Transform declared in place of another whose account cannot be read makes no row")
+  124.3  caught F9 the account is one of every id that begins alike: 1 failing of 18 (files, 22s)
+            migration/computation_replaced_wbtest.mbt:770 ("a Transform declared in place of another deletes no row that a third one has an account of")
+  124.3  done: 7 caught

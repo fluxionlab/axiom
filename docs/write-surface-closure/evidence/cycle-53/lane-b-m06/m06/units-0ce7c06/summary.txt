@@ -1,0 +1,8 @@
+# rev 0ce7c06; baseline e225a67
+call sites: 98; in the table: 98 (BTS 71, STX 16, TAC 11)
+units: 32, of which with a call: 31; files: 23
+units by the holders called: BTS: 20, BTS+STX: 4, BTS+STX+TAC: 1, BTS+TAC: 1, STX: 1, TAC: 4, none: 1
+units with calls of the test writer: 20 (116 calls)
+units with an M-05 id: 20
+units without a counterpart on the baseline: 0
+proxy groups over deleted calls: 44; with the test writer: 111
