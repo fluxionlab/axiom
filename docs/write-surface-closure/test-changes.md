@@ -876,8 +876,8 @@
   - **(b) 的另一侧。** 让 `TestWriter` 多拦普通列或普通建链（`tw-refuses-ordinary-1` 至 `-3`）：测试在 C2-53 的 672，C2-55 的 1760、1849，C2-56 的 2152、2193、2221 中止。
   - **(a)** `create_fact` 只交还 `id`（`tw-returns-only-id`）：C2-55 的 1853，C2-56 的 2229、2230 不成立，其余成立。`update_fact` 不在提交前通知钩子（`tw-no-before-commit`）：C2-53 的 729 不成立，随后取第一个事件时中止。通知时少给写入自己的那个事件（`tw-before-commit-without-own-event`）：只有 748 不成立。
   - **(e)** 去掉 `TestWriter` 的传播（`tw-no-propagate`）：C2-53 的 662、663、667、722、723、729 不成立，随后中止；C2-56 的 2160–2162、2200 不成立；C2-55、C2-64 全部成立。不对新建的行做初始计算（`no-initialization-of-created-rows`）：C2-56 的同四条不成立，C2-53 全部成立，因为它的计算也由建行事件触发。改计算一侧：补丁按列分开写（`patch-writes-one-event-per-column`），C2-53 的 729、731、744、760、762 不成立；除以零给出空值而不报错（`division-by-zero-gives-null`），C2-64 的 533（五轮都是）、542 不成立。
-  - **初始状态。** 建行助手不物化状态机的初始状态（`no-initial-state-on-insert`）：C2-53、C2-64 全部成立；再去掉传播（`no-initial-state-on-insert-and-no-propagate`）：C2-53 的 668、C2-64 的 542 不成立。即初始状态由建行助手或初始计算给出，任一条在就够。
-  - **(g)** 让计算绑定的列照声明加非空约束：实体（`bound-entity-column-not-null`）使 C2-56 的 2152、关系（`bound-relation-column-not-null`）使 2193、合并实体的成员（`bound-member-column-not-null`）使 2221 报 `NotNullViolation`，两种库相同；另三个单元全部成立。
+  - **初始状态。** 建行助手不物化状态机的初始状态（`no-initial-state-on-insert`）：C2-53、C2-64 全部成立；再去掉传播（`no-initial-state-on-insert-and-no-propagate`）：C2-53 的 668、C2-64 的 542 不成立。即初始状态由建行助手或该次写入的传播给出，任一条在就够。
+  - **(g)** 让计算绑定的列照声明加非空约束：实体（`bound-entity-column-not-null`）使 C2-56 的 2152、关系（`bound-relation-column-not-null`）使 2193、合并实体的成员（`bound-member-column-not-null`，同一写法在合并关系一侧的 2083 行也一并改，本单元没有合并关系）使 2221 报 `NotNullViolation`，两种库相同；另三个单元全部成立。
 
 | 单元 | 组 | 基线行 | 原断言表达的行为 | 处置 | 理由 |
 |---|---|---|---|---|---|

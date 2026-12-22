@@ -16,7 +16,7 @@ number of times is printed, and for an assertion how often it failed.
 All line numbers are lines of the baseline e225a67: the n-th call (assertion) of the unit in <ref> is the n-th call
 (assertion) of the unit at the baseline; the script stops if the numbers of calls or of assertions differ.
 
-A variant changes product code (or, for `drop-*` and `ids-*`, the test) at places that must match exactly the stated
+A variant changes product code (or, for `drop-*`, `ids-of-no-row` and `id-of-no-tag`, the test) at places that must match exactly the stated
 number of times; otherwise the variant is reported as not applied and is not run. `control` is the instrumented copy.
 A block with a PostgreSQL twin runs on SQLite; `control` and `bound-*` run the twin too. When a unit that runs both databases
 in one block ends early on SQLite, PostgreSQL is not reached.
