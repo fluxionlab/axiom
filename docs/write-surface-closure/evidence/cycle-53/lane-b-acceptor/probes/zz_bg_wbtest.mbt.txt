@@ -1,0 +1,121 @@
+///|
+/// What the variants E1, F1, F2 and F3 change.
+/// An account a rebuild cannot read, of a Transform another one replaces.
+async test "bg account that cannot be read" {
+  for target in crp_records {
+    for
+      stored in [
+        "not json", "{}", "[1]", "[{\"id\":7}]", "[{\"source_id\":\"s1\"}]", "[]",
+      ] {
+      iskm_on_both("bg_account", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let make = fn(id : String) raise Error {
+          crp_controller(
+            driver,
+            [crp_bind(id, target, crp_rows_of_src())],
+            rows=crp_row(target, false, false),
+          )
+        }
+        let c1 = make("t")
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        iskm_store_row(
+          driver,
+          @storage.internal_state_key("t", TransformSource(source_id="s1")),
+          "value_text",
+          Text(stored),
+        )
+        let c2 = make("u")
+        let r = crp_migrate(engine, c2)
+        println(
+          "BG1 \{bb_be(driver)} \{@debug.to_string(target)} \{stored}: \{r.contains("kept no account")} \{bb_short(r)[:40]} \{crp_contents(driver, c2, target)}",
+        )
+      })
+    }
+  }
+}
+
+///|
+/// A computation on its target for the first time, with each decision.
+async test "bg a new pair with every decision" {
+  let on = fn(record : String, column : String) -> @core.BindingTarget {
+    Property(record~, property=column)
+  }
+  let cases : Array[
+    (String, @core.ComputationSpec, @core.BindingTarget, @core.BindingTarget),
+  ] = [
+    ("entry", crp_own(), Global("g1"), Global("g2")),
+    ("column", crp_own(), on("H1", "a"), on("H2", "a")),
+    ("machine", crp_machine(), on("H1", "stage"), on("H2", "stage")),
+    ("rows", crp_rows_of_src(), Entity("E1"), Entity("E2")),
+    ("event rows", crp_rows_on_create(), Entity("E1"), Entity("E2")),
+  ]
+  for case in cases {
+    let (what, spec, earlier, later) = case
+    for
+      kind in ([Changed, Unchanged, StateOnly] : Array[ComputationDecisionKind]) {
+      for there in [true, false] {
+        iskm_on_both("bg_new", async fn(driver) {
+          let engine = MigrationEngine::new()
+          let without = if there { None } else { Some(later) }
+          let c1 = crp_controller(
+            driver,
+            [crp_bind("t", earlier, spec)],
+            without?,
+          )
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          let _ = iskm_plant(driver, "t", Application(name="n"))
+          let _ = iskm_plant(driver, "t", StateMachine(host_id=Some("h")))
+          let c2 = crp_controller(driver, [crp_bind("t", later, spec)])
+          let r = crp_migrate(engine, c2, decided=Map([("t", kind)]))
+          println(
+            "BG2 \{bb_be(driver)} \{what} \{@debug.to_string(kind)} there=\{there}: \{bb_short(r)} left \{crp_planted_keys(driver)}",
+          )
+        })
+      }
+    }
+  }
+}
+
+///|
+/// A one, an integer, given for `_isDeleted_`.
+async test "bg a one for _isDeleted_" {
+  for value in ([Int(1L), Int(0L), Bool(true), Null] : Array[@driver.SqlValue]) {
+    iskm_on_both("bg_one", async fn(driver) {
+      let target : @core.BindingTarget = Properties(record="P", properties=[
+        "_isDeleted_", "a",
+      ])
+      let out = Ref(false)
+      let make = fn(version : String) raise Error {
+        bc_controller(driver, target, version, _ => {
+          if out.val {
+            RecordPatch(Map([("_isDeleted_", value), ("a", Text("seen"))]))
+          } else {
+            Skip
+          }
+        })
+      }
+      let engine = MigrationEngine::new()
+      let c1 = make("1")
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let _ = c1
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("P", Map([("id", Text("p1"))]))
+      out.val = true
+      let c2 = make("2")
+      let r = crp_migrate(engine, c2)
+      let after = bc_ids(driver, "SELECT \"id\",\"a\" FROM \"P\"")
+      let run = try {
+        let _ = c2
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("P", Map([("id", Text("p2"))]))
+        "ok"
+      } catch {
+        e => bb_short(@debug.to_string(e))
+      }
+      println(
+        "BG3 \{bb_be(driver)} \{@debug.to_string(value)}: \{bb_short(r)} [\{after}] run time \{run} [\{bc_ids(driver, "SELECT \"id\",\"a\" FROM \"P\" ORDER BY \"id\"")}]",
+      )
+    })
+  }
+}

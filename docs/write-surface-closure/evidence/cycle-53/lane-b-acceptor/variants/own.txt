@@ -1,0 +1,58 @@
+Wed Dec 23 00:58:50 CST 2026
+   27.5  unchanged source: PASSES, 0 failing of 39 in the 5 selected files
+   29.8  2 trees ready, 6 variants
+   55.5  caught E2 a false value deletes too: 2 failing of 39 (files, 26s)
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that would delete a row nobody approved deletes nothing")
+  174.0  PASSES E1 a one as an integer deletes nothing: 0 failing of 1165 (whole native suite, 118s)
+  211.3  caught E4 a change of a global value is not reported: 1 failing of 39 (files, 37s)
+            migration/computation_output_window_migration_wbtest.mbt:192 ("computation output window migration: each change of a dictionary entry is one event, and no change is none")
+  278.5  caught E3 columns next to the deletion are written first: 2 failing of 1165 (whole native suite, 182s)
+            migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality gu
+            migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and 
+  323.7  UNUSABLE E6 a binding is found by its target: 0 failing of 0 (files, 45s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  389.8  UNUSABLE E5 the counters of an aggregate are written without asking: 0 failing of 0 (whole native suite, 132s)
+            PostgreSQL refused or timed out a connection: something else is using it, or --trees is too high
+  389.8  done: 1 PASSES, 2 UNUSABLE, 3 caught
+exit 1
+Wed Dec 23 01:05:59 CST 2026
+   28.0  unchanged source: PASSES, 0 failing of 39 in the 5 selected files
+   30.3  2 trees ready, 9 variants
+  175.2  PASSES F1 the state is cleared only when something is rebuilt: 0 failing of 1165 (whole native suite, 116s)
+  268.8  PASSES F2 an account that cannot be read is passed over: 0 failing of 1165 (whole native suite, 209s)
+  305.2  caught F4 links of an earlier computation stay: 3 failing of 39 (files, 36s)
+            migration/computation_replaced_wbtest.mbt:523 ("two Transforms that trade their records make there what they make in an empty database")
+            migration/computation_replaced_wbtest.mbt:604 ("a Transform declared in place of another makes its rows anew, and keeps those neither made")
+            migration/computation_replaced_wbtest.mbt:627 ("a Transform declared in place of another deletes no row that was not approved")
+  346.6  caught F5 rows without an account are looked for in entities only: 2 failing of 39 (files, 41s)
+            migration/computation_replaced_wbtest.mbt:713 ("rows of an earlier computation that kept no account of them are for an operator to decide on")
+            migration/computation_replaced_wbtest.mbt:888 ("a Transform that follows events from now on takes no notice of the account it kept")
+  368.5  PASSES F3 an entry of another kind is passed over: 0 failing of 1165 (whole native suite, 161s)
+  370.7  caught F6 rows without an account are looked for in relations only: 2 failing of 39 (files, 24s)
+            migration/computation_replaced_wbtest.mbt:713 ("rows of an earlier computation that kept no account of them are for an operator to decide on")
+            migration/computation_replaced_wbtest.mbt:888 ("a Transform that follows events from now on takes no notice of the account it kept")
+  395.1  caught F7 an identity is new for the relation of that name only: 1 failing of 39 (files, 27s)
+            migration/computation_replaced_wbtest.mbt:819 ("a computation that keeps no account of its rows stops no migration that need not know them")
+  396.9  caught F8 the account of the next one is read: 3 failing of 39 (files, 26s)
+            migration/computation_replaced_wbtest.mbt:604 ("a Transform declared in place of another makes its rows anew, and keeps those neither made")
+            migration/computation_replaced_wbtest.mbt:627 ("a Transform declared in place of another deletes no row that was not approved")
+            migration/computation_replaced_wbtest.mbt:523 ("two Transforms that trade their records make there what they make in an empty database")
+  524.1  PASSES F9 the account is one of every id that begins alike: 0 failing of 1165 (whole native suite, 107s)
+  524.1  done: 4 PASSES, 5 caught
+exit 0
+Wed Dec 23 01:16:21 CST 2026
+   27.8  unchanged source: PASSES, 0 failing of 39 in the 5 selected files
+   30.1  2 trees ready, 7 variants
+   55.6  caught D2 audited record: only the single column: 4 failing of 39 (files, 26s)
+            migration/recompute_write_authorization_wbtest.mbt:550 ("mapping the states of a machine deletes the jobs approved, if the target has their existence")
+            migration/recompute_write_authorization_wbtest.mbt:586 ("a mapping that would delete a job nobody approved deletes nothing, in short transactions too")
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+  178.1  PASSES D1 order: only the single column ends rows: 0 failing of 1165 (whole native suite, 122s)
+  279.5  PASSES D3 scope with no row: only the single column: 0 failing of 1165 (whole native suite, 182s)
+  372.5  PASSES D4 inexact scope: only the single column: 0 failing of 1165 (whole native suite, 158s)
+  471.9  PASSES D5 requirement of an inexact scope: only the single column: 0 failing of 1165 (whole native suite, 159s)
+  579.7  PASSES D6 blocking without a scope: only the single column: 0 failing of 1165 (whole native suite, 167s)
+  689.9  PASSES D7 gate in the run: only the single column: 0 failing of 1165 (whole native suite, 177s)
+  689.9  done: 6 PASSES, 1 caught
+exit 0

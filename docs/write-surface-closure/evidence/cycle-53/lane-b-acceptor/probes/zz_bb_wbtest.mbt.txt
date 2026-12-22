@@ -1,0 +1,426 @@
+///|
+fn bb_be(driver : &@driver.DatabaseDriver) -> String {
+  if driver.dialect() is Postgres { "pg" } else { "sqlite" }
+}
+
+///|
+fn bb_short(s : String) -> String {
+  let one = s.split("\n").map(x => x.trim().to_string()).collect().join(" ")
+  one
+}
+
+///|
+async fn bb_keys(driver : &@driver.DatabaseDriver) -> String raise Error {
+  iskm_state_keys(driver).join(" ; ")
+}
+
+///|
+/// Rows left by a decision, then a rebuild by a computation that "keeps an account".
+async test "bb state only then rebuild" {
+  for target in crp_records {
+    for
+      route in [
+        "rename", "event-to-data same id", "event renamed to data",
+      ] {
+      iskm_on_both("bb_so", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let rows = crp_row(target, false, false)
+        let (id1, spec1) = match route {
+          "rename" => ("t", crp_rows_of_src())
+          "event-to-data same id" => ("u", crp_rows_on_create())
+          _ => ("t", crp_rows_on_create())
+        }
+        let c1 = crp_controller(driver, [crp_bind(id1, target, spec1)], rows~)
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        let c2 = crp_controller(
+          driver,
+          [crp_bind("u", target, crp_rows_of_src(), version="1")],
+          rows~,
+        )
+        let r1 = crp_migrate(engine, c2, decided=Map([("u", StateOnly)]), deletions=[])
+        let after1 = crp_contents(driver, c2, target)
+        let upd = try {
+          let _ = c2
+            .test_writer(@test_support.TestCap::mint())
+            .update_fact("Src", Eq("id", Text("s1")), Map([("v", Float(1.0))]))
+          "ok"
+        } catch {
+          e => bb_short(@debug.to_string(e))
+        }
+        let after2 = crp_contents(driver, c2, target)
+        let c3 = crp_controller(
+          driver,
+          [crp_bind("u", target, crp_rows_of_src(), version="2")],
+          rows~,
+        )
+        let r2 = crp_migrate(engine, c3)
+        println(
+          "BB1 \{bb_be(driver)} \{@debug.to_string(target)} \{route}: stateonly=\{bb_short(r1)} \{after1} | update s1=\{upd} \{after2} | bump=\{bb_short(r2)} \{crp_contents(driver, c3, target)}",
+        )
+      })
+    }
+  }
+}
+
+///|
+/// Same id, same target: machine, then something else, then the machine again.
+async test "bb machine there and back" {
+  let on : @core.BindingTarget = Property(record="H1", property="stage")
+  for mid in ["none", "other"] {
+    iskm_on_both("bb_sm", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let c1 = crp_controller(driver, [crp_bind("t", on, crp_machine())])
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let w = c1.test_writer(@test_support.TestCap::mint())
+      let _ = w.create_fact("H1", Map([("id", Text("h"))]))
+      let _ = w.create_fact("Q", Map([("host", Text("h"))]))
+      let s1 = read_sm_persisted_state(c1, "t", Some("h"))
+      let c2 = crp_controller(
+        driver,
+        if mid == "none" { [] } else { [crp_bind("t", on, crp_own())] },
+      )
+      let r1 = crp_migrate(engine, c2)
+      let k1 = bb_keys(driver)
+      let c3 = crp_controller(driver, [crp_bind("t", on, crp_machine())])
+      let seen : Array[String?] = []
+      let r2 = crp_migrate(engine, c3, seen~)
+      println(
+        "BB2 \{bb_be(driver)} via \{mid}: \{@debug.to_string(s1)} | \{bb_short(r1)} keys \{k1} | \{bb_short(r2)} seen \{@debug.to_string(seen)} state \{@debug.to_string(read_sm_persisted_state(c3, "t", Some("h")))} stage \{@debug.to_string(c3.find_records("H1").map(r => r.get("stage")))}",
+      )
+    })
+  }
+}
+
+///|
+async test "bb custom and keyed bumps" {
+  let e1 = @core.BindingTarget::Entity("E1")
+  let l1 = @core.BindingTarget::Relation("L1")
+  for
+    case in (
+      [
+        ("custom", e1, crp_own(name="anew")),
+        ("keyed", e1, crp_keyed(e1)),
+        ("keyed", l1, crp_keyed(l1)),
+      ] : Array[(String, @core.BindingTarget, @core.ComputationSpec)]) {
+    let (what, target, spec) = case
+    for with_handler in [true, false] {
+      iskm_on_both("bb_bump", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let rows = crp_row(target, false, false)
+        let c1 = crp_controller(
+          driver,
+          [crp_bind("t", target, spec, version="1")],
+          rows~,
+        )
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        let before = (crp_contents(driver, c1, target), iskm_state_rows(driver))
+        let c2 = crp_controller(
+          driver,
+          [crp_bind("t", target, spec, version="2")],
+          rows~,
+        )
+        let outcome = if with_handler {
+          crp_migrate(engine, c2)
+        } else {
+          iskm_migrate(engine, c2)
+        }
+        let same = (crp_contents(driver, c2, target), iskm_state_rows(driver)) ==
+          before
+        println(
+          "BB3 \{bb_be(driver)} \{what} \{@debug.to_string(target)} handler=\{with_handler}: \{bb_short(outcome)} | rows \{before.0} unchanged=\{same}",
+        )
+      })
+    }
+  }
+}
+
+///|
+/// A computation of `out` on each kind of target.
+fn bb_controller(
+  driver : &@driver.DatabaseDriver,
+  target : @core.BindingTarget?,
+  version : String,
+  out : () -> @runtime.ComputationOutput,
+  id? : String = "w",
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bb",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::float("v", nullable=true),
+        ]),
+        @core.Entity::new("P", properties=[
+          @core.Property::string("a", nullable=true),
+          @core.Property::string("b", nullable=true),
+          @core.Property::string("fact", nullable=true),
+        ]),
+        @core.Entity::new("E", properties=[
+          @core.Property::string("a", nullable=true),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("R"),
+          source="P",
+          source_property="es",
+          target="E",
+          target_property="ps",
+          cardinality=ManyToMany,
+          properties=[@core.Property::string("a", nullable=true)],
+        ),
+      ],
+      dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::String)],
+      computation_bindings=match target {
+        None => []
+        Some(target) =>
+          [crp_bind(id, target, crp_own(), version~)]
+      },
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_custom_handlers(
+    "own",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, _host, _deps) { out() }),
+    ),
+  )
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn bb_dump(driver : &@driver.DatabaseDriver) -> String raise Error {
+  let out = []
+  for sql in [
+      "SELECT \"id\", \"a\", \"b\", \"fact\" FROM \"P\" ORDER BY \"id\"", "SELECT \"id\", \"a\" FROM \"E\" ORDER BY \"id\"",
+      "SELECT \"key\", \"value_text\" FROM \"_RealDictionary_\" WHERE \"key\" NOT LIKE '\\_\\_axiom%' ESCAPE '\\' ORDER BY \"key\"",
+    ] {
+    out.push(
+      driver
+      .query(sql, [])
+      .map(r => {
+        r.values
+        .iter()
+        .map(v => {
+          match v {
+            Text(s) => s
+            Null => "-"
+            o => @debug.to_string(o)
+          }
+        })
+        .collect()
+        .join("/")
+      })
+      .join(" "),
+    )
+  }
+  "{" + out.join(" | ") + "}"
+}
+
+///|
+async test "bb outputs of a kind the target has not" {
+  let value : () -> @runtime.ComputationOutput = () => Value(Text("new"))
+  let patch : () -> @runtime.ComputationOutput = () => {
+    RecordPatch(Map([("a", @driver.SqlValue::Text("new"))]))
+  }
+  let foreign : () -> @runtime.ComputationOutput = () => {
+    RecordPatch(Map([("fact", @driver.SqlValue::Text("new"))]))
+  }
+  let skip : () -> @runtime.ComputationOutput = () => Skip
+  let one : @core.BindingTarget = Properties(record="P", properties=["a"])
+  let two : @core.BindingTarget = Properties(record="P", properties=["a", "b"])
+  let prop : @core.BindingTarget = Property(record="P", property="a")
+  let cases : Array[
+    (
+      String,
+      @core.BindingTarget,
+      () -> @runtime.ComputationOutput,
+      () -> @runtime.ComputationOutput,
+    ),
+  ] = [
+    ("one column, Value", one, patch, value),
+    ("two columns, Value", two, patch, value),
+    ("property, patch", prop, value, patch),
+    ("property, foreign patch", prop, value, foreign),
+    ("two columns, foreign patch", two, patch, foreign),
+    ("global, patch", Global("g"), value, patch),
+    ("global, foreign patch", Global("g"), value, foreign),
+    ("entity, patch", Entity("E"), skip, patch),
+    ("entity, Value", Entity("E"), skip, value),
+    ("relation, patch", Relation("R"), skip, patch),
+    ("global, Skip", Global("g"), value, skip),
+    ("property, Skip", prop, value, skip),
+    ("two columns, Skip", two, patch, skip),
+  ]
+  for case in cases {
+    for rename in [false, true] {
+      for batch_size in rwa_batch_sizes {
+        iskm_on_both("bb_kind", async fn(driver) {
+          let (what, target, first, later) = case
+          let engine = MigrationEngine::new()
+          let ctrl = bb_controller(driver, Some(target), "1", first)
+          let _ = engine.setup(ctrl, options=SetupMigrationOptions::install())
+          let w = ctrl.test_writer(@test_support.TestCap::mint())
+          let run = try {
+            let _ = w.create_fact("P", Map([("id", Text("p"))]))
+            let _ = w.create_fact("Src", Map([("id", Text("s"))]))
+            "ok"
+          } catch {
+            e => bb_short(@debug.to_string(e))
+          }
+          let before = bb_dump(driver)
+          let c2 = bb_controller(
+            driver,
+            Some(target),
+            "2",
+            later,
+            id=if rename { "x" } else { "w" },
+          )
+          let r = crp_migrate(engine, c2, batch_size?)
+          let after = bb_dump(driver)
+          let c = c2.test_writer(@test_support.TestCap::mint())
+          let run2 = try {
+            let _ = c.create_fact("P", Map([("id", Text("p2"))]))
+            let _ = c.create_fact("Src", Map([("id", Text("s2"))]))
+            "ok"
+          } catch {
+            e => bb_short(@debug.to_string(e))
+          }
+          println(
+            "BB4 \{what} rename=\{rename} batch=\{@debug.to_string(batch_size)} \{bb_be(driver)}: v1 \{run} \{before} -> \{bb_short(r)} \{after} | run time v2: \{run2} \{bb_dump(driver)}",
+          )
+        })
+      }
+    }
+  }
+}
+
+///|
+async test "bb older keys and a rename" {
+  let target : @core.BindingTarget = Entity("E1")
+  for
+    key in [
+      "__axiom_transform_src__:t:s1", "__axiom_transform_idx__:t", "__axiom_custom:x",
+      "__axiom_avg__:gone:h",
+    ] {
+    for later in ["u", "t"] {
+      iskm_on_both("bb_old", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let c1 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="1")],
+          rows=crp_row(target, false, false),
+        )
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        iskm_store_row(driver, key, "value_text", Text("[]"))
+        let before = (crp_contents(driver, c1, target), iskm_state_rows(driver))
+        let c2 = crp_controller(
+          driver,
+          [crp_bind(later, target, crp_rows_of_src(), version="2")],
+          rows=crp_row(target, true, false),
+        )
+        let r = crp_migrate(engine, c2)
+        println(
+          "BB5 \{bb_be(driver)} \{key} t->\{later}: \{bb_short(r)} unchanged=\{before == (crp_contents(driver, c2, target), iskm_state_rows(driver))}",
+        )
+      })
+    }
+  }
+}
+
+///|
+async test "bb identity change deletes and lists all rows" {
+  let target : @core.BindingTarget = Entity("E1")
+  for
+    earlier in (
+      [
+        ("event", crp_rows_on_create()),
+        ("data", crp_rows_of_src()),
+        ("keyed", crp_keyed(target)),
+      ] : Array[(String, @core.ComputationSpec)]) {
+    for id in ["t", "u"] {
+      for partial in [true, false] {
+        iskm_on_both("bb_identity", async fn(driver) {
+          let engine = MigrationEngine::new()
+          let rows = crp_row(target, false, false)
+          let c1 = crp_controller(
+            driver,
+            [crp_bind("t", target, earlier.1)],
+            rows~,
+          )
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          crp_add_sources(c1)
+          // A row of the application.
+          let storage = c1.storage(@kernel.Cap::mint())
+          @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+            tx,
+          ) -> Unit {
+            let _ = storage.create_in_tx(
+              @kernel.Cap::mint(),
+              tx,
+              "E1",
+              Map([("name", @driver.SqlValue::Text("app"))]),
+              [],
+            )
+          })
+          let before = (crp_contents(driver, c1, target), iskm_state_rows(driver))
+          let all = driver
+            .query("SELECT \"id\" FROM \"E1\"", [])
+            .map(r => r.get("id").bind(@driver.SqlValue::as_text).unwrap())
+          all.sort()
+          let c2 = crp_controller(
+            driver,
+            [crp_bind(id, target, crp_rows_of_src())],
+            rows~,
+            identity=["name"],
+          )
+          let scopes = try {
+            exec_test_build_decisions(engine.generate_migration_diff(c2)).filter(d => {
+              d is MigrationDecision::DestructiveScope(..)
+            })
+          } catch {
+            e => {
+              println("BB6 diff failed \{bb_short(@debug.to_string(e))}")
+              []
+            }
+          }
+          let listed = []
+          let fewer = []
+          for s in scopes {
+            if s is DestructiveScope(data_context~, record_name~, ids~, reason~) {
+              listed.append(ids)
+              fewer.push(
+                MigrationDecision::DestructiveScope(
+                  data_context~,
+                  record_name~,
+                  ids=ids.filter(i => i != all[1]),
+                  reason~,
+                ),
+              )
+            }
+          }
+          listed.sort()
+          let r = if partial {
+            crp_migrate(engine, c2, deletions=fewer)
+          } else {
+            crp_migrate(engine, c2)
+          }
+          println(
+            "BB6 \{bb_be(driver)} \{earlier.0} t->\{id} partial=\{partial}: rows \{before.0} scopes=\{scopes.length()} listed all=\{listed == all} (\{listed.length()}/\{all.length()}) -> \{bb_short(r)} \{crp_contents(driver, c2, target)} unchanged=\{before == (crp_contents(driver, c2, target), iskm_state_rows(driver))}",
+          )
+        })
+      }
+    }
+  }
+}

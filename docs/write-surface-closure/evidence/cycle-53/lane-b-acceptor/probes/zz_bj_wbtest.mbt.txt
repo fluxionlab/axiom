@@ -1,0 +1,61 @@
+///|
+/// A computation on columns a view declares itself: at run time and rebuilt.
+async test "bj columns of a view" {
+  for
+    case in (
+      [
+        ("own column", Property(record="V", property="own")),
+        ("own set", Properties(record="V", properties=["own"])),
+        ("own and _isDeleted_", Properties(record="V", properties=["_isDeleted_", "own"])),
+      ] : Array[(String, @core.BindingTarget)]) {
+    for batch_size in ([None, Some(1)] : Array[Int32?]) {
+      iskm_on_both("bj_view", async fn(driver) {
+        let (what, target) = case
+        let head = "BJ1 \{@debug.to_string(driver.dialect())} \{what} batch=\{@debug.to_string(batch_size)}"
+        let give = Ref(false)
+        let out = fn(_h : String) -> @runtime.ComputationOutput {
+          if !give.val {
+            Skip
+          } else if target is Property(..) {
+            Value(Text("seen"))
+          } else {
+            RecordPatch(Map([("own", @driver.SqlValue::Text("seen"))]))
+          }
+        }
+        let text = fn(e : Error) { "\{@debug.to_string(e)}" }
+        try {
+          let engine = MigrationEngine::new()
+          let c1 = bj_controller(driver, target, "1", out)
+          let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+          let w = c1.test_writer(@test_support.TestCap::mint())
+          let _ = w.create_fact("P", Map([("id", @driver.SqlValue::Text("p1")), ("fact", Text("in"))]))
+          give.val = true
+          let run = try {
+            let _ = w.create_fact("P", Map([("id", @driver.SqlValue::Text("p2")), ("fact", Text("in"))]))
+            "ok"
+          } catch {
+            e => text(e)
+          }
+          let c2 = bj_controller(driver, target, "2", out)
+          let diff = engine.generate_migration_diff(c2)
+          let r = try {
+            let _ = engine.migrate(
+              c2,
+              options=MigrationOptions::new(
+                approved_diff=Some(approve_migration_diff(diff, sm_test_build_decisions(diff))),
+                batch_size~,
+              ),
+            )
+            "ok"
+          } catch {
+            e => text(e)
+          }
+          let rows = c2.find_records("V").map(x => @debug.to_string(x.get("own"))).join(" ")
+          println("\{head}: run time \{run} | migration \{r} | \{rows}")
+        } catch {
+          e => println("\{head}: RAISED \{text(e)}")
+        }
+      })
+    }
+  }
+}

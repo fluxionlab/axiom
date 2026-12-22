@@ -1,0 +1,88 @@
+///|
+/// data -> events -> (all rows gone) -> data, compared with an empty start.
+async test "bd stale account with no rows" {
+  for target in crp_records {
+    for how in [(false, false), (true, false), (false, true), (true, true)] {
+    let (changed, named) = how
+      iskm_on_both("bd_stale", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let c1 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="1")],
+          rows=crp_row(target, false, named),
+        )
+        let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+        crp_add_sources(c1)
+        let c2 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_on_create(), version="2")],
+          rows=crp_row(target, false, named),
+        )
+        let r1 = crp_migrate(engine, c2)
+        let storage = c2.storage(@kernel.Cap::mint())
+        @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+          tx,
+        ) -> Unit {
+          let cap = @kernel.Cap::mint()
+          if target is Entity(name) {
+            let _ = storage.delete_in_tx(cap, tx, name, All, [])
+          } else if target is Relation(name) {
+            for s in ["s1", "s2"] {
+              let _ = storage.delete_relation_in_tx(cap, tx, name, s, s, [])
+            }
+          }
+        })
+        let emptied = crp_contents(driver, c2, target)
+        let keys = iskm_state_keys(driver).length()
+        let c3 = crp_controller(
+          driver,
+          [crp_bind("t", target, crp_rows_of_src(), version="3")],
+          rows=crp_row(target, changed, named),
+        )
+        let r2 = crp_migrate(engine, c3)
+        let after = crp_contents(driver, c3, target)
+        let w = c3.test_writer(@test_support.TestCap::mint())
+        let _ = w.update_fact(
+          "Src",
+          Eq("id", Text("s1")),
+          Map([("v", Float(1.0))]),
+        )
+        let updated = crp_contents(driver, c3, target)
+        let _ = w.delete_fact("Src", Eq("id", Text("s1")))
+        println(
+          "BD1 \{bb_be(driver)} \{@debug.to_string(target)} changed=\{changed} named=\{named}: \{r1} emptied \{emptied} keys \{keys} -> \{bb_short(r2)} \{after} update \{updated} delete s1 \{crp_contents(driver, c3, target)}",
+        )
+      })
+    }
+  }
+}
+
+///|
+/// Two Properties targets, one on the columns of the other in a further order,
+/// and ids that trade targets that are columns.
+async test "bd ids trade columns" {
+  for batch_size in rwa_batch_sizes {
+    iskm_on_both("bd_trade", async fn(driver) {
+      let engine = MigrationEngine::new()
+      let make = fn(t : String, u : String) raise Error {
+        crp_controller(driver, [
+          crp_bind("t", Property(record="H1", property=t), crp_machine()),
+          crp_bind("u", Property(record="H1", property=u), crp_own()),
+        ])
+      }
+      let c1 = make("stage", "a")
+      let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+      let w = c1.test_writer(@test_support.TestCap::mint())
+      let _ = w.create_fact("H1", Map([("id", Text("h"))]))
+      let _ = w.create_fact("Q", Map([("host", Text("h"))]))
+      let _ = iskm_plant(driver, "u", Application(name="n"))
+      let before = iskm_state_keys(driver)
+      let c2 = make("a", "stage")
+      let seen : Array[String?] = []
+      let r = crp_migrate(engine, c2, batch_size?, seen~)
+      println(
+        "BD2 \{bb_be(driver)} batch=\{@debug.to_string(batch_size)}: \{before} -> \{bb_short(r)} \{iskm_state_keys(driver)} seen \{@debug.to_string(seen)}",
+      )
+    })
+  }
+}

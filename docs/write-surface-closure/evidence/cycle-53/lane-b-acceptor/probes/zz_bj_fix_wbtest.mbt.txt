@@ -1,0 +1,108 @@
+///|
+fn bj_controller(
+  driver : &@driver.DatabaseDriver,
+  target : @core.BindingTarget,
+  version : String,
+  out : (String) -> @runtime.ComputationOutput,
+  cardinality? : @core.Cardinality = ManyToMany,
+  symmetric? : Bool = false,
+  spec? : @core.ComputationSpec,
+  id? : String = "w",
+  rows? : (String) -> Array[@computations.TransformRowOutput] = _ => [],
+) -> @runtime.Controller raise Error {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "bc",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::float("v", nullable=true),
+        ]),
+        @core.Entity::new("P", properties=[
+          @core.Property::string("a", nullable=true),
+          @core.Property::string("fact", nullable=true),
+          @core.Property::boolean("_isDeleted_", nullable=true),
+        ]),
+        @core.Entity::filtered(
+          "V",
+          base_entity="P",
+          properties=[@core.Property::string("own", nullable=true), @core.Property::boolean("_isDeleted_", nullable=true)],
+          match_exp=@core.BoolExp::atom("fact", @core.MatchOp::Eq(Json::string("in"))),
+        ),
+        @core.Entity::new("C", properties=[
+          @core.Property::string("n", nullable=true),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("R"),
+          source="P",
+          source_property=if symmetric { "peers" } else { "cs" },
+          target=if symmetric { "P" } else { "C" },
+          target_property=if symmetric { "peers" } else { "ps" },
+          cardinality~,
+          is_symmetric=symmetric,
+          properties=if cardinality is ManyToMany {
+            [
+              @core.Property::string("a", nullable=true),
+              @core.Property::boolean("_isDeleted_", nullable=true),
+            ]
+          } else {
+            []
+          },
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(id=Some(id), target~, spec=spec.unwrap_or(bj_own()), version=Some(version)),
+      ],
+    ),
+  ])
+  let cbs = @computations.ComputationCallbacks::new()
+  cbs.register_transform_data("rows", fn(_ctx, rec) {
+    rows(rec.id().unwrap_or(""))
+  })
+  cbs.register_custom_handlers(
+    "own",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some(fn(_ctx, host, _deps) {
+        out(host.unwrap_or(""))
+      }),
+    ),
+  )
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+
+///|
+fn bj_own(
+  async_table? : String,
+  record~ : String = "Src",
+  column~ : String = "v",
+  name~ : String = "own",
+) -> @core.ComputationSpec {
+  Custom(
+    @core.CustomComputationSpec::new(
+      name~,
+      data_deps=[
+        @core.DataDepSpec::new(
+          "src",
+          RecordDep(
+            record_name=record,
+            attribute_query=[column],
+            match_exp=None,
+          ),
+        ),
+      ],
+      async_config=async_table.map(table => {
+        @core.AsyncConfig::new(task_record_name=table)
+      }),
+    ),
+  )
+}
