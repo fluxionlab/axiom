@@ -1,0 +1,82 @@
+# evidence/process-review-3/variants.py <worktree> 29a0dd0 <scratch> m06/variants.json --trees 2 (A1 to A7; A8 and A9 were added after it and run with --only "A8|A9")
+   16.6  unchanged source: PASSES, 0 failing of 43 in the 5 selected files
+   18.8  2 trees ready, 7 variants
+   33.4  caught A1 every callback runs twice: 5 failing of 43 (files, 15s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            v21_managed_worker_and_audit_facade_test.mbt:259 ("root facade ManagedWorker and TransactionalAudit E2E (SQLite + PostgreSQL)")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+   33.4  caught A2 a dispatch that is not audited runs the callbacks: 3 failing of 43 (files, 15s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   47.0  caught A3 a business transaction collects the events of audited dispatches only: 2 failing of 43 (files, 14s)
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   47.4  CRASHED A4 a dispatch that is not audited keeps no full old record for the audit: 0 failing of 0 (files, 14s)
+            CEUS:iters=200,ops=1400
+AXIOM_V21_MANAGED_WORKER_PERCEUS:iters=200,ops=1200
+Error: failed to run test for target Native
+
+Caused by:
+    Failed to run the test: /private/tmp/claude-501/s/1896
+   60.4  caught A5 the callbacks see no delta: 5 failing of 43 (files, 13s)
+            perceus_stress_test.mbt:985 ("native Perceus ManagedWorker and TransactionalAudit zero-cycle stress")
+            v21_managed_worker_and_audit_facade_test.mbt:259 ("root facade ManagedWorker and TransactionalAudit E2E (SQLite + PostgreSQL)")
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+   61.4  caught A6 the error of a callback is passed over: 3 failing of 43 (files, 14s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   73.1  caught A7 a dispatch in a business transaction takes the clock of the transaction: 2 failing of 43 (files, 13s)
+            now_ms_default_insert_paths_test.mbt:806 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:811 ("NowMs default on insert paths: dispatch rows of a business transaction (pg)")
+   73.1  done: 1 CRASHED, 6 caught
+
+## A8, A9
+   16.7  unchanged source: PASSES, 0 failing of 43 in the 5 selected files
+   18.8  2 trees ready, 2 variants
+   33.5  caught A8 a replay runs the callbacks: 2 failing of 43 (files, 15s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   33.5  caught A9 the writes stay when a callback raises: 3 failing of 43 (files, 15s)
+            runtime/v21_transactional_audit_test.mbt:820 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:827 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:834 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   33.5  done: 2 caught
+
+## The assertion that failed in each test (from the raw output of the runs)
+A1
+   perceus_stress_test.mbt:985  at perceus_stress_test.mbt:978
+   v21_managed_worker_and_audit_facade_test.mbt:259  at v21_managed_worker_and_audit_facade_test.mbt:180
+   runtime/v21_transactional_audit_test.mbt:820  at runtime/v21_transactional_audit_test.mbt:415
+   runtime/v21_transactional_audit_test.mbt:827  at runtime/v21_transactional_audit_test.mbt:762
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:415
+A2
+   perceus_stress_test.mbt:985  at perceus_stress_test.mbt:978
+   runtime/v21_transactional_audit_test.mbt:820  at fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+   runtime/v21_transactional_audit_test.mbt:834  at fluxionlab/axiom/runtime.RuntimeError.ActionFailed
+A3
+   runtime/v21_transactional_audit_test.mbt:827  at runtime/v21_transactional_audit_test.mbt:776
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:776
+A4
+   runtime/v21_transactional_audit_test.mbt:827  the test program aborts (SIGABRT); on js the stack of the same variant is Option::unwrap at v21_transactional_audit_test.mbt:773
+A5
+   perceus_stress_test.mbt:985  at perceus_stress_test.mbt:978
+   v21_managed_worker_and_audit_facade_test.mbt:259  at v21_managed_worker_and_audit_facade_test.mbt:180
+   runtime/v21_transactional_audit_test.mbt:820  at runtime/v21_transactional_audit_test.mbt:428
+   runtime/v21_transactional_audit_test.mbt:827  at runtime/v21_transactional_audit_test.mbt:767
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:428
+A6
+   runtime/v21_transactional_audit_test.mbt:820  at runtime/v21_transactional_audit_test.mbt:525
+   runtime/v21_transactional_audit_test.mbt:827  at runtime/v21_transactional_audit_test.mbt:801
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:525
+A7
+   now_ms_default_insert_paths_test.mbt:806  at now_ms_default_insert_paths_test.mbt:799
+   now_ms_default_insert_paths_test.mbt:811  at now_ms_default_insert_paths_test.mbt:799
+A8
+   runtime/v21_transactional_audit_test.mbt:820  at runtime/v21_transactional_audit_test.mbt:499
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:499
+A9
+   runtime/v21_transactional_audit_test.mbt:820  at runtime/v21_transactional_audit_test.mbt:534
+   runtime/v21_transactional_audit_test.mbt:827  at runtime/v21_transactional_audit_test.mbt:809
+   runtime/v21_transactional_audit_test.mbt:834  at runtime/v21_transactional_audit_test.mbt:534

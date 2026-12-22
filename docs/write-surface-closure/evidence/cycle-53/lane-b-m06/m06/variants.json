@@ -76,6 +76,26 @@
      "new": "          sched,\n          self.tx_started_at_ms,\n          self.isolation,\n          use_for_update,\n"
     }
    ]
+  },
+  {
+   "name": "A8 a replay runs the callbacks",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              return {\n",
+     "new": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              self.run_transactional_audit_callbacks_in_tx(\n                tx, interaction_name, replayed_event_id, ctx.user_id, ctx, now_ms, attempt_isolation,\n                raw_replayed_events, secret_keys, secret_values,\n              )\n              return {\n"
+    }
+   ]
+  },
+  {
+   "name": "A9 the writes stay when a callback raises",
+   "edits": [
+    {
+     "file": "src/runtime/audit.mbt",
+     "old": "        raise sanitize_runtime_error_with_keys(\n          lift_runtime_error(interaction_name, err),\n",
+     "new": "        for sql in [\"COMMIT\", \"BEGIN\"] {\n          let _ = tx.execute(sql, []) catch {\n            e => raise RuntimeError::Storage(@storage.StorageError::Driver(e))\n          }\n        }\n        raise sanitize_runtime_error_with_keys(\n          lift_runtime_error(interaction_name, err),\n"
+    }
+   ]
   }
  ]
 }
