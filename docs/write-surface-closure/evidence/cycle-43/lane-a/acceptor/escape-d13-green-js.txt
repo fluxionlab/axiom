@@ -1,0 +1,6 @@
+escape-proof: package src/runtime, target js, pre-fix ref 40ff5e7 (40ff5e7), filter 'record patch hard deletion*'
+escape-proof: overlaid 34 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green

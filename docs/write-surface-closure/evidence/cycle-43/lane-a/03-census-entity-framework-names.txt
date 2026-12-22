@@ -1,0 +1,14 @@
+# src/ of 321fac5
+$ moon test --target native src/wsc_c43a_census_test.mbt
+entity '_InteractionEvent_': Schema::compile accepted; setup on SQLite accepted
+entity '_RealDictionary_': Schema::compile accepted; setup on SQLite accepted
+entity '_DispatchIdempotency_': Schema::compile accepted; setup on SQLite accepted
+entity '_Outbox_': Schema::compile accepted; setup on SQLite accepted
+entity '_ScheduledTrigger_': Schema::compile accepted; setup on SQLite accepted
+entity '_MigrationLock_': Schema::compile accepted; setup on SQLite accepted
+entity '_MigrationManifest_': Schema::compile accepted; setup on SQLite accepted
+entity '_MigrationOpLog_': Schema::compile accepted; setup on SQLite accepted
+entity '_MigrationRunState_': Schema::compile accepted; setup on SQLite accepted
+entity '_AsyncTask_entity_Shadow': Schema::compile accepted; setup on SQLite accepted
+entity 'rel_OwnerItem' beside relation 'OwnerItem' (join table rel_OwnerItem): Schema::compile accepted; setup on SQLite accepted
+Total tests: 1, passed: 1, failed: 0.

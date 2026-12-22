@@ -1,0 +1,38 @@
+// Cycle 48 lane A acceptor probe (not part of src/): the schema declares the
+// asynchronous computation `pp_async` on `Properties(Acct, [note, name])`
+// (not in lexical order) and `x_async` on `Property(Acct_name, note)`; both
+// default task tables are `_AsyncTask_Acct_name_note` once the columns are
+// normalized. An engine holding only the definition of `x_async` is attached.
+// Prints what `attach` and `setup` do, on SQLite.
+
+///|
+async test "acc48 probe R7: only the Property definition, against a non-lexical Properties declaration with the same default task table" {
+  let schema = tid_schema(
+    ["note", "name"],
+    @core.AsyncConfig::new(),
+    with_acct_name=true,
+  )
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, sqlite)
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(
+    @async_computations.AsyncComputationDef::new(
+      "x_async",
+      @runtime.ComputationTarget::Property(entity="Acct_name", property="note"),
+      skip_setup_init=Some(true),
+      compute=fn(_ctx, _id) { @async_computations.AsyncComputeOutcome::Skip },
+      async_return=fn(_rc, _args, _result) {
+        @async_computations.AsyncReturnApplyResult::NoOp
+      },
+    ),
+  )
+  let outcome = try {
+    engine.attach(ctrl)
+    ctrl.setup()
+    "attach and setup accepted; x_async uses " + engine.task_table_name("x_async")
+  } catch {
+    err => "refused: " + @debug.to_string(err)
+  }
+  println("ACC48-R7 " + outcome)
+  sqlite.close()
+}

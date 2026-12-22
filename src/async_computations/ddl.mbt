@@ -2,6 +2,12 @@
 /// Resolves the physical SQL task table name for an asynchronous computation.
 /// Uses `config.task_record_name` when non-empty; otherwise generates a deterministic
 /// scope-qualified `_AsyncTask_*` table name.
+///
+/// The name is a function of the target's identity (`source_key`) and the
+/// config: for `Properties` it is built from the canonical column list
+/// (`@core.canonical_target_properties`, the list `source_key` is built from),
+/// so the engine's definition, the schema's binding and the migration manifest
+/// name one table for one target however each of them lists the columns.
 pub fn resolve_task_table_name(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
@@ -13,12 +19,148 @@ pub fn resolve_task_table_name(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       "_AsyncTask_" + entity + "_" + property
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      "_AsyncTask_" + record + "_" + properties.join("_")
+      "_AsyncTask_" +
+      record +
+      "_" +
+      @core.canonical_target_properties(properties).join("_")
     @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
     @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
     @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
   }
 }
+
+///|
+/// Physical names of the framework tables that live in the same database as the
+/// asynchronous task tables, and the PostgreSQL id sequence (sequences share the
+/// table namespace there). Found with
+/// `git grep -nE 'CREATE (TABLE|VIEW|SEQUENCE)' -- 'src/*.mbt'`. The four
+/// migration tables are named by value because the migration package depends on
+/// this one; a white-box test in the migration package checks them against that
+/// package's constants.
+let framework_table_names : Array[String] = [
+  @storage.postgres_id_sequence_name, @core.interaction_event_entity_name, @storage.real_dictionary_table_name,
+  @storage.dispatch_idempotency_table_name, outbox_table_name, scheduled_trigger_table_name,
+  "_MigrationLock_", "_MigrationManifest_", "_MigrationOpLog_", "_MigrationRunState_",
+]
+
+///|
+/// The key under which two table names are compared: names with the same key
+/// may be one table in a database, names with different keys never are. The
+/// engine and the migration engine quote every identifier and never qualify it
+/// with a database or schema name, so a quoted name is resolved by two rules
+/// only: PostgreSQL truncates an identifier to 63 bytes, at a character
+/// boundary, and keeps its case; SQLite keeps its length and ignores ASCII
+/// case in table names. The key applies both: the longest prefix of whole
+/// characters within 63 UTF-8 bytes, in ASCII lower case. Names that are one
+/// table on either database therefore have one key; two names that differ only
+/// in case (one table on SQLite only) or only past byte 63 (one table on
+/// PostgreSQL only) are treated as one table on both, which refuses more than
+/// either database needs and never less.
+///
+/// This is the only place the comparison is defined: the engine's admission
+/// (`task_table_collision`, `admission_refusal`), its check that a task table is
+/// not already claimed, and the migration engine's checks all compare these
+/// keys.
+pub fn table_name_key(name : String) -> String {
+  let buf = StringBuilder()
+  let mut bytes : Int32 = 0
+  for c in name {
+    let cp = c.to_int()
+    let width : Int32 = if cp <= 0x7f {
+      1
+    } else if cp <= 0x7ff {
+      2
+    } else if cp <= 0xffff {
+      3
+    } else {
+      4
+    }
+    if bytes + width > 63 {
+      break
+    }
+    bytes = bytes + width
+    if c >= 'A' && c <= 'Z' {
+      buf.write_char((cp + 32).unsafe_to_char())
+    } else {
+      buf.write_char(c)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Describes the table whose physical name `task_table` would also be: the table
+/// of an entity, the join table of a relation (both from `table_map`), a
+/// framework table, or a transient table of a migration; `None` when it is none
+/// of them. Names are compared by `table_name_key`. The engine and the
+/// migration engine refuse an asynchronous task table for which this is `Some`,
+/// before any DDL.
+pub fn task_table_collision(
+  table_map : @storage.EntityToTableMap,
+  task_table : String,
+) -> String? {
+  collision_with_tables(other_table_names(table_map), task_table)
+}
+
+///|
+/// The tables of `table_map`'s database that are not asynchronous task tables:
+/// entity tables, relation join tables and the framework tables, keyed by
+/// `table_name_key` of the physical name and described for an error message.
+/// When two of them share a key the first one (in that order) describes it.
+fn other_table_names(
+  table_map : @storage.EntityToTableMap,
+) -> Map[String, String] {
+  let names : Map[String, String] = Map([])
+  fn add(physical : String, description : String) {
+    let key = table_name_key(physical)
+    if !names.contains(key) {
+      names.set(key, description)
+    }
+  }
+
+  for name, mapping in table_map.entities {
+    add(mapping.table_name, "the table of entity '" + name + "'")
+  }
+  for name, mapping in table_map.relations {
+    match mapping.layout {
+      @storage.RelationLayout::JoinTable(table_name~, ..) =>
+        add(table_name, "the join table of relation '" + name + "'")
+      _ => ()
+    }
+  }
+  for name in framework_table_names {
+    add(name, "the framework table '" + name + "'")
+  }
+  names
+}
+
+///|
+/// `task_table_collision` over the tables `names` (as `other_table_names` keys
+/// and describes them).
+fn collision_with_tables(
+  names : Map[String, String],
+  task_table : String,
+) -> String? {
+  let key = table_name_key(task_table)
+  match names.get(key) {
+    Some(description) => return Some(description)
+    None => ()
+  }
+  if key.has_prefix(table_name_key(migration_shadow_table_prefix)) {
+    return Some(
+      "a transient table of a migration's SQLite rebuild ('" +
+      migration_shadow_table_prefix +
+      "<table>')",
+    )
+  }
+  None
+}
+
+///|
+/// Prefix of the transient tables of the migration engine's SQLite column
+/// rebuild, which drops such a table if it exists. Named by value for the same
+/// reason as the migration tables above.
+let migration_shadow_table_prefix : String = "__axiom_shadow_"
 
 ///|
 fn async_utf8_byte_length(s : String) -> Int32 {
@@ -265,6 +407,11 @@ fn json_value_as_freshness_key(v : Json) -> String? {
 /// 1. Explicit `freshness_key` argument on `AsyncComputeOutcome::Async`;
 /// 2. `args["freshnessKey"]` property when `args` is a JSON object;
 /// 3. `AsyncConfig.freshness_strategy` (`CustomKey`, `ByComputationGlobal`, `ByRecordAndComputation`).
+///
+/// The `ByComputationGlobal` key names the target; for `Properties` it is
+/// built from the canonical column list (`@core.canonical_target_properties`),
+/// as the task table name is, so one target has one key however its columns
+/// are listed.
 fn resolve_freshness_key(
   target : @runtime.ComputationTarget,
   config : @core.AsyncConfig,
@@ -292,7 +439,10 @@ fn resolve_freshness_key(
     @runtime.ComputationTarget::Property(entity~, property~) =>
       entity + "." + property
     @runtime.ComputationTarget::Properties(record~, properties~) =>
-      record + ".[" + properties.join(",") + "]"
+      record +
+      ".[" +
+      @core.canonical_target_properties(properties).join(",") +
+      "]"
     @runtime.ComputationTarget::Global(name) => name
     @runtime.ComputationTarget::Entity(name) => name
     @runtime.ComputationTarget::Relation(name) => name

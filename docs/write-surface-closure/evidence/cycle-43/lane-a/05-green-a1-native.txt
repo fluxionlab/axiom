@@ -1,0 +1,3 @@
+$ bash scripts/escape-proof.sh --target native src/async_computations HEAD 'async task table collision*'   # HEAD = 40ff5e7
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green

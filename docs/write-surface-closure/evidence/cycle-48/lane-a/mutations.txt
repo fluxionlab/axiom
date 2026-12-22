@@ -1,0 +1,103 @@
+# rev 7b1c270
+unmutated fluxionlab/axiom -f 'async task table target identity*': total=8 passed=8 failed=0
+unmutated fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=6 failed=0
+unmutated fluxionlab/axiom -f 'async task table name key*': total=7 passed=7 failed=0
+unmutated fluxionlab/axiom -f 'async task table pin*': total=7 passed=7 failed=0
+unmutated fluxionlab/axiom -f 'async task table late registration*': total=8 passed=8 failed=0
+unmutated fluxionlab/axiom -f 'async task table declared late registration*': total=3 passed=3 failed=0
+unmutated fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=5 failed=0
+unmutated fluxionlab/axiom/migration -f 'async task table*': total=19 passed=19 failed=0
+I-1 the task table name and the freshness key are built from the columns as written: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=1 failed=7 -> caught
+I-1 the task table name and the freshness key are built from the columns as written: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=1 failed=5 -> caught
+I-2 only the task table name is built from the columns as written: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=2 failed=6 -> caught
+I-2 only the task table name is built from the columns as written: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=1 failed=5 -> caught
+I-3 only the freshness key is built from the columns as written: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=6 failed=2 -> caught
+I-4 the canonical column list keeps a column listed twice: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=7 failed=1 -> caught
+I-4 the canonical column list keeps a column listed twice: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=5 failed=1 -> caught
+I-5 the canonical column list is not sorted: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=1 failed=7 -> caught
+I-5 the canonical column list is not sorted: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=1 failed=5 -> caught
+I-6 the canonical column list is sorted by length first (String's compare, as the manifest sorts): fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=5 failed=1 -> caught
+I-7 the task table name sorts the columns by length first instead of taking the canonical list: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=4 failed=2 -> caught
+I-8 source_key is built from the columns as written: fluxionlab/axiom -f 'async task table target identity*': total=8 passed=1 failed=7 -> caught
+I-8 source_key is built from the columns as written: fluxionlab/axiom/migration -f 'async task table target identity*': total=6 passed=3 failed=3 -> caught
+K-1 the key is only the case-folded string (no truncation to 63 bytes): fluxionlab/axiom -f 'async task table name key*': total=7 passed=3 failed=4 -> caught
+K-1 the key is only the case-folded string (no truncation to 63 bytes): fluxionlab/axiom/migration -f 'async task table*': total=19 passed=17 failed=2 -> caught
+K-2 the key keeps the case: fluxionlab/axiom -f 'async task table name key*': total=7 passed=5 failed=2 -> caught
+K-2 the key keeps the case: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+K-2 the key keeps the case: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=17 failed=2 -> caught
+K-3 the key counts characters, not bytes: fluxionlab/axiom -f 'async task table name key*': total=7 passed=6 failed=1 -> caught
+K-4 the admission compares the task table by its case-folded string: fluxionlab/axiom -f 'async task table name key*': total=7 passed=5 failed=2 -> caught
+K-4 the admission compares the task table by its case-folded string: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=18 failed=1 -> caught
+K-5 the engine's claimed-table check compares the raw name: fluxionlab/axiom -f 'async task table name key*': total=7 passed=6 failed=1 -> caught
+K-6 the engine compares declared task tables of other targets by the raw name: fluxionlab/axiom -f 'async task table name key*': total=7 passed=5 failed=2 -> caught
+K-7 the migration compares the declared task tables by the raw name: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=17 failed=2 -> caught
+K-8 the migration compares a previous task table with the declared ones by the raw name: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=18 failed=1 -> caught
+T-1 the engine does not compare with the task tables the schema declares for other targets: fluxionlab/axiom -f 'async task table name key*': total=7 passed=5 failed=2 -> caught
+T-2 the engine's claimed-table check is removed: fluxionlab/axiom -f 'async task table name key*': total=7 passed=6 failed=1 -> caught
+T-3 the migration does not refuse two targets declaring one task table: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=16 failed=3 -> caught
+T-3a only the refusal when the second target is listed is removed (the loop still refuses: expected not caught): fluxionlab/axiom/migration -f 'async task table*': total=19 passed=19 failed=0 -> not caught by this group
+T-3a only the refusal when the second target is listed is removed (the loop still refuses: expected not caught): not caught, as expected (the behaviour is unchanged)
+T-4 the migration lists a task table once (the second target with the same name is dropped): fluxionlab/axiom/migration -f 'async task table*': total=19 passed=15 failed=4 -> caught
+T-5 the migration does not compare a previous task table with the declared ones of other targets: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=18 failed=1 -> caught
+P-0 the admission does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=1 failed=6 -> caught
+P-0 the admission does not pin: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+P-1 on_setup does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+P-2 on_sync_output_produced does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+P-2 on_sync_output_produced does not pin: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+P-3 on_async_scheduled does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+P-3 on_async_scheduled does not pin: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+P-4 on_mutations_propagated does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+P-4 on_mutations_propagated does not pin: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+P-5 invalidate_unapplied_tasks does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+P-6 handle_async_return does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+P-7 cleanup_async_tasks does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+P-8 list_tasks does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+P-9 find_task does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+P-10 complete_task_as_worker does not pin: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+P-11 the pin admits a target without a binding: fluxionlab/axiom -f 'async task table pin*': total=7 passed=6 failed=1 -> caught
+P-11 the pin admits a target without a binding: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+P-12 the pin compares only the task table name: fluxionlab/axiom -f 'async task table pin*': total=7 passed=5 failed=2 -> caught
+P-13 the pin ignores the task table name: fluxionlab/axiom -f 'async task table pin*': total=7 passed=4 failed=3 -> caught
+P-13 the pin ignores the task table name: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+P-14 the driver-only methods pin against the first attached controller only: fluxionlab/axiom -f 'async task table pin*': total=7 passed=6 failed=1 -> caught
+O-1 the admission reports the pin before the collision: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=4 failed=4 -> caught
+O-1 the admission reports the pin before the collision: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+O-1 the admission reports the pin before the collision: fluxionlab/axiom -f 'async task table name key*': total=7 passed=6 failed=1 -> caught
+O-2 the admission does not check collisions: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=3 failed=5 -> caught
+O-2 the admission does not check collisions: fluxionlab/axiom -f 'async task table declared late registration*': total=3 passed=1 failed=2 -> caught
+O-2 the admission does not check collisions: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=2 failed=3 -> caught
+O-2 the admission does not check collisions: fluxionlab/axiom -f 'async task table name key*': total=7 passed=3 failed=4 -> caught
+S-1 an engine never attached admits the driver-only methods: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+S-1 an engine never attached admits the driver-only methods: fluxionlab/axiom -f 'async task table pin*': total=7 passed=7 failed=0 -> not caught by this group
+S-2 hooks check against the first attached controller's declarations, not their own controller's: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=5 failed=3 -> caught
+S-2 hooks check against the first attached controller's declarations, not their own controller's: fluxionlab/axiom -f 'async task table declared late registration*': total=3 passed=0 failed=3 -> caught
+S-3 on_mutations_propagated does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=4 failed=4 -> caught
+S-3 on_mutations_propagated does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+S-4 on_sync_output_produced does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=5 failed=3 -> caught
+S-4 on_sync_output_produced does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+S-5 on_async_scheduled does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=5 failed=3 -> caught
+S-5 on_async_scheduled does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+S-6 on_setup does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=4 failed=1 -> caught
+S-6 on_setup does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+S-7 list_tasks does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+S-7 list_tasks does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+S-8 find_task does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+S-8 find_task does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+S-9 complete_task_as_worker does not admit: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+S-9 complete_task_as_worker does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=2 failed=5 -> caught
+S-10 attach does not record the controller's declarations for the driver-only methods: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=6 failed=2 -> caught
+S-10 attach does not record the controller's declarations for the driver-only methods: fluxionlab/axiom -f 'async task table pin*': total=7 passed=1 failed=6 -> caught
+S-11 attach does not check collisions: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=2 failed=3 -> caught
+S-11 attach does not check collisions: fluxionlab/axiom -f 'async task table name key*': total=7 passed=5 failed=2 -> caught
+S-12 invalidate_unapplied_tasks checks against the attached controllers' declarations, not the given controller's: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+S-13 handle_async_return checks against the attached controllers' declarations, not the given controller's: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+S-14 cleanup_async_tasks checks against the attached controllers' declarations, not the given controller's: fluxionlab/axiom -f 'async task table late registration*': total=8 passed=7 failed=1 -> caught
+S-15 invalidate_unapplied_tasks does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=3 failed=2 -> caught
+S-15 invalidate_unapplied_tasks does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+S-16 handle_async_return does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=3 failed=2 -> caught
+S-16 handle_async_return does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+S-17 cleanup_async_tasks does not admit: fluxionlab/axiom/async_computations -f 'async task table collision*': total=5 passed=3 failed=2 -> caught
+S-17 cleanup_async_tasks does not admit: fluxionlab/axiom -f 'async task table pin*': total=7 passed=3 failed=4 -> caught
+S-18 the migration does not check the previous manifest's task tables: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=16 failed=3 -> caught
+S-19 plan_migration_schema does not check: fluxionlab/axiom/migration -f 'async task table*': total=19 passed=16 failed=3 -> caught
+all variants caught (those marked expected not caught excepted)

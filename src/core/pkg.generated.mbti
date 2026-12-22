@@ -10,6 +10,8 @@ import {
 // Values
 pub fn canonical_json_stringify(@json.Json) -> String
 
+pub fn canonical_target_properties(Array[String]) -> Array[String]
+
 pub fn extract_constrained_interaction_names(BoolExp?) -> Array[String]?
 
 pub let hard_deletion_property_name : String

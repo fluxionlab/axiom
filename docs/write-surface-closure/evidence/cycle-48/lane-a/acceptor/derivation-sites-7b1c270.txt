@@ -1,0 +1,32 @@
+7b1c270:src/async_computations/ddl.mbt:4:/// scope-qualified `_AsyncTask_*` table name.
+7b1c270:src/async_computations/ddl.mbt:11:pub fn resolve_task_table_name(
+7b1c270:src/async_computations/ddl.mbt:20:      "_AsyncTask_" + entity + "_" + property
+7b1c270:src/async_computations/ddl.mbt:22:      "_AsyncTask_" +
+7b1c270:src/async_computations/ddl.mbt:25:      @core.canonical_target_properties(properties).join("_")
+7b1c270:src/async_computations/ddl.mbt:26:    @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
+7b1c270:src/async_computations/ddl.mbt:27:    @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
+7b1c270:src/async_computations/ddl.mbt:28:    @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
+7b1c270:src/async_computations/ddl.mbt:415:fn resolve_freshness_key(
+7b1c270:src/async_computations/ddl.mbt:444:      @core.canonical_target_properties(properties).join(",") +
+7b1c270:src/async_computations/ddl.mbt:486:          let fk = resolve_freshness_key(target, config, host_id, payload, None)
+7b1c270:src/async_computations/ddl.mbt:491:      let fk = resolve_freshness_key(target, config, host_id, payload, None)
+7b1c270:src/async_computations/engine.mbt:83:  let task_table_name = resolve_task_table_name(def.target, def.config)
+7b1c270:src/async_computations/engine.mbt:169:        let target_key = binding.target.canonical_key()
+7b1c270:src/async_computations/engine.mbt:175:          resolve_task_table_name(declared_target(binding.target), config),
+7b1c270:src/async_computations/handle.mbt:360:      let resolved_fk = resolve_freshness_key(
+7b1c270:src/core/open_schema.mbt:20:pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+7b1c270:src/core/open_schema.mbt:76:    None => target.canonical_key()
+7b1c270:src/migration/ddl_executor.mbt:828:                  @async_computations.resolve_task_table_name(target, ac),
+7b1c270:src/migration/manifest.mbt:1590:        Json::string(@async_computations.resolve_task_table_name(target, cfg)),
+7b1c270:src/migration/manifest.mbt:3129:  let canon = binding.target.canonical_key()
+7b1c270:src/migration/manifest.mbt:3152:      let sorted_props = sorted_strings(properties)
+7b1c270:src/migration/recompute_executor.mbt:1305:fn manifest_data_context_for_target(
+7b1c270:src/migration/recompute_executor.mbt:1310:      let uniq = sorted_strings(properties)
+7b1c270:src/migration/recompute_executor.mbt:1678:  let task_table = @async_computations.resolve_task_table_name(target, ac)
+7b1c270:src/migration/recompute_executor.mbt:3071:    let manifest_ctx = manifest_data_context_for_target(h.target())
+7b1c270:src/runtime/protocol.mbt:50:      @core.canonical_target_properties(properties).join(",") +
+7b1c270:src/runtime/protocol.mbt:1233:    if binding.target.canonical_key() == target_key &&
+7b1c270:src/runtime/protocol.mbt:1657:        let cid = if binding.id == binding.target.canonical_key() {
+7b1c270:src/runtime/protocol.mbt:1665:        let cid = if binding.id == binding.target.canonical_key() {
+7b1c270:src/runtime/protocol.mbt:1673:        let cid = if binding.id == binding.target.canonical_key() {
+7b1c270:src/runtime/protocol.mbt:1681:        let cid = if binding.id == binding.target.canonical_key() {

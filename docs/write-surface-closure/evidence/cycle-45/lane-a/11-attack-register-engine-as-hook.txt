@@ -1,0 +1,27 @@
+# 11: outsider attack — the attack file 11-attack-register-engine-as-hook_test.mbt.txt copied as src/zz_attack_register_engine_as_hook_test.mbt (root package, outside async_computations), then moon check per target; file removed afterwards
+# tree: working tree on top of 558037e with the fix applied (uncommitted at the time of the run)
+## moon check --target native
+Error: [4018]
+    ╭─[ /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/src/zz_attack_register_engine_as_hook_test.mbt:15:28 ]
+    │
+ 15 │   ctrl.register_async_hook(engine)
+    │                            ───┬──  
+    │                               ╰──── Type @fluxionlab/axiom/async_computations.AsyncComputationEngine does not implement trait @fluxionlab/axiom/runtime.AsyncTaskLifecycleHook: no `impl` is defined
+────╯
+Failed with 0 warnings, 1 errors.
+Error: failed when checking project
+exit=1
+## moon check --target js
+Error: [4018]
+    ╭─[ /Users/camus/Work/fluxionlab/axiom/.claude/worktrees/charming-noyce-71b73c/prompt/output/lanes/lane-a/src/zz_attack_register_engine_as_hook_test.mbt:15:28 ]
+    │
+ 15 │   ctrl.register_async_hook(engine)
+    │                            ───┬──  
+    │                               ╰──── Type @fluxionlab/axiom/async_computations.AsyncComputationEngine does not implement trait @fluxionlab/axiom/runtime.AsyncTaskLifecycleHook: no `impl` is defined
+────╯
+Failed with 0 warnings, 1 errors.
+Error: failed when checking project
+exit=1
+## control: the same attack on e86b4ba (pub impl present), moon check --target native in a git archive of e86b4ba
+Finished. moon: no work to do
+exit=0

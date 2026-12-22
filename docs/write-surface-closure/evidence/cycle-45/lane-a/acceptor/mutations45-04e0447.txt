@@ -1,0 +1,41 @@
+# variants on 04e0447
+M1 on_mutations_propagated: no admission: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 5, failed: 3.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M2 on_sync_output_produced: no admission: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 6, failed: 2.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M3 on_async_scheduled: no admission: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 6, failed: 2.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M4 on_setup: no admission: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=0 Total tests: 8, passed: 8, failed: 0.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=2 Total tests: 5, passed: 4, failed: 1.
+M5 driver-only methods: no admission: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 6, failed: 2.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M6 unbound engine: driver-only methods check against no tables: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 7, failed: 1.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M7 hook tables empty (hooks check nothing): CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 5, failed: 3.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=2 Total tests: 5, passed: 4, failed: 1.
+M8 plan_migration_schema: no task table check: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=0 Total tests: 8, passed: 8, failed: 0.
+    fluxionlab/axiom/migration [async task table retired name*] exit=2 Total tests: 3, passed: 1, failed: 2.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M9 migration check ignores the previous manifest: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=0 Total tests: 8, passed: 8, failed: 0.
+    fluxionlab/axiom/migration [async task table retired name*] exit=2 Total tests: 3, passed: 1, failed: 2.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=0 Total tests: 5, passed: 5, failed: 0.
+M10 handle_async_return: admits against no tables: CAUGHT
+    fluxionlab/axiom [async task table late registration*] exit=2 Total tests: 8, passed: 7, failed: 1.
+    fluxionlab/axiom/migration [async task table retired name*] exit=0 Total tests: 3, passed: 3, failed: 0.
+    fluxionlab/axiom/async_computations [async task table collision*] exit=2 Total tests: 5, passed: 3, failed: 2.

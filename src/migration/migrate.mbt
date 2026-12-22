@@ -400,6 +400,7 @@ pub async fn MigrationEngine::migrate(
       )
     _ => ()
   }
+  require_distinct_async_task_tables(controller.schema)
   if options.dry_run {
     return self.migrate_with_lock(controller, options, None)
   }

@@ -1,0 +1,36 @@
+$ bash scripts/escape-proof.sh --target native src/migration 321fac5 'async task table collision*'
+# 321fac5 = engine-side fix without the migration-side check; the full output's failure blocks (SchemaSuperset value elided to its message)
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:141 ("async task table collision: installing or baselining a schema whose task table is named like an entity's table is refused before any table is created") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:171:3-174:5@fluxionlab/axiom FAILED: `[
+  (
+    "setup(install)",
+    "accepted",
+    [
+      "Shadow",
+      "Tk",
+      "_DispatchIdempotency_",
+      "_InteractionEvent_",
+      "_MigrationManifest_",
+      "_RealDictionary_",
+    ],
+  ),
+  (
+    "create_migration_baseline",
+    "other error: SchemaSuperset(... missing table _RealDictionary_, _DispatchIdempotency_, Tk, Shadow, _InteractionEvent_ ...)",
+    [],
+  ),
+] != [
+  ("setup(install)", "rejected", []),
+  ("create_migration_baseline", "rejected", []),
+]`
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:125 ("async task table collision: migrating to a task table named like an entity's table is refused on SQLite and PostgreSQL and the entity's rows stay") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:137:3-137:60@fluxionlab/axiom FAILED: `(
+  ("accepted", [("t2", "done")]),
+  (
+    "other error: Driver(\n  QueryFailed(\n    sqlstate=Some(\"42703\"),\n    message=\"column \\\"freshness_key\\\" does not exist\",\n  ),\n)",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+  ),
+) != (
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+)`
+Total tests: 4, passed: 2, failed: 2.
+ESCAPE-PROOF: red [test-failure]

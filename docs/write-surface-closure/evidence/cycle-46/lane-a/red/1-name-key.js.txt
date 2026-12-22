@@ -1,0 +1,85 @@
+escape-proof: package src, target js, pre-fix ref 04e0447 (04e0447), filter 'async task table name key*'
+escape-proof: overlaid 46 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+  ),
+]`
+diff:
+[
+  (
+    "SQLite",
+    "registered before attach",
+    (
+      -"accepted" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "PostgreSQL",
+    "registered before attach",
+    (
+      -"other error" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "SQLite",
+    "registered after setup, host deleted",
+    (
+      -"other error" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "PostgreSQL",
+    "registered after setup, host deleted",
+    (
+      -"accepted" +"refused: an entity's table",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "SQLite",
+    "registered after setup, list_tasks",
+    (
+      -"other error" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "PostgreSQL",
+    "registered after setup, list_tasks",
+    (
+      -"other error" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "SQLite",
+    "registered after setup, invalidate_unapplied_tasks",
+    (
+      -"other error" +"refused: an entity's table",
+      [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+  (
+    "PostgreSQL",
+    "registered after setup, invalidate_unapplied_tasks",
+    (
+      -"accepted" +"refused: an entity's table",
+      -[("t2", "done")]
+      +[("t1", "pending"), ("t2", "done"), ("t3", "success")],
+      [],
+    ),
+  ),
+]
+Total tests: 7, passed: 2, failed: 5.
+ESCAPE-PROOF: red [test-failure]

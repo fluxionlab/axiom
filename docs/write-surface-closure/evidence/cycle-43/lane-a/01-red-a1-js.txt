@@ -1,0 +1,13 @@
+$ bash scripts/escape-proof.sh --target js src/async_computations ea8c3ce async task table collision*
+# working tree: 321fac5 (red test files identical to 043a734)
+diff:
+-(
++(
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:232 ("async task table collision: names of a relation's join table, of framework tables and a case variant of an entity's table are refused") failed: src/async_computations/async_task_table_collision_test.mbt:249:3-249:60@fluxionlab/axiom FAILED: `[
+diff:
+[fluxionlab/axiom] test async_computations/async_task_table_collision_test.mbt:173 ("async task table collision: a task table named like a fact entity's table is refused on PostgreSQL and the entity's rows stay") failed: src/async_computations/async_task_table_collision_test.mbt:180:3-189:4@fluxionlab/axiom FAILED: `(
+diff:
+-(
++(
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]

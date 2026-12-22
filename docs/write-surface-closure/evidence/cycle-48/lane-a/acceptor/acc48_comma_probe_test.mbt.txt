@@ -1,0 +1,36 @@
+// Cycle 48 lane A acceptor probe (not part of src/): the binding is on
+// `Properties(Acct, [name, note])`; the definition's target lists one column
+// written "name,note", whose `source_key` is the binding's canonical key.
+// Prints what the run did, on SQLite and PostgreSQL.
+
+///|
+async test "acc48 probe comma: a definition whose single column is written name,note" {
+  let (on_sqlite, on_pg) = tid_run_on_both("acc48_comma", ["name", "note"], [
+    [("pp_async", ["name,note"])],
+  ])
+  println("ACC48-COMMA sqlite " + @debug.to_string(on_sqlite))
+  println("ACC48-COMMA pg " + @debug.to_string(on_pg))
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(
+    tid_schema(["name", "note"], @core.AsyncConfig::new()),
+    sqlite,
+  )
+  let engine = @async_computations.AsyncComputationEngine::new()
+  engine.register(tid_def("pp_async", ["name,note"], @core.AsyncConfig::new()))
+  engine.attach(ctrl)
+  ctrl.setup()
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = writer.create_fact(
+    "Acct",
+    Map([("id", @driver.SqlValue::Text("h1")), ("other", @driver.SqlValue::Text("o"))]),
+  )
+  println(
+    "ACC48-COMMA engine table " +
+    engine.task_table_name("pp_async") +
+    " rows " +
+    @debug.to_string(tid_rows(sqlite, "_AsyncTask_Acct_name,note")) +
+    " declared table rows " +
+    @debug.to_string(tid_rows(sqlite, "_AsyncTask_Acct_name_note")),
+  )
+  sqlite.close()
+}

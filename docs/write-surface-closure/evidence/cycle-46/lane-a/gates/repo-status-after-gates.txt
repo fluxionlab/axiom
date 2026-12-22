@@ -1,0 +1,9 @@
+ M docs/escaped-defects/2026-12-22-async-task-table-name-collides-with-another-table.md
+ M docs/write-surface-closure/evidence/cycle-46/lane-a/red.sh
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/ci-da4a842.txt
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/gates/
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/proposal.md
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/red/2c-between-two-computations.js.txt
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/red/2c-between-two-computations.native.txt
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/red/2d-between-install-baseline.js.txt
+?? docs/write-surface-closure/evidence/cycle-46/lane-a/red/2d-between-install-baseline.native.txt

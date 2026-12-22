@@ -10,6 +10,27 @@ pub(all) enum BindingTarget {
 }
 
 ///|
+/// The canonical form of the column list of a `Properties` target: each column
+/// once, in lexical order (`String::lexical_compare`). A `Properties` target
+/// is a set of columns of one record, so a quantity that names the target (the
+/// runtime target's `source_key`, the default name of an asynchronous
+/// computation's task table, its `ByComputationGlobal` freshness key) is built
+/// from this list and never from the list as it was written. Returns a new
+/// array; `properties` is not changed.
+pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+  let uniq : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for p in properties {
+    if !seen.contains(p) {
+      seen.set(p, true)
+      uniq.push(p)
+    }
+  }
+  uniq.sort_by(fn(a, b) { a.lexical_compare(b) })
+  uniq
+}
+
+///|
 /// Returns a deterministic canonical identifier for this binding target.
 pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {
   match self {

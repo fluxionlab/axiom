@@ -1,0 +1,65 @@
+// Cycle 43 lane A census (one-off, not part of src/): can an entity be named like a framework table?
+// For each framework table name, compile a schema with one entity of that name and set it up on SQLite;
+// also an entity named like another relation's join table. Prints the outcome; asserts nothing.
+// census.sh copies this file to src/wsc_c43a_census_test.mbt of an archive of <rev> and runs it (--target native).
+
+///|
+async fn c43a_census_one(name : String, extra_relation : Bool) -> String {
+  let entities = [
+    @axiom.Entity::new(name, properties=[@axiom.Property::string("label")]),
+    @axiom.Entity::new("Owner", properties=[@axiom.Property::string("label")]),
+    @axiom.Entity::new("Item", properties=[@axiom.Property::string("label")]),
+  ]
+  let relations = if extra_relation {
+    [
+      @axiom.Relation::new(
+        name=Some("OwnerItem"),
+        source="Owner",
+        source_property="items",
+        target="Item",
+        target_property="owners",
+        cardinality=@axiom.Cardinality::ManyToMany,
+      ),
+    ]
+  } else {
+    []
+  }
+  let schema = try {
+    @axiom.Schema::compile([
+      @axiom.SchemaModule::new("c43a_census", entities~, relations~),
+    ])
+  } catch {
+    err => return "Schema::compile rejected: " + @debug.to_string(err)
+  }
+  let s = @axiom.SqliteDriver::open_memory()
+  let driver : &@axiom.DatabaseDriver = s
+  let ctrl = @axiom.Controller::new(schema, driver)
+  let res = try {
+    ctrl.setup()
+    "Schema::compile accepted; setup on SQLite accepted"
+  } catch {
+    err => "Schema::compile accepted; setup on SQLite raised: " + @debug.to_string(err)
+  }
+  driver.close()
+  res
+}
+
+///|
+async test "c43a census: entity names equal to framework table names" {
+  let names = [
+    @axiom.interaction_event_entity_name,
+    @axiom.real_dictionary_table_name,
+    @axiom.dispatch_idempotency_table_name,
+    @axiom.outbox_table_name,
+    @axiom.scheduled_trigger_table_name,
+    "_MigrationLock_",
+    "_MigrationManifest_",
+    "_MigrationOpLog_",
+    "_MigrationRunState_",
+    "_AsyncTask_entity_Shadow",
+  ]
+  for name in names {
+    println("entity '" + name + "': " + c43a_census_one(name, false))
+  }
+  println("entity 'rel_OwnerItem' beside relation 'OwnerItem' (join table rel_OwnerItem): " + c43a_census_one("rel_OwnerItem", true))
+}

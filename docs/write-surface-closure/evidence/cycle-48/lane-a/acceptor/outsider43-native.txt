@@ -1,0 +1,59 @@
+# outsider43 on 7b1c270 (native); exit 0
+A7 (declared on note only) Acct rows before: 1
+A7 (declared on note only) second setup raised: ComputationFailed(
+  computation="deleter",
+  message="RecordPatch attempted to write unowned property '_isDeleted_' on 'Acct'",
+)
+A7 (declared on note only) Acct rows after: 1
+C7 (declares _isDeleted_) Acct rows before: 1
+C7 (declares _isDeleted_) second setup ok
+C7 (declares _isDeleted_) Acct rows after: 0
+Total tests: 1, passed: 1, failed: 0.
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/moon.pkg:2:3 ]
+   │
+ 2 │   "fluxionlab/axiom/runtime",
+   │   ─────────────┬────────────  
+   │                ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/runtime'
+───╯
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/moon.pkg:3:3 ]
+   │
+ 3 │   "fluxionlab/axiom/driver",
+   │   ────────────┬────────────  
+   │               ╰────────────── Warning (unused_package): Unused package 'fluxionlab/axiom/driver'
+───╯
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/moon.pkg:4:3 ]
+   │
+ 4 │   "fluxionlab/axiom/core",
+   │   ───────────┬───────────  
+   │              ╰───────────── Warning (unused_package): Unused package 'fluxionlab/axiom/core'
+───╯
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/moon.pkg:5:3 ]
+   │
+ 5 │   "moonbitlang/core/async",
+   │   ────────────┬───────────  
+   │               ╰───────────── Warning (unused_package): Unused package 'moonbitlang/core/async'
+───╯
+   ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/moon.pkg:6:3 ]
+   │
+ 6 │   "moonbitlang/core/debug",
+   │   ────────────┬───────────  
+   │               ╰───────────── Warning (unused_package): Unused package 'moonbitlang/core/debug'
+───╯
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/z_test.mbt:82:15 ]
+    │
+ 82 │   let armed = Ref::new(false)
+    │               ────┬───  
+    │                   ╰───── Warning (deprecated): Use `Ref(x)` instead
+────╯
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/z_test.mbt:98:58 ]
+    │
+ 98 │       "second setup raised: " + (if s.length() > 140 { s.view(end_offset=140).to_string() } else { s })
+    │                                                          ──┬─  
+    │                                                            ╰─── Warning (deprecated): Use `clamped_view(start~, end~)` or `exact_view(start~, end~)` instead
+────╯
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c48a-acceptor/gw/o43-native/outsider/src/z/z_test.mbt:98:79 ]
+    │
+ 98 │       "second setup raised: " + (if s.length() > 140 { s.view(end_offset=140).to_string() } else { s })
+    │                                                                               ────┬────  
+    │                                                                                   ╰────── Warning (deprecated): Use `to_owned` to allocate an owned String from a StringView; use `Show::to_string` or format strings for display
+────╯

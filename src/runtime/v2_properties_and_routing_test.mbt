@@ -882,6 +882,7 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
     @core.Property::boolean("kill_flag", nullable=true),
     @core.Property::string("state", nullable=true),
     @core.Property::string("note", nullable=true),
+    @core.Property::boolean(@core.hard_deletion_property_name, nullable=true),
   ])
   let assign_rel = @core.Relation::new(
     name=Some("OwnerTask"),
@@ -904,7 +905,7 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
       @core.ComputationBinding::new(
         id=Some("Task.props"),
         target=@core.BindingTarget::Properties(record="Task", properties=[
-          "state", "note",
+          "state", "note", @core.hard_deletion_property_name,
         ]),
         spec=@core.ComputationSpec::Custom(
           @core.CustomComputationSpec::new(name="task_props"),
@@ -935,7 +936,7 @@ async test "RecordPatch unowned-column rejection, _isDeleted_ hard delete, and R
   let task_handle : MockPropertiesHandle = {
     hid: "Task.props",
     target_scope: @runtime.ComputationTarget::Properties(record="Task", properties=[
-      "state", "note",
+      "state", "note", @core.hard_deletion_property_name,
     ]),
     comp_kind: @runtime.ComputationKind::DataBased,
     data_deps: ["Task"],

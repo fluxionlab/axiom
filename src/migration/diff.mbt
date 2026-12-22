@@ -1618,12 +1618,19 @@ fn find_previous_constraint_manifest(
 ///|
 /// Plans additive pre-recompute DDL, live-catalog managed constraint reconciliation
 /// changes, storage blocking changes, and new fact property default backfill items.
+/// First raises when a task table the migration acts on (declared by the new
+/// schema or recorded in `previous_manifest`) is another table of the new
+/// schema (`require_distinct_async_task_tables`).
 fn plan_migration_schema(
   previous_manifest : MigrationManifest,
   next_manifest : MigrationManifest,
   next_storage : @storage.ERStorage,
   catalog : DatabaseCatalog,
 ) -> MigrationSchemaPlan raise MigrationError {
+  require_distinct_async_task_tables(
+    next_storage.schema,
+    previous=previous_manifest,
+  )
   let pre_recompute_ddl : Array[AdditiveDDLOp] = []
   let prev_tables_map : Map[String, StorageTableManifest] = Map([])
   for t in previous_manifest.storage.tables {

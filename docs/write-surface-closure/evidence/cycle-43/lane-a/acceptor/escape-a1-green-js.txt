@@ -1,0 +1,6 @@
+escape-proof: package src/async_computations, target js, pre-fix ref 40ff5e7 (40ff5e7), filter 'async task table collision*'
+escape-proof: overlaid 23 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 5, passed: 5, failed: 0.
+ESCAPE-PROOF: green

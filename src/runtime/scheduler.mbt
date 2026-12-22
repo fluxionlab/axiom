@@ -1411,8 +1411,11 @@ async fn apply_record_patch_in_tx(
   }
   let keys : Array[String] = []
   patch.each(fn(k, _v) { keys.push(k) })
+  // Every key, the hard-deletion property included, must be among the target's
+  // declared properties: hard-deleting the host through a patch changes the
+  // host's existence, which only a computation declaring that property owns.
   for k in keys {
-    if k != @core.hard_deletion_property_name && !allowed_properties.contains(k) {
+    if !allowed_properties.contains(k) {
       raise RuntimeError::ComputationFailed(
         computation=handle.id(),
         message="RecordPatch attempted to write unowned property '" +
@@ -1446,10 +1449,6 @@ async fn apply_record_patch_in_tx(
       Some(rec) => {
         let effective : Map[String, @driver.SqlValue] = Map([])
         for k in keys {
-          if k == @core.hard_deletion_property_name &&
-            !allowed_properties.contains(k) {
-            continue
-          }
           match patch.get(k) {
             Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
             _ => ()
@@ -1482,10 +1481,6 @@ async fn apply_record_patch_in_tx(
       Some(rec) => {
         let effective : Map[String, @driver.SqlValue] = Map([])
         for k in keys {
-          if k == @core.hard_deletion_property_name &&
-            !allowed_properties.contains(k) {
-            continue
-          }
           match patch.get(k) {
             Some(v) if rec.get(k) != Some(v) => effective.set(k, v)
             _ => ()

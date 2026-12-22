@@ -1,0 +1,35 @@
+# review probe 04, adapted (the install of v1 is caught and printed; E2 unchanged), on src/ of 7b1c270
+sqlite E1: v1 setup(install) raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of the asynchronous computation on 'property:Acct_name.note' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'"))
+sqlite E1: the rest of this scenario is skipped
+postgres E1: v1 setup(install) raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of the asynchronous computation on 'property:Acct_name.note' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'"))
+postgres E1: the rest of this scenario is skipped
+sqlite E2: v1 setup(install) accepted
+sqlite manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+sqlite E2: engine attach+setup accepted
+sqlite insert into _AsyncTask_Acct_note_name failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite insert into _AsyncTask_Acct_note_name failed QueryFailed(
+  sqlstate=Some("SQLITE_1"),
+  message="no such table: _AsyncTask_Acct_note_name",
+)
+sqlite E2 [before] note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; name_note: []
+sqlite E2: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of the asynchronous computation on 'property:Acct_name.note' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'"))
+sqlite E2 [after] note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"SQLITE_1\"),\n  message=\"no such table: _AsyncTask_Acct_note_name\",\n)"]; name_note: []
+postgres E2: v1 setup(install) accepted
+postgres manifest records task_table_name\":\"_AsyncTask_Acct_name_note\"},\"conf
+postgres E2: engine attach+setup accepted
+postgres insert into _AsyncTask_Acct_note_name failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres insert into _AsyncTask_Acct_note_name failed QueryFailed(
+  sqlstate=Some("42P01"),
+  message="relation \"_AsyncTask_Acct_note_name\" does not exist",
+)
+postgres E2 [before] note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; name_note: []
+postgres E2: migration raised Runtime(Unsupported("async task table '_AsyncTask_Acct_name_note' of the asynchronous computation on 'property:Acct_name.note' is also the task table of the asynchronous computation the schema declares on 'properties:Acct.[name,note]'"))
+postgres E2 [after] note_name: ["no table: QueryFailed(\n  sqlstate=Some(\"42P01\"),\n  message=\"relation \\\"_AsyncTask_Acct_note_name\\\" does not exist\",\n)"]; name_note: []
+Total tests: 1, passed: 1, failed: 0.
+exit=0

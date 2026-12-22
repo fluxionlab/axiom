@@ -1,0 +1,76 @@
+escape-proof: package src/migration, target js, pre-fix ref ea8c3ce (ea8c3ce), filter 'async task table collision*'
+escape-proof: overlaid 26 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:141 ("async task table collision: installing or baselining a schema whose task table is named like an entity's table is refused before any table is created") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:171:3-174:5@fluxionlab/axiom FAILED: `[
+  (
+    "setup(install)",
+    "accepted",
+    [
+      "Shadow",
+      "Tk",
+      "_DispatchIdempotency_",
+      "_InteractionEvent_",
+      "_MigrationManifest_",
+      "_RealDictionary_",
+    ],
+  ),
+  (
+    "create_migration_baseline",
+    "other error: SchemaSuperset(\n  declared_model_hash=\"b55e458b6ff761103f9df59d0c57d83d08a55ad6f1dbc06111023cb0185c17cb\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Tk\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Tk\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Tk\\\" (records: Tk)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=b55e458b6ff761103f9df59d0c57d83d08a55ad6f1dbc06111023cb0185c17cb, database=<no-manifest>, manifestMode=exact, violations=5): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Tk\\\" (records: Tk); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)",
+    [],
+  ),
+] != [
+  ("setup(install)", "rejected", []),
+  ("create_migration_baseline", "rejected", []),
+]`
+diff:
+[
+  (
+    "setup(install)",
+    -"accepted" +"rejected",
+    -[
+      "Shadow",
+      "Tk",
+      "_DispatchIdempotency_",
+      "_InteractionEvent_",
+      "_MigrationManifest_",
+      "_RealDictionary_",
+    ]
+    +[],
+  ),
+  (
+    "create_migration_baseline",
+    -"other error: SchemaSuperset(\n  declared_model_hash=\"b55e458b6ff761103f9df59d0c57d83d08a55ad6f1dbc06111023cb0185c17cb\",\n  accepted_model_hash=\"\",\n  manifest_mode=Exact,\n  violations=[\n    {\n      kind: MissingTable,\n      table_name: Some(\"_RealDictionary_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_RealDictionary_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_DispatchIdempotency_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_DispatchIdempotency_\\\" (framework-internal table)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Tk\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Tk\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Tk\\\" (records: Tk)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"Shadow\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"Shadow\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"Shadow\\\" (records: Shadow)\",\n    },\n    {\n      kind: MissingTable,\n      table_name: Some(\"_InteractionEvent_\"),\n      column_name: None,\n      logical_path: None,\n      record_names: [\"_InteractionEvent_\"],\n      declared_type: None,\n      expected_type: None,\n      actual_type: None,\n      change_kind: None,\n      declared_physical_path: None,\n      database_physical_path: None,\n      constraint_status: None,\n      constraint_kind: None,\n      physical_name: None,\n      constraint_name: None,\n      record_name: None,\n      reason: \"missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n    },\n  ],\n  message=\"Database schema is not a superset of the declared model (declared=b55e458b6ff761103f9df59d0c57d83d08a55ad6f1dbc06111023cb0185c17cb, database=<no-manifest>, manifestMode=exact, violations=5): missing table \\\"_RealDictionary_\\\" (framework-internal table); missing table \\\"_DispatchIdempotency_\\\" (framework-internal table); missing table \\\"Tk\\\" (records: Tk); missing table \\\"Shadow\\\" (records: Shadow); missing table \\\"_InteractionEvent_\\\" (records: _InteractionEvent_)\",\n)"
+    +"rejected",
+    [],
+  ),
+]
+[fluxionlab/axiom] test migration/async_task_table_collision_migration_wbtest.mbt:125 ("async task table collision: migrating to a task table named like an entity's table is refused on SQLite and PostgreSQL and the entity's rows stay") failed: src/migration/async_task_table_collision_migration_wbtest.mbt:137:3-137:60@fluxionlab/axiom FAILED: `(
+  (
+    "other error: Driver(\n  QueryFailed(\n    sqlstate=Some(\"SQLITE_1\"),\n    message=\"no such column: \\\"freshness_key\\\" - should this be a string literal in single-quotes?\",\n  ),\n)",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+  ),
+  (
+    "other error: Driver(\n  QueryFailed(\n    sqlstate=Some(\"42703\"),\n    message=\"column \\\"freshness_key\\\" does not exist\",\n  ),\n)",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+  ),
+) != (
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+  ("rejected", [("t1", "pending"), ("t2", "done"), ("t3", "success")]),
+)`
+diff:
+(
+  (
+    -"other error: Driver(\n  QueryFailed(\n    sqlstate=Some(\"SQLITE_1\"),\n    message=\"no such column: \\\"freshness_key\\\" - should this be a string literal in single-quotes?\",\n  ),\n)"
+    +"rejected",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+  ),
+  (
+    -"other error: Driver(\n  QueryFailed(\n    sqlstate=Some(\"42703\"),\n    message=\"column \\\"freshness_key\\\" does not exist\",\n  ),\n)"
+    +"rejected",
+    [("t1", "pending"), ("t2", "done"), ("t3", "success")],
+  ),
+)
+Total tests: 3, passed: 1, failed: 2.
+ESCAPE-PROOF: red [test-failure]

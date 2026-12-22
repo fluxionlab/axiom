@@ -1,0 +1,6 @@
+escape-proof: package src, target js, pre-fix ref 7b1c270 (7b1c270), filter 'async task table*'
+escape-proof: overlaid 47 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+Total tests: 33, passed: 33, failed: 0.
+ESCAPE-PROOF: green

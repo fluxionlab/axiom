@@ -1,0 +1,28 @@
+ACC48-COMMA sqlite {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: accepted",
+    "create host: accepted",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA pg {
+  steps: [
+    "register pp_async [name,note]: accepted",
+    "attach: accepted",
+    "setup: accepted",
+    "create host: accepted",
+  ],
+  engine_tables: ["pp_async -> _AsyncTask_Acct_name,note"],
+  name_note: ["no table"],
+  note_name: ["no table"],
+  name_note_name: ["no table"],
+  pp_tasks: ["no table"],
+}
+ACC48-COMMA engine table _AsyncTask_Acct_name,note rows ["pending/h1"] declared table rows ["no table"]
+Total tests: 1, passed: 1, failed: 0.

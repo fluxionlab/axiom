@@ -1,0 +1,63 @@
+# A1 same-class census on 52e6566: where a task table name is produced, where SQL is run on it, and which check precedes it
+
+## A. producers of task table names and the checks (non-test src)
+$ git grep -nE 'resolve_task_table_name\(|task_table_collision\(|require_distinct_task_table\(|require_entry_for\(|require_distinct_async_task_tables\(|extract_manifest_async_task_table\(|invalidate_async_task_table_by_name_in_tx\(' 52e6566 -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+src/async_computations/ddl.mbt:5:pub fn resolve_task_table_name(
+src/async_computations/ddl.mbt:41:pub fn task_table_collision(
+src/async_computations/engine.mbt:49:  let task_table_name = resolve_task_table_name(def.target, def.config)
+src/async_computations/engine.mbt:94:    require_distinct_task_table(table_map, entry)
+src/async_computations/engine.mbt:118:  task_table_collision(table_map, entry.task_table_name).map(fn(other) {
+src/async_computations/engine.mbt:129:fn require_distinct_task_table(
+src/async_computations/engine.mbt:154:fn AsyncComputationEngine::require_entry_for(
+src/async_computations/engine.mbt:160:  require_distinct_task_table(controller_table_map(controller), entry)
+src/async_computations/engine.mbt:647:  let entry = self.require_entry_for(controller, computation_id)
+src/async_computations/engine.mbt:711:  let entry = self.require_entry_for(controller, computation_id)
+src/async_computations/engine.mbt:1360:    require_distinct_task_table(table_map, entry)
+src/migration/ddl_executor.mbt:718:fn require_distinct_async_task_tables(
+src/migration/ddl_executor.mbt:724:    match @async_computations.task_table_collision(table_map, task_table) {
+src/migration/ddl_executor.mbt:755:            let tbl = @async_computations.resolve_task_table_name(target, ac)
+src/migration/manifest.mbt:1590:        Json::string(@async_computations.resolve_task_table_name(target, cfg)),
+src/migration/migrate.mbt:403:  require_distinct_async_task_tables(controller.schema)
+src/migration/recompute_executor.mbt:1610:fn extract_manifest_async_task_table(c : ComputationManifest) -> String? {
+src/migration/recompute_executor.mbt:1636:async fn invalidate_async_task_table_by_name_in_tx(
+src/migration/recompute_executor.mbt:1678:  let task_table = @async_computations.resolve_task_table_name(target, ac)
+src/migration/recompute_executor.mbt:1679:  invalidate_async_task_table_by_name_in_tx(
+src/migration/recompute_executor.mbt:1704:    let old_tbl = match extract_manifest_async_task_table(prev_c) {
+src/migration/recompute_executor.mbt:1714:          extract_manifest_async_task_table(next_c) != Some(old_tbl)
+src/migration/recompute_executor.mbt:1719:        invalidate_async_task_table_by_name_in_tx(
+src/migration/setup_acceptance.mbt:1063:  require_distinct_async_task_tables(controller.schema)
+src/migration/setup_acceptance.mbt:1160:  require_distinct_async_task_tables(controller.schema)
+
+## B. migration call sites that run DDL or DELETE on task tables
+$ git grep -nE 'invalidate_async_tasks_for_target_in_tx\(|invalidate_retired_async_task_tables_in_tx\(|collect_schema_async_task_targets\(' 52e6566 -- 'src/*.mbt' ':!*_test.mbt' ':!*_wbtest.mbt'
+src/migration/ddl_executor.mbt:722:  for pair in collect_schema_async_task_targets(schema) {
+src/migration/ddl_executor.mbt:742:fn collect_schema_async_task_targets(
+src/migration/ddl_executor.mbt:1135:  for pair in collect_schema_async_task_targets(storage.schema) {
+src/migration/ddl_executor.mbt:1498:  for pair in collect_schema_async_task_targets(storage.schema) {
+src/migration/keyset_batch.mbt:555:        let inv_cnt = invalidate_retired_async_task_tables_in_tx(
+src/migration/keyset_batch.mbt:1035:                    local_inv = invalidate_async_tasks_for_target_in_tx(
+src/migration/keyset_batch.mbt:1140:                let local_inv = invalidate_async_tasks_for_target_in_tx(
+src/migration/recompute_executor.mbt:1663:async fn invalidate_async_tasks_for_target_in_tx(
+src/migration/recompute_executor.mbt:1688:async fn invalidate_retired_async_task_tables_in_tx(
+src/migration/recompute_executor.mbt:3614:  let mut invalidated_async_tasks : Int64 = invalidate_retired_async_task_tables_in_tx(
+src/migration/recompute_executor.mbt:3845:      let deleted_tasks = invalidate_async_tasks_for_target_in_tx(
+
+## C. engine methods that act on a task table and how the entry is obtained
+$ git grep -nE '^pub (async )?fn AsyncComputationEngine::|let entry = self\.require_entry' 52e6566 -- src/async_computations/engine.mbt
+src/async_computations/engine.mbt:21:pub fn AsyncComputationEngine::new() -> AsyncComputationEngine {
+src/async_computations/engine.mbt:33:pub fn AsyncComputationEngine::register(
+src/async_computations/engine.mbt:88:pub fn AsyncComputationEngine::attach(
+src/async_computations/engine.mbt:159:  let entry = self.require_entry(computation_id)
+src/async_computations/engine.mbt:166:pub fn AsyncComputationEngine::task_table_name(
+src/async_computations/engine.mbt:175:pub fn AsyncComputationEngine::registered_computation_ids(
+src/async_computations/engine.mbt:544:pub async fn AsyncComputationEngine::list_tasks(
+src/async_computations/engine.mbt:549:  let entry = self.require_entry(computation_id)
+src/async_computations/engine.mbt:573:pub async fn AsyncComputationEngine::find_task(
+src/async_computations/engine.mbt:579:  let entry = self.require_entry(computation_id)
+src/async_computations/engine.mbt:604:pub async fn AsyncComputationEngine::complete_task_as_worker(
+src/async_computations/engine.mbt:611:  let entry = self.require_entry(computation_id)
+src/async_computations/engine.mbt:640:pub async fn AsyncComputationEngine::invalidate_unapplied_tasks(
+src/async_computations/engine.mbt:647:  let entry = self.require_entry_for(controller, computation_id)
+src/async_computations/engine.mbt:704:pub async fn AsyncComputationEngine::handle_async_return(
+src/async_computations/engine.mbt:711:  let entry = self.require_entry_for(controller, computation_id)
+src/async_computations/engine.mbt:1332:pub async fn AsyncComputationEngine::cleanup_async_tasks(

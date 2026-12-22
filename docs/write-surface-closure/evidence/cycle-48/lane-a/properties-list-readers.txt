@@ -1,0 +1,181 @@
+# on 7b1c270
+## (1) patterns and constructions that bind the column list of a Properties target (the text from `Properties(` to its closing parenthesis may span lines; the ones written `Properties(..)` or binding only the record are left out)
+src/async_computations/ddl.mbt:21 [11:pub fn resolve_task_table_name(] Properties(record~, properties~)
+src/async_computations/ddl.mbt:441 [415:fn resolve_freshness_key(] Properties(record~, properties~)
+src/async_computations/engine.mbt:207 [197:fn declared_target(target : @core.BindingTarget) -> @runtime.ComputationTarget {] Properties(record~, properties~)
+src/async_computations/engine.mbt:208 [197:fn declared_target(target : @core.BindingTarget) -> @runtime.ComputationTarget {] Properties(record~, properties=properties.copy(),)
+src/computations/agg_common.mbt:1084 [1076:fn agg_is_self_target_key(] Properties(record~, properties~)
+src/computations/record_state_machine.mbt:52 [47:fn rsm_extract_target_info(] Properties(record~, properties~)
+src/core/compile.mbt:14 [8:fn binding_owner_display(target : BindingTarget) -> String {] Properties(record~, properties~)
+src/core/compile.mbt:703 [639:fn validate_all_computation_bindings(] Properties(record~, properties~)
+src/core/compile.mbt:1025 [639:fn validate_all_computation_bindings(] Properties(properties~, ..)
+src/core/compile.mbt:1287 [639:fn validate_all_computation_bindings(] Properties(properties~, ..)
+src/core/compile.mbt:2023 [1996:fn binding_owned_property_pairs(] Properties(record~, properties~)
+src/core/open_schema.mbt:9 [4:pub(all) enum BindingTarget {] Properties(record~ : String, properties~ : Array[String])
+src/core/open_schema.mbt:41 [35:pub fn BindingTarget::canonical_key(self : BindingTarget) -> String {] Properties(record~, properties~)
+src/core/schema.mbt:351 [307:fn compute_derived_fields_cache(] Properties(record~, properties~)
+src/core/schema.mbt:523 [478:fn compute_data_based_derived_fields_cache(] Properties(record~, properties~)
+src/core/schema.mbt:623 [606:pub fn Schema::insert_materialized_rsm_fields(] Properties(properties~, ..)
+src/migration/ddl_executor.mbt:848 [809:fn collect_schema_async_task_targets(] Properties(record~, properties~)
+src/migration/ddl_executor.mbt:849 [809:fn collect_schema_async_task_targets(] Properties(record~, properties=properties.copy(),)
+src/migration/keyset_batch.mbt:1349 [495:async fn run_batched_short_tx_phase2(] Properties(record~, properties~)
+src/migration/manifest.mbt:1561 [1550:fn runtime_target_for_manifest_binding(] Properties(record=target_record, properties=target_properties.copy(),)
+src/migration/manifest.mbt:3151 [3126:fn normalize_binding_target_identity(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:1309 [1305:fn manifest_data_context_for_target(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:1502 [1487:fn find_schema_computation_binding(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:1503 [1487:fn find_schema_computation_binding(] Properties(record~, properties=properties.copy(),)
+src/migration/recompute_executor.mbt:1531 [1516:fn find_schema_computation_spec(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:1532 [1516:fn find_schema_computation_spec(] Properties(record~, properties=properties.copy(),)
+src/migration/recompute_executor.mbt:1599 [1586:fn computation_target_from_manifest(] Properties(record=c.target_record, properties=c.target_properties.copy(),)
+src/migration/recompute_executor.mbt:2162 [2150:async fn validate_and_sync_takeover_preserve_existing_in_tx(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:2799 [2784:async fn apply_migration_computation_output_in_tx(] Properties(record~, properties~)
+src/migration/recompute_executor.mbt:4060 [3595:async fn run_migration_recomputations_in_tx(] Properties(record~, properties~)
+src/runtime/protocol.mbt:30 [26:pub(all) enum ComputationTarget {] Properties(record~ : String, properties~ : Array[String])
+src/runtime/protocol.mbt:46 [41:pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {] Properties(record~, properties~)
+src/runtime/protocol.mbt:507 [498:fn ComputationContext::require_property_owner(] Properties(record~, properties~)
+src/runtime/protocol.mbt:1370 [1366:pub fn ComputationTarget::owned_copy(] Properties(record~, properties~)
+src/runtime/protocol.mbt:1371 [1366:pub fn ComputationTarget::owned_copy(] Properties(record~, properties=properties.copy())
+src/runtime/protocol.mbt:1392 [1381:fn reported_target_is_declared(] Properties(record~, properties~)
+src/runtime/protocol.mbt:1399 [1381:fn reported_target_is_declared(] Properties(record~, properties~)
+src/runtime/protocol.mbt:1400 [1381:fn reported_target_is_declared(] Properties(record=declared_record, properties=declared_properties,)
+src/runtime/protocol.mbt:1692 [1585:pub fn ComputationRegistry::resolve_schema_handles(] Properties(record~, properties~)
+src/runtime/protocol.mbt:1695 [1585:pub fn ComputationRegistry::resolve_schema_handles(] Properties(record~, properties=properties.copy())
+src/runtime/rsm_init.mbt:509 [503:fn rsm_binding_target_allows_property(] Properties(properties~, ..)
+src/runtime/scheduler.mbt:102 [68:fn dep_matches_producer(] Properties(record=e, properties=ps)
+src/runtime/scheduler.mbt:182 [156:fn view_dep_matches_producer(] Properties(record=pe, properties=ps)
+src/runtime/scheduler.mbt:212 [156:fn view_dep_matches_producer(] Properties(record=pr, properties=ps)
+src/runtime/scheduler.mbt:272 [156:fn view_dep_matches_producer(] Properties(record=pe, properties=ps)
+src/runtime/scheduler.mbt:438 [412:fn consumer_depends_on_producer(] Properties(record=pe, properties=ps)
+src/runtime/scheduler.mbt:1542 [1508:async fn apply_computation_output(] Properties(record~, properties~)
+src/runtime/scheduler.mbt:1676 [1508:async fn apply_computation_output(] Properties(record~, properties~)
+src/runtime/scheduler.mbt:1786 [1712:pub async fn Scheduler::initialize_all_with_async_hooks(] Properties(record~, properties~)
+src/runtime/scheduler.mbt:2035 [1904:async fn Scheduler::propagate_with_insert_clock(] Properties(record~, properties~)
+lines: 50
+
+## (2) every .join( on a value named properties / props / sorted / sorted_props / uniq / dedup (non-test files; joins of SQL column lists named cols / columns are not listed)
+src/async_computations/ddl.mbt:25:      @core.canonical_target_properties(properties).join("_")
+src/async_computations/ddl.mbt:444:      @core.canonical_target_properties(properties).join(",") +
+src/core/compile.mbt:14:    Properties(record~, properties~) => "\{record}.[\{properties.join(",")}]"
+src/core/compile.mbt:1497:        let cols_label = host_props.join(", ")
+src/core/open_schema.mbt:44:      "properties:" + record + ".[" + sorted.join(",") + "]"
+src/migration/manifest.mbt:3153:      let dc = "properties:" + record + ":" + sorted_props.join(",")
+src/migration/recompute_executor.mbt:1317:      "properties:" + record + ":" + dedup.join(",")
+src/migration/recompute_executor.mbt:3465:                properties.join(", ") +
+src/runtime/protocol.mbt:50:      @core.canonical_target_properties(properties).join(",") +
+src/storage/managed_constraints.mbt:69:  let key = record_name + "\u0000" + properties.join("\u0000")
+
+## (3) callers of the one normalization and of the two derivations that use it
+src/async_computations/ddl.mbt:11:pub fn resolve_task_table_name(
+src/async_computations/ddl.mbt:25:      @core.canonical_target_properties(properties).join("_")
+src/async_computations/ddl.mbt:415:fn resolve_freshness_key(
+src/async_computations/ddl.mbt:444:      @core.canonical_target_properties(properties).join(",") +
+src/async_computations/ddl.mbt:475:fn decode_async_schedule_envelope(
+src/async_computations/ddl.mbt:486:          let fk = resolve_freshness_key(target, config, host_id, payload, None)
+src/async_computations/ddl.mbt:491:      let fk = resolve_freshness_key(target, config, host_id, payload, None)
+src/async_computations/engine.mbt:83:  let task_table_name = resolve_task_table_name(def.target, def.config)
+src/async_computations/engine.mbt:175:          resolve_task_table_name(declared_target(binding.target), config),
+src/async_computations/engine.mbt:767:      let (args, freshness_key) = decode_async_schedule_envelope(
+src/async_computations/handle.mbt:360:      let resolved_fk = resolve_freshness_key(
+src/core/open_schema.mbt:20:pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+src/migration/ddl_executor.mbt:828:                  @async_computations.resolve_task_table_name(target, ac),
+src/migration/manifest.mbt:1590:        Json::string(@async_computations.resolve_task_table_name(target, cfg)),
+src/migration/recompute_executor.mbt:1678:  let task_table = @async_computations.resolve_task_table_name(target, ac)
+src/runtime/protocol.mbt:50:      @core.canonical_target_properties(properties).join(",") +
+
+## (4) the manifest's own ordering of a Properties target's columns
+src/migration/manifest.mbt:355:fn sorted_strings(arr : Array[String]) -> Array[String] {
+src/migration/manifest.mbt:3126:fn normalize_binding_target_identity(
+src/migration/manifest.mbt:3152:      let sorted_props = sorted_strings(properties)
+src/migration/manifest.mbt:3321:    let (id, dc, tkind, trec, tprop, tprops) = normalize_binding_target_identity(
+src/migration/recompute_executor.mbt:1305:fn manifest_data_context_for_target(
+src/migration/recompute_executor.mbt:1310:      let uniq = sorted_strings(properties)
+src/migration/recompute_executor.mbt:3071:    let manifest_ctx = manifest_data_context_for_target(h.target())
+
+## (5) by output literal: every non-test line that writes the prefix of a task table default name, of a properties key, or the bracket of a column list
+src/async_computations/ddl.mbt:20:      "_AsyncTask_" + entity + "_" + property
+src/async_computations/ddl.mbt:22:      "_AsyncTask_" +
+src/async_computations/ddl.mbt:26:    @runtime.ComputationTarget::Global(name) => "_AsyncTask_" + name
+src/async_computations/ddl.mbt:27:    @runtime.ComputationTarget::Entity(name) => "_AsyncTask_entity_" + name
+src/async_computations/ddl.mbt:28:    @runtime.ComputationTarget::Relation(name) => "_AsyncTask_relation_" + name
+src/async_computations/ddl.mbt:443:      ".[" +
+src/core/compile.mbt:14:    Properties(record~, properties~) => "\{record}.[\{properties.join(",")}]"
+src/core/open_schema.mbt:44:      "properties:" + record + ".[" + sorted.join(",") + "]"
+src/migration/manifest.mbt:3153:      let dc = "properties:" + record + ":" + sorted_props.join(",")
+src/migration/recompute_executor.mbt:1275:  let body = if data_context.has_prefix("properties:") {
+src/migration/recompute_executor.mbt:1317:      "properties:" + record + ":" + dedup.join(",")
+src/runtime/controller.mbt:1323:  let stripped = if src.has_prefix("properties:") {
+src/runtime/protocol.mbt:47:      "properties:" +
+src/runtime/protocol.mbt:49:      ".[" +
+
+## (6) where a column list leaves section (1) under another name: every non-test use of those names (ps is used inside the matching arm only and is not listed)
+# declared_properties as a variable (runtime/protocol.mbt), governed_props (migration/recompute_executor.mbt)
+src/migration/recompute_executor.mbt:2159:  let (host_record, governed_props) : (String, Array[String]) = match target {
+src/migration/recompute_executor.mbt:2169:        if !governed_props.contains(p) {
+src/migration/recompute_executor.mbt:2170:          governed_props.push(p)
+src/migration/recompute_executor.mbt:2204:  for prop_name in governed_props {
+src/runtime/protocol.mbt:1402:        properties=declared_properties,
+src/runtime/protocol.mbt:1408:      .all(fn(p) { declared_properties.contains(p) || owned.contains(p) })
+# the list returned by rsm_extract_target_info (computations/record_state_machine.mbt)
+src/computations/record_state_machine.mbt:10:///   only ever write columns in `allowed_properties` and NEVER write the read-only
+src/computations/record_state_machine.mbt:36:  priv allowed_properties : Array[String]
+src/computations/record_state_machine.mbt:47:fn rsm_extract_target_info(
+src/computations/record_state_machine.mbt:73:  let (host_record, allowed_properties) = rsm_extract_target_info(id, target)
+src/computations/record_state_machine.mbt:75:  for p in allowed_properties {
+src/computations/record_state_machine.mbt:86:      for p in allowed_properties {
+src/computations/record_state_machine.mbt:118:    allowed_properties,
+src/computations/record_state_machine.mbt:152:pub fn RecordStateMachineHandle::allowed_properties(
+src/computations/record_state_machine.mbt:155:  self.allowed_properties.copy()
+src/runtime/scheduler.mbt:1403:  allowed_properties : Array[String],
+src/runtime/scheduler.mbt:1418:    if !allowed_properties.contains(k) {
+# the column list parsed back out of a manifest data_context (migration/recompute_executor.mbt)
+src/migration/recompute_executor.mbt:1272:fn split_properties_data_context(
+src/migration/recompute_executor.mbt:1386:              None => split_properties_data_context(data_context)
+src/migration/recompute_executor.mbt:2039:                split_properties_data_context(data_context).0
+# the columns the manifest recorded (target_properties), every non-test use
+src/async_computations/ddl.mbt:8:/// (`@core.canonical_target_properties`, the list `source_key` is built from),
+src/async_computations/ddl.mbt:25:      @core.canonical_target_properties(properties).join("_")
+src/async_computations/ddl.mbt:412:/// built from the canonical column list (`@core.canonical_target_properties`),
+src/async_computations/ddl.mbt:444:      @core.canonical_target_properties(properties).join(",") +
+src/core/open_schema.mbt:20:pub fn canonical_target_properties(properties : Array[String]) -> Array[String] {
+src/migration/column_promotion.mbt:288:    if c.target_kind == "properties" && c.target_properties.contains(prop_name) {
+src/migration/dependency_graph.mbt:1331:      for p in comp.target_properties {
+src/migration/diff.mbt:2421:      for prop_name in comp.target_properties {
+src/migration/diff.mbt:3722:          for prop_name in comp.target_properties {
+src/migration/manifest.mbt:59:  target_properties : Array[String]
+src/migration/manifest.mbt:1554:  target_properties : Array[String],
+src/migration/manifest.mbt:1563:        properties=target_properties.copy(),
+src/migration/manifest.mbt:1579:  target_properties : Array[String],
+src/migration/manifest.mbt:1584:        target_kind, target_record, target_property, target_properties,
+src/migration/manifest.mbt:1616:  target_properties : Array[String],
+src/migration/manifest.mbt:1808:          target_properties,
+src/migration/manifest.mbt:1986:          target_properties,
+src/migration/manifest.mbt:2118:          target_properties,
+src/migration/manifest.mbt:2289:  if target_properties.length() > 0 {
+src/migration/manifest.mbt:2290:    output_obj.set("target_properties", string_array_to_json(target_properties))
+src/migration/manifest.mbt:2330:    target_properties,
+src/migration/manifest.mbt:2811:  obj.set("target_properties", string_array_to_json(c.target_properties))
+src/migration/manifest.mbt:3125:/// target_record, target_property, target_properties)` tuple matching `src/runtime/protocol.mbt:680-722`.
+src/migration/manifest.mbt:3973:    target_properties: opt_str_arr_or_empty(
+src/migration/manifest.mbt:3974:      m, "target_properties", "ComputationManifest",
+src/migration/recompute_executor.mbt:1385:              Some(c) => (c.target_record, c.target_properties.copy())
+src/migration/recompute_executor.mbt:1601:        properties=c.target_properties.copy(),
+src/migration/recompute_executor.mbt:3208:                for prop_name in cm.target_properties {
+src/runtime/protocol.mbt:37:/// (`@core.canonical_target_properties`) so equivalent column sets always map
+src/runtime/protocol.mbt:50:      @core.canonical_target_properties(properties).join(",") +
+
+## (7) the traits the two target enums derive, and impls written for them
+src/core/open_schema.mbt:4:pub(all) enum BindingTarget {
+src/runtime/protocol.mbt:26:pub(all) enum ComputationTarget {
+src/core/open_schema.mbt:3:#derive(Eq, Debug)
+src/core/open_schema.mbt:51:#derive(Eq, Debug)
+src/core/open_schema.mbt:93:#derive(Eq, Debug)
+src/core/open_schema.mbt:111:#derive(Eq, Debug)
+src/core/open_schema.mbt:163:#derive(Eq, Debug)
+src/runtime/protocol.mbt:7:#derive(Eq, Debug)
+src/runtime/protocol.mbt:17:#derive(Eq, Debug)
+src/runtime/protocol.mbt:25:#derive(Eq, Debug)
+src/runtime/protocol.mbt:67:#derive(Eq, Debug)
+src/runtime/protocol.mbt:81:#derive(Eq, Debug)
+src/runtime/protocol.mbt:1830:#derive(Eq, Debug)
+src/runtime/protocol.mbt:1845:#derive(Eq, Debug)
+src/runtime/protocol.mbt:1869:#derive(Eq, Debug)

@@ -711,6 +711,101 @@ fn assert_dialect_capabilities_for_schema_plan(
 }
 
 ///|
+/// Raises when an asynchronous task table the migration engine would create or
+/// clear for `schema` may be another declared table of `schema`'s database.
+/// Names are compared by `@async_computations.table_name_key`. The task tables
+/// are those `schema` declares and, with `previous`, those the previous
+/// `_MigrationManifest_` records, whose unapplied tasks a migration to `schema`
+/// clears when `schema` no longer uses them. Each of them must be distinct from
+/// - every entity table, relation join table, framework table and transient
+///   migration table (`@async_computations.task_table_collision`), and
+/// - the task table `schema` declares for an asynchronous computation on
+///   another target.
+/// Called by the engine's entry points that write, before any DDL, and by
+/// `plan_migration_schema`, which every migration (and its dry run and diff)
+/// plans with before any statement.
+fn require_distinct_async_task_tables(
+  schema : @core.Schema,
+  previous? : MigrationManifest,
+) -> Unit raise MigrationError {
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  // (description, target key, task table name)
+  let task_tables : Array[(String, String, String)] = []
+  // `table_name_key` of each task table `schema` declares -> the target
+  // declaring it. `collect_schema_async_task_targets` lists a target once.
+  let declared_by_key : Map[String, String] = Map([])
+  for pair in collect_schema_async_task_targets(schema) {
+    let (target, task_table) = pair
+    let target_key = target.source_key()
+    let subject = "async task table '" +
+      task_table +
+      "' of the asynchronous computation on '" +
+      target_key +
+      "'"
+    task_tables.push((subject, target_key, task_table))
+    let key = @async_computations.table_name_key(task_table)
+    match declared_by_key.get(key) {
+      Some(other_target) =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject +
+            " is also the task table of the asynchronous computation the schema declares on '" +
+            other_target +
+            "'",
+          ),
+        )
+      None => declared_by_key.set(key, target_key)
+    }
+  }
+  if previous is Some(manifest) {
+    for c in manifest.computations {
+      if extract_manifest_async_task_table(c) is Some(task_table) {
+        task_tables.push(
+          (
+            "async task table '" +
+            task_table +
+            "' of computation '" +
+            c.data_context +
+            "' recorded in the previous _MigrationManifest_",
+            computation_target_from_manifest(c).source_key(),
+            task_table,
+          ),
+        )
+      }
+    }
+  }
+  for entry in task_tables {
+    let (subject, target_key, task_table) = entry
+    match @async_computations.task_table_collision(table_map, task_table) {
+      Some(other) =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject + " is also the physical name of " + other,
+          ),
+        )
+      None => ()
+    }
+    match declared_by_key.get(@async_computations.table_name_key(task_table)) {
+      Some(other_target) if other_target != target_key =>
+        raise MigrationError::Runtime(
+          @runtime.RuntimeError::Unsupported(
+            subject +
+            " is also the task table of the asynchronous computation the schema declares on '" +
+            other_target +
+            "'",
+          ),
+        )
+      _ => ()
+    }
+  }
+}
+
+///|
+/// The asynchronous computations `schema` declares, each target once, with the
+/// task table its binding names. A computation is reached twice below (through
+/// `resolved_bindings` and again as an inline computation), so targets already
+/// listed are skipped; two different targets naming one task table are both
+/// listed, and `require_distinct_async_task_tables` refuses them.
 fn collect_schema_async_task_targets(
   schema : @core.Schema,
 ) -> Array[(@runtime.ComputationTarget, String)] {
@@ -724,10 +819,15 @@ fn collect_schema_async_task_targets(
       Some(spec) =>
         match spec.async_config() {
           Some(ac) => {
-            let tbl = @async_computations.resolve_task_table_name(target, ac)
-            if !seen.contains(tbl) {
-              seen.set(tbl, true)
-              out.push((target, tbl))
+            let target_key = target.source_key()
+            if !seen.contains(target_key) {
+              seen.set(target_key, true)
+              out.push(
+                (
+                  target,
+                  @async_computations.resolve_task_table_name(target, ac),
+                ),
+              )
             }
           }
           None => ()

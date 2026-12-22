@@ -1,0 +1,13 @@
+$ bash scripts/escape-proof.sh --target native src/runtime ea8c3ce 'RecordPatch unowned-column rejection*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/async_computations ea8c3ce 'entity-scope and relation-scope async lifecycle*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/async_computations ea8c3ce 'parallel worktree hygiene*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target native src/migration ea8c3ce 'online default backfill*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+# working tree at 52e6566; C2-54 in the working tree declares _isDeleted_ (the step's class-2 change)

@@ -29,6 +29,10 @@ pub let scheduled_trigger_table_name : String
 
 pub async fn settle_external_process(@runtime.Controller, String, String, Int64, ExternalProcessOutcome, now_ms? : Int64?, options? : @runtime.DispatchOptions, max_chain_depth? : Int32) -> SettleOutcome raise AsyncError
 
+pub fn table_name_key(String) -> String
+
+pub fn task_table_collision(@storage.EntityToTableMap, String) -> String?
+
 // Errors
 #derive(Eq, @debug.Debug)
 pub(all) suberror AsyncError {
@@ -83,7 +87,7 @@ pub fn AsyncComputationDef::new(String, @runtime.ComputationTarget, data_dep_sou
 pub struct AsyncComputationEngine {
   // private fields
 }
-pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
+pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit raise AsyncError
 pub async fn AsyncComputationEngine::cleanup_async_tasks(Self, @runtime.Controller, statuses? : Array[AsyncTaskStatus], options? : @runtime.DispatchOptions, on_tasks_deleted? : (async (AsyncCleanupHookContext) -> Unit)?) -> Array[AsyncCleanupTableReport] raise AsyncError
 pub async fn AsyncComputationEngine::complete_task_as_worker(Self, &@driver.DatabaseDriver, String, Int64, @json.Json) -> Int64 raise AsyncError
 pub async fn AsyncComputationEngine::find_task(Self, &@driver.DatabaseDriver, String, Int64) -> AsyncTaskRecord? raise AsyncError
@@ -94,7 +98,6 @@ pub fn AsyncComputationEngine::new() -> Self
 pub fn AsyncComputationEngine::register(Self, AsyncComputationDef) -> Unit raise AsyncError
 pub fn AsyncComputationEngine::registered_computation_ids(Self) -> Array[String]
 pub fn AsyncComputationEngine::task_table_name(Self, String) -> String raise AsyncError
-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
 
 pub struct AsyncComputationHandle {
   // private fields
