@@ -1,0 +1,6 @@
+   17.0  unchanged source: PASSES, 0 failing of 61 in the 3 selected files
+   19.0  2 trees ready, 2 variants
+  128.7  caught z14 the written event of a global value names no changed key: 1 failing of 1137 (whole native suite, 97s)
+            computation_batch_notification_test.mbt:185 ("batched integer aggregates notify and propagate once per host row")
+  207.4  PASSES z15 a value of the scheduler is written without asking: 0 failing of 1137 (whole native suite, 174s)
+  207.4  done: 1 PASSES, 1 caught

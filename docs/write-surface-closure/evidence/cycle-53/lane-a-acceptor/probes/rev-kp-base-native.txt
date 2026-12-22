@@ -1,0 +1,38 @@
+A53R relation on the base, property on the view: ACCEPTED
+A53R relation on an input, property on the merged entity: ACCEPTED
+A53R relation on an input, property on the other input: ACCEPTED
+A53R relation on the view, property on the base: ACCEPTED
+A53R key of a grouped host: ACCEPTED
+A53P sqlite merged=false unique=index: written 1
+A53X view/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53X view/none postgres: value: written p=- | link: written p=<the peer's id>
+A53P postgres merged=false unique=index: written 1
+A53P sqlite merged=false unique=constraint: written 1
+A53X view/computation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view/computation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53P postgres merged=false unique=constraint: written 1
+A53P sqlite merged=true unique=index: failed: Storage(
+A53X view/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X view/process postgres: COMPILE REFUSED UnknownReference(
+A53P postgres merged=true unique=index: failed: Storage(
+A53P sqlite merged=true unique=constraint: failed: Storage(
+A53X view/computation, plain relation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view/computation, plain relation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53P postgres merged=true unique=constraint: failed: Storage(
+A53X view_n1/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53X view_n1/none postgres: value: written p=- | link: written p=<the peer's id>
+A53X view_n1/computation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view_n1/computation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53X view_n1/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X view_n1/process postgres: COMPILE REFUSED UnknownReference(
+A53X view_n1/computation, plain relation sqlite  : value: FAILED Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed"))) p=- | link: written p=<the peer's id>
+A53X view_n1/computation, plain relation postgres: value: FAILED Storage(Driver(ForeignKeyViolation(message="insert or update on table \"Base\" violates foreign key constraint \"Base_fk_p_id_fkey\""))) p=- | link: written p=<the peer's id>
+A53X merged/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53X merged/none postgres: value: written p=- | link: written p=<the peer's id>
+A53X merged/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53X merged/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53X merged/process sqlite  : COMPILE REFUSED UnknownReference(
+A53X merged/process postgres: COMPILE REFUSED UnknownReference(
+A53X merged/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53X merged/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,45 @@
+== z02
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K latest other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K latest own: accepted
+A53K max other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K max own: accepted
+A53K min other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K min own: accepted
+A53K plain relation: accepted
+A53K relation with a column: accepted
+Total tests: 3, passed: 3, failed: 0.
+== z03
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K latest other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K latest own: accepted
+A53K max other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K max own: accepted
+A53K min other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K min own: accepted
+A53K plain relation: accepted
+A53K relation with a column: refused InvalidComputation( owner="Host.n", detail="key column 'Host.peer' is not one computation 'agg' can write", )
+Total tests: 3, passed: 3, failed: 0.
+== z05
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K latest other: accepted
+A53K latest own: accepted
+A53K max other: accepted
+A53K max own: accepted
+A53K min other: accepted
+A53K min own: accepted
+A53K plain relation: accepted
+A53K relation with a column: refused InvalidComputation( owner="Host.n", detail="key column 'Host.peer' is not one computation 'agg' can write", )
+Total tests: 3, passed: 3, failed: 0.
+== z07
+A53K end of a view on the relation: refused InvalidComputation( owner="Host.n", detail="key column 'Host.seen_peer' is not one computation 'agg' can write", )
+A53K latest other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K latest own: accepted
+A53K max other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K max own: accepted
+A53K min other: refused InvalidComputation( owner="Host.n", detail="key column 'Host.other' is not one computation 'agg' can write", )
+A53K min own: accepted
+A53K plain relation: accepted
+A53K relation with a column: refused InvalidComputation( owner="Host.n", detail="key column 'Host.peer' is not one computation 'agg' can write", )
+Total tests: 3, passed: 2, failed: 1.
+[fluxionlab/axiom] test zz_a53_number_key_test.mbt:358 ("a53 a number that is the key finds the row it belongs to") failed: src/zz_a53_number_key_test.mbt:380:3-383:4@fluxionlab/axiom FAILED: `"first: other(Storage(InvalidRecord(\"upsert natural key property 'n' must not be null on Out\"))) |  | 0\n

@@ -1,0 +1,27 @@
+A53R relation on the base, property on the view: ACCEPTED
+A53R relation on an input, property on the merged entity: ACCEPTED
+A53R relation on an input, property on the other input: ACCEPTED
+A53R relation on the view, property on the base: ACCEPTED
+A53R key of a grouped host: ACCEPTED
+A53P sqlite merged=false unique=index: written 1
+A53V host=V key owned on=: REFUSED InvalidComputation( owner="V.n", detail="auto_create_host target 'V' must be a concrete non-derived Entity", )
+A53V host=V key owned on=Base: REFUSED InvalidComputation( owner="V.n", detail="auto_create_host target 'V' must be a concrete non-derived Entity", )
+A53V host=V key owned on=V: REFUSED InvalidComputation( owner="V.n", detail="auto_create_host target 'V' must be a concrete non-derived Entity", )
+A53V host=M key owned on=: REFUSED InvalidComputation( owner="M.n", detail="auto_create_host target 'M' must be a concrete non-derived Entity", )
+A53V host=M key owned on=A: REFUSED InvalidComputation( owner="M.n", detail="auto_create_host target 'M' must be a concrete non-derived Entity", )
+A53V host=A key owned on=M: REFUSED InvalidComputation( owner="A.n", detail="key column 'A.k' is not one computation 'count' can write", )
+A53V host=Base key owned on=V: REFUSED InvalidComputation( owner="Base.n", detail="key column 'Base.k' is not one computation 'count' can write", )
+A53P postgres merged=false unique=index: written 1
+A53P sqlite merged=false unique=constraint: written 1
+A53B AsyncAtOnce rel=false: w failed (output attempted to write unowned property 'tagged' on 'Out') []
+A53P postgres merged=false unique=constraint: written 1
+A53P sqlite merged=true unique=index: failed: Storage(
+A53B AsyncAtOnce rel=true: w failed (output attempted to write unowned property 'tagged' on 'Lk') []
+A53P postgres merged=true unique=index: failed: Storage(
+A53P sqlite merged=true unique=constraint: failed: Storage(
+A53B AsyncResolved rel=false: w failed (output attempted to write unowned property 'tagged' on 'Out') []
+A53P postgres merged=true unique=constraint: failed: Storage(
+A53B AsyncResolved rel=true: w failed (output attempted to write unowned property 'tagged' on 'Lk') []
+A53B AsyncDelivered rel=false: w failed (output attempted to write unowned property 'tagged' on 'Out') []
+A53B AsyncDelivered rel=true: w failed (output attempted to write unowned property 'tagged' on 'Lk') []
+Total tests: 4, passed: 4, failed: 0.

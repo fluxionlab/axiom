@@ -1,0 +1,25 @@
+A53 view/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 view/none postgres: value: written p=- | link: written p=<the peer's id>
+A53 view/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 view/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53 view/process sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 view/process postgres: value: written p=- | link: written p=<the peer's id>
+A53 view/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 view/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+A53 view_n1/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 view_n1/none postgres: value: written p=- | link: written p=<the peer's id>
+A53 view_n1/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 view_n1/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53 view_n1/process sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 view_n1/process postgres: value: written p=- | link: written p=<the peer's id>
+A53 view_n1/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 view_n1/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+A53 merged/none sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 merged/none postgres: value: written p=- | link: written p=<the peer's id>
+A53 merged/computation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 merged/computation postgres: value: written p=derived | link: written p=<the peer's id>
+A53 merged/process sqlite  : value: written p=- | link: written p=<the peer's id>
+A53 merged/process postgres: value: written p=- | link: written p=<the peer's id>
+A53 merged/computation, plain relation sqlite  : value: written p=derived | link: written p=<the peer's id>
+A53 merged/computation, plain relation postgres: value: written p=derived | link: written p=<the peer's id>
+Total tests: 1, passed: 1, failed: 0.
