@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the two manifests of M-06 step (3).
 
-variants.json  S1-S10: a rule the rewritten groups state, broken; each is to be caught by the unit it is for.
+variants.json  S1-S11: a rule the rewritten groups state, broken; each is to be caught by the unit it is for.
 methods.json   D..: the body of a direct method (create_fact, update_fact, update_relation) loses one of its rules. Run on the end of
                the step and, for those nothing catches there, on its start: caught at the start only is a rule that lost its test.
 usage: python3 -I make_variants.py <repo>"""
@@ -53,6 +53,9 @@ S = [
       (ER, '        ") ON CONFLICT (" +\n        qident_cols.join(", ") +\n        ") DO NOTHING"\n      let exec_res',
        '        ")"\n      ignore(qident_cols)\n      let exec_res')),
     renamed("S9", W2, "W10"),
+    v("S11 a Public interaction dispatched in a business transaction counts as Protected",
+      (CTRL, "          interaction_visibility: interaction.visibility,\n",
+       "          interaction_visibility: if defer_transactional_audit { @core.InteractionVisibility::Protected } else { interaction.visibility },\n")),
     v("S10 what an aborted business transaction wrote is committed",
       (BT, "    let res = f(bt)\n",
        "    let res = f(bt) catch {\n      err => {\n        self.driver.commit(tx) catch {\n          _ => ()\n        }\n        raise err\n      }\n    }\n")),

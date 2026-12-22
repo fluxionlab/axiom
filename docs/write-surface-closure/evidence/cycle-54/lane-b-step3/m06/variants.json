@@ -105,6 +105,16 @@
    ]
   },
   {
+   "name": "S11 a Public interaction dispatched in a business transaction counts as Protected",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          interaction_visibility: interaction.visibility,\n",
+     "new": "          interaction_visibility: if defer_transactional_audit { @core.InteractionVisibility::Protected } else { interaction.visibility },\n"
+    }
+   ]
+  },
+  {
    "name": "S10 what an aborted business transaction wrote is committed",
    "edits": [
     {

@@ -34,3 +34,10 @@
    29.3  caught S6 a dispatch in a business transaction always reads the whole old record: 1 failing of 17 (files, 12s)
             runtime/v2_update_policy_pushdown_test.mbt:1117 ("Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL")
    29.3  done: 1 caught
+# S11 alone, added after the advisor, at 3c95025 (--trees 1 --only S11)
+   15.9  unchanged source: PASSES, 0 failing of 17 in the 7 selected files
+   17.0  1 trees ready, 1 variants
+   29.5  caught S11 a Public interaction dispatched in a business transaction counts as Protected: 2 failing of 17 (files, 12s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+   29.5  done: 1 caught
