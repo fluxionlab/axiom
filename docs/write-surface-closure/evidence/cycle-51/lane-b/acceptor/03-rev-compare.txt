@@ -1,0 +1,197 @@
+# rev_compare.py of this step at 7aaeb6d (acceptor's clean clone), then the same with --mutate-class2: result lines
+# rev 7aaeb6d; baseline e225a67
+class-2 rows read from test-changes.md: 66 (C2), class-1 rows: 272; extra class-2 units: 4
+files changed or added since e225a67: 172
+payload files restored: 15; equal to b3fda4d: 15
+reverse.py exit=0
+moon fmt exit=0
+reference aefaae5: files present 148 of 172; reverse.py exit=0; moon fmt exit=0
+  hunk README.mbt.md baseline 97-97 (n=0): inside C2-01
+  hunk README.mbt.md baseline 101-101 (n=1): inside C2-01
+  hunk README.mbt.md baseline 227-227 (n=0): inside C2-01
+  hunk README.mbt.md baseline 232-237 (n=6): inside C2-01
+  hunk README.mbt.md baseline 239-239 (n=1): inside C2-01
+  hunk README.mbt.md baseline 241-244 (n=4): inside C2-01
+  hunk README.mbt.md baseline 246-246 (n=1): inside C2-01
+  hunk README.mbt.md baseline 251-259 (n=9): inside C2-01
+  hunk README.mbt.md baseline 287-293 (n=7): inside C2-01
+  hunk README.mbt.md baseline 314-314 (n=1): inside executable-document lines; C2-01
+  hunk README.mbt.md baseline 322-322 (n=1): inside executable-document lines; C2-01
+  hunk README.mbt.md baseline 374-374 (n=0): inside C2-02
+  hunk README.mbt.md baseline 387-387 (n=1): inside C2-02
+  hunk README.mbt.md baseline 420-420 (n=0): inside C2-02
+  hunk README.mbt.md baseline 423-429 (n=7): inside C2-02
+  hunk README.mbt.md baseline 517-517 (n=0): inside C2-03
+  hunk README.mbt.md baseline 578-578 (n=1): inside C2-03
+  hunk README.mbt.md baseline 600-600 (n=0): inside C2-03
+  hunk README.mbt.md baseline 606-609 (n=4): inside C2-03
+  hunk README.mbt.md baseline 611-614 (n=4): inside C2-03
+  hunk README.mbt.md baseline 717-717 (n=0): inside C2-04
+  hunk README.mbt.md baseline 719-719 (n=1): inside C2-04
+  hunk README.mbt.md baseline 720-720 (n=0): inside C2-04
+  hunk README.mbt.md baseline 728-728 (n=0): inside C2-04
+  hunk README.mbt.md baseline 733-736 (n=4): inside C2-04
+  hunk README.mbt.md baseline 738-743 (n=6): inside C2-04
+  hunk README.mbt.md baseline 745-750 (n=6): inside C2-04
+  hunk README.mbt.md baseline 775-775 (n=1): inside C2-04
+  hunk README.mbt.md baseline 784-784 (n=0): inside C2-04
+  hunk README.mbt.md baseline 845-850 (n=6): inside C2-04
+  hunk README.mbt.md baseline 977-977 (n=0): inside C2-05
+  hunk README.mbt.md baseline 983-983 (n=1): inside C2-05
+  hunk README.mbt.md baseline 1041-1041 (n=0): inside C2-05
+  hunk README.mbt.md baseline 1044-1050 (n=7): inside C2-05
+  hunk README.mbt.md baseline 1125-1130 (n=6): inside C2-05
+  hunk README.mbt.md baseline 1217-1219 (n=3): inside C2-06
+  hunk README.mbt.md baseline 1221-1221 (n=0): inside C2-06
+  hunk README.mbt.md baseline 1223-1229 (n=7): inside C2-06
+  hunk README.mbt.md baseline 1231-1235 (n=5): inside C2-06
+DIFFERS README.mbt.md: 39 hunk(s), outside listed ranges: 0
+NEW src/async_computations/async_declared_target_test.mbt
+NEW src/async_computations/async_task_table_collision_test.mbt
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+  hunk src/async_computations/external_process_test.mbt baseline 624-624 (n=0): OUTSIDE every listed class-2 range
+DIFFERS src/async_computations/external_process_test.mbt: 1 hunk(s), outside listed ranges: 1
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 590-590 (n=0): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 657-657 (n=0): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 686-686 (n=0): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 688-688 (n=0): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 695-704 (n=10): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 957-957 (n=0): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2412-2423 (n=12): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2430-2432 (n=3): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2448-2451 (n=4): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2458-2460 (n=3): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2479-2500 (n=22): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2975-2980 (n=6): OUTSIDE every listed class-2 range
+  hunk src/async_computations/managed_effects_generative_fuzz_test.mbt baseline 2994-2994 (n=1): OUTSIDE every listed class-2 range
+DIFFERS src/async_computations/managed_effects_generative_fuzz_test.mbt: 13 hunk(s), outside listed ranges: 13
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 891-1076 (n=186): inside W2-A
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1233-1233 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1241-1248 (n=8): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1251-1251 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1275-1283 (n=9): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1289-1296 (n=8): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1323-1324 (n=2): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1386-1387 (n=2): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1394-1394 (n=1): inside C2-11,W2-B
+  hunk src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt baseline 1402-1402 (n=1): inside C2-11,W2-B
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt: 10 hunk(s), outside listed ranges: 0
+NEW src/async_task_table_declared_late_registration_test.mbt
+NEW src/async_task_table_late_registration_test.mbt
+NEW src/async_task_table_name_key_test.mbt
+NEW src/async_task_table_pin_test.mbt
+NEW src/async_task_table_target_identity_test.mbt
+NEW src/computation_batch_notification_test.mbt
+NEW src/computation_callback_event_copy_test.mbt
+NEW src/computation_input_event_handle_test.mbt
+NEW src/computation_write_events_batch_test.mbt
+NEW src/computation_write_events_test.mbt
+NEW src/computation_write_order_test.mbt
+NEW src/migration/async_task_table_between_migration_wbtest.mbt
+NEW src/migration/async_task_table_collision_migration_wbtest.mbt
+NEW src/migration/async_task_table_migration_names_wbtest.mbt
+NEW src/migration/async_task_table_retired_name_migration_wbtest.mbt
+NEW src/migration/async_task_table_target_identity_migration_wbtest.mbt
+NEW src/migration/computation_write_events_migration_wbtest.mbt
+  hunk src/pg_retention_and_atomic_test.mbt baseline 731-731 (n=1): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 733-733 (n=0): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 772-779 (n=8): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 780-780 (n=0): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 785-792 (n=8): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 794-794 (n=1): inside W2-C
+  hunk src/pg_retention_and_atomic_test.mbt baseline 795-795 (n=0): inside W2-C
+DIFFERS src/pg_retention_and_atomic_test.mbt: 7 hunk(s), outside listed ranges: 0
+NEW src/runtime/computation_handle_id_pinning_test.mbt
+NEW src/runtime/computation_owner_pinning_test.mbt
+NEW src/runtime/computation_owner_scope_wbtest.mbt
+NEW src/runtime/computation_recorded_events_wbtest.mbt
+NEW src/runtime/external_blob_read_test.mbt
+NEW src/runtime/record_patch_hard_deletion_declared_test.mbt
+NEW src/runtime/test_writer_test.mbt
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 874-874 (n=0): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 897-897 (n=1): inside C2-54
+  hunk src/runtime/v2_properties_and_routing_test.mbt baseline 928-928 (n=1): inside C2-54
+DIFFERS src/runtime/v2_properties_and_routing_test.mbt: 3 hunk(s), outside listed ranges: 0
+NEW src/storage/external_blob_read_test.mbt
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 347-347 (n=0): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 349-353 (n=5): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 355-357 (n=3): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 359-370 (n=12): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 373-373 (n=0): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 374-374 (n=0): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 386-386 (n=1): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 400-400 (n=1): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 403-403 (n=1): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 436-436 (n=1): inside C2-59
+  hunk src/v21_batch_create_and_facade_test.mbt baseline 439-445 (n=7): inside C2-59
+DIFFERS src/v21_batch_create_and_facade_test.mbt: 11 hunk(s), outside listed ranges: 0
+identical: 137; differ: 7; new: 28; hunks outside listed class-2 ranges: 14
+files changed by aefaae5..7aaeb6d: 57; identical to the baseline 28, differ 5, new 24
+differing files without any class-2 unit: 1
+DIFFERS-FROM-REVERSED-aefaae5 README.mbt.md
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/async_declared_target_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/async_task_table_collision_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/external_process_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/managed_effects_generative_fuzz_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_task_table_declared_late_registration_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_task_table_late_registration_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_task_table_name_key_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_task_table_pin_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/async_task_table_target_identity_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_batch_notification_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_callback_event_copy_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_input_event_handle_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_write_events_batch_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_write_events_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/computation_write_order_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/async_task_table_between_migration_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/async_task_table_collision_migration_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/async_task_table_migration_names_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/async_task_table_retired_name_migration_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/async_task_table_target_identity_migration_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/migration/computation_write_events_migration_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/computation_handle_id_pinning_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/computation_owner_pinning_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/computation_owner_scope_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/computation_recorded_events_wbtest.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/record_patch_hard_deletion_declared_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/runtime/v2_properties_and_routing_test.mbt
+DIFFERS-FROM-REVERSED-aefaae5 src/v21_batch_create_and_facade_test.mbt
+files whose reversed text differs from the reversed text at aefaae5: 29 of 172
+## screening table: class-2 units outside README.mbt.md, unit text after reverse vs baseline
+| # | file | unit | baseline lines | reversed lines | byte-identical to the baseline | identical to the reversed unit at aefaae5 |
+|---|---|---|---|---|---|---|
+| C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1084–1819 | yes | yes |
+| C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | yes | yes |
+| C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | yes | yes |
+| C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | yes | yes |
+| C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | yes | yes |
+| C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | yes | yes |
+| C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | yes | yes |
+| C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | yes | yes |
+| C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | yes | yes |
+| C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | yes | yes |
+| C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | yes | yes |
+| C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | yes | yes |
+screened: 60; byte-identical to the baseline: 57; differ: 3; unknown: 0; identical to the reversed unit at aefaae5: 58, not: 2
+
+## --mutate-class2: lines that differ from the run above
+> MUTATION C2-07 src/async_computations/async_concurrency_and_retry_test.mbt:283 assert_eq( -> assert_not_eq(
+>   hunk src/async_computations/async_concurrency_and_retry_test.mbt baseline 281-281 (n=1): inside C2-07
+> DIFFERS src/async_computations/async_concurrency_and_retry_test.mbt: 1 hunk(s), outside listed ranges: 0
+< identical: 137; differ: 7; new: 28; hunks outside listed class-2 ranges: 14
+> identical: 136; differ: 8; new: 28; hunks outside listed class-2 ranges: 14
+>   changed by aefaae5..7aaeb6d and not identical to the baseline: differ src/async_computations/async_concurrency_and_retry_test.mbt
+< files changed by aefaae5..7aaeb6d: 57; identical to the baseline 28, differ 5, new 24
+> files changed by aefaae5..7aaeb6d: 57; identical to the baseline 27, differ 6, new 24
+> DIFFERS-FROM-REVERSED-aefaae5 src/async_computations/async_concurrency_and_retry_test.mbt
+< files whose reversed text differs from the reversed text at aefaae5: 29 of 172
+> files whose reversed text differs from the reversed text at aefaae5: 30 of 172
+< | C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order de
+> | C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order de
+< screened: 60; byte-identical to the baseline: 57; differ: 3; unknown: 0; identical to the reversed unit at aefaae5: 58, not: 2
+> screened: 60; byte-identical to the baseline: 56; differ: 4; unknown: 0; identical to the reversed unit at aefaae5: 57, not: 3
+
+# cycle-40 rev_compare.py at b3fda4d (before step (5b)): result lines
+identical: 135; differ: 7; new: 20; hunks outside listed class-2 ranges: 14
+screened: 60; byte-identical to the baseline: 57; differ: 3; unknown: 0; identical to the reversed unit at aefaae5: 58, not: 2
