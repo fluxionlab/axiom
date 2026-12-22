@@ -117,7 +117,7 @@ async fn insert_relation_link_in_tx(
 ///|
 /// Upserts a row of `entity_name` by `key_properties` inside `tx` and appends
 /// its mutation events to `events`. An existing row is updated only with the
-/// keys of `fields`.
+/// keys of `fields`; `new_row_only` are more values for a new one.
 async fn upsert_entity_row_by_key_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -126,9 +126,13 @@ async fn upsert_entity_row_by_key_in_tx(
   fields : Map[String, @driver.SqlValue],
   events : Array[@storage.RecordMutationEvent],
   now_ms : Int64,
+  new_row_only~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.UpsertOutcome raise RuntimeError {
-  let resolved = resolve_insert_row(storage, entity_name, fields, now_ms)
-  // The values the entry resolved, and only those, are insert-only.
+  let given = fields.copy()
+  new_row_only.each(fn(k, v) { given.set(k, v) })
+  let resolved = resolve_insert_row(storage, entity_name, given, now_ms)
+  // The values the entry resolved and those of `new_row_only`, and only those,
+  // are insert-only.
   let insert_only_fields : Map[String, @driver.SqlValue] = Map([])
   resolved.each(fn(k, v) {
     if fields.get(k) != Some(v) {
