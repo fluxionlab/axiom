@@ -285,8 +285,15 @@ async fn fkh_run(
       let _ = tw.create_relation("Rk", other, related)
     }
   }
+  if act.has_prefix("leave the view") {
+    let _ = tw.update_fact(
+      c.own,
+      by_id(own),
+      Map([("kind", @driver.SqlValue::Text("b"))]),
+    )
+  }
   match act {
-    "delete the peer" => {
+    "delete the peer" | "leave the view, delete the peer" => {
       let _ = tw.delete_fact("Peer", by_id(peer))
     }
     "delete the other row" => {
@@ -404,7 +411,13 @@ async test "foreign key host rows: removing a link leaves the rows of the other 
       ),
       acts,
     ),
-    (fkh_case("on a view, fact", Fact, relation_on="V2", computed=true), acts),
+    (
+      fkh_case("on a view, fact", Fact, relation_on="V2", computed=true),
+      [
+        ..acts,
+        ("leave the view, unlink all", "own nothing, other the peer, 1 peer"),
+      ],
+    ),
     (
       fkh_case(
         "on a merged input, fact",
@@ -463,6 +476,14 @@ async test "foreign key host rows: deleting a record leaves the rows of the othe
       [
         ("delete the other row", "own the peer, other gone, 1 peer"),
         ("delete the own row", "own gone, other the peer, 0 peer"),
+      ],
+    ),
+    (
+      fkh_case("on a view, fact", Fact, relation_on="V2"),
+      [
+        (
+          "leave the view, delete the peer", "own nothing, other the peer, 0 peer",
+        ),
       ],
     ),
     (
