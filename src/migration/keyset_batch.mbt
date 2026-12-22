@@ -785,19 +785,9 @@ async fn run_batched_short_tx_phase2(
         continue
       }
 
-      let handle_opt : &@runtime.ComputationHandle? = match
-        meta.handle_by_ctx.get(item.data_context) {
-        Some(h) => Some(h)
-        None => meta.handle_by_id.get(item.computation_id)
-      }
-      let target = match handle_opt {
-        Some(h) => h.target()
-        None => computation_target_from_manifest(comp_manifest)
-      }
-      let handle_id = match handle_opt {
-        Some(h) => h.id()
-        None => comp_manifest.id
-      }
+      let owner = rebuilt_computation_owner(controller.schema, comp_manifest)
+      let target = owner.target
+      let handle_opt = meta.handle_by_id.get(owner.id)
       let schema_spec_opt = find_schema_computation_spec(
         controller.schema,
         target,
@@ -829,8 +819,7 @@ async fn run_batched_short_tx_phase2(
               controller,
               tx,
               item,
-              target,
-              handle_id,
+              owner,
               schema_spec_opt,
               batch_size~,
             )
@@ -876,8 +865,7 @@ async fn run_batched_short_tx_phase2(
                           let _ = apply_state_graph_mapping_in_tx(
                             controller,
                             tx,
-                            handle_id,
-                            target,
+                            owner,
                             sm_spec,
                             mapping,
                             handlers,
@@ -892,7 +880,7 @@ async fn run_batched_short_tx_phase2(
                           let _ = apply_rsm_state_graph_mapping_in_tx(
                             controller,
                             tx,
-                            target,
+                            owner,
                             rsm_spec,
                             mapping,
                             handlers,
@@ -912,8 +900,7 @@ async fn run_batched_short_tx_phase2(
                           controller,
                           tx,
                           item.data_context,
-                          handle_id,
-                          target,
+                          owner,
                           sm_spec,
                           batch_size~,
                         )
@@ -1054,7 +1041,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
-                      target,
+                      owner,
                       property,
                       rec,
                       is_prop_takeover,
@@ -1157,6 +1144,7 @@ async fn run_batched_short_tx_phase2(
                         write_migration_scalar_value_in_tx(
                           controller.storage(@kernel.Cap::mint()),
                           tx,
+                          owner,
                           target,
                           None,
                           val,
@@ -1259,8 +1247,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
-                      handle_id,
-                      target,
+                      owner,
                       property,
                       rec,
                       is_prop_takeover,
@@ -1290,8 +1277,7 @@ async fn run_batched_short_tx_phase2(
                           controller,
                           tx,
                           item.data_context,
-                          handle_id,
-                          target,
+                          owner,
                           sm_spec,
                           batch_size~,
                         )
@@ -1380,6 +1366,7 @@ async fn run_batched_short_tx_phase2(
                       controller,
                       tx,
                       item.data_context,
+                      owner,
                       record,
                       properties,
                       col_by_prop,
@@ -1466,7 +1453,7 @@ async fn run_batched_short_tx_phase2(
                   read_persisted_sm_state_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle_id,
+                    owner,
                     None,
                   )
                 } else {
@@ -1483,6 +1470,7 @@ async fn run_batched_short_tx_phase2(
                     write_migration_scalar_value_in_tx(
                       controller.storage(@kernel.Cap::mint()),
                       tx,
+                      owner,
                       target,
                       None,
                       val,
@@ -1518,7 +1506,7 @@ async fn run_batched_short_tx_phase2(
                   read_persisted_sm_state_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle_id,
+                    owner,
                     None,
                   )
                 } else {
@@ -1584,7 +1572,7 @@ async fn run_batched_short_tx_phase2(
               clear_computation_internal_cache_in_tx(
                 controller.storage(@kernel.Cap::mint()),
                 tx,
-                handle.id(),
+                owner,
                 clear_transform_state=clear_tf,
               )
               let comp_ctx = @runtime.ComputationContext::new(
@@ -1603,8 +1591,7 @@ async fn run_batched_short_tx_phase2(
                 controller.storage(@kernel.Cap::mint()),
                 tx,
                 item.data_context,
-                item.computation_id,
-                target,
+                owner,
                 None,
                 out,
                 false,
@@ -1649,14 +1636,13 @@ async fn run_batched_short_tx_phase2(
                   clear_computation_internal_cache_in_tx(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
-                    handle.id(),
+                    owner,
                     clear_transform_state=clear_tf,
                   )
                   if try_recompute_computation_set_sql_in_tx(
                       controller,
                       tx,
-                      handle.id(),
-                      target,
+                      owner,
                       binding_opt,
                       schema_spec_opt,
                       Some(stats_tracker),
@@ -1709,8 +1695,7 @@ async fn run_batched_short_tx_phase2(
                     controller.storage(@kernel.Cap::mint()),
                     tx,
                     item.data_context,
-                    item.computation_id,
-                    target,
+                    owner,
                     Some(rid),
                     out,
                     is_prop_takeover &&

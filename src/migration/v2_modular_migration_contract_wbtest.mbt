@@ -2021,8 +2021,12 @@ async fn run_c01_09_cache_cleanup_suite(
   }
 
   let _ = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(tx) {
-    clear_computation_internal_cache_in_tx(storage, tx, "Order.min_amt")
-    clear_computation_internal_cache_in_tx(storage, tx, "kp_summary")
+    for id in ["Order.min_amt", "kp_summary"] {
+      clear_computation_internal_cache_in_tx(storage, tx, {
+        id,
+        target: Global(id),
+      })
+    }
   })
 
   // Target keys must be deleted

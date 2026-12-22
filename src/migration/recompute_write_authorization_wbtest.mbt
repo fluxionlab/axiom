@@ -622,3 +622,367 @@ async test "a rebuild without a handle writes the declared targets, and state un
     })
   }
 }
+
+///|
+/// One computation for every way the migration writes without running it.
+fn rwa_writers_schema() -> @core.Schema raise @core.SchemaError {
+  let join = @core.JoinKeySpec::KeyEquiJoin(pairs=[
+    { host_property: "code", source_property: "code", },
+  ])
+  let of_host = fn(property : String, spec : @core.ComputationSpec) {
+    @core.ComputationBinding::new(
+      id=Some(property),
+      target=Property(record="Host", property~),
+      spec~,
+      join_key=Some(join),
+    )
+  }
+  let custom = fn(name : String) {
+    @core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name~))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rwa_writers",
+      entities=[
+        @core.Entity::new("Part", properties=[
+          @core.Property::string("code"),
+          @core.Property::string("name"),
+          @core.Property::int("size"),
+          @core.Property::boolean("ok"),
+        ]),
+        @core.Entity::new("Host", properties=[
+          @core.Property::string("code"),
+          @core.Property::string("found", nullable=true),
+          @core.Property::boolean("whole", nullable=true),
+          @core.Property::int("top", nullable=true),
+          @core.Property::string("other", nullable=true),
+        ]),
+        @core.Entity::new("Made", properties=[@core.Property::string("name")]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Uses"),
+          source="Host",
+          source_property="parts",
+          target="Part",
+          target_property="hosts",
+          cardinality=ManyToMany,
+          properties=[@core.Property::string("mark", nullable=true)],
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("entry", @core.ScalarType::String),
+      ],
+      computation_bindings=[
+        of_host(
+          "found",
+          Lookup(
+            @core.LookupSpec::new(
+              pointer_property="code",
+              target_entity="Part",
+              target_key="code",
+              projections=[
+                @core.LookupProjectionField::new(
+                  host_property="found",
+                  target_property="name",
+                ),
+              ],
+            ),
+          ),
+        ),
+        of_host(
+          "whole",
+          Every(
+            @core.EverySpec::new(
+              record_name="Part",
+              match_exp=Some(@core.BoolExp::atom("ok", Eq(Json::boolean(true)))),
+            ),
+          ),
+        ),
+        of_host(
+          "top",
+          Max(@core.MaxSpec::new(record_name="Part", value_field="size")),
+        ),
+        of_host("other", custom("other")),
+        @core.ComputationBinding::new(
+          id=Some("mark"),
+          target=Property(record="Uses", property="mark"),
+          spec=custom("mark"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("entry"),
+          target=Global("entry"),
+          spec=custom("entry"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("made"),
+          target=Entity("Made"),
+          spec=custom("made"),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async test "every write a rebuild makes itself is refused to a computation that does not own it" {
+  let schema = rwa_writers_schema()
+  let owner = fn(id : String) -> @runtime.ComputationOwner {
+    for binding in schema.resolved_bindings() {
+      if @runtime.declared_computation_id(binding) == id {
+        return @runtime.ComputationOwner::of_binding(binding)
+      }
+    }
+    abort("no binding \{id}")
+  }
+  let binding = fn(id : String) {
+    find_schema_computation_binding(schema, owner(id).target)
+  }
+  let cap = @kernel.Cap::mint()
+  let text = fn(s : String) { @driver.SqlValue::Text(s) }
+  let link = Ref("")
+  // The write, the computation that owns it, and what is refused to others.
+  let writes : Array[
+    (
+      String,
+      String,
+      String,
+      String,
+      async (
+        @runtime.Controller,
+        &@driver.TransactionConn,
+        @runtime.ComputationOwner,
+      ) -> Unit raise Error,
+    ),
+  ] = [
+    (
+      "a value of a row",
+      "other",
+      "Host",
+      "other",
+      async fn(ctrl, tx, by) {
+        write_migration_scalar_value_in_tx(
+          ctrl.storage(cap),
+          tx,
+          by,
+          owner("other").target,
+          Some("h1"),
+          text("new"),
+          [],
+        )
+      },
+    ),
+    (
+      "a value of a link",
+      "mark",
+      "Uses",
+      "mark",
+      async fn(ctrl, tx, by) {
+        write_migration_scalar_value_in_tx(
+          ctrl.storage(cap),
+          tx,
+          by,
+          owner("mark").target,
+          Some(link.val),
+          text("new"),
+          [],
+        )
+      },
+    ),
+    (
+      "a value of an entry",
+      "entry",
+      @storage.real_dictionary_table_name,
+      "entry",
+      async fn(ctrl, tx, by) {
+        write_migration_scalar_value_in_tx(
+          ctrl.storage(cap),
+          tx,
+          by,
+          owner("entry").target,
+          None,
+          text("new"),
+          [],
+        )
+      },
+    ),
+    (
+      "columns of a row",
+      "other",
+      "Host",
+      "other",
+      async fn(ctrl, tx, by) {
+        write_computation_columns_in_tx(
+          ctrl.storage(cap),
+          tx,
+          by,
+          "Host",
+          "h1",
+          Map([("other", text("new"))]),
+          [],
+        )
+      },
+    ),
+    (
+      "columns of a link",
+      "mark",
+      "Uses",
+      "mark",
+      async fn(ctrl, tx, by) {
+        write_computation_columns_in_tx(
+          ctrl.storage(cap),
+          tx,
+          by,
+          "Uses",
+          link.val,
+          Map([("mark", text("new"))]),
+          [],
+        )
+      },
+    ),
+    (
+      "a lookup in one statement",
+      "found",
+      "Host",
+      "found",
+      async fn(ctrl, tx, by) {
+        guard binding("found") is Some({ spec: Lookup(spec), join_key, .. }) &&
+          try_recompute_lookup_set_sql_in_tx(
+            ctrl,
+            tx,
+            by,
+            "Host",
+            spec,
+            join_key,
+            None,
+          ) else {
+          abort("not one statement")
+        }
+      },
+    ),
+    (
+      "counters in one statement",
+      "whole",
+      "Host",
+      "whole",
+      async fn(ctrl, tx, by) {
+        guard binding("whole") is Some({ spec: Every(spec), join_key, .. }) &&
+          try_recompute_abelian_agg_set_sql_in_tx(
+            ctrl,
+            tx,
+            by,
+            "Host",
+            "whole",
+            spec.record_name,
+            spec.property_name,
+            join_key,
+            spec.match_exp,
+            spec.callback_name,
+            Every(not_empty=spec.not_empty),
+            None,
+          ) else {
+          abort("not one statement")
+        }
+      },
+    ),
+    (
+      "an extremum in one statement",
+      "top",
+      "Host",
+      "top",
+      async fn(ctrl, tx, by) {
+        guard binding("top") is Some({ spec: Max(spec), join_key, .. }) &&
+          try_recompute_extremum_set_sql_in_tx(
+            ctrl,
+            tx,
+            by,
+            "Host",
+            "top",
+            spec.record_name,
+            spec.property_name,
+            join_key,
+            spec.value_field,
+            spec.value_field,
+            spec.match_exp,
+            Max,
+            None,
+          ) else {
+          abort("not one statement")
+        }
+      },
+    ),
+  ]
+  iskm_on_both("rwa_writers", async fn(driver) {
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@runtime.ComputationRegistry::new(),
+      clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+    )
+    let storage = ctrl.storage(cap)
+    storage.setup(driver)
+    let _ = storage.create(
+      cap,
+      driver,
+      "Part",
+      Map([
+        ("id", text("p1")),
+        ("code", text("c")),
+        ("name", text("bolt")),
+        ("size", Int(7L)),
+        ("ok", Bool(true)),
+      ]),
+      [],
+    )
+    let _ = storage.create(
+      cap,
+      driver,
+      "Host",
+      Map([("id", text("h1")), ("code", text("c"))]),
+      [],
+    )
+    link.val = storage
+      .create_relation(cap, driver, "Uses", "h1", "p1", [])
+      .id()
+      .unwrap_or("")
+    let all_rows = async fn() {
+      let out = rwa_rows(driver, "Host")
+      for link in storage.find_relations(driver, "Uses") {
+        out.push(@debug.to_string(link))
+      }
+      for key in ["entry", ..iskm_state_keys(driver)] {
+        out.push(@debug.to_string((key, storage.get_global_value(driver, key))))
+      }
+      out
+    }
+    for write in writes {
+      let (what, owned_by, record, column, run) = write
+      for id in ["found", "whole", "top", "other", "mark", "entry", "made"] {
+        let before = all_rows()
+        let refused = try {
+          @driver.with_transaction(cap, driver, async fn(tx) {
+            run(ctrl, tx, owner(id))
+          })
+          None
+        } catch {
+          err => Some(err)
+        }
+        if id == owned_by {
+          guard refused is None else {
+            fail("\{what} by \{id}: \{@debug.to_string(refused)}")
+          }
+          continue
+        }
+        guard refused
+          is Some(
+            MigrationError::Runtime(ComputationFailed(computation~, message~)),
+          ) &&
+          computation == id &&
+          message.contains("'\{column}' on '\{record}'") else {
+          fail("\{what} by \{id}: \{@debug.to_string(refused)}")
+        }
+        assert_eq(all_rows(), before)
+      }
+    }
+  })
+}
