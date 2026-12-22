@@ -2320,11 +2320,132 @@ fn validate_scheduled_trigger_state_coownership(
 }
 
 ///|
+/// The relations whose links are in the table of a merged relation: its inputs,
+/// at any depth, and the relations those inputs are views on.
+fn relations_stored_in_merged(schema : Schema) -> Map[String, Bool] {
+  let out : Map[String, Bool] = Map([])
+  for r in schema.relations {
+    if r.merged is Some(_) {
+      for name in expand_derived_field_owners(schema, r.name) {
+        out[name] = true
+      }
+    }
+  }
+  out
+}
+
+///|
+/// The entity that holds the foreign key `r` is stored as and the name of that
+/// column, or `None` when the links of `r` are rows of a table.
+fn relation_foreign_key(
+  r : Relation,
+  in_merged_relation : Map[String, Bool],
+) -> (String, String)? {
+  if r.filtered is Some(_) ||
+    r.merged is Some(_) ||
+    in_merged_relation.contains(r.name) ||
+    r.properties.length() > 0 {
+    return None
+  }
+  match r.cardinality {
+    ManyToOne | OneToOne => Some((r.source, r.source_property))
+    OneToMany => Some((r.target, r.target_property))
+    ManyToMany => None
+  }
+}
+
+///|
+/// Refuses a computation that names a column to be written and could never
+/// write it: a key column of a `KeyedProjection`, or a host column of the join
+/// key of an `auto_create_host`. Such a column
+///
+/// - is not the column of another declaration, unless that is a sequence that
+///   takes manual values;
+/// - on an entity, is its `id`, a property of it or, for `auto_create_host`
+///   only, the foreign key of a relation no computation owns;
+/// - on a relation, is not the `id` of the link, which the storage gives.
+///
+/// Both targets are concrete records here: a view or a merged record has an
+/// owner already.
+fn validate_named_write_columns(
+  schema : Schema,
+  idx : SchemaIndex,
+) -> Unit raise SchemaError {
+  let in_merged_relation = relations_stored_in_merged(schema)
+  let owned_by_other = fn(record : String, column : String) -> Bool {
+    schema.is_derived_field(record, column) &&
+    !schema.accepts_manual_value(record, column)
+  }
+  let own_column = fn(entity : String, column : String) -> Bool {
+    column == "id" ||
+    (
+      idx.entity_prop_maps.get(entity) is Some(properties) &&
+      properties.contains(column)
+    )
+  }
+  let plain_foreign_key = fn(entity : String, column : String) -> Bool {
+    idx.entity_rel_props.get(entity) is Some(ends) &&
+    ends.get(column) is Some(name) &&
+    !schema.is_derived_relation(name) &&
+    idx.relation_map.get(name) is Some(r) &&
+    relation_foreign_key(r, in_merged_relation) == Some((entity, column))
+  }
+  let require = fn(
+    b : ComputationBinding,
+    record : String,
+    column : String,
+    writable : Bool,
+  ) -> Unit raise SchemaError {
+    if !writable || owned_by_other(record, column) {
+      raise SchemaError::InvalidComputation(
+        owner=binding_owner_display(b.target),
+        detail="key column '\{record}.\{column}' is not one computation '\{b.id}' can write",
+      )
+    }
+  }
+  for b in schema.computation_bindings {
+    match (b.spec, b.target) {
+      (KeyedProjection(kp), Entity(entity)) =>
+        for column in kp.key_properties {
+          require(b, entity, column, own_column(entity, column))
+        }
+      (KeyedProjection(kp), Relation(relation)) =>
+        for column in kp.key_properties {
+          require(b, relation, column, column != "id")
+        }
+      _ => ()
+    }
+    if b.auto_create_host && b.target is Property(record~, ..) {
+      let spec_join_key = match b.spec {
+        Min(m) => m.join_key
+        Max(m) => m.join_key
+        LatestBy(lb) => lb.join_key
+        _ => None
+      }
+      let join_key = resolve_binding_join_key(b.id, spec_join_key, b.join_key)
+      if join_key is Some(KeyEquiJoin(pairs~)) {
+        for pair in pairs {
+          let column = pair.host_property
+          require(
+            b,
+            record,
+            column,
+            own_column(record, column) || plain_foreign_key(record, column),
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Compile-time Security Theorem 1:
 /// Global unique derived owner across inline views, normalized
 /// `ComputationBinding`s (including `Lookup` and `RecordStateMachine` multi-column ownership),
 /// `ExternalProcessSpec` (`attempt_fence_property`, `state_property`, and all `on_*` patch
-/// columns), and `ScheduledTriggerSpec.on_due_patches`, permitting controlled co-ownership
+/// columns), and `ScheduledTriggerSpec.on_due_patches`. A column is the same one under every
+/// record that names it (`expand_derived_field_owners`): a merged entity and its inputs, a
+/// view and its base, two views of one base. Permits controlled co-ownership
 /// among same-host `RecordStateMachine`, `ExternalProcessSpec`, and `ScheduledTriggerSpec`
 /// managed columns while keeping `attempt_fence_property` strictly exclusive.
 fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
@@ -2368,10 +2489,16 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     }
     for pair in binding_owned_property_pairs(b) {
       let (rec, prop) = pair
-      for owner_rec in schema.merged_record_owners(rec) {
+      for owner_rec in expand_derived_field_owners(schema, rec) {
         let ek = "property:" + owner_rec + "." + prop
-        if !expanded_binding_owners.contains(ek) {
-          expanded_binding_owners[ek] = label
+        match expanded_binding_owners.get(ek) {
+          Some(first_owner) if first_owner != label =>
+            raise SchemaError::DuplicateDerivedOwner(
+              target=ek,
+              first_owner~,
+              second_owner=label,
+            )
+          _ => expanded_binding_owners[ek] = label
         }
         if !b.spec.is_event_based() {
           data_based_owners[ek] = label
@@ -2380,7 +2507,7 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     }
     match (b.spec, binding_owner_record(b.target)) {
       (RecordStateMachine(rsm), Some(host)) =>
-        for owner_rec in schema.merged_record_owners(host) {
+        for owner_rec in expand_derived_field_owners(schema, host) {
           let sk = "property:" + owner_rec + "." + rsm.state_property
           rsm_state_owners[sk] = (label, rsm)
           for p in rsm.all_owned_properties() {
@@ -2400,6 +2527,37 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     seen_binding_ids[b.id] = true
   }
 
+  // A relation stored as a foreign key has a column of its host entity. When a
+  // computation owns the relation, no other relation may have that column.
+  let foreign_key_relations : Map[String, String] = Map([])
+  let computed_relations : Map[String, Bool] = Map([])
+  for b in schema.computation_bindings {
+    if b.target is Relation(name) {
+      computed_relations[name] = true
+    }
+  }
+  let in_merged_relation = relations_stored_in_merged(schema)
+  for r in schema.relations {
+    guard relation_foreign_key(r, in_merged_relation) is Some((host, column)) else {
+      continue
+    }
+    for owner_rec in expand_derived_field_owners(schema, host) {
+      let key = "property:" + owner_rec + "." + column
+      match foreign_key_relations.get(key) {
+        Some(first) =>
+          if computed_relations.contains(first) ||
+            computed_relations.contains(r.name) {
+            raise SchemaError::DuplicateDerivedOwner(
+              target=key,
+              first_owner="relation:" + first,
+              second_owner="relation:" + r.name,
+            )
+          }
+        None => foreign_key_relations[key] = r.name
+      }
+    }
+  }
+
   // The name of a scoped sequence is the identity of its counters: one
   // declaration owns it.
   let seen_sequence_names : Map[String, Bool] = Map([])
@@ -2417,7 +2575,7 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   //     declaration order never allows cross-process or cross-merge co-ownership.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
-    for owner_rec in schema.merged_record_owners(ep.host_entity) {
+    for owner_rec in expand_derived_field_owners(schema, ep.host_entity) {
       let fence_key = "property:" + owner_rec + "." + ep.attempt_fence_property
       match exclusive_fence_owners.get(fence_key) {
         Some(first_owner) =>
@@ -2453,10 +2611,10 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
 
   // 3b. ExternalProcessSpec: controlled `state_property` co-ownership, Theorem 1 tracking
   //     of all `on_*` patch columns, and controlled `co_owned_properties` validation,
-  //     expanded symmetrically across `schema.merged_record_owners(ep.host_entity)`.
+  //     expanded symmetrically across `expand_derived_field_owners(schema, ep.host_entity)`.
   for ep in schema.external_processes {
     let ep_label = "external_process:" + ep.name
-    let host_owners = schema.merged_record_owners(ep.host_entity)
+    let host_owners = expand_derived_field_owners(schema, ep.host_entity)
     match ep.state_property {
       None => ()
       Some(sp) =>
@@ -2606,10 +2764,10 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
   }
 
   // 4. ScheduledTriggerSpec: track all `on_due_patches` columns under Theorem 1,
-  //    expanded symmetrically across `schema.merged_record_owners(st.host_entity)`.
+  //    expanded symmetrically across `expand_derived_field_owners(schema, st.host_entity)`.
   for st in schema.scheduled_triggers {
     let st_label = "scheduled_trigger:" + st.name
-    let st_owners = schema.merged_record_owners(st.host_entity)
+    let st_owners = expand_derived_field_owners(schema, st.host_entity)
     let seen_st_props : Map[String, Bool] = Map([])
     for pf in st.on_due_patches {
       let prop = pf.property
@@ -3956,6 +4114,9 @@ pub fn Schema::compile(
     event_folded_entity_set,
     event_folded_relation_set,
   }
+
+  // The columns a computation names to be written are ones it can write
+  validate_named_write_columns(cached_draft, idx)
 
   // 7a. Retention is only honoured on fact and event-folded entities
   validate_state_derived_view_retention(cached_draft)

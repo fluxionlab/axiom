@@ -1510,7 +1510,7 @@ async test "computation write authorization: a grouped aggregate creates the hos
 /// of `Host`: `id`; `name`, which the computation `name_writer` owns;
 /// `attempt`, the fence of an external process; `owner`, the foreign key of a
 /// relation no computation owns; or `agent`, the foreign key of a relation the
-/// computation `agent_writer` owns.
+/// computation `agent_writer` owns. Says so when the declarations are refused.
 async fn cwa_host_key_run(
   driver : &@driver.DatabaseDriver,
   key : (String, String),
@@ -1576,7 +1576,10 @@ async fn cwa_host_key_run(
         ),
       ],
     ),
-  ])
+  ]) catch {
+    InvalidComputation(detail~, ..) => return "not compiled(" + detail + ")"
+    err => raise err
+  }
   let cbs = @computations.ComputationCallbacks::new()
   for name in ["name_writer", "agent_writer"] {
     cbs.register_custom_handlers(
@@ -1631,7 +1634,7 @@ async fn cwa_host_key_run(
 async test "computation write authorization: a grouped aggregate creates no host row by a column another computation owns" {
   cwa_on_both(
     "host_key_derived",
-    "refused(Host.name) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.name' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("name", "text")) },
   )
 }
@@ -1640,7 +1643,7 @@ async test "computation write authorization: a grouped aggregate creates no host
 async test "computation write authorization: a grouped aggregate creates no host row by the fence column of an external process" {
   cwa_on_both(
     "host_key_fence",
-    "refused(Host.attempt) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.attempt' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("attempt", "number")) },
   )
 }
@@ -1649,7 +1652,7 @@ async test "computation write authorization: a grouped aggregate creates no host
 async test "computation write authorization: a grouped aggregate creates no host row by the foreign key of a relation another computation owns" {
   cwa_on_both(
     "host_key_linked",
-    "refused(Host.agent) Host=[] Src=0 t1=0 HostOwner=0 HostAgent=0",
+    "not compiled(key column 'Host.agent' is not one computation 'host_total' can write)",
     async fn(driver) { cwa_host_key_run(driver, ("agent", "peer")) },
   )
 }

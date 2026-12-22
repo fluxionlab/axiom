@@ -1296,10 +1296,10 @@ async test "write authorization: columns added to a returned patch after it was 
 ///|
 /// Records that share a table: `In1` and `In2` are merged into `Both`, the
 /// relations `LinkA` and `LinkB` into `LinkBoth`. `In1` is counted by the
-/// foreign key `key` of one of its relations: `In1Plain` has no computation,
-/// `In1Agent` has one. `Other` has relations of the same two properties, with
-/// a computation on the other one.
-fn wa_merged_schema(key : String) -> @core.Schema raise Error {
+/// foreign key of `In1Plain`, which has no computation; `In1Agent` has one.
+/// `Other` has relations of the same two properties, with a computation on the
+/// other one.
+fn wa_merged_schema() -> @core.Schema raise Error {
   let bind = fn(id : String, target : @core.BindingTarget) {
     @core.ComputationBinding::new(
       id=Some(id),
@@ -1392,7 +1392,7 @@ fn wa_merged_schema(key : String) -> @core.Schema raise Error {
           join_key=Some(
             @core.JoinKeySpec::equi_join([
               @core.KeyEquiJoinPair::new(
-                host_property=key,
+                host_property="plain",
                 source_property="peer",
               ),
             ]),
@@ -1406,44 +1406,41 @@ fn wa_merged_schema(key : String) -> @core.Schema raise Error {
 
 ///|
 test "write authorization: records that share a table with others are decided by their own declarations" {
-  for c in [("plain", "allowed"), ("agent", "In1.agent")] {
-    let (key, host_answer) = c
-    let schema = wa_merged_schema(key)
-    let table_map = @storage.EntityToTableMap::from_schema(schema)
-    let ask = fn(owner : ComputationTarget, request : ComputationWriteRequest) {
-      wa_decide(schema, table_map, Some(owner), request)
-    }
-    assert_eq(
-      ask(
-        ComputationTarget::Property(entity="In1", property="total"),
-        GroupHost(entity="In1", key_columns=[key], columns=[key]),
-      ),
-      host_answer,
-    )
-    let rows = ComputationTarget::Entity("In2")
-    assert_eq(ask(rows, EntityRows(entity="In2", columns=["note"])), "allowed")
-    assert_eq(
-      ask(rows, EntityRows(entity="In2", columns=["code"])),
-      "unknown In2.code",
-    )
-    let link = ComputationTarget::Relation("LinkA")
-    assert_eq(
-      ask(link, RelationLinks(relation="LinkA", columns=["q"])),
-      "allowed",
-    )
-    assert_eq(
-      ask(link, RelationLinks(relation="LinkA", columns=["p"])),
-      "LinkA.p",
-    )
-    assert_eq(
-      ask(link, RelationLinks(relation="LinkA", columns=["r"])),
-      "unknown LinkA.r",
-    )
-    assert_eq(
-      ask(link, RelationLinks(relation="LinkB", columns=["q"])),
-      "LinkB.*",
-    )
+  let schema = wa_merged_schema()
+  let table_map = @storage.EntityToTableMap::from_schema(schema)
+  let ask = fn(owner : ComputationTarget, request : ComputationWriteRequest) {
+    wa_decide(schema, table_map, Some(owner), request)
   }
+  assert_eq(
+    ask(
+      ComputationTarget::Property(entity="In1", property="total"),
+      GroupHost(entity="In1", key_columns=["plain"], columns=["plain"]),
+    ),
+    "allowed",
+  )
+  let rows = ComputationTarget::Entity("In2")
+  assert_eq(ask(rows, EntityRows(entity="In2", columns=["note"])), "allowed")
+  assert_eq(
+    ask(rows, EntityRows(entity="In2", columns=["code"])),
+    "unknown In2.code",
+  )
+  let link = ComputationTarget::Relation("LinkA")
+  assert_eq(
+    ask(link, RelationLinks(relation="LinkA", columns=["q"])),
+    "allowed",
+  )
+  assert_eq(
+    ask(link, RelationLinks(relation="LinkA", columns=["p"])),
+    "LinkA.p",
+  )
+  assert_eq(
+    ask(link, RelationLinks(relation="LinkA", columns=["r"])),
+    "unknown LinkA.r",
+  )
+  assert_eq(
+    ask(link, RelationLinks(relation="LinkB", columns=["q"])),
+    "LinkB.*",
+  )
 }
 
 ///|

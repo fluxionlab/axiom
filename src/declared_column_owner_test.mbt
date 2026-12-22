@@ -926,7 +926,14 @@ async test "declared column owner: a key column the declaration could never writ
       false,
       "written 1",
     ),
-    ("r_id", "Wide", "id", [dco_projection(wide, "id")], false, "written 1"),
+    (
+      "r_id",
+      "Wide",
+      "id",
+      [dco_projection(wide, "id")],
+      false,
+      projected("Wide.id"),
+    ),
     (
       "r_computed",
       "Wide",

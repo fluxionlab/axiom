@@ -165,8 +165,8 @@ pub(all) enum ComputationWriteRequest {
 /// - `Property` / `Properties`: the columns of the target. A `Property` whose
 ///   binding declares `auto_create_host` may also create a row of the entity it
 ///   is on, by the host columns of the binding's `KeyEquiJoin` and with those
-///   columns only, unless another declaration owns one of them: the column
-///   itself, or the relation whose foreign key it is.
+///   columns only. `Schema::compile` refuses the binding when another
+///   declaration owns one of them, so that is not asked again here.
 /// - `Global(key)`: that dictionary entry.
 /// - every computation: its own state. The counters of a sequence belong to the
 ///   computation whose binding declares the sequence.
@@ -304,31 +304,6 @@ pub fn authorize_computation_write(
           if !given.contains(column) {
             refuse(entity, column)
           }
-        }
-      }
-      for column in host_columns {
-        let foreign_key = match entity_column(entity, column) {
-          Some(mapping) => mapping.is_foreign_key
-          None => false
-        }
-        let mut relation_owned_by_other = foreign_key
-        if foreign_key {
-          for name, relation in table_map.relations {
-            if relation.layout
-              is @storage.RelationLayout::InlineForeignKey(
-                host_entity~,
-                fk_property~,
-                ..
-              ) &&
-              host_entity == entity_table(entity) &&
-              fk_property == column {
-              relation_owned_by_other = schema.find_relation(name) is None ||
-                schema.is_derived_relation(name)
-            }
-          }
-        }
-        if relation_owned_by_other || owned_by_other(entity, column) {
-          refuse(entity, column)
         }
       }
     }
