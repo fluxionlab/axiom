@@ -24,13 +24,13 @@ async test "computation owner pinning: a context's owner does not grow when the 
     let target = ComputationTarget::Properties(record="Acct", properties=[
       "name",
     ])
-    let scoped = ctx.with_owner_scope(Some(target))
+    let scoped = ctx.with_owner_scope(Some({ id: "acct_name", target, }))
     match target {
       ComputationTarget::Properties(properties~, ..) => properties.push("note")
       _ => ()
     }
     match scoped.active_owner {
-      Some(t) => t.source_key()
+      Some(owner) => owner.target.source_key()
       None => "none"
     }
   })

@@ -1,0 +1,32 @@
+8b7dec2, target js, 30 files:
+src/async_computations/async_concurrency_and_retry_test.mbt
+src/async_computations/async_hygiene_compat_test.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_definition_name_test.mbt
+src/async_task_table_pin_test.mbt
+src/async_task_table_target_identity_test.mbt
+src/computation_state_scope_test.mbt
+src/computation_timer_test.mbt
+src/computations/state_machine_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+src/facade_test.mbt
+src/internal_state_key_test.mbt
+src/migration/computation_output_window_migration_wbtest.mbt
+src/migration/internal_state_key_wbtest.mbt
+src/migration/v2_bool_agg_backfill_wbtest.mbt
+src/migration/v2_modular_migration_contract_wbtest.mbt
+src/runtime/computation_handle_id_pinning_test.mbt
+src/runtime/computation_owner_scope_wbtest.mbt
+src/runtime/computation_recorded_events_wbtest.mbt
+src/runtime/computation_taken_id_test.mbt
+src/runtime/computation_target_key_test.mbt
+src/runtime/runtime_test.mbt
+src/runtime/state_authorization_wbtest.mbt
+src/runtime/v2_properties_and_routing_test.mbt
+src/runtime/v2_runtime_contracts_test.mbt
+src/runtime/write_authorization_wbtest.mbt
+src/storage/computation_timer_key_test.mbt
+src/storage/internal_state_key_test.mbt
+src/v2_patch_and_rsm_contracts_test.mbt
+Total tests: 173, passed: 173, failed: 0.

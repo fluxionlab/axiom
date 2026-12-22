@@ -25,4 +25,62 @@ pub(open) trait AsyncTaskLifecycleHook {
     &@driver.TransactionConn,
     Array[@storage.RecordMutationEvent],
   ) -> Unit raise RuntimeError
+  /// Whether this hook keeps the tasks of the computation on the target. Two
+  /// hooks that do would queue two for one schedule, so the runtime raises
+  /// `DuplicateComputation` instead of calling either.
+  fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+}
+
+///|
+impl AsyncTaskLifecycleHook with fn keeps_tasks_of(_self, _target) {
+  false
+}
+
+///|
+fn require_one_task_keeper(
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  computation_id : String,
+  target : ComputationTarget,
+) -> Unit raise RuntimeError {
+  if async_hooks.length() < 2 {
+    return
+  }
+  let mut kept = false
+  for ahook in async_hooks {
+    if ahook.keeps_tasks_of(target) {
+      if kept {
+        raise RuntimeError::DuplicateComputation(computation_id)
+      }
+      kept = true
+    }
+  }
+}
+
+///|
+async fn notify_async_scheduled(
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  tx : &@driver.TransactionConn,
+  computation_id : String,
+  target : ComputationTarget,
+  host_id : String?,
+  payload : Json,
+) -> Unit raise RuntimeError {
+  require_one_task_keeper(async_hooks, computation_id, target)
+  for ahook in async_hooks {
+    ahook.on_async_scheduled(tx, computation_id, target, host_id, payload)
+  }
+}
+
+///|
+async fn notify_sync_output_produced(
+  async_hooks : Array[&AsyncTaskLifecycleHook],
+  tx : &@driver.TransactionConn,
+  computation_id : String,
+  target : ComputationTarget,
+  host_id : String?,
+) -> Unit raise RuntimeError {
+  require_one_task_keeper(async_hooks, computation_id, target)
+  for ahook in async_hooks {
+    ahook.on_sync_output_produced(tx, computation_id, target, host_id)
+  }
 }

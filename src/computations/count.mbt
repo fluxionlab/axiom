@@ -262,7 +262,6 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
         let pred = self.resolve_predicate()
         match
           compute_agg_delta(
-            self.handle_id,
             self.binding,
             self.spec.match_exp,
             self.inline_host_needs_target(),
@@ -318,7 +317,6 @@ pub impl @runtime.ComputationHandle for CountHandle with fn compute_incremental(
   let pred = self.resolve_predicate()
   match
     compute_agg_delta(
-      self.handle_id,
       self.binding,
       self.spec.match_exp,
       self.inline_host_needs_target(),

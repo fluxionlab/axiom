@@ -1,7 +1,7 @@
 ///|
 /// O(1) incremental boolean aggregation engine for `Every` and `Any` backed by
 /// transactionally persisted `(total_count, matched_count)` dual counters in
-/// `_RealDictionary_` (`__axiom_bool__:<handle_id>:<host_key>`), delegating ALL
+/// `_RealDictionary_` (`BooleanCounters` keys), delegating ALL
 /// relation binding, planning, full recomputation, and O(1) incremental step
 /// derivation to the single authoritative shared engine in `agg_common.mbt`.
 fn bool_agg_eval_counts(
@@ -24,7 +24,7 @@ fn bool_agg_eval_counts(
 /// Boolean projection of the single authoritative `compute_agg_full_summary`
 /// in `agg_common.mbt`. Evaluates the predicate against the FULL collection
 /// membership, persists `(total_count, matched_count)` dual counters into
-/// `_RealDictionary_` under `__axiom_bool__:<handle_id>:<host_key>`, and
+/// `_RealDictionary_` under `BooleanCounters` keys, and
 /// persists cross-entity `JoinTableLink` per-edge state via `agg_common.mbt`.
 async fn compute_bool_agg_full(
   mode : BoolAggMode,
@@ -51,10 +51,10 @@ async fn compute_bool_agg_full(
     item_predicate,
     fn(_rec) { 0.0 },
   )
-  let state_key = bool_state_key(handle_id, host_id)
+  let state_slot = @storage.InternalStateSlot::BooleanCounters(host_id~)
   write_bool_counts_state(
     ctx,
-    state_key,
+    state_slot,
     summary.total_count,
     summary.matched_count,
   )
@@ -70,7 +70,6 @@ async fn compute_bool_agg_full(
 /// missing (legacy unseeded DB) or detectably inconsistent.
 async fn compute_bool_agg_incremental(
   mode : BoolAggMode,
-  handle_id : String,
   target_scope : @runtime.ComputationTarget,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
@@ -82,7 +81,7 @@ async fn compute_bool_agg_incremental(
   last_value : @driver.SqlValue?,
   item_predicate : (@storage.Record) -> Bool,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
-  let state_key = bool_state_key(handle_id, host_id)
+  let state_slot = @storage.InternalStateSlot::BooleanCounters(host_id~)
   let mut locked_host_rec : @storage.Record? = None
   let effective_last_value = match
     lock_entity_host_for_update_if_pg(ctx, target_scope, host_id) {
@@ -98,7 +97,7 @@ async fn compute_bool_agg_incremental(
       }
     }
     HostLockOutcome::NotApplicable => {
-      lock_internal_state_for_update_if_pg(ctx, state_key)
+      lock_internal_state_for_update_if_pg(ctx, state_slot)
       match target_scope {
         @runtime.ComputationTarget::Global(name) =>
           if ctx.dialect() == @driver.Dialect::Postgres {
@@ -147,7 +146,6 @@ async fn compute_bool_agg_incremental(
 
   match
     compute_agg_incremental_step(
-      handle_id,
       binding,
       match_exp,
       inline_host_needs_target,
@@ -163,8 +161,8 @@ async fn compute_bool_agg_incremental(
     AggIncrementalStep::ExactSingle(item) => {
       let total_count = if item.present { 1L } else { 0L }
       let matched_count = if item.present && item.matched { 1L } else { 0L }
-      let state_key = bool_state_key(handle_id, host_id)
-      let prev_counts = read_bool_counts_state(ctx, state_key)
+      let state_slot = @storage.InternalStateSlot::BooleanCounters(host_id~)
+      let prev_counts = read_bool_counts_state(ctx, state_slot)
       let next_bool = bool_agg_eval_counts(mode, total_count, matched_count)
       match prev_counts {
         Some((old_t, old_m)) if old_t == total_count &&
@@ -175,7 +173,7 @@ async fn compute_bool_agg_incremental(
         }
         _ => ()
       }
-      write_bool_counts_state(ctx, state_key, total_count, matched_count)
+      write_bool_counts_state(ctx, state_slot, total_count, matched_count)
       trace.record_incremental()
       if last_bool == Some(next_bool) {
         @runtime.ComputationOutput::Skip
@@ -203,9 +201,9 @@ async fn compute_bool_agg_incremental(
         trace.record_skip()
         return @runtime.ComputationOutput::Skip
       }
-      let state_key = bool_state_key(handle_id, host_id)
+      let state_slot = @storage.InternalStateSlot::BooleanCounters(host_id~)
       let (old_total, old_matched) = match
-        read_bool_counts_state(ctx, state_key) {
+        read_bool_counts_state(ctx, state_slot) {
         Some(prev) => prev
         None =>
           return @runtime.ComputationOutput::FullRecomputeFallback(
@@ -219,7 +217,7 @@ async fn compute_bool_agg_incremental(
           "inconsistent dual counters detected in incremental boolean aggregation",
         )
       }
-      write_bool_counts_state(ctx, state_key, total_count, matched_count)
+      write_bool_counts_state(ctx, state_slot, total_count, matched_count)
       let next_bool = bool_agg_eval_counts(mode, total_count, matched_count)
       trace.record_incremental()
       if last_bool == Some(next_bool) {
@@ -445,10 +443,7 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn compute_full(
     }
     HostLockOutcome::Locked(_) => ()
     HostLockOutcome::NotApplicable =>
-      lock_internal_state_for_update_if_pg(
-        ctx,
-        bool_state_key(self.handle_id, host_id),
-      )
+      lock_internal_state_for_update_if_pg(ctx, BooleanCounters(host_id~))
   }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
@@ -478,7 +473,6 @@ pub impl @runtime.ComputationHandle for EveryHandle with fn compute_incremental(
   let pred = self.resolve_predicate()
   compute_bool_agg_incremental(
     BoolAggMode::Every(not_empty=self.spec.not_empty),
-    self.handle_id,
     self.target_scope,
     self.binding,
     self.spec.match_exp,
@@ -713,10 +707,7 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn compute_full(
     }
     HostLockOutcome::Locked(_) => ()
     HostLockOutcome::NotApplicable =>
-      lock_internal_state_for_update_if_pg(
-        ctx,
-        bool_state_key(self.handle_id, host_id),
-      )
+      lock_internal_state_for_update_if_pg(ctx, BooleanCounters(host_id~))
   }
   self.trace.record_full_recompute()
   let pred = self.resolve_predicate()
@@ -746,7 +737,6 @@ pub impl @runtime.ComputationHandle for AnyHandle with fn compute_incremental(
   let pred = self.resolve_predicate()
   compute_bool_agg_incremental(
     BoolAggMode::Any,
-    self.handle_id,
     self.target_scope,
     self.binding,
     self.spec.match_exp,

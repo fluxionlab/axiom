@@ -154,11 +154,15 @@ fn encode_global_params(
 }
 
 ///|
+/// Selects the row of a key, or with `or_older` the rows of two keys.
 fn build_select_global_sql(
   d : @driver.Dialect,
   for_update~ : Bool = false,
+  or_older~ : Bool = false,
 ) -> String {
   let base = "SELECT " +
+    d.quote_identifier("key") +
+    ", " +
     d.quote_identifier("value_type") +
     ", " +
     d.quote_identifier("value_int") +
@@ -172,8 +176,11 @@ fn build_select_global_sql(
     d.quote_identifier(real_dictionary_table_name) +
     " WHERE " +
     d.quote_identifier("key") +
-    " = " +
-    d.placeholder(1)
+    (if or_older {
+      " IN (" + d.placeholder(1) + ", " + d.placeholder(2) + ")"
+    } else {
+      " = " + d.placeholder(1)
+    })
   if for_update {
     base + " FOR UPDATE"
   } else {
@@ -182,88 +189,122 @@ fn build_select_global_sql(
 }
 
 ///|
-fn build_upsert_global_sql(d : @driver.Dialect) -> String {
-  let k = d.quote_identifier("key")
-  let vt = d.quote_identifier("value_type")
-  let vi = d.quote_identifier("value_int")
-  let vf = d.quote_identifier("value_float")
-  let vs = d.quote_identifier("value_text")
-  let vb = d.quote_identifier("value_bytes")
-  "INSERT INTO " +
-  d.quote_identifier(real_dictionary_table_name) +
-  " (" +
-  k +
-  ", " +
-  vt +
-  ", " +
-  vi +
-  ", " +
-  vf +
-  ", " +
-  vs +
-  ", " +
-  vb +
-  ") VALUES (" +
-  d.placeholder(1) +
-  ", " +
-  d.placeholder(2) +
-  ", " +
-  d.placeholder(3) +
-  ", " +
-  d.placeholder(4) +
-  ", " +
-  d.placeholder(5) +
-  ", " +
-  d.placeholder(6) +
-  ") ON CONFLICT (" +
-  k +
-  ") DO UPDATE SET " +
-  vt +
-  " = excluded." +
-  vt +
-  ", " +
-  vi +
-  " = excluded." +
-  vi +
-  ", " +
-  vf +
-  " = excluded." +
-  vf +
-  ", " +
-  vs +
-  " = excluded." +
-  vs +
-  ", " +
-  vb +
-  " = excluded." +
-  vb
+/// The row stored under `key`. Refuses when the older key format holds a row
+/// for the same state, whether or not there is one under `key`.
+async fn ERStorage::select_global_row(
+  self : ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  d : @driver.Dialect,
+  key : String,
+  for_update~ : Bool = false,
+) -> @driver.SqlRow? raise StorageError {
+  let older = self.admit_key(query, d, key)
+  let params = [@driver.SqlValue::Text(key)]
+  if older is Some(older_key) {
+    params.push(@driver.SqlValue::Text(older_key))
+  }
+  let rows = query(
+    build_select_global_sql(d, for_update~, or_older=older is Some(_)),
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if older is Some(older_key) {
+    for row in rows {
+      if row.get("key") != Some(@driver.SqlValue::Text(key)) {
+        raise older_format_error(older_key)
+      }
+    }
+  }
+  rows.get(0)
 }
 
 ///|
-fn build_ensure_global_placeholder_sql(d : @driver.Dialect) -> String {
+/// Stores `val` under `key`. Refuses, storing nothing, when the older key
+/// format holds a row for the same state.
+async fn ERStorage::upsert_global_row(
+  self : ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  execute : async (String, Array[@driver.SqlValue]) -> @driver.ExecResult raise @driver.DriverError,
+  d : @driver.Dialect,
+  key : String,
+  val : @driver.SqlValue,
+) -> Unit raise StorageError {
+  let older = self.admit_key(query, d, key)
+  let params = encode_global_params(key, val)
+  if older is Some(older_key) {
+    params.push(@driver.SqlValue::Text(older_key))
+  }
+  let result = execute(
+    build_upsert_global_sql(d, unless_older=older is Some(_)),
+    params,
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  if older is Some(older_key) && result.rows_affected == 0L {
+    raise older_format_error(older_key)
+  }
+}
+
+///|
+fn build_upsert_global_sql(
+  d : @driver.Dialect,
+  unless_older~ : Bool = false,
+) -> String {
+  let columns = [
+    ("key", "TEXT"),
+    ("value_type", "TEXT"),
+    ("value_int", "BIGINT"),
+    ("value_float", "DOUBLE PRECISION"),
+    ("value_text", "TEXT"),
+    ("value_bytes", "BYTEA"),
+  ]
+  let names = columns.map(c => d.quote_identifier(c.0))
+  let values = columns.mapi((i, c) => {
+    match d {
+      // A parameter of a SELECT takes no type from the column it goes to.
+      @driver.Dialect::Postgres if unless_older =>
+        "CAST(" + d.placeholder(i + 1) + " AS " + c.1 + ")"
+      _ => d.placeholder(i + 1)
+    }
+  })
+  let source = if unless_older {
+    "SELECT " +
+    values.join(", ") +
+    " WHERE " +
+    no_older_row_sql(d, d.placeholder(values.length() + 1))
+  } else {
+    "VALUES (" + values.join(", ") + ")"
+  }
+  "INSERT INTO " +
+  d.quote_identifier(real_dictionary_table_name) +
+  " (" +
+  names.join(", ") +
+  ") " +
+  source +
+  " ON CONFLICT (" +
+  names[0] +
+  ") DO UPDATE SET " +
+  names[1:].to_owned().map(n => n + " = excluded." + n).join(", ")
+}
+
+///|
+fn build_ensure_global_placeholder_sql(
+  d : @driver.Dialect,
+  unless_older~ : Bool,
+) -> String {
   let k = d.quote_identifier("key")
-  let vt = d.quote_identifier("value_type")
-  let vi = d.quote_identifier("value_int")
-  let vf = d.quote_identifier("value_float")
-  let vs = d.quote_identifier("value_text")
-  let vb = d.quote_identifier("value_bytes")
   "INSERT INTO " +
   d.quote_identifier(real_dictionary_table_name) +
   " (" +
   k +
   ", " +
-  vt +
-  ", " +
-  vi +
-  ", " +
-  vf +
-  ", " +
-  vs +
-  ", " +
-  vb +
-  ") VALUES (" +
+  d.quote_identifier("value_type") +
+  ") SELECT " +
   d.placeholder(1) +
-  ", 'null', NULL, NULL, NULL, NULL) ON CONFLICT (" +
+  ", 'null' WHERE " +
+  (if unless_older { no_older_row_sql(d, d.placeholder(2)) } else { "1 = 1" }) +
+  " ON CONFLICT (" +
   k +
   ") DO NOTHING"
 }
@@ -280,22 +321,31 @@ pub async fn ERStorage::lock_global_key_in_tx(
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
   let d = tx.dialect()
   if d == @driver.Dialect::Postgres {
-    let ensure_sql = build_ensure_global_placeholder_sql(d)
-    let _ = tx.execute(ensure_sql, [@driver.SqlValue::Text(key)]) catch {
+    let older = self.admit_key(
+      async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+      d,
+      key,
+    )
+    let params = [@driver.SqlValue::Text(key)]
+    if older is Some(older_key) {
+      params.push(@driver.SqlValue::Text(older_key))
+    }
+    let _ = tx.execute(
+      build_ensure_global_placeholder_sql(d, unless_older=older is Some(_)),
+      params,
+    ) catch {
       err => raise StorageError::Driver(err)
     }
-    let select_sql = build_select_global_sql(d, for_update=true)
-    let rows = tx.query(select_sql, [@driver.SqlValue::Text(key)]) catch {
-      err => raise StorageError::Driver(err)
-    }
-    if rows.length() == 0 {
-      None
-    } else {
-      Some(decode_global_row(rows[0]))
-    }
+    self
+    .select_global_row(
+      async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+      d,
+      key,
+      for_update=true,
+    )
+    .map(decode_global_row)
   } else {
     self.get_global_value_in_tx(tx, key)
   }
@@ -308,16 +358,13 @@ pub async fn ERStorage::get_global_value_in_tx(
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
-  let sql = build_select_global_sql(tx.dialect())
-  let rows = tx.query(sql, [@driver.SqlValue::Text(key)]) catch {
-    err => raise StorageError::Driver(err)
-  }
-  if rows.length() == 0 {
-    None
-  } else {
-    Some(decode_global_row(rows[0]))
-  }
+  self
+  .select_global_row(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+    tx.dialect(),
+    key,
+  )
+  .map(decode_global_row)
 }
 
 ///|
@@ -327,16 +374,15 @@ pub async fn ERStorage::get_global_value(
   driver : &@driver.DatabaseDriver,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
-  let sql = build_select_global_sql(driver.dialect())
-  let rows = driver.query(sql, [@driver.SqlValue::Text(key)]) catch {
-    err => raise StorageError::Driver(err)
-  }
-  if rows.length() == 0 {
-    None
-  } else {
-    Some(decode_global_row(rows[0]))
-  }
+  self
+  .select_global_row(
+    async fn(sql, params) raise @driver.DriverError {
+      driver.query(sql, params)
+    },
+    driver.dialect(),
+    key,
+  )
+  .map(decode_global_row)
 }
 
 ///|
@@ -348,11 +394,13 @@ pub async fn ERStorage::set_global_value_in_tx(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
-  let _ = self
-  let sql = build_upsert_global_sql(tx.dialect())
-  let _ = tx.execute(sql, encode_global_params(key, val)) catch {
-    err => raise StorageError::Driver(err)
-  }
+  self.upsert_global_row(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+    async fn(sql, params) raise @driver.DriverError { tx.execute(sql, params) },
+    tx.dialect(),
+    key,
+    val,
+  )
 }
 
 ///|
@@ -364,9 +412,15 @@ pub async fn ERStorage::set_global_value(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
-  let _ = self
-  let sql = build_upsert_global_sql(driver.dialect())
-  let _ = driver.execute(sql, encode_global_params(key, val)) catch {
-    err => raise StorageError::Driver(err)
-  }
+  self.upsert_global_row(
+    async fn(sql, params) raise @driver.DriverError {
+      driver.query(sql, params)
+    },
+    async fn(sql, params) raise @driver.DriverError {
+      driver.execute(sql, params)
+    },
+    driver.dialect(),
+    key,
+    val,
+  )
 }

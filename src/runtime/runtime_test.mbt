@@ -756,9 +756,25 @@ impl @runtime.RuntimeHook for MockLifecycleHook with fn on_async_scheduled(
   let seq = self.async_payloads.length().to_string()
   ctx.set_internal_state(
     @kernel.Cap::mint(),
-    "__axiom_mock_async:" + seq + ":" + computation_id,
+    Application(name="mock_async:" + seq),
     @driver.SqlValue::Int(ctx.now_ms),
   )
+}
+
+///|
+/// The key `MockLifecycleHook` marks the scheduling `seq` of `post_metric` under.
+fn mock_async_key(seq : String) -> String {
+  @storage.internal_state_key(
+    "global:post_metric",
+    Application(name="mock_async:" + seq),
+  )
+}
+
+///|
+fn mock_async_keys_sql() -> String {
+  "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '" +
+  mock_async_key("%") +
+  "'"
 }
 
 ///|
@@ -1387,8 +1403,9 @@ async test "ComputationSourceMap Kahn sort detects cycles and executes multi-hop
   controller.register_computation(@kernel.Cap::mint(), h_stage)
 
   let source_map = controller.build_source_map()
+  // A handle on a declared target goes by the id the schema declares.
   assert_eq(source_map.topo_order_ids(), [
-    "post_stage", "post_badge", "published_total", "published_score",
+    "Post.stage", "Post.badge", "published_total", "published_score",
   ])
 
   controller.register_action("CreatePost", async fn(write_ctx, ictx) {
@@ -1665,13 +1682,10 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     "before_commit:2",
     "after_commit:" + r5.event_id + ":2",
   ])
-  let tasks_after_plan = driver.query(
-    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-    [],
-  )
+  let tasks_after_plan = driver.query(mock_async_keys_sql(), [])
   assert_eq(tasks_after_plan.length(), 1)
   assert_eq(
-    controller.get_global_value("__axiom_mock_async:1:global:post_metric"),
+    controller.get_global_value(mock_async_key("1")),
     Some(@driver.SqlValue::Int(5250L)),
   )
 
@@ -1688,15 +1702,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     "before_commit:2",
     "after_commit:" + r6.event_id + ":2",
   ])
-  assert_eq(
-    driver
-    .query(
-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-      [],
-    )
-    .length(),
-    2,
-  )
+  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
 
   // Branch 7: ComputationOutput::Skip preserves metric 400
   let _ = controller.dispatch(
@@ -1738,15 +1744,7 @@ async test "plan_incremental 4 branches, ComputationOutput 4 variants, Computati
     controller.find_records(@core.interaction_event_entity_name).length(),
     events_before_rb1,
   )
-  assert_eq(
-    driver
-    .query(
-      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_mock_async:%'",
-      [],
-    )
-    .length(),
-    2,
-  )
+  assert_eq(driver.query(mock_async_keys_sql(), []).length(), 2)
   // Verify after_commit was NEVER called on rollback
   for entry in hook.events_log {
     assert_false(entry.has_prefix("after_commit"))

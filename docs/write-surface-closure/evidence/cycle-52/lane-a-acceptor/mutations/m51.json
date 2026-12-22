@@ -1,0 +1,716 @@
+{
+ "files": [
+  "src/core/accepts_manual_value_test.mbt",
+  "src/core/binding_target_key_test.mbt",
+  "src/runtime/write_authorization_wbtest.mbt",
+  "src/runtime/computation_target_key_test.mbt",
+  "src/runtime/computation_declared_target_pinning_test.mbt",
+  "src/runtime/computation_owner_scope_wbtest.mbt",
+  "src/async_computations/async_target_key_identity_wbtest.mbt",
+  "src/computation_write_authorization_test.mbt",
+  "src/async_task_table_target_key_test.mbt",
+  "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+  "src/migration/computation_output_window_migration_wbtest.mbt",
+  "src/computation_callback_old_record_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "K1 a part is not escaped at all",
+   "file": "src/core/open_schema.mbt",
+   "old": "  if name.is_empty() {\n    return \"\\\\e\"\n  }\n  name\n  .replace_all(old=\"\\\\\", new=\"\\\\\\\\\")\n  .replace_all(old=\".\", new=\"\\\\.\")\n  .replace_all(old=\",\", new=\"\\\\,\")\n",
+   "new": "  name\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/computation_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K2 the escape character is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "  .replace_all(old=\"\\\\\", new=\"\\\\\\\\\")\n  .replace_all(old=\".\", new=\"\\\\.\")\n",
+   "new": "  .replace_all(old=\".\", new=\"\\\\.\")\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "K3 the dot is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "  .replace_all(old=\".\", new=\"\\\\.\")\n  .replace_all(old=\",\", new=\"\\\\,\")\n",
+   "new": "  .replace_all(old=\",\", new=\"\\\\,\")\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "K4 the comma is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "  .replace_all(old=\".\", new=\"\\\\.\")\n  .replace_all(old=\",\", new=\"\\\\,\")\n}\n",
+   "new": "  .replace_all(old=\".\", new=\"\\\\.\")\n}\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/computation_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K5 the empty name has no mark",
+   "file": "src/core/open_schema.mbt",
+   "old": "    return \"\\\\e\"\n",
+   "new": "    return \"\"\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "K6 the record of Property is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "      \"property:\" + target_key_part(record) + \".\" + target_key_part(property)\n",
+   "new": "      \"property:\" + record + \".\" + target_key_part(property)\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "K7 the record of Properties is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "      target_key_part(record) +\n",
+   "new": "      record +\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "K8 the property of Property is not escaped",
+   "file": "src/core/open_schema.mbt",
+   "old": "      \"property:\" + target_key_part(record) + \".\" + target_key_part(property)\n",
+   "new": "      \"property:\" + target_key_part(record) + \".\" + property\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K9 columns not made canonical in the key",
+   "file": "src/core/open_schema.mbt",
+   "old": "      canonical_target_properties(properties).map(target_key_part).join(\",\") +\n",
+   "new": "      properties.map(target_key_part).join(\",\") +\n",
+   "killers": [
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/computation_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K10 source_key joins the columns itself",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.binding_target().canonical_key()\n",
+   "new": "  match self {\n    ComputationTarget::Properties(record~, properties~) => \"properties:\" + record + \".[\" + @core.canonical_target_properties(properties).join(\",\") + \"]\"\n    _ => self.binding_target().canonical_key()\n  }\n",
+   "killers": [
+    "src/runtime/computation_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K11 task table name from the columns as written",
+   "file": "src/async_computations/ddl.mbt",
+   "old": "      @core.canonical_target_properties(properties).join(\"_\")\n",
+   "new": "      properties.join(\"_\")\n",
+   "killers": [
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/async_task_table_target_key_test.mbt"
+   ]
+  },
+  {
+   "name": "K12 freshness key from the columns as written",
+   "file": "src/async_computations/ddl.mbt",
+   "old": "      @core.canonical_target_properties(properties).join(\",\") +\n",
+   "new": "      properties.join(\",\") +\n",
+   "killers": [
+    "src/async_computations/async_target_key_identity_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R1 rows: a foreign key is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "            if mapping.is_foreign_key || owned_by_other(entity, column) {\n",
+   "new": "            if owned_by_other(entity, column) {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R2 rows: a column owned by another declaration is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "            if mapping.is_foreign_key || owned_by_other(entity, column) {\n",
+   "new": "            if mapping.is_foreign_key {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R3 a sequence column that takes manual values is refused",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    schema.is_derived_field(record, column) &&\n    !schema.accepts_manual_value(record, column)\n",
+   "new": "    schema.is_derived_field(record, column)\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R4 every sequence column takes manual values",
+   "file": "src/core/schema.mbt",
+   "old": "      ScopedSequence(sequence) => sequence.allow_manual_value\n",
+   "new": "      ScopedSequence(_) => true\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R5 one declaration with manual values is enough",
+   "file": "src/core/schema.mbt",
+   "old": "      } else if !accepts_manual_value {\n        manual.remove(key)\n",
+   "new": "      } else if accepts_manual_value {\n        manual[key] = true\n",
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt"
+   ]
+  },
+  {
+   "name": "R6 links: a column owned by another declaration is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if owned_by_other(relation, column) {\n",
+   "new": "        if false {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R7 links: an unknown column is not refused",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if !relation_has(relation, column) {\n",
+   "new": "        if false {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R8 rows: an unknown column is not refused",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          None => unknown(entity, column)\n",
+   "new": "          None => ()\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R9 columns: only the first is checked",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "      }\n      for column in columns {\n        if !owned.contains(column) {\n",
+   "new": "      }\n      for column in columns.iter().take(1) {\n        if !owned.contains(column) {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R10 columns: none given is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "      if columns.is_empty() {\n        refuse(record, \"*\")\n      }\n      for column in columns {\n",
+   "new": "      for column in columns {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R11 columns: the record is not compared for Properties",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        Some(ComputationTarget::Properties(record=owned_record, properties~)) if owned_record ==\n          record => properties\n",
+   "new": "        Some(ComputationTarget::Properties(record=owned_record, properties~)) if owned_record !=\n          \"\" => properties\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R12 columns: the record is not compared for Property",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        Some(ComputationTarget::Property(entity~, property~)) if entity ==\n          record => [property]\n",
+   "new": "        Some(ComputationTarget::Property(entity~, property~)) if entity !=\n          \"\" => [property]\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R13 host: auto_create_host is not required",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if binding.auto_create_host && binding.target.canonical_key() == key {\n",
+   "new": "        if binding.target.canonical_key() == key {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R14 host: any binding's key serves",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if binding.auto_create_host && binding.target.canonical_key() == key {\n",
+   "new": "        if binding.auto_create_host {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R15 host: the operator's own key is ignored",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          let join_key = if spec_join_key is Some(_) {\n",
+   "new": "          let join_key = if false {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R16 host: columns beyond the declared key are allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          if !host_columns.contains(column) {\n",
+   "new": "          if false {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R17 host: a declared key column may be left out",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          if !given.contains(column) {\n",
+   "new": "          if false {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R18 host: only the key columns are compared",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "      for given in [key_columns, columns] {\n",
+   "new": "      for given in [key_columns] {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R19 host: only the columns given are compared",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "      for given in [key_columns, columns] {\n",
+   "new": "      for given in [columns] {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R20 host: a column owned by another declaration is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if relation_owned_by_other || owned_by_other(entity, column) {\n",
+   "new": "        if relation_owned_by_other {\n",
+   "killers": [
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "R21 host: the foreign key of a derived relation is allowed",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "        if relation_owned_by_other || owned_by_other(entity, column) {\n",
+   "new": "        if owned_by_other(entity, column) {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R22 host: every foreign key is refused",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          for name, relation in table_map.relations {\n",
+   "new": "          for name, relation in (Map([]) : Map[String, @storage.RelationMapping]) {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R23 fence: a computation may write it",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    (ProcessFence(process~, entity~, columns~), None) => {\n",
+   "new": "    (ProcessFence(process~, entity~, columns~), _) => {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R24 fence: the entity is not compared",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          declared = spec.host_entity == entity &&\n            columns == [spec.attempt_fence_property]\n",
+   "new": "          declared = columns == [spec.attempt_fence_property]\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R25 fence: the columns are not compared",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "          declared = spec.host_entity == entity &&\n            columns == [spec.attempt_fence_property]\n",
+   "new": "          declared = spec.host_entity == entity\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R26 global: any computation of a dictionary entry writes every entry",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>\n",
+   "new": "    (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned || key != \"\" =>\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R27 rows: any entity owner writes every entity",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity ==\n      owned =>\n",
+   "new": "    (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entity == owned || entity !=\n      \"\" =>\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R28 links: any relation owner writes every relation",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    ) if relation == owned =>\n",
+   "new": "    ) if relation == owned || relation != \"\" =>\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R29 the columns of an input of a merged record are those of the table",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "      Some(input) if !input.writable_properties.contains(column) => None\n      _ =>\n",
+   "new": "      _ =>\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "R30 host: any owner of a column of the entity",
+   "file": "src/runtime/write_authorization.mbt",
+   "old": "    ) if entity == owned => {\n",
+   "new": "    ) if entity == owned || entity != \"\" => {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M set_owned_global_value is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(GlobalValue(key~))\n  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {\n",
+   "new": "  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "M create_owned_entity is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C create_owned_entity does not copy fields",
+   "file": "src/runtime/protocol.mbt",
+   "old": ") -> @storage.Record raise RuntimeError {\n  let fields = fields.copy()\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n",
+   "new": ") -> @storage.Record raise RuntimeError {\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(fields)),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M update_owned_entity is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C update_owned_entity does not copy patch",
+   "file": "src/runtime/protocol.mbt",
+   "old": ") -> Array[@storage.Record] raise RuntimeError {\n  let patch = patch.copy()\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(patch)),\n",
+   "new": ") -> Array[@storage.Record] raise RuntimeError {\n  self.authorize_write(\n    EntityRows(entity=entity_name, columns=given_columns(patch)),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M upsert_owned_entity_by_key is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    EntityRows(\n      entity=entity_name,\n      columns=key_properties + given_columns(fields),\n    ),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C upsert_owned_entity_by_key does not copy fields",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let fields = fields.copy()\n  let key_properties = key_properties.copy()\n",
+   "new": "  let key_properties = key_properties.copy()\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C upsert_owned_entity_by_key does not copy key_properties",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let key_properties = key_properties.copy()\n  self.authorize_write(\n",
+   "new": "  self.authorize_write(\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M delete_owned_entity is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(EntityRows(entity=entity_name, columns=[]))\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "M create_owned_relation is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    RelationLinks(relation=relation_name, columns=given_columns(properties)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C create_owned_relation does not copy properties",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let properties = properties.copy()\n  self.authorize_write(\n",
+   "new": "  self.authorize_write(\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M update_owned_relation_by_id is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    RelationLinks(relation=relation_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C update_owned_relation_by_id does not copy patch",
+   "file": "src/runtime/protocol.mbt",
+   "old": ") -> @storage.Record raise RuntimeError {\n  let patch = patch.copy()\n  self.authorize_write(\n    RelationLinks(relation=relation_name, columns=given_columns(patch)),\n",
+   "new": ") -> @storage.Record raise RuntimeError {\n  self.authorize_write(\n    RelationLinks(relation=relation_name, columns=given_columns(patch)),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M delete_owned_relation is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(RelationLinks(relation=relation_name, columns=[]))\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "M ensure_group_host_by_key is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    GroupHost(\n      entity=host_entity,\n      key_columns=key_properties,\n      columns=given_columns(fields),\n    ),\n  )\n  let local_events : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let local_events : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C ensure_group_host_by_key does not copy key_properties",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()\n",
+   "new": "  let fields = fields.copy()\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C ensure_group_host_by_key does not copy fields",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let key_properties = key_properties.copy()\n  let fields = fields.copy()\n  self.authorize_write(\n    GroupHost(\n",
+   "new": "  let key_properties = key_properties.copy()\n  self.authorize_write(\n    GroupHost(\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M update_owned_property is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(RecordColumns(record=record_name, columns=[property]))\n  let patch : Map[String, @driver.SqlValue] = Map([])\n",
+   "new": "  let patch : Map[String, @driver.SqlValue] = Map([])\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "M atomic_delta_owned is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    RecordColumns(record=entity_name, columns=given_columns(deltas)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C atomic_delta_owned does not copy deltas",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  let deltas = deltas.copy()\n  self.authorize_write(\n",
+   "new": "  self.authorize_write(\n",
+   "killers": []
+  },
+  {
+   "name": "M compare_and_set_owned is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    RecordColumns(record=entity_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C compare_and_set_owned does not copy patch",
+   "file": "src/runtime/protocol.mbt",
+   "old": ") -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch.copy()\n  self.authorize_write(\n    RecordColumns(record=entity_name, columns=given_columns(patch)),\n",
+   "new": ") -> @storage.CasUpdateOutcome raise RuntimeError {\n  self.authorize_write(\n    RecordColumns(record=entity_name, columns=given_columns(patch)),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M compare_and_set_relation_owned is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    RecordColumns(record=relation_name, columns=given_columns(patch)),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "C compare_and_set_relation_owned does not copy patch",
+   "file": "src/runtime/protocol.mbt",
+   "old": ") -> @storage.CasUpdateOutcome raise RuntimeError {\n  let patch = patch.copy()\n  self.authorize_write(\n    RecordColumns(record=relation_name, columns=given_columns(patch)),\n",
+   "new": ") -> @storage.CasUpdateOutcome raise RuntimeError {\n  self.authorize_write(\n    RecordColumns(record=relation_name, columns=given_columns(patch)),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "M advance_external_process_fence is not authorized",
+   "file": "src/runtime/protocol.mbt",
+   "old": "  self.authorize_write(\n    ProcessFence(process=process_name, entity=proc.host_entity, columns=[\n      proc.attempt_fence_property,\n    ]),\n  )\n  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "new": "  let written : Array[@storage.RecordMutationEvent] = []\n",
+   "killers": []
+  },
+  {
+   "name": "N1 upsert: the key columns are not part of the request",
+   "file": "src/runtime/protocol.mbt",
+   "old": "      columns=key_properties + given_columns(fields),\n",
+   "new": "      columns=given_columns(fields),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "N2 create link: the properties are not part of the request",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    RelationLinks(relation=relation_name, columns=given_columns(properties)),\n",
+   "new": "    RelationLinks(relation=relation_name, columns=[]),\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "N3 host: the fields are not part of the request",
+   "file": "src/runtime/protocol.mbt",
+   "old": "      columns=given_columns(fields),\n",
+   "new": "      columns=key_properties,\n",
+   "killers": []
+  },
+  {
+   "name": "S1 a returned patch is not authorized",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "  authorize_output_write(\n    ctx,\n    computation,\n    RecordColumns(record=record_name, columns=keys),\n  )\n  match patch.get(@core.hard_deletion_property_name) {\n",
+   "new": "  match patch.get(@core.hard_deletion_property_name) {\n",
+   "killers": [
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "S2 a returned dictionary value is not authorized",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {\n",
+   "new": "          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {\n",
+   "killers": []
+  },
+  {
+   "name": "S3 a refusal of an output keeps the error of a method",
+   "file": "src/runtime/scheduler.mbt",
+   "old": "    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>\n",
+   "new": "    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) if entity == \"\" =>\n",
+   "killers": [
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "T1 the handle's own spelling of the target is pinned",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    Some(declared)\n",
+   "new": "    Some(reported)\n",
+   "killers": [
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "T2 the constructor keeps the caller's owner value",
+   "file": "src/runtime/protocol.mbt",
+   "old": "    active_owner: active_owner.map(fn(o) { o.owned_copy() }),\n",
+   "new": "    active_owner,\n",
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "Z control does not compile",
+   "file": "src/runtime/protocol.mbt",
+   "old": "      entity=relation_name,\n      field=\"*\",\n    )\n  }\n}\n",
+   "new": "      entity=relation_name,\n      field=\"*\",\n    )\n  }\n}\n\n///|\nfn speedup_ctl() -> Int { \"x\" }\n",
+   "killers": []
+  }
+ ]
+}

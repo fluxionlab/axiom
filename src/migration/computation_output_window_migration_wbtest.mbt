@@ -32,7 +32,7 @@ async fn cowm_run(
       storage~,
       tx~,
       now_ms=0L,
-      active_owner=Some(target),
+      active_owner=Some({ id: "doc_calc", target, }),
     )
     ctx.update_owned_property("Doc", id, "a", @driver.SqlValue::Int(1L), [])
     apply_migration_computation_output_in_tx(

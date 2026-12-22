@@ -268,13 +268,19 @@ async fn verify_q04_c1_r1_realtime_suite(
   )
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:global:rt_global_bucket:__global__:last",
+      @storage.internal_state_key(
+        "global:rt_global_bucket",
+        RealTime(part=LastTime, host_id=None),
+      ),
     ),
     Some(@driver.SqlValue::Int(1000L)),
   )
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:global:rt_global_bucket:__global__:next",
+      @storage.internal_state_key(
+        "global:rt_global_bucket",
+        RealTime(part=NextTime, host_id=None),
+      ),
     ),
     Some(@driver.SqlValue::Int(2000L)),
   )
@@ -315,20 +321,38 @@ async fn verify_q04_c1_r1_realtime_suite(
   let lease1_id = lease1.id().unwrap()
 
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":last"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=LastTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(1000L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(2500L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t2_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=NextTime, host_id=Some(t2_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(4500L)),
   )
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:RtUserTaskLease.lease_expired:" + lease1_id + ":next",
+      @storage.internal_state_key(
+        "RtUserTaskLease.lease_expired",
+        RealTime(part=NextTime, host_id=Some(lease1_id)),
+      ),
     ),
     Some(@driver.SqlValue::Int(3000L)),
   )
@@ -360,7 +384,10 @@ async fn verify_q04_c1_r1_realtime_suite(
   // Persisted :last unchanged at 1000L
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:global:rt_global_bucket:__global__:last",
+      @storage.internal_state_key(
+        "global:rt_global_bucket",
+        RealTime(part=LastTime, host_id=None),
+      ),
     ),
     Some(@driver.SqlValue::Int(1000L)),
   )
@@ -376,7 +403,10 @@ async fn verify_q04_c1_r1_realtime_suite(
   )
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:global:rt_global_bucket:__global__:next",
+      @storage.internal_state_key(
+        "global:rt_global_bucket",
+        RealTime(part=NextTime, host_id=None),
+      ),
     ),
     Some(@driver.SqlValue::Int(3000L)),
   )
@@ -399,16 +429,31 @@ async fn verify_q04_c1_r1_realtime_suite(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":last"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=LastTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(2500L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Null),
   )
   // T2 untouched: :last still 1000L!
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t2_id + ":last"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=LastTime, host_id=Some(t2_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(1000L)),
   )
   // Lease1 untouched!
@@ -424,7 +469,10 @@ async fn verify_q04_c1_r1_realtime_suite(
   assert_true(tf_sql_bool(lease1_3000.get("lease_expired")))
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:RtUserTaskLease.lease_expired:" + lease1_id + ":next",
+      @storage.internal_state_key(
+        "RtUserTaskLease.lease_expired",
+        RealTime(part=NextTime, host_id=Some(lease1_id)),
+      ),
     ),
     Some(@driver.SqlValue::Null),
   )
@@ -438,7 +486,10 @@ async fn verify_q04_c1_r1_realtime_suite(
   )
   assert_eq(
     ctrl.get_global_value(
-      "__axiom_rt__:global:rt_global_bucket:__global__:next",
+      @storage.internal_state_key(
+        "global:rt_global_bucket",
+        RealTime(part=NextTime, host_id=None),
+      ),
     ),
     Some(@driver.SqlValue::Null),
   )
@@ -483,16 +534,27 @@ async fn verify_q04_c1_r1_realtime_suite(
     Some(@driver.SqlValue::Int(0L)),
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Int(4500L)),
   )
 
   // 8. Transaction abort rollback: updating T1 deadline_ms inside aborted tx rolls back :last & :next!
   let t1_last_before = ctrl.get_global_value(
-    "__axiom_rt__:RtTask.is_expired:" + t1_id + ":last",
+    @storage.internal_state_key(
+      "RtTask.is_expired",
+      RealTime(part=LastTime, host_id=Some(t1_id)),
+    ),
   )
   let t1_next_before = ctrl.get_global_value(
-    "__axiom_rt__:RtTask.is_expired:" + t1_id + ":next",
+    @storage.internal_state_key(
+      "RtTask.is_expired",
+      RealTime(part=NextTime, host_id=Some(t1_id)),
+    ),
   )
   clock.set(4300L)
   let mut aborted = false
@@ -504,11 +566,21 @@ async fn verify_q04_c1_r1_realtime_suite(
   }
   assert_true(aborted)
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":last"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=LastTime, host_id=Some(t1_id)),
+      ),
+    ),
     t1_last_before,
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_rt__:RtTask.is_expired:" + t1_id + ":next"),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "RtTask.is_expired",
+        RealTime(part=NextTime, host_id=Some(t1_id)),
+      ),
+    ),
     t1_next_before,
   )
 

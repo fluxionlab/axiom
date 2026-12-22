@@ -154,8 +154,8 @@ struct TidRun {
 /// `config`) before `attach`; `setup`; then the host `h1` is created, which
 /// computes every definition once. A step that raises is recorded as
 /// "claimed" (the task table is already claimed in that engine), "another
-/// computation's task table" or "not declared" by the error's text, and ends
-/// the run.
+/// computation's task table", "not declared" or "duplicate computation id" by
+/// the error's text, and ends the run.
 async fn tid_run(
   driver : &@driver.DatabaseDriver,
   schema : @core.Schema,
@@ -220,6 +220,8 @@ async fn tid_run(
           "another computation's task table"
         } else if text.contains("is not used: ") {
           "not declared"
+        } else if text.contains("DuplicateComputation(\"pp_async\")") {
+          "duplicate computation id"
         } else {
           "other error: " + text
         }
@@ -335,9 +337,9 @@ async test "async task table target identity: a definition listing a declared pr
 
 ///|
 /// Two definitions of the one declared computation, one per order. One engine
-/// refuses the second (its task table is the first one's); two engines are
-/// both accepted and both use the one declared task table.
-async test "async task table target identity: definitions in both orders share the one declared task table, on SQLite and PostgreSQL" {
+/// refuses the second (its task table is the first one's); with two engines
+/// `setup` finds the computation twice.
+async test "async task table target identity: definitions in both orders are of the one declared computation, which has one, on SQLite and PostgreSQL" {
   let one_engine : TidRun = {
     steps: [
       "register pp_async [name,note]: accepted", "register pp_async_2 [note,name]: claimed",
@@ -357,11 +359,20 @@ async test "async task table target identity: definitions in both orders share t
     ]),
     (one_engine, one_engine),
   )
-  let two_engines = tid_declared_table_only(
-    ["pp_async [name,note]", "pp_async_2 [note,name]"],
-    ["pp_async", "pp_async_2"],
-    ["h1", "h1"],
-  )
+  let two_engines : TidRun = {
+    steps: [
+      "register pp_async [name,note]: accepted", "register pp_async_2 [note,name]: accepted",
+      "attach: accepted", "setup: duplicate computation id",
+    ],
+    engine_tables: [
+      "pp_async -> " + tid_name_note,
+      "pp_async_2 -> " + tid_name_note,
+    ],
+    name_note: [],
+    note_name: ["no table"],
+    name_note_name: ["no table"],
+    pp_tasks: ["no table"],
+  }
   assert_eq(
     tid_run_on_both("tid_both_two", ["name", "note"], [
       [("pp_async", ["name", "note"])],

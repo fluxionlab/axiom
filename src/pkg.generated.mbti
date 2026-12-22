@@ -424,6 +424,8 @@ pub using @migration {type ComputationTakeoverSummary}
 
 pub using @runtime {type ComputationTarget}
 
+pub using @storage {type ComputationTimer}
+
 pub using @runtime {type ConcurrencyConflictKind}
 
 pub using @core {type Condition}
@@ -651,6 +653,8 @@ pub using @migration {type InteractionManifest}
 pub using @core {type InteractionVisibility}
 
 pub using @runtime {type InternalDispatchCredential}
+
+pub using @storage {type InternalStateSlot}
 
 pub using @driver {type IsolationLevel}
 

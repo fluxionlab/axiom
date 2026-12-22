@@ -483,14 +483,11 @@ impl @runtime.ComputationHandle for V2JobFenceTrackerHandle with fn compute_incr
   }
   if fence > 0L {
     ctx.schedule_timer(
-      @runtime.TimerScheduleRequest::new(
-        trigger_key="job_timeout:" + ev.record_id,
-        record_name="Job",
-        record_id=ev.record_id,
-        due_at_ms=ctx.now_ms + 30000L,
-        generation_fence=fence,
-        payload_json=Some("{\"kind\":\"timeout\"}"),
-      ),
+      host_id=None,
+      due_at_ms=ctx.now_ms + 30000L,
+      name=Some("job_timeout:" + ev.record_id),
+      generation_fence=fence,
+      payload_json=Some("{\"kind\":\"timeout\"}"),
     )
   }
   @runtime.ComputationOutput::Value(@driver.SqlValue::Int(fence))
@@ -1829,9 +1826,14 @@ async test "two-phase non-reentrant RuntimeHook, after_dispatch & idempotency vi
   assert_eq(
     two_phase_hook.scheduled_timers[0],
     @runtime.TimerScheduleRequest::new(
-      trigger_key="job_timeout:" + job_id_box.val,
-      record_name="Job",
-      record_id=job_id_box.val,
+      computation_id="global:latest_job_fence",
+      trigger_key=@storage.ComputationTimer::{
+        computation_id: "global:latest_job_fence",
+        name: Some("job_timeout:" + job_id_box.val),
+        host_id: None,
+      }.key(),
+      record_name="latest_job_fence",
+      record_id="__global__",
       due_at_ms=40000L,
       generation_fence=1L,
       payload_json=Some("{\"kind\":\"timeout\"}"),

@@ -73,6 +73,10 @@ fn lift_async_callback_error(
           message~,
         ),
       )
+    @storage.StorageError::OlderInternalState(key~, message~) =>
+      @runtime.RuntimeError::Storage(
+        @storage.StorageError::OlderInternalState(key~, message~),
+      )
     @storage.StorageError::InvalidRecord(s) =>
       @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
     @storage.StorageError::InvalidQuery(s) =>

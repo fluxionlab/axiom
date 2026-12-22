@@ -1,0 +1,360 @@
+same: gates/07-ungated-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/07-ungated-d60b266.txt]
+same: gates/body-cmp-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/body-cmp-d60b266.txt]
+same: gates/comma-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/comma-d60b266.txt]
+same: gates/comma-migration-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/comma-migration-d60b266.txt]
+same: gates/compile-probe-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/compile-probe-d60b266.txt]
+DIFFERS: gates/gates38-on-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/gates38-on-d60b266.txt]
+same: gates/longname-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/longname-d60b266.txt]
+same: gates/m04-initial-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/m04-initial-d60b266.txt]
+DIFFERS: gates/new-pub-lines-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/new-pub-lines-d60b266.txt]
+same: gates/outsider-ts-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider-ts-js.txt]
+same: gates/outsider-ts-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider-ts-native.txt]
+same: gates/outsider34-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider34-js.txt]
+same: gates/outsider34-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider34-native.txt]
+same: gates/outsider41-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider41-js.txt]
+same: gates/outsider41-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/outsider41-native.txt]
+same: gates/outsider42-adapted-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider42-adapted-js.txt]
+same: gates/outsider42-adapted-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider42-adapted-native.txt]
+DIFFERS: gates/outsider43-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider43-js.txt]
+DIFFERS: gates/outsider43-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider43-native.txt]
+same lines, other order: gates/probes45-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/probes45-d60b266.txt]
+DIFFERS: closure/js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/closure/js.txt]
+DIFFERS: closure/native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/closure/native.txt]
+DIFFERS: b7/cap-forms.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/cap-forms.txt]
+DIFFERS: b7/climb-edges.tsv  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/climb-edges.tsv]
+DIFFERS: b7/climb-seeds.tsv  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/climb-seeds.tsv]
+no counterpart: b7/climb.log
+DIFFERS: b7/functions.tsv  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/functions.tsv]
+DIFFERS: b7/mint-sites.tsv  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/mint-sites.tsv]
+DIFFERS: b7/run.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/run.txt]
+DIFFERS: b7/summary.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/summary.txt]
+DIFFERS: b7/trace.tsv  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/trace.tsv]
+
+# the differences (b7 tables left out)
+DIFFERS: gates/gates38-on-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/gates38-on-d60b266.txt]
+    11c11
+    <  .../async_concurrency_and_retry_test.mbt           |  216 ++-
+    ---
+    >  .../async_concurrency_and_retry_test.mbt           |  284 +--
+    15c15
+    <  .../async_hygiene_compat_test.mbt                  |   36 +-
+    ---
+    >  .../async_hygiene_compat_test.mbt                  |   43 +-
+    21c21
+    <  src/async_computations/engine.mbt                  |  430 ++++-
+    ---
+    >  src/async_computations/engine.mbt                  |  558 +++++-
+    25c25,26
+    <  src/async_computations/handle.mbt                  |  100 +-
+    ---
+    >  src/async_computations/handle.mbt                  |  104 +-
+    >  src/async_computations/managed_effects_ddl.mbt     |   22 +-
+    30c31,32
+    <  src/async_computations/scheduled_trigger_test.mbt  |  987 +++++-----
+    ---
+    >  src/async_computations/scheduled_trigger.mbt       |  275 +--
+    >  src/async_computations/scheduled_trigger_test.mbt  | 1092 ++++++-----
+    38a41
+    >  src/async_definition_name_test.mbt                 |  226 +++
+    42,43c45,46
+    <  src/async_task_table_pin_test.mbt                  |  767 ++++++++
+    <  src/async_task_table_target_identity_test.mbt      |  522 ++++++
+    ---
+    >  src/async_task_table_pin_test.mbt                  |  781 ++++++++
+    >  src/async_task_table_target_identity_test.mbt      |  533 ++++++
+    49a53,54
+    >  src/computation_state_scope_test.mbt               |  952 ++++++++++
+    >  src/computation_timer_test.mbt                     |  674 +++++++
+    54c59
+    <  src/computations/agg_common.mbt                    |   49 +-
+    ---
+    >  src/computations/agg_common.mbt                    |  134 +-
+    55a61,62
+    >  src/computations/average.mbt                       |   37 +-
+    >  src/computations/bool_agg.mbt                      |   38 +-
+    59c66
+    <  src/computations/count.mbt                         |    2 +-
+    ---
+    >  src/computations/count.mbt                         |    4 +-
+    62c69,70
+    <  src/computations/keyed_projection.mbt              |    6 +-
+    ---
+    >  src/computations/extremum.mbt                      |   90 +-
+    >  src/computations/keyed_projection.mbt              |  142 +-
+    64c72
+    <  src/computations/numeric_agg_contract_test.mbt     | 1593 +++++++++-------
+    ---
+    >  src/computations/numeric_agg_contract_test.mbt     | 1612 +++++++++-------
+    67c75,76
+    <  .../realtime_dict_custom_contract_test.mbt         | 1178 +++++++-----
+    ---
+    >  src/computations/real_time.mbt                     |  114 +-
+    >  .../realtime_dict_custom_contract_test.mbt         | 1286 +++++++------
+    68a78
+    >  src/computations/scoped_sequence.mbt               |   65 +-
+    70,71c80,81
+    <  .../scoped_sequence_host_boundary_test.mbt         |  330 ++--
+    <  src/computations/state_machine.mbt                 |   21 +-
+    ---
+    >  .../scoped_sequence_host_boundary_test.mbt         |  345 ++--
+    >  src/computations/state_machine.mbt                 |   58 +-
+    73,74c83,84
+    <  src/computations/state_machine_contract_test.mbt   |  381 ++--
+    <  src/computations/summation.mbt                     |    2 +-
+    ---
+    >  src/computations/state_machine_contract_test.mbt   |  394 ++--
+    >  src/computations/summation.mbt                     |   38 +-
+    76,77c86,87
+    <  src/computations/transform.mbt                     |   22 +-
+    <  src/computations/transform_contract_test.mbt       |  773 ++++----
+    ---
+    >  src/computations/transform.mbt                     |   77 +-
+    >  src/computations/transform_contract_test.mbt       |  816 ++++----
+    81c91
+    <  src/computations/v2_bool_agg_dual_counter_test.mbt |  367 ++--
+DIFFERS: gates/new-pub-lines-bc2eda5.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/new-pub-lines-d60b266.txt]
+    3c3
+    < added lines: 126
+    ---
+    > added lines: 222
+    11a12,13
+    > 
+    > 
+    15a18,19
+    > 
+    > 
+    16a21,25
+    > #derive(Eq, @debug.Debug)
+    >   id : String
+    >   target : ComputationTarget
+    > }
+    > 
+    21a31,32
+    >   InternalState(family~ : @storage.InternalStateFamily)
+    >   Timer(host_id~ : String?)
+    27a39,40
+    >   computation_id : String
+    >   fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+    29a43,48
+    > 
+    > 
+    > 
+    > 
+    > 
+    > 
+    35c54,99
+    < ## added pub lines: 96
+    ---
+    >   OlderInternalState(key~ : String, message~ : String)
+    >   computation_id : String
+    >   name : String?
+    >   host_id : String?
+    > }
+    > 
+    > #derive(Eq, @debug.Debug)
+    >   JoinItem
+    >   Sum
+    >   Average
+    >   BooleanCounters
+    >   Extremum
+    >   StateMachine
+    >   RealTime
+    >   ProjectionKey
+    >   ProjectionSource
+    >   TransformSource
+    >   TransformIndex
+    >   SequenceCounter
+    >   Application
+    > }
+    > 
+    > #derive(Eq, @debug.Debug)
+    >   JoinItem(host_id~ : String, link_id~ : String)
+    >   Sum(host_id~ : String?)
+    >   Average(host_id~ : String?)
+    >   BooleanCounters(host_id~ : String?)
+    >   Extremum(host_id~ : String?)
+    >   StateMachine(host_id~ : String?)
+    >   RealTime(part~ : RealTimePart, host_id~ : String?)
+    >   ProjectionKey(canonical_key~ : String)
+    >   ProjectionSource(source_alias~ : String, source_id~ : String)
+    >   TransformSource(source_id~ : String)
+    >   TransformIndex
+    >   SequenceCounter(scope_json~ : String)
+    >   Application(name~ : String)
+    > }
+    > 
+    > #derive(Eq, @debug.Debug)
+    > 
+    > #derive(Eq, @debug.Debug)
+    >   LastTime
+    >   NextTime
+    >   Generation
+    > }
+    > ## added pub lines: 128
+    43a108
+    > ComputationTimer HX-179
+DIFFERS: gates/outsider43-js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider43-js.txt]
+    4c4
+    <   computation="deleter",
+    ---
+    >   computation="declared",
+DIFFERS: gates/outsider43-native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/gates/outsider43-native.txt]
+    4c4
+    <   computation="deleter",
+    ---
+    >   computation="declared",
+DIFFERS: closure/js.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/closure/js.txt]
+    4c4
+    < js-core: Total tests: 87, passed: 87, failed: 0.
+    ---
+    > js-core: Total tests: 90, passed: 90, failed: 0.
+    6,9c6,9
+    < js-migration: Total tests: 89, passed: 89, failed: 0.
+    < js-root: Total tests: 361, passed: 361, failed: 0.
+    < js-runtime: Total tests: 125, passed: 125, failed: 0.
+    < js-storage: Total tests: 80, passed: 80, failed: 0.
+    ---
+    > js-migration: Total tests: 98, passed: 98, failed: 0.
+    > js-root: Total tests: 390, passed: 390, failed: 0.
+    > js-runtime: Total tests: 131, passed: 131, failed: 0.
+    > js-storage: Total tests: 95, passed: 95, failed: 0.
+    11c11
+    < ## recorded (context | who wrote): 38880
+    ---
+    > ## recorded (context | who wrote): 38990
+    13c13
+    <      270  async_return | framework
+    ---
+    >      271  async_return | framework
+    15,16c15,16
+    <      797  migration | computation
+    <    28324  propagate | computation
+    ---
+    >      811  migration | computation
+    >    28411  propagate | computation
+    18c18
+    <     9233  setup | computation
+    ---
+    >     9241  setup | computation
+    20c20
+    < ## taken for propagation (context | take site | who wrote): 38677
+    ---
+    > ## taken for propagation (context | take site | who wrote): 38783
+    22c22
+    <      270  async_return | async_return | framework
+    ---
+    >      271  async_return | async_return | framework
+    24c24
+    <      792  migration | migration_output | computation
+    ---
+    >      802  migration | migration_output | computation
+    28c28
+    <    28264  propagate | output | computation
+    ---
+    >    28351  propagate | output | computation
+    32c32
+    <     9233  setup | output | computation
+    ---
+    >     9241  setup | output | computation
+    34c34
+    < ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 196
+    ---
+    > ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 200
+    49,50c49
+    <        4  migration | computation | entity:MigDrv
+    <        1  migration | computation | entity:MigMir
+    ---
+    >        9  migration | computation | entity:MigMir
+    66c65
+    < recorded 38880 = taken 38677 + dropped on rollback 196 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+    ---
+    > recorded 38990 = taken 38783 + dropped on rollback 200 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+DIFFERS: closure/native.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a-acceptor/closure/native.txt]
+    4c4
+    < native-core: Total tests: 87, passed: 87, failed: 0.
+    ---
+    > native-core: Total tests: 90, passed: 90, failed: 0.
+    6,9c6,9
+    < native-migration: Total tests: 89, passed: 89, failed: 0.
+    < native-root: Total tests: 361, passed: 361, failed: 0.
+    < native-runtime: Total tests: 125, passed: 125, failed: 0.
+    < native-storage: Total tests: 80, passed: 80, failed: 0.
+    ---
+    > native-migration: Total tests: 98, passed: 98, failed: 0.
+    > native-root: Total tests: 390, passed: 390, failed: 0.
+    > native-runtime: Total tests: 131, passed: 131, failed: 0.
+    > native-storage: Total tests: 95, passed: 95, failed: 0.
+    12c12
+    < ## recorded (context | who wrote): 38887
+    ---
+    > ## recorded (context | who wrote): 39002
+    14c14
+    <      270  async_return | framework
+    ---
+    >      272  async_return | framework
+    16,17c16,17
+    <      797  migration | computation
+    <    28331  propagate | computation
+    ---
+    >      811  migration | computation
+    >    28422  propagate | computation
+    19c19
+    <     9233  setup | computation
+    ---
+    >     9241  setup | computation
+    21c21
+    < ## taken for propagation (context | take site | who wrote): 38684
+    ---
+    > ## taken for propagation (context | take site | who wrote): 38795
+    23c23
+    <      270  async_return | async_return | framework
+    ---
+    >      272  async_return | async_return | framework
+    25c25
+    <      792  migration | migration_output | computation
+    ---
+    >      802  migration | migration_output | computation
+    29c29
+    <    28271  propagate | output | computation
+    ---
+    >    28362  propagate | output | computation
+    33c33
+    <     9233  setup | output | computation
+    ---
+    >     9241  setup | output | computation
+    35c35
+    < ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 196
+    ---
+    > ## dropped: still in the ledger when its transaction rolled back (context | who wrote | owner): 200
+    50,51c50
+    <        4  migration | computation | entity:MigDrv
+    <        1  migration | computation | entity:MigMir
+    ---
+    >        9  migration | computation | entity:MigMir
+    67c66
+    < recorded 38887 = taken 38684 + dropped on rollback 196 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+    ---
+    > recorded 39002 = taken 38795 + dropped on rollback 200 + left at commit 7 + no end 0 + residual 0; take/ledger mismatches 0
+DIFFERS: b7/summary.txt  [docs/write-surface-closure/evidence/cycle-51/lane-a2/gates/b7-cc6e9c7/summary.txt]
+    1,2c1,2
+    < raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 368
+    < mint-site table rows: 368
+    ---
+    > raw grep count (git grep -c -F 'Cap::mint()' HEAD -- src/**/*.mbt src/*.mbt :!*_test.mbt :!*_wbtest.mbt :!src/internal/**): 373
+    > mint-site table rows: 373
+    6,8c6,8
+    < enclosing declaration private without one (climbed): 243 in 68 declarations
+    < ends of the climb by kind (site, end pairs): {'cap-param': 101, 'public': 917}
+    < distinct public functions reached: 113
+    ---
+    > enclosing declaration private without one (climbed): 248 in 69 declarations
+    > ends of the climb by kind (site, end pairs): {'cap-param': 102, 'public': 938}
+    > distinct public functions reached: 116
+    14,16c14,16
+    < lines 439
+    < call argument @kernel.Cap::mint(): 368
+    < parameter declaration (in a function signature): 71
+    ---
+    > lines 445
+    > call argument @kernel.Cap::mint(): 373
+    > parameter declaration (in a function signature): 72

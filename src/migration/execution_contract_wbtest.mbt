@@ -3110,7 +3110,10 @@ async fn run_e2_scoped_sequence_on_driver(
   assert_eq(inv1.get("inv_no"), Some(@driver.SqlValue::Int(100L)))
 
   // 3. Test Max mode preserves already-higher counter vs Replace mode lowers counter back to max row
-  let org_a_key = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]"
+  let org_a_key = @storage.internal_state_key(
+    "ticket_seq",
+    SequenceCounter(scope_json="[[\"org\",\"string\",\"A\"]]"),
+  )
   ctrl_v2
   .storage(@kernel.Cap::mint())
   .set_global_value(
@@ -3492,7 +3495,10 @@ async fn run_e2_like_wildcard_cache_isolation_on_driver(
       ]),
     )
 
-  let unrelated_cache_key = "__axiom_avg__:Bucket.avgX1:" + bid
+  let unrelated_cache_key = @storage.internal_state_key(
+    "Bucket.avgX1",
+    Average(host_id=Some(bid)),
+  )
   assert_true(ctrl1.get_global_value(unrelated_cache_key) is Some(_))
 
   // Migrate: change ONLY Bucket.avg_1's filter threshold (0.0 -> 20.0); Bucket.avgX1 is UNCHANGED!

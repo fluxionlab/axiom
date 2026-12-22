@@ -151,12 +151,14 @@ async test "computation target key: a handle offered as declared that reports th
 
 ///|
 /// A directly registered handle takes the place of the declared computation on
-/// its own target only.
+/// its own target only, and goes by its id there.
 test "computation target key: a directly registered handle does not displace the declared computation on other columns" {
   for case in ctk_cases {
     let (declared, reported, same) = case
     let registry = @runtime.ComputationRegistry::new()
+    let factory_calls = Ref(0)
     registry.register_custom_factory("probe", fn(id, _target, _spec) {
+      factory_calls.val = factory_calls.val + 1
       ctk_handle(id, declared)
     })
     registry.register_handle(
@@ -167,8 +169,12 @@ test "computation target key: a directly registered handle does not displace the
       .resolve_schema_handles(ctk_schema(declared, asynchronous=false))
       .map(h => h.id())
     assert_eq(
-      (reported, resolved),
-      (reported, if same { ["direct"] } else { ["direct", "declared"] }),
+      (reported, resolved, factory_calls.val),
+      if same {
+        (reported, ["declared"], 0)
+      } else {
+        (reported, ["direct", "declared"], 1)
+      },
     )
   }
 }

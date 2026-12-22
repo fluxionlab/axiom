@@ -1,0 +1,36 @@
+product 3a14500, target js
+# part 1
+== src/computation_state_scope_test.mbt (as of ff318d7)
+[fluxionlab/axiom] test computation_state_scope_test.mbt:511 ("state is kept under the declared id, whatever id a handle was built with or reports") failed: src/computation_state_scope_test.mbt:492:3-507:4@fluxionlab/axiom FAILED: `(Some(Float(122.4)), Some(Float(202)), true, false, false) != (Some(Float(4)), Some(Float(400)), true, true, false)`
+[fluxionlab/axiom] test computation_state_scope_test.mbt:615 ("numbers are reserved by the declaration of the sequence only") failed: src/computation_state_scope_test.mbt:691:9-694:10@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test computation_state_scope_test.mbt:719 ("a handle an application builds for a sequence numbers by the declaration or not at all") failed: src/computation_state_scope_test.mbt:749:7-749:66@fluxionlab/axiom FAILED: `false` is not true
+[fluxionlab/axiom] test computation_state_scope_test.mbt:894 ("timers of two computations never meet, whatever their ids and hosts are") failed: src/computation_state_scope_test.mbt:897:5-900:7@fluxionlab/axiom FAILED: `[("CssB", "h", 2000)] != [("CssA", "b:h", 1000), ("CssB", "h", 2000)]`
+[fluxionlab/axiom] test computation_state_scope_test.mbt:911 ("a computation sets and cancels no timer of another, and none on a host of another") failed: src/computation_state_scope_test.mbt:931:3-931:31@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test computation_state_scope_test.mbt:360 ("a computation reaches no state of another computation") failed: src/computation_state_scope_test.mbt:356:3-356:31@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test computation_state_scope_test.mbt:365 ("a hook, which runs for no computation, reaches no state") failed: src/computation_state_scope_test.mbt:356:3-356:31@fluxionlab/axiom FAILED: `[
+Total tests: 7, passed: 0, failed: 7.
+== src/runtime/computation_handle_id_pinning_test.mbt (as of ff318d7)
+[fluxionlab/axiom] test runtime/computation_handle_id_pinning_test.mbt:155 ("a declared asynchronous computation's handle has the declared id, whatever it reports then or later") failed: src/runtime/computation_handle_id_pinning_test.mbt:159:3-161:5@fluxionlab/axiom FAILED: `[("id_read_when_resolved", "id_read_when_resolved")] != [("declared_on_shadow", "declared_on_shadow")]`
+[fluxionlab/axiom] test runtime/computation_handle_id_pinning_test.mbt:165 ("a factory-built handle has the declared id, whatever it reports then or later") failed: src/runtime/computation_handle_id_pinning_test.mbt:171:3-173:5@fluxionlab/axiom FAILED: `[("id_read_when_resolved", "id_read_when_resolved")] != [("declared_on_shadow", "declared_on_shadow")]`
+Total tests: 4, passed: 2, failed: 2.
+== src/computations/v2_sequence_range_and_realtime_timer_test.mbt (as of ff318d7)
+[fluxionlab/axiom] test computations/v2_sequence_range_and_realtime_timer_test.mbt:1090 ("ScopedSequence reserve_sequence_range contract (SQLite + PostgreSQL)") failed: src/computations/v2_sequence_range_and_realtime_timer_test.mbt:144:5-144:63@fluxionlab/axiom FAILED: reject undeclared sequence: expected ComputationFailed but succeeded
+Total tests: 4, passed: 3, failed: 1.
+# part 2
+== src/runtime/computation_taken_id_test.mbt (as of 8b7dec2)
+[fluxionlab/axiom] test runtime/computation_taken_id_test.mbt:108 ("the registry gives out no id twice") failed: src/runtime/computation_taken_id_test.mbt:121:3-143:4@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test runtime/computation_taken_id_test.mbt:64 ("a handle on an undeclared target takes no id of another computation, and nothing is written") failed: src/runtime/computation_taken_id_test.mbt:96:5-96:65@fluxionlab/axiom FAILED: `(3, [("taken: mine", 0, 0), ("taken: mine", 0, 0)]) != (3, [("accepted", 1, 0), ("accepted", 2, 1)])`
+Total tests: 2, passed: 0, failed: 2.
+== src/async_definition_name_test.mbt (as of 8b7dec2)
+[fluxionlab/axiom] test async_definition_name_test.mbt:82 ("definitions are kept apart by their targets, whatever they are called") failed: fluxionlab/axiom/runtime.RuntimeError.DuplicateComputation
+Total tests: 1, passed: 0, failed: 1.
+== src/async_task_table_pin_test.mbt (as of 8b7dec2)
+[fluxionlab/axiom] test async_task_table_pin_test.mbt:637 ("async task table pin: of two definitions on one target only those equal to the schema's declaration are used") failed: src/async_task_table_pin_test.mbt:662:3-707:5@fluxionlab/axiom FAILED: `[
+[fluxionlab/axiom] test async_task_table_pin_test.mbt:427 ("async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL, and its task table stays") failed: src/async_task_table_pin_test.mbt:439:3-439:60@fluxionlab/axiom FAILED: `(
+Total tests: 7, passed: 5, failed: 2.
+== src/async_task_table_target_identity_test.mbt (as of 8b7dec2)
+[fluxionlab/axiom] test async_task_table_target_identity_test.mbt:342 ("async task table target identity: definitions in both orders are of the one declared computation, which has one, on SQLite and PostgreSQL") failed: src/async_task_table_target_identity_test.mbt:376:3-382:4@fluxionlab/axiom FAILED: `(
+Total tests: 8, passed: 7, failed: 1.
+== src/runtime/computation_target_key_test.mbt (as of 8b7dec2)
+[fluxionlab/axiom] test runtime/computation_target_key_test.mbt:155 ("computation target key: a directly registered handle does not displace the declared computation on other columns") failed: src/runtime/computation_target_key_test.mbt:171:5-178:6@fluxionlab/axiom FAILED: `(["note", "name"], ["direct"], 0) != (["note", "name"], ["declared"], 0)`
+Total tests: 3, passed: 2, failed: 1.

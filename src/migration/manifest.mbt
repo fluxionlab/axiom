@@ -3122,36 +3122,25 @@ fn manifest_hash_payload_json(
 
 ///|
 /// Normalizes a `ComputationBinding` to its canonical `(id, data_context, target_kind,
-/// target_record, target_property, target_properties)` tuple matching `src/runtime/protocol.mbt:680-722`.
+/// target_record, target_property, target_properties)` tuple. The id is the one
+/// the runtime resolves the computation under.
 fn normalize_binding_target_identity(
   binding : @core.ComputationBinding,
 ) -> (String, String, String, String, String?, Array[String]) {
-  let canon = binding.target.canonical_key()
+  let id = @runtime.declared_computation_id(binding)
   match binding.target {
-    @core.BindingTarget::Global(name) => {
-      let id = if binding.id == canon { "global:" + name } else { binding.id }
+    @core.BindingTarget::Global(name) =>
       (id, "global:" + name, "global", name, None, [])
-    }
-    @core.BindingTarget::Entity(name) => {
-      let id = if binding.id == canon { "entity:" + name } else { binding.id }
+    @core.BindingTarget::Entity(name) =>
       (id, "entity:" + name, "entity", name, None, [])
-    }
-    @core.BindingTarget::Relation(name) => {
-      let id = if binding.id == canon { "relation:" + name } else { binding.id }
+    @core.BindingTarget::Relation(name) =>
       (id, "relation:" + name, "relation", name, None, [])
-    }
-    @core.BindingTarget::Property(record~, property~) => {
-      let id = if binding.id == canon {
-        record + "." + property
-      } else {
-        binding.id
-      }
+    @core.BindingTarget::Property(record~, property~) =>
       (id, record + "." + property, "property", record, Some(property), [])
-    }
     @core.BindingTarget::Properties(record~, properties~) => {
       let sorted_props = sorted_strings(properties)
       let dc = "properties:" + record + ":" + sorted_props.join(",")
-      (binding.id, dc, "properties", record, None, sorted_props)
+      (id, dc, "properties", record, None, sorted_props)
     }
   }
 }

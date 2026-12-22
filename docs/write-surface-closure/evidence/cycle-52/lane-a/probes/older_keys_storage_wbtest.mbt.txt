@@ -1,0 +1,34 @@
+///|
+/// The older key this step looks for, for the same slots in the same order.
+test "older keys" {
+  let h : String? = Some("h")
+  let c : Array[(String, InternalStateSlot)] = [
+    ("c:1", JoinItem(host_id="h", link_id="l")),
+    ("c:1", Sum(host_id=None)),
+    ("c:1", Sum(host_id=h)),
+    ("c:1", Average(host_id=None)),
+    ("c:1", Average(host_id=h)),
+    ("c:1", BooleanCounters(host_id=None)),
+    ("c:1", BooleanCounters(host_id=h)),
+    ("c:1", Extremum(host_id=None)),
+    ("c:1", Extremum(host_id=h)),
+    ("c:1", StateMachine(host_id=None)),
+    ("c:1", StateMachine(host_id=h)),
+    ("c:1", RealTime(part=LastTime, host_id=None)),
+    ("c:1", RealTime(part=LastTime, host_id=h)),
+    ("c:1", RealTime(part=NextTime, host_id=None)),
+    ("c:1", RealTime(part=NextTime, host_id=h)),
+    ("c:1", RealTime(part=Generation, host_id=None)),
+    ("c:1", RealTime(part=Generation, host_id=h)),
+    ("c:1", ProjectionKey(canonical_key="k")),
+    ("c:1", ProjectionSource(source_alias="a", source_id="s")),
+    ("c:1", TransformSource(source_id="s")),
+    ("c:1", TransformIndex),
+    ("inv", SequenceCounter(scope_json="[[\"k\",\"string\",\"x\"]]")),
+    ("c:1", StateMachine(host_id=None)),
+    ("c:1", StateMachine(host_id=h)),
+  ]
+  for x in c {
+    println("KEY " + older_internal_state_key(x.0, x.1))
+  }
+}

@@ -707,7 +707,10 @@ async fn run_bool_agg_witness_loss_probe(
     .dialect()
     .quote_identifier(@storage.real_dictionary_table_name)
   let qkey = drv.dialect().quote_identifier("key")
-  let seed_key = "__axiom_bool__:grp_all_ok_ne:" + g2_id
+  let seed_key = @storage.internal_state_key(
+    "grp_all_ok_ne",
+    BooleanCounters(host_id=Some(g2_id)),
+  )
   let _ = drv.execute(
     "DELETE FROM " +
     qdict +
@@ -870,8 +873,14 @@ async test "bool_agg persisted dual counters survive concurrent PostgreSQL ReadC
     })
 
     // Exact persisted dual counters must equal total=6, matched=4 (zero lost updates!)
-    let key_all = "__axiom_bool__:conc_all_ok_ne:" + gid
-    let key_any = "__axiom_bool__:conc_any_ok:" + gid
+    let key_all = @storage.internal_state_key(
+      "conc_all_ok_ne",
+      BooleanCounters(host_id=Some(gid)),
+    )
+    let key_any = @storage.internal_state_key(
+      "conc_any_ok",
+      BooleanCounters(host_id=Some(gid)),
+    )
     assert_eq(
       ctrl.storage(@kernel.Cap::mint()).get_global_value(drv, key_all),
       Some(@driver.SqlValue::Text("{\"t\":6,\"m\":4}")),

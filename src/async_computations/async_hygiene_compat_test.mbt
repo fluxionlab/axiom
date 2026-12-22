@@ -754,10 +754,13 @@ async fn run_c3_z3_coexistence_contract(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(hook.async_scheduled_calls, 2)
+  // Under the ids the schema declares, not the engine's names for them.
   assert_true(
-    hook.async_scheduled_comp_ids.contains("async:CompatItem.async_enriched"),
+    hook.async_scheduled_comp_ids.contains("CompatItem.async_enriched"),
   )
-  assert_true(hook.async_scheduled_comp_ids.contains("async:global.digest"))
+  assert_true(
+    hook.async_scheduled_comp_ids.contains("global:async_global_digest"),
+  )
 
   let prop_tasks = engine.list_tasks(driver, "async:CompatItem.async_enriched")
   let glob_tasks = engine.list_tasks(driver, "async:global.digest")

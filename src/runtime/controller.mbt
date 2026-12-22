@@ -2062,6 +2062,10 @@ fn lift_runtime_error(op_name : String, err : Error) -> RuntimeError {
         ),
       )
     @storage.StorageError::Driver(d) => RuntimeError::Driver(d)
+    @storage.StorageError::OlderInternalState(key~, message~) =>
+      RuntimeError::Storage(
+        @storage.StorageError::OlderInternalState(key~, message~),
+      )
     @storage.StorageError::InvalidRecord(s) =>
       RuntimeError::Storage(@storage.StorageError::InvalidRecord(s))
     @storage.StorageError::InvalidQuery(s) =>

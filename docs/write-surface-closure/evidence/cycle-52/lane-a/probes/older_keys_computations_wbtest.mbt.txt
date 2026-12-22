@@ -1,0 +1,33 @@
+///|
+/// What the key functions of the version before give for one slot of every
+/// shape, with and without a host where they take one.
+test "older keys" {
+  let h = Some("h")
+  for
+    key in [
+      agg_item_state_key("c:1", "h", "l"),
+      sum_state_key("c:1", None),
+      sum_state_key("c:1", h),
+      avg_state_key("c:1", None),
+      avg_state_key("c:1", h),
+      bool_state_key("c:1", None),
+      bool_state_key("c:1", h),
+      extremum_state_key("c:1", None),
+      extremum_state_key("c:1", h),
+      sm_state_key("c:1", None),
+      sm_state_key("c:1", h),
+      rt_last_time_key("c:1", None),
+      rt_last_time_key("c:1", h),
+      rt_next_time_key("c:1", None),
+      rt_next_time_key("c:1", h),
+      rt_gen_key("c:1", None),
+      rt_gen_key("c:1", h),
+      kp_key_state_key("c:1", "k"),
+      kp_source_state_key("c:1", "a", "s"),
+      tf_source_state_key("c:1", "s"),
+      tf_source_index_key("c:1"),
+      seq_counter_key("inv", "[[\"k\",\"string\",\"x\"]]"),
+    ] {
+    println("KEY " + key)
+  }
+}

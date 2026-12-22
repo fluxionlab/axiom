@@ -14,6 +14,9 @@ pub struct ERStorage {
   priv mut blob_store : &ExternalBlobStore?
   priv mut next_id : Int64
   priv mut id_synced : Bool
+  /// Whether the database was seen to hold no state under the older key format
+  /// (`refuse_older_state`).
+  priv mut no_older_state : Bool
 }
 
 ///|
@@ -51,6 +54,7 @@ pub fn ERStorage::new(
     blob_store: resolved_blob_store,
     next_id: 1L,
     id_synced: false,
+    no_older_state: false,
   }
 }
 
@@ -419,6 +423,8 @@ fn lift_driver_or_storage_error(err : Error) -> StorageError {
         message~,
       )
     StorageError::Driver(d) => StorageError::Driver(d)
+    StorageError::OlderInternalState(key~, message~) =>
+      StorageError::OlderInternalState(key~, message~)
     StorageError::InvalidRecord(s) => StorageError::InvalidRecord(s)
     StorageError::InvalidQuery(s) => StorageError::InvalidQuery(s)
     StorageError::Unsupported(s) => StorageError::Unsupported(s)

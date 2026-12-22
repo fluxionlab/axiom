@@ -1,0 +1,42 @@
+{
+ "G7": [
+  [
+   "src/storage/internal_state_key.mbt",
+   "    !framework_key_prefixes.iter().any(prefix => key.has_prefix(prefix)) {\n    raise older_format_error(key)",
+   "    !framework_key_prefixes.iter().any(prefix => key.has_prefix(prefix)) &&\n    key == \"\" {\n    raise older_format_error(key)"
+  ]
+ ],
+ "G9": [
+  [
+   "src/storage/internal_state_key.mbt",
+   "!slot.parts().iter().all(part => stored_unchanged(d, part)) {",
+   "!slot.parts().iter().all(part => stored_unchanged(d, part) || part != \"\") {"
+  ]
+ ],
+ "C1": [
+  [
+   "src/storage/internal_state_key.mbt",
+   "  if !older.is_empty() {\n    let rows = tx.query(",
+   "  if older.length() < 0 {\n    let rows = tx.query("
+  ],
+  [
+   "src/storage/internal_state_key.mbt",
+   "  self.refuse_older_state(\n    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },\n    d,\n  )\n  let table",
+   "  let table"
+  ]
+ ],
+ "C3": [
+  [
+   "src/storage/internal_state_key.mbt",
+   "older_params.push(@driver.SqlValue::Text(prefix + owner + \":\"))",
+   "older_params.push(@driver.SqlValue::Text(prefix + owner))"
+  ]
+ ],
+ "C4": [
+  [
+   "src/storage/internal_state_key.mbt",
+   "older.push(key + \" = \" + d.placeholder(n))",
+   "older.push(starts_with(n))"
+  ]
+ ]
+}

@@ -1,24 +1,8 @@
 ///|
 /// Builds the `_RealDictionary_` key storing persisted `StateMachine` state, matching
-/// `src/computations/state_machine.mbt` (`__axiom_sm__:<handle_id>:<host_id|__global__>`).
+/// `src/computations/state_machine.mbt`.
 fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
-  match host_id {
-    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
-    None => "__axiom_sm__:" + handle_id + ":__global__"
-  }
-}
-
-///|
-/// Derives the default computation handle ID matching `ComputationRegistry::resolve_schema_handles`.
-fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
-  match target {
-    @runtime.ComputationTarget::Global(name) => "global:" + name
-    @runtime.ComputationTarget::Entity(name) => "entity:" + name
-    @runtime.ComputationTarget::Relation(name) => "relation:" + name
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      entity + "." + property
-    @runtime.ComputationTarget::Properties(..) => target.source_key()
-  }
+  @storage.internal_state_key(handle_id, StateMachine(host_id~))
 }
 
 ///|
@@ -96,7 +80,7 @@ fn resolve_remapped_sm_output_value(
 ///   `compute_value_name` is declared) and emits real storage events into `emitted_out`
 ///   for routing through the single audited sink `finalize_item_events`;
 /// - When `align_output == false` (`Changed` / `rebuild_output == true`), migrates ONLY
-///   persisted `__axiom_sm__` state and leaves output writing & hard deletion exclusively
+///   persisted `StateMachine` state and leaves output writing & hard deletion exclusively
 ///   to the subsequent rebuild channel (`EventRebuildHandler`).
 async fn apply_state_graph_mapping_in_tx(
   controller : @runtime.Controller,

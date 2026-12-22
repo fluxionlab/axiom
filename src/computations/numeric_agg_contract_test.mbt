@@ -1927,7 +1927,12 @@ async fn verify_q04_c1_a3_average_suite(
 
   // Verify _RealDictionary_ transactional state key exists under the `__axiom_avg__:` namespace
   assert_true(
-    ctrl.get_global_value("__axiom_avg__:global:global_avg_score:__global__")
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "global:global_avg_score",
+        Average(host_id=None),
+      ),
+    )
     is Some(_),
   )
 
@@ -2076,7 +2081,10 @@ async fn verify_q04_c1_a3_average_suite(
   // 4. ATOMIC TRANSACTION ROLLBACK TEST:
   //    Abort a submission of score=900.0 -> BOTH Course.avg_score AND _RealDictionary_ sum/count roll back!
   let avg_state_before = ctrl.get_global_value(
-    "__axiom_avg__:Course.avg_score:" + c1_id,
+    @storage.internal_state_key(
+      "Course.avg_score",
+      Average(host_id=Some(c1_id)),
+    ),
   )
   let mut saw_abort = false
   try {
@@ -2107,7 +2115,12 @@ async fn verify_q04_c1_a3_average_suite(
     15.0,
   )
   assert_eq(
-    ctrl.get_global_value("__axiom_avg__:Course.avg_score:" + c1_id),
+    ctrl.get_global_value(
+      @storage.internal_state_key(
+        "Course.avg_score",
+        Average(host_id=Some(c1_id)),
+      ),
+    ),
     avg_state_before,
   )
 

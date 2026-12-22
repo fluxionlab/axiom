@@ -3831,8 +3831,14 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
     let a1_id = a1.id().unwrap()
     let a2_id = a2.id().unwrap()
     // Seed stale internal cache keys that MUST be cleared by TakeoverPreserveExisting
-    let stale_ext_key = "__axiom_ext__:TkAccount.max_pts:" + a1_id
-    let stale_sum_key = "__axiom_sum__:TkAccount.total_amt:" + a1_id
+    let stale_ext_key = @storage.internal_state_key(
+      "TkAccount.max_pts",
+      Extremum(host_id=Some(a1_id)),
+    )
+    let stale_sum_key = @storage.internal_state_key(
+      "TkAccount.total_amt",
+      Sum(host_id=Some(a1_id)),
+    )
     c1
     .storage(@kernel.Cap::mint())
     .set_global_value(
@@ -4015,7 +4021,12 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
     Some(@driver.SqlValue::Int(1L)),
   )
   assert_eq(
-    c2.get_global_value("__axiom_sm__:TkTicket.stage:" + t1_id),
+    c2.get_global_value(
+      @storage.internal_state_key(
+        "TkTicket.stage",
+        StateMachine(host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Text("in_progress")),
   )
 
@@ -4062,7 +4073,12 @@ async fn run_c02_05_takeover_preserve_existing_on_driver(
     .unwrap()
   assert_eq(c02_row_text(t1_closed, "stage"), "closed")
   assert_eq(
-    c2.get_global_value("__axiom_sm__:TkTicket.stage:" + t1_id),
+    c2.get_global_value(
+      @storage.internal_state_key(
+        "TkTicket.stage",
+        StateMachine(host_id=Some(t1_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Text("closed")),
   )
 }

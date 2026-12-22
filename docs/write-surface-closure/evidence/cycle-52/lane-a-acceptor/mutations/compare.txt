@@ -1,0 +1,31 @@
+## m51
+Z control does not compile
+    before: (no record); now: BROKEN
+N3 host: the fields are not part of the request
+    before: PASSES; now: caught by runtime/write_authorization_wbtest.mbt:1450 ("write authorization: a group host is created with its key and nothing beside it")
+M advance_external_process_fence is not authorized
+    before: PASSES; now: PASSES
+C atomic_delta_owned does not copy deltas
+    before: PASSES; now: PASSES (wall clock only)
+S2 a returned dictionary value is not authorized
+    before: PASSES; now: PASSES
+caught before and now: 71 of 76
+only in the old records: ['none']
+
+## m50
+B scheduler drops the window of FullRecomputeFallback(_)
+    before: PASSES; now: PASSES
+D auto-created host event not copied
+    before: PASSES; now: PASSES
+A advance_external_process_fence does not record
+    before: PASSES; now: PASSES
+C async_return: global event before the window
+    before: PASSES; now: PASSES
+C own events lose the relation keys
+    before: PASSES; now: PASSES
+caught before and now: 30 of 35
+only in the old records: ['none']
+
+## m48
+caught before and now: 31 of 31
+only in the old records: ['(none: unmutated)']

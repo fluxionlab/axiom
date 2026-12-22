@@ -1,0 +1,12 @@
+$ scripts/escape-proof.sh --target native src 3a14500 'computation_context_encapsulation*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ scripts/escape-proof.sh --target native src/runtime 3a14500 'computation owner pinning*'
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green
+$ scripts/escape-proof.sh --target js src 3a14500 'computation_context_encapsulation*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ scripts/escape-proof.sh --target js src/runtime 3a14500 'computation owner pinning*'
+Total tests: 6, passed: 6, failed: 0.
+ESCAPE-PROOF: green

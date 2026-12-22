@@ -26,6 +26,8 @@ pub fn decode_entity_fields_json(@core.Schema, String, @json.Json, options? : Js
 
 pub fn decode_interaction_payload_fields_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise StorageError
 
+pub fn decode_internal_state_key(String) -> (String, InternalStateSlot)?
+
 pub fn dispatch_idempotency_key_hash(String) -> String
 
 pub let dispatch_idempotency_table_name : String
@@ -37,6 +39,14 @@ pub fn encode_record_json(@core.Schema, String, Record, options? : RecordJsonEnc
 pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
+
+pub let external_process_settlement_prefix : String
+
+pub fn internal_state_key(String, InternalStateSlot) -> String
+
+pub fn internal_state_key_sql(String, String) -> String
+
+pub fn internal_state_namespace(InternalStateFamily, String) -> String
 
 pub fn is_index_method_supported(@driver.Dialect, @core.IndexMethod) -> Bool
 
@@ -55,6 +65,8 @@ pub fn managed_non_null_check_name(String, String, String) -> String
 pub fn managed_unique_index_name(String, String, Array[String]) -> String
 
 pub let merged_type_column_name : String
+
+pub fn not_computation_timer_sql(String) -> String
 
 pub let postgres_id_sequence_name : String
 
@@ -95,6 +107,7 @@ pub(all) suberror StorageError {
   NonNullConstraintViolation(entity~ : String, constraint~ : String, property~ : String, violation_code~ : String?, message~ : String)
   CheckConstraintViolation(entity~ : String, constraint~ : String, violation_code~ : String?, message~ : String)
   Driver(@driver.DriverError)
+  OlderInternalState(key~ : String, message~ : String)
   InvalidRecord(String)
   InvalidQuery(String)
   Unsupported(String)
@@ -199,6 +212,15 @@ pub(all) struct CompiledCustomMatch {
 pub fn CompiledCustomMatch::new(String, params? : Array[@driver.SqlValue]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ComputationTimer {
+  computation_id : String
+  name : String?
+  host_id : String?
+}
+pub fn ComputationTimer::from_key(String) -> Self?
+pub fn ComputationTimer::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DecimalJsonMode {
   AlwaysString
   Number
@@ -251,6 +273,7 @@ pub async fn ERStorage::atomic_increment_global_in_tx(Self, @kernel.Cap, &@drive
 pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
+pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_relation(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?) -> CasUpdateOutcome raise StorageError
@@ -471,6 +494,41 @@ pub(all) enum Int64JsonMode {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum InternalStateFamily {
+  JoinItem
+  Sum
+  Average
+  BooleanCounters
+  Extremum
+  StateMachine
+  RealTime
+  ProjectionKey
+  ProjectionSource
+  TransformSource
+  TransformIndex
+  SequenceCounter
+  Application
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum InternalStateSlot {
+  JoinItem(host_id~ : String, link_id~ : String)
+  Sum(host_id~ : String?)
+  Average(host_id~ : String?)
+  BooleanCounters(host_id~ : String?)
+  Extremum(host_id~ : String?)
+  StateMachine(host_id~ : String?)
+  RealTime(part~ : RealTimePart, host_id~ : String?)
+  ProjectionKey(canonical_key~ : String)
+  ProjectionSource(source_alias~ : String, source_id~ : String)
+  TransformSource(source_id~ : String)
+  TransformIndex
+  SequenceCounter(scope_json~ : String)
+  Application(name~ : String)
+}
+pub fn InternalStateSlot::family(Self) -> InternalStateFamily
+
+#derive(Eq, @debug.Debug)
 pub(all) struct JsonDecodeOptions {
   allow_unknown_fields : Bool
   require_non_null_fields : Bool
@@ -669,6 +727,13 @@ pub fn PropertyTypeRegistry::empty() -> Self
 pub fn PropertyTypeRegistry::get(Self, String) -> PropertyTypeCodec?
 pub fn PropertyTypeRegistry::has(Self, String) -> Bool
 pub fn PropertyTypeRegistry::register(Self, PropertyTypeCodec) -> Self raise StorageError
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RealTimePart {
+  LastTime
+  NextTime
+  Generation
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct Record {

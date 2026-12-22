@@ -97,11 +97,26 @@ async fn run_bool_agg_migration_takeover_and_incremental(
 
   // Inject deliberately poisoned stale `__axiom_bool__:` cache entries AND an unrelated key
   // that must remain untouched.
-  let stale_mix_vac = "__axiom_bool__:bm_all_ok_vac:" + b_mix_id
-  let stale_mix_ne = "__axiom_bool__:bm_all_ok_ne:" + b_mix_id
-  let stale_mix_any = "__axiom_bool__:bm_any_ok:" + b_mix_id
-  let stale_ghost = "__axiom_bool__:bm_all_ok_vac:deleted_ghost_host"
-  let unrelated_key = "__axiom_bool__:other_handle:" + b_mix_id
+  let stale_mix_vac = @storage.internal_state_key(
+    "bm_all_ok_vac",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_mix_ne = @storage.internal_state_key(
+    "bm_all_ok_ne",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_mix_any = @storage.internal_state_key(
+    "bm_any_ok",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
+  let stale_ghost = @storage.internal_state_key(
+    "bm_all_ok_vac",
+    BooleanCounters(host_id=Some("deleted_ghost_host")),
+  )
+  let unrelated_key = @storage.internal_state_key(
+    "other_handle",
+    BooleanCounters(host_id=Some(b_mix_id)),
+  )
   c1
   .storage(@kernel.Cap::mint())
   .set_global_value(
@@ -146,7 +161,11 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   // Verify clear_computation_internal_cache_in_tx removes __axiom_bool__:<handle_id>: without
   // touching unrelated handles.
   let _ = @driver.with_transaction(@kernel.Cap::mint(), raw_drv, async fn(tx) {
-    clear_computation_internal_cache_in_tx(tx, "bm_all_ok_vac")
+    clear_computation_internal_cache_in_tx(
+      c1.storage(@kernel.Cap::mint()),
+      tx,
+      "bm_all_ok_vac",
+    )
   })
   assert_eq(
     c1.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_vac),
@@ -311,7 +330,13 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   assert_eq(
     c2
     .storage(@kernel.Cap::mint())
-    .get_global_value(raw_drv, "__axiom_bool__:bm_all_ok_ne:" + b_empty_id),
+    .get_global_value(
+      raw_drv,
+      @storage.internal_state_key(
+        "bm_all_ok_ne",
+        BooleanCounters(host_id=Some(b_empty_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Text("{\"t\":0,\"m\":0}")),
   )
   assert_eq(

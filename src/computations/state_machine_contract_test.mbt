@@ -860,7 +860,10 @@ async fn verify_q04_c2_s1_state_machine_suite(
         .storage(@kernel.Cap::mint())
         .get_global_value_in_tx(
           tx,
-          "__axiom_sm__:SmTicket.review_label:" + t2_id,
+          @storage.internal_state_key(
+            "SmTicket.review_label",
+            StateMachine(host_id=Some(t2_id)),
+          ),
         ),
         Some(@driver.SqlValue::Text("in_review")),
       )
@@ -873,7 +876,12 @@ async fn verify_q04_c2_s1_state_machine_suite(
   assert_true(saw_abort)
   // After rollback, persisted state MUST be back at `"draft"`!
   assert_eq(
-    controller.get_global_value("__axiom_sm__:SmTicket.review_label:" + t2_id),
+    controller.get_global_value(
+      @storage.internal_state_key(
+        "SmTicket.review_label",
+        StateMachine(host_id=Some(t2_id)),
+      ),
+    ),
     Some(@driver.SqlValue::Text("draft")),
   )
   // And ApproveReview on t2 MUST STILL be skipped!
@@ -1340,6 +1348,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=500L,
+      active_owner=Some(@runtime.ComputationOwner::of_handle(old_sm)),
     )
     let bad_ev = @storage.RecordMutationEvent::new(
       kind=@core.MutationEventKind::Update,

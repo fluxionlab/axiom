@@ -2400,6 +2400,18 @@ fn enforce_theorem_1_unique_owners(schema : Schema) -> Unit raise SchemaError {
     seen_binding_ids[b.id] = true
   }
 
+  // The name of a scoped sequence is the identity of its counters: one
+  // declaration owns it.
+  let seen_sequence_names : Map[String, Bool] = Map([])
+  for b in schema.computation_bindings {
+    if b.spec is ScopedSequence(seq) {
+      if seen_sequence_names.contains(seq.name) {
+        raise SchemaError::DuplicateName(kind="ScopedSequence", name=seq.name)
+      }
+      seen_sequence_names[seq.name] = true
+    }
+  }
+
   // 3a. ExternalProcessSpec: reserve all strictly exclusive `attempt_fence_property`
   //     columns across the host and all expanded MergedEntity members first so
   //     declaration order never allows cross-process or cross-merge co-ownership.

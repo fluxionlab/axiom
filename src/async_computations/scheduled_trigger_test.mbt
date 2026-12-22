@@ -152,13 +152,17 @@ fn SubscriptionRealTimeHandle::new() -> SubscriptionRealTimeHandle {
 }
 
 ///|
-fn sub_rt_next_key(rid : String) -> String {
-  "__axiom_test_sub_rt__:" + rid + ":next"
+fn sub_rt_next(rid : String) -> @storage.InternalStateSlot {
+  Application(name="next:" + rid)
 }
 
 ///|
 fn sub_rt_trigger_key(rid : String) -> String {
-  "realtime:Subscription.stage:" + rid
+  @storage.ComputationTimer::{
+    computation_id: "Subscription.stage",
+    name: None,
+    host_id: Some(rid),
+  }.key()
 }
 
 ///|
@@ -176,15 +180,7 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   let rec = match rec_opt {
     Some(r) => r
     None => {
-      ctx.schedule_timer(
-        @runtime.TimerScheduleRequest::new(
-          trigger_key=sub_rt_trigger_key(rid),
-          record_name="Subscription",
-          record_id=rid,
-          due_at_ms=0L,
-          cancel=true,
-        ),
-      )
+      ctx.schedule_timer(host_id=Some(rid), due_at_ms=0L, cancel=true)
       return @runtime.ComputationOutput::Skip
     }
   }
@@ -199,18 +195,14 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
   if cancelled {
     ctx.set_internal_state(
       @kernel.Cap::mint(),
-      sub_rt_next_key(rid),
+      sub_rt_next(rid),
       @driver.SqlValue::Null,
     )
     ctx.schedule_timer(
-      @runtime.TimerScheduleRequest::new(
-        trigger_key=sub_rt_trigger_key(rid),
-        record_name="Subscription",
-        record_id=rid,
-        due_at_ms=0L,
-        generation_fence=fence,
-        cancel=true,
-      ),
+      host_id=Some(rid),
+      due_at_ms=0L,
+      generation_fence=fence,
+      cancel=true,
     )
     return @runtime.ComputationOutput::Value(
       @driver.SqlValue::Text("cancelled"),
@@ -235,26 +227,22 @@ async fn SubscriptionRealTimeHandle::evaluate_host(
     Some(next_ms) => {
       ctx.set_internal_state(
         @kernel.Cap::mint(),
-        sub_rt_next_key(rid),
+        sub_rt_next(rid),
         @driver.SqlValue::Int(next_ms),
       )
       ctx.schedule_timer(
-        @runtime.TimerScheduleRequest::new(
-          trigger_key=sub_rt_trigger_key(rid),
-          record_name="Subscription",
-          record_id=rid,
-          due_at_ms=next_ms,
-          generation_fence=fence,
-          payload_json=Some(
-            "{\"computation_id\":\"Subscription.stage\",\"fence_property\":\"fence\"}",
-          ),
+        host_id=Some(rid),
+        due_at_ms=next_ms,
+        generation_fence=fence,
+        payload_json=Some(
+          "{\"computation_id\":\"Subscription.stage\",\"fence_property\":\"fence\"}",
         ),
       )
     }
     None =>
       ctx.set_internal_state(
         @kernel.Cap::mint(),
-        sub_rt_next_key(rid),
+        sub_rt_next(rid),
         @driver.SqlValue::Null,
       )
   }
@@ -324,7 +312,7 @@ impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn resolve_t
     for r in all {
       match r.id() {
         Some(rid) =>
-          match ctx.get_global_value(sub_rt_next_key(rid)) {
+          match ctx.get_internal_state(sub_rt_next(rid)) {
             Some(@driver.SqlValue::Int(next_ms)) if ctx.now_ms >= next_ms =>
               due.push(rid)
             _ => ()
@@ -363,7 +351,7 @@ impl @runtime.ComputationHandle for SubscriptionRealTimeHandle with fn compute_i
   if ev.record_name == @runtime.clock_tick_event_record_name {
     match host_id {
       Some(rid) =>
-        match ctx.get_global_value(sub_rt_next_key(rid)) {
+        match ctx.get_internal_state(sub_rt_next(rid)) {
           Some(@driver.SqlValue::Int(next_ms)) if ctx.now_ms >= next_ms =>
             self.evaluate_host(ctx, rid)
           _ => @runtime.ComputationOutput::Skip
@@ -1842,7 +1830,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("trial")),
   )
   let rt_t1 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap()
   assert_eq(
     rt_t1.trigger_kind,
@@ -1866,7 +1854,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("grace")),
   )
   let rt_t2 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap()
   assert_eq(rt_t2.status, @async_computations.ScheduledTriggerStatus::Pending)
   assert_eq(rt_t2.due_at_ms, 9000L)
@@ -1887,7 +1875,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_clock")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_clock"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
@@ -1933,7 +1921,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     Some(@driver.SqlValue::Text("grace")),
   )
   let rt_b2 = trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_explicit")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_explicit"))
     .unwrap()
   assert_eq(rt_b2.status, @async_computations.ScheduledTriggerStatus::Pending)
   assert_eq(rt_b2.due_at_ms, 20000L)
@@ -1956,7 +1944,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
   )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_explicit")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_explicit"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
@@ -1983,7 +1971,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_cancel")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_cancel"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Pending,
   )
@@ -1996,7 +1984,7 @@ async fn run_c02_05_realtime_dual_clock_paths_suite(
     )
   assert_eq(
     trig_engine
-    .find_trigger_by_key(driver, "realtime:Subscription.stage:sub_cancel")
+    .find_trigger_by_key(driver, sub_rt_trigger_key("sub_cancel"))
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Cancelled,
   )
@@ -3422,6 +3410,26 @@ async test "ScheduledTriggerKind::ExternalProcessTimeout drain_due_triggers hit/
 }
 
 ///|
+/// Whether the dictionary has the progress row an older version kept for the
+/// first attempt of a trigger. No access by key reads one.
+async fn progress_kept(
+  driver : &@driver.DatabaseDriver,
+  trigger_id : Int64,
+) -> Bool raise Error {
+  !driver
+  .query(
+    "SELECT 1 FROM \"_RealDictionary_\" WHERE \"key\" = " +
+    driver.dialect().placeholder(1),
+    [
+      @driver.SqlValue::Text(
+        "__axiom_st_prog__:" + trigger_id.to_string() + ":1",
+      ),
+    ],
+  )
+  .is_empty()
+}
+
+///|
 async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit {
@@ -3639,10 +3647,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     @async_computations.ScheduledTriggerStatus::Fired,
   )
   // Progress key in _RealDictionary_ must NOT be leaked!
-  let prog_a = controller.get_global_value(
-    "__axiom_st_prog__:" + ta_id.to_string() + ":1",
-  )
-  assert_true(prog_a is None || prog_a == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, ta_id))
 
   // Variant B at t = 6000: target_interaction only (no on_due_patches), updates B4Org.tier="free" -> Fired!
   let out_b = trig_engine.drain_due_triggers(controller, now_ms=Some(6000L))
@@ -3710,10 +3715,7 @@ async fn run_c02_bug_m02_04_related_entity_dispatch_suite(
     .unwrap().status,
     @async_computations.ScheduledTriggerStatus::Fired,
   )
-  let prog_c = controller.get_global_value(
-    "__axiom_st_prog__:" + tc_id.to_string() + ":1",
-  )
-  assert_true(prog_c is None || prog_c == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, tc_id))
 }
 
 ///|
@@ -3987,10 +3989,7 @@ async fn run_c02_bug_m02_05_external_cancel_no_resurrection_suite(
     .unwrap()
   assert_eq(t0.status, @async_computations.ScheduledTriggerStatus::Cancelled)
   assert_eq(t0.attempts, 0)
-  let prog0 = controller.get_global_value(
-    "__axiom_st_prog__:" + ts_id.to_string() + ":1",
-  )
-  assert_true(prog0 is None || prog0 == Some(@driver.SqlValue::Null))
+  assert_true(!progress_kept(driver, ts_id))
   assert_eq(
     trig_engine.drain_due_triggers(controller, now_ms=Some(9000L)).length(),
     0,

@@ -1740,53 +1740,35 @@ fn escape_sql_like_literal(raw : String) -> String {
 
 ///|
 /// Clears stale internal aggregation/realtime cache rows in `_RealDictionary_` for `handle_id`
-/// before full recomputation (never touches `__axiom_sm__`, `__axiom_seq__`, or `__axiom_tf__`
+/// before full recomputation (never touches state machines, sequence counters, or transform state
 /// unless `clear_transform_state` is explicitly requested for entity/relation takeover).
 async fn clear_computation_internal_cache_in_tx(
+  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   handle_id : String,
   clear_transform_state~ : Bool = false,
 ) -> Unit raise MigrationError {
-  let d = tx.dialect()
-  let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
-  let qkey = d.quote_identifier("key")
-  let prefixes : Array[String] = [
-    "__axiom_agg_item__:" + handle_id + ":",
-    "__axiom_sum__:" + handle_id + ":",
-    "__axiom_avg__:" + handle_id + ":",
-    "__axiom_bool__:" + handle_id + ":",
-    "__axiom_rt__:" + handle_id + ":",
-    "__axiom_ext__:" + handle_id + ":",
-    "__axiom_kp_key__:" + handle_id + ":",
-    "__axiom_kp_src__:" + handle_id + ":",
+  let families : Array[@storage.InternalStateFamily] = [
+    JoinItem,
+    Sum,
+    Average,
+    BooleanCounters,
+    RealTime,
+    Extremum,
+    ProjectionKey,
+    ProjectionSource,
   ]
   if clear_transform_state {
-    prefixes.push("__axiom_tf__:" + handle_id + ":")
+    families.push(TransformSource)
+    families.push(TransformIndex)
   }
-  for pfx in prefixes {
-    let escaped_pat = escape_sql_like_literal(pfx) + "%"
-    let sql = "DELETE FROM " +
-      qdict +
-      " WHERE " +
-      qkey +
-      " LIKE " +
-      d.placeholder(1) +
-      " ESCAPE '\\'"
-    let _ = tx.execute(sql, [@driver.SqlValue::Text(escaped_pat)]) catch {
-      err => raise MigrationError::Driver(err)
-    }
-  }
-  if clear_transform_state {
-    let idx_key = "__axiom_tf_idx__:" + handle_id
-    let sql = "DELETE FROM " +
-      qdict +
-      " WHERE " +
-      qkey +
-      " = " +
-      d.placeholder(1)
-    let _ = tx.execute(sql, [@driver.SqlValue::Text(idx_key)]) catch {
-      err => raise MigrationError::Driver(err)
-    }
+  storage.clear_internal_state_in_tx(
+    @kernel.Cap::mint(),
+    tx,
+    handle_id,
+    families,
+  ) catch {
+    err => raise MigrationError::Storage(err)
   }
 }
 
@@ -2138,11 +2120,11 @@ async fn validate_takeover_preserve_checks_before_phase1(
 }
 
 ///|
-/// Executes all `TakeoverPreserveExisting` validations, `StateMachine` `__axiom_sm__`
+/// Executes all `TakeoverPreserveExisting` validations, `StateMachine` persisted state
 /// synchronization, and internal cache invalidation atomically inside `tx`:
 /// 1. Non-null columns (`nullable == false`) & `NonNullConstraint` have zero `NULL` values;
 /// 2. `StateMachine` / `RecordStateMachine` state values all belong to declared `states`
-///    (syncing `__axiom_sm__` for `StateMachine`, and validating non-null non-negative integer
+///    (syncing the persisted state for `StateMachine`, and validating non-null non-negative integer
 ///    legality of `version_property` / `fence_property` for `RecordStateMachine`);
 /// 3. All `CheckConstraint`s on the host table have zero rows matching `WHERE NOT (<expr>)`
 ///    compiled via `@storage.compile_check_constraint_ddl`;
@@ -2244,7 +2226,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
     }
   }
 
-  // 2. StateMachine / RecordStateMachine state legality, __axiom_sm__ sync, and version/fence checks
+  // 2. StateMachine / RecordStateMachine state legality, persisted state sync, and version/fence checks
   match schema_spec_opt {
     Some(@core.ComputationSpec::StateMachine(sm_spec)) => {
       let allowed_set : Map[String, Bool] = Map([])
@@ -2433,6 +2415,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
 
   // 4. Clear stale internal aggregation/extremum/projection caches so subsequent incremental writes converge
   clear_computation_internal_cache_in_tx(
+    controller.storage(@kernel.Cap::mint()),
     tx,
     handle_id,
     clear_transform_state=false,
@@ -3698,7 +3681,7 @@ async fn run_migration_recomputations_in_tx(
     }
     let handle_id = match handle_opt {
       Some(h) => h.id()
-      None => default_handle_id_for_target(target)
+      None => comp_manifest.id
     }
     let schema_spec_opt = find_schema_computation_spec(
       controller.schema,
@@ -3716,7 +3699,7 @@ async fn run_migration_recomputations_in_tx(
     }
 
     // TakeoverPreserveExisting: validate non-null / state-graph / version & fence / CheckConstraints,
-    // sync StateMachine `__axiom_sm__` persisted state, and clear stale internal caches without
+    // sync StateMachine persisted state, and clear stale internal caches without
     // overwriting existing fact data.
     if is_preserve_takeover {
       validate_and_sync_takeover_preserve_existing_in_tx(
@@ -4208,6 +4191,7 @@ async fn run_migration_recomputations_in_tx(
       is_entity_identity_reset ||
       (comp_type_replaced && comp_manifest.computation_type != "Transform")
     clear_computation_internal_cache_in_tx(
+      controller.storage(@kernel.Cap::mint()),
       tx,
       handle.id(),
       clear_transform_state=clear_tf,
@@ -4281,7 +4265,7 @@ async fn run_migration_recomputations_in_tx(
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=tx_now_ms,
-      active_owner=Some(target),
+      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
     )
 
     match target {
@@ -4797,7 +4781,7 @@ fn build_seq_seed_attribute_query(
 ///|
 /// Enforces `ScopedSequenceNoSeed` zero-host assertions and executes `ScopedSequenceSeed`
 /// (`Max` / `Replace`) counter seeding in `_RealDictionary_` under the exact
-/// `__axiom_seq__:<seq_name>:<canonical_scope_json>` key format used by `ScopedSequenceHandle`
+/// `SequenceCounter` keys used by `ScopedSequenceHandle`
 /// inside the active migration transaction.
 async fn seed_scoped_sequences_in_tx(
   controller : @runtime.Controller,
@@ -4986,7 +4970,10 @@ async fn seed_scoped_sequences_in_tx(
         for scope_json in group_order {
           let raw_max = group_max.get(scope_json).unwrap_or(floor_seed)
           let seed_val = if raw_max < floor_seed { floor_seed } else { raw_max }
-          let counter_key = "__axiom_seq__:" + seq_spec.name + ":" + scope_json
+          let counter_key = @storage.internal_state_key(
+            seq_spec.name,
+            SequenceCounter(scope_json~),
+          )
           let final_val = match mode {
             ScopedSequenceSeedMode::Replace => seed_val
             ScopedSequenceSeedMode::Max => {

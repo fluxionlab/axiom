@@ -1,13 +1,4 @@
 ///|
-fn sum_state_key(handle_id : String, host_id : String?) -> String {
-  let host_key = match host_id {
-    Some(hid) => hid
-    None => "__global__"
-  }
-  "__axiom_sum__:" + handle_id + ":" + host_key
-}
-
-///|
 fn sum_uses_direct_sql_delta(
   target_scope : @runtime.ComputationTarget,
   binding : AggRelationBinding,
@@ -81,7 +72,7 @@ async fn execute_sum_full(
       if uses_decimal_shadow {
         write_decimal_sum_count_state(
           ctx,
-          sum_state_key(handle_id, host_id),
+          @storage.InternalStateSlot::Sum(host_id~),
           clean,
           count,
         )
@@ -107,7 +98,7 @@ async fn execute_sum_full(
       if !source_is_exact_int {
         write_sum_count_state(
           ctx,
-          sum_state_key(handle_id, host_id),
+          @storage.InternalStateSlot::Sum(host_id~),
           clean_sum,
           count,
         )
@@ -175,9 +166,9 @@ async fn execute_sum_incremental(
               _ => ()
             }
         }
-        let state_key = sum_state_key(handle_id, host_id)
+        let state_slot = @storage.InternalStateSlot::Sum(host_id~)
         let (old_sum, old_count) = match
-          read_decimal_sum_count_state(ctx, state_key) {
+          read_decimal_sum_count_state(ctx, state_slot) {
           Some(prev) => prev
           None =>
             return @runtime.ComputationOutput::FullRecomputeFallback(
@@ -186,7 +177,6 @@ async fn execute_sum_incremental(
         }
         match
           compute_agg_decimal_delta(
-            handle_id,
             binding,
             match_exp,
             true,
@@ -215,7 +205,7 @@ async fn execute_sum_incremental(
             } else {
               old_sum.add(sum_delta)
             }
-            write_decimal_sum_count_state(ctx, state_key, new_sum, new_count)
+            write_decimal_sum_count_state(ctx, state_slot, new_sum, new_count)
             trace.record_incremental()
             return @runtime.ComputationOutput::Value(
               encode_decimal_output(handle_id, new_sum, precision, scale),
@@ -227,7 +217,7 @@ async fn execute_sum_incremental(
               trace.record_skip()
               return @runtime.ComputationOutput::Skip
             }
-            write_decimal_sum_count_state(ctx, state_key, clean, count)
+            write_decimal_sum_count_state(ctx, state_slot, clean, count)
             trace.record_incremental()
             return @runtime.ComputationOutput::Value(
               encode_decimal_output(handle_id, clean, precision, scale),
@@ -252,7 +242,6 @@ async fn execute_sum_incremental(
             }
             match
               compute_agg_decimal_delta(
-                handle_id,
                 binding,
                 match_exp,
                 true,
@@ -320,7 +309,6 @@ async fn execute_sum_incremental(
       }
       match
         compute_agg_decimal_delta(
-          handle_id,
           binding,
           match_exp,
           true,
@@ -383,7 +371,6 @@ async fn execute_sum_incremental(
             }
             match
               compute_agg_delta(
-                handle_id,
                 binding,
                 match_exp,
                 true,
@@ -443,8 +430,8 @@ async fn execute_sum_incremental(
             _ => ()
           }
       }
-      let state_key = sum_state_key(handle_id, host_id)
-      let (old_sum, old_count) = match read_sum_count_state(ctx, state_key) {
+      let state_slot = @storage.InternalStateSlot::Sum(host_id~)
+      let (old_sum, old_count) = match read_sum_count_state(ctx, state_slot) {
         Some(prev) => prev
         None =>
           return @runtime.ComputationOutput::FullRecomputeFallback(
@@ -453,7 +440,6 @@ async fn execute_sum_incremental(
       }
       match
         compute_agg_delta(
-          handle_id,
           binding,
           match_exp,
           true,
@@ -482,7 +468,7 @@ async fn execute_sum_incremental(
           } else {
             sanitize_double(old_sum + sum_delta)
           }
-          write_sum_count_state(ctx, state_key, new_sum, new_count)
+          write_sum_count_state(ctx, state_slot, new_sum, new_count)
           trace.record_incremental()
           @runtime.ComputationOutput::Value(
             encode_numeric_output(new_sum, true),
@@ -494,7 +480,7 @@ async fn execute_sum_incremental(
             trace.record_skip()
             return @runtime.ComputationOutput::Skip
           }
-          write_sum_count_state(ctx, state_key, clean_sum, count)
+          write_sum_count_state(ctx, state_slot, clean_sum, count)
           trace.record_incremental()
           @runtime.ComputationOutput::Value(
             encode_numeric_output(clean_sum, true),
@@ -520,7 +506,6 @@ async fn execute_sum_incremental(
             }
             match
               compute_agg_delta(
-                handle_id,
                 binding,
                 match_exp,
                 true,
@@ -577,7 +562,6 @@ async fn execute_sum_incremental(
       }
       match
         compute_agg_delta(
-          handle_id,
           binding,
           match_exp,
           true,

@@ -3,10 +3,13 @@
 // only while no other declaration owns the column.
 
 ///|
-fn amv_sequence(allow_manual_value : Bool) -> @core.ComputationSpec {
+fn amv_sequence(
+  allow_manual_value : Bool,
+  name~ : String = "seq",
+) -> @core.ComputationSpec {
   @core.ComputationSpec::ScopedSequence(
     @core.ScopedSequenceSpec::new(
-      name="seq",
+      name~,
       scope=[
         @core.ScopedSequenceScopeItem::ScalarScope(
           name="code",
@@ -51,7 +54,7 @@ fn amv_schema(
             @core.Property::int(
               "m",
               nullable=true,
-              computation=Some(amv_sequence(true)),
+              computation=Some(amv_sequence(true, name="seq_m")),
             ),
           ],
         ),
@@ -71,7 +74,7 @@ fn amv_schema(
 test "accepts manual value: a sequence that allows it, a sequence that does not, another computation, no computation" {
   let schema = amv_schema([
     ("Doc", amv_sequence(true)),
-    ("In1", amv_sequence(false)),
+    ("In1", amv_sequence(false, name="seq_in1")),
     ("In2", amv_custom()),
   ])
   let answers = [

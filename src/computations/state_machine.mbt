@@ -39,20 +39,11 @@ pub fn StateMachineHandle::initial_state(self : StateMachineHandle) -> String {
 }
 
 ///|
-fn sm_state_key(handle_id : String, host_id : String?) -> String {
-  match host_id {
-    Some(hid) => "__axiom_sm__:" + handle_id + ":" + hid
-    None => "__axiom_sm__:" + handle_id + ":__global__"
-  }
-}
-
-///|
 async fn read_persisted_sm_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String?,
 ) -> String? raise @runtime.RuntimeError {
-  match ctx.get_global_value(sm_state_key(handle_id, host_id)) {
+  match ctx.get_internal_state(StateMachine(host_id~)) {
     Some(@driver.SqlValue::Text(s)) if s.length() > 0 => Some(s)
     _ => None
   }
@@ -61,13 +52,12 @@ async fn read_persisted_sm_state(
 ///|
 async fn write_persisted_sm_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String?,
   state_name : String,
 ) -> Unit raise @runtime.RuntimeError {
   set_internal_state_in_tx(
     ctx,
-    sm_state_key(handle_id, host_id),
+    StateMachine(host_id~),
     @driver.SqlValue::Text(state_name),
   )
 }
@@ -511,7 +501,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
   match self.target_scope {
     @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) =>
-      match read_persisted_sm_state(ctx, self.handle_id, None) {
+      match read_persisted_sm_state(ctx, None) {
         Some(_) => {
           // Idempotent across repeated setup/initialize_all calls.
           self.trace.record_skip()
@@ -527,7 +517,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
               }
             None => None
           }
-          write_persisted_sm_state(ctx, self.handle_id, None, init_state)
+          write_persisted_sm_state(ctx, None, init_state)
           self.trace.record_full_recompute()
           match mut_fn_opt {
             Some(mut_fn) => {
@@ -546,12 +536,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn compute_full(
         None,
         None,
       )
-      write_persisted_sm_state(
-        ctx,
-        self.handle_id,
-        host_id,
-        self.spec.initial_state,
-      )
+      write_persisted_sm_state(ctx, host_id, self.spec.initial_state)
       self.trace.record_full_recompute()
       @runtime.ComputationOutput::Value(initial_val)
     }
@@ -609,8 +594,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
     _ => None
   }
 
-  let current_state = match
-    read_persisted_sm_state(ctx, self.handle_id, effective_host_id) {
+  let current_state = match read_persisted_sm_state(ctx, effective_host_id) {
     Some(s) =>
       if self.state_map.contains(s) {
         s
@@ -685,7 +669,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
           }
         None => None
       }
-      write_persisted_sm_state(ctx, self.handle_id, None, next_state)
+      write_persisted_sm_state(ctx, None, next_state)
       match mut_fn_opt {
         Some(mut_fn) =>
           mut_fn(
@@ -707,12 +691,7 @@ pub impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event(
         current_value,
         Some(event),
       )
-      write_persisted_sm_state(
-        ctx,
-        self.handle_id,
-        effective_host_id,
-        next_state,
-      )
+      write_persisted_sm_state(ctx, effective_host_id, next_state)
       self.trace.record_incremental()
       @runtime.ComputationOutput::Value(next_val)
     }

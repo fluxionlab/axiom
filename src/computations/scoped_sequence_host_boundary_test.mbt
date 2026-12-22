@@ -151,15 +151,15 @@ impl @driver.DatabaseDriver for R1ResetTxDriver with fn close(self) {
 
 ///|
 /// Verifies at the SQL storage level that `_RealDictionary_` contains ONLY
-/// `__axiom_seq__:<seq_name>:<scope_json>` counter keys for `ScopedSequence`
-/// and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
+/// counter keys of the one key format for `ScopedSequence`, at least one, and ZERO legacy `__axiom_seq_pa__:` / `__axiom_seq_alloc__:` coordination keys.
 async fn r1_assert_clean_seq_dict_keys(
   driver : &@driver.DatabaseDriver,
-) -> Unit {
+) -> Unit raise Error {
   let rows = driver.query(
-    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_seq_%'",
+    "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
     [],
   )
+  let mut counters = 0
   for row in rows {
     match row.get_at(0) {
       Some(@driver.SqlValue::Text(k)) => {
@@ -170,13 +170,18 @@ async fn r1_assert_clean_seq_dict_keys(
             k,
           )
         }
-        if !k.has_prefix("__axiom_seq__:") {
+        if k.has_prefix("__axiom_seq") {
           fail("unexpected ScopedSequence key in _RealDictionary_: " + k)
+        }
+        if @storage.decode_internal_state_key(k)
+          is Some((_, SequenceCounter(..))) {
+          counters = counters + 1
         }
       }
       _ => ()
     }
   }
+  assert_true(counters > 0)
 }
 
 ///|

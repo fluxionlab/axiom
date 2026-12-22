@@ -1546,18 +1546,31 @@ async fn apply_computation_output(
         hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
       }
       emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
-      for ahook in async_hooks {
-        ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
-      }
+      notify_async_scheduled(
+        async_hooks,
+        ctx.tx,
+        handle.id(),
+        target,
+        host_id,
+        payload,
+      )
     }
     ComputationOutput::Mutations =>
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx,
+        handle.id(),
+        target,
+        host_id,
+      )
     ComputationOutput::RecordPatch(patch) => {
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx,
+        handle.id(),
+        target,
+        host_id,
+      )
       match target {
         ComputationTarget::Properties(record~, ..)
         | ComputationTarget::Property(entity=record, ..) =>
@@ -1580,9 +1593,13 @@ async fn apply_computation_output(
       // Unconditionally notify async hooks BEFORE any equal-value short-circuit so
       // pending/success tasks for this data context are physically invalidated even when
       // the newly computed synchronous/resolved value equals the previously stored value.
-      for ahook in async_hooks {
-        ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
-      }
+      notify_sync_output_produced(
+        async_hooks,
+        ctx.tx,
+        handle.id(),
+        target,
+        host_id,
+      )
       match target {
         ComputationTarget::Global(key) => {
           authorize_output_write(ctx, handle.id(), GlobalValue(key~))
@@ -1693,7 +1710,9 @@ pub async fn Scheduler::initialize_all_with_async_hooks(
   for node_idx in self.source_map.topo_order {
     let handle = self.handles[node_idx]
     let target = handle.target()
-    let handle_ctx = ctx.with_owner_scope(Some(target))
+    let handle_ctx = ctx.with_owner_scope(
+      Some(ComputationOwner::of_handle(handle)),
+    )
     let emitted : Array[@storage.RecordMutationEvent] = []
     match target {
       ComputationTarget::Global(key) => {
@@ -1942,7 +1961,9 @@ async fn Scheduler::propagate_with_insert_clock(
       }
       let t_handle = self.handles[t_node_idx]
       let t_target = t_handle.target()
-      let t_ctx = ctx.with_owner_scope(Some(t_target))
+      let t_ctx = ctx.with_owner_scope(
+        Some(ComputationOwner::of_handle(t_handle)),
+      )
       let is_data_based = t_handle.kind() == ComputationKind::DataBased
       match t_target {
         ComputationTarget::Property(entity~, property~) => {
@@ -2063,7 +2084,9 @@ async fn Scheduler::propagate_with_insert_clock(
       let node_idx = self.source_map.topo_order[rank]
       let handle = self.handles[node_idx]
       let target = handle.target()
-      let handle_ctx = ctx.with_owner_scope(Some(target))
+      let handle_ctx = ctx.with_owner_scope(
+        Some(ComputationOwner::of_handle(handle)),
+      )
       let initialized_hosts = initialized_by_node[node_idx]
       let full_recomputed_hosts : Map[String, Bool] = Map([])
       let host_key_of = fn(hid : String?) -> String {
@@ -2189,14 +2212,13 @@ async fn Scheduler::propagate_with_insert_clock(
           )
           for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
             if processed {
-              for ahook in async_hooks {
-                ahook.on_sync_output_produced(
-                  tx,
-                  handle.id(),
-                  target,
-                  Some(em.record_id),
-                )
-              }
+              notify_sync_output_produced(
+                async_hooks,
+                tx,
+                handle.id(),
+                target,
+                Some(em.record_id),
+              )
             }
             propagate_own_event(em)
           }
@@ -2232,15 +2254,14 @@ async fn Scheduler::propagate_with_insert_clock(
                   emitted.append(
                     handle_ctx.take_recorded_events(@kernel.Cap::mint()),
                   )
-                  for ahook in async_hooks {
-                    ahook.on_async_scheduled(
-                      tx,
-                      handle.id(),
-                      target,
-                      host_id,
-                      payload,
-                    )
-                  }
+                  notify_async_scheduled(
+                    async_hooks,
+                    tx,
+                    handle.id(),
+                    target,
+                    host_id,
+                    payload,
+                  )
                 }
               }
               IncrementalPlan::FullRecompute(_) => {
