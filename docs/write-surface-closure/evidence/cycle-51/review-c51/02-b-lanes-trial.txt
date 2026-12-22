@@ -1,0 +1,37 @@
+0. HEAD inputs regenerate HEAD population.md byte-identical; violations 0
+=== variant 1: both lanes append to classified.py
+files a: classified.py population.md  | files b: classified.py population.md 
+CONFLICT (content): Merge conflict in docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+CONFLICT (content): Merge conflict in docs/write-surface-closure/population.md
+conflict blocks: classified.py 1, population.md 3
+=== variant 2: loader in classified.py + one file per batch
+loader only: population.md byte-identical to HEAD
+ .../evidence/cycle-6/derive/classified.d/README                  | 1 +
+ docs/write-surface-closure/evidence/cycle-6/derive/classified.py | 9 +++++++++
+ 2 files changed, 10 insertions(+)
+lane a violations 0
+lane b violations 0
+files a: docs/write-surface-closure/evidence/cycle-6/derive/classified.d/c99-a.py docs/write-surface-closure/population.md 
+files b: docs/write-surface-closure/evidence/cycle-6/derive/classified.d/c99-b.py docs/write-surface-closure/population.md 
+row ids a       20 b       20 intersection        0
+serial violations 0
+CONFLICT (content): Merge conflict in docs/write-surface-closure/population.md
+merge a<-b: unmerged files: docs/write-surface-closure/population.md  conflict blocks 3
+merge a<-b + regenerate: byte-identical to serial; violations 0
+CONFLICT (content): Merge conflict in docs/write-surface-closure/population.md
+merge b<-a: unmerged files: docs/write-surface-closure/population.md  conflict blocks 3
+merge b<-a + regenerate: byte-identical to serial; violations 0
+
+=== variant 3 (trial3.sh)
+lane a missing disposition 0 missing step 0 violations 0 
+lane b missing disposition 0 missing step 0 violations 0 
+serial missing disposition 0 missing step 0 violations 0 
+b then a serial: identical
+CONFLICT (content): Merge conflict in docs/write-surface-closure/population.md
+437:  - 已归类 165 行（第 5 节校准 6 行，第 6 节按组 159 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计�
+1018:本节合计 159 行；本文件当前未归类 251 行。
+merge a3<-b3 + regenerate: byte-identical to serial; missing disposition 0 missing step 0 violations 0 
+CONFLICT (content): Merge conflict in docs/write-surface-closure/population.md
+437:  - 已归类 165 行（第 5 节校准 6 行，第 6 节按组 159 行；其中归类栏为「非人口成员」的 1 行，处置「不适用」，不计�
+1018:本节合计 159 行；本文件当前未归类 251 行。
+merge b3<-a3 + regenerate: byte-identical to serial; missing disposition 0 missing step 0 violations 0 

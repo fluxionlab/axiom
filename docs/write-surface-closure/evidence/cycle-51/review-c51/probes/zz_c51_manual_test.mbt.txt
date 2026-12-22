@@ -1,0 +1,138 @@
+///|
+fn z51m_seq(id : String, record : String, prop : String) -> @axiom.ComputationBinding {
+  @axiom.ComputationBinding::new(id=Some(id), target=@axiom.BindingTarget::Property(record~, property=prop),
+    spec=@axiom.ComputationSpec::ScopedSequence(@axiom.ScopedSequenceSpec::new(name=id, allow_manual_value=true,
+      scope=[@axiom.ScopedSequenceScopeItem::ScalarScope(name="g", scalar_type=@axiom.ScalarType::String, path="g")])))
+}
+
+///|
+async fn z51m_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let on_trig = fn(name : String) {
+    @axiom.ComputationSpec::Custom(@axiom.CustomComputationSpec::new(name~, event_deps=[
+      @axiom.EventDepSpec::new(name + "_t", "Trig", mutation_type=@core.MutationEventKind::Create)]))
+  }
+  let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("z51m",
+    entities=[
+      @axiom.Entity::new("Trig", properties=[@axiom.Property::string("mode")]),
+      @axiom.Entity::new("Peer", properties=[@axiom.Property::string("label")]),
+      @axiom.Entity::new("Out", properties=[@axiom.Property::string("code"), @axiom.Property::string("g"),
+        @axiom.Property::int("n", nullable=true), @axiom.Property::float("f", nullable=true)],
+        constraints=[@axiom.UniqueConstraint::new("uc", ["code"])]),
+    ],
+    computation_bindings=[
+      @axiom.ComputationBinding::new(id=Some("w"), target=@axiom.BindingTarget::Entity("Out"), spec=on_trig("w")),
+      z51m_seq("sn", "Out", "n"), z51m_seq("sf", "Out", "f"),
+    ])])
+  let t = fn(s : String) { @axiom.SqlValue::Text(s) }
+  let last : Array[String] = []
+  let cbs = @axiom.ComputationCallbacks::new()
+  let nan = @axiom.SqlValue::Float(0.0 / 0.0)
+  let eqs = fn(code : String) { @axiom.MatchExp::Eq("code", t(code)) }
+  cbs.register_custom_handlers("w", @axiom.CustomComputationHandlers::new(
+    compute_full=Some(fn(_c, _h, _d) { @axiom.ComputationOutput::Skip }),
+    apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+      let mode = match ev.record { Some(r) => r.get("mode").bind(@axiom.SqlValue::as_text).unwrap_or(""); None => "" }
+      let row = fn(code : String, extra : Array[(String, @axiom.SqlValue)]) {
+        let m : Map[String, @axiom.SqlValue] = Map([("code", t(code)), ("g", t("x"))])
+        for e in extra { m[e.0] = e.1 }
+        m
+      }
+      match mode {
+        "create plain" => ignore(ctx.create_owned_entity("Out", row("a", []), []))
+        "create n=41" => ignore(ctx.create_owned_entity("Out", row("b", [("n", Int(41L))]), []))
+        "create f=NaN" => ignore(ctx.create_owned_entity("Out", row("c", [("f", nan)]), []))
+        "create n=1 (already allocated)" => ignore(ctx.create_owned_entity("Out", row("d", [("n", Int(1L))]), []))
+        "update a n=900" => ignore(ctx.update_owned_entity("Out", eqs("a"), Map([("n", Int(900L))]), []))
+        "update a n=null" => ignore(ctx.update_owned_entity("Out", eqs("a"), Map([("n", Null)]), []))
+        "update a f=NaN" => ignore(ctx.update_owned_entity("Out", eqs("a"), Map([("f", nan)]), []))
+        "upsert a n=901" => ignore(ctx.upsert_owned_entity_by_key("Out", ["code"], row("a", [("n", Int(901L))]), []))
+        "upsert a f=NaN" => ignore(ctx.upsert_owned_entity_by_key("Out", ["code"], row("a", [("f", nan)]), []))
+        "upsert a without n" => ignore(ctx.upsert_owned_entity_by_key("Out", ["code"], row("a", []), []))
+        "upsert new e n=50" => ignore(ctx.upsert_owned_entity_by_key("Out", ["code"], row("e", [("n", Int(50L))]), []))
+        "upsert e n=50 again" => ignore(ctx.upsert_owned_entity_by_key("Out", ["code"], row("e", [("n", Int(50L))]), []))
+        _ => ()
+      }
+      @axiom.ComputationOutput::Skip
+    }),
+  ))
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  for mode in ["create plain", "create n=41", "create f=NaN", "create n=1 (already allocated)", "update a n=900", "update a n=null", "update a f=NaN",
+      "upsert a n=901", "upsert a f=NaN", "upsert a without n", "upsert new e n=50", "upsert e n=50 again"] {
+    let r = try { ignore(tw.create_fact("Trig", Map([("mode", t(mode))]))); "accepted" } catch { e => "REFUSED " + @debug.to_string(e).replace_all(old="\n", new=" ") }
+    last.clear()
+    let rows = ctrl.find_records("Out")
+    for x in rows { last.push(@debug.to_string((x.get("code"), x.get("n"), x.get("f"))).replace_all(old="Some(", new="(")) }
+    last.sort()
+    println("M " + db + " " + mode + ": " + r + " | " + last.join(" "))
+  }
+}
+
+///|
+async test "z51m a computation gives values for sequence columns of its rows" {
+  let s = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = s
+  z51m_run("sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("z51man", async fn(pg) { z51m_run("postgres", pg) })
+}
+
+///|
+/// A transform and a relation transform pass the number of their source on.
+async fn z51mt_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let tf = fn(name : String) { @core.ComputationSpec::Transform({ track: @core.TransformTrack::DataTrack(record_name="Src", attribute_query=["num", "note", "peer"]), callback_name: name, async_config: None }) }
+  let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("z51mt",
+    entities=[
+      @axiom.Entity::new("Src", properties=[@axiom.Property::int("num", nullable=true), @axiom.Property::string("note"), @axiom.Property::string("peer")]),
+      @axiom.Entity::new("Peer", properties=[@axiom.Property::string("label")]),
+      @axiom.Entity::new("Out", properties=[@axiom.Property::string("g"), @axiom.Property::string("note"), @axiom.Property::int("n", nullable=true)]),
+    ],
+    relations=[@axiom.Relation::new(name=Some("Lk"), source="Src", source_property="ps", target="Peer", target_property="ss",
+      cardinality=@axiom.Cardinality::ManyToMany, properties=[@axiom.Property::string("g"), @axiom.Property::string("note"), @axiom.Property::int("n", nullable=true)])],
+    computation_bindings=[
+      @axiom.ComputationBinding::new(id=Some("te"), target=@axiom.BindingTarget::Entity("Out"), spec=tf("te")),
+      @axiom.ComputationBinding::new(id=Some("tr"), target=@axiom.BindingTarget::Relation("Lk"), spec=tf("tr")),
+      z51m_seq("sn", "Out", "n"), z51m_seq("sr", "Lk", "n"),
+    ])])
+  let t = fn(s : String) { @axiom.SqlValue::Text(s) }
+  let props = fn(r : @axiom.Record) {
+    let m : Map[String, @axiom.SqlValue] = Map([("g", t("x")), ("note", r.get("note").unwrap_or(t("")))])
+    if r.get("num") is Some(Int(n)) { m["n"] = Int(n) }
+    m
+  }
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_transform_data("te", fn(_c, r) { [@computations.TransformRowOutput::entity(props(r))] })
+  cbs.register_transform_data("tr", fn(_c, r) {
+    [@computations.TransformRowOutput::relation(source_id=r.id().unwrap_or(""), target_id=r.get("peer").bind(@axiom.SqlValue::as_text).unwrap_or(""), properties=props(r))]
+  })
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let peer = tw.create_fact("Peer", Map([("label", t("p"))])).id().unwrap_or("")
+  let show = async fn() raise Error {
+    let f = fn(rs : Array[@axiom.Record]) { let a = rs.map(x => @debug.to_string((x.get("note"), x.get("n"))).replace_all(old="Some(", new="(")); a.sort(); a.join(" ") }
+    "Out " + f(ctrl.find_records("Out")) + " Lk " + f(ctrl.find_relations("Lk"))
+  }
+  let s1 = tw.create_fact("Src", Map([("num", Int(41L)), ("note", t("given")), ("peer", t(peer))])).id().unwrap_or("")
+  let s2 = tw.create_fact("Src", Map([("note", t("auto")), ("peer", t(peer))])).id().unwrap_or("")
+  println("MT " + db + " created: " + show())
+  let steps : Array[(String, String, Map[String, @axiom.SqlValue])] = [
+    ("given: note only", s1, Map([("note", t("given2"))])), ("auto: note only", s2, Map([("note", t("auto2"))])),
+    ("given: num 41 -> 42", s1, Map([("num", Int(42L))])), ("auto: num none -> 7", s2, Map([("num", Int(7L))])),
+  ]
+  for st in steps {
+    let (l, id, patch) = st
+    let r = try { ignore(tw.update_fact("Src", @axiom.MatchExp::Eq("id", t(id)), patch)); "accepted" } catch { e => "REFUSED " + @debug.to_string(e).replace_all(old="\n", new=" ") }
+    println("MT " + db + " " + l + ": " + r + " | " + show())
+  }
+}
+
+///|
+async test "z51m transforms pass a sequence value on" {
+  let s = @axiom.SqliteDriver::open_memory()
+  let d : &@axiom.DatabaseDriver = s
+  z51mt_run("sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("z51mt", async fn(pg) { z51mt_run("postgres", pg) })
+}

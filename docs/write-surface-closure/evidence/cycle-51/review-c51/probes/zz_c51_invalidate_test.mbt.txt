@@ -1,0 +1,58 @@
+///|
+async fn z51i_run(db : String, driver : &@driver.DatabaseDriver, two : Bool) -> Unit raise Error {
+  let config = @core.AsyncConfig::new()
+  let schema = cwe_item_schema(two, Some(config))
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  let eng = @async_computations.AsyncComputationEngine::new()
+  let target : @runtime.ComputationTarget = if two { Properties(record="Item", properties=["derived", "second"]) } else { Property(entity="Item", property="derived") }
+  eng.register(@async_computations.AsyncComputationDef::new("item_derived", target, data_dep_sources=["Item"], watched_properties=Map([("Item", ["base"])]), config~, resolve_target_ids=Some(fn(_c, ev) { [ev.record_id] }),
+    compute=async fn(ctx, hid) {
+      let id = hid.unwrap_or("")
+      if cwe_read_base(ctx, id) == 1L {
+        @async_computations.AsyncComputeOutcome::Async(args=Json::string(id), freshness_key=None)
+      } else {
+        cwe_write_derived(ctx, id, 7L)
+        @async_computations.AsyncComputeOutcome::SyncMutations
+      }
+    },
+    async_return=fn(_r, _a, _b) { @async_computations.AsyncReturnApplyResult::NoOp }))
+  eng.attach(ctrl)
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let a = tw.create_fact("Item", Map([("base", cwe_int(1L))])).id().unwrap_or("")
+  let b = tw.create_fact("Item", Map([("base", cwe_int(1L))])).id().unwrap_or("")
+  let show = async fn() { eng.list_tasks(driver, "item_derived").map(t => (if t.host_record_id == Some(a) { "a" } else if t.host_record_id == Some(b) { "b" } else { "?" }) + ":" + t.status.to_db_string()).join(",") }
+  let before = show()
+  let _ = tw.update_fact("Item", @storage.MatchExp::Eq("id", cwe_text(a)), Map([("base", cwe_int(2L))]))
+  println("I " + db + (if two { " Properties target" } else { " Property target (control)" }) + ": tasks " + before + " ; after a is computed synchronously: " + show() + " ; rows " + cwe_item_state(ctrl))
+}
+
+///|
+async test "z51i a synchronous result for one row and the pending task of another" {
+  for two in [false, true] {
+    let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    z51i_run("sqlite", d, two)
+    d.close()
+    let _ : Unit = @driver.with_isolated_pg_db("z51inv" + (if two { "2" } else { "1" }), async fn(pg) { z51i_run("postgres", pg, two) })
+  }
+}
+
+///|
+async test "z51i the public invalidation of one row's tasks on a target without rows" {
+  let config = @core.AsyncConfig::new()
+  let schema = z51v_schema(Some(config))
+  let cbs = @computations.ComputationCallbacks::new()
+  z51v_down(cbs)
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, d, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  let eng = @async_computations.AsyncComputationEngine::new()
+  eng.register(@async_computations.AsyncComputationDef::new("up", @runtime.ComputationTarget::Global("g1"), data_dep_sources=["Src"], watched_properties=Map([("Src", ["base"])]), config~, skip_setup_init=Some(true),
+    compute=fn(_c, _h) { @async_computations.AsyncComputeOutcome::Async(args=Json::null(), freshness_key=None) }, async_return=fn(_r, _a, _b) { @async_computations.AsyncReturnApplyResult::NoOp }))
+  eng.attach(ctrl)
+  ctrl.setup()
+  let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("base", cwe_int(1L))]))
+  let n = eng.list_tasks(d, "up").length()
+  let r = try eng.invalidate_unapplied_tasks(ctrl, "up", @async_computations.AsyncInvalidationScope::PropertyHost("no-such-row")).to_string() catch { e => @debug.to_string(e).replace_all(old="\n", new=" ") }
+  println("I Global target, scope of one row: tasks " + n.to_string() + ", result " + r + ", left " + eng.list_tasks(d, "up").length().to_string())
+  d.close()
+}

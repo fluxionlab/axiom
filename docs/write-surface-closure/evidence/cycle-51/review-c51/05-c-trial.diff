@@ -1,0 +1,150 @@
+diff --git a/src/async_computations/handle.mbt b/src/async_computations/handle.mbt
+index 4acee8d..76c3330 100644
+--- a/src/async_computations/handle.mbt
++++ b/src/async_computations/handle.mbt
+@@ -205,38 +205,8 @@ async fn apply_return_result_in_tx(
+     AsyncReturnApplyResult::Value(new_val) =>
+       match target {
+         @runtime.ComputationTarget::Global(key) => {
+-          let old_val = ctx.get_global_value(key)
+-          if old_val != Some(new_val) {
+-            ctx.set_owned_global_value(key, new_val)
+-            let new_fields : Map[String, @driver.SqlValue] = Map([])
+-            new_fields.set("key", @driver.SqlValue::Text(key))
+-            new_fields.set("value", new_val)
+-            let old_rec = match old_val {
+-              Some(ov) => {
+-                let ofields : Map[String, @driver.SqlValue] = Map([])
+-                ofields.set("key", @driver.SqlValue::Text(key))
+-                ofields.set("value", ov)
+-                Some(@storage.Record::new(fields=ofields))
+-              }
+-              None => None
+-            }
+-            let kind = match old_val {
+-              None => @core.MutationEventKind::Create
+-              Some(_) => @core.MutationEventKind::Update
+-            }
+-            Some(
+-              @storage.RecordMutationEvent::new(
+-                kind~,
+-                record_name=@runtime.real_dictionary_table_name,
+-                record_id=key,
+-                record=Some(@storage.Record::new(fields=new_fields)),
+-                old_record=old_rec,
+-                changed_keys=["value"],
+-              ),
+-            )
+-          } else {
+-            None
+-          }
++          ctx.set_owned_global_value(key, new_val)
++          None
+         }
+         @runtime.ComputationTarget::Property(entity~, property~) => {
+           match host_id {
+diff --git a/src/runtime/protocol.mbt b/src/runtime/protocol.mbt
+index 71fe7fb..d58138e 100644
+--- a/src/runtime/protocol.mbt
++++ b/src/runtime/protocol.mbt
+@@ -656,9 +656,48 @@ pub async fn ComputationContext::set_owned_global_value(
+   value : @driver.SqlValue,
+ ) -> Unit raise RuntimeError {
+   self.authorize_write(GlobalValue(key~))
+-  self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
++  match write_global_value_in_tx(self, key, value) {
++    Some(event) => self.report_write([event], [])
++    None => ()
++  }
++}
++
++///|
++/// Writes the dictionary entry `key` when its value changes and returns the
++/// event of the change. The storage layer reports none for a dictionary entry.
++async fn write_global_value_in_tx(
++  ctx : ComputationContext,
++  key : String,
++  value : @driver.SqlValue,
++) -> @storage.RecordMutationEvent? raise RuntimeError {
++  let old_value = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+     err => raise RuntimeError::Storage(err)
+   }
++  if old_value == Some(value) {
++    return None
++  }
++  ctx.storage.set_global_value_in_tx(@kernel.Cap::mint(), ctx.tx, key, value) catch {
++    err => raise RuntimeError::Storage(err)
++  }
++  let entry = fn(v : @driver.SqlValue) {
++    @storage.Record::new(
++      fields=Map([("key", @driver.SqlValue::Text(key)), ("value", v)]),
++    )
++  }
++  Some(
++    @storage.RecordMutationEvent::new(
++      kind=if old_value is None {
++        @core.MutationEventKind::Create
++      } else {
++        @core.MutationEventKind::Update
++      },
++      record_name=real_dictionary_table_name,
++      record_id=key,
++      record=Some(entry(value)),
++      old_record=old_value.map(entry),
++      changed_keys=["value"],
++    ),
++  )
+ }
+ 
+ ///|
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index 9f0c720..dfd38f9 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -1586,44 +1586,8 @@ async fn apply_computation_output(
+       match target {
+         ComputationTarget::Global(key) => {
+           authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+-          let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
+-            err => raise RuntimeError::Storage(err)
+-          }
+-          if old_val != Some(new_val) {
+-            ctx.storage.set_global_value_in_tx(
+-              @kernel.Cap::mint(),
+-              ctx.tx,
+-              key,
+-              new_val,
+-            ) catch {
+-              err => raise RuntimeError::Storage(err)
+-            }
+-            let new_fields : Map[String, @driver.SqlValue] = Map([])
+-            new_fields.set("key", @driver.SqlValue::Text(key))
+-            new_fields.set("value", new_val)
+-            let old_rec = match old_val {
+-              Some(ov) => {
+-                let ofields : Map[String, @driver.SqlValue] = Map([])
+-                ofields.set("key", @driver.SqlValue::Text(key))
+-                ofields.set("value", ov)
+-                Some(@storage.Record::new(fields=ofields))
+-              }
+-              None => None
+-            }
+-            let kind = match old_val {
+-              None => @core.MutationEventKind::Create
+-              Some(_) => @core.MutationEventKind::Update
+-            }
+-            emitted_out.push(
+-              @storage.RecordMutationEvent::new(
+-                kind~,
+-                record_name=real_dictionary_table_name,
+-                record_id=key,
+-                record=Some(@storage.Record::new(fields=new_fields)),
+-                old_record=old_rec,
+-                changed_keys=["value"],
+-              ),
+-            )
++          if write_global_value_in_tx(ctx, key, new_val) is Some(event) {
++            emitted_out.push(event)
+           }
+         }
+         ComputationTarget::Property(entity~, property~) =>

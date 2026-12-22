@@ -1,0 +1,353 @@
+diff --git a/src/async_computations/engine.mbt b/src/async_computations/engine.mbt
+index 6c4bc7d..34dbf23 100644
+--- a/src/async_computations/engine.mbt
++++ b/src/async_computations/engine.mbt
+@@ -1208,7 +1208,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
+       let apply_res = (entry.def.async_return)(rctx, task.result, task.args) catch {
+         err => raise lift_async_callback_error(entry.def.id, err)
+       }
+-      let global_event = apply_return_result_in_tx(
++      let global_event = apply_return_result_in_tx(entry.def.id, 
+         comp_ctx,
+         entry.def.target,
+         task.host_record_id,
+diff --git a/src/async_computations/handle.mbt b/src/async_computations/handle.mbt
+index 76c3330..e078baa 100644
+--- a/src/async_computations/handle.mbt
++++ b/src/async_computations/handle.mbt
+@@ -124,6 +124,7 @@ fn lift_async_callback_error(
+ ///|
+ /// Single authoritative writer replacing all records of a derived `Entity` inside `tx`.
+ async fn replace_entity_records_in_tx(
++  computation : String,
+   ctx : @runtime.ComputationContext,
+   entity_name : String,
+   new_records : Array[Map[String, @driver.SqlValue]],
+@@ -131,13 +132,14 @@ async fn replace_entity_records_in_tx(
+   let emitted : Array[@storage.RecordMutationEvent] = []
+   let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
+   for rec_fields in new_records {
+-    let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
++    let _ = @runtime.applying_output(computation, async fn() raise @runtime.RuntimeError { ctx.create_owned_entity(entity_name, rec_fields, emitted) })
+   }
+ }
+ 
+ ///|
+ /// Single authoritative writer replacing all links of a derived `Relation` inside `tx`.
+ async fn replace_relation_links_in_tx(
++  computation : String,
+   ctx : @runtime.ComputationContext,
+   relation_name : String,
+   new_links : Array[AsyncRelationLink],
+@@ -158,13 +160,13 @@ async fn replace_relation_links_in_tx(
+     }
+   }
+   for link in new_links {
+-    let _ = ctx.create_owned_relation(
++    let _ = @runtime.applying_output(computation, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+       relation_name,
+       link.source_id,
+       link.target_id,
+       emitted,
+       properties=link.properties,
+-    )
++    ) })
+   }
+ }
+ 
+@@ -173,6 +175,7 @@ async fn replace_relation_links_in_tx(
+ /// columns are written through `ctx`, which records their events. Returns the event of a
+ /// `Global` value, which has no storage event of its own, or `None`.
+ async fn apply_return_result_in_tx(
++  computation : String,
+   ctx : @runtime.ComputationContext,
+   target : @runtime.ComputationTarget,
+   host_id : String?,
+@@ -183,7 +186,7 @@ async fn apply_return_result_in_tx(
+     AsyncReturnApplyResult::EntityRecords(records) =>
+       match target {
+         @runtime.ComputationTarget::Entity(entity_name) => {
+-          replace_entity_records_in_tx(ctx, entity_name, records)
++          replace_entity_records_in_tx(computation, ctx, entity_name, records)
+           None
+         }
+         _ =>
+@@ -194,7 +197,7 @@ async fn apply_return_result_in_tx(
+     AsyncReturnApplyResult::RelationLinks(links) =>
+       match target {
+         @runtime.ComputationTarget::Relation(rel_name) => {
+-          replace_relation_links_in_tx(ctx, rel_name, links)
++          replace_relation_links_in_tx(computation, ctx, rel_name, links)
+           None
+         }
+         _ =>
+@@ -274,7 +277,7 @@ async fn execute_compute_outcome_in_tx(
+     AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
+     AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
+     AsyncComputeOutcome::SyncEntityRecords(records) => {
+-      let _ = apply_return_result_in_tx(
++      let _ = apply_return_result_in_tx(def.id, 
+         ctx,
+         def.target,
+         host_id,
+@@ -283,7 +286,7 @@ async fn execute_compute_outcome_in_tx(
+       @runtime.ComputationOutput::Mutations
+     }
+     AsyncComputeOutcome::SyncRelationLinks(links) => {
+-      let _ = apply_return_result_in_tx(
++      let _ = apply_return_result_in_tx(def.id, 
+         ctx,
+         def.target,
+         host_id,
+@@ -305,7 +308,7 @@ async fn execute_compute_outcome_in_tx(
+         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
+         AsyncReturnApplyResult::EntityRecords(_)
+         | AsyncReturnApplyResult::RelationLinks(_) => {
+-          let _ = apply_return_result_in_tx(ctx, def.target, host_id, applied)
++          let _ = apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
+           @runtime.ComputationOutput::Mutations
+         }
+         AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+diff --git a/src/computations/keyed_projection.mbt b/src/computations/keyed_projection.mbt
+index 0b0f901..96f5814 100644
+--- a/src/computations/keyed_projection.mbt
++++ b/src/computations/keyed_projection.mbt
+@@ -1217,13 +1217,13 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
+   if patch.length() == 0 {
+     return existing
+   }
+-  let updated = ctx.update_owned_entity(
++  let updated = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.update_owned_entity(
+     target_entity,
+     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
+     patch,
+     emitted,
+     old_record_policy=@storage.UpdateOldRecordPolicy::FullSnapshot,
+-  )
++  ) })
+   if updated.length() > 0 {
+     updated[0]
+   } else {
+@@ -1243,12 +1243,12 @@ async fn KeyedProjectionHandle::upsert_entity_with_retry(
+   emitted : Array[@storage.RecordMutationEvent],
+ ) -> @storage.UpsertOutcome raise @runtime.RuntimeError {
+   kp_run_with_upsert_race_retry(async fn() raise @runtime.RuntimeError {
+-    ctx.upsert_owned_entity_by_key(
++    @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.upsert_owned_entity_by_key(
+       target_entity,
+       self.spec.key_properties,
+       fields,
+       emitted,
+-    )
++    ) })
+   })
+ }
+ 
+@@ -1815,9 +1815,9 @@ async fn KeyedProjectionHandle::apply_relation_entry(
+           }
+         }
+         if diff_patch.length() > 0 {
+-          let _ = ctx.update_owned_relation_by_id(
++          let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.update_owned_relation_by_id(
+             target_relation, lid, diff_patch, emitted,
+-          )
++          ) })
+         }
+         return Some(lid)
+       }
+@@ -1825,23 +1825,23 @@ async fn KeyedProjectionHandle::apply_relation_entry(
+       if ex_s.length() > 0 && ex_t.length() > 0 {
+         let _ = ctx.delete_owned_relation(target_relation, ex_s, ex_t, emitted)
+       }
+-      let created = ctx.create_owned_relation(
++      let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+         target_relation,
+         entry.source_id,
+         entry.target_id,
+         emitted,
+         properties=entry.properties,
+-      )
++      ) })
+       created.id()
+     }
+     None => {
+-      let created = ctx.create_owned_relation(
++      let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+         target_relation,
+         entry.source_id,
+         entry.target_id,
+         emitted,
+         properties=entry.properties,
+-      )
++      ) })
+       if is_inline_fk {
+         None
+       } else {
+diff --git a/src/computations/transform.mbt b/src/computations/transform.mbt
+index ca64959..512b637 100644
+--- a/src/computations/transform.mbt
++++ b/src/computations/transform.mbt
+@@ -436,25 +436,25 @@ async fn TransformHandle::align_entity_source(
+             let patch : Map[String, @driver.SqlValue] = Map([])
+             fields.each(fn(k, v) { if k != "id" { patch.set(k, v) } })
+             if patch.length() > 0 && map_differs_from_record(patch, rec) {
+-              let _ = ctx.update_owned_entity(
++              let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.update_owned_entity(
+                 target_entity,
+                 @storage.MatchExp::Eq("id", @driver.SqlValue::Text(existing_id)),
+                 patch,
+                 emitted,
+-              )
++              ) })
+             }
+             next_entries.push({ index: i, id: existing_id, })
+           }
+           None => {
+-            let created = ctx.create_owned_entity(
++            let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_entity(
+               target_entity, fields, emitted,
+-            )
++            ) })
+             next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+           }
+         }
+       }
+       None => {
+-        let created = ctx.create_owned_entity(target_entity, fields, emitted)
++        let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_entity(target_entity, fields, emitted) })
+         next_entries.push({ index: i, id: created.id().unwrap_or(""), })
+       }
+     }
+@@ -597,13 +597,13 @@ async fn TransformHandle::align_relation_source(
+             target_id=Some(nt),
+           )
+           if existing.length() == 0 {
+-            let _ = ctx.create_owned_relation(
++            let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+               target_relation,
+               ns,
+               nt,
+               emitted,
+               properties=nprops,
+-            )
++            ) })
+           }
+           next_entries.push({
+             index: i,
+@@ -621,12 +621,12 @@ async fn TransformHandle::align_relation_source(
+             Some(existing_link) => {
+               if nprops.length() > 0 &&
+                 map_differs_from_record(nprops, existing_link) {
+-                let _ = ctx.update_owned_relation_by_id(
++                let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.update_owned_relation_by_id(
+                   target_relation,
+                   old.link_id,
+                   nprops,
+                   emitted,
+-                )
++                ) })
+               }
+               next_entries.push({
+                 index: i,
+@@ -636,13 +636,13 @@ async fn TransformHandle::align_relation_source(
+               })
+             }
+             None => {
+-              let created = ctx.create_owned_relation(
++              let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+                 target_relation,
+                 ns,
+                 nt,
+                 emitted,
+                 properties=nprops,
+-              )
++              ) })
+               next_entries.push({
+                 index: i,
+                 link_id: created.id().unwrap_or(""),
+@@ -653,13 +653,13 @@ async fn TransformHandle::align_relation_source(
+           }
+         }
+       None => {
+-        let created = ctx.create_owned_relation(
++        let created = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+           target_relation,
+           ns,
+           nt,
+           emitted,
+           properties=nprops,
+-        )
++        ) })
+         let lid = if is_inline_fk { "" } else { created.id().unwrap_or("") }
+         next_entries.push({
+           index: i,
+@@ -1276,7 +1276,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
+           for item in items {
+             match item {
+               TransformRowOutput::EntityRow(fields) => {
+-                let _ = ctx.create_owned_entity(target_entity, fields, emitted)
++                let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_entity(target_entity, fields, emitted) })
+               }
+               TransformRowOutput::RelationLink(..) =>
+                 raise @runtime.RuntimeError::ComputationFailed(
+@@ -1305,13 +1305,13 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
+                 target_id~,
+                 properties~,
+               ) => {
+-                let _ = ctx.create_owned_relation(
++                let _ = @runtime.applying_output(self.handle_id, async fn() raise @runtime.RuntimeError { ctx.create_owned_relation(
+                   target_relation,
+                   source_id,
+                   target_id,
+                   emitted,
+                   properties~,
+-                )
++                ) })
+               }
+               TransformRowOutput::EntityRow(_) =>
+                 raise @runtime.RuntimeError::ComputationFailed(
+diff --git a/src/runtime/pkg.generated.mbti b/src/runtime/pkg.generated.mbti
+index f69e842..6d8c75c 100644
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
+@@ -12,6 +12,8 @@ import {
+ }
+ 
+ // Values
++pub async fn[T] applying_output(String, async () -> T raise RuntimeError) -> T raise RuntimeError
++
+ pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationTarget?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
+ 
+ pub let clock_tick_event_record_name : String
+diff --git a/src/runtime/scheduler.mbt b/src/runtime/scheduler.mbt
+index dfd38f9..08ff8df 100644
+--- a/src/runtime/scheduler.mbt
++++ b/src/runtime/scheduler.mbt
+@@ -1397,6 +1397,27 @@ async fn hard_delete_host_in_tx(
+   }
+ }
+ 
++///|
++/// Runs a write the framework makes for rows the computation `computation`
++/// returned; a refusal of the authorization rule is that computation's failure.
++pub async fn[T] applying_output(
++  computation : String,
++  write : async () -> T raise RuntimeError,
++) -> T raise RuntimeError {
++  write() catch {
++    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
++      raise RuntimeError::ComputationFailed(
++        computation~,
++        message="output attempted to write unowned property '" +
++          field +
++          "' on '" +
++          entity +
++          "'",
++      )
++    err => raise err
++  }
++}
++
+ ///|
+ /// Applies the authorization rule to a write the framework is about to make for
+ /// the output a computation returned. A refusal is the computation's failure,

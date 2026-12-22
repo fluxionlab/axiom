@@ -1,0 +1,27 @@
+# variant 3 (review c51): lane a re-adjudicates 12 locked rows in place (classified.py) and adds 20 new rows in its own file;
+# lane b adds 20 new rows in its own file. placeholder text only.
+set -u; X=$1; T=$X/q6/tree; cd $T; O=$X/q6/out
+D=docs/write-surface-closure/evidence/cycle-6/derive; P=docs/write-surface-closure/population.md
+gg() { git -c user.name=t -c user.email=t@localhost "$@"; }
+regen() { python3 -B $D/gen_population.py $D > "$O/p.tmp" && cp "$O/p.tmp" $P; }
+chk() { python3 -B $D/disposition.py check docs/write-surface-closure/write-surface-closure.md $P | grep -E '^(violations|missing)' | tr '\n' ' '; }
+mk() { python3 -B "$X/q6/mk.py" "$@"; }
+git checkout -q -f base2
+inplace() { python3 - $D/classified.py <<'PY'
+import sys; p=sys.argv[1]; s=open(p,encoding='utf-8').read()
+L="# in place\nfor _r in ('HX-001','HX-078','HX-080','HX-081','TR-150','TR-151','TR-152','TR-153','TR-154','TR-155','TR-156','TR-157','TR-159','TR-160','TR-161','TR-162'):\n    if _r in ROWS: ROWS[_r] = (ROWS[_r][0], ROWS[_r][1], ROWS[_r][2].replace('前提：', '前提已成立（占位）：'), ROWS[_r][3] + '复核占位。')\n\n"
+k='# One input file per adjudication batch'; assert s.count(k)==1
+open(p,'w',encoding='utf-8').write(s.replace(k,L+k))
+PY
+}
+git checkout -q -B a3 base2; inplace; mk file a $D; regen; echo "lane a $(chk)"; git add -A; gg commit -qm a3
+git checkout -q -B b3 base2; mk file b $D; regen; echo "lane b $(chk)"; git add -A; gg commit -qm b3
+git checkout -q -B serial3 a3; mk file b $D; regen; cp $P $O/serial3.md; echo "serial $(chk)"; git add -A; gg commit -qm s3
+git checkout -q -B serial3r b3; inplace; mk file a $D; regen; cmp $P $O/serial3.md && echo "b then a serial: identical"
+git add -A; gg commit -qm s3r
+for o in "a3 b3" "b3 a3"; do set -- $o
+  git checkout -q -B m3 $1; gg merge $2 -m m 2>&1 | grep CONFLICT
+  grep -nE '已归类 [0-9]+|未归类 [0-9]+' $P | head -4 | cut -c1-160
+  regen; cmp $P $O/serial3.md && echo "merge $1<-$2 + regenerate: byte-identical to serial; $(chk)"
+  git add -A; gg commit -qm m3
+done
