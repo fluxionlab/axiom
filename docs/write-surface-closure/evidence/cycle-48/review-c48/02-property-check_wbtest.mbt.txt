@@ -22,8 +22,11 @@ fn rc48_pick(state : Ref[UInt], n : Int) -> Int {
 
 ///|
 /// The structural identity, computed here without the kernel's key or
-/// canonicalization: kind, record, and the set of columns as a sorted list.
-fn rc48_identity(t : @runtime.ComputationTarget) -> String {
+/// canonicalization: kind, record or name, and the set of columns as a sorted
+/// array. Compared with `==` on the value, not through a string encoding.
+fn rc48_identity(
+  t : @runtime.ComputationTarget,
+) -> (String, String, String, Array[String]) {
   match t {
     @runtime.ComputationTarget::Properties(record~, properties~) => {
       let set : Map[String, Bool] = Map([])
@@ -35,14 +38,19 @@ fn rc48_identity(t : @runtime.ComputationTarget) -> String {
         cols.push(k)
       }
       cols.sort()
-      "Properties\u{0}" + record + "\u{0}" + cols.map(fn(c) { "\u{1}" + c }).join("")
+      ("Properties", record, "", cols)
     }
     @runtime.ComputationTarget::Property(entity~, property~) =>
-      "Property\u{0}" + entity + "\u{0}" + property
-    @runtime.ComputationTarget::Global(n) => "Global\u{0}" + n
-    @runtime.ComputationTarget::Entity(n) => "Entity\u{0}" + n
-    @runtime.ComputationTarget::Relation(n) => "Relation\u{0}" + n
+      ("Property", entity, property, [])
+    @runtime.ComputationTarget::Global(n) => ("Global", n, "", [])
+    @runtime.ComputationTarget::Entity(n) => ("Entity", n, "", [])
+    @runtime.ComputationTarget::Relation(n) => ("Relation", n, "", [])
   }
+}
+
+///|
+fn rc48_lp(s : String) -> String {
+  s.length().to_string() + ":" + s
 }
 
 ///|
@@ -163,11 +171,54 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
   ]
   let generated : Array[@runtime.ComputationTarget] = fixed.copy()
   let state : Ref[UInt] = Ref(48U)
+  let declared_lists : Array[Array[String]] = [
+    ["name", "note"],
+    ["nc", "nbx"],
+    ["a", "b", "c"],
+  ]
   for _i = 0; _i < 20000; _i = _i + 1 {
     let record = records[rc48_pick(state, records.length())]
-    if rc48_pick(state, 5) == 0 {
+    let roll = rc48_pick(state, 10)
+    if roll < 4 {
+      // A mutation of a declared column list: reorder, repeat a column,
+      // replace one by a token, or join two neighbours with a separator.
+      let cols = declared_lists[rc48_pick(state, declared_lists.length())].copy()
+      let ops = rc48_pick(state, 4)
+      for _k = 0; _k < ops; _k = _k + 1 {
+        match rc48_pick(state, 5) {
+          0 => {
+            let i = rc48_pick(state, cols.length())
+            let j = rc48_pick(state, cols.length())
+            let t = cols[i]
+            cols[i] = cols[j]
+            cols[j] = t
+          }
+          1 => cols.push(cols[rc48_pick(state, cols.length())])
+          2 => cols[rc48_pick(state, cols.length())] = tokens[rc48_pick(state, tokens.length())]
+          3 =>
+            if cols.length() >= 2 {
+              let a = cols.remove(0)
+              let b = cols.remove(0)
+              let sep = [",", ".", "_", "]", "\\"][rc48_pick(state, 5)]
+              cols.insert(0, a + sep + b)
+            }
+          _ => ()
+        }
+      }
+      let rec = if rc48_pick(state, 4) == 0 { record } else { "Acct" }
+      generated.push(Properties(record=rec, properties=cols))
+    } else if roll < 6 {
       generated.push(
         Property(entity=record, property=tokens[rc48_pick(state, tokens.length())]),
+      )
+    } else if roll < 7 {
+      let name = tokens[rc48_pick(state, tokens.length())]
+      generated.push(
+        match rc48_pick(state, 3) {
+          0 => Global(name)
+          1 => Entity(name)
+          _ => Relation(name)
+        },
       )
     } else {
       let n = rc48_pick(state, 5)
@@ -181,13 +232,23 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
   let failures : Array[String] = []
   let mut admitted = 0
   let mut refused = 0
+  let mut register_refused = 0
   for i, target in generated {
-    let def = rc48_def("d" + i.to_string(), target, config)
-    let entry = {
-      def,
-      task_table_name: resolve_task_table_name(def.target, def.config),
+    let id = "d" + i.to_string()
+    let def = rc48_def(id, target, config)
+    let engine = AsyncComputationEngine::new()
+    let registered = try {
+      engine.register(def)
+      true
+    } catch {
+      _ => false
     }
-    match pin_refusal(entry, declared) {
+    if !registered {
+      register_refused = register_refused + 1
+      continue
+    }
+    let entry = engine.entries[0]
+    match admission_refusal(entry, declared) {
       Some(_) => refused = refused + 1
       None => {
         admitted = admitted + 1
@@ -200,9 +261,11 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
           continue
         }
         let b = same[0]
-        let def_name = resolve_task_table_name(target, config)
+        // What the engine uses for this definition, against what the binding
+        // (and the migration, through the same derivation from the binding) names.
+        let def_name = engine.task_table_name(id)
         let b_name = resolve_task_table_name(b, config)
-        let def_fresh = resolve_freshness_key(target, config, None, Json::null(), None)
+        let def_fresh = resolve_freshness_key(entry.def.target, entry.def.config, None, Json::null(), None)
         let b_fresh = resolve_freshness_key(b, config, None, Json::null(), None)
         if def_name != b_name || def_fresh != b_fresh {
           failures.push(
@@ -222,7 +285,8 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
     }
   }
   // (3) key <-> identity over all generated targets and the bound ones.
-  let by_key : Map[String, String] = Map([])
+  let by_key : Map[String, (String, String, String, Array[String])] = Map([])
+  // Indexed by a length-prefixed (injective) rendering of the identity value.
   let by_identity : Map[String, String] = Map([])
   let mut key_failures = 0
   for t in generated.copy()..append(bound) {
@@ -237,19 +301,26 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
       }
       _ => by_key.set(k, id)
     }
-    match by_identity.get(id) {
+    let index = rc48_lp(id.0) +
+      rc48_lp(id.1) +
+      rc48_lp(id.2) +
+      id.3.map(rc48_lp).join("")
+    match by_identity.get(index) {
       Some(other) if other != k => {
         key_failures = key_failures + 1
         if key_failures <= 5 {
           failures.push("one target, two keys: " + other + " / " + k)
         }
       }
-      _ => by_identity.set(id, k)
+      Some(_) => ()
+      None => by_identity.set(index, k)
     }
   }
   println(
     "RC48-PROPERTY generated " +
     generated.length().to_string() +
+    " register refused " +
+    register_refused.to_string() +
     " admitted " +
     admitted.to_string() +
     " refused " +
@@ -268,4 +339,6 @@ async test "rc48 trial: admitted definitions name the binding's target, task tab
   }
   sqlite.close()
   assert_eq(failures.length(), 0)
+  // The check is only as good as the admitted cases it sees.
+  assert_true(admitted >= 1000)
 }
