@@ -1020,7 +1020,7 @@ pub using @computations {type StateMachineHandle}
 
 pub using @core {type StateMachineSpec}
 
-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
+pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
 
 pub using @core {type StateNodeSpec}
 

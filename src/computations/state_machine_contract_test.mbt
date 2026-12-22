@@ -1712,7 +1712,6 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
       Map([("level", @driver.SqlValue::Text("critical"))]),
       emitted,
     )
-    emitted
   })
   callbacks.register_state_mutation("emit_alert_resolved", async fn(
     ctx,
@@ -1728,7 +1727,6 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
     }
     let emitted : Array[@storage.RecordMutationEvent] = []
     let _ = ctx.delete_owned_entity("SmAlert", @storage.MatchExp::All, emitted)
-    emitted
   })
   callbacks.register_state_mutation("emit_alert_failing", async fn(
     ctx,
@@ -1778,11 +1776,10 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
               emitted,
               properties=Map([("phase", @driver.SqlValue::Text("active"))]),
             )
-            emitted
           }
-          _ => []
+          _ => ()
         }
-      _ => []
+      _ => ()
     }
   })
   callbacks.register_state_mutation("emit_peer_teardown", async fn(
@@ -1810,11 +1807,10 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
           (Some(String(src)), Some(String(tgt))) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
             let _ = ctx.delete_owned_relation("SmPeerLink", src, tgt, emitted)
-            emitted
           }
-          _ => []
+          _ => ()
         }
-      _ => []
+      _ => ()
     }
   })
   callbacks.register_state_mutation("emit_pin_create", async fn(
@@ -1842,11 +1838,10 @@ async fn verify_q04_c2_s2_entity_relation_state_machine_suite(
           (Some(String(src)), Some(String(tgt))) => {
             let emitted : Array[@storage.RecordMutationEvent] = []
             let _ = ctx.create_owned_relation("SmPinRel", src, tgt, emitted)
-            emitted
           }
-          _ => []
+          _ => ()
         }
-      _ => []
+      _ => ()
     }
   })
 
@@ -2836,7 +2831,6 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
       Map([("note", @driver.SqlValue::Text("matched_pair"))]),
       emitted,
     )
-    emitted
   })
   callbacks.register_state_mutation("d14_rel_mut", async fn(
     ctx,
@@ -2848,7 +2842,6 @@ async fn verify_d_c14_01_relation_endpoint_trigger_match(
     let _ = ctx.create_owned_relation(
       "D14DerivedRel", special_parent, special_child, emitted,
     )
-    emitted
   })
 
   let ctrl = @runtime.Controller::new(schema, driver)

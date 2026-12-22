@@ -180,7 +180,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn plan_incremental(
     Some(h) =>
       match h.plan_incremental {
         Some(pf) =>
-          match pf(event) {
+          match pf(event_for_callback(event)) {
             @runtime.IncrementalPlan::Skip(reason) => {
               self.trace.record_skip()
               @runtime.IncrementalPlan::Skip(reason)
@@ -254,7 +254,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
           )
         }
         match h.resolve_target_ids {
-          Some(resolver) => return resolver(ctx, event)
+          Some(resolver) => return resolver(ctx, event_for_callback(event))
           None =>
             return resolve_event_property_default_target_ids(ctx, entity, event)
         }
@@ -262,7 +262,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn resolve_target_ids(
       let has_custom_plan = match self.lookup_handlers() {
         Some(h) => {
           match h.resolve_target_ids {
-            Some(resolver) => return resolver(ctx, event)
+            Some(resolver) => return resolver(ctx, event_for_callback(event))
             None => ()
           }
           h.plan_incremental is Some(_)
@@ -373,7 +373,7 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn compute_incremental
     Some(inc_fn) => {
       let selected_keys : Array[String] = match handlers.plan_incremental {
         Some(pf) =>
-          match pf(event) {
+          match pf(event_for_callback(event)) {
             @runtime.IncrementalPlan::Incremental(keys, _) => keys
             _ => []
           }
@@ -388,7 +388,13 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn compute_incremental
         Some(selected_keys),
       )
       let effective_last = self.clamp_last_value(last_value)
-      let out = inc_fn(ctx, event, host_id, effective_last, resolved)
+      let out = inc_fn(
+        ctx,
+        event_for_callback(event),
+        host_id,
+        effective_last,
+        resolved,
+      )
       match out {
         @runtime.ComputationOutput::Skip => self.trace.record_skip()
         @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
@@ -426,7 +432,12 @@ pub impl @runtime.ComputationHandle for CustomHandle with fn apply_event(
       )
     Some(ev_fn) => {
       let effective_current = self.clamp_last_value(current_value)
-      let out = ev_fn(ctx, event, host_id, effective_current)
+      let out = ev_fn(
+        ctx,
+        event_for_callback(event),
+        host_id,
+        effective_current,
+      )
       match out {
         @runtime.ComputationOutput::Skip => self.trace.record_skip()
         @runtime.ComputationOutput::FullRecomputeFallback(_) => ()

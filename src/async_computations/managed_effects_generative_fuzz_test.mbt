@@ -692,7 +692,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
         ),
       ) {
       @storage.CasUpdateOutcome::Applied(_) =>
-        @runtime.ComputationOutput::Mutations(sla_events)
+        @runtime.ComputationOutput::Mutations
       _ => @runtime.ComputationOutput::Skip
     }
   }
@@ -769,7 +769,7 @@ impl @runtime.ComputationHandle for FuzzJobRsmHandle with fn apply_event(
   )
   match cas_res {
     @storage.CasUpdateOutcome::Applied(_) =>
-      @runtime.ComputationOutput::Mutations(out_events)
+      @runtime.ComputationOutput::Mutations
     _ => @runtime.ComputationOutput::Skip
   }
 }

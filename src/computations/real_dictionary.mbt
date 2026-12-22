@@ -194,7 +194,7 @@ pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn plan_increm
   }
   match self.lookup_plan_fn() {
     Some(pf) => {
-      let plan = pf(event)
+      let plan = pf(event_for_callback(event))
       match plan {
         @runtime.IncrementalPlan::Skip(_) => self.trace.record_skip()
         _ => ()
@@ -257,7 +257,7 @@ pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_inc
     Some(inc_fn) => {
       let selected_keys : Array[String] = match self.lookup_plan_fn() {
         Some(pf) =>
-          match pf(event) {
+          match pf(event_for_callback(event)) {
             @runtime.IncrementalPlan::Incremental(keys, _) => keys
             _ => []
           }
@@ -275,7 +275,7 @@ pub impl @runtime.ComputationHandle for RealDictionaryHandle with fn compute_inc
           Some(selected_keys),
         )
       }
-      let out = inc_fn(ctx, event, last_value, resolved)
+      let out = inc_fn(ctx, event_for_callback(event), last_value, resolved)
       match out {
         @runtime.ComputationOutput::Skip => self.trace.record_skip()
         @runtime.ComputationOutput::FullRecomputeFallback(_) => ()

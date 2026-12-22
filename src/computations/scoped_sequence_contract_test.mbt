@@ -1576,7 +1576,7 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
           Map([("summary", @driver.SqlValue::Text("created:" + code))]),
           emitted,
         )
-        @runtime.ComputationOutput::Mutations(emitted)
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )
@@ -1606,7 +1606,7 @@ async fn verify_q04_c2_q2_custom_event_and_registry_suite(
                 let _ = ctx.create_owned_relation(
                   "CeOrderTag", oid, tid, emitted,
                 )
-                @runtime.ComputationOutput::Mutations(emitted)
+                @runtime.ComputationOutput::Mutations
               }
               _ => @runtime.ComputationOutput::Skip
             }
@@ -3128,7 +3128,7 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
           Map([("msg", @driver.SqlValue::Text("ok"))]),
           emitted,
         )
-        @runtime.ComputationOutput::Mutations(emitted)
+        @runtime.ComputationOutput::Mutations
       }),
     ),
   )
@@ -3161,7 +3161,7 @@ async fn verify_d_c14_02_custom_use_last_value_clamp(
         if sid.length() > 0 && tid.length() > 0 {
           let emitted : Array[@storage.RecordMutationEvent] = []
           let _ = ctx.create_owned_relation("D14CEvRel", sid, tid, emitted)
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         } else {
           @runtime.ComputationOutput::Skip
         }

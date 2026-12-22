@@ -1500,7 +1500,7 @@ async fn run_computation_context_encapsulation_negative_suite(
             ]),
             emitted,
           )
-          return @axiom.ComputationOutput::Mutations(emitted)
+          return @axiom.ComputationOutput::Mutations
         }
         let _ = ctx.create_owned_entity(
           "EncapOwnedMirror",
@@ -1510,7 +1510,7 @@ async fn run_computation_context_encapsulation_negative_suite(
           ]),
           emitted,
         )
-        @axiom.ComputationOutput::Mutations(emitted)
+        @axiom.ComputationOutput::Mutations
       }),
     ),
   )

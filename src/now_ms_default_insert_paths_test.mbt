@@ -1151,7 +1151,7 @@ async fn nmd_async_return_run(drv : &@driver.DatabaseDriver) -> Unit {
           nmd_fields(label, "default"),
           emitted,
         )
-        @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+        @async_computations.AsyncReturnApplyResult::Mutations
       },
     ),
   )

@@ -124,7 +124,7 @@ async test "event_dep_exact_interaction_preserves_auto_get_readonly" {
             Map([("note", @driver.SqlValue::Text("archived:" + iname))]),
             emitted,
           )
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }),
       ),
     )

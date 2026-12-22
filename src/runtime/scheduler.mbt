@@ -1505,6 +1505,10 @@ async fn apply_record_patch_in_tx(
 }
 
 ///|
+/// Writes what `output` leaves to the scheduler and collects into
+/// `emitted_out` the events to propagate: first those of the writes the
+/// computation made through `ctx`, whatever the variant is, then those of the
+/// writes made here (and by the hooks an `AsyncScheduled` output is handed to).
 async fn apply_computation_output(
   handle : &ComputationHandle,
   ctx : ComputationContext,
@@ -1515,6 +1519,7 @@ async fn apply_computation_output(
   emitted_out : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
   let target = handle.target()
+  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
   match output {
     ComputationOutput::Skip => ()
     ComputationOutput::FullRecomputeFallback(_) => ()
@@ -1522,18 +1527,15 @@ async fn apply_computation_output(
       for hook in hooks {
         hook.on_async_scheduled(ctx, handle.id(), target, host_id, payload)
       }
+      emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))
       for ahook in async_hooks {
         ahook.on_async_scheduled(ctx.tx, handle.id(), target, host_id, payload)
       }
     }
-    ComputationOutput::Mutations(muts) => {
+    ComputationOutput::Mutations =>
       for ahook in async_hooks {
         ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
       }
-      for m in muts {
-        emitted_out.push(m)
-      }
-    }
     ComputationOutput::RecordPatch(patch) => {
       for ahook in async_hooks {
         ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
@@ -2139,11 +2141,33 @@ async fn Scheduler::propagate_with_insert_clock(
         _ => None
       }
 
+      // Events of a derived relation also wake the computations that name it
+      // as a relation source.
+      let extra_keys = match target {
+        ComputationTarget::Relation(rel_name) =>
+          [rel_name, "relation:" + rel_name]
+        _ => []
+      }
+      let propagate_own_event = fn(em : @storage.RecordMutationEvent) -> Unit {
+        events.push(em)
+        record_created(em)
+        self.route_event(
+          em,
+          rank + 1,
+          false,
+          pending,
+          extra_source_keys=extra_keys,
+        )
+      }
+
       let resolve_and_drain_auto_created = async fn(
         ev : @storage.RecordMutationEvent,
       ) -> (Array[String?], Map[String, Bool]) raise RuntimeError {
         let auto_start = auto_created_events.length()
         let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
+          propagate_own_event(em)
+        }
         let newly_auto_created : Map[String, Bool] = Map([])
         if auto_created_events.length() > auto_start {
           let end_len = auto_created_events.length()
@@ -2189,7 +2213,7 @@ async fn Scheduler::propagate_with_insert_clock(
           if !item.1 {
             all_initial_wave = false
           }
-          batch_events.push(item.0)
+          batch_events.push(detached_event(item.0))
         }
         if all_initial_wave || initialized_hosts.is_empty() {
           let skip_hosts : Map[String, Bool] = Map([])
@@ -2197,33 +2221,33 @@ async fn Scheduler::propagate_with_insert_clock(
           if all_initial_wave {
             initialized_hosts.each(fn(k, _v) { skip_hosts.set(k, true) })
           }
-          match
-            handle.compute_batch_incremental(
-              handle_ctx, batch_events, skip_hosts,
-            ) {
-            Some(batch_emitted) => {
-              for em in batch_emitted {
-                for ahook in async_hooks {
-                  ahook.on_sync_output_produced(
-                    tx,
-                    handle.id(),
-                    target,
-                    Some(em.record_id),
-                  )
-                }
-                events.push(em)
-                record_created(em)
-                self.route_event(em, rank + 1, false, pending)
+          let processed = handle.compute_batch_incremental(
+            handle_ctx, batch_events, skip_hosts,
+          )
+          for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {
+            if processed {
+              for ahook in async_hooks {
+                ahook.on_sync_output_produced(
+                  tx,
+                  handle.id(),
+                  target,
+                  Some(em.record_id),
+                )
               }
-              continue
             }
-            None => ()
+            propagate_own_event(em)
+          }
+          if processed {
+            continue
           }
         }
       }
 
       for item in pending[node_idx] {
-        let (ev, is_initial_wave) = item
+        let (recorded, is_initial_wave) = item
+        // The computation gets a copy of its own: what it does to the event
+        // reaches neither the other readers nor the outbox.
+        let ev = detached_event(recorded)
         let emitted : Array[@storage.RecordMutationEvent] = []
         match handle.kind() {
           ComputationKind::DataBased => {
@@ -2242,6 +2266,9 @@ async fn Scheduler::propagate_with_insert_clock(
                       payload,
                     )
                   }
+                  emitted.append(
+                    handle_ctx.take_recorded_events(@kernel.Cap::mint()),
+                  )
                   for ahook in async_hooks {
                     ahook.on_async_scheduled(
                       tx,
@@ -2327,6 +2354,7 @@ async fn Scheduler::propagate_with_insert_clock(
           }
           ComputationKind::EventBased => {
             let hosts = resolve_target_hosts(handle, handle_ctx, ev)
+            emitted.append(handle_ctx.take_recorded_events(@kernel.Cap::mint()))
             for host_id in hosts {
               let current_val = read_target_current_value(
                 handle_ctx, target, host_id,
@@ -2345,21 +2373,8 @@ async fn Scheduler::propagate_with_insert_clock(
             }
           }
         }
-        let extra_keys = match target {
-          ComputationTarget::Relation(rel_name) =>
-            [rel_name, "relation:" + rel_name]
-          _ => []
-        }
         for em in emitted {
-          events.push(em)
-          record_created(em)
-          self.route_event(
-            em,
-            rank + 1,
-            false,
-            pending,
-            extra_source_keys=extra_keys,
-          )
+          propagate_own_event(em)
         }
       }
     }

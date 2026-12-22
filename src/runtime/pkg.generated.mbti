@@ -242,6 +242,7 @@ pub fn ComputationContext::schema(Self) -> @core.Schema
 pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise RuntimeError
 pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
 pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
+pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
 pub fn ComputationContext::tx_id(Self) -> Int64
 pub async fn ComputationContext::update_owned_entity(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], old_record_policy? : @storage.UpdateOldRecordPolicy) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::update_owned_property(Self, String, String, String, @driver.SqlValue, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
@@ -268,7 +269,7 @@ pub(all) struct ComputationNode {
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
   RecordPatch(Map[String, @driver.SqlValue])
-  Mutations(Array[@storage.RecordMutationEvent])
+  Mutations
   Skip
   AsyncScheduled(@json.Json)
   FullRecomputeFallback(String)
@@ -891,7 +892,7 @@ pub(open) trait ComputationHandle {
   async fn resolve_target_ids(Self, ComputationContext, @storage.RecordMutationEvent) -> Array[String] raise RuntimeError
   async fn compute_full(Self, ComputationContext, String?) -> ComputationOutput raise RuntimeError
   async fn compute_incremental(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
-  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Bool raise RuntimeError = _
   async fn apply_event(Self, ComputationContext, @storage.RecordMutationEvent, String?, @driver.SqlValue?) -> ComputationOutput raise RuntimeError
 }
 

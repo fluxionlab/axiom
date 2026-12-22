@@ -972,7 +972,8 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn resolve_target_i
           match self.callbacks {
             Some(cbs) =>
               match cbs.get_transform_event_target(self.spec.callback_name) {
-                Some(resolver) => return resolver(ctx, event)
+                Some(resolver) =>
+                  return resolver(ctx, event_for_callback(event))
                 None => ()
               }
             None => ()
@@ -1039,7 +1040,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           write_tf_source_index(ctx, self.handle_id, next_index)
           self.trace.record_full_recompute()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1085,7 +1086,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           write_tf_source_index(ctx, self.handle_id, next_index)
           self.trace.record_full_recompute()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1171,7 +1172,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           update_tf_source_index_entry(ctx, self.handle_id, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1206,7 +1207,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           update_tf_source_index_entry(ctx, self.handle_id, source_id, kept)
           self.trace.record_incremental()
           if emitted.length() > 0 {
-            @runtime.ComputationOutput::Mutations(emitted)
+            @runtime.ComputationOutput::Mutations
           } else {
             @runtime.ComputationOutput::Skip
           }
@@ -1266,7 +1267,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
       match self.target_scope {
         @runtime.ComputationTarget::Entity(target_entity) => {
           let ev_fn = self.require_event_fn()
-          let items = ev_fn(ctx, event)
+          let items = ev_fn(ctx, event_for_callback(event))
           if items.length() == 0 {
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
@@ -1287,11 +1288,11 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
             }
           }
           self.trace.record_incremental()
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }
         @runtime.ComputationTarget::Relation(target_relation) => {
           let ev_fn = self.require_event_fn()
-          let items = ev_fn(ctx, event)
+          let items = ev_fn(ctx, event_for_callback(event))
           if items.length() == 0 {
             self.trace.record_skip()
             return @runtime.ComputationOutput::Skip
@@ -1322,12 +1323,13 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn apply_event(
             }
           }
           self.trace.record_incremental()
-          @runtime.ComputationOutput::Mutations(emitted)
+          @runtime.ComputationOutput::Mutations
         }
         @runtime.ComputationTarget::Property(..)
         | @runtime.ComputationTarget::Global(_) => {
           let ev_prop_fn = self.require_event_property_fn()
-          match ev_prop_fn(ctx, event, host_id, current_value) {
+          match
+            ev_prop_fn(ctx, event_for_callback(event), host_id, current_value) {
             Some(v) => {
               self.trace.record_incremental()
               @runtime.ComputationOutput::Value(v)

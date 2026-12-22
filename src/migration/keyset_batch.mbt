@@ -1598,6 +1598,7 @@ async fn run_batched_short_tx_phase2(
               }
               let batch_events : Array[@storage.RecordMutationEvent] = []
               apply_migration_computation_output_in_tx(
+                comp_ctx,
                 controller.storage(@kernel.Cap::mint()),
                 tx,
                 item.data_context,
@@ -1700,6 +1701,7 @@ async fn run_batched_short_tx_phase2(
                     err => raise MigrationError::Runtime(err)
                   }
                   apply_migration_computation_output_in_tx(
+                    comp_ctx,
                     controller.storage(@kernel.Cap::mint()),
                     tx,
                     item.data_context,

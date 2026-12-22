@@ -260,7 +260,7 @@ fn efa_engine(
             for row in rows {
               let _ = rctx.comp_ctx.create_owned_entity("Doc", row, emitted)
             }
-            @async_computations.AsyncReturnApplyResult::Mutations(emitted)
+            @async_computations.AsyncReturnApplyResult::Mutations
           }
           ReplaceEntityRecords =>
             @async_computations.AsyncReturnApplyResult::EntityRecords(rows)

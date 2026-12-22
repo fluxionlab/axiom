@@ -127,8 +127,8 @@ async fn replace_entity_records_in_tx(
   ctx : @runtime.ComputationContext,
   entity_name : String,
   new_records : Array[Map[String, @driver.SqlValue]],
-  emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
+  let emitted : Array[@storage.RecordMutationEvent] = []
   let _ = ctx.delete_owned_entity(entity_name, @storage.MatchExp::All, emitted)
   for rec_fields in new_records {
     let _ = ctx.create_owned_entity(entity_name, rec_fields, emitted)
@@ -141,8 +141,8 @@ async fn replace_relation_links_in_tx(
   ctx : @runtime.ComputationContext,
   relation_name : String,
   new_links : Array[AsyncRelationLink],
-  emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
+  let emitted : Array[@storage.RecordMutationEvent] = []
   let existing = ctx.find_relations(relation_name)
   let seen_pairs : Map[String, Bool] = Map([])
   for row in existing {
@@ -169,25 +169,23 @@ async fn replace_relation_links_in_tx(
 }
 
 ///|
-/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`, collecting all
-/// resulting `RecordMutationEvent`s into `emitted` for downstream propagation.
+/// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. The rows and
+/// columns are written through `ctx`, which records their events. Returns the event of a
+/// `Global` value, which has no storage event of its own, or `None`.
 async fn apply_return_result_in_tx(
   ctx : @runtime.ComputationContext,
   target : @runtime.ComputationTarget,
   host_id : String?,
   result : AsyncReturnApplyResult,
-  emitted : Array[@storage.RecordMutationEvent],
-) -> Unit raise @runtime.RuntimeError {
+) -> @storage.RecordMutationEvent? raise @runtime.RuntimeError {
   match result {
-    AsyncReturnApplyResult::NoOp => ()
-    AsyncReturnApplyResult::Mutations(muts) =>
-      for m in muts {
-        emitted.push(m)
-      }
+    AsyncReturnApplyResult::NoOp | AsyncReturnApplyResult::Mutations => None
     AsyncReturnApplyResult::EntityRecords(records) =>
       match target {
-        @runtime.ComputationTarget::Entity(entity_name) =>
-          replace_entity_records_in_tx(ctx, entity_name, records, emitted)
+        @runtime.ComputationTarget::Entity(entity_name) => {
+          replace_entity_records_in_tx(ctx, entity_name, records)
+          None
+        }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::EntityRecords is only valid for Entity targets",
@@ -195,8 +193,10 @@ async fn apply_return_result_in_tx(
       }
     AsyncReturnApplyResult::RelationLinks(links) =>
       match target {
-        @runtime.ComputationTarget::Relation(rel_name) =>
-          replace_relation_links_in_tx(ctx, rel_name, links, emitted)
+        @runtime.ComputationTarget::Relation(rel_name) => {
+          replace_relation_links_in_tx(ctx, rel_name, links)
+          None
+        }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::RelationLinks is only valid for Relation targets",
@@ -224,7 +224,7 @@ async fn apply_return_result_in_tx(
               None => @core.MutationEventKind::Create
               Some(_) => @core.MutationEventKind::Update
             }
-            emitted.push(
+            Some(
               @storage.RecordMutationEvent::new(
                 kind~,
                 record_name=@runtime.real_dictionary_table_name,
@@ -234,9 +234,11 @@ async fn apply_return_result_in_tx(
                 changed_keys=["value"],
               ),
             )
+          } else {
+            None
           }
         }
-        @runtime.ComputationTarget::Property(entity~, property~) =>
+        @runtime.ComputationTarget::Property(entity~, property~) => {
           match host_id {
             Some(rid) =>
               if ctx.table_map().is_relation_or_relation_view(entity) {
@@ -246,7 +248,11 @@ async fn apply_return_result_in_tx(
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
                       ctx.update_owned_property(
-                        entity, rid, property, new_val, emitted,
+                        entity,
+                        rid,
+                        property,
+                        new_val,
+                        [],
                       )
                     }
                 }
@@ -260,13 +266,19 @@ async fn apply_return_result_in_tx(
                   Some(rec) =>
                     if rec.get(property) != Some(new_val) {
                       ctx.update_owned_property(
-                        entity, rid, property, new_val, emitted,
+                        entity,
+                        rid,
+                        property,
+                        new_val,
+                        [],
                       )
                     }
                 }
               }
             None => ()
           }
+          None
+        }
         @runtime.ComputationTarget::Properties(..)
         | @runtime.ComputationTarget::Entity(_)
         | @runtime.ComputationTarget::Relation(_) =>
@@ -290,29 +302,24 @@ async fn execute_compute_outcome_in_tx(
   match outcome {
     AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
     AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
-    AsyncComputeOutcome::SyncMutations(muts) =>
-      @runtime.ComputationOutput::Mutations(muts)
+    AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
     AsyncComputeOutcome::SyncEntityRecords(records) => {
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      apply_return_result_in_tx(
+      let _ = apply_return_result_in_tx(
         ctx,
         def.target,
         host_id,
         AsyncReturnApplyResult::EntityRecords(records),
-        emitted,
       )
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::SyncRelationLinks(links) => {
-      let emitted : Array[@storage.RecordMutationEvent] = []
-      apply_return_result_in_tx(
+      let _ = apply_return_result_in_tx(
         ctx,
         def.target,
         host_id,
         AsyncReturnApplyResult::RelationLinks(links),
-        emitted,
       )
-      @runtime.ComputationOutput::Mutations(emitted)
+      @runtime.ComputationOutput::Mutations
     }
     AsyncComputeOutcome::Resolved(result~, args~) => {
       let rctx : AsyncReturnContext = {
@@ -326,34 +333,15 @@ async fn execute_compute_outcome_in_tx(
       }
       match applied {
         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
-        AsyncReturnApplyResult::EntityRecords(records) => {
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          apply_return_result_in_tx(
-            ctx,
-            def.target,
-            host_id,
-            AsyncReturnApplyResult::EntityRecords(records),
-            emitted,
-          )
-          @runtime.ComputationOutput::Mutations(emitted)
+        AsyncReturnApplyResult::EntityRecords(_)
+        | AsyncReturnApplyResult::RelationLinks(_) => {
+          let _ = apply_return_result_in_tx(ctx, def.target, host_id, applied)
+          @runtime.ComputationOutput::Mutations
         }
-        AsyncReturnApplyResult::RelationLinks(links) => {
-          let emitted : Array[@storage.RecordMutationEvent] = []
-          apply_return_result_in_tx(
-            ctx,
-            def.target,
-            host_id,
-            AsyncReturnApplyResult::RelationLinks(links),
-            emitted,
-          )
-          @runtime.ComputationOutput::Mutations(emitted)
-        }
-        AsyncReturnApplyResult::Mutations(muts) =>
-          @runtime.ComputationOutput::Mutations(muts)
-        AsyncReturnApplyResult::NoOp =>
-          // Emitting empty Mutations still triggers `on_sync_output_produced` so
-          // pending/success tasks for this context are invalidated on Resolved short-circuit.
-          @runtime.ComputationOutput::Mutations([])
+        AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>
+          // `Mutations` still triggers `on_sync_output_produced`, so pending/success tasks
+          // for this context are invalidated on a `Resolved` short-circuit that is a no-op.
+          @runtime.ComputationOutput::Mutations
       }
     }
     AsyncComputeOutcome::Async(args~, freshness_key~) => {

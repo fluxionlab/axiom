@@ -58,17 +58,20 @@ pub fn ComputationTarget::source_key(self : ComputationTarget) -> String {
 /// - `Value(v)`: scalar/column result persisted by the scheduler to a `Global` or `Property` target.
 /// - `RecordPatch(patch)`: multi-column atomic patch persisted by the scheduler to a `Properties`
 ///   (or single `Property`) target in a single `UPDATE` emitting one consolidated mutation event.
-/// - `Mutations(events)`: transactional `RecordMutationEvent`s produced by an `Entity` or `Relation`
-///   computation handle so the scheduler propagates them downstream and initializes derived properties
-///   on newly created records.
-/// - `Skip`: no state change.
+/// - `Mutations`: the output of this invocation is what it wrote through its `ComputationContext`
+///   (an `Entity` or `Relation` computation); the scheduler has nothing left to write.
+/// - `Skip`: the scheduler has nothing to write.
 /// - `AsyncScheduled(payload)`: defer execution via `RuntimeHook::on_async_scheduled`.
 /// - `FullRecomputeFallback(reason)`: fall back to `compute_full`.
+///
+/// The variant only says what the scheduler itself still has to write. Every write an invocation
+/// made through its `ComputationContext` is propagated downstream whatever the variant is, from
+/// the events the storage layer reported for it.
 #derive(Eq, Debug)
 pub(all) enum ComputationOutput {
   Value(@driver.SqlValue)
   RecordPatch(Map[String, @driver.SqlValue])
-  Mutations(Array[@storage.RecordMutationEvent])
+  Mutations
   Skip
   AsyncScheduled(Json)
   FullRecomputeFallback(String)
@@ -128,6 +131,13 @@ pub struct ComputationContext {
   priv active_owner : ComputationTarget?
   priv allow_external_process_fence : Bool
   priv auto_created_host_events : Array[@storage.RecordMutationEvent]?
+  /// The events the storage layer reported for the writes made through the
+  /// write methods of this context, in write order: the only source of the
+  /// propagation of those writes (`take_recorded_events`). They share no
+  /// mutable part with anything a write method hands out. Contexts derived by
+  /// `with_owner_scope` record into the same array. `None` for the context of
+  /// a runtime hook, whose events are propagated from what the hook returns.
+  priv recorded_events : Array[@storage.RecordMutationEvent]?
 }
 
 ///|
@@ -150,6 +160,7 @@ pub fn ComputationContext::new(
     active_owner: active_owner.map(fn(t) { t.owned_copy() }),
     allow_external_process_fence: false,
     auto_created_host_events: None,
+    recorded_events: Some([]),
   }
 }
 
@@ -173,6 +184,7 @@ fn ComputationContext::with_full_old_record_entities(
     active_owner: None,
     allow_external_process_fence: false,
     auto_created_host_events,
+    recorded_events: Some([]),
   }
 }
 
@@ -195,6 +207,7 @@ fn ComputationContext::for_runtime_hook(
     active_owner: None,
     allow_external_process_fence: true,
     auto_created_host_events: None,
+    recorded_events: None,
   }
 }
 
@@ -215,6 +228,63 @@ fn ComputationContext::with_owner_scope(
     active_owner: owner.map(fn(t) { t.owned_copy() }),
     allow_external_process_fence: false,
     auto_created_host_events: self.auto_created_host_events,
+    recorded_events: self.recorded_events,
+  }
+}
+
+///|
+/// A copy of `event` that shares no mutable part with it: the field maps, the
+/// values inside its relations and the changed keys are all new.
+fn detached_event(
+  event : @storage.RecordMutationEvent,
+) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=event.kind,
+    record_name=event.record_name,
+    record_id=event.record_id,
+    record=event.record.map(fn(r) { r.clone() }),
+    old_record=event.old_record.map(fn(r) { r.clone() }),
+    changed_keys=event.changed_keys.copy(),
+  )
+}
+
+///|
+/// Records the events of one write (`written`, filled by the storage layer)
+/// and hands them to the caller of the write method through `emitted`. Runs
+/// when the write returns and when it raises: a statement that failed after
+/// changing some rows has reported those rows.
+fn ComputationContext::report_write(
+  self : ComputationContext,
+  written : Array[@storage.RecordMutationEvent],
+  emitted : Array[@storage.RecordMutationEvent],
+) -> Unit {
+  match self.recorded_events {
+    Some(recorded) =>
+      for ev in written {
+        recorded.push(detached_event(ev))
+      }
+    None => ()
+  }
+  for ev in written {
+    emitted.push(ev)
+  }
+}
+
+///|
+/// Takes the events recorded since the last call: what the computation wrote
+/// through this context (and the contexts derived from it) in between. The
+/// caller propagates them; every recorded event is returned exactly once.
+pub fn ComputationContext::take_recorded_events(
+  self : ComputationContext,
+  _cap : @kernel.Cap,
+) -> Array[@storage.RecordMutationEvent] {
+  match self.recorded_events {
+    Some(recorded) => {
+      let taken = recorded.copy()
+      recorded.clear()
+      taken
+    }
+    None => []
   }
 }
 
@@ -626,12 +696,14 @@ pub async fn ComputationContext::create_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
   self.require_entity_owner(entity_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   insert_entity_row_in_tx(
     self.storage,
     self.tx,
     entity_name,
     fields,
-    emitted,
+    written,
     self.insert_clock_ms,
   )
 }
@@ -648,13 +720,15 @@ pub async fn ComputationContext::update_owned_entity(
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_entity_owner(entity_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.update_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     entity_name,
     match_exp,
     patch,
-    emitted,
+    written,
     old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
@@ -672,13 +746,15 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise RuntimeError {
   self.require_entity_owner(entity_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   upsert_entity_row_by_key_in_tx(
     self.storage,
     self.tx,
     entity_name,
     key_properties,
     fields,
-    emitted,
+    written,
     self.insert_clock_ms,
   )
 }
@@ -693,12 +769,14 @@ pub async fn ComputationContext::delete_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_entity_owner(entity_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.delete_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     entity_name,
     match_exp,
-    emitted,
+    written,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -716,6 +794,8 @@ pub async fn ComputationContext::create_owned_relation(
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
   self.require_relation_owner(relation_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   insert_relation_link_in_tx(
     self.storage,
     self.tx,
@@ -723,7 +803,7 @@ pub async fn ComputationContext::create_owned_relation(
     source_id,
     target_id,
     properties,
-    emitted,
+    written,
     self.insert_clock_ms,
   )
 }
@@ -739,13 +819,15 @@ pub async fn ComputationContext::update_owned_relation_by_id(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
   self.require_relation_owner(relation_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.update_relation_by_id_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     relation_name,
     link_id,
     patch,
-    emitted,
+    written,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -762,13 +844,15 @@ pub async fn ComputationContext::delete_owned_relation(
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_relation_owner(relation_name)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.delete_relation_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     relation_name,
     source_id,
     target_id,
-    emitted,
+    written,
   ) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -811,7 +895,7 @@ pub async fn ComputationContext::ensure_group_host_by_key(
     match self.auto_created_host_events {
       Some(buf) =>
         for ev in local_events {
-          buf.push(ev)
+          buf.push(detached_event(ev))
         }
       None => ()
     }
@@ -833,6 +917,8 @@ pub async fn ComputationContext::update_owned_property(
   self.require_property_owner(record_name, property)
   let patch : Map[String, @driver.SqlValue] = Map([])
   patch.set(property, value)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   if self.storage.table_map.is_relation_or_relation_view(record_name) {
     let _ = self.storage.update_relation_by_id_in_tx(
       @kernel.Cap::mint(),
@@ -840,7 +926,7 @@ pub async fn ComputationContext::update_owned_property(
       record_name,
       record_id,
       patch,
-      emitted,
+      written,
     ) catch {
       err => raise RuntimeError::Storage(err)
     }
@@ -851,7 +937,7 @@ pub async fn ComputationContext::update_owned_property(
       record_name,
       @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
       patch,
-      emitted,
+      written,
       old_record_policy=self.update_old_record_policy(record_name),
     ) catch {
       err => raise RuntimeError::Storage(err)
@@ -870,13 +956,15 @@ pub async fn ComputationContext::atomic_delta_owned(
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
   self.require_patch_properties_owned(entity_name, deltas)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.atomic_delta_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     entity_name,
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     deltas,
-    emitted,
+    written,
     old_record_policy=self.effective_old_record_policy(old_record_policy),
   ) catch {
     err => raise RuntimeError::Storage(err)
@@ -898,13 +986,15 @@ pub async fn ComputationContext::compare_and_set_owned(
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
   self.require_patch_properties_owned(entity_name, patch)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.compare_and_set_record_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     entity_name,
     record_id,
     patch,
-    emitted,
+    written,
     expected_state~,
     expected_version~,
     expected_fence~,
@@ -928,13 +1018,15 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
   expected_fence~ : (String, @driver.SqlValue)? = None,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
   self.require_patch_properties_owned(relation_name, patch)
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.compare_and_set_relation_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     relation_name,
     link_id,
     patch,
-    emitted,
+    written,
     expected_state~,
     expected_version~,
     expected_fence~,
@@ -975,13 +1067,15 @@ pub async fn ComputationContext::advance_external_process_fence(
         field="attempt_fence",
       )
   }
+  let written : Array[@storage.RecordMutationEvent] = []
+  defer self.report_write(written, emitted)
   self.storage.update_in_tx(
     @kernel.Cap::mint(),
     self.tx,
     proc.host_entity,
     @storage.MatchExp::Eq("id", @driver.SqlValue::Text(record_id)),
     Map([(proc.attempt_fence_property, @driver.SqlValue::Int(next_fence))]),
-    emitted,
+    written,
     old_record_policy=self.effective_old_record_policy(
       @storage.UpdateOldRecordPolicy::PlanDriven,
     ),
@@ -1063,12 +1157,16 @@ pub(open) trait ComputationHandle {
     String?,
     @driver.SqlValue?,
   ) -> ComputationOutput raise RuntimeError
+  /// Offers all pending events of a data-based computation at once. `true`:
+  /// the computation has processed them. `false`: the scheduler goes on to
+  /// deliver them one by one. The writes made through the context are
+  /// propagated in both cases.
   async fn compute_batch_incremental(
     Self,
     ComputationContext,
     Array[@storage.RecordMutationEvent],
     Map[String, Bool],
-  ) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
+  ) -> Bool raise RuntimeError = _
   async fn apply_event(
     Self,
     ComputationContext,
@@ -1095,7 +1193,7 @@ impl ComputationHandle with fn compute_batch_incremental(
   _events,
   _skip_hosts,
 ) {
-  None
+  false
 }
 
 ///|

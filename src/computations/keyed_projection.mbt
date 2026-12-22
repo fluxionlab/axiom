@@ -2671,7 +2671,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
 
   self.trace.record_full_recompute()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }
@@ -2853,7 +2853,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
 
   self.trace.record_full_recompute()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }
@@ -3187,7 +3187,7 @@ pub impl @runtime.ComputationHandle for KeyedProjectionHandle with fn compute_in
   }
   self.trace.record_incremental()
   if emitted.length() > 0 {
-    @runtime.ComputationOutput::Mutations(emitted)
+    @runtime.ComputationOutput::Mutations
   } else {
     @runtime.ComputationOutput::Skip
   }
