@@ -1,0 +1,24 @@
+# method and scripts: evidence/cycle-53/lane-b-m06-acceptor/population/. Renamed: the seven write methods of BusinessTransactionScope.
+## 70ce422
+# moon check --target js on the renamed tree: no error
+async_computations/async_freshness_and_orphan_test.mbt 1243 'run_c1_s5_orphan_parking_and_displacement' {'bt.delete_fact': 1}
+async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 195 'run_bt_direct_hooks_suite' {'bt.create_fact': 6, 'bt.update_fact': 1, 'bt.delete_fact': 1, 'bt.create_relation': 1, 'bt.update_relation': 1, 'bt.delete_relation': 1}
+async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 900 'run_bt_with_savepoint_suite' {'bt.create_fact': 1, 'sp.create_fact': 3, 'sp.update_fact': 1, 'bt.update_fact': 2}
+computations/agg_differential_oracle_test.mbt 2004 'run_m01_agg_diff_oracle_seed' {'bt.update_relation': 1, 'bt.update_fact': 2}
+computations/v21_ivm_auto_host_and_rsm_cas_test.mbt 366 'run_v21_auto_create_host_matrix' {'bt.create_fact': 2}
+computations/v21_mealy_rsm_and_atomic_init_test.mbt 700 'run_atomic_init_rules_case' {'btx.create_fact': 1, 'btx.create_facts_batch': 1}
+merged_and_downstream_freeze_test.mbt 499 'verify_d1_downstream_freeze_suite' {'bt.update_relation': 2}
+v21_batch_create_and_facade_test.mbt 9 'run_batch_create_full_stack' {'bt.create_facts_batch': 1, 'sp_bt.create_facts_batch': 1}
+8 30
+## the trial merge of 70ce422 and 39cf46a
+# moon check --target js on the renamed tree: no error
+async_computations/async_freshness_and_orphan_test.mbt 1243 'run_c1_s5_orphan_parking_and_displacement' {'bt.delete_fact': 1}
+async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 195 'run_bt_direct_hooks_suite' {'bt.create_fact': 6, 'bt.update_fact': 1, 'bt.delete_fact': 1, 'bt.create_relation': 1, 'bt.update_relation': 1, 'bt.delete_relation': 1}
+async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt 900 'run_bt_with_savepoint_suite' {'bt.create_fact': 1, 'sp.create_fact': 3, 'sp.update_fact': 1, 'bt.update_fact': 2}
+computations/agg_differential_oracle_test.mbt 2004 'run_m01_agg_diff_oracle_seed' {'bt.update_relation': 1, 'bt.update_fact': 2}
+computations/v21_ivm_auto_host_and_rsm_cas_test.mbt 366 'run_v21_auto_create_host_matrix' {'bt.create_fact': 2}
+computations/v21_mealy_rsm_and_atomic_init_test.mbt 700 'run_atomic_init_rules_case' {'btx.create_fact': 1, 'btx.create_facts_batch': 1}
+merged_and_downstream_freeze_test.mbt 499 'verify_d1_downstream_freeze_suite' {'bt.update_relation': 2}
+v21_batch_create_and_facade_test.mbt 9 'run_batch_create_full_stack' {'bt.create_facts_batch': 1, 'sp_bt.create_facts_batch': 1}
+8 30
+# plus M6-04 (renamed for D-14, calls none of them): 9 units open, on both
