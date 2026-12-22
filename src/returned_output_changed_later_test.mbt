@@ -137,6 +137,8 @@ impl @driver.DatabaseDriver for RclDriver with fn try_acquire_advisory_lock(
 #derive(Debug)
 priv enum RclVia {
   Patch
+  PatchStep
+  PatchEvent
   DataTrack
   EventTrack
   Projection
@@ -179,7 +181,17 @@ fn rcl_schema(
     })
   }
   let spec = match via {
-    Patch =>
+    PatchEvent =>
+      @core.ComputationSpec::Custom(
+        @core.CustomComputationSpec::new(name="w", event_deps=[
+          @core.EventDepSpec::new(
+            "e",
+            "Src",
+            mutation_type=@core.MutationEventKind::Create,
+          ),
+        ]),
+      )
+    Patch | PatchStep =>
       @core.ComputationSpec::Custom(
         @core.CustomComputationSpec::new(name="w", data_deps=[source]),
       )
@@ -252,6 +264,7 @@ fn rcl_schema(
           ),
         ),
       ],
+      event_sources=[@core.EventSource::new("src_added", "Src")],
       outboxes=[
         @core.OutboxSpec::new(
           name="src_created",
@@ -264,6 +277,13 @@ fn rcl_schema(
         @core.ComputationBinding::new(
           id=Some("w"),
           target=match via {
+            // A custom computation finds the rows of an event itself only if
+            // it computes one column.
+            PatchStep | PatchEvent =>
+              @core.BindingTarget::Property(
+                record=if relation { "Lk" } else { "Out" },
+                property="code",
+              )
             Patch =>
               @core.BindingTarget::Properties(
                 record=if relation { "Lk" } else { "Out" },
@@ -334,26 +354,30 @@ async fn rcl_left(
 }
 
 ///|
-/// Three peers and one source row; for `Patch` the row, or the link, whose
-/// columns `w` computes.
+/// Three peers and one source row; if `w` returns a patch, also the row, or the
+/// link, whose columns it computes, and a source row after it.
 async fn rcl_facts(
   tw : @runtime.TestWriter,
   via : RclVia,
   relation : Bool,
 ) -> Unit raise Error {
-  if via is Patch && !relation {
+  let is_patch = via is (Patch | PatchStep | PatchEvent)
+  if is_patch && !relation {
     let _ = tw.create_fact("Out", Map([]))
-    return
+  } else {
+    for id in ["one", "two", "pushed"] {
+      let _ = tw.create_fact(
+        "Peer",
+        Map([("id", rcl_text(id)), ("label", rcl_text(id))]),
+      )
+    }
+    let source = tw.create_fact("Src", Map([("peer", rcl_text("one"))]))
+    if is_patch {
+      let _ = tw.create_relation("Lk", source.id().unwrap_or(""), "one")
+    }
   }
-  for id in ["one", "two", "pushed"] {
-    let _ = tw.create_fact(
-      "Peer",
-      Map([("id", rcl_text(id)), ("label", rcl_text(id))]),
-    )
-  }
-  let source = tw.create_fact("Src", Map([("peer", rcl_text("one"))]))
-  if via is Patch {
-    let _ = tw.create_relation("Lk", source.id().unwrap_or(""), "one")
+  if via is (PatchStep | PatchEvent) {
+    let _ = tw.create_fact("Src", Map([("peer", rcl_text("two"))]))
   }
 }
 
@@ -403,20 +427,46 @@ async fn rcl_rows_run(
   }
   let cbs = rcl_callbacks()
   match via {
-    Patch =>
+    Patch | PatchStep | PatchEvent => {
+      let patch = fn() {
+        let own = columns("one")
+        later.change = Some(fn() {
+          rcl_change_columns(own)
+          own["tagged"] = rcl_text("later")
+        })
+        @runtime.ComputationOutput::RecordPatch(own)
+      }
       cbs.register_custom_handlers(
         "w",
         @computations.CustomComputationHandlers::new(
+          plan_incremental=if via is PatchStep {
+            Some(fn(_ev) { @runtime.IncrementalPlan::Incremental([], false) })
+          } else {
+            None
+          },
           compute_full=Some(fn(_ctx, _hid, _deps) {
-            let own = columns("one")
-            later.change = Some(fn() {
-              rcl_change_columns(own)
-              own["tagged"] = rcl_text("later")
-            })
-            @runtime.ComputationOutput::RecordPatch(own)
+            if via is Patch {
+              patch()
+            } else {
+              @runtime.ComputationOutput::Skip
+            }
+          }),
+          compute_incremental=Some(fn(_ctx, _ev, _hid, _last, _deps) { patch() }),
+          apply_event=Some(fn(_ctx, _ev, _hid, _last) { patch() }),
+          resolve_target_ids=Some(async fn(
+            ctx,
+            _ev,
+          ) raise @runtime.RuntimeError {
+            let hosts = if relation {
+              ctx.find_relations("Lk")
+            } else {
+              ctx.find_records("Out")
+            }
+            hosts.map(fn(host) { host.id().unwrap_or("") })
           }),
         ),
       )
+    }
     DataTrack => cbs.register_transform_data("rows", fn(_ctx, r) { rows(r) })
     EventTrack =>
       cbs.register_transform_event("rows", fn(_ctx, ev) {
@@ -586,7 +636,12 @@ async fn rcl_check(
       }),
     )
     wanted.push(
-      name + (if via is Patch { "one/-/-" } else { "one/-/- two/-/-" }),
+      name +
+      (if via is (Patch | PatchStep | PatchEvent) {
+        "one/-/-"
+      } else {
+        "one/-/- two/-/-"
+      }),
     )
   }
   assert_eq(actual.join("\n"), wanted.join("\n"))
@@ -594,7 +649,14 @@ async fn rcl_check(
 
 ///|
 async test "returned output: a patch changed after it was returned is written as returned" {
-  rcl_check("patch", [(Patch, false), (Patch, true)])
+  rcl_check("patch", [
+    (Patch, false),
+    (Patch, true),
+    (PatchStep, false),
+    (PatchStep, true),
+    (PatchEvent, false),
+    (PatchEvent, true),
+  ])
 }
 
 ///|
@@ -1081,6 +1143,14 @@ priv enum RclTold {
 }
 
 ///|
+#derive(Debug)
+priv enum RclFrom {
+  Action
+  Source
+  Write
+}
+
+///|
 fn rcl_meddle(events : Array[@storage.RecordMutationEvent]) -> Unit {
   for event in events {
     if event.record is Some(record) {
@@ -1136,7 +1206,7 @@ impl @runtime.RuntimeHook for RclMeddler with fn on_async_scheduled(
 async fn rcl_meddler_run(
   driver : &@driver.DatabaseDriver,
   at : RclTold,
-  dispatched : Bool,
+  from : RclFrom,
 ) -> String raise Error {
   let config = @core.AsyncConfig::new()
   let schema = rcl_schema(AsyncDelivered, false, config)
@@ -1175,23 +1245,29 @@ async fn rcl_meddler_run(
   ctrl.register_action("AddSrc", async fn(writer, _ictx) {
     let _ = writer.create_fact("Src", Map([("peer", rcl_text("given"))]))
   })
-  ctrl.register_after_dispatch("AddSrc", fn(told) {
-    if at is AfterDispatch {
-      rcl_meddle(told.mutations)
-    }
-    Map([])
-  })
+  for name in ["AddSrc", "src_added"] {
+    ctrl.register_after_dispatch(name, fn(told) {
+      if at is AfterDispatch {
+        rcl_meddle(told.mutations)
+      }
+      Map([])
+    })
+  }
   ctrl.setup()
   meddler.at = at
-  if dispatched {
-    let _ = ctrl.dispatch(
-      "AddSrc",
-      @runtime.InteractionContext::new(user_id=Some("u")),
-    )
-  } else {
-    let _ = ctrl
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact("Src", Map([("peer", rcl_text("given"))]))
+  let ictx = @runtime.InteractionContext::new(
+    user_id=Some("u"),
+    payload=Map([("peer", rcl_text("given"))]),
+  )
+  match from {
+    Action => ignore(ctrl.dispatch("AddSrc", ictx))
+    Source => ignore(ctrl.dispatch_event_source("src_added", ictx))
+    Write =>
+      ignore(
+        ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("Src", Map([("peer", rcl_text("given"))])),
+      )
   }
   outbox
   .list_entries(driver, topic=Some("src.created"))
@@ -1205,16 +1281,100 @@ async fn rcl_meddler_run(
 async test "returned output: what the application is told of without a transaction is not what the framework goes on from" {
   let wrong : Array[String] = []
   for at in [Nothing, AfterPropagation, AfterDispatch, TaskScheduled] {
-    for dispatched in [true, false] {
+    for from in [Action, Source, Write] {
       let actual = rcl_on_both("told", driver => {
-        rcl_meddler_run(driver, at, dispatched)
+        rcl_meddler_run(driver, at, from)
       })
       if actual != "{\"peer\":\"given\"} {\"value\":\"given\"}" {
         wrong.push(
-          "\{@debug.to_string(at)}, dispatched \{dispatched}: \{actual}",
+          "\{@debug.to_string(at)}, \{@debug.to_string(from)}: \{actual}",
         )
       }
     }
   }
   assert_eq(wrong.join("\n"), "")
+}
+
+///|
+/// Notes the payload it is given, changes it, and runs a statement.
+priv struct RclNoter {
+  noted : Array[String]
+}
+
+///|
+impl @runtime.RuntimeHook for RclNoter with fn on_setup(_self, _s, _d) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RclNoter with fn before_commit(_self, _tx, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RclNoter with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for RclNoter with fn on_async_scheduled(
+  self,
+  ctx,
+  _comp_id,
+  _target,
+  _host_id,
+  payload,
+) {
+  self.noted.push(payload.stringify())
+  if payload is Object(fields) {
+    fields["changed"] = Json::boolean(true)
+  }
+  let _ = ctx.count("Src")
+}
+
+///|
+async test "returned output: a payload changed after a plan returned it is announced as returned" {
+  let actual = rcl_on_both("plan", async fn(inner) {
+    let later : RclLater = { change: None, }
+    let driver : RclDriver = { inner, later, }
+    let schema = rcl_schema(PatchStep, false, @core.AsyncConfig::new())
+    let cbs = rcl_callbacks()
+    cbs.register_custom_handlers(
+      "w",
+      @computations.CustomComputationHandlers::new(
+        plan_incremental=Some(fn(_ev) {
+          let nested : Map[String, Json] = Map([
+            ("value", Json::string("returned")),
+          ])
+          later.change = Some(fn() { nested["value"] = Json::string("later") })
+          @runtime.IncrementalPlan::Async(
+            Json::object(Map([("nested", Json::object(nested))])),
+          )
+        }),
+        compute_full=Some(fn(_ctx, _hid, _deps) {
+          @runtime.ComputationOutput::Skip
+        }),
+        resolve_target_ids=Some(fn(_ctx, _ev) { ["h"] }),
+      ),
+    )
+    let ctrl = @runtime.Controller::new(
+      schema,
+      driver,
+      registry=@computations.builtin_computation_registry(
+        schema,
+        callbacks=Some(cbs),
+      ),
+    )
+    let noter : RclNoter = { noted: [], }
+    ctrl.register_hook(noter)
+    ctrl.register_hook(noter)
+    ctrl.setup()
+    let tw = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = tw.create_fact("Out", Map([("id", rcl_text("h"))]))
+    noter.noted.clear()
+    let _ = tw.create_fact("Src", Map([("peer", rcl_text("p"))]))
+    noter.noted.join(" ")
+  })
+  let returned = "{\"nested\":{\"value\":\"returned\"}}"
+  assert_eq(actual, "\{returned} \{returned}")
 }
