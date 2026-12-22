@@ -216,3 +216,7 @@ src/runtime/write_authorization_wbtest.mbt:819:16
 Error: [4018]
 Failed with 1 warnings, 1 errors.
 Error: failed when checking project
+
+== 6. (added for this step) section 5's last check, with the one comparison of this step's white-box test
+#    (write_authorization_wbtest.mbt:819, a test) written as a pattern: exit 0
+Finished. moon: ran 2 tasks, now up to date (1 warnings, 0 errors)

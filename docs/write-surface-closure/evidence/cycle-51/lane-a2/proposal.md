@@ -51,7 +51,17 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 模块之外 | `python3 -I E/outsider51.py <提交> <native\|js> <暂存>/o51` | E1、N7 编译不过；E3 两种情形与 E4 被拒，没有新连接、没有新宿主行；声明了的对照 C4 照旧；native 与 js 相同 | `E/outsider/` |
 | 普查 | `bash E/census.sh cc6e9c7` | 第 5 节 | `E/census.txt` |
 | 编译事实 | `TMPDIR=<暂存> bash E/probes/facts.sh` | 第 6 节引用 | `E/probes/compile_facts.txt` |
-| 不得退化 | `bash E/run-gates.sh cc6e9c7 <暂存>` | R_GATES | `E/gates/compare.txt` |
+| 不得退化 | `bash E/run-gates.sh cc6e9c7 <暂存>` | 没有退化；与前半在 `36d36f6` 上的输出逐份对照，差别见表下 | `E/gates/compare.txt` |
+
+「不得退化」里与前半不同的各份：
+
+- `m04-initial`：17 个符号未加闸的从 1 降为 0（TR-158）。
+- `new-pub-lines`：多出的五个符号都对到 HX-151–HX-155，没有报缺。
+- `outsider43`：只差一句错误的文字，「RecordPatch attempted …」变为「output attempted …」，因为值与补丁现在走同一条路。类型、计算 id、列与记录不变。
+- `b7`（铸造点）：多两处铸造，经它们上溯到的公开函数从 105 个变为 113 个，多出的是内建聚合各 handle 的 `resolve_target_ids` 与外部过程引擎的钩子；裁定在第 (8) 步重跑时做。
+- `gates38`：只是 diffstat 随文件变化。
+- `closure`：残差 0，配对不符 0。提交时未取走的事件从 6 条变为 7 条，多的一条是本步白盒测试直接经上下文写的（`properties:Doc.[a]`），不经调度器。
+- `mut50.py` 只跑了涉及写方法与输出应用的 25 个变体（`gates/mut50-part-cc6e9c7.txt`）：22 个被抓到；3 个没有，与第 50 圈相同（围栏方法不记账、`compute_full` 自己返回 `FullRecomputeFallback`、自动建出的宿主事件不复制）。第 50 圈没有被抓到的三个迁移窗口变体（`Value`、`RecordPatch`、次序）现在被补充测试抓到。整套由验收者跑（N-84 (6)）。
 
 ## 4. P2：每种请求的红测试与正对照
 
@@ -94,7 +104,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 
 - **宿主建行**（N-80 (4)）：`ensure_entity_row_by_key_in_tx` 只由 `ensure_group_host_by_key` 调用，后者只由 `agg_common.mbt` 两处调用。没有别的到达路径；两处建出的宿主照旧进入传播。
 - **内建 handle 从绑定取用的授权参数**（第 6 节重新派生）：`auto_create_host` 与 `join_key`（`Min`、`Max`、`LatestBy` 先取规格里的）。规则都从已编译 schema 的绑定重新取，不用 handle 手里的。`target` 与 `id`：前者已钉住，后者的命名空间归 (6b)。
-- **「目标相同」只有一种定义**（复评 c46 (A4)）：非测试代码里比较目标都经 `source_key` / `canonical_key`（第 8 节），两者是同一处编码；前半的 `census.sh` 在本步提交上重跑，去掉 `ComputationTarget` 的 `Eq` 之后的结论不变（`E/census-keys.txt`）。
+- **「目标相同」只有一种定义**（复评 c46 (A4)）：非测试代码里比较目标都经 `source_key` / `canonical_key`（第 8 节），两者是同一处编码；前半的 `census.sh` 在本步提交上重跑：去掉 `ComputationTarget` 的 `Eq` 之后，报错的只有三处测试断言，其中一处是本步白盒测试新增的；三处都去掉后整个模块通过检查（`E/census-keys.txt` 第 5、6 节）。
 
 ## 6. 偏离、设计没有写明的取舍与请主 agent 知悉的事
 
