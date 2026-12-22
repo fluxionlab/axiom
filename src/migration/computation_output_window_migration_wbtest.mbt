@@ -276,3 +276,21 @@ async test "computation output window migration: what reads a rebuilt dictionary
     }
   }
 }
+
+///|
+async test "computation output window migration: a value the row has already is not reported" {
+  cowm_on_both(
+    "same_value",
+    @runtime.ComputationTarget::Property(entity="Doc", property="a"),
+    @runtime.ComputationOutput::Value(@driver.SqlValue::Int(1L)),
+    "a=1/-",
+  )
+  cowm_on_both(
+    "same_patch",
+    @runtime.ComputationTarget::Properties(record="Doc", properties=["a", "b"]),
+    @runtime.ComputationOutput::RecordPatch(
+      Map([("a", @driver.SqlValue::Int(1L)), ("b", @driver.SqlValue::Int(3L))]),
+    ),
+    "a=1/- then b=1/3",
+  )
+}

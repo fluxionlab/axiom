@@ -186,12 +186,14 @@ fn crp_machine() -> @core.ComputationSpec {
 
 ///|
 /// Migrates with every decision asked for approved, except that of deletions
-/// only those of `deletions`, all of them if it is not given.
+/// only those of `deletions`, all of them if it is not given; `decided` says
+/// what is decided of a computation, by id, other than what is recommended.
 async fn crp_migrate(
   engine : MigrationEngine,
   ctrl : @runtime.Controller,
   batch_size? : Int32,
   deletions? : Array[MigrationDecision],
+  decided? : Map[String, ComputationDecisionKind],
   seen~ : Array[String?] = [],
 ) -> String {
   let handler : EventRebuildHandlerFn = ctx => {
@@ -211,9 +213,10 @@ async fn crp_migrate(
       async_completion=Map([("default_async_handler", _ => None)]),
     )
     let diff = engine.generate_migration_diff(ctrl, handlers~)
-    let decisions = exec_test_build_decisions(diff).filter(d => {
-      deletions is None || !(d is MigrationDecision::DestructiveScope(..))
-    })
+    let decisions = exec_test_build_decisions(diff, comp_overrides?=decided).filter(d => {
+        deletions is None || !(d is MigrationDecision::DestructiveScope(..))
+      },
+    )
     decisions.append(deletions.unwrap_or([]))
     let _ = engine.migrate(
       ctrl,
@@ -818,8 +821,8 @@ async test "a computation that keeps no account of its rows stops no migration t
   let l1 = @core.BindingTarget::Relation("L1")
   let made = crp_rows_on_create()
   let anew = crp_own(name="anew")
-  // The computation, what it is after the migration, and the identity its
-  // record gets.
+  // The computation, what it is after the migration, the identity its record
+  // gets, and what is decided of the computation.
   let cases : Array[
     (
       @core.BindingTarget,
@@ -827,21 +830,25 @@ async test "a computation that keeps no account of its rows stops no migration t
       @core.ComputationSpec,
       String,
       Array[String]?,
+      ComputationDecisionKind?,
     ),
   ] = [
     // It is as it was, and another one is new.
-    (e1, made, made, "1", None),
-    (l1, made, made, "1", None),
-    (e1, anew, anew, "1", None),
-    (e1, crp_keyed(e1), crp_keyed(e1), "1", None),
+    (e1, made, made, "1", None, None),
+    (l1, made, made, "1", None, None),
+    (e1, anew, anew, "1", None, None),
+    (e1, crp_keyed(e1), crp_keyed(e1), "1", None, None),
     // The handler of the operator rebuilds what follows events.
-    (e1, made, made, "2", None),
-    (l1, made, made, "2", None),
+    (e1, made, made, "2", None, None),
+    (l1, made, made, "2", None, None),
     // All rows go when their identity changes.
-    (e1, made, crp_rows_of_src(), "1", Some(["name"])),
+    (e1, made, crp_rows_of_src(), "1", Some(["name"]), None),
+    // The operator leaves the rows as they are.
+    (e1, made, crp_rows_of_src(), "1", None, Some(StateOnly)),
+    (l1, made, crp_rows_of_src(), "1", None, Some(StateOnly)),
   ]
   for case in cases {
-    let (target, earlier, later, version, identity) = case
+    let (target, earlier, later, version, identity, decision) = case
     iskm_on_both("crp_not_asked", async fn(driver) {
       let engine = MigrationEngine::new()
       let rows = crp_row(target, false, false)
@@ -864,7 +871,12 @@ async test "a computation that keeps no account of its rows stops no migration t
         identity?,
       )
       let what = "\{@debug.to_string(later)} \{version}"
-      assert_eq((what, crp_migrate(engine, c2)), (what, "ok"))
+      let outcome = match decision {
+        None => crp_migrate(engine, c2)
+        Some(kind) =>
+          crp_migrate(engine, c2, decided=Map([("t", kind)]), deletions=[])
+      }
+      assert_eq((what, outcome), (what, "ok"))
       assert_eq((what, crp_contents(driver, c2, target)), (what, before))
       crp_add_source(c2, "s3")
       assert_eq((what, crp_contents(driver, c2, target).length()), (what, 3))
