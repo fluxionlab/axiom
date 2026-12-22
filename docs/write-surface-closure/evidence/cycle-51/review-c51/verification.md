@@ -104,6 +104,8 @@
 
 16 种键的声明：基线全部编译通过，其中 9 种此后每次写都被拒；试改上这 9 种在编译期被拒，其余 7 种不变。
 
+编译接受 ⇒ 运行期写得进去（探针 `zz_c51_viewkeys_wbtest`，用到 `zz_c51_keys_wbtest` 里的一个函数）：键列是关系的外键，计算与关系分别挂在基表、视图、合并实体、合并的输入上，16 种组合。试改上没有一种是「编译接受而写被拒」。运行期那段核对里放标记跑 8 个既有文件，进入 0 次。
+
 ## 4. (E) 手工给的序号
 
 `04-e-output.txt`、`04-e-trial.diff`，探针 `zz_c51_manual_test`。
@@ -112,6 +114,7 @@
 - 改行、按键 upsert 到已有的行：基线把 1 改成 900、901、空、`NaN` 都接受；`NaN` 在 SQLite 上存成空，在 PostgreSQL 上存成 `NaN`。试改上都拒绝，行不变。
 - 交来相同的号、不带号、改别的列：两边都接受。
 - 内建 `Transform`，实体与关系：来源的编号由 41 改 42、由无改 7，基线覆盖，试改拒绝。两种写在同一个事务里时先被拒的是实体，看不到关系一侧，所以另跑了一次只由关系的 `Transform` 传编号的（输出里 `ML` 开头的行）：关系一侧自己也被拒。这一次在全部试改之后跑，错误因此是 `ComputationFailed`。
+- 按 id 改关系行（`MR` 开头的行，两库）：基线把 1 改成 900、改成空都接受，试改拒绝；相同的号连同别的列一起交来，两边都接受。
 
 ## 5. (C) 全局值的事件
 
@@ -135,6 +138,14 @@
 
 `Transform` 的数据与事件两种轨道、`KeyedProjection`、异步当场应用、异步送达后应用，实体与关系各一次，共 10 种。基线都报 `DerivedFieldWriteForbidden`，试改都报 `ComputationFailed` 并带计算 id；两边行数都是 0。
 
+完整的迁移（`Y` 开头的行，探针 `zz_c51_migration_owner_wbtest`，两库）：第二版的计算交回的输出多带 `tagged` 一列。
+
+| 重算的计算 | 基线 | 试改 |
+|---|---|---|
+| `Transform` | `DerivedFieldWriteForbidden`，行不变 | `ComputationFailed`，行不变 |
+| `Property` 目标，返回 `RecordPatch` | **接受，`tagged` 被写成 `forged`** | 同左（试改没有动迁移的写） |
+| `KeyedProjection` | `UnrebuildableComputation` | 同左 |
+
 ## 7. (H) 任务与触发器的写
 
 读码（`5728649`）：
@@ -154,17 +165,17 @@
 
 ## 8. (D) 聚合回调改坏收到的记录
 
-`08-d-output.txt`，探针 `zz_c51_predicates_test`，只在基线上跑。六种聚合各带一个回调，前后各有一条按事件的计算记下收到的事件；对 `Src` 建三行、改一行、删一行。回调改坏记录与不改坏，各运行 36 次；别的计算收到的与被传播的事件，15 行逐字相同。
+`08-d-output.txt`，探针 `zz_c51_predicates_test`；native 在基线上跑，js 在试改上跑，结果相同。六种聚合各带一个回调，前后各有一条按事件的计算记下收到的事件；对 `Src` 建三行、改一行、删一行。回调改坏记录与不改坏，各运行 36 次；别的计算收到的与被传播的事件，15 行逐字相同。
 
 ## 9. 既有测试在试改上
 
 - `09-view-and-merged-files-on-trial-g.txt`：(G) 之后，涉及视图或合并实体的 57 个文件，native，逐个文件。
-- `09-existing-files-on-trial.txt`：全部试改之后，涉及授权、`KeyedProjection`、`Transform`、异步行、全局值与作废的 70 个文件，native，逐个文件。68 个通过。没有通过的两个文件共 6 个测试块：
-  - `computation_write_authorization_test.mbt`：1 块因 (E)，3 块因 (G)；
+- `09-existing-files-on-trial.txt`：全部试改之后，涉及授权、`KeyedProjection`、`Transform`、异步行、全局值与作废的 70 个文件，native，逐个文件。68 个通过。没有通过的两个文件共 9 个测试块（文件末尾是重跑得到的全部条目，前面两行被截短了）：
+  - `computation_write_authorization_test.mbt`：1 块因 (E)，3 块因 (F)，3 块因 (G)；
   - `write_authorization_wbtest.mbt`：1 块因 (E)，1 块因 (G)。
-- (C)、(F)、(H) 没有使任何一块失败。
+- (C)、(H) 没有使任何一块失败。
 - 另跑过一次 `src/async_computations` 整个包（74 块，通过），超出了「只跑单个测试文件」的限制，时长几十秒。
 
 ## 10. 没有跑的
 
-全量测试与 `ci.sh`（没有等到可以跑全量的通知）；既有测试在试改上的 js；迁移一侧的错误归属；编译对运行期宿主键核对的蕴含。
+全量测试与 `ci.sh`（没有等到可以跑全量的通知）；既有测试在试改上的 js；基线上的 js；迁移的写声明调用规则之后的行为（试改没有做这一条）。

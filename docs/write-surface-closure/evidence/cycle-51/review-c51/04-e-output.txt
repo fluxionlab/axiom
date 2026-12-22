@@ -95,3 +95,25 @@ ML postgres auto: note only: accepted | Out ((Text("auto2")), (Int(2))) ((Text("
 ML postgres given: num 41 -> 42: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
 ML postgres auto: num none -> 7: REFUSED ComputationFailed(   computation="tr",   message="output attempted to write unowned property 'n' on 'Lk'", ) | Out ((Text("auto2")), (Int(2))) ((Text("given2")), (Int(1))) Lk ((Text("auto2")), (Int(1))) ((Text("given2")), (Int(41)))
 Total tests: 2, passed: 2, failed: 0.
+
+## base (native): a relation's owner changes a link by id
+MR sqlite create: accepted | (Some(Int(1)), Some(Null))
+MR sqlite by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR sqlite by id n=900: accepted | (Some(Int(900)), Some(Text("y")))
+MR sqlite by id n=null: accepted | (Some(Null), Some(Text("y")))
+MR postgres create: accepted | (Some(Int(1)), Some(Null))
+MR postgres by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR postgres by id n=900: accepted | (Some(Int(900)), Some(Text("y")))
+MR postgres by id n=null: accepted | (Some(Null), Some(Text("y")))
+Total tests: 3, passed: 3, failed: 0.
+
+## trial (native): a relation's owner changes a link by id
+MR sqlite create: accepted | (Some(Int(1)), Some(Null))
+MR sqlite by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR sqlite by id n=900: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR sqlite by id n=null: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR postgres create: accepted | (Some(Int(1)), Some(Null))
+MR postgres by id same n, note: accepted | (Some(Int(1)), Some(Text("y")))
+MR postgres by id n=900: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+MR postgres by id n=null: REFUSED DerivedFieldWriteForbidden(entity="Lk", field="n") | (Some(Int(1)), Some(Text("y")))
+Total tests: 3, passed: 3, failed: 0.

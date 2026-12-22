@@ -68,3 +68,16 @@ src/storage/v2_storage_ddl_contracts_test.mbt: Total tests: 3, passed: 3, failed
 src/v2_patch_and_rsm_contracts_test.mbt: Total tests: 4, passed: 4, failed: 0. 
 src/vertical_spine_e2e_test.mbt: Total tests: 5, passed: 5, failed: 0. 
 src/vertical_spine_smoke_test.mbt: Total tests: 1, passed: 1, failed: 0. 
+
+## the two files above, every failing block (the lines above are cut short)
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:690 ("computation write authorization: updating an owned row with its own columns is accepted") failed: src/computation_write_authorization_test.mbt:97:3-100:4@fluxionlab/axiom FAILED: `"sqlite: 
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1631 ("computation write authorization: a grouped aggregate creates no host row by a column another computation owns") failed: fluxionlab/axiom/core.SchemaError.InvalidComputation
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1640 ("computation write authorization: a grouped aggregate creates no host row by the fence column of an external process") failed: fluxionlab/axiom/core.SchemaError.InvalidComputation
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1649 ("computation write authorization: a grouped aggregate creates no host row by the foreign key of a relation another computation owns") failed: fluxionlab/axiom/core.SchemaError.InvalidComput
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1322 ("computation write authorization: rows a delivered asynchronous result carries cannot hold the foreign key of a relation") failed: src/computation_write_authorization_test.mbt:97:3-100:4@fl
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1333 ("computation write authorization: rows an asynchronous computation returns cannot carry a column another computation owns") failed: src/computation_write_authorization_test.mbt:97:3-100:4@f
+[fluxionlab/axiom] test computation_write_authorization_test.mbt:1311 ("computation write authorization: rows an asynchronous computation returns at once cannot carry the foreign key of a relation") failed: src/computation_write_authorization_test.mbt:97:3-100
+Total tests: 49, passed: 42, failed: 7.
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:1391 ("write authorization: records that share a table with others are decided by their own declarations") failed: fluxionlab/axiom/core.SchemaError.InvalidComputation
+[fluxionlab/axiom] test runtime/write_authorization_wbtest.mbt:674 ("write authorization: every write method changes only what the table of its owner allows") failed: src/runtime/write_authorization_wbtest.mbt:796:3-796:23@fluxionlab/axiom FAILED: `[
+Total tests: 7, passed: 5, failed: 2.

@@ -137,3 +137,52 @@ async test "z51m transforms pass a sequence value on" {
     let _ : Unit = @axiom.with_isolated_pg_db("z51mt" + (if only_link { "l" } else { "" }), async fn(pg) { z51mt_run("postgres", pg, only_link) })
   }
 }
+
+///|
+/// A computation that owns a relation changes a link of it by id.
+async fn z51mr_run(db : String, driver : &@axiom.DatabaseDriver) -> Unit raise Error {
+  let schema = @axiom.Schema::compile([@axiom.SchemaModule::new("z51mr",
+    entities=[@axiom.Entity::new("Trig", properties=[@axiom.Property::string("mode"), @axiom.Property::string("peer")]), @axiom.Entity::new("Peer", properties=[@axiom.Property::string("label")])],
+    relations=[@axiom.Relation::new(name=Some("Lk"), source="Trig", source_property="ps", target="Peer", target_property="ts",
+      cardinality=@axiom.Cardinality::ManyToMany, properties=[@axiom.Property::string("g"), @axiom.Property::string("note", nullable=true), @axiom.Property::int("n", nullable=true)])],
+    computation_bindings=[
+      @axiom.ComputationBinding::new(id=Some("w"), target=@axiom.BindingTarget::Relation("Lk"), spec=@axiom.ComputationSpec::Custom(@axiom.CustomComputationSpec::new(name="w",
+        event_deps=[@axiom.EventDepSpec::new("w_t", "Trig", mutation_type=@core.MutationEventKind::Create)]))),
+      z51m_seq("sr", "Lk", "n"),
+    ])])
+  let t = fn(s : String) { @axiom.SqlValue::Text(s) }
+  let cbs = @axiom.ComputationCallbacks::new()
+  cbs.register_custom_handlers("w", @axiom.CustomComputationHandlers::new(
+    compute_full=Some(fn(_c, _h, _d) { @axiom.ComputationOutput::Skip }),
+    apply_event=Some(async fn(ctx, ev, _h, _c) -> @axiom.ComputationOutput raise @axiom.RuntimeError {
+      guard ev.record is Some(r) else { return @axiom.ComputationOutput::Skip }
+      let get = fn(k : String) { r.get(k).bind(@axiom.SqlValue::as_text).unwrap_or("") }
+      let change = async fn(m : Map[String, @axiom.SqlValue]) raise @axiom.RuntimeError {
+        ignore(ctx.update_owned_relation_by_id("Lk", ctx.find_relations("Lk")[0].id().unwrap_or(""), m, []))
+      }
+      match get("mode") {
+        "create" => ignore(ctx.create_owned_relation("Lk", r.id().unwrap_or(""), get("peer"), [], properties=Map([("g", t("x"))])))
+        "by id n=900" => change(Map([("n", Int(900L))]))
+        "by id same n, note" => change(Map([("n", ctx.find_relations("Lk")[0].get("n").unwrap_or(Null)), ("note", t("y"))]))
+        _ => change(Map([("n", Null)]))
+      }
+      @axiom.ComputationOutput::Skip
+    }),
+  ))
+  let ctrl = @axiom.Controller::new(schema, driver, registry=@axiom.builtin_computation_registry(schema, callbacks=Some(cbs)))
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let peer = tw.create_fact("Peer", Map([("label", t("p"))])).id().unwrap_or("")
+  for mode in ["create", "by id same n, note", "by id n=900", "by id n=null"] {
+    let r = try { ignore(tw.create_fact("Trig", Map([("mode", t(mode)), ("peer", t(peer))]))); "accepted" } catch { e => "REFUSED " + @debug.to_string(e).replace_all(old="\n", new=" ") }
+    println("MR " + db + " " + mode + ": " + r + " | " + ctrl.find_relations("Lk").map(x => @debug.to_string((x.get("n"), x.get("note")))).join(" "))
+  }
+}
+
+///|
+async test "z51m a computation changes a link of its relation by id" {
+  let d : &@axiom.DatabaseDriver = @axiom.SqliteDriver::open_memory()
+  z51mr_run("sqlite", d)
+  d.close()
+  let _ : Unit = @axiom.with_isolated_pg_db("z51mr", async fn(pg) { z51mr_run("postgres", pg) })
+}
