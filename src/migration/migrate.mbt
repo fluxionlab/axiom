@@ -391,6 +391,18 @@ pub async fn MigrationEngine::migrate(
   controller : @runtime.Controller,
   options~ : MigrationOptions = MigrationOptions::default(),
 ) -> MigrationPlan raise MigrationError {
+  // The application can keep the diff it approved and the maps of its handlers.
+  // What it hands over here is what is validated, executed and recorded.
+  let options = {
+    ..options,
+    approved_diff: options.approved_diff.map(d => d.handed_over()),
+    handlers: {
+      event_rebuild: options.handlers.event_rebuild.copy(),
+      async_completion: options.handlers.async_completion.copy(),
+      default_generators: options.handlers.default_generators.copy(),
+      state_values: options.handlers.state_values.copy(),
+    },
+  }
   match options.batch_size {
     Some(bs) if bs <= 0 =>
       raise MigrationError::InvalidSetupOptions(

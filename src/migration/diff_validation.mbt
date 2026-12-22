@@ -1450,11 +1450,94 @@ fn validate_approved_diff_pure(
 }
 
 ///|
-/// `diff` with decisions of its own: the caller can keep the arrays and the maps
-/// it approved, but from here on it cannot change what is approved. Of a diff,
-/// only `decisions` is read after the validation.
-fn MigrationDiff::with_own_decisions(self : MigrationDiff) -> MigrationDiff {
-  let decisions = self.decisions.map(fn(decision) {
+/// A copy of `json` that shares no object and no array with it, at any depth.
+fn detached_json(json : Json) -> Json {
+  match json {
+    Object(fields) => {
+      let copied : Map[String, Json] = Map([])
+      fields.each((key, value) => copied.set(key, detached_json(value)))
+      Json::object(copied)
+    }
+    Array(items) => Json::array(items.map(detached_json))
+    _ => json
+  }
+}
+
+///|
+/// The diff as it is when it is handed over: a copy that shares no array, map
+/// or JSON object with it. The application can keep the one it approved; from
+/// here on it cannot change what is approved, executed or recorded.
+fn MigrationDiff::handed_over(self : MigrationDiff) -> MigrationDiff {
+  let changes = self.changes.map(change => {
+    match change {
+      FilteredPredicate(
+        id~,
+        record_name~,
+        is_relation~,
+        data_context~,
+        previous_filter_json~,
+        next_filter_json~,
+        reason~,
+      ) =>
+        MigrationChange::FilteredPredicate(
+          id~,
+          record_name~,
+          is_relation~,
+          data_context~,
+          previous_filter_json=previous_filter_json.map(detached_json),
+          next_filter_json=next_filter_json.map(detached_json),
+          reason~,
+        )
+      Record(..)
+      | Property(..)
+      | Relation(..)
+      | Dictionary(..)
+      | Computation(..)
+      | ComputationTakeover(..)
+      | EmptyFactRecordRemoval(..)
+      | Storage(..)
+      | ColumnPromotion(..)
+      | Constraint(..) => change
+    }
+  })
+  let required_decisions = self.required_decisions.map(requirement => {
+    match requirement {
+      StateGraphMapping(
+        data_context~,
+        removed_state_names~,
+        added_state_names~,
+        next_node_names~,
+        previous_initial_state_name~,
+        next_initial_state_name~,
+        reason~,
+      ) =>
+        MigrationDecisionRequirement::StateGraphMapping(
+          data_context~,
+          removed_state_names=removed_state_names.copy(),
+          added_state_names=added_state_names.copy(),
+          next_node_names=next_node_names.copy(),
+          previous_initial_state_name~,
+          next_initial_state_name~,
+          reason~,
+        )
+      DestructiveScope(data_context~, record_name~, ids~, reason~) =>
+        MigrationDecisionRequirement::DestructiveScope(
+          data_context~,
+          record_name~,
+          ids=ids.copy(),
+          reason~,
+        )
+      Computation(..)
+      | ComputationTakeover(..)
+      | EventRebuildHandler(..)
+      | AsyncCompletionHandler(..)
+      | EmptyFactRecordRemoval(..)
+      | ScopedSequenceSeed(..)
+      | ScopedSequenceNoSeed(..)
+      | ConstraintRemoval(..) => requirement
+    }
+  })
+  let decisions = self.decisions.map(decision => {
     match decision {
       DestructiveScope(data_context~, record_name~, ids~, reason~) =>
         MigrationDecision::DestructiveScope(
@@ -1479,7 +1562,27 @@ fn MigrationDiff::with_own_decisions(self : MigrationDiff) -> MigrationDiff {
       | ConstraintRemoval(..) => decision
     }
   })
-  { ..self, decisions, }
+  {
+    ..self,
+    summary: {
+      ..self.summary,
+      computation_takeovers: self.summary.computation_takeovers.copy(),
+    },
+    changes,
+    required_decisions,
+    decisions,
+    safety: {
+      blocking_changes: self.safety.blocking_changes.copy(),
+      destructive_scopes: self.safety.destructive_scopes.map(scope => {
+        ..scope,
+        ids: scope.ids.copy(),
+      }),
+    },
+    compatibility: {
+      ..self.compatibility,
+      reasons: self.compatibility.reasons.copy(),
+    },
+  }
 }
 
 ///|
@@ -1493,7 +1596,7 @@ pub async fn MigrationEngine::validate_approved_diff(
   approved_diff : MigrationDiff?,
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
 ) -> DryRunPlan raise MigrationError {
-  let approved_diff = approved_diff.map(fn(d) { d.with_own_decisions() })
+  let approved_diff = approved_diff.map(d => d.handed_over())
   let driver = controller.driver(@kernel.Cap::mint())
   let previous_manifest = match load_migration_manifest(driver) {
     Some(m) => m

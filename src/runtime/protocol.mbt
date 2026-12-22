@@ -311,6 +311,56 @@ fn detached_json(json : Json) -> Json {
 }
 
 ///|
+/// A condition that shares no array with `match_exp`, at any depth.
+fn detached_match(match_exp : @storage.MatchExp) -> @storage.MatchExp {
+  match match_exp {
+    In(key, values) => In(key, values.copy())
+    NotIn(key, values) => NotIn(key, values.copy())
+    RelationMatch(relation, of_target) =>
+      RelationMatch(relation, detached_match(of_target))
+    RelationLinkMatch(relation, of_link, of_target) =>
+      RelationLinkMatch(
+        relation,
+        detached_match(of_link),
+        detached_match(of_target),
+      )
+    Exists(target_entity~, join_pairs~, filter~) =>
+      Exists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    NotExists(target_entity~, join_pairs~, filter~) =>
+      NotExists(
+        target_entity~,
+        join_pairs=join_pairs.copy(),
+        filter=detached_match(filter),
+      )
+    And(left, right) => And(detached_match(left), detached_match(right))
+    Or(left, right) => Or(detached_match(left), detached_match(right))
+    Not(inner) => Not(detached_match(inner))
+    All
+    | Eq(_, _)
+    | Ne(_, _)
+    | Gt(_, _)
+    | Gte(_, _)
+    | Lt(_, _)
+    | Lte(_, _)
+    | IsNull(_)
+    | IsNotNull(_)
+    | Like(_, _)
+    | NotLike(_, _)
+    | Contains(_, _)
+    | StartsWith(_, _)
+    | EndsWith(_, _)
+    | Between(_, _, _)
+    | FieldRef(_, _, _)
+    | HierarchyMatch(..)
+    | CustomOp(_, _, _) => match_exp
+  }
+}
+
+///|
 /// What `output` is at the moment the computation returns it. The computation
 /// can keep the patch or the payload it returned; from here on it cannot change
 /// what is asked about and written.
@@ -896,6 +946,7 @@ pub async fn ComputationContext::update_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   let patch = patch.copy()
   self.authorize_write(
     EntityRows(entity=entity_name, columns=given_columns(patch)),
@@ -1004,6 +1055,7 @@ pub async fn ComputationContext::delete_owned_entity(
   match_exp : @storage.MatchExp,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   self.authorize_write(EntityRows(entity=entity_name, columns=[]))
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)

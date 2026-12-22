@@ -3319,6 +3319,8 @@ pub async fn OutboxEngine::fail_outbox(
   now_ms~ : Int64? = None,
   secret_values~ : Array[String] = [],
 ) -> OutboxFailOutcome raise AsyncError {
+  // The caller can keep the list; what it named is what is scrubbed.
+  let all_secrets = secret_values.copy()
   if lease_owner.trim().length() == 0 {
     raise AsyncError::InvalidConfiguration(
       "fail_outbox requires a non-empty lease_owner",
@@ -3411,7 +3413,6 @@ pub async fn OutboxEngine::fail_outbox(
         Some(@driver.SqlValue::Text(s)) => Some(s)
         _ => None
       }
-      let all_secrets = secret_values.copy()
       collect_target_record_secrets_in_tx(
         self.schema,
         self.table_map,

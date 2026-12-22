@@ -2095,20 +2095,23 @@ fn validate_sequence_reserve_params(
 /// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
 ///
 /// Every number of a sequence is given out here, so here the sequence must be
-/// the one `ctx` runs for and `spec` what the schema declares of it: whoever
+/// the one `ctx` runs for and `given` what the schema declares of it: whoever
 /// built the handle, or called for the reservation, chose neither. Raises
 /// `DerivedFieldWriteForbidden` before anything is read or written otherwise.
+/// From there on only the declared one is read: `given` is the caller's, which
+/// can still change its arrays.
 async fn allocate_steps_in_tx_for_spec(
   handle_id : String,
-  spec : @core.ScopedSequenceSpec,
+  given : @core.ScopedSequenceSpec,
   ctx : @runtime.ComputationContext,
   canonical_scope_json : String,
   count : Int32,
 ) -> (Int64, Int64) raise @runtime.RuntimeError {
-  if ctx.declared_sequence() != Some(spec) {
+  let declared = ctx.declared_sequence()
+  guard declared is Some(spec) && declared == Some(given) else {
     raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
       entity=@storage.real_dictionary_table_name,
-      field=@storage.internal_state_namespace(SequenceCounter, spec.name),
+      field=@storage.internal_state_namespace(SequenceCounter, given.name),
     )
   }
   let total_delta = validate_sequence_reserve_params(handle_id, spec, count)

@@ -497,11 +497,15 @@ pub fn ActionWriteContext::current_isolation(
 }
 
 ///|
+/// As every write method of this context, it takes the columns and the
+/// condition as they are when it is called: what the rule is asked about is
+/// what is written, whatever the action does to its own maps and arrays later.
 pub async fn ActionWriteContext::create_fact(
   self : ActionWriteContext,
   entity_name : String,
   data : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  let data = data.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -535,6 +539,7 @@ pub async fn ActionWriteContext::create_facts_batch(
   entity_name : String,
   rows : Array[Map[String, @driver.SqlValue]],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let rows = rows.map(row => row.copy())
   for data in rows {
     for
       sv in collect_secret_values_from_fields(
@@ -568,6 +573,8 @@ pub async fn ActionWriteContext::update_fact(
   match_exp : @storage.MatchExp,
   patch : Map[String, @driver.SqlValue],
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
+  let patch = patch.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -624,6 +631,7 @@ pub async fn ActionWriteContext::delete_fact(
   entity_name : String,
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
+  let match_exp = detached_match(match_exp)
   self.derived_guard.check_delete(entity_name)
   let start_idx = self.events.length()
   let deleted = self.storage.delete_in_tx(
@@ -652,6 +660,7 @@ pub async fn ActionWriteContext::create_relation(
   target_id : String,
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
+  let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -681,6 +690,7 @@ pub async fn ActionWriteContext::update_relation(
   link_id : String,
   properties : Map[String, @driver.SqlValue],
 ) -> @storage.Record raise RuntimeError {
+  let properties = properties.copy()
   for
     sv in collect_secret_values_from_fields(
       self.storage.schema.plan(),
@@ -3134,7 +3144,9 @@ async fn Controller::execute_readonly_get_dispatch(
           let partial = handler(after_ctx) catch {
             err => raise lift_runtime_error(interaction_name, err)
           }
-          partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+          partial.each(fn(k, v) {
+            after_dispatch_context.set(k, detached_json(v))
+          })
         }
       }
       None => ()
@@ -3717,7 +3729,9 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
             )
           }
         }
-        partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+        partial.each(fn(k, v) {
+          after_dispatch_context.set(k, detached_json(v))
+        })
       }
     }
     None => ()
@@ -4503,7 +4517,9 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
                   )
                 }
               }
-              partial.each(fn(k, v) { after_dispatch_context.set(k, v) })
+              partial.each(fn(k, v) {
+                after_dispatch_context.set(k, detached_json(v))
+              })
             }
           }
           None => ()

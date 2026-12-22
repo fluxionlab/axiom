@@ -4507,9 +4507,11 @@ pub async fn save_migration_manifest(
   manifest : MigrationManifest,
   updated_at : Int64,
 ) -> Unit raise MigrationError {
+  // Before the first statement: the caller can still change the arrays of its
+  // manifest, whose hash is stored next to the content.
+  let json_str = manifest.to_canonical_json_string()
   ensure_migration_manifest_table(driver)
   let sql = compile_manifest_upsert_sql(driver.dialect())
-  let json_str = manifest.to_canonical_json_string()
   let _ = driver.execute(sql, [
     @driver.SqlValue::Text(migration_manifest_current_key),
     @driver.SqlValue::Text(manifest.model_hash),
