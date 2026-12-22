@@ -32,6 +32,8 @@ pub fn is_post_commit_phase_complete(DispatchResult) -> Bool
 
 pub let max_post_commit_dispatch_depth : Int32
 
+pub fn output_write_error(String, RuntimeError) -> RuntimeError
+
 pub async fn[R : RecordReader] read_count(R, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 
 pub async fn[R : RecordReader] read_one(R, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError

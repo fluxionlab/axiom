@@ -1399,25 +1399,15 @@ async fn hard_delete_host_in_tx(
 
 ///|
 /// Applies the authorization rule to a write the framework is about to make for
-/// the output a computation returned. A refusal is the computation's failure,
-/// not a forbidden write of whoever caused the computation to run, so it is
-/// raised as `RuntimeError::ComputationFailed` naming the computation.
+/// the output `computation` returned; a refusal is that computation's failure
+/// (`output_write_error`).
 fn authorize_output_write(
   ctx : ComputationContext,
   computation : String,
   request : ComputationWriteRequest,
 ) -> Unit raise RuntimeError {
   ctx.authorize_write(request) catch {
-    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
-      raise RuntimeError::ComputationFailed(
-        computation~,
-        message="output attempted to write unowned property '" +
-          field +
-          "' on '" +
-          entity +
-          "'",
-      )
-    err => raise err
+    err => raise output_write_error(computation, err)
   }
 }
 

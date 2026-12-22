@@ -366,6 +366,37 @@ pub fn authorize_computation_write(
 }
 
 ///|
+/// The error to raise when `err` stopped a write the framework was making for
+/// what the computation `computation` returned: rows, links, a patch or a
+/// value. A column or an entry the computation may not write, or a column the
+/// record does not have, is then the failure of that computation and not of
+/// whoever caused it to run, whose own write named only columns it may write.
+/// Any other error is given back as it is.
+///
+/// This is the only place that says so. A computation that asks for the write
+/// itself, through a method of its context, gets the refusal of
+/// `authorize_computation_write` unchanged.
+pub fn output_write_error(
+  computation : String,
+  err : RuntimeError,
+) -> RuntimeError {
+  let failed = fn(what : String, property : String, record : String) {
+    RuntimeError::ComputationFailed(
+      computation~,
+      message="output attempted to write \{what} property '\{property}' on '\{record}'",
+    )
+  }
+  match err {
+    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      failed("unowned", field, entity)
+    RuntimeError::Storage(
+      @storage.StorageError::UnknownProperty(entity~, property~),
+    ) => failed("unknown", property, entity)
+    _ => err
+  }
+}
+
+///|
 /// Applies `authorize_computation_write` to a write of the computation this
 /// context runs for.
 fn ComputationContext::authorize_write(
