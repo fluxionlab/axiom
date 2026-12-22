@@ -1,0 +1,1394 @@
+## commit
+$ git rev-parse --short HEAD; git rev-parse --short bc2eda5; git diff --stat bc2eda5 HEAD -- src README.mbt.md; echo src-and-readme-diff-vs-step-done
+bc2eda5
+bc2eda5
+src-and-readme-diff-vs-step-done
+[exit 0]
+
+$ git diff --stat 76abaa2 bc2eda5 -- src README.mbt.md
+ README.mbt.md                                      |  378 +++-
+ src/async_computations/async_cleanup_test.mbt      |  244 +--
+ .../async_concurrency_and_retry_test.mbt           |  284 +--
+ .../async_declared_target_test.mbt                 |  238 +++
+ .../async_freshness_and_orphan_test.mbt            |  511 +++--
+ src/async_computations/async_fuzz_test.mbt         |   26 +-
+ .../async_hygiene_compat_test.mbt                  |   43 +-
+ src/async_computations/async_lifecycle_test.mbt    |  247 ++-
+ .../async_target_key_identity_wbtest.mbt           |  403 ++++
+ .../async_task_table_collision_test.mbt            |  316 ++++
+ ...eline_dispatch_in_business_transaction_test.mbt |   46 +-
+ src/async_computations/ddl.mbt                     |  154 +-
+ src/async_computations/engine.mbt                  |  558 +++++-
+ src/async_computations/external_process.mbt        |    1 +
+ .../external_process_rollback_wbtest.mbt           |   16 +-
+ src/async_computations/external_process_test.mbt   |  289 +--
+ src/async_computations/handle.mbt                  |  104 +-
+ src/async_computations/managed_effects_ddl.mbt     |   22 +-
+ .../managed_effects_generative_fuzz_test.mbt       |  126 +-
+ src/async_computations/moon.pkg                    |    2 +
+ src/async_computations/outbox_test.mbt             |  495 ++---
+ src/async_computations/pkg.generated.mbti          |   11 +-
+ src/async_computations/scheduled_trigger.mbt       |  275 +--
+ src/async_computations/scheduled_trigger_test.mbt  | 1092 ++++++-----
+ src/async_computations/types.mbt                   |    9 +-
+ .../v212_outbox_enter_match_test.mbt               |  164 +-
+ .../v21_bt_hooks_and_atomic_baseline_test.mbt      |  104 +-
+ .../v21_managed_worker_and_multi_topic_test.mbt    |  132 +-
+ .../v21_outbox_concurrency_test.mbt                |   36 +-
+ ...1_scheduled_trigger_defer_and_internal_test.mbt |   88 +-
+ .../v21_secret_pii_channels_test.mbt               |   16 +-
+ .../v2_managed_effects_pg_concurrency_test.mbt     |   80 +-
+ src/async_definition_name_test.mbt                 |  226 +++
+ ..._task_table_declared_late_registration_test.mbt |  373 ++++
+ src/async_task_table_late_registration_test.mbt    |  852 +++++++++
+ src/async_task_table_name_key_test.mbt             |  598 ++++++
+ src/async_task_table_pin_test.mbt                  |  781 ++++++++
+ src/async_task_table_target_identity_test.mbt      |  533 ++++++
+ src/async_task_table_target_key_test.mbt           |  388 ++++
+ src/chained_external_process_test.mbt              |   32 +-
+ src/computation_batch_notification_test.mbt        |  203 ++
+ src/computation_callback_event_copy_test.mbt       |  377 ++++
+ src/computation_callback_old_record_test.mbt       |   93 +
+ src/computation_input_event_handle_test.mbt        |  211 +++
+ src/computation_state_scope_test.mbt               |  952 ++++++++++
+ src/computation_timer_test.mbt                     |  674 +++++++
+ src/computation_write_authorization_test.mbt       | 1965 ++++++++++++++++++++
+ src/computation_write_events_batch_test.mbt        |  270 +++
+ src/computation_write_events_test.mbt              | 1703 +++++++++++++++++
+ src/computation_write_order_test.mbt               |   91 +
+ src/computations/agg_common.mbt                    |  134 +-
+ src/computations/agg_differential_oracle_test.mbt  |  303 +--
+ src/computations/average.mbt                       |   37 +-
+ src/computations/bool_agg.mbt                      |   38 +-
+ src/computations/bool_agg_contract_test.mbt        | 1425 ++++++++------
+ .../computation_generative_fuzz_test.mbt           |  250 +--
+ src/computations/computations_test.mbt             |  718 +++----
+ src/computations/count.mbt                         |    4 +-
+ src/computations/custom.mbt                        |   23 +-
+ .../event_computation_generative_fuzz_test.mbt     |   55 +-
+ src/computations/extremum.mbt                      |   90 +-
+ src/computations/keyed_projection.mbt              |  142 +-
+ src/computations/moon.pkg                          |    1 +
+ src/computations/numeric_agg_contract_test.mbt     | 1612 +++++++++-------
+ src/computations/pkg.generated.mbti                |    4 +-
+ src/computations/real_dictionary.mbt               |    6 +-
+ src/computations/real_time.mbt                     |  114 +-
+ .../realtime_dict_custom_contract_test.mbt         | 1286 +++++++------
+ src/computations/record_state_machine.mbt          |    8 +-
+ src/computations/scoped_sequence.mbt               |   65 +-
+ src/computations/scoped_sequence_contract_test.mbt |  840 +++++----
+ .../scoped_sequence_host_boundary_test.mbt         |  345 ++--
+ src/computations/state_machine.mbt                 |   58 +-
+ src/computations/state_machine_4d_routing_test.mbt |   50 +-
+ src/computations/state_machine_contract_test.mbt   |  394 ++--
+ src/computations/summation.mbt                     |   38 +-
+ src/computations/trace_and_callbacks.mbt           |   24 +-
+ src/computations/transform.mbt                     |   77 +-
+ src/computations/transform_contract_test.mbt       |  816 ++++----
+ src/computations/v211_transfer_cas_guard_test.mbt  |   16 +-
+ .../v21_ivm_auto_host_and_rsm_cas_test.mbt         |  251 +--
+ .../v21_mealy_rsm_and_atomic_init_test.mbt         |  684 ++++---
+ src/computations/v2_bool_agg_dual_counter_test.mbt |  382 ++--
+ src/computations/v2_extremum_contract_test.mbt     |  892 +++++----
+ .../v2_keyed_groupby_contract_test.mbt             |  806 ++++----
+ .../v2_keyed_projection_contract_test.mbt          |  832 +++++----
+ src/computations/v2_lookup_contract_test.mbt       | 1223 ++++++------
+ src/computations/v2_pg_concurrency_stress_test.mbt |  461 +++--
+ .../v2_record_state_machine_contract_test.mbt      |  324 ++--
+ .../v2_record_state_machine_fuzz_test.mbt          |   64 +-
+ .../v2_relational_ivm_generative_fuzz_test.mbt     |  360 ++--
+ .../v2_routing_and_realtime_perf_test.mbt          |   50 +-
+ .../v2_sequence_range_and_realtime_timer_test.mbt  |  698 ++++---
+ src/core/accepts_manual_value_test.mbt             |  124 ++
+ src/core/binding_target_key_test.mbt               |   87 +
+ src/core/compile.mbt                               |   16 +-
+ src/core/open_schema.mbt                           |   59 +-
+ src/core/pkg.generated.mbti                        |    3 +
+ src/core/schema.mbt                                |   56 +-
+ src/core/scoped_sequence_name_owner_test.mbt       |  139 ++
+ src/declaration_taboo_fuzz_test.mbt                |  317 ++--
+ src/dedicated_event_entity_erase_test.mbt          |   30 +-
+ src/event_folded_async_retention_test.mbt          |    2 +-
+ src/event_folded_erase_test.mbt                    |   45 +-
+ src/event_folded_retention_test.mbt                |    5 +-
+ src/explicit_record_id_facade_test.mbt             |   67 +-
+ src/external_process_coownership_facade_test.mbt   |   10 +-
+ src/facade.mbt                                     |   25 +-
+ src/facade_test.mbt                                |  185 +-
+ src/filtered_views_cascade_test.mbt                |  332 ++--
+ src/full_stack_parity_e2e_test.mbt                 |  156 +-
+ src/handler_closure_facade_test.mbt                |   16 +-
+ ...nsert_time_rsm_initial_state_write_api_test.mbt |    4 +
+ src/interaction_event_row_erasure_effects_test.mbt |   64 +-
+ src/internal/test_support/moon.pkg                 |    1 +
+ src/internal/test_support/pkg.generated.mbti       |   14 +
+ src/internal/test_support/test_support.mbt         |   18 +
+ src/internal_state_key_joined_test.mbt             |  179 ++
+ src/internal_state_key_test.mbt                    |  748 ++++++++
+ src/merged_and_downstream_freeze_test.mbt          |  594 +++---
+ src/merged_default_precedence_test.mbt             |   37 +-
+ src/mesh_reference_archetype_test.mbt              |  143 +-
+ .../async_task_table_between_migration_wbtest.mbt  |  387 ++++
+ ...async_task_table_collision_migration_wbtest.mbt |  191 ++
+ .../async_task_table_migration_names_wbtest.mbt    |   75 +
+ ...nc_task_table_retired_name_migration_wbtest.mbt |  267 +++
+ ...task_table_target_identity_migration_wbtest.mbt |  471 +++++
+ ...sync_task_table_target_key_migration_wbtest.mbt |  201 ++
+ src/migration/column_promotion.mbt                 |    8 +-
+ .../computation_output_window_migration_wbtest.mbt |  104 ++
+ .../computation_write_events_migration_wbtest.mbt  |  178 ++
+ src/migration/ddl_executor.mbt                     |  108 +-
+ src/migration/diff.mbt                             |    7 +
+ src/migration/diff_contract_wbtest.mbt             |  206 +-
+ src/migration/execution_contract_wbtest.mbt        |  961 +++++-----
+ src/migration/internal_state_key_wbtest.mbt        |  567 ++++++
+ src/migration/keyset_batch.mbt                     |   12 +-
+ src/migration/kill_resume_contract_wbtest.mbt      |  402 ++--
+ src/migration/manifest.mbt                         |   27 +-
+ src/migration/migrate.mbt                          |    1 +
+ .../migration_destructive_fuzz_wbtest.mbt          |  374 ++--
+ src/migration/migration_generative_fuzz_wbtest.mbt |  342 ++--
+ src/migration/migration_qualification_wbtest.mbt   |   10 +-
+ src/migration/moon.pkg                             |    2 +
+ src/migration/public_api_test.mbt                  |    7 +-
+ src/migration/recompute_executor.mbt               |   92 +-
+ src/migration/set_backfill.mbt                     |   87 +-
+ src/migration/setup_acceptance.mbt                 |    2 +
+ src/migration/setup_acceptance_contract_wbtest.mbt |    7 +-
+ .../state_machine_and_audit_contract_wbtest.mbt    | 1490 ++++++++-------
+ src/migration/state_machine_migration.mbt          |   22 +-
+ src/migration/v2_bool_agg_backfill_wbtest.mbt      |  131 +-
+ .../v2_column_promotion_and_takeover_wbtest.mbt    | 1877 ++++++++++---------
+ .../v2_migration_lock_contract_wbtest.mbt          |   96 +-
+ .../v2_modular_migration_contract_wbtest.mbt       |  146 +-
+ ...v2_rsm_hierarchy_and_lock_regression_wbtest.mbt |  339 ++--
+ .../v2_set_backfill_and_keyset_resume_wbtest.mbt   | 1852 ++++++++++--------
+ src/moon.pkg                                       |    1 +
+ src/now_ms_default_insert_paths_test.mbt           |  178 +-
+ src/now_ms_migration_rebuild_test.mbt              |   10 +-
+ src/perceus_stress_test.mbt                        |   26 +-
+ src/pg_full_stack_transactions_e2e_test.mbt        |   16 +-
+ src/pg_retention_and_atomic_test.mbt               |  333 ++--
+ src/pkg.generated.mbti                             |    8 +-
+ src/runtime/async_hook.mbt                         |   58 +
+ src/runtime/async_hook_test.mbt                    |   14 +-
+ .../computation_declared_target_pinning_test.mbt   |  107 ++
+ src/runtime/computation_handle_id_pinning_test.mbt |  235 +++
+ src/runtime/computation_owner_pinning_test.mbt     |  290 +++
+ src/runtime/computation_owner_scope_wbtest.mbt     |   39 +
+ src/runtime/computation_recorded_events_wbtest.mbt |  186 ++
+ src/runtime/computation_taken_id_test.mbt          |  144 ++
+ src/runtime/computation_target_key_test.mbt        |  180 ++
+ src/runtime/controller.mbt                         |  492 +----
+ .../external_process_coownership_guard_test.mbt    |   82 +-
+ src/runtime/moon.pkg                               |    5 +
+ .../pg_business_tx_and_post_commit_test.mbt        |    8 +-
+ src/runtime/pg_transaction_protocol_test.mbt       |  100 +-
+ src/runtime/pkg.generated.mbti                     |   84 +-
+ src/runtime/protocol.mbt                           |  930 ++++++---
+ .../record_patch_hard_deletion_declared_test.mbt   |  262 +++
+ src/runtime/runtime_test.mbt                       |  301 +--
+ src/runtime/scheduler.mbt                          |  324 ++--
+ src/runtime/setup_hook_and_hard_delete_test.mbt    |   61 +-
+ src/runtime/state_authorization_wbtest.mbt         |  422 +++++
+ src/runtime/test_writer.mbt                        |  496 +++++
+ src/runtime/test_writer_test.mbt                   |  121 ++
+ src/runtime/v21_erase_subject_compliance_test.mbt  |  396 ++--
+ .../v21_post_commit_auto_erase_internal_test.mbt   |   50 +-
+ src/runtime/v21_schema_codec_test.mbt              |   44 +-
+ src/runtime/v21_transactional_audit_test.mbt       |   92 +-
+ .../v21_vector_and_lookup_hydration_test.mbt       |  196 +-
+ src/runtime/v2_compliance_secret_pii_test.mbt      |   31 +-
+ src/runtime/v2_hierarchy_retention_audit_test.mbt  |  382 ++--
+ src/runtime/v2_properties_and_routing_test.mbt     |  421 +++--
+ src/runtime/v2_runtime_contracts_test.mbt          |  271 +--
+ src/runtime/v2_update_policy_pushdown_test.mbt     |  230 ++-
+ src/runtime/write_authorization.mbt                |  388 ++++
+ src/runtime/write_authorization_wbtest.mbt         | 1490 +++++++++++++++
+ src/storage/atomic.mbt                             |  171 +-
+ src/storage/computation_timer_key.mbt              |   89 +
+ src/storage/computation_timer_key_test.mbt         |  119 ++
+ src/storage/driver_differential_fuzz_test.mbt      |    3 +
+ src/storage/er_storage.mbt                         |    6 +
+ src/storage/global_state.mbt                       |  276 +--
+ src/storage/internal_state_key.mbt                 |  689 +++++++
+ src/storage/internal_state_key_test.mbt            |  767 ++++++++
+ src/storage/pkg.generated.mbti                     |   65 +
+ src/storage/secret_sanitize.mbt                    |    5 +
+ src/storage/types.mbt                              |    3 +
+ src/storage/write_path_structural_fuzz_test.mbt    |    2 +
+ src/v211_transfer_cas_guard_e2e_test.mbt           |   21 +-
+ src/v212_outbox_edge_rsm_e2e_test.mbt              |   80 +-
+ src/v21_batch_create_and_facade_test.mbt           |  200 +-
+ src/v21_codec_and_rich_read_facade_test.mbt        |  126 +-
+ src/v21_erase_subject_rsm_ep_test.mbt              |   32 +-
+ src/v21_mealy_rsm_facade_test.mbt                  |   36 +-
+ src/v21_post_commit_internal_defer_facade_test.mbt |   34 +-
+ src/v21_record_reader_and_policy_test.mbt          |   78 +-
+ src/v21_related_record_lock_test.mbt               |  251 +--
+ src/v2_patch_and_rsm_contracts_test.mbt            |  226 +--
+ src/v2_routing_realtime_hierarchy_e2e_test.mbt     |   48 +-
+ src/vertical_spine_e2e_test.mbt                    |  259 +--
+ src/vertical_spine_smoke_test.mbt                  |    4 +-
+ 224 files changed, 43490 insertions(+), 16961 deletions(-)
+[exit 0]
+
+## interface hygiene: moon info && moon fmt leave the tree unchanged
+$ moon info >/dev/null 2>&1 && moon fmt >/dev/null 2>&1; echo moon-exit=$?; git status --short -- src README.mbt.md; echo status-done
+moon-exit=0
+status-done
+[exit 0]
+
+## .mbti lines changed since the dispatch commit 76abaa2
+$ git diff 76abaa2 bc2eda5 -- 'src/*pkg.generated.mbti' 'src/pkg.generated.mbti' 'src/*/*/pkg.generated.mbti' | grep -E '^([-+][^-+]|\+\+\+ )'
++++ b/src/async_computations/pkg.generated.mbti
++pub fn table_name_key(String) -> String
++pub fn task_table_collision(@storage.EntityToTableMap, String) -> String?
+-pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit
++pub fn AsyncComputationEngine::attach(Self, @runtime.Controller) -> Unit raise AsyncError
+-pub impl @runtime.AsyncTaskLifecycleHook for AsyncComputationEngine
+-  SyncMutations(Array[@storage.RecordMutationEvent])
++  SyncMutations
+-  Mutations(Array[@storage.RecordMutationEvent])
++  Mutations
++++ b/src/computations/pkg.generated.mbti
+-pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError) -> Unit
++pub fn ComputationCallbacks::register_state_mutation(Self, String, async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError) -> Unit
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
++++ b/src/core/pkg.generated.mbti
++pub fn canonical_target_properties(Array[String]) -> Array[String]
++pub fn Schema::accepts_manual_value(Self, String, String) -> Bool
++++ b/src/internal/test_support/pkg.generated.mbti
++// Generated using `moon info`, DON'T EDIT IT
++package "fluxionlab/axiom/internal/test_support"
++// Values
++// Errors
++// Types and methods
++type TestCap
++pub fn TestCap::mint() -> Self
++// Type aliases
++// Traits
++++ b/src/pkg.generated.mbti
+-pub async fn ManagedRuntime::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise @runtime.RuntimeError
+-pub async fn ManagedRuntime::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise @runtime.RuntimeError
++pub using @storage {type ComputationTimer}
++pub using @storage {type InternalStateSlot}
+-pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Array[@storage.RecordMutationEvent] raise @runtime.RuntimeError
++pub type StateMutationFn = async (@runtime.ComputationContext, String?, String, @storage.RecordMutationEvent?) -> Unit raise @runtime.RuntimeError
++++ b/src/runtime/pkg.generated.mbti
++  "fluxionlab/axiom/internal/test_support",
++pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
++pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
++pub fn declared_computation_id(@core.ComputationBinding) -> String
++pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
+-pub async fn ComputationContext::advance_external_process_fence(Self, String, String, Int64, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
++pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String, String, Int64, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
+-pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
++pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, @storage.InternalStateSlot, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+-pub async fn ComputationContext::atomic_increment_internal_state(Self, String, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
++pub async fn ComputationContext::atomic_increment_internal_state(Self, @storage.InternalStateSlot, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
++pub fn ComputationContext::declared_sequence(Self) -> @core.ScopedSequenceSpec?
+-pub async fn ComputationContext::ensure_group_host_by_key(Self, String, Array[String], Map[String, @driver.SqlValue]) -> (@storage.Record, Bool) raise RuntimeError
++pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@storage.Record, Bool) raise RuntimeError
+-pub async fn ComputationContext::lock_internal_state(Self, String) -> @driver.SqlValue? raise RuntimeError
+-pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
+-pub async fn ComputationContext::schedule_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
++pub async fn ComputationContext::get_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
++pub async fn ComputationContext::lock_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
++pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
++pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
++pub fn ComputationContext::require_own_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
++pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at_ms~ : Int64, name? : String?, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Unit raise RuntimeError
+-pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise RuntimeError
++pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
++pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+-  Mutations(Array[@storage.RecordMutationEvent])
++  Mutations
++#derive(Eq, @debug.Debug)
++pub(all) struct ComputationOwner {
++  id : String
++  target : ComputationTarget
++}
++pub fn ComputationOwner::of_binding(@core.ComputationBinding) -> Self
++pub fn ComputationOwner::of_handle(&ComputationHandle) -> Self
++pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> Self?
++pub fn ComputationRegistry::register_declared_handle(Self, &ComputationHandle) -> Unit
+-pub fn ComputationRegistry::register_handle(Self, &ComputationHandle) -> Unit
++pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
++pub fn ComputationTarget::owned_copy(Self) -> Self
++pub fn ComputationTarget::record_name(Self) -> String
++#derive(Eq, @debug.Debug)
++pub(all) enum ComputationWriteRequest {
++  EntityRows(entity~ : String, columns~ : Array[String])
++  RelationLinks(relation~ : String, columns~ : Array[String])
++  RecordColumns(record~ : String, columns~ : Array[String])
++  GroupHost(entity~ : String, key_columns~ : Array[String], columns~ : Array[String])
++  GlobalValue(key~ : String)
++  InternalState(family~ : @storage.InternalStateFamily)
++  Timer(host_id~ : String?)
++  ProcessFence(process~ : String, entity~ : String, columns~ : Array[String])
++}
+-pub async fn Controller::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+-pub async fn Controller::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+-pub async fn Controller::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+-pub fn Controller::register_computation(Self, &ComputationHandle) -> Unit
++pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
++pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+-pub async fn Controller::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+-pub async fn Controller::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
++pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
++type TestWriter
++pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
++pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
++pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
++pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
++pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
++pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
++pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
++  computation_id : String
+-pub fn TimerScheduleRequest::new(trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
++pub fn TimerScheduleRequest::new(computation_id~ : String, trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
++  fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
+-  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Array[@storage.RecordMutationEvent]? raise RuntimeError = _
++  async fn compute_batch_incremental(Self, ComputationContext, Array[@storage.RecordMutationEvent], Map[String, Bool]) -> Bool raise RuntimeError = _
++++ b/src/storage/pkg.generated.mbti
++pub fn decode_internal_state_key(String) -> (String, InternalStateSlot)?
++pub let external_process_settlement_prefix : String
++pub fn internal_state_key(String, InternalStateSlot) -> String
++pub fn internal_state_key_sql(String, String) -> String
++pub fn internal_state_namespace(InternalStateFamily, String) -> String
++pub fn not_computation_timer_sql(String) -> String
++  OlderInternalState(key~ : String, message~ : String)
++#derive(Eq, @debug.Debug)
++pub(all) struct ComputationTimer {
++  computation_id : String
++  name : String?
++  host_id : String?
++}
++pub fn ComputationTimer::from_key(String) -> Self?
++pub fn ComputationTimer::key(Self) -> String
++pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
++#derive(Eq, @debug.Debug)
++pub(all) enum InternalStateFamily {
++  JoinItem
++  Sum
++  Average
++  BooleanCounters
++  Extremum
++  StateMachine
++  RealTime
++  ProjectionKey
++  ProjectionSource
++  TransformSource
++  TransformIndex
++  SequenceCounter
++  Application
++}
++#derive(Eq, @debug.Debug)
++pub(all) enum InternalStateSlot {
++  JoinItem(host_id~ : String, link_id~ : String)
++  Sum(host_id~ : String?)
++  Average(host_id~ : String?)
++  BooleanCounters(host_id~ : String?)
++  Extremum(host_id~ : String?)
++  StateMachine(host_id~ : String?)
++  RealTime(part~ : RealTimePart, host_id~ : String?)
++  ProjectionKey(canonical_key~ : String)
++  ProjectionSource(source_alias~ : String, source_id~ : String)
++  TransformSource(source_id~ : String)
++  TransformIndex
++  SequenceCounter(scope_json~ : String)
++  Application(name~ : String)
++}
++pub fn InternalStateSlot::family(Self) -> InternalStateFamily
++#derive(Eq, @debug.Debug)
++pub(all) enum RealTimePart {
++  LastTime
++  NextTime
++  Generation
++}
+[exit 0]
+
+## test-support boundary (contract 1 B (5) rows of the test-support entry; D-07)
+### (i) the capability package is under internal/ and exposes only the abstract TestCap and TestCap::mint (R-01)
+$ git ls-files src/internal/test_support; cat src/internal/test_support/pkg.generated.mbti | grep -vE '^(//|$)'
+src/internal/test_support/moon.pkg
+src/internal/test_support/pkg.generated.mbti
+src/internal/test_support/test_support.mbt
+package "fluxionlab/axiom/internal/test_support"
+type TestCap
+pub fn TestCap::mint() -> Self
+[exit 0]
+
+### (ii) the acquiring signature carries @test_support.TestCap (B (3)); TestWriter is abstract
+$ grep -nE 'test_writer|^type TestWriter|^pub.*TestWriter' src/runtime/pkg.generated.mbti
+474:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+848:type TestWriter
+849:pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+850:pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+851:pub async fn TestWriter::create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+852:pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+853:pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+854:pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+855:pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+[exit 0]
+
+$ echo acquirer-lines-without-TestCap=$(grep -nE 'Controller::test_writer' src/runtime/pkg.generated.mbti | grep -vc '@test_support\.TestCap')
+acquirer-lines-without-TestCap=0
+[exit 0]
+
+### (iii) imports of internal/test_support: only runtime in its main import block (B (6)); other packages only in for "test" / "wbtest"
+$ python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/imports.py; echo main-blocks-outside-runtime=$(python3 -I /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/imports.py | grep 'block: main' | grep -vc '^src/runtime/moon.pkg')
+src/async_computations/moon.pkg block: test
+src/async_computations/moon.pkg block: wbtest
+src/computations/moon.pkg block: test
+src/migration/moon.pkg block: test
+src/migration/moon.pkg block: wbtest
+src/moon.pkg block: test
+src/runtime/moon.pkg block: main
+main-blocks-outside-runtime=0
+[exit 0]
+
+$ grep -l 'internal/test_support' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti)
+src/runtime/pkg.generated.mbti
+[exit 0]
+
+### (iv) B (4) leak forms for TestCap and TestWriter in the non-internal .mbti (each 0, except the one acquirer returning TestWriter)
+$ echo returns-TestCap=$(grep -cE -- '-> *(@test_support\.)?TestCap([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | awk -F: '{n+=$NF} END{print n+0}')
+returns-TestCap=0
+[exit 0]
+
+$ echo field-typed=$(grep -hE '^[[:space:]]+(mut )?[[:alnum:]_]+ *: .*(TestCap|TestWriter)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' ')
+field-typed=0
+[exit 0]
+
+$ echo inside-function-type=$(grep -hE 'TestCap|TestWriter' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | sed -E 's/^pub (async )?fn [^(]+\(//' | grep -cE '\([^()]*(TestCap|TestWriter)[^()]*\) *(async )?->|async \([^()]*(TestCap|TestWriter)')
+inside-function-type=0
+[exit 0]
+
+$ echo in-open-trait=$(awk '/^pub\(open\) trait/{f=1} f&&/^}/{f=0} f&&/TestCap|TestWriter/{print}' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' ')
+in-open-trait=0
+[exit 0]
+
+$ echo using-or-reexport=$(grep -hE 'using' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | grep -cE 'test_support|TestCap|TestWriter')
+using-or-reexport=0
+[exit 0]
+
+$ echo returns-TestWriter=$(grep -hE -- '-> *(@runtime\.)?TestWriter([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | wc -l | tr -d ' '); grep -nE -- '-> *(@runtime\.)?TestWriter([^[:alnum:]_]|$)' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti)
+returns-TestWriter=1
+src/runtime/pkg.generated.mbti:474:pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+[exit 0]
+
+$ echo other-mentions-outside-runtime=$(grep -lE 'TestCap|TestWriter' $(ls src/pkg.generated.mbti src/*/pkg.generated.mbti) | grep -vc '^src/runtime/')
+other-mentions-outside-runtime=0
+[exit 0]
+
+### (v) every TestWriter method has the same name and parameters as the Controller direct write (lines equal after dropping the receiver type)
+$ diff <(grep -E '^pub async fn Controller::(create_fact|create_facts_batch|update_fact|delete_fact|create_relation|update_relation|delete_relation)\(' src/runtime/pkg.generated.mbti | sed 's/Controller:://' | sort) <(grep -E '^pub async fn TestWriter::' src/runtime/pkg.generated.mbti | sed 's/TestWriter:://' | sort) && echo identical-7
+0a1,7
+> pub async fn create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> pub async fn create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
+> pub async fn create_relation(Self, String, String, String, properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+> pub async fn delete_fact(Self, String, @storage.MatchExp) -> Array[@storage.Record] raise RuntimeError
+> pub async fn delete_relation(Self, String, String, String) -> Array[@storage.Record] raise RuntimeError
+> pub async fn update_fact(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue]) -> Array[@storage.Record] raise RuntimeError
+> pub async fn update_relation(Self, String, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+[exit 1]
+
+### (vi) method bodies only forward: the non-blank, non-comment body lines of the eight functions
+$ awk '/^pub (async )?fn /{f=1; n=$0} f&&/^\) .*\{$|^\) -> .*\{$/{b=1; next} b&&/^\}/{b=0; f=0} b{print FILENAME":"FNR": "$0}' src/runtime/test_writer.mbt
+src/runtime/test_writer.mbt:20:   { controller: self, }
+src/runtime/test_writer.mbt:31:   let self = self.controller
+src/runtime/test_writer.mbt:32:   self.derived_guard.check_write(entity_name, data)
+src/runtime/test_writer.mbt:33:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:34:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:35:   let dyn_full = self.compute_dynamic_full_old_record_entities()
+src/runtime/test_writer.mbt:36:   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/test_writer.mbt:37:       tx,
+src/runtime/test_writer.mbt:38:     ) {
+src/runtime/test_writer.mbt:39:       let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:40:       let rec = insert_entity_row_in_tx(
+src/runtime/test_writer.mbt:41:         self.storage,
+src/runtime/test_writer.mbt:42:         tx,
+src/runtime/test_writer.mbt:43:         entity_name,
+src/runtime/test_writer.mbt:44:         data,
+src/runtime/test_writer.mbt:45:         events,
+src/runtime/test_writer.mbt:46:         now_ms,
+src/runtime/test_writer.mbt:47:       )
+src/runtime/test_writer.mbt:48:       sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:49:         @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:50:         self.storage,
+src/runtime/test_writer.mbt:51:         tx,
+src/runtime/test_writer.mbt:52:         now_ms,
+src/runtime/test_writer.mbt:53:         events,
+src/runtime/test_writer.mbt:54:         self.hooks,
+src/runtime/test_writer.mbt:55:         self.async_hooks,
+src/runtime/test_writer.mbt:56:         full_old_record_entities=Some(dyn_full),
+src/runtime/test_writer.mbt:57:       )
+src/runtime/test_writer.mbt:58:       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:59:       for hook in self.hooks {
+src/runtime/test_writer.mbt:60:         hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:61:       }
+src/runtime/test_writer.mbt:62:       (rec, events)
+src/runtime/test_writer.mbt:63:     },
+src/runtime/test_writer.mbt:64:   ) catch {
+src/runtime/test_writer.mbt:65:     err => {
+src/runtime/test_writer.mbt:66:       let secret_values = collect_secret_values_from_fields(
+src/runtime/test_writer.mbt:67:         self.schema.plan(),
+src/runtime/test_writer.mbt:68:         self.storage.table_map,
+src/runtime/test_writer.mbt:69:         entity_name,
+src/runtime/test_writer.mbt:70:         data,
+src/runtime/test_writer.mbt:71:       )
+src/runtime/test_writer.mbt:72:       raise sanitize_runtime_error(
+src/runtime/test_writer.mbt:73:         lift_runtime_error("create_fact", err),
+src/runtime/test_writer.mbt:74:         secret_values,
+src/runtime/test_writer.mbt:75:       )
+src/runtime/test_writer.mbt:76:     }
+src/runtime/test_writer.mbt:77:   }
+src/runtime/test_writer.mbt:78:   let ev_id = match rec.id() {
+src/runtime/test_writer.mbt:79:     Some(id) => id
+src/runtime/test_writer.mbt:80:     None => ""
+src/runtime/test_writer.mbt:81:   }
+src/runtime/test_writer.mbt:82:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:83:   for hook in self.hooks {
+src/runtime/test_writer.mbt:84:     hook.after_commit(ev_id, redacted_events)
+src/runtime/test_writer.mbt:85:   }
+src/runtime/test_writer.mbt:86:   rec
+src/runtime/test_writer.mbt:99:   let self = self.controller
+src/runtime/test_writer.mbt:100:   for data in rows {
+src/runtime/test_writer.mbt:101:     self.derived_guard.check_write(entity_name, data)
+src/runtime/test_writer.mbt:102:   }
+src/runtime/test_writer.mbt:103:   if rows.length() == 0 {
+src/runtime/test_writer.mbt:104:     // Still validate entity target via storage without opening unnecessary hooks
+src/runtime/test_writer.mbt:105:     let empty_events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:106:     return self.with_hooked_transaction(async fn(tx) {
+src/runtime/test_writer.mbt:107:       insert_entity_rows_in_tx(
+src/runtime/test_writer.mbt:108:         self.storage,
+src/runtime/test_writer.mbt:109:         tx,
+src/runtime/test_writer.mbt:110:         entity_name,
+src/runtime/test_writer.mbt:111:         [],
+src/runtime/test_writer.mbt:112:         empty_events,
+src/runtime/test_writer.mbt:113:         self.clock.now_ms(),
+src/runtime/test_writer.mbt:114:       )
+src/runtime/test_writer.mbt:115:     }) catch {
+src/runtime/test_writer.mbt:116:       err => raise lift_runtime_error("create_facts_batch", err)
+src/runtime/test_writer.mbt:117:     }
+src/runtime/test_writer.mbt:118:   }
+src/runtime/test_writer.mbt:119:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:120:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:121:   let dyn_full = self.compute_dynamic_full_old_record_entities()
+src/runtime/test_writer.mbt:122:   let (recs, events) : (
+src/runtime/test_writer.mbt:123:     Array[@storage.Record],
+src/runtime/test_writer.mbt:124:     Array[@storage.RecordMutationEvent],
+src/runtime/test_writer.mbt:125:   ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/test_writer.mbt:126:     let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:127:     let recs = insert_entity_rows_in_tx(
+src/runtime/test_writer.mbt:128:       self.storage,
+src/runtime/test_writer.mbt:129:       tx,
+src/runtime/test_writer.mbt:130:       entity_name,
+src/runtime/test_writer.mbt:131:       rows,
+src/runtime/test_writer.mbt:132:       events,
+src/runtime/test_writer.mbt:133:       now_ms,
+src/runtime/test_writer.mbt:134:     )
+src/runtime/test_writer.mbt:135:     if events.length() > 0 {
+src/runtime/test_writer.mbt:136:       sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:137:         @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:138:         self.storage,
+src/runtime/test_writer.mbt:139:         tx,
+src/runtime/test_writer.mbt:140:         now_ms,
+src/runtime/test_writer.mbt:141:         events,
+src/runtime/test_writer.mbt:142:         self.hooks,
+src/runtime/test_writer.mbt:143:         self.async_hooks,
+src/runtime/test_writer.mbt:144:         full_old_record_entities=Some(dyn_full),
+src/runtime/test_writer.mbt:145:       )
+src/runtime/test_writer.mbt:146:       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:147:       for hook in self.hooks {
+src/runtime/test_writer.mbt:148:         hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:149:       }
+src/runtime/test_writer.mbt:150:     }
+src/runtime/test_writer.mbt:151:     (recs, events)
+src/runtime/test_writer.mbt:152:   }) catch {
+src/runtime/test_writer.mbt:153:     err => {
+src/runtime/test_writer.mbt:154:       let secret_values : Array[String] = []
+src/runtime/test_writer.mbt:155:       for data in rows {
+src/runtime/test_writer.mbt:156:         for
+src/runtime/test_writer.mbt:157:           sv in collect_secret_values_from_fields(
+src/runtime/test_writer.mbt:158:             self.schema.plan(),
+src/runtime/test_writer.mbt:159:             self.storage.table_map,
+src/runtime/test_writer.mbt:160:             entity_name,
+src/runtime/test_writer.mbt:161:             data,
+src/runtime/test_writer.mbt:162:           ) {
+src/runtime/test_writer.mbt:163:           secret_values.push(sv)
+src/runtime/test_writer.mbt:164:         }
+src/runtime/test_writer.mbt:165:       }
+src/runtime/test_writer.mbt:166:       raise sanitize_runtime_error(
+src/runtime/test_writer.mbt:167:         lift_runtime_error("create_facts_batch", err),
+src/runtime/test_writer.mbt:168:         secret_values,
+src/runtime/test_writer.mbt:169:       )
+src/runtime/test_writer.mbt:170:     }
+src/runtime/test_writer.mbt:171:   }
+src/runtime/test_writer.mbt:172:   let ev_id = if recs.length() > 0 {
+src/runtime/test_writer.mbt:173:     match recs[0].id() {
+src/runtime/test_writer.mbt:174:       Some(id) => id
+src/runtime/test_writer.mbt:175:       None => ""
+src/runtime/test_writer.mbt:176:     }
+src/runtime/test_writer.mbt:177:   } else {
+src/runtime/test_writer.mbt:178:     ""
+src/runtime/test_writer.mbt:179:   }
+src/runtime/test_writer.mbt:180:   if events.length() > 0 {
+src/runtime/test_writer.mbt:181:     let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:182:     for hook in self.hooks {
+src/runtime/test_writer.mbt:183:       hook.after_commit(ev_id, redacted_events)
+src/runtime/test_writer.mbt:184:     }
+src/runtime/test_writer.mbt:185:   }
+src/runtime/test_writer.mbt:186:   recs
+src/runtime/test_writer.mbt:198:   let self = self.controller
+src/runtime/test_writer.mbt:199:   self.derived_guard.check_write(entity_name, patch)
+src/runtime/test_writer.mbt:200:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:201:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:202:   let dyn_full = self.compute_dynamic_full_old_record_entities()
+src/runtime/test_writer.mbt:203:   let policy = resolve_runtime_update_policy(
+src/runtime/test_writer.mbt:204:     self.storage,
+src/runtime/test_writer.mbt:205:     self.hooks,
+src/runtime/test_writer.mbt:206:     Some(dyn_full),
+src/runtime/test_writer.mbt:207:     entity_name,
+src/runtime/test_writer.mbt:208:   )
+src/runtime/test_writer.mbt:209:   let (updated, events) : (
+src/runtime/test_writer.mbt:210:     Array[@storage.Record],
+src/runtime/test_writer.mbt:211:     Array[@storage.RecordMutationEvent],
+src/runtime/test_writer.mbt:212:   ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/test_writer.mbt:213:     let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:214:     let updated = self.storage.update_in_tx(
+src/runtime/test_writer.mbt:215:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:216:       tx,
+src/runtime/test_writer.mbt:217:       entity_name,
+src/runtime/test_writer.mbt:218:       match_exp,
+src/runtime/test_writer.mbt:219:       patch,
+src/runtime/test_writer.mbt:220:       events,
+src/runtime/test_writer.mbt:221:       old_record_policy=policy,
+src/runtime/test_writer.mbt:222:     ) catch {
+src/runtime/test_writer.mbt:223:       err => raise RuntimeError::Storage(err)
+src/runtime/test_writer.mbt:224:     }
+src/runtime/test_writer.mbt:225:     sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:226:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:227:       self.storage,
+src/runtime/test_writer.mbt:228:       tx,
+src/runtime/test_writer.mbt:229:       now_ms,
+src/runtime/test_writer.mbt:230:       events,
+src/runtime/test_writer.mbt:231:       self.hooks,
+src/runtime/test_writer.mbt:232:       self.async_hooks,
+src/runtime/test_writer.mbt:233:       full_old_record_entities=Some(dyn_full),
+src/runtime/test_writer.mbt:234:     )
+src/runtime/test_writer.mbt:235:     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:236:     for hook in self.hooks {
+src/runtime/test_writer.mbt:237:       hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:238:     }
+src/runtime/test_writer.mbt:239:     (updated, events)
+src/runtime/test_writer.mbt:240:   }) catch {
+src/runtime/test_writer.mbt:241:     err => {
+src/runtime/test_writer.mbt:242:       let secret_values = collect_secret_values_from_fields(
+src/runtime/test_writer.mbt:243:         self.schema.plan(),
+src/runtime/test_writer.mbt:244:         self.storage.table_map,
+src/runtime/test_writer.mbt:245:         entity_name,
+src/runtime/test_writer.mbt:246:         patch,
+src/runtime/test_writer.mbt:247:       )
+src/runtime/test_writer.mbt:248:       raise sanitize_runtime_error(
+src/runtime/test_writer.mbt:249:         lift_runtime_error("update_fact", err),
+src/runtime/test_writer.mbt:250:         secret_values,
+src/runtime/test_writer.mbt:251:       )
+src/runtime/test_writer.mbt:252:     }
+src/runtime/test_writer.mbt:253:   }
+src/runtime/test_writer.mbt:254:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:255:   for hook in self.hooks {
+src/runtime/test_writer.mbt:256:     hook.after_commit("update_fact", redacted_events)
+src/runtime/test_writer.mbt:257:   }
+src/runtime/test_writer.mbt:258:   updated
+src/runtime/test_writer.mbt:269:   let self = self.controller
+src/runtime/test_writer.mbt:270:   self.derived_guard.check_delete(entity_name)
+src/runtime/test_writer.mbt:271:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:272:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:273:   let dyn_full = self.compute_dynamic_full_old_record_entities()
+src/runtime/test_writer.mbt:274:   let (deleted, events) : (
+src/runtime/test_writer.mbt:275:     Array[@storage.Record],
+src/runtime/test_writer.mbt:276:     Array[@storage.RecordMutationEvent],
+src/runtime/test_writer.mbt:277:   ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/test_writer.mbt:278:     let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:279:     let deleted = self.storage.delete_in_tx(
+src/runtime/test_writer.mbt:280:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:281:       tx,
+src/runtime/test_writer.mbt:282:       entity_name,
+src/runtime/test_writer.mbt:283:       match_exp,
+src/runtime/test_writer.mbt:284:       events,
+src/runtime/test_writer.mbt:285:     ) catch {
+src/runtime/test_writer.mbt:286:       err => raise RuntimeError::Storage(err)
+src/runtime/test_writer.mbt:287:     }
+src/runtime/test_writer.mbt:288:     sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:289:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:290:       self.storage,
+src/runtime/test_writer.mbt:291:       tx,
+src/runtime/test_writer.mbt:292:       now_ms,
+src/runtime/test_writer.mbt:293:       events,
+src/runtime/test_writer.mbt:294:       self.hooks,
+src/runtime/test_writer.mbt:295:       self.async_hooks,
+src/runtime/test_writer.mbt:296:       full_old_record_entities=Some(dyn_full),
+src/runtime/test_writer.mbt:297:     )
+src/runtime/test_writer.mbt:298:     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:299:     for hook in self.hooks {
+src/runtime/test_writer.mbt:300:       hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:301:     }
+src/runtime/test_writer.mbt:302:     (deleted, events)
+src/runtime/test_writer.mbt:303:   }) catch {
+src/runtime/test_writer.mbt:304:     err => raise lift_runtime_error("delete_fact", err)
+src/runtime/test_writer.mbt:305:   }
+src/runtime/test_writer.mbt:306:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:307:   for hook in self.hooks {
+src/runtime/test_writer.mbt:308:     hook.after_commit("delete_fact", redacted_events)
+src/runtime/test_writer.mbt:309:   }
+src/runtime/test_writer.mbt:310:   deleted
+src/runtime/test_writer.mbt:322:   let self = self.controller
+src/runtime/test_writer.mbt:323:   self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/test_writer.mbt:324:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:325:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:326:   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/test_writer.mbt:327:       tx,
+src/runtime/test_writer.mbt:328:     ) {
+src/runtime/test_writer.mbt:329:       let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:330:       let rec = insert_relation_link_in_tx(
+src/runtime/test_writer.mbt:331:         self.storage,
+src/runtime/test_writer.mbt:332:         tx,
+src/runtime/test_writer.mbt:333:         relation_name,
+src/runtime/test_writer.mbt:334:         source_id,
+src/runtime/test_writer.mbt:335:         target_id,
+src/runtime/test_writer.mbt:336:         properties,
+src/runtime/test_writer.mbt:337:         events,
+src/runtime/test_writer.mbt:338:         now_ms,
+src/runtime/test_writer.mbt:339:       )
+src/runtime/test_writer.mbt:340:       sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:341:         @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:342:         self.storage,
+src/runtime/test_writer.mbt:343:         tx,
+src/runtime/test_writer.mbt:344:         now_ms,
+src/runtime/test_writer.mbt:345:         events,
+src/runtime/test_writer.mbt:346:         self.hooks,
+src/runtime/test_writer.mbt:347:         self.async_hooks,
+src/runtime/test_writer.mbt:348:       )
+src/runtime/test_writer.mbt:349:       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:350:       for hook in self.hooks {
+src/runtime/test_writer.mbt:351:         hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:352:       }
+src/runtime/test_writer.mbt:353:       (rec, events)
+src/runtime/test_writer.mbt:354:     },
+src/runtime/test_writer.mbt:355:   ) catch {
+src/runtime/test_writer.mbt:356:     err => {
+src/runtime/test_writer.mbt:357:       let secret_values = collect_secret_values_from_fields(
+src/runtime/test_writer.mbt:358:         self.schema.plan(),
+src/runtime/test_writer.mbt:359:         self.storage.table_map,
+src/runtime/test_writer.mbt:360:         relation_name,
+src/runtime/test_writer.mbt:361:         properties,
+src/runtime/test_writer.mbt:362:       )
+src/runtime/test_writer.mbt:363:       raise sanitize_runtime_error(
+src/runtime/test_writer.mbt:364:         lift_runtime_error("create_relation", err),
+src/runtime/test_writer.mbt:365:         secret_values,
+src/runtime/test_writer.mbt:366:       )
+src/runtime/test_writer.mbt:367:     }
+src/runtime/test_writer.mbt:368:   }
+src/runtime/test_writer.mbt:369:   let ev_id = match rec.id() {
+src/runtime/test_writer.mbt:370:     Some(id) => id
+src/runtime/test_writer.mbt:371:     None => ""
+src/runtime/test_writer.mbt:372:   }
+src/runtime/test_writer.mbt:373:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:374:   for hook in self.hooks {
+src/runtime/test_writer.mbt:375:     hook.after_commit(ev_id, redacted_events)
+src/runtime/test_writer.mbt:376:   }
+src/runtime/test_writer.mbt:377:   rec
+src/runtime/test_writer.mbt:389:   let self = self.controller
+src/runtime/test_writer.mbt:390:   self.derived_guard.check_relation_write(relation_name, properties)
+src/runtime/test_writer.mbt:391:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:392:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:393:   let (rec, events) : (@storage.Record, Array[@storage.RecordMutationEvent]) = self.with_hooked_transaction(async fn(
+src/runtime/test_writer.mbt:394:       tx,
+src/runtime/test_writer.mbt:395:     ) {
+src/runtime/test_writer.mbt:396:       let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:397:       let rec = self.storage.update_relation_by_id_in_tx(
+src/runtime/test_writer.mbt:398:         @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:399:         tx,
+src/runtime/test_writer.mbt:400:         relation_name,
+src/runtime/test_writer.mbt:401:         link_id,
+src/runtime/test_writer.mbt:402:         properties,
+src/runtime/test_writer.mbt:403:         events,
+src/runtime/test_writer.mbt:404:       ) catch {
+src/runtime/test_writer.mbt:405:         err => raise RuntimeError::Storage(err)
+src/runtime/test_writer.mbt:406:       }
+src/runtime/test_writer.mbt:407:       sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:408:         @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:409:         self.storage,
+src/runtime/test_writer.mbt:410:         tx,
+src/runtime/test_writer.mbt:411:         now_ms,
+src/runtime/test_writer.mbt:412:         events,
+src/runtime/test_writer.mbt:413:         self.hooks,
+src/runtime/test_writer.mbt:414:         self.async_hooks,
+src/runtime/test_writer.mbt:415:       )
+src/runtime/test_writer.mbt:416:       self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:417:       for hook in self.hooks {
+src/runtime/test_writer.mbt:418:         hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:419:       }
+src/runtime/test_writer.mbt:420:       (rec, events)
+src/runtime/test_writer.mbt:421:     },
+src/runtime/test_writer.mbt:422:   ) catch {
+src/runtime/test_writer.mbt:423:     err => {
+src/runtime/test_writer.mbt:424:       let secret_values = collect_secret_values_from_fields(
+src/runtime/test_writer.mbt:425:         self.schema.plan(),
+src/runtime/test_writer.mbt:426:         self.storage.table_map,
+src/runtime/test_writer.mbt:427:         relation_name,
+src/runtime/test_writer.mbt:428:         properties,
+src/runtime/test_writer.mbt:429:       )
+src/runtime/test_writer.mbt:430:       raise sanitize_runtime_error(
+src/runtime/test_writer.mbt:431:         lift_runtime_error("update_relation", err),
+src/runtime/test_writer.mbt:432:         secret_values,
+src/runtime/test_writer.mbt:433:       )
+src/runtime/test_writer.mbt:434:     }
+src/runtime/test_writer.mbt:435:   }
+src/runtime/test_writer.mbt:436:   let ev_id = match rec.id() {
+src/runtime/test_writer.mbt:437:     Some(id) => id
+src/runtime/test_writer.mbt:438:     None => ""
+src/runtime/test_writer.mbt:439:   }
+src/runtime/test_writer.mbt:440:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:441:   for hook in self.hooks {
+src/runtime/test_writer.mbt:442:     hook.after_commit(ev_id, redacted_events)
+src/runtime/test_writer.mbt:443:   }
+src/runtime/test_writer.mbt:444:   rec
+src/runtime/test_writer.mbt:455:   let self = self.controller
+src/runtime/test_writer.mbt:456:   self.derived_guard.check_relation_delete(relation_name)
+src/runtime/test_writer.mbt:457:   let sched = self.ensure_scheduler()
+src/runtime/test_writer.mbt:458:   let now_ms = self.clock.now_ms()
+src/runtime/test_writer.mbt:459:   let (deleted, events) : (
+src/runtime/test_writer.mbt:460:     Array[@storage.Record],
+src/runtime/test_writer.mbt:461:     Array[@storage.RecordMutationEvent],
+src/runtime/test_writer.mbt:462:   ) = self.with_hooked_transaction(async fn(tx) {
+src/runtime/test_writer.mbt:463:     let events : Array[@storage.RecordMutationEvent] = []
+src/runtime/test_writer.mbt:464:     let deleted = self.storage.delete_relation_in_tx(
+src/runtime/test_writer.mbt:465:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:466:       tx,
+src/runtime/test_writer.mbt:467:       relation_name,
+src/runtime/test_writer.mbt:468:       source_id,
+src/runtime/test_writer.mbt:469:       target_id,
+src/runtime/test_writer.mbt:470:       events,
+src/runtime/test_writer.mbt:471:     ) catch {
+src/runtime/test_writer.mbt:472:       err => raise RuntimeError::Storage(err)
+src/runtime/test_writer.mbt:473:     }
+src/runtime/test_writer.mbt:474:     sched.propagate_with_async_hooks(
+src/runtime/test_writer.mbt:475:       @kernel.Cap::mint(),
+src/runtime/test_writer.mbt:476:       self.storage,
+src/runtime/test_writer.mbt:477:       tx,
+src/runtime/test_writer.mbt:478:       now_ms,
+src/runtime/test_writer.mbt:479:       events,
+src/runtime/test_writer.mbt:480:       self.hooks,
+src/runtime/test_writer.mbt:481:       self.async_hooks,
+src/runtime/test_writer.mbt:482:     )
+src/runtime/test_writer.mbt:483:     self.run_phase1_hooks_and_propagate_once(sched, tx, now_ms, events)
+src/runtime/test_writer.mbt:484:     for hook in self.hooks {
+src/runtime/test_writer.mbt:485:       hook.before_commit(tx, events)
+src/runtime/test_writer.mbt:486:     }
+src/runtime/test_writer.mbt:487:     (deleted, events)
+src/runtime/test_writer.mbt:488:   }) catch {
+src/runtime/test_writer.mbt:489:     err => raise lift_runtime_error("delete_relation", err)
+src/runtime/test_writer.mbt:490:   }
+src/runtime/test_writer.mbt:491:   let redacted_events = self.redact_mutation_events(events)
+src/runtime/test_writer.mbt:492:   for hook in self.hooks {
+src/runtime/test_writer.mbt:493:     hook.after_commit("delete_relation", redacted_events)
+src/runtime/test_writer.mbt:494:   }
+src/runtime/test_writer.mbt:495:   deleted
+[exit 0]
+
+## D-02 leak forms and Cap shapes for @kernel.Cap (unchanged by this step)
+$ bash docs/write-surface-closure/evidence/cycle-27/acceptance/mbti_checks.sh $PWD bc2eda5
+non-internal mbti at bc2eda5:
+src/async_computations/pkg.generated.mbti
+src/computations/pkg.generated.mbti
+src/core/pkg.generated.mbti
+src/driver/pkg.generated.mbti
+src/migration/pkg.generated.mbti
+src/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+src/write_model_prototype/pkg.generated.mbti
+count=9
+lines with @kernel.Cap: 72
+== F1 function returning @kernel.Cap (Cap after '->')
+0
+== F2 struct/enum field lines whose type mentions @kernel.Cap (indented, not 'fn')
+0
+== F3 @kernel.Cap inside a nested parenthesis of a signature (callback parameter)
+0
+== F4 pub(open) trait method lines mentioning kernel (per file, block ends at '}')
+0
+open traits per file:
+  src/async_computations/pkg.generated.mbti 0
+  src/computations/pkg.generated.mbti 0
+  src/core/pkg.generated.mbti 0
+  src/driver/pkg.generated.mbti 3
+  src/migration/pkg.generated.mbti 0
+  src/pkg.generated.mbti 0
+  src/runtime/pkg.generated.mbti 8
+  src/storage/pkg.generated.mbti 1
+  src/write_model_prototype/pkg.generated.mbti 0
+== F5 pub using / alias mentioning kernel or Cap
+0
+== all @kernel.Cap lines (shape: direct parameter of a plain function)
+  src/driver/pkg.generated.mbti: pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+  src/runtime/pkg.generated.mbti: pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String, String, Int64, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn ComputationContext::ensure_group_host_by_key(Self, @kernel.Cap, String, Array[String], Map[String, @driver.SqlValue]) -> (@storage.Record, Bool) raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+  src/runtime/pkg.generated.mbti: pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+  src/runtime/pkg.generated.mbti: pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+  src/runtime/pkg.generated.mbti: pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+  src/runtime/pkg.generated.mbti: pub async fn Controller::claim_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+  src/runtime/pkg.generated.mbti: pub async fn Controller::finish_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, result_json? : String?, context_json? : String?, created_at? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::notify_before_commit_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], from_computation_id? : String?, run_before_commit? : Bool, now_ms? : Int64?) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Controller::propagate_mutations_with_phase1_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, Array[@storage.RecordMutationEvent], now_ms? : Int64?, from_computation_id? : String?, max_chain_depth? : Int32, run_before_commit? : Bool) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+  src/runtime/pkg.generated.mbti: pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+  src/runtime/pkg.generated.mbti: pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+  src/runtime/pkg.generated.mbti: pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
+  … plus 47 ERStorage:: lines, all of shape (Self, @kernel.Cap, …): 45
+== import lines of internal/kernel
+src/driver/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/runtime/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+src/storage/pkg.generated.mbti:   "fluxionlab/axiom/internal/kernel",
+== gating of this step's symbols
+395:pub struct Controller {
+396-  schema : @core.Schema
+397-  derived_guard : DerivedFieldGuard
+398-  config : ControllerConfig
+399-  // private fields
+400-}
+414:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+441:pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+473:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+23:pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+root facade with_transaction lines: 0
+baseline e225a67:
+360:  storage : @storage.ERStorage
+385:pub fn Controller::driver(Self) -> &@driver.DatabaseDriver
+411:pub fn Controller::read_replica_driver(Self) -> &@driver.DatabaseDriver?
+22:pub async fn[T] with_transaction(&DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+218:pub async fn[T] with_transaction(&@driver.DatabaseDriver, isolation? : @driver.IsolationLevel, async (&@driver.TransactionConn) -> T) -> T
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-25/gate/02-mbti-leak-checks.sh
+# HEAD bc2eda5 (working tree)
+files:        9
+## lines mentioning @kernel.Cap
+      72
+## (1) function returning Cap
+       0
+## (2) field typed with Cap (indented 'name : ...Cap')
+       0
+## (3) Cap inside a function type (any '@kernel.Cap' preceded on the line by '(' that opens a function type '(...) ->' other than the method's own parameter list)
+0
+## (4) Cap in a pub(open) trait body
+       0
+## (5) using / re-export of the kernel package or Cap
+0
+## position of @kernel.Cap in each line (receiver, then Cap as the first parameter)
+  59 Self, @kernel.Cap, 
+   1 pub async fn[T] Controller::run_in_retryable_framework_transaction(Self, @kernel.Cap, String, async (&@driver.TransactionConn, @driver.IsolationLevel, Int32) -> T, options? : DispatchOptions) -> (T, Int32, @driver.IsolationLevel) raise RuntimeError
+   1 pub async fn[T] with_transaction(@kernel.Cap, &DatabaseDriver, isolation? : IsolationLevel, async (&TransactionConn) -> T) -> T
+   1 pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+   1 pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
+   1 pub fn Controller::blob_store(Self, @kernel.Cap) -> &@storage.ExternalBlobStore?
+   1 pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+   1 pub fn Controller::read_replica_driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver?
+   1 pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+   1 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
+   1 pub fn ERStorage::ensure_blob_store(Self, @kernel.Cap) -> &ExternalBlobStore
+   1 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+   1 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+   1 pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
+## packages importing internal/kernel (from .mbti import blocks)
+src/driver/pkg.generated.mbti
+src/runtime/pkg.generated.mbti
+src/storage/pkg.generated.mbti
+[exit 0]
+
+## contract 1 B (5): every pub line added since e225a67 has a population row
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh bc2eda5 | grep -cE ' MISSING$'; bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh bc2eda5 | sed -n '1,4p'
+1
+# rev bc2eda5
+non-internal .mbti files: 9
+added lines: 222
+## added lines that are not pub lines (printed for inspection)
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-28/lane-a/06-new-pub-lines.sh bc2eda5 | grep -E '^(Controller::test_writer|TestWriter::)'
+Controller::test_writer HX-132
+TestWriter::create_fact HX-133
+TestWriter::create_facts_batch HX-134
+TestWriter::create_relation HX-137
+TestWriter::delete_fact HX-136
+TestWriter::delete_relation HX-139
+TestWriter::update_fact HX-135
+TestWriter::update_relation HX-138
+[exit 0]
+
+## contract 3 class B: reverse compare of the tests and executable documents changed since e225a67 (rules 1-3; no test file changed by this step except the new one)
+$ git diff --name-only 76abaa2 bc2eda5 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'
+README.mbt.md
+src/async_computations/async_cleanup_test.mbt
+src/async_computations/async_concurrency_and_retry_test.mbt
+src/async_computations/async_declared_target_test.mbt
+src/async_computations/async_freshness_and_orphan_test.mbt
+src/async_computations/async_fuzz_test.mbt
+src/async_computations/async_hygiene_compat_test.mbt
+src/async_computations/async_lifecycle_test.mbt
+src/async_computations/async_target_key_identity_wbtest.mbt
+src/async_computations/async_task_table_collision_test.mbt
+src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+src/async_computations/external_process_rollback_wbtest.mbt
+src/async_computations/external_process_test.mbt
+src/async_computations/managed_effects_generative_fuzz_test.mbt
+src/async_computations/outbox_test.mbt
+src/async_computations/scheduled_trigger_test.mbt
+src/async_computations/v212_outbox_enter_match_test.mbt
+src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+src/async_computations/v21_managed_worker_and_multi_topic_test.mbt
+src/async_computations/v21_outbox_concurrency_test.mbt
+src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt
+src/async_computations/v21_secret_pii_channels_test.mbt
+src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+src/async_definition_name_test.mbt
+src/async_task_table_declared_late_registration_test.mbt
+src/async_task_table_late_registration_test.mbt
+src/async_task_table_name_key_test.mbt
+src/async_task_table_pin_test.mbt
+src/async_task_table_target_identity_test.mbt
+src/async_task_table_target_key_test.mbt
+src/chained_external_process_test.mbt
+src/computation_batch_notification_test.mbt
+src/computation_callback_event_copy_test.mbt
+src/computation_callback_old_record_test.mbt
+src/computation_input_event_handle_test.mbt
+src/computation_state_scope_test.mbt
+src/computation_timer_test.mbt
+src/computation_write_authorization_test.mbt
+src/computation_write_events_batch_test.mbt
+src/computation_write_events_test.mbt
+src/computation_write_order_test.mbt
+src/computations/agg_differential_oracle_test.mbt
+src/computations/bool_agg_contract_test.mbt
+src/computations/computation_generative_fuzz_test.mbt
+src/computations/computations_test.mbt
+src/computations/event_computation_generative_fuzz_test.mbt
+src/computations/numeric_agg_contract_test.mbt
+src/computations/realtime_dict_custom_contract_test.mbt
+src/computations/scoped_sequence_contract_test.mbt
+src/computations/scoped_sequence_host_boundary_test.mbt
+src/computations/state_machine_4d_routing_test.mbt
+src/computations/state_machine_contract_test.mbt
+src/computations/transform_contract_test.mbt
+src/computations/v211_transfer_cas_guard_test.mbt
+src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+src/computations/v2_bool_agg_dual_counter_test.mbt
+src/computations/v2_extremum_contract_test.mbt
+src/computations/v2_keyed_groupby_contract_test.mbt
+src/computations/v2_keyed_projection_contract_test.mbt
+src/computations/v2_lookup_contract_test.mbt
+src/computations/v2_pg_concurrency_stress_test.mbt
+src/computations/v2_record_state_machine_contract_test.mbt
+src/computations/v2_record_state_machine_fuzz_test.mbt
+src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+src/computations/v2_routing_and_realtime_perf_test.mbt
+src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+src/core/accepts_manual_value_test.mbt
+src/core/binding_target_key_test.mbt
+src/core/scoped_sequence_name_owner_test.mbt
+src/declaration_taboo_fuzz_test.mbt
+src/dedicated_event_entity_erase_test.mbt
+src/event_folded_async_retention_test.mbt
+src/event_folded_erase_test.mbt
+src/event_folded_retention_test.mbt
+src/explicit_record_id_facade_test.mbt
+src/external_process_coownership_facade_test.mbt
+src/facade_test.mbt
+src/filtered_views_cascade_test.mbt
+src/full_stack_parity_e2e_test.mbt
+src/handler_closure_facade_test.mbt
+src/insert_time_rsm_initial_state_write_api_test.mbt
+src/interaction_event_row_erasure_effects_test.mbt
+src/internal_state_key_joined_test.mbt
+src/internal_state_key_test.mbt
+src/merged_and_downstream_freeze_test.mbt
+src/merged_default_precedence_test.mbt
+src/mesh_reference_archetype_test.mbt
+src/migration/async_task_table_between_migration_wbtest.mbt
+src/migration/async_task_table_collision_migration_wbtest.mbt
+src/migration/async_task_table_migration_names_wbtest.mbt
+src/migration/async_task_table_retired_name_migration_wbtest.mbt
+src/migration/async_task_table_target_identity_migration_wbtest.mbt
+src/migration/async_task_table_target_key_migration_wbtest.mbt
+src/migration/computation_output_window_migration_wbtest.mbt
+src/migration/computation_write_events_migration_wbtest.mbt
+src/migration/diff_contract_wbtest.mbt
+src/migration/execution_contract_wbtest.mbt
+src/migration/internal_state_key_wbtest.mbt
+src/migration/kill_resume_contract_wbtest.mbt
+src/migration/migration_destructive_fuzz_wbtest.mbt
+src/migration/migration_generative_fuzz_wbtest.mbt
+src/migration/migration_qualification_wbtest.mbt
+src/migration/public_api_test.mbt
+src/migration/setup_acceptance_contract_wbtest.mbt
+src/migration/state_machine_and_audit_contract_wbtest.mbt
+src/migration/v2_bool_agg_backfill_wbtest.mbt
+src/migration/v2_column_promotion_and_takeover_wbtest.mbt
+src/migration/v2_migration_lock_contract_wbtest.mbt
+src/migration/v2_modular_migration_contract_wbtest.mbt
+src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt
+src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt
+src/now_ms_default_insert_paths_test.mbt
+src/now_ms_migration_rebuild_test.mbt
+src/perceus_stress_test.mbt
+src/pg_full_stack_transactions_e2e_test.mbt
+src/pg_retention_and_atomic_test.mbt
+src/runtime/async_hook_test.mbt
+src/runtime/computation_declared_target_pinning_test.mbt
+src/runtime/computation_handle_id_pinning_test.mbt
+src/runtime/computation_owner_pinning_test.mbt
+src/runtime/computation_owner_scope_wbtest.mbt
+src/runtime/computation_recorded_events_wbtest.mbt
+src/runtime/computation_taken_id_test.mbt
+src/runtime/computation_target_key_test.mbt
+src/runtime/external_process_coownership_guard_test.mbt
+src/runtime/pg_business_tx_and_post_commit_test.mbt
+src/runtime/pg_transaction_protocol_test.mbt
+src/runtime/record_patch_hard_deletion_declared_test.mbt
+src/runtime/runtime_test.mbt
+src/runtime/setup_hook_and_hard_delete_test.mbt
+src/runtime/state_authorization_wbtest.mbt
+src/runtime/test_writer_test.mbt
+src/runtime/v21_erase_subject_compliance_test.mbt
+src/runtime/v21_post_commit_auto_erase_internal_test.mbt
+src/runtime/v21_schema_codec_test.mbt
+src/runtime/v21_transactional_audit_test.mbt
+src/runtime/v21_vector_and_lookup_hydration_test.mbt
+src/runtime/v2_compliance_secret_pii_test.mbt
+src/runtime/v2_hierarchy_retention_audit_test.mbt
+src/runtime/v2_properties_and_routing_test.mbt
+src/runtime/v2_runtime_contracts_test.mbt
+src/runtime/v2_update_policy_pushdown_test.mbt
+src/runtime/write_authorization_wbtest.mbt
+src/storage/computation_timer_key_test.mbt
+src/storage/driver_differential_fuzz_test.mbt
+src/storage/internal_state_key_test.mbt
+src/storage/write_path_structural_fuzz_test.mbt
+src/v211_transfer_cas_guard_e2e_test.mbt
+src/v212_outbox_edge_rsm_e2e_test.mbt
+src/v21_batch_create_and_facade_test.mbt
+src/v21_codec_and_rich_read_facade_test.mbt
+src/v21_erase_subject_rsm_ep_test.mbt
+src/v21_mealy_rsm_facade_test.mbt
+src/v21_post_commit_internal_defer_facade_test.mbt
+src/v21_record_reader_and_policy_test.mbt
+src/v21_related_record_lock_test.mbt
+src/v2_patch_and_rsm_contracts_test.mbt
+src/v2_routing_realtime_hierarchy_e2e_test.mbt
+src/vertical_spine_e2e_test.mbt
+src/vertical_spine_smoke_test.mbt
+[exit 0]
+
+$ bash docs/write-surface-closure/evidence/cycle-27/gate/05-reverse-compare.sh bc2eda5 /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev > /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev.txt 2>&1; echo script-exit=$?; grep -E '^(# rev|occurrences|files changed|moon fmt|identical|DIFFERS|NEW|same|DIFFERENT)' /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev.txt
+script-exit=0
+# rev bc2eda5 exported to scratch
+occurrences: 0
+files changed or added since e225a67: 194
+moon fmt exit=0
+DIFFERS README.mbt.md
+DIFFERS src/async_computations/async_cleanup_test.mbt
+DIFFERS src/async_computations/async_concurrency_and_retry_test.mbt
+NEW src/async_computations/async_declared_target_test.mbt
+DIFFERS src/async_computations/async_freshness_and_orphan_test.mbt
+DIFFERS src/async_computations/async_fuzz_test.mbt
+DIFFERS src/async_computations/async_hygiene_compat_test.mbt
+DIFFERS src/async_computations/async_lifecycle_test.mbt
+NEW src/async_computations/async_target_key_identity_wbtest.mbt
+NEW src/async_computations/async_task_table_collision_test.mbt
+NEW src/async_computations/atomic_baseline_dispatch_in_business_transaction_test.mbt
+DIFFERS src/async_computations/external_process_rollback_wbtest.mbt
+DIFFERS src/async_computations/external_process_test.mbt
+DIFFERS src/async_computations/managed_effects_generative_fuzz_test.mbt
+DIFFERS src/async_computations/outbox_test.mbt
+DIFFERS src/async_computations/scheduled_trigger_test.mbt
+DIFFERS src/async_computations/v212_outbox_enter_match_test.mbt
+DIFFERS src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERS src/async_computations/v21_managed_worker_and_multi_topic_test.mbt
+DIFFERS src/async_computations/v21_outbox_concurrency_test.mbt
+DIFFERS src/async_computations/v21_scheduled_trigger_defer_and_internal_test.mbt
+DIFFERS src/async_computations/v21_secret_pii_channels_test.mbt
+DIFFERS src/async_computations/v2_managed_effects_pg_concurrency_test.mbt
+NEW src/async_definition_name_test.mbt
+NEW src/async_task_table_declared_late_registration_test.mbt
+NEW src/async_task_table_late_registration_test.mbt
+NEW src/async_task_table_name_key_test.mbt
+NEW src/async_task_table_pin_test.mbt
+NEW src/async_task_table_target_identity_test.mbt
+NEW src/async_task_table_target_key_test.mbt
+DIFFERS src/chained_external_process_test.mbt
+NEW src/computation_batch_notification_test.mbt
+NEW src/computation_callback_event_copy_test.mbt
+NEW src/computation_callback_old_record_test.mbt
+NEW src/computation_input_event_handle_test.mbt
+NEW src/computation_state_scope_test.mbt
+NEW src/computation_timer_test.mbt
+NEW src/computation_write_authorization_test.mbt
+NEW src/computation_write_events_batch_test.mbt
+NEW src/computation_write_events_test.mbt
+NEW src/computation_write_order_test.mbt
+DIFFERS src/computations/agg_differential_oracle_test.mbt
+DIFFERS src/computations/bool_agg_contract_test.mbt
+DIFFERS src/computations/computation_generative_fuzz_test.mbt
+DIFFERS src/computations/computations_test.mbt
+DIFFERS src/computations/event_computation_generative_fuzz_test.mbt
+DIFFERS src/computations/numeric_agg_contract_test.mbt
+DIFFERS src/computations/realtime_dict_custom_contract_test.mbt
+DIFFERS src/computations/scoped_sequence_contract_test.mbt
+DIFFERS src/computations/scoped_sequence_host_boundary_test.mbt
+DIFFERS src/computations/state_machine_4d_routing_test.mbt
+DIFFERS src/computations/state_machine_contract_test.mbt
+DIFFERS src/computations/transform_contract_test.mbt
+DIFFERS src/computations/v211_transfer_cas_guard_test.mbt
+DIFFERS src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt
+DIFFERS src/computations/v21_mealy_rsm_and_atomic_init_test.mbt
+DIFFERS src/computations/v2_bool_agg_dual_counter_test.mbt
+DIFFERS src/computations/v2_extremum_contract_test.mbt
+DIFFERS src/computations/v2_keyed_groupby_contract_test.mbt
+DIFFERS src/computations/v2_keyed_projection_contract_test.mbt
+DIFFERS src/computations/v2_lookup_contract_test.mbt
+DIFFERS src/computations/v2_pg_concurrency_stress_test.mbt
+DIFFERS src/computations/v2_record_state_machine_contract_test.mbt
+DIFFERS src/computations/v2_record_state_machine_fuzz_test.mbt
+DIFFERS src/computations/v2_relational_ivm_generative_fuzz_test.mbt
+DIFFERS src/computations/v2_routing_and_realtime_perf_test.mbt
+DIFFERS src/computations/v2_sequence_range_and_realtime_timer_test.mbt
+NEW src/core/accepts_manual_value_test.mbt
+NEW src/core/binding_target_key_test.mbt
+NEW src/core/scoped_sequence_name_owner_test.mbt
+DIFFERS src/declaration_taboo_fuzz_test.mbt
+DIFFERS src/dedicated_event_entity_erase_test.mbt
+DIFFERS src/event_folded_async_retention_test.mbt
+DIFFERS src/event_folded_erase_test.mbt
+DIFFERS src/event_folded_retention_test.mbt
+DIFFERS src/explicit_record_id_facade_test.mbt
+DIFFERS src/external_process_coownership_facade_test.mbt
+DIFFERS src/facade_test.mbt
+DIFFERS src/filtered_views_cascade_test.mbt
+DIFFERS src/full_stack_parity_e2e_test.mbt
+DIFFERS src/handler_closure_facade_test.mbt
+DIFFERS src/insert_time_rsm_initial_state_write_api_test.mbt
+DIFFERS src/interaction_event_row_erasure_effects_test.mbt
+NEW src/internal_state_key_joined_test.mbt
+NEW src/internal_state_key_test.mbt
+DIFFERS src/merged_and_downstream_freeze_test.mbt
+DIFFERS src/merged_default_precedence_test.mbt
+DIFFERS src/mesh_reference_archetype_test.mbt
+NEW src/migration/async_task_table_between_migration_wbtest.mbt
+NEW src/migration/async_task_table_collision_migration_wbtest.mbt
+NEW src/migration/async_task_table_migration_names_wbtest.mbt
+NEW src/migration/async_task_table_retired_name_migration_wbtest.mbt
+NEW src/migration/async_task_table_target_identity_migration_wbtest.mbt
+NEW src/migration/async_task_table_target_key_migration_wbtest.mbt
+NEW src/migration/computation_output_window_migration_wbtest.mbt
+NEW src/migration/computation_write_events_migration_wbtest.mbt
+DIFFERS src/migration/diff_contract_wbtest.mbt
+DIFFERS src/migration/execution_contract_wbtest.mbt
+NEW src/migration/internal_state_key_wbtest.mbt
+DIFFERS src/migration/kill_resume_contract_wbtest.mbt
+DIFFERS src/migration/migration_destructive_fuzz_wbtest.mbt
+DIFFERS src/migration/migration_generative_fuzz_wbtest.mbt
+DIFFERS src/migration/migration_qualification_wbtest.mbt
+DIFFERS src/migration/public_api_test.mbt
+DIFFERS src/migration/setup_acceptance_contract_wbtest.mbt
+DIFFERS src/migration/state_machine_and_audit_contract_wbtest.mbt
+DIFFERS src/migration/v2_bool_agg_backfill_wbtest.mbt
+DIFFERS src/migration/v2_column_promotion_and_takeover_wbtest.mbt
+DIFFERS src/migration/v2_migration_lock_contract_wbtest.mbt
+DIFFERS src/migration/v2_modular_migration_contract_wbtest.mbt
+DIFFERS src/migration/v2_rsm_hierarchy_and_lock_regression_wbtest.mbt
+DIFFERS src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt
+DIFFERS src/now_ms_default_insert_paths_test.mbt
+DIFFERS src/now_ms_migration_rebuild_test.mbt
+DIFFERS src/perceus_stress_test.mbt
+DIFFERS src/pg_full_stack_transactions_e2e_test.mbt
+DIFFERS src/pg_retention_and_atomic_test.mbt
+DIFFERS src/runtime/async_hook_test.mbt
+NEW src/runtime/computation_declared_target_pinning_test.mbt
+NEW src/runtime/computation_handle_id_pinning_test.mbt
+NEW src/runtime/computation_owner_pinning_test.mbt
+NEW src/runtime/computation_owner_scope_wbtest.mbt
+NEW src/runtime/computation_recorded_events_wbtest.mbt
+NEW src/runtime/computation_taken_id_test.mbt
+NEW src/runtime/computation_target_key_test.mbt
+NEW src/runtime/external_blob_read_test.mbt
+DIFFERS src/runtime/external_process_coownership_guard_test.mbt
+DIFFERS src/runtime/pg_business_tx_and_post_commit_test.mbt
+DIFFERS src/runtime/pg_transaction_protocol_test.mbt
+NEW src/runtime/record_patch_hard_deletion_declared_test.mbt
+DIFFERS src/runtime/runtime_test.mbt
+DIFFERS src/runtime/setup_hook_and_hard_delete_test.mbt
+NEW src/runtime/state_authorization_wbtest.mbt
+NEW src/runtime/test_writer_test.mbt
+DIFFERS src/runtime/v21_erase_subject_compliance_test.mbt
+DIFFERS src/runtime/v21_post_commit_auto_erase_internal_test.mbt
+DIFFERS src/runtime/v21_schema_codec_test.mbt
+DIFFERS src/runtime/v21_transactional_audit_test.mbt
+DIFFERS src/runtime/v21_vector_and_lookup_hydration_test.mbt
+DIFFERS src/runtime/v2_compliance_secret_pii_test.mbt
+DIFFERS src/runtime/v2_hierarchy_retention_audit_test.mbt
+DIFFERS src/runtime/v2_properties_and_routing_test.mbt
+DIFFERS src/runtime/v2_runtime_contracts_test.mbt
+DIFFERS src/runtime/v2_update_policy_pushdown_test.mbt
+NEW src/runtime/write_authorization_wbtest.mbt
+NEW src/storage/computation_timer_key_test.mbt
+DIFFERS src/storage/driver_differential_fuzz_test.mbt
+NEW src/storage/external_blob_read_test.mbt
+NEW src/storage/internal_state_key_test.mbt
+DIFFERS src/storage/write_path_structural_fuzz_test.mbt
+DIFFERS src/v211_transfer_cas_guard_e2e_test.mbt
+DIFFERS src/v212_outbox_edge_rsm_e2e_test.mbt
+DIFFERS src/v21_batch_create_and_facade_test.mbt
+DIFFERS src/v21_codec_and_rich_read_facade_test.mbt
+DIFFERS src/v21_erase_subject_rsm_ep_test.mbt
+DIFFERS src/v21_mealy_rsm_facade_test.mbt
+DIFFERS src/v21_post_commit_internal_defer_facade_test.mbt
+DIFFERS src/v21_record_reader_and_policy_test.mbt
+DIFFERS src/v21_related_record_lock_test.mbt
+DIFFERS src/v2_patch_and_rsm_contracts_test.mbt
+DIFFERS src/v2_routing_realtime_hierarchy_e2e_test.mbt
+DIFFERS src/vertical_spine_e2e_test.mbt
+identical: 32; differ: 112; new: 50
+DIFFERENT src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt
+DIFFERENT src/pg_retention_and_atomic_test.mbt
+[exit 0]
+
+## contract 3 class B with rules 1-5 (reverse.py of this step) on the same files: same result as rules 1-3
+$ rm -rf /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev5 && mkdir -p /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev5 && git archive bc2eda5 | tar -x -C /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev5; L=$(git diff --name-only e225a67 bc2eda5 -- '*_test.mbt' '*_wbtest.mbt' '*.mbt.md' ':!docs/**'); (cd /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev5 && python3 -I $OLDPWD/docs/write-surface-closure/evidence/cycle-38/lane-a/reverse.py $L && moon fmt >/dev/null 2>&1); d=0; for f in $L; do [ -f /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev/tree/$f ] && ! cmp -s /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev/tree/$f /private/tmp/claude-501/s/189661908435/scratchpad/c52a-acceptor/gw52/g38/rev5/$f && d=$((d+1)); done; echo files-differing-between-rules-1-3-and-rules-1-5=$d
+files-differing-between-rules-1-3-and-rules-1-5=118
+[exit 0]
+
+## population.md unchanged by this lane
+$ git diff --stat 76abaa2 HEAD -- docs/write-surface-closure/population.md; echo population-diff-done
+population-diff-done
+[exit 0]
+

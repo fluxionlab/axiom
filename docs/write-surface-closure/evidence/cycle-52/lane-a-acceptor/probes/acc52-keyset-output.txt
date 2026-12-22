@@ -1,0 +1,55 @@
+# bc2eda5
+## native
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+Total tests: 3, passed: 3, failed: 0.
+## js
+  ("mean", Average(host_id=None)),
+  ("mean:b", Average(host_id=Some("b2"))),
+  ("mean:b", Average(host_id=Some("b3"))),
+  ("mean:b", Average(host_id=Some("b:1"))),
+Error: failed to run test for target Js
+## variants of variants52.json (native); three test blocks
+O5 : Total tests: 3, passed: 1, failed: 2.
+O6 : Total tests: 3, passed: 2, failed: 1.
+C JoinItem: Total tests: 3, passed: 2, failed: 1.
+C RealTime: Total tests: 3, passed: 2, failed: 1.
+C Extremum: Total tests: 3, passed: 2, failed: 1.
+C ProjectionKey: Total tests: 3, passed: 2, failed: 1.
+C ProjectionSource: Total tests: 3, passed: 2, failed: 1.
+C TransformSource: Total tests: 3, passed: 2, failed: 1.
+C TransformIndex: Total tests: 3, passed: 2, failed: 1.
+C2 : Total tests: 3, passed: 1, failed: 2.
+C3 : Total tests: 3, passed: 2, failed: 1.
+## js, after node_modules was linked into the clone
+Total tests: 3, passed: 3, failed: 0.

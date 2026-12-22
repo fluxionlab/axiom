@@ -1,0 +1,117 @@
+   16.1  unchanged source: PASSES, 0 failing of 50 in the 7 selected files
+   21.7  6 trees ready, 45 variants
+   48.4  caught m52a E1  the owner has no length: 41 failing of 50 (files, 27s)
+            internal_state_key_test.mbt:177 ("computations `avg` and `avg:b` keep separate state on hosts whose ids contain the separator")
+            internal_state_key_test.mbt:184 ("computations `global` and `global:dict_c` keep separate state")
+            internal_state_key_test.mbt:191 ("computations keep separate state on hosts with ordinary ids")
+   50.8  caught m52a E6  a backslash is not escaped: 4 failing of 50 (files, 29s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+            storage/internal_state_key_test.mbt:147 ("the namespace of one kind and owner is no prefix of another")
+   51.0  caught m52a E5  a part is not escaped: 4 failing of 50 (files, 29s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+            storage/internal_state_key_test.mbt:164 ("text no key is written as is not read as a key")
+   51.0  caught m52a E2  a part has no length: 18 failing of 50 (files, 29s)
+            internal_state_key_test.mbt:510 ("a sequence counter stored under the older key format stops the next number")
+            internal_state_key_test.mbt:523 ("an average stored under the older key format stops the next change")
+            internal_state_key_test.mbt:536 ("boolean counters stored under the older key format stop the next change")
+   53.7  caught m52a E3  the sub-key has no number of parts: 39 failing of 50 (files, 32s)
+            internal_state_key_test.mbt:177 ("computations `avg` and `avg:b` keep separate state on hosts whose ids contain the separator")
+            internal_state_key_test.mbt:184 ("computations `global` and `global:dict_c` keep separate state")
+            internal_state_key_test.mbt:191 ("computations keep separate state on hosts with ordinary ids")
+   54.7  caught m52a E4  the owner is not escaped: 1 failing of 50 (files, 33s)
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+   75.7  caught m52a E7  a NUL is not escaped: 2 failing of 50 (files, 27s)
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+            storage/internal_state_key_test.mbt:164 ("text no key is written as is not read as a key")
+   78.5  caught m52a E8  half a surrogate pair is not escaped: 1 failing of 50 (files, 28s)
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+   78.6  caught m52a E9  two kinds share a name: 15 failing of 50 (files, 28s)
+            internal_state_key_test.mbt:510 ("a sequence counter stored under the older key format stops the next number")
+            internal_state_key_test.mbt:523 ("an average stored under the older key format stops the next change")
+            internal_state_key_test.mbt:536 ("boolean counters stored under the older key format stop the next change")
+   79.1  caught m52a E10 no host is the host __global__: 1 failing of 50 (files, 28s)
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+   82.8  caught m52a E11 two parts of real-time state share a name: 1 failing of 50 (files, 29s)
+            storage/internal_state_key_test.mbt:120 ("a key gives back the kind, the owner and the sub-key it was built from")
+   83.2  caught m52a E12 the SQL of a key does not escape the host id: 2 failing of 50 (files, 28s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+            storage/internal_state_key_test.mbt:214 ("the key SQL builds for a host is the key of the host")
+  103.2  caught m52a D1  other spellings of a key are read: 2 failing of 50 (files, 27s)
+            storage/internal_state_key_test.mbt:164 ("text no key is written as is not read as a key")
+            storage/internal_state_key_test.mbt:645 ("a malformed key and a sub-key the database cannot store are refused")
+  108.0  caught m52a G2  a read does not ask for the older row: 1 failing of 50 (files, 29s)
+            storage/internal_state_key_test.mbt:612 ("a storage looks once for rows under the older key format, on its first access to state")
+  109.0  caught m52a G1  a read ignores the older row: 1 failing of 50 (files, 30s)
+            storage/internal_state_key_test.mbt:612 ("a storage looks once for rows under the older key format, on its first access to state")
+  136.2  caught m52a G7  keys of the older format are used as they are: 2 failing of 50 (files, 33s)
+            storage/internal_state_key_test.mbt:413 ("no access takes state under the older key format for absent, nor reads or writes it")
+            storage/internal_state_key_test.mbt:512 ("any row under the older key format stops every access to state, until it is gone")
+  144.1  caught m52a G8  a malformed key is used as it is: 1 failing of 50 (files, 36s)
+            storage/internal_state_key_test.mbt:645 ("a malformed key and a sub-key the database cannot store are refused")
+  144.5  CRASHED m52a G9  a sub-key the database alters is used: 0 failing of 0 (files, 35s)
+            e-501/s/189661908435/scratchpad/c52a-acceptor/var-m52a/t5/src/storage/internal_state_key_test.mbt:512 "any row under the older key format stops every access to state, until it is gone"
+     
+  145.3  caught m52a G10 PostgreSQL is given a NUL: 1 failing of 50 (files, 30s)
+            storage/internal_state_key_test.mbt:645 ("a malformed key and a sub-key the database cannot store are refused")
+  163.0  caught m52a C1  clearing ignores older rows: 3 failing of 50 (files, 27s)
+            migration/internal_state_key_wbtest.mbt:400 ("rebuilding boolean counters by one statement refuses counters under the older key format")
+            migration/internal_state_key_wbtest.mbt:306 ("a migration refuses to rebuild or seed state while any row is under the older key format")
+            storage/internal_state_key_test.mbt:724 ("clearing refuses while a row is of the older format, whoever it belongs to")
+  173.2  caught m52a C2  clearing matches by LIKE: 1 failing of 50 (files, 29s)
+            storage/internal_state_key_test.mbt:672 ("clearing the state of an owner clears its kinds and nothing else")
+  187.6  caught m52a C5  clearing deletes nothing: 2 failing of 50 (files, 25s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+            storage/internal_state_key_test.mbt:672 ("clearing the state of an owner clears its kinds and nothing else")
+  201.7  caught m52a C6  clearing deletes every kind of the owner: 2 failing of 50 (files, 29s)
+            migration/internal_state_key_wbtest.mbt:179 ("rebuilding `avg` and `global` leaves the state of `avg:b` and `global:dict_c`")
+            storage/internal_state_key_test.mbt:672 ("clearing the state of an owner clears its kinds and nothing else")
+  201.8  caught m52a M1  the statement for boolean counters runs with a NUL in a host id: 1 failing of 50 (files, 28s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+  214.5  caught m52a M4  a key with a NUL is left behind: 1 failing of 50 (files, 27s)
+            migration/internal_state_key_wbtest.mbt:449 ("the counters a migration rebuilds are under the keys computations read, whatever the ids of the hosts")
+  229.4  caught m52a S2  the same name with another step compiles: 2 failing of 50 (files, 27s)
+            core/scoped_sequence_name_owner_test.mbt:59 ("a sequence name declared by two bindings does not compile")
+            core/scoped_sequence_name_owner_test.mbt:79 ("a sequence name declared on a property and by a binding, or on two properties, does not compile")
+  229.4  caught m52a S1  a sequence name declared twice compiles: 2 failing of 50 (files, 28s)
+            core/scoped_sequence_name_owner_test.mbt:59 ("a sequence name declared by two bindings does not compile")
+            core/scoped_sequence_name_owner_test.mbt:79 ("a sequence name declared on a property and by a binding, or on two properties, does not compile")
+  231.5  BROKEN m52a O  the older key of JoinItem is not known: 0 failing of 0 (files, 2s)
+            Error: [4014]
+            Error: [4018]
+  231.5  BROKEN m52a O  the older key of ProjectionKey is not known: 0 failing of 0 (files, 2s)
+            Error: [4014]
+            Error: [4018]
+  231.8  BROKEN m52a O  the older key of ProjectionSource is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  231.8  BROKEN m52a O  the older key of TransformSource is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  232.2  BROKEN m52a O  the older key of TransformIndex is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  232.2  BROKEN m52a O  the older key of SequenceCounter is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  232.6  BROKEN m52a O  the older key of RealTime is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  232.6  BROKEN m52a O  the older key of Sum is not known: 0 failing of 0 (files, 0s)
+            Error: [4014]
+            Error: [4018]
+  271.7  PASSES m52a G3  a write goes through beside an older row: 0 failing of 1111 (whole native suite, 164s)
+  354.5  PASSES m52a G4  a write kept out is not reported: 0 failing of 1111 (whole native suite, 239s)
+  448.7  PASSES m52a G5  a lock leaves a row beside an older one: 0 failing of 1111 (whole native suite, 177s)
+  535.4  PASSES m52a C4  clearing takes the older index of another owner for its own: 0 failing of 1111 (whole native suite, 181s)
+  620.5  PASSES m52a C3  clearing takes an older owner for the start of another: 0 failing of 1111 (whole native suite, 172s)
+  708.4  PASSES m52a M2  the counters of boolean aggregates are not cleared: 0 failing of 1111 (whole native suite, 173s)
+  788.6  caught m52a M3  a rebuild clears no average: 1 failing of 1111 (whole native suite, 168s)
+            migration/execution_contract_wbtest.mbt:3874 ("online default backfill, FilteredEntity/FilteredRelation diff, topological recomputation, takeover, ScopedSequence seeding & async task invalid
+  870.4  PASSES m52a G11.1 an increment leaves a row beside an older one: 0 failing of 1111 (whole native suite, 162s)
+  951.1  PASSES m52a G11.2 an increment leaves a row beside an older one: 0 failing of 1111 (whole native suite, 162s)
+ 1029.2  PASSES m52a G6  an increment kept out is reported as another failure: 0 failing of 1111 (whole native suite, 159s)
+ 1029.2  done: 8 BROKEN, 1 CRASHED, 9 PASSES, 27 caught
+exit 1
+# The 8 BROKEN ones were a mistake of the conversion; m52a.json has them corrected, results in ../probes/acc52-more-output.txt

@@ -1,0 +1,301 @@
+// Acceptance probe: a migration in short transactions (`batch_size`) that
+// recomputes row by row keeps the state it builds under the declared ids.
+
+///|
+fn acc52_schema(later : Bool) -> @core.Schema raise @core.SchemaError {
+  let f = if later { "w" } else { "v" }
+  let average = @core.ComputationSpec::Average(
+    @core.AverageSpec::new(
+      record_name="Item",
+      value_field=f,
+      callback_name=Some("take_" + f),
+    ),
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc52",
+      entities=[
+        @core.Entity::new("Box", properties=[
+          @core.Property::string("code"),
+          @core.Property::float("mean", nullable=true),
+        ]),
+        @core.Entity::new("Item", properties=[
+          @core.Property::string("code"),
+          @core.Property::float("v"),
+          @core.Property::float("w"),
+        ]),
+      ],
+      dictionaries=[@core.RealDictionary::new("all", @core.ScalarType::Float)],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("mean:b"),
+          target=@core.BindingTarget::Property(record="Box", property="mean"),
+          join_key=Some(
+            @core.JoinKeySpec::equi_join([
+              @core.KeyEquiJoinPair::new(
+                source_property="code",
+                host_property="code",
+              ),
+            ]),
+          ),
+          spec=average,
+        ),
+        @core.ComputationBinding::new(
+          id=Some("mean"),
+          target=@core.BindingTarget::Global("all"),
+          spec=average,
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+fn acc52_controller(
+  driver : &@driver.DatabaseDriver,
+  schema : @core.Schema,
+) -> @runtime.Controller {
+  let cbs = @computations.ComputationCallbacks::new()
+  for f in ["v", "w"] {
+    cbs.register_average_callback("take_" + f, fn(rec) {
+      match rec.get(f) {
+        Some(@driver.SqlValue::Float(x)) => x
+        _ => 0.0
+      }
+    })
+  }
+  @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(cbs),
+    ),
+    clock=@runtime.ManualClock::new(initial_ms=1_700_000_000_000L),
+  )
+}
+
+///|
+async fn acc52_item(
+  c : @runtime.Controller,
+  code : String,
+  v : Double,
+) -> Unit raise Error {
+  let _ = c
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Item",
+      Map([
+        ("code", @driver.SqlValue::Text(code)),
+        ("v", @driver.SqlValue::Float(v)),
+        ("w", @driver.SqlValue::Float(v * 10.0)),
+      ]),
+    )
+}
+
+///|
+async fn acc52_run(
+  driver : &@driver.DatabaseDriver,
+  batch_size : Int?,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = acc52_controller(driver, acc52_schema(false))
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  for id in ["b:1", "b2", "b3"] {
+    let _ = c1
+      .test_writer(@test_support.TestCap::mint())
+      .create_fact(
+        "Box",
+        Map([
+          ("id", @driver.SqlValue::Text(id)),
+          ("code", @driver.SqlValue::Text(id)),
+        ]),
+      )
+  }
+  acc52_item(c1, "b:1", 1.0)
+  acc52_item(c1, "b:1", 3.0)
+  acc52_item(c1, "b2", 5.0)
+  let c2 = acc52_controller(driver, acc52_schema(true))
+  let diff = engine.generate_migration_diff(c2)
+  let approved = approve_migration_diff(diff, exec_test_build_decisions(diff))
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(approved_diff=Some(approved), batch_size~),
+  )
+  let keys = driver
+    .query(
+      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+      [],
+    )
+    .map(r => r.get("key").bind(@driver.SqlValue::as_text).unwrap())
+  let owners = keys.map(k => @storage.decode_internal_state_key(k).unwrap())
+  println("\{@debug.to_string(batch_size)}: \{@debug.to_string(owners)}")
+  for owner in owners {
+    assert_true(
+      owner
+      is (
+        ("mean:b", @storage.InternalStateSlot::Average(host_id=Some(_)))
+        | ("mean", @storage.InternalStateSlot::Average(host_id=None))
+      ),
+    )
+  }
+  assert_eq(owners.length(), 4)
+  // The next event continues from the state the migration left.
+  acc52_item(c2, "b:1", 5.0)
+  assert_eq(c2.get_global_value("all"), Some(@driver.SqlValue::Float(35.0)))
+  let rows = driver.query("SELECT * FROM \"Box\"", [])
+  println(@debug.to_string(rows.map(r => r.values)))
+}
+
+///|
+async test "acc52 keyset state" {
+  for bs in ([None, Some(1), Some(2), Some(100)] : Array[Int?]) {
+    acc52_run(@driver.SqliteDriver::open_memory(), bs)
+    let _ : Unit = @driver.with_isolated_pg_db("acc52_keyset", async fn(pg) {
+      acc52_run(pg, bs)
+    })
+  }
+}
+
+///|
+/// One row of every kind of state under each id; a rebuild of `mean:b` and
+/// `mean` takes theirs, of the kinds it rebuilds, and no other.
+async fn acc52_cleared(
+  driver : &@driver.DatabaseDriver,
+  batch_size : Int?,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = acc52_controller(driver, acc52_schema(false))
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let gone : Array[@storage.InternalStateSlot] = [
+    JoinItem(host_id="h", link_id="l"),
+    Sum(host_id=Some("h")),
+    Average(host_id=Some("h")),
+    BooleanCounters(host_id=Some("h")),
+    Extremum(host_id=Some("h")),
+    RealTime(part=LastTime, host_id=Some("h")),
+    RealTime(part=NextTime, host_id=None),
+    RealTime(part=Generation, host_id=Some("h")),
+    ProjectionKey(canonical_key="k"),
+    ProjectionSource(source_alias="s", source_id="i"),
+  ]
+  let kept : Array[@storage.InternalStateSlot] = [
+    StateMachine(host_id=Some("h")),
+    TransformSource(source_id="i"),
+    TransformIndex,
+    SequenceCounter(scope_json="[]"),
+    Application(name="n"),
+  ]
+  let put = async fn(key : String) raise Error {
+    let _ = driver.execute(
+      "INSERT INTO \"_RealDictionary_\" (\"key\", \"value_type\", \"value_text\") VALUES ('" +
+      key +
+      "', 'string', 'x')",
+      [],
+    )
+  }
+  let expected = []
+  for id in ["mean:b", "mean", "mean:", "mea", "MEAN", "mean:b:h", "me_n"] {
+    for slot in [..gone, ..kept] {
+      let key = @storage.internal_state_key(id, slot)
+      put(key)
+      if !(id is ("mean:b" | "mean")) || kept.contains(slot) {
+        expected.push(key)
+      }
+    }
+  }
+  let c2 = acc52_controller(driver, acc52_schema(true))
+  let diff = engine.generate_migration_diff(c2)
+  let approved = approve_migration_diff(diff, exec_test_build_decisions(diff))
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(approved_diff=Some(approved), batch_size~),
+  )
+  // The rebuild itself leaves one average, of the global value.
+  let own = @storage.internal_state_key("mean", Average(host_id=None))
+  let left = driver
+    .query(
+      "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+      [],
+    )
+    .map(r => r.get("key").bind(@driver.SqlValue::as_text).unwrap())
+    .filter(k => k != own)
+  left.sort()
+  expected.sort()
+  assert_eq(left, expected)
+}
+
+///|
+async test "acc52 rebuild clears its own kinds only" {
+  for bs in ([None, Some(1)] : Array[Int?]) {
+    acc52_cleared(@driver.SqliteDriver::open_memory(), bs)
+    let _ : Unit = @driver.with_isolated_pg_db("acc52_clear", async fn(pg) {
+      acc52_cleared(pg, bs)
+    })
+  }
+}
+
+///|
+/// (`mean` keeps the average `setup` computed.)
+/// The clearing a takeover does, called directly: also the two kinds of
+/// Transform, of this owner only.
+async fn acc52_takeover(driver : &@driver.DatabaseDriver) -> Unit raise Error {
+  let c = acc52_controller(driver, acc52_schema(false))
+  let _ = MigrationEngine::new().setup(
+    c,
+    options=SetupMigrationOptions::install(),
+  )
+  for takeover in [false, true] {
+    let expected = []
+    for id in ["t", "t:", "t:i", "T"] {
+      for
+        slot in ([
+            TransformSource(source_id="i"),
+            TransformIndex,
+            StateMachine(host_id=None),
+          ] : Array[@storage.InternalStateSlot]) {
+        let key = @storage.internal_state_key(id, slot)
+        let _ = driver.execute(
+          "INSERT INTO \"_RealDictionary_\" (\"key\", \"value_type\", \"value_text\") VALUES ('" +
+          key +
+          "', 'string', 'x') ON CONFLICT DO NOTHING",
+          [],
+        )
+        if !(takeover && id == "t") || slot is StateMachine(..) {
+          expected.push(key)
+        }
+      }
+    }
+    with_migration_tx(
+      driver,
+      @driver.IsolationLevel::ReadCommitted,
+      "acc52",
+      async fn(tx) -> Unit {
+        clear_computation_internal_cache_in_tx(
+          c.storage(@kernel.Cap::mint()),
+          tx,
+          "t",
+          clear_transform_state=takeover,
+        )
+      },
+    )
+    let left = driver
+      .query(
+        "SELECT \"key\" FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+        [],
+      )
+      .map(r => r.get("key").bind(@driver.SqlValue::as_text).unwrap())
+      .filter(k => !k.contains(":mean:"))
+    left.sort()
+    expected.sort()
+    assert_eq(left, expected)
+  }
+}
+
+///|
+async test "acc52 takeover clears the state of a transform" {
+  acc52_takeover(@driver.SqliteDriver::open_memory())
+  let _ : Unit = @driver.with_isolated_pg_db("acc52_takeover", async fn(pg) {
+    acc52_takeover(pg)
+  })
+}
