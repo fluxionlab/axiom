@@ -1333,6 +1333,8 @@ fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
 }
 
 ///|
+/// Deletes the row a computation is running for. Deleting the row is the write
+/// of its hard-deletion property, which the caller has authorized.
 async fn hard_delete_host_in_tx(
   ctx : ComputationContext,
   record_name : String,
@@ -1396,11 +1398,35 @@ async fn hard_delete_host_in_tx(
 }
 
 ///|
+/// Applies the authorization rule to a write the framework is about to make for
+/// the output a computation returned. A refusal is the computation's failure,
+/// not a forbidden write of whoever caused the computation to run, so it is
+/// raised as `RuntimeError::ComputationFailed` naming the computation.
+fn authorize_output_write(
+  ctx : ComputationContext,
+  computation : String,
+  request : ComputationWriteRequest,
+) -> Unit raise RuntimeError {
+  ctx.authorize_write(request) catch {
+    RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      raise RuntimeError::ComputationFailed(
+        computation~,
+        message="output attempted to write unowned property '" +
+          field +
+          "' on '" +
+          entity +
+          "'",
+      )
+    err => raise err
+  }
+}
+
+///|
+/// Writes `patch`, the output of `computation`, to the row it ran for.
 async fn apply_record_patch_in_tx(
-  handle : &ComputationHandle,
+  computation : String,
   ctx : ComputationContext,
   record_name : String,
-  allowed_properties : Array[String],
   host_id : String?,
   patch : Map[String, @driver.SqlValue],
   emitted_out : Array[@storage.RecordMutationEvent],
@@ -1409,32 +1435,24 @@ async fn apply_record_patch_in_tx(
     Some(id) if id.length() > 0 => id
     _ => return
   }
-  let keys : Array[String] = []
-  patch.each(fn(k, _v) { keys.push(k) })
-  // Every key, the hard-deletion property included, must be among the target's
-  // declared properties: hard-deleting the host through a patch changes the
-  // host's existence, which only a computation declaring that property owns.
-  for k in keys {
-    if !allowed_properties.contains(k) {
-      raise RuntimeError::ComputationFailed(
-        computation=handle.id(),
-        message="RecordPatch attempted to write unowned property '" +
-          k +
-          "' on '" +
-          record_name +
-          "'",
-      )
-    }
+  let keys = given_columns(patch)
+  if keys.is_empty() {
+    return
   }
+  // Every key, the hard-deletion property included, must be a column of the
+  // target: hard-deleting the host through a patch changes the host's
+  // existence, which only a computation declaring that property owns.
+  authorize_output_write(
+    ctx,
+    computation,
+    RecordColumns(record=record_name, columns=keys),
+  )
   match patch.get(@core.hard_deletion_property_name) {
     Some(del_val) if is_hard_deletion_truthy(del_val) => {
       hard_delete_host_in_tx(ctx, record_name, rid, emitted_out)
       return
     }
     _ => ()
-  }
-  if patch.length() == 0 {
-    return
   }
   if ctx.storage.table_map.is_relation_or_relation_view(record_name) {
     let existing = ctx.storage.find_relation_by_id_in_tx(
@@ -1541,16 +1559,12 @@ async fn apply_computation_output(
         ahook.on_sync_output_produced(ctx.tx, handle.id(), target, host_id)
       }
       match target {
-        ComputationTarget::Properties(record~, properties~) =>
+        ComputationTarget::Properties(record~, ..)
+        | ComputationTarget::Property(entity=record, ..) =>
           apply_record_patch_in_tx(
-            handle, ctx, record, properties, host_id, patch, emitted_out,
-          )
-        ComputationTarget::Property(entity~, property~) =>
-          apply_record_patch_in_tx(
-            handle,
+            handle.id(),
             ctx,
-            entity,
-            [property],
+            record,
             host_id,
             patch,
             emitted_out,
@@ -1571,6 +1585,7 @@ async fn apply_computation_output(
       }
       match target {
         ComputationTarget::Global(key) => {
+          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
           let old_val = ctx.storage.get_global_value_in_tx(ctx.tx, key) catch {
             err => raise RuntimeError::Storage(err)
           }
@@ -1612,75 +1627,23 @@ async fn apply_computation_output(
           }
         }
         ComputationTarget::Property(entity~, property~) =>
-          match host_id {
-            Some(rid) =>
-              if property == @core.hard_deletion_property_name &&
-                is_hard_deletion_truthy(new_val) {
-                hard_delete_host_in_tx(ctx, entity, rid, emitted_out)
-              } else if ctx.storage.table_map.is_relation_or_relation_view(
-                  entity,
-                ) {
-                let existing = ctx.storage.find_relation_by_id_in_tx(
-                  ctx.tx,
-                  entity,
-                  rid,
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_relation_by_id_in_tx(
-                        @kernel.Cap::mint(),
-                        ctx.tx,
-                        entity,
-                        rid,
-                        patch,
-                        emitted_out,
-                      ) catch {
-                        err => raise RuntimeError::Storage(err)
-                      }
-                    }
-                }
-              } else {
-                let existing = ctx.storage.find_one_in_tx(
-                  ctx.tx,
-                  entity,
-                  @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                ) catch {
-                  err => raise RuntimeError::Storage(err)
-                }
-                match existing {
-                  None => ()
-                  Some(rec) =>
-                    if rec.get(property) != Some(new_val) {
-                      let patch : Map[String, @driver.SqlValue] = Map([])
-                      patch.set(property, new_val)
-                      let _ = ctx.storage.update_in_tx(
-                        @kernel.Cap::mint(),
-                        ctx.tx,
-                        entity,
-                        @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                        patch,
-                        emitted_out,
-                        old_record_policy=ctx.update_old_record_policy(entity),
-                      ) catch {
-                        err => raise RuntimeError::Storage(err)
-                      }
-                    }
-                }
-              }
-            None => ()
-          }
+          apply_record_patch_in_tx(
+            handle.id(),
+            ctx,
+            entity,
+            host_id,
+            Map([(property, new_val)]),
+            emitted_out,
+          )
         ComputationTarget::Properties(record~, properties~) =>
           if properties.length() == 1 {
-            let single_patch : Map[String, @driver.SqlValue] = Map([])
-            single_patch.set(properties[0], new_val)
             apply_record_patch_in_tx(
-              handle, ctx, record, properties, host_id, single_patch, emitted_out,
+              handle.id(),
+              ctx,
+              record,
+              host_id,
+              Map([(properties[0], new_val)]),
+              emitted_out,
             )
           } else {
             raise RuntimeError::ComputationFailed(

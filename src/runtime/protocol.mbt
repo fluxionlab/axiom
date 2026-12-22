@@ -59,6 +59,23 @@ fn ComputationTarget::binding_target(
 }
 
 ///|
+/// The computation target a binding target denotes; shares no mutable array
+/// with it.
+fn ComputationTarget::of_binding_target(
+  target : @core.BindingTarget,
+) -> ComputationTarget {
+  match target {
+    @core.BindingTarget::Global(name) => Global(name)
+    @core.BindingTarget::Entity(name) => Entity(name)
+    @core.BindingTarget::Relation(name) => Relation(name)
+    @core.BindingTarget::Property(record~, property~) =>
+      Property(entity=record, property~)
+    @core.BindingTarget::Properties(record~, properties~) =>
+      Properties(record~, properties=properties.copy())
+  }
+}
+
+///|
 /// Result emitted by a computation invocation.
 /// - `Value(v)`: scalar/column result persisted by the scheduler to a `Global` or `Property` target.
 /// - `RecordPatch(patch)`: multi-column atomic patch persisted by the scheduler to a `Properties`
@@ -525,89 +542,6 @@ fn require_internal_state_key(key : String) -> Unit raise RuntimeError {
 }
 
 ///|
-fn ComputationContext::require_entity_owner(
-  self : ComputationContext,
-  entity_name : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Entity(owned)) if owned == entity_name => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=entity_name,
-        field="*",
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_relation_owner(
-  self : ComputationContext,
-  relation_name : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Relation(owned)) if owned == relation_name => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=relation_name,
-        field="*",
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_global_owner(
-  self : ComputationContext,
-  key : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Global(owned)) if owned == key => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=real_dictionary_table_name,
-        field=key,
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_property_owner(
-  self : ComputationContext,
-  record_name : String,
-  property : String,
-) -> Unit raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Property(entity~, property=owned_prop)) if entity ==
-      record_name &&
-      owned_prop == property => ()
-    Some(ComputationTarget::Properties(record~, properties~)) if record ==
-      record_name &&
-      properties.contains(property) => ()
-    _ =>
-      raise RuntimeError::DerivedFieldWriteForbidden(
-        entity=record_name,
-        field=property,
-      )
-  }
-}
-
-///|
-fn ComputationContext::require_patch_properties_owned(
-  self : ComputationContext,
-  record_name : String,
-  patch : Map[String, @driver.SqlValue],
-) -> Unit raise RuntimeError {
-  if patch.length() == 0 {
-    raise RuntimeError::DerivedFieldWriteForbidden(
-      entity=record_name,
-      field="*",
-    )
-  }
-  for k, _ in patch {
-    self.require_property_owner(record_name, k)
-  }
-}
-
-///|
 /// Acquires an exclusive database-level row lock on an internal `"__axiom_"` state key
 /// in `_RealDictionary_` inside the active transaction (`ON CONFLICT ("key") DO NOTHING`
 /// + `SELECT ... FOR UPDATE` on PostgreSQL). Keys must start with `"__axiom_"`; any other
@@ -679,13 +613,14 @@ pub async fn ComputationContext::atomic_increment_internal_state(
 
 ///|
 /// Writes the owned `Global(key)` dictionary entry inside the active transaction.
-/// Enforces `active_owner == Some(Global(key))`.
+/// The active owner must be `Global(key)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::set_owned_global_value(
   self : ComputationContext,
   key : String,
   value : @driver.SqlValue,
 ) -> Unit raise RuntimeError {
-  self.require_global_owner(key)
+  self.authorize_write(GlobalValue(key~))
   self.storage.set_global_value_in_tx(@kernel.Cap::mint(), self.tx, key, value) catch {
     err => raise RuntimeError::Storage(err)
   }
@@ -693,14 +628,18 @@ pub async fn ComputationContext::set_owned_global_value(
 
 ///|
 /// Creates a record in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::create_owned_entity(
   self : ComputationContext,
   entity_name : String,
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
-  self.require_entity_owner(entity_name)
+  let fields = fields.copy()
+  self.authorize_write(
+    EntityRows(entity=entity_name, columns=given_columns(fields)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   insert_entity_row_in_tx(
@@ -715,7 +654,8 @@ pub async fn ComputationContext::create_owned_entity(
 
 ///|
 /// Updates records in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::update_owned_entity(
   self : ComputationContext,
   entity_name : String,
@@ -724,7 +664,10 @@ pub async fn ComputationContext::update_owned_entity(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_entity_owner(entity_name)
+  let patch = patch.copy()
+  self.authorize_write(
+    EntityRows(entity=entity_name, columns=given_columns(patch)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.update_in_tx(
@@ -742,7 +685,8 @@ pub async fn ComputationContext::update_owned_entity(
 
 ///|
 /// Upserts a record by natural key in a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::upsert_owned_entity_by_key(
   self : ComputationContext,
   entity_name : String,
@@ -750,7 +694,14 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.UpsertOutcome raise RuntimeError {
-  self.require_entity_owner(entity_name)
+  let fields = fields.copy()
+  let key_properties = key_properties.copy()
+  self.authorize_write(
+    EntityRows(
+      entity=entity_name,
+      columns=key_properties + given_columns(fields),
+    ),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   upsert_entity_row_by_key_in_tx(
@@ -766,14 +717,15 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
 
 ///|
 /// Deletes records from a derived entity owned by the active computation scope.
-/// Enforces `active_owner == Some(Entity(entity_name))`.
+/// The active owner must be `Entity(entity_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::delete_owned_entity(
   self : ComputationContext,
   entity_name : String,
   match_exp : @storage.MatchExp,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_entity_owner(entity_name)
+  self.authorize_write(EntityRows(entity=entity_name, columns=[]))
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.delete_in_tx(
@@ -789,7 +741,8 @@ pub async fn ComputationContext::delete_owned_entity(
 
 ///|
 /// Creates a link in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::create_owned_relation(
   self : ComputationContext,
   relation_name : String,
@@ -798,7 +751,10 @@ pub async fn ComputationContext::create_owned_relation(
   emitted : Array[@storage.RecordMutationEvent],
   properties~ : Map[String, @driver.SqlValue] = Map([]),
 ) -> @storage.Record raise RuntimeError {
-  self.require_relation_owner(relation_name)
+  let properties = properties.copy()
+  self.authorize_write(
+    RelationLinks(relation=relation_name, columns=given_columns(properties)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   insert_relation_link_in_tx(
@@ -815,7 +771,8 @@ pub async fn ComputationContext::create_owned_relation(
 
 ///|
 /// Updates a join-table link by `id` in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::update_owned_relation_by_id(
   self : ComputationContext,
   relation_name : String,
@@ -823,7 +780,10 @@ pub async fn ComputationContext::update_owned_relation_by_id(
   patch : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise RuntimeError {
-  self.require_relation_owner(relation_name)
+  let patch = patch.copy()
+  self.authorize_write(
+    RelationLinks(relation=relation_name, columns=given_columns(patch)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.update_relation_by_id_in_tx(
@@ -840,7 +800,8 @@ pub async fn ComputationContext::update_owned_relation_by_id(
 
 ///|
 /// Deletes a link in a derived relation owned by the active computation scope.
-/// Enforces `active_owner == Some(Relation(relation_name))`.
+/// The active owner must be `Relation(relation_name)`, and the write one that
+/// `authorize_computation_write` allows it.
 pub async fn ComputationContext::delete_owned_relation(
   self : ComputationContext,
   relation_name : String,
@@ -848,7 +809,7 @@ pub async fn ComputationContext::delete_owned_relation(
   target_id : String,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_relation_owner(relation_name)
+  self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.delete_relation_in_tx(
@@ -864,28 +825,29 @@ pub async fn ComputationContext::delete_owned_relation(
 }
 
 ///|
-/// Idempotently ensures a `KeyEquiJoin` group host record exists for a `Property`
-/// computation targeting `host_entity` with `auto_create_host = true`.
-/// Enforces `active_owner == Some(Property(entity=host_entity, ..))`, records any
-/// newly emitted `Create` events into the active scheduler's propagation buffer,
-/// and returns `(host_record, created_in_this_tx)`.
+/// Ensures that `host_entity` has a row with the values `fields` gives for
+/// `key_properties`, for a grouped aggregate on a property of that entity whose
+/// binding declares `auto_create_host = true`. The key and the fields are the
+/// host columns of the binding's `KeyEquiJoin`; anything else is refused
+/// (`authorize_computation_write`). Events of a new row go to the active
+/// scheduler's propagation buffer. Returns the row and whether this call
+/// inserted it.
 pub async fn ComputationContext::ensure_group_host_by_key(
   self : ComputationContext,
+  _cap : @kernel.Cap,
   host_entity : String,
   key_properties : Array[String],
   fields : Map[String, @driver.SqlValue],
 ) -> (@storage.Record, Bool) raise RuntimeError {
-  match self.active_owner {
-    Some(ComputationTarget::Property(entity~, ..)) if entity == host_entity =>
-      ()
-    _ =>
-      raise RuntimeError::ComputationFailed(
-        computation="auto_create_host:" + host_entity,
-        message="ensure_group_host_by_key requires active Property owner on host entity '" +
-          host_entity +
-          "'",
-      )
-  }
+  let key_properties = key_properties.copy()
+  let fields = fields.copy()
+  self.authorize_write(
+    GroupHost(
+      entity=host_entity,
+      key_columns=key_properties,
+      columns=given_columns(fields),
+    ),
+  )
   let local_events : Array[@storage.RecordMutationEvent] = []
   let (rec, created) = ensure_entity_row_by_key_in_tx(
     self.storage,
@@ -919,7 +881,7 @@ pub async fn ComputationContext::update_owned_property(
   value : @driver.SqlValue,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise RuntimeError {
-  self.require_property_owner(record_name, property)
+  self.authorize_write(RecordColumns(record=record_name, columns=[property]))
   let patch : Map[String, @driver.SqlValue] = Map([])
   patch.set(property, value)
   let written : Array[@storage.RecordMutationEvent] = []
@@ -960,7 +922,10 @@ pub async fn ComputationContext::atomic_delta_owned(
   emitted : Array[@storage.RecordMutationEvent],
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.require_patch_properties_owned(entity_name, deltas)
+  let deltas = deltas.copy()
+  self.authorize_write(
+    RecordColumns(record=entity_name, columns=given_columns(deltas)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.atomic_delta_in_tx(
@@ -990,7 +955,10 @@ pub async fn ComputationContext::compare_and_set_owned(
   expected_fence~ : (String, @driver.SqlValue)? = None,
   old_record_policy~ : @storage.UpdateOldRecordPolicy = @storage.UpdateOldRecordPolicy::PlanDriven,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
-  self.require_patch_properties_owned(entity_name, patch)
+  let patch = patch.copy()
+  self.authorize_write(
+    RecordColumns(record=entity_name, columns=given_columns(patch)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.compare_and_set_record_in_tx(
@@ -1022,7 +990,10 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
   expected_version~ : (String, @driver.SqlValue)? = None,
   expected_fence~ : (String, @driver.SqlValue)? = None,
 ) -> @storage.CasUpdateOutcome raise RuntimeError {
-  self.require_patch_properties_owned(relation_name, patch)
+  let patch = patch.copy()
+  self.authorize_write(
+    RecordColumns(record=relation_name, columns=given_columns(patch)),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.compare_and_set_relation_in_tx(
@@ -1046,6 +1017,7 @@ pub async fn ComputationContext::compare_and_set_relation_owned(
 /// or undeclared process names with `DerivedFieldWriteForbidden`.
 pub async fn ComputationContext::advance_external_process_fence(
   self : ComputationContext,
+  _cap : @kernel.Cap,
   process_name : String,
   record_id : String,
   next_fence : Int64,
@@ -1072,6 +1044,11 @@ pub async fn ComputationContext::advance_external_process_fence(
         field="attempt_fence",
       )
   }
+  self.authorize_write(
+    ProcessFence(process=process_name, entity=proc.host_entity, columns=[
+      proc.attempt_fence_property,
+    ]),
+  )
   let written : Array[@storage.RecordMutationEvent] = []
   defer self.report_write(written, emitted)
   self.storage.update_in_tx(
@@ -1332,13 +1309,23 @@ pub fn schema_declares_async_computation_on(
   schema : @core.Schema,
   target_key : String,
 ) -> Bool {
+  declared_async_target(schema, target_key) is Some(_)
+}
+
+///|
+/// The target, as the schema declares it, of the asynchronous computation
+/// binding whose target has exactly this canonical key.
+fn declared_async_target(
+  schema : @core.Schema,
+  target_key : String,
+) -> ComputationTarget? {
   for binding in schema.resolved_bindings() {
     if binding.target.canonical_key() == target_key &&
       binding.spec.async_config() is Some(_) {
-      return true
+      return Some(ComputationTarget::of_binding_target(binding.target))
     }
   }
-  false
+  None
 }
 
 ///|
@@ -1430,8 +1417,10 @@ pub fn ComputationRegistry::build_handle(
 /// `target` itself or, for a `RecordStateMachine`, a set of properties on the
 /// same record drawn from `target` and the spec's owned and version properties.
 /// Otherwise this raises `RuntimeError::Unsupported`. The returned handle keeps
-/// the checked copy: its `target()` and `id()` never ask the factory's handle
-/// again, and `target()` returns a fresh copy on every call.
+/// the declared target or, for a state machine that reports other columns than
+/// the declared ones, the checked set of columns: its `target()` and `id()`
+/// never ask the factory's handle again, and `target()` returns a fresh copy on
+/// every call.
 pub fn ComputationRegistry::build_handle_from_binding(
   self : ComputationRegistry,
   id : String,
@@ -1450,7 +1439,12 @@ pub fn ComputationRegistry::build_handle_from_binding(
     binding,
   )
   let reported = handle.target().owned_copy()
-  if !reported_target_is_declared(reported, declared, state_machine_owned) {
+  let pinned = if reported.source_key() == declared.source_key() {
+    Some(declared)
+  } else {
+    state_machine_target(reported, declared, state_machine_owned)
+  }
+  guard pinned is Some(pinned) else {
     raise RuntimeError::Unsupported(
       "computation handle for binding '" +
       id +
@@ -1461,7 +1455,7 @@ pub fn ComputationRegistry::build_handle_from_binding(
       "'",
     )
   }
-  PinnedHandle::{ inner: handle, pinned: reported, pinned_id: handle.id(), }
+  PinnedHandle::{ inner: handle, pinned, pinned_id: handle.id(), }
 }
 
 ///|
@@ -1477,39 +1471,31 @@ pub fn ComputationTarget::owned_copy(
 }
 
 ///|
-/// A reported target is declared when it is the binding's own target or, for a
-/// state machine, a set of properties on the bound record each of which is a
-/// bound property or one the state machine's spec declares as owned (its state,
-/// `owned_properties` and `version_property`).
-fn reported_target_is_declared(
+/// The target of a state machine whose handle reports other columns than its
+/// binding declares: the reported columns, each once, if they are on the bound
+/// record and each is a bound property or one the state machine's spec declares
+/// as owned (its state, `owned_properties` and `version_property`). `None` if
+/// not, or if the binding is not of a state machine.
+fn state_machine_target(
   reported : ComputationTarget,
   declared : ComputationTarget,
   state_machine_owned : Array[String]?,
-) -> Bool {
-  if reported.source_key() == declared.source_key() {
-    return true
+) -> ComputationTarget? {
+  guard state_machine_owned is Some(owned) &&
+    reported is ComputationTarget::Properties(record~, properties~) else {
+    return None
   }
-  match (state_machine_owned, reported, declared) {
-    (
-      Some(owned),
-      ComputationTarget::Properties(record~, properties~),
-      ComputationTarget::Property(entity~, property~),
-    ) =>
-      record == entity &&
-      properties.iter().all(fn(p) { p == property || owned.contains(p) })
-    (
-      Some(owned),
-      ComputationTarget::Properties(record~, properties~),
-      ComputationTarget::Properties(
-        record=declared_record,
-        properties=declared_properties,
-      ),
-    ) =>
-      record == declared_record &&
-      properties
-      .iter()
-      .all(fn(p) { declared_properties.contains(p) || owned.contains(p) })
-    _ => false
+  let (declared_record, declared_properties) = match declared {
+    ComputationTarget::Property(entity~, property~) => (entity, [property])
+    ComputationTarget::Properties(record~, properties~) => (record, properties)
+    _ => return None
+  }
+  let columns = @core.canonical_target_properties(properties)
+  if record == declared_record &&
+    columns.all(fn(p) { declared_properties.contains(p) || owned.contains(p) }) {
+    Some(ComputationTarget::Properties(record~, properties=columns))
+  } else {
+    None
   }
 }
 
@@ -1698,10 +1684,9 @@ pub fn ComputationRegistry::resolve_schema_handles(
       covered_targets.set(h.target().source_key(), true)
       continue
     }
-    let reported = h.target().owned_copy()
     let reported_id = h.id()
-    let key = reported.source_key()
-    if !schema_declares_async_computation_on(schema, key) {
+    let key = h.target().source_key()
+    guard declared_async_target(schema, key) is Some(pinned) else {
       raise RuntimeError::Unsupported(
         "asynchronous computation '" +
         reported_id +
@@ -1710,11 +1695,7 @@ pub fn ComputationRegistry::resolve_schema_handles(
         "' but the schema declares no asynchronous computation binding on it",
       )
     }
-    out.push(PinnedHandle::{
-      inner: h,
-      pinned: reported,
-      pinned_id: reported_id,
-    })
+    out.push(PinnedHandle::{ inner: h, pinned, pinned_id: reported_id, })
     covered_targets.set(key, true)
   }
 

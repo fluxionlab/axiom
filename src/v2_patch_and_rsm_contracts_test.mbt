@@ -1467,7 +1467,11 @@ async fn run_computation_context_encapsulation_negative_suite(
           }
           "forbid_fence_escalation" => {
             let _ = ctx.advance_external_process_fence(
-              "encap_ep", hid, 42L, emitted,
+              @kernel.Cap::mint(),
+              "encap_ep",
+              hid,
+              42L,
+              emitted,
             )
             @axiom.ComputationOutput::Skip
           }

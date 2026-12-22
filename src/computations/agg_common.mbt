@@ -2264,6 +2264,7 @@ async fn resolve_agg_target_ids(
                       let fields : Map[String, @driver.SqlValue] = Map([])
                       fields.set("id", @driver.SqlValue::Text(hid))
                       let (ensured, _created) = ctx.ensure_group_host_by_key(
+                        @kernel.Cap::mint(),
                         logical_host,
                         ["id"],
                         fields,
@@ -2323,7 +2324,10 @@ async fn resolve_agg_target_ids(
                 fields.set(pairs[i].host_property, vals[i])
               }
               let (ensured, _created) = ctx.ensure_group_host_by_key(
-                logical_host, pair_host_cols, fields,
+                @kernel.Cap::mint(),
+                logical_host,
+                pair_host_cols,
+                fields,
               )
               match ensured.id() {
                 Some(rid) => push_unique_str(ids, rid)

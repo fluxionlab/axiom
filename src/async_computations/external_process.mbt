@@ -1218,6 +1218,7 @@ pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagatio
       ).unwrap_or(0L)
       let next_fence = current_fence + 1L
       let updated_recs = ctx.advance_external_process_fence(
+        @kernel.Cap::mint(),
         proc.name,
         entry.record_id,
         next_fence,

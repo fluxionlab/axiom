@@ -1194,6 +1194,7 @@ pub struct Schema {
   plan : CompiledSchemaPlan
   // private fields
 }
+pub fn Schema::accepts_manual_value(Self, String, String) -> Bool
 pub fn Schema::compile(Array[SchemaModule], options? : CompileOptions) -> Self raise SchemaError
 pub fn Schema::data_based_derived_fields(Self) -> Array[(String, String)]
 pub fn Schema::derived_entities(Self) -> Array[String]
