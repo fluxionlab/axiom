@@ -1,0 +1,212 @@
+# 36d36f6
+
+== 1. calls of canonical_key / source_key (comments left out)
+src/async_computations/engine.mbt:169:        let target_key = binding.target.canonical_key()
+src/async_computations/engine.mbt:236:  let target_key = entry.def.target.source_key()
+src/async_computations/engine.mbt:266:  let target_key = entry.def.target.source_key()
+src/core/open_schema.mbt:100:    None => target.canonical_key()
+src/migration/ddl_executor.mbt:739:    let target_key = target.source_key()
+src/migration/ddl_executor.mbt:770:            computation_target_from_manifest(c).source_key(),
+src/migration/ddl_executor.mbt:822:            let target_key = target.source_key()
+src/migration/manifest.mbt:3129:  let canon = binding.target.canonical_key()
+src/migration/recompute_executor.mbt:1319:    _ => target.source_key()
+src/migration/recompute_executor.mbt:1491:  let want_key = target.source_key()
+src/migration/recompute_executor.mbt:1508:    if bt.source_key() == want_key {
+src/migration/recompute_executor.mbt:1520:  let want_key = target.source_key()
+src/migration/recompute_executor.mbt:1537:    if bt.source_key() == want_key {
+src/migration/recompute_executor.mbt:3073:    let ctx_key = h.target().source_key()
+src/migration/state_machine_migration.mbt:20:    @runtime.ComputationTarget::Properties(..) => target.source_key()
+src/runtime/protocol.mbt:42:  self.binding_target().canonical_key()
+src/runtime/protocol.mbt:1336:    if binding.target.canonical_key() == target_key &&
+src/runtime/protocol.mbt:1458:      reported.source_key() +
+src/runtime/protocol.mbt:1460:      declared.source_key() +
+src/runtime/protocol.mbt:1489:  if reported.source_key() == declared.source_key() {
+src/runtime/protocol.mbt:1698:      covered_targets.set(h.target().source_key(), true)
+src/runtime/protocol.mbt:1703:    let key = reported.source_key()
+src/runtime/protocol.mbt:1726:    let tkey = target.source_key()
+src/runtime/protocol.mbt:1745:    let tkey = target.source_key()
+src/runtime/protocol.mbt:1760:        let cid = if binding.id == binding.target.canonical_key() {
+src/runtime/protocol.mbt:1768:        let cid = if binding.id == binding.target.canonical_key() {
+src/runtime/protocol.mbt:1776:        let cid = if binding.id == binding.target.canonical_key() {
+src/runtime/protocol.mbt:1784:        let cid = if binding.id == binding.target.canonical_key() {
+
+== 2. key prefixes written or read by hand
+src/computations/agg_common.mbt:1078:      key == "property:" + entity + "." + property
+src/computations/agg_common.mbt:1082:          key == "property:" + record + "." + property {
+src/computations/agg_common.mbt:1089:      key == name || key == "global:" + name || key == "dict:" + name
+src/computations/agg_common.mbt:1091:      key == name || key == "entity:" + name
+src/computations/agg_common.mbt:1093:      key == name || key == "relation:" + name
+src/computations/deps_common.mbt:719:        add("global:" + dictionary_name)
+src/core/compile.mbt:2047:    BindingTarget::Global(d) => ["global:" + d]
+src/core/compile.mbt:2048:    BindingTarget::Entity(e) => ["entity:" + e]
+src/core/compile.mbt:2049:    BindingTarget::Relation(r) => ["relation:" + r]
+src/core/compile.mbt:2054:        out.push("property:" + rec + "." + prop)
+src/core/compile.mbt:2342:      owner_map["entity:" + e.name] = "filtered_entity:" + e.name
+src/core/compile.mbt:2344:      owner_map["entity:" + e.name] = "merged_entity:" + e.name
+src/core/compile.mbt:2349:      owner_map["relation:" + r.name] = "filtered_relation:" + r.name
+src/core/compile.mbt:2351:      owner_map["relation:" + r.name] = "merged_relation:" + r.name
+src/core/compile.mbt:2372:        let ek = "property:" + owner_rec + "." + prop
+src/core/compile.mbt:2384:          let sk = "property:" + owner_rec + "." + rsm.state_property
+src/core/compile.mbt:2387:            rsm_all_owners["property:" + owner_rec + "." + p] = label
+src/core/compile.mbt:2409:      let fence_key = "property:" + owner_rec + "." + ep.attempt_fence_property
+src/core/compile.mbt:2452:          let state_key = "property:" + owner_rec + "." + sp
+src/core/compile.mbt:2509:          let pk = "property:" + owner_rec + "." + prop
+src/core/compile.mbt:2554:        let pk = "property:" + owner_rec + "." + prop
+src/core/compile.mbt:2609:        let pk = "property:" + owner_rec + "." + prop
+src/core/compile.mbt:3366:          id: "entity:" + e.name,
+src/core/compile.mbt:3379:              id: "entity:" + e.name,
+src/core/compile.mbt:3394:          id: "relation:" + r.name,
+src/core/compile.mbt:3407:              id: "relation:" + r.name,
+src/core/compiler_passes.mbt:1132:      match node_idx_by_id.get("entity:" + e.name) {
+src/core/compiler_passes.mbt:1148:      match node_idx_by_id.get("relation:" + r.name) {
+src/core/compiler_passes.mbt:1233:            let vid = "entity:" + e.name
+src/core/compiler_passes.mbt:1248:              let vid = "entity:" + e.name
+src/core/open_schema.mbt:43:    Global(name) => "global:" + name
+src/core/open_schema.mbt:44:    Entity(name) => "entity:" + name
+src/core/open_schema.mbt:45:    Relation(name) => "relation:" + name
+src/core/open_schema.mbt:47:      "property:" + target_key_part(record) + "." + target_key_part(property)
+src/core/open_schema.mbt:49:      "properties:" +
+src/migration/dependency_graph.mbt:625:                      Some(dn) => add("dict:" + dn)
+src/migration/dependency_graph.mbt:1248:      if closure.add_channel("dict:" + comp.target_record) {
+src/migration/diff.mbt:1209:    MigrationChange::Property(id~, ..) => "property:" + id
+src/migration/diff.mbt:1210:    MigrationChange::Relation(id~, ..) => "relation:" + id
+src/migration/diff.mbt:2572:      let dc = "property:" + record_name + "." + p.name
+src/migration/diff.mbt:2584:    let dc = "property:" + record_name + "." + p.name
+src/migration/diff.mbt:2661:          id="entity:" + old_e.name,
+src/migration/diff.mbt:2663:          data_context="entity:" + old_e.name,
+src/migration/diff.mbt:2674:            id="entity:" + e.name,
+src/migration/diff.mbt:2676:            data_context="entity:" + e.name,
+src/migration/diff.mbt:2702:              id="entity:" + e.name,
+src/migration/diff.mbt:2704:              data_context="entity:" + e.name,
+src/migration/diff.mbt:2715:              data_context="entity:" + e.name,
+src/migration/diff.mbt:2742:          id="relation:" + old_r.name,
+src/migration/diff.mbt:2744:          data_context="relation:" + old_r.name,
+src/migration/diff.mbt:2755:            id="relation:" + r.name,
+src/migration/diff.mbt:2757:            data_context="relation:" + r.name,
+src/migration/diff.mbt:2776:              id="relation:" + r.name,
+src/migration/diff.mbt:2778:              data_context="relation:" + r.name,
+src/migration/diff.mbt:2789:              data_context="relation:" + r.name,
+src/migration/diff.mbt:2816:          id="global:" + old_d.name,
+src/migration/diff.mbt:2818:          data_context="global:" + old_d.name,
+src/migration/diff.mbt:2829:            id="global:" + d.name,
+src/migration/diff.mbt:2831:            data_context="global:" + d.name,
+src/migration/diff.mbt:2839:              id="global:" + d.name,
+src/migration/diff.mbt:2841:              data_context="global:" + d.name,
+src/migration/manifest.mbt:3132:      let id = if binding.id == canon { "global:" + name } else { binding.id }
+src/migration/manifest.mbt:3133:      (id, "global:" + name, "global", name, None, [])
+src/migration/manifest.mbt:3136:      let id = if binding.id == canon { "entity:" + name } else { binding.id }
+src/migration/manifest.mbt:3137:      (id, "entity:" + name, "entity", name, None, [])
+src/migration/manifest.mbt:3140:      let id = if binding.id == canon { "relation:" + name } else { binding.id }
+src/migration/manifest.mbt:3141:      (id, "relation:" + name, "relation", name, None, [])
+src/migration/manifest.mbt:3153:      let dc = "properties:" + record + ":" + sorted_props.join(",")
+src/migration/manifest.mbt:3347:        let dc = "entity:" + e.name
+src/migration/manifest.mbt:3401:        let dc = "relation:" + r.name
+src/migration/manifest.mbt:3455:        let dc = "global:" + d.name
+src/migration/recompute_executor.mbt:1275:  let body = if data_context.has_prefix("properties:") {
+src/migration/recompute_executor.mbt:1317:      "properties:" + record + ":" + dedup.join(",")
+src/migration/recompute_executor.mbt:1345:            let path = if data_context.has_prefix("property:") {
+src/migration/recompute_executor.mbt:1427:            let rec_name = if data_context.has_prefix("entity:") {
+src/migration/recompute_executor.mbt:1446:            let rec_name = if data_context.has_prefix("relation:") {
+src/migration/recompute_executor.mbt:2031:                let path = if data_context.has_prefix("property:") {
+src/migration/recompute_executor.mbt:3155:      let ename = if dc.has_prefix("entity:") { dc[7:].to_owned() } else { dc }
+src/migration/state_machine_migration.mbt:15:    @runtime.ComputationTarget::Global(name) => "global:" + name
+src/migration/state_machine_migration.mbt:16:    @runtime.ComputationTarget::Entity(name) => "entity:" + name
+src/migration/state_machine_migration.mbt:17:    @runtime.ComputationTarget::Relation(name) => "relation:" + name
+src/runtime/controller.mbt:1320:  if src.has_prefix("global:") || src.has_prefix("dict:") {
+src/runtime/controller.mbt:1323:  let stripped = if src.has_prefix("properties:") {
+src/runtime/controller.mbt:1325:  } else if src.has_prefix("property:") {
+src/runtime/controller.mbt:1327:  } else if src.has_prefix("relation:") {
+src/runtime/controller.mbt:1329:  } else if src.has_prefix("entity:") {
+src/runtime/protocol.mbt:1761:          "global:" + name
+src/runtime/protocol.mbt:1769:          "entity:" + name
+src/runtime/protocol.mbt:1777:          "relation:" + name
+src/runtime/protocol.mbt:1807:          "entity:" + e.name,
+src/runtime/protocol.mbt:1831:          "relation:" + r.name,
+src/runtime/protocol.mbt:1855:          "global:" + d.name,
+src/runtime/scheduler.mbt:75:      dep == "global:" + g || dep == "dict:" + g || dep == g
+src/runtime/scheduler.mbt:78:      dep == "entity:" + e ||
+src/runtime/scheduler.mbt:80:      dep.has_prefix("property:" + e + ".")
+src/runtime/scheduler.mbt:83:      dep == "relation:" + r ||
+src/runtime/scheduler.mbt:85:      dep.has_prefix("property:" + r + ".")
+src/runtime/scheduler.mbt:87:      if dep == e + "." + p || dep == "property:" + e + "." + p {
+src/runtime/scheduler.mbt:91:        (dep.has_prefix(e + ".") || dep.has_prefix("property:" + e + ".")) {
+src/runtime/scheduler.mbt:94:      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+src/runtime/scheduler.mbt:104:        if dep == e + "." + p || dep == "property:" + e + "." + p {
+src/runtime/scheduler.mbt:109:        (dep.has_prefix(e + ".") || dep.has_prefix("property:" + e + ".")) {
+src/runtime/scheduler.mbt:112:      if dep == e || dep == "entity:" + e || dep == "relation:" + e {
+src/runtime/scheduler.mbt:125:  let stripped = if dep.has_prefix("property:") {
+src/runtime/scheduler.mbt:127:  } else if dep.has_prefix("entity:") {
+src/runtime/scheduler.mbt:129:  } else if dep.has_prefix("relation:") {
+src/runtime/scheduler.mbt:131:  } else if dep.has_prefix("global:") {
+src/runtime/scheduler.mbt:133:  } else if dep.has_prefix("dict:") {
+src/runtime/scheduler.mbt:983:          "global:" + event.record_id,
+src/runtime/scheduler.mbt:984:          "dict:" + event.record_id,
+src/runtime/scheduler.mbt:2148:          [rel_name, "relation:" + rel_name]
+
+== 3. callers of the functions that parse such a string
+src/computations/agg_common.mbt:1071:fn agg_is_self_target_key(
+src/computations/agg_common.mbt:2391:    if !agg_is_self_target_key(target_scope, k) {
+src/computations/deps_common.mbt:524:    if !agg_is_self_target_key(target_scope, k) {
+src/computations/deps_common.mbt:560:    if !agg_is_self_target_key(target_scope, k) {
+src/computations/deps_common.mbt:694:    if !agg_is_self_target_key(target_scope, k) {
+src/core/compile.mbt:2045:fn binding_owned_target_keys(b : ComputationBinding) -> Array[String] {
+src/core/compile.mbt:2358:    for target_key in binding_owned_target_keys(b) {
+src/migration/ddl_executor.mbt:770:            computation_target_from_manifest(c).source_key(),
+src/migration/keyset_batch.mbt:795:        None => computation_target_from_manifest(comp_manifest)
+src/migration/keyset_batch.mbt:799:        None => default_handle_id_for_target(target)
+src/migration/recompute_executor.mbt:1272:fn split_properties_data_context(
+src/migration/recompute_executor.mbt:1305:fn manifest_data_context_for_target(
+src/migration/recompute_executor.mbt:1386:              None => split_properties_data_context(data_context)
+src/migration/recompute_executor.mbt:1586:fn computation_target_from_manifest(
+src/migration/recompute_executor.mbt:2039:                split_properties_data_context(data_context).0
+src/migration/recompute_executor.mbt:3074:    let manifest_ctx = manifest_data_context_for_target(h.target())
+src/migration/recompute_executor.mbt:3697:      None => computation_target_from_manifest(comp_manifest)
+src/migration/recompute_executor.mbt:3701:      None => default_handle_id_for_target(target)
+src/migration/state_machine_migration.mbt:13:fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
+src/runtime/controller.mbt:1319:fn extract_dep_source_record_name(src : String) -> String? {
+src/runtime/controller.mbt:1394:      match extract_dep_source_record_name(dep) {
+src/runtime/controller.mbt:1400:      match extract_dep_source_record_name(dep) {
+src/runtime/protocol.mbt:1331:pub fn schema_declares_async_computation_on(
+src/runtime/protocol.mbt:1704:    if !schema_declares_async_computation_on(schema, key) {
+src/runtime/scheduler.mbt:68:fn dep_matches_producer(
+src/runtime/scheduler.mbt:124:fn extract_dep_record_and_prop(dep : String) -> (String, String?) {
+src/runtime/scheduler.mbt:156:fn view_dep_matches_producer(
+src/runtime/scheduler.mbt:163:  let (rec_name, prop_opt) = extract_dep_record_and_prop(dep)
+src/runtime/scheduler.mbt:377:  let (rec_name, _) = extract_dep_record_and_prop(dep)
+src/runtime/scheduler.mbt:452:            if view_dep_matches_producer(ce, producer, consumer, tm) {
+src/runtime/scheduler.mbt:461:    if dep_matches_producer(dep, producer, consumer) {
+src/runtime/scheduler.mbt:466:        if view_dep_matches_producer(dep, producer, consumer, tm) {
+src/runtime/scheduler.mbt:481:    if dep_matches_producer(dep, producer, consumer) {
+src/runtime/scheduler.mbt:486:        if view_dep_matches_producer(dep, producer, consumer, tm) {
+src/runtime/scheduler.mbt:588:    let (rec, prop_opt) = extract_dep_record_and_prop(src)
+src/runtime/scheduler.mbt:638:    let (rec, _) = extract_dep_record_and_prop(src)
+
+== 4. derived traits of the two target enums (what else could compare targets)
+src/core/open_schema.mbt-3-#derive(Eq, Debug)
+src/core/open_schema.mbt:4:pub(all) enum BindingTarget {
+src/core/open_schema.mbt-5-  Global(String)
+src/core/open_schema.mbt-6-  Entity(String)
+src/core/open_schema.mbt-7-  Relation(String)
+src/core/open_schema.mbt-8-  Property(record~ : String, property~ : String)
+src/core/open_schema.mbt-9-  Properties(record~ : String, properties~ : Array[String])
+src/core/open_schema.mbt-10-}
+src/core/open_schema.mbt-11-
+src/core/open_schema.mbt-12-///|
+src/core/open_schema.mbt-13-/// The canonical form of the column list of a `Properties` target: each column
+--
+src/runtime/protocol.mbt-25-#derive(Eq, Debug)
+src/runtime/protocol.mbt:26:pub(all) enum ComputationTarget {
+src/runtime/protocol.mbt-27-  Global(String)
+src/runtime/protocol.mbt-28-  Entity(String)
+src/runtime/protocol.mbt-29-  Property(entity~ : String, property~ : String)
+src/runtime/protocol.mbt-30-  Properties(record~ : String, properties~ : Array[String])
+src/runtime/protocol.mbt-31-  Relation(String)
+src/runtime/protocol.mbt-32-}
+src/runtime/protocol.mbt-33-
+src/runtime/protocol.mbt-34-///|
+src/runtime/protocol.mbt-35-/// The canonical key of this computation target: the `canonical_key` of the
+
+== 5. comparisons of ComputationTarget values that do not go through a key: the errors of the native build without its Eq
+#    (and without the derived Eq of ComputationNode and ComputationSourceMap, which hold it)
+src/computations/realtime_dict_custom_contract_test.mbt:1250:3
+src/computations/v2_keyed_projection_contract_test.mbt:342:3

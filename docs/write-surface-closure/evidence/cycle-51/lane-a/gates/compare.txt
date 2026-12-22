@@ -1,0 +1,200 @@
+same: 07-ungated-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/07-ungated-374a350.txt]
+same: b7-run-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/b7-run-374a350.txt]
+same: body-cmp-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/body-cmp-374a350.txt]
+DIFFERS: comma-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/comma-374a350.txt]
+    5,6c5
+    <     "setup: accepted",
+    <     "create host: accepted",
+    ---
+    >     "setup: not declared",
+    18,19c17
+    <     "setup: accepted",
+    <     "create host: accepted",
+    ---
+    >     "setup: not declared",
+    27,28c25,26
+    < ACC48-COMMA engine table _AsyncTask_Acct_name,note rows ["pending/h1"] declared table rows ["no table"]
+    < Total tests: 1, passed: 1, failed: 0.
+    ---
+    > [fluxionlab/axiom] test acc48_comma_probe_test.mbt:N ("acc48 probe comma: a definition whose single column is written name,note") failed: fluxionlab/axiom/runtime.RuntimeError.Unsupported
+    > Total tests: 1, passed: 0, failed: 1.
+DIFFERS: comma-migration-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/comma-migration-374a350.txt]
+    1,43c1,2
+    < ACC48-COMMA-MIG defined=["name,note"]
+    <   sqlite {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name,note",
+    <   migration: "accepted",
+    <   pp_tasks: ["pending", "success"],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    <   pg {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name,note",
+    <   migration: "accepted",
+    <   pp_tasks: ["pending", "success"],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    < ACC48-COMMA-MIG defined=["name", "note"]
+    <   sqlite {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name_note",
+    <   migration: "accepted",
+    <   pp_tasks: [],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    <   pg {
+    <   declared: "accepted",
+    <   built: ["_AsyncTask_Acct_name_note"],
+    <   recorded: "_AsyncTask_Acct_name_note",
+    <   engine: "accepted",
+    <   engine_table: "_AsyncTask_Acct_name_note",
+    <   migration: "accepted",
+    <   pp_tasks: [],
+    <   shadow_tasks: ["pending", "success"],
+    < }
+    < Total tests: 1, passed: 1, failed: 0.
+    ---
+    > [fluxionlab/axiom] test migration/acc48_comma_migration_probe_wbtest.mbt:N ("acc48 comma migration probe: a definition whose single column is written name,note, then pp_async is removed") failed: fluxionlab/axiom/driver.DriverError.QueryF
+    > Total tests: 1, passed: 0, failed: 1.
+same: compile-probe-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/compile-probe-374a350.txt]
+DIFFERS: gates38-on-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/gates38-on-374a350.txt]
+    3d2
+    < 5189f5e
+    4a4
+    > REV
+    16a17
+    >  .../async_target_key_identity_wbtest.mbt           |  403 +++++
+    41a43
+    >  src/async_task_table_target_key_test.mbt           |  388 ++++
+    87c89,90
+    <  src/core/open_schema.mbt                           |   21 +
+    ---
+    >  src/core/binding_target_key_test.mbt               |   87 +
+    >  src/core/open_schema.mbt                           |   59 +-
+    113a117
+    >  ...sync_task_table_target_key_migration_wbtest.mbt |  201 +++
+    148a153
+    >  src/runtime/computation_target_key_test.mbt        |  174 ++
+    155c160
+    <  src/runtime/protocol.mbt                           |  434 ++++-
+    ---
+    >  src/runtime/protocol.mbt                           |  449 ++++-
+    185c190
+    <  176 files changed, 29918 insertions(+), 15362 deletions(-)
+    ---
+    >  181 files changed, 31212 insertions(+), 15374 deletions(-)
+    835c840
+    < # HEAD 5189f5e (working tree)
+    ---
+    > # HEAD REV (working tree)
+    898a904
+    > src/async_computations/async_target_key_identity_wbtest.mbt
+    917a924
+    > src/async_task_table_target_key_test.mbt
+    950a958
+    > src/core/binding_target_key_test.mbt
+    971a980
+    > src/migration/async_task_table_target_key_migration_wbtest.mbt
+    996a1006
+    > src/runtime/computation_target_key_test.mbt
+    1033c1043
+    < files changed or added since e225a67: 172
+    ---
+    > files changed or added since e225a67: 177
+    1042a1053
+    > NEW src/async_computations/async_target_key_identity_wbtest.mbt
+    1061a1073
+    > NEW src/async_task_table_target_key_test.mbt
+    1094a1107
+    > NEW src/core/binding_target_key_test.mbt
+    1115a1129
+    > NEW src/migration/async_task_table_target_key_migration_wbtest.mbt
+    1140a1155
+    > NEW src/runtime/computation_target_key_test.mbt
+    1172c1187
+    < identical: 35; differ: 109; new: 28
+    ---
+    > identical: 35; differ: 109; new: 33
+same: longname-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/longname-374a350.txt]
+same: m04-initial-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/m04-initial-374a350.txt]
+DIFFERS: mut48-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/mut48-374a350.txt]
+    6c6
+    < K5 engine occupancy by raw name: caught, 3 of 61 tests fail, in ['async_task_table_name_key_test.mbt', 'async_task_table_between_migration_wbtest.mbt', 'async_task_table_target_identity_migration_wbtest.mbt']
+    ---
+    > K5 engine occupancy by raw name: caught, 1 of 61 tests fail, in ['async_task_table_name_key_test.mbt']
+    11c11
+    < P0 pin removed everywhere: caught, 14 of 61 tests fail, in ['async_task_table_declared_late_registration_test.mbt', 'async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt', 'async_task_table_between_migration_wbtest
+    ---
+    > P0 pin removed everywhere: caught, 8 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
+    16c16
+    < P5 pin removed on on_async_scheduled: caught, 14 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt', 'async_task_table_between_migration_wbtest.mbt', 'async_task_table_collision_migration_
+    ---
+    > P5 pin removed on on_async_scheduled: caught, 6 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
+    33,37d32
+    < 
+    < # K5, P0, P5 again on their own: the run above shared the isolated PostgreSQL with other runs and ran out of connections
+    < K5 engine occupancy by raw name: caught, 1 of 61 tests fail, in ['async_task_table_name_key_test.mbt']
+    < P0 pin removed everywhere: caught, 8 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
+    < P5 pin removed on on_async_scheduled: caught, 6 of 61 tests fail, in ['async_task_table_late_registration_test.mbt', 'async_task_table_pin_test.mbt']
+same: outsider-ts-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider-ts-js.txt]
+same: outsider-ts-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider-ts-native.txt]
+same: outsider34-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider34-js.txt]
+same: outsider34-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider34-native.txt]
+same: outsider41-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider41-js.txt]
+same: outsider41-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider41-native.txt]
+same: outsider42-adapted-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider42-js.txt]
+same: outsider42-adapted-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider42-native.txt]
+same: outsider43-js.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider43-js.txt]
+same: outsider43-native.txt  [docs/write-surface-closure/evidence/cycle-48/lane-a/acceptor/outsider43-native.txt]
+same lines, other order: probes45-36d36f6.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/acceptor/gates/probes45-374a350.txt]
+same: b7/cap-forms.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/cap-forms.txt]
+same: b7/climb-edges.tsv  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/climb-edges.tsv]
+same: b7/climb-seeds.tsv  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/climb-seeds.tsv]
+same: b7/climb.log  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/climb.log]
+same: b7/functions.tsv  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/functions.tsv]
+DIFFERS: b7/mint-sites.tsv  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/mint-sites.tsv]
+    272,286c272,286
+    < src/runtime/protocol.mbt:N	ComputationContext::lock_internal_state	610	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::set_internal_state	623	pub	fn	yes
+    < src/runtime/protocol.mbt:N	ComputationContext::atomic_compare_and_set_internal_state	637	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::atomic_increment_internal_state	659	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::set_owned_global_value	678	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::update_owned_entity	714	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::delete_owned_entity	765	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::update_owned_relation_by_id	814	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::delete_owned_relation	839	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::update_owned_property	909	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::update_owned_property	909	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::atomic_delta_owned	950	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_owned	977	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_relation_owned	1010	pub	fn	no
+    < src/runtime/protocol.mbt:N	ComputationContext::advance_external_process_fence	1042	pub	fn	no
+    ---
+    > src/runtime/protocol.mbt:N	ComputationContext::lock_internal_state	615	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::set_internal_state	628	pub	fn	yes
+    > src/runtime/protocol.mbt:N	ComputationContext::atomic_compare_and_set_internal_state	642	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::atomic_increment_internal_state	664	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::set_owned_global_value	683	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::update_owned_entity	719	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::delete_owned_entity	770	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::update_owned_relation_by_id	819	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::delete_owned_relation	844	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::update_owned_property	914	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::update_owned_property	914	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::atomic_delta_owned	955	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_owned	982	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::compare_and_set_relation_owned	1015	pub	fn	no
+    > src/runtime/protocol.mbt:N	ComputationContext::advance_external_process_fence	1047	pub	fn	no
+same: b7/run.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/run.txt]
+same: b7/summary.txt  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/summary.txt]
+same: b7/trace.tsv  [docs/write-surface-closure/evidence/cycle-50/lane-a/gates/b7-8e161af/trace.tsv]

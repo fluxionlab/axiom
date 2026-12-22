@@ -1,0 +1,21 @@
+# variants on 36d36f6, native: failing tests of each new test file
+passes  none (the step itself): none
+caught  K1  no escape at all: every target 2, end to end 3, migration 1, reported target 3, key 1
+caught  K2  the escape character is not escaped: every target 1, key 1
+caught  K3  '.' is not escaped: every target 1, key 1
+caught  K4  ',' is not escaped: every target 2, end to end 3, migration 1, reported target 3, key 1
+caught  K5  the empty name is written as nothing: every target 1, key 1
+caught  K6  the escape character is escaped last: every target 1, key 1
+caught  K7  Property: the record is not escaped: every target 1, key 1
+caught  K8  Property: the property is not escaped: key 1
+caught  K9  Properties: the record is not escaped: every target 1, key 1
+caught  K10 Properties: the columns are not escaped: every target 2, end to end 3, migration 1, reported target 3, key 1
+caught  K11 Properties: the columns are not canonical: every target 2, end to end 1, reported target 3, key 2
+caught  K12 Properties: sorted, repeated columns kept: every target 2, reported target 3, key 1
+caught  K13 source_key joins the names itself again: every target 2, end to end 3, migration 1, reported target 3
+caught  K14 an entity's key is a relation's: every target 1
+caught  R1  name and freshness key from the columns as written: every target 1, end to end 1
+caught  R2  only the task table name from the columns as written: every target 1, end to end 1
+caught  R3  only the freshness key from the columns as written: every target 1
+caught  R7  the binding's name from the columns as written: end to end 1
+not as expected: 0

@@ -854,6 +854,11 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/computation_write_order_test.mbt` | 设计 D-13 (iii) 的 (I1)「按写入次序」 | 根包黑盒，两个测试块，各两库：计算先经上下文写一列，再返回 `Value` 或 `RecordPatch`，断言被传播的两次更新按这个次序。在 `b3fda4d` 上两块都失败，native 与 js（变体 W20 在补这个文件之前没有被抓到） |
 | `src/computation_callback_event_copy_test.mbt` | 设计 D-13 (iii) 的 (I3)，按账本 N-80 的 Q3 含输入事件 | 根包黑盒，六个测试块，各两库：自定义计算（两种 kind）、全局字典、状态机、记录状态机、事件 `Transform` 各一块。每次回调先记下收到的事件是否原样，再改动它；断言同一计算的后一次回调（含另一个宿主的）读到的仍是原样。在 `b3fda4d` 上六块全部失败，native 与 js |
 | `src/runtime/computation_recorded_events_wbtest.mbt` | 设计 D-13 (iii) (I3) 的深拷贝（含关系内部、嵌套记录）与 (I4) 的记账规则 | 白盒（`detached_event` 与上下文的构造函数是私有的），两个测试块，SQLite 内存库：副本与原件不共享可变部分；同一本账由 `with_owner_scope` 共用、取走即清空、`for_runtime_hook` 的上下文不记账。判别见 `evidence/cycle-50/lane-a/mutations.txt` 的 W13、W15、W16、W17 |
+| `src/async_computations/async_target_key_identity_wbtest.mbt` | 设计 D-12 A1「普查与验收的停止条件」复评 c48 的全称检查（第 48 圈卡片 4） | 白盒（`admission_refusal` 与 `resolve_freshness_key` 是私有的），两个测试块，SQLite 内存库只用来构造控制器：`mulberry32` 种子 48，20,000 个生成的目标加 18 个固定写法。第一块：准入放行当且仅当恰有一条异步绑定在同一目标上，引擎持有的任务表名与新鲜度键等于那条绑定推出的，放行不少于 1,000 个；第二块：键相等当且仅当目标相同。在 `7b1c270` 与 `648c0d3` 上两块都失败，native 与 js |
+| `src/async_task_table_target_key_test.mbt` | 卡片 4 的端到端一半 | 根包黑盒，五个测试块，各两库，只经公开入口；包装的 driver 记下全部语句。定义把声明的两列、三列中的几列写成一列时 `setup` 拒绝，显式任务表名时 `attach` 拒绝，都没有一条语句提到任务表、没有建出任务表；在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js。两块对照在修复前后都通过：定义与声明同列；第 48 圈验收者的 R7 探针改作的一块（声明不按字典序时，绑定一侧的任务表名也取列的集合；五个文件里只有它抓到变体 R7） |
+| `src/migration/async_task_table_target_key_migration_wbtest.mbt` | 卡片 4 的迁移一半 | 白盒（复用本包测试的 `between_migrate`、`between_statuses`、`tidm_def`），两个测试块，各两库：迁移建出声明的任务表并写入两条任务，挂上把声明的列写成一列的定义后被拒、没有第二张任务表，删掉计算的迁移清空声明的那张表。在 `7b1c270` 与 `648c0d3` 上失败，native 与 js；对照（定义与声明同列）在修复前后都通过 |
+| `src/runtime/computation_target_key_test.mbt` | 设计 D-11 (ii)、D-12 的按声明注册，与直接注册的覆盖判断（卡片 4） | 包级黑盒，三个测试块，SQLite，复用 `OwnerProbeHandle`：handle 报告把声明的列写成一列的目标时，工厂构造的与按声明注册的都在 `setup` 被拒，直接注册的不顶掉声明的计算；换序与重复的写法照旧视为同一目标。在 `7b1c270` 与 `648c0d3` 上三块都失败，native 与 js |
+| `src/core/binding_target_key_test.mbt` | 设计 D-12 A1「钉住」的「键是身份的单射编码」 | 包级黑盒，三个测试块，native、js 与 wasm-gc：标识符组成的目标的键与绑定的默认 id 逐字节固定（修复前后都通过）；重复的列不改变键；名字含分隔符、转义符与空名的几组目标各有自己的键（后两块在 `7b1c270` 与 `648c0d3` 上失败）。五个文件的判别见 `evidence/cycle-51/lane-a/mutations.txt` |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

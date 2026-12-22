@@ -1,0 +1,84 @@
+escape-proof: package src/migration, target native, pre-fix ref 7b1c270 (7b1c270), filter 'async task table target key:*'
+escape-proof: overlaid 31 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test migration/async_task_table_target_key_migration_wbtest.mbt:176 ("async task table target key: a definition whose columns join declared ones gets no task table of its own, and removing the computation clears the declared one, on SQLite and PostgreSQL") failed: src/migration/async_task_table_target_key_migration_wbtest.mbt:186:5-189:6@fluxionlab/axiom FAILED: `(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "accepted",
+      with_engine: [
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name,note", []), ("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+) != (
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+    {
+      declared: "accepted",
+      engine: "not declared",
+      with_engine: [("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [("_AsyncTask_Acct_name_note", [])],
+    },
+  ),
+)`
+diff:
+(
+  ["name,note"],
+  (
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+    {
+      declared: "accepted",
+      engine: -"accepted" +"not declared",
+      with_engine: -[
+        ("_AsyncTask_Acct_name,note", []),
+        ("_AsyncTask_Acct_name_note", ["pending", "success"]),
+      ]
+      +[("_AsyncTask_Acct_name_note", ["pending", "success"])],
+      removed: "accepted",
+      after_removal: [
+        (-"_AsyncTask_Acct_name,note" +"_AsyncTask_Acct_name_note", []),
+        -("_AsyncTask_Acct_name_note", []),
+      ],
+    },
+  ),
+)
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
