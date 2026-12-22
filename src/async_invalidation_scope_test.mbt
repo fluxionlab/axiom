@@ -22,6 +22,17 @@ fn ais_target(kind : String) -> @core.BindingTarget {
 }
 
 ///|
+fn ais_target_of(kind : String) -> @runtime.ComputationTarget {
+  match ais_target(kind) {
+    Global(name) => Global(name)
+    Entity(name) => Entity(name)
+    Relation(name) => Relation(name)
+    Property(record~, property~) => Property(entity=record, property~)
+    Properties(record~, properties~) => Properties(record~, properties~)
+  }
+}
+
+///|
 /// A schema whose only computation `calc` is asynchronous and has the target
 /// `kind`, set up with the items or links `a` and `b`, a pending task for each
 /// row (or two pending tasks of `calc` when it has none). `calc` computes at
@@ -98,7 +109,7 @@ async fn ais_run(
   engine.register(
     @async_computations.AsyncComputationDef::new(
       "calc",
-      @runtime.ComputationTarget::of_binding_target(ais_target(kind)),
+      ais_target_of(kind),
       data_dep_sources=[source],
       watched_properties=Map([(source, ["base"])]),
       config~,
