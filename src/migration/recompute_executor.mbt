@@ -1743,6 +1743,7 @@ fn escape_sql_like_literal(raw : String) -> String {
 /// before full recomputation (never touches state machines, sequence counters, or transform state
 /// unless `clear_transform_state` is explicitly requested for entity/relation takeover).
 async fn clear_computation_internal_cache_in_tx(
+  storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
   handle_id : String,
   clear_transform_state~ : Bool = false,
@@ -1761,7 +1762,7 @@ async fn clear_computation_internal_cache_in_tx(
     families.push(TransformSource)
     families.push(TransformIndex)
   }
-  @storage.clear_internal_state_in_tx(
+  storage.clear_internal_state_in_tx(
     @kernel.Cap::mint(),
     tx,
     handle_id,
@@ -2414,6 +2415,7 @@ async fn validate_and_sync_takeover_preserve_existing_in_tx(
 
   // 4. Clear stale internal aggregation/extremum/projection caches so subsequent incremental writes converge
   clear_computation_internal_cache_in_tx(
+    controller.storage(@kernel.Cap::mint()),
     tx,
     handle_id,
     clear_transform_state=false,
@@ -3679,7 +3681,7 @@ async fn run_migration_recomputations_in_tx(
     }
     let handle_id = match handle_opt {
       Some(h) => h.id()
-      None => default_handle_id_for_target(target)
+      None => comp_manifest.id
     }
     let schema_spec_opt = find_schema_computation_spec(
       controller.schema,
@@ -4189,6 +4191,7 @@ async fn run_migration_recomputations_in_tx(
       is_entity_identity_reset ||
       (comp_type_replaced && comp_manifest.computation_type != "Transform")
     clear_computation_internal_cache_in_tx(
+      controller.storage(@kernel.Cap::mint()),
       tx,
       handle.id(),
       clear_transform_state=clear_tf,
@@ -4262,7 +4265,7 @@ async fn run_migration_recomputations_in_tx(
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=tx_now_ms,
-      active_owner=Some(target),
+      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
     )
 
     match target {

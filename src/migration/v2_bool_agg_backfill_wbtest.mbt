@@ -161,7 +161,11 @@ async fn run_bool_agg_migration_takeover_and_incremental(
   // Verify clear_computation_internal_cache_in_tx removes __axiom_bool__:<handle_id>: without
   // touching unrelated handles.
   let _ = @driver.with_transaction(@kernel.Cap::mint(), raw_drv, async fn(tx) {
-    clear_computation_internal_cache_in_tx(tx, "bm_all_ok_vac")
+    clear_computation_internal_cache_in_tx(
+      c1.storage(@kernel.Cap::mint()),
+      tx,
+      "bm_all_ok_vac",
+    )
   })
   assert_eq(
     c1.storage(@kernel.Cap::mint()).get_global_value(raw_drv, stale_mix_vac),

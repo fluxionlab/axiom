@@ -132,8 +132,12 @@ async test "computation recorded events: scoped contexts share one list, taking 
   }
   @driver.with_transaction(cap, drv, async fn(tx) {
     let ctx = ComputationContext::new(cap, storage~, tx~, now_ms=0L)
-    let first = ctx.with_owner_scope(Some(ComputationTarget::Entity("Doc")))
-    let second = first.with_owner_scope(Some(ComputationTarget::Entity("Doc")))
+    let doc_calc = ComputationOwner::{
+      id: "doc_calc",
+      target: ComputationTarget::Entity("Doc"),
+    }
+    let first = ctx.with_owner_scope(Some(doc_calc))
+    let second = first.with_owner_scope(Some(doc_calc))
     let mine : Array[@storage.RecordMutationEvent] = []
     for step in [(first, "a"), (second, "b"), (first, "c")] {
       let _ = step.0.create_owned_entity(

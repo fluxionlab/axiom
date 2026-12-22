@@ -191,13 +191,14 @@ fn build_select_global_sql(
 ///|
 /// The row stored under `key`. Refuses when the older key format holds a row
 /// for the same state, whether or not there is one under `key`.
-async fn select_global_row(
+async fn ERStorage::select_global_row(
+  self : ERStorage,
   query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   d : @driver.Dialect,
   key : String,
   for_update~ : Bool = false,
 ) -> @driver.SqlRow? raise StorageError {
-  let older = older_format_key(d, key)
+  let older = self.admit_key(query, d, key)
   let params = [@driver.SqlValue::Text(key)]
   if older is Some(older_key) {
     params.push(@driver.SqlValue::Text(older_key))
@@ -221,13 +222,15 @@ async fn select_global_row(
 ///|
 /// Stores `val` under `key`. Refuses, storing nothing, when the older key
 /// format holds a row for the same state.
-async fn upsert_global_row(
+async fn ERStorage::upsert_global_row(
+  self : ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
   execute : async (String, Array[@driver.SqlValue]) -> @driver.ExecResult raise @driver.DriverError,
   d : @driver.Dialect,
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
-  let older = older_format_key(d, key)
+  let older = self.admit_key(query, d, key)
   let params = encode_global_params(key, val)
   if older is Some(older_key) {
     params.push(@driver.SqlValue::Text(older_key))
@@ -318,10 +321,13 @@ pub async fn ERStorage::lock_global_key_in_tx(
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
   let d = tx.dialect()
   if d == @driver.Dialect::Postgres {
-    let older = older_format_key(d, key)
+    let older = self.admit_key(
+      async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+      d,
+      key,
+    )
     let params = [@driver.SqlValue::Text(key)]
     if older is Some(older_key) {
       params.push(@driver.SqlValue::Text(older_key))
@@ -332,12 +338,14 @@ pub async fn ERStorage::lock_global_key_in_tx(
     ) catch {
       err => raise StorageError::Driver(err)
     }
-    select_global_row(
+    self
+    .select_global_row(
       async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
       d,
       key,
       for_update=true,
-    ).map(decode_global_row)
+    )
+    .map(decode_global_row)
   } else {
     self.get_global_value_in_tx(tx, key)
   }
@@ -350,12 +358,13 @@ pub async fn ERStorage::get_global_value_in_tx(
   tx : &@driver.TransactionConn,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
-  select_global_row(
+  self
+  .select_global_row(
     async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     tx.dialect(),
     key,
-  ).map(decode_global_row)
+  )
+  .map(decode_global_row)
 }
 
 ///|
@@ -365,14 +374,15 @@ pub async fn ERStorage::get_global_value(
   driver : &@driver.DatabaseDriver,
   key : String,
 ) -> @driver.SqlValue? raise StorageError {
-  let _ = self
-  select_global_row(
+  self
+  .select_global_row(
     async fn(sql, params) raise @driver.DriverError {
       driver.query(sql, params)
     },
     driver.dialect(),
     key,
-  ).map(decode_global_row)
+  )
+  .map(decode_global_row)
 }
 
 ///|
@@ -384,8 +394,8 @@ pub async fn ERStorage::set_global_value_in_tx(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
-  let _ = self
-  upsert_global_row(
+  self.upsert_global_row(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
     async fn(sql, params) raise @driver.DriverError { tx.execute(sql, params) },
     tx.dialect(),
     key,
@@ -402,8 +412,10 @@ pub async fn ERStorage::set_global_value(
   key : String,
   val : @driver.SqlValue,
 ) -> Unit raise StorageError {
-  let _ = self
-  upsert_global_row(
+  self.upsert_global_row(
+    async fn(sql, params) raise @driver.DriverError {
+      driver.query(sql, params)
+    },
     async fn(sql, params) raise @driver.DriverError {
       driver.execute(sql, params)
     },

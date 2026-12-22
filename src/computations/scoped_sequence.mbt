@@ -1813,14 +1813,6 @@ fn normalize_scope_key_for_spec(
 }
 
 ///|
-fn seq_counter_key(seq_name : String, canonical_scope_json : String) -> String {
-  @storage.internal_state_key(
-    seq_name,
-    SequenceCounter(scope_json=canonical_scope_json),
-  )
-}
-
-///|
 fn collect_scope_hydrate_paths(
   scope : Array[@core.ScopedSequenceScopeItem],
   match_exp : @core.BoolExp?,
@@ -2101,6 +2093,11 @@ fn validate_sequence_reserve_params(
 /// Shared transactional sequence allocator used identically by single-record creation
 /// (`count = 1`) and batch range reservation (`count >= 1`).
 /// Returns `(start_val, end_val)` where `end_val == start_val + spec.step * (count - 1)`.
+///
+/// Every number of a sequence is given out here, so here the sequence must be
+/// the one `ctx` runs for and `spec` what the schema declares of it: whoever
+/// built the handle, or called for the reservation, chose neither. Raises
+/// `DerivedFieldWriteForbidden` before anything is read or written otherwise.
 async fn allocate_steps_in_tx_for_spec(
   handle_id : String,
   spec : @core.ScopedSequenceSpec,
@@ -2108,10 +2105,18 @@ async fn allocate_steps_in_tx_for_spec(
   canonical_scope_json : String,
   count : Int32,
 ) -> (Int64, Int64) raise @runtime.RuntimeError {
+  if ctx.declared_sequence() != Some(spec) {
+    raise @runtime.RuntimeError::DerivedFieldWriteForbidden(
+      entity=@storage.real_dictionary_table_name,
+      field=@storage.internal_state_namespace(SequenceCounter, spec.name),
+    )
+  }
   let total_delta = validate_sequence_reserve_params(handle_id, spec, count)
   let int64_max : Int64 = 9223372036854775807L
-  let counter_key = seq_counter_key(spec.name, canonical_scope_json)
-  let existing = ctx.get_global_value(counter_key)
+  let counter = @storage.InternalStateSlot::SequenceCounter(
+    scope_json=canonical_scope_json,
+  )
+  let existing = ctx.get_internal_state(counter)
   let mut seeded_by_concurrent_tx = false
   match existing {
     Some(@driver.SqlValue::Int(cur)) =>
@@ -2151,7 +2156,7 @@ async fn allocate_steps_in_tx_for_spec(
       // Concurrent racers on a brand-new scope block on the PK lock until the first
       // transaction commits (returning false) or rolls back (letting the next racer seed).
       let inserted_seed = ctx.atomic_compare_and_set_internal_state(
-        counter_key,
+        counter,
         @driver.SqlValue::Null,
         @driver.SqlValue::Int(seed_before_first),
         default_value=Some(@driver.SqlValue::Null),
@@ -2164,7 +2169,7 @@ async fn allocate_steps_in_tx_for_spec(
 
   // Step B: Single row-locked atomic increment returning the exact end value of the range.
   let next_val = ctx.atomic_increment_internal_state(
-    counter_key,
+    counter,
     @driver.SqlValue::Int(total_delta),
   ) catch {
     @runtime.RuntimeError::Storage(@storage.StorageError::InvalidRecord(msg)) if seeded_by_concurrent_tx =>
@@ -2284,8 +2289,29 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(
 }
 
 ///|
+/// The computation that numbers by `spec`, for a reservation outside any
+/// computation. Raises `ComputationFailed` when the schema declares no sequence
+/// of that name or declares it differently.
+fn owner_of_declared_sequence(
+  handle_id : String,
+  schema : @core.Schema,
+  spec : @core.ScopedSequenceSpec,
+) -> @runtime.ComputationOwner raise @runtime.RuntimeError {
+  guard @runtime.ComputationOwner::of_sequence(schema, spec) is Some(owner) else {
+    raise @runtime.RuntimeError::ComputationFailed(
+      computation=handle_id,
+      message="ScopedSequence '" +
+        spec.name +
+        "' is not declared with this specification in the schema",
+    )
+  }
+  owner
+}
+
+///|
 /// Reserves a contiguous block of `count` sequence numbers for `scope_key` in a
-/// standalone retryable database transaction.
+/// standalone retryable database transaction. The sequence must be one the
+/// schema of `storage` declares, exactly as this handle has it.
 pub async fn ScopedSequenceHandle::reserve_sequence_range(
   self : ScopedSequenceHandle,
   storage : @storage.ERStorage,
@@ -2306,6 +2332,11 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
     scope_key,
   )
   let _ = validate_sequence_reserve_params(self.handle_id, self.spec, count)
+  let owner = owner_of_declared_sequence(
+    self.handle_id,
+    storage.schema,
+    self.spec,
+  )
   let max_attempts : Int32 = 6
   let mut attempt : Int32 = 0
   let mut last_err_msg = ""
@@ -2328,6 +2359,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
       storage~,
       tx~,
       now_ms=@driver.current_time_ms(),
+      active_owner=Some(owner),
     )
     let result_opt : ReservedSequenceRange? = Some(
       allocate_reserved_range_in_tx(
@@ -2380,7 +2412,8 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
 
 ///|
 /// Package-level convenience entry reserving a contiguous block of `count` sequence
-/// numbers via `controller`'s retryable framework transaction engine.
+/// numbers via `controller`'s retryable framework transaction engine. `spec` must
+/// be a sequence the controller's schema declares, exactly as it declares it.
 pub async fn reserve_sequence_range(
   controller : @runtime.Controller,
   spec : @core.ScopedSequenceSpec,
@@ -2398,15 +2431,18 @@ pub async fn reserve_sequence_range(
     scope_key,
   )
   let _ = validate_sequence_reserve_params(handle_id, spec, count)
+  let storage = controller.storage(@kernel.Cap::mint())
+  let owner = owner_of_declared_sequence(handle_id, storage.schema, spec)
   let (reserved, _, _) = controller.run_in_retryable_framework_transaction(
     @kernel.Cap::mint(),
     "reserve_sequence_range:" + spec.name,
     async fn(tx, _iso, _attempt) {
       let ctx = @runtime.ComputationContext::new(
         @kernel.Cap::mint(),
-        storage=controller.storage(@kernel.Cap::mint()),
+        storage~,
         tx~,
         now_ms=controller.now_ms(),
+        active_owner=Some(owner),
       )
       allocate_reserved_range_in_tx(
         handle_id, spec, ctx, canonical_scope_json, count,

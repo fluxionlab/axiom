@@ -12,11 +12,15 @@ import {
 }
 
 // Values
-pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationTarget?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
+pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
 
 pub let clock_tick_event_record_name : String
 
 pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
+
+pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
+
+pub fn declared_computation_id(@core.ComputationBinding) -> String
 
 pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
 
@@ -218,14 +222,15 @@ pub struct ComputationContext {
 }
 pub async fn ComputationContext::advance_external_process_fence(Self, @kernel.Cap, String, String, Int64, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
-pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, String, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
+pub async fn ComputationContext::atomic_compare_and_set_internal_state(Self, @storage.InternalStateSlot, @driver.SqlValue, @driver.SqlValue, default_value? : @driver.SqlValue?) -> Bool raise RuntimeError
 pub async fn ComputationContext::atomic_delta_owned(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], old_record_policy? : @storage.UpdateOldRecordPolicy) -> Array[@storage.Record] raise RuntimeError
-pub async fn ComputationContext::atomic_increment_internal_state(Self, String, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
+pub async fn ComputationContext::atomic_increment_internal_state(Self, @storage.InternalStateSlot, @driver.SqlValue) -> @driver.SqlValue raise RuntimeError
 pub async fn ComputationContext::compare_and_set_owned(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : @storage.UpdateOldRecordPolicy) -> @storage.CasUpdateOutcome raise RuntimeError
 pub async fn ComputationContext::compare_and_set_relation_owned(Self, String, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?) -> @storage.CasUpdateOutcome raise RuntimeError
 pub async fn ComputationContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
 pub async fn ComputationContext::create_owned_entity(Self, String, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent]) -> @storage.Record raise RuntimeError
 pub async fn ComputationContext::create_owned_relation(Self, String, String, String, Array[@storage.RecordMutationEvent], properties? : Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
+pub fn ComputationContext::declared_sequence(Self) -> @core.ScopedSequenceSpec?
 pub async fn ComputationContext::delete_owned_entity(Self, String, @storage.MatchExp, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::delete_owned_relation(Self, String, String, String, Array[@storage.RecordMutationEvent]) -> Array[@storage.Record] raise RuntimeError
 pub fn ComputationContext::dialect(Self) -> @driver.Dialect
@@ -237,11 +242,14 @@ pub async fn ComputationContext::find_records(Self, String, match_exp? : @storag
 pub async fn ComputationContext::find_relation_by_id(Self, String, String) -> @storage.Record? raise RuntimeError
 pub async fn ComputationContext::find_relations(Self, String, source_id? : String?, target_id? : String?) -> Array[@storage.Record] raise RuntimeError
 pub async fn ComputationContext::get_global_value(Self, String) -> @driver.SqlValue? raise RuntimeError
-pub async fn ComputationContext::lock_internal_state(Self, String) -> @driver.SqlValue? raise RuntimeError
-pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationTarget?) -> Self
-pub async fn ComputationContext::schedule_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
+pub async fn ComputationContext::get_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
+pub async fn ComputationContext::lock_internal_state(Self, @storage.InternalStateSlot) -> @driver.SqlValue? raise RuntimeError
+pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+pub fn ComputationContext::own_timer(Self, String) -> @storage.ComputationTimer?
+pub fn ComputationContext::require_own_timer(Self, TimerScheduleRequest) -> Unit raise RuntimeError
+pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at_ms~ : Int64, name? : String?, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Unit raise RuntimeError
 pub fn ComputationContext::schema(Self) -> @core.Schema
-pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, String, @driver.SqlValue) -> Unit raise RuntimeError
+pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
 pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
 pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
 pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
@@ -276,6 +284,15 @@ pub(all) enum ComputationOutput {
   AsyncScheduled(@json.Json)
   FullRecomputeFallback(String)
 }
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ComputationOwner {
+  id : String
+  target : ComputationTarget
+}
+pub fn ComputationOwner::of_binding(@core.ComputationBinding) -> Self
+pub fn ComputationOwner::of_handle(&ComputationHandle) -> Self
+pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> Self?
 
 pub struct ComputationRegistry {
   // private fields
@@ -333,6 +350,7 @@ pub(all) enum ComputationTarget {
   Relation(String)
 }
 pub fn ComputationTarget::owned_copy(Self) -> Self
+pub fn ComputationTarget::record_name(Self) -> String
 pub fn ComputationTarget::source_key(Self) -> String
 
 #derive(Eq, @debug.Debug)
@@ -342,6 +360,8 @@ pub(all) enum ComputationWriteRequest {
   RecordColumns(record~ : String, columns~ : Array[String])
   GroupHost(entity~ : String, key_columns~ : Array[String], columns~ : Array[String])
   GlobalValue(key~ : String)
+  InternalState(family~ : @storage.InternalStateFamily)
+  Timer(host_id~ : String?)
   ProcessFence(process~ : String, entity~ : String, columns~ : Array[String])
 }
 
@@ -836,6 +856,7 @@ pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driv
 
 #derive(Eq, @debug.Debug)
 pub(all) struct TimerScheduleRequest {
+  computation_id : String
   trigger_key : String
   record_name : String
   record_id : String
@@ -844,7 +865,7 @@ pub(all) struct TimerScheduleRequest {
   payload_json : String?
   cancel : Bool
 }
-pub fn TimerScheduleRequest::new(trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
+pub fn TimerScheduleRequest::new(computation_id~ : String, trigger_key~ : String, record_name~ : String, record_id~ : String, due_at_ms~ : Int64, generation_fence? : Int64, payload_json? : String?, cancel? : Bool) -> Self
 
 pub struct TransactionalAuditContext {
   interaction_name : String
@@ -886,6 +907,7 @@ pub(open) trait AsyncTaskLifecycleHook {
   async fn on_sync_output_produced(Self, &@driver.TransactionConn, String, ComputationTarget, String?) -> Unit raise RuntimeError
   async fn on_async_scheduled(Self, &@driver.TransactionConn, String, ComputationTarget, String?, @json.Json) -> Unit raise RuntimeError
   async fn on_mutations_propagated(Self, &@driver.TransactionConn, Array[@storage.RecordMutationEvent]) -> Unit raise RuntimeError
+  fn keeps_tasks_of(Self, ComputationTarget) -> Bool raise RuntimeError = _
 }
 
 pub(open) trait Clock {

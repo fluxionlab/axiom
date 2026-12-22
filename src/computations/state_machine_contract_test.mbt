@@ -1348,6 +1348,7 @@ async fn verify_q04_c2_s1_state_machine_suite(
       storage=controller.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=500L,
+      active_owner=Some(@runtime.ComputationOwner::of_handle(old_sm)),
     )
     let bad_ev = @storage.RecordMutationEvent::new(
       kind=@core.MutationEventKind::Update,

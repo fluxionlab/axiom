@@ -422,8 +422,17 @@ async test "async task table pin control: a definition equal to the schema's dec
 }
 
 ///|
-async test "async task table pin: a definition whose target has no asynchronous computation binding is refused on every path, on SQLite and PostgreSQL, and its task table stays" {
-  let expected = pin_refused_on_every_path("not declared")
+/// What the computation on `Hst.note` gives does not reach the definition,
+/// although it goes by that computation's id: its target is `Hst.name`.
+async test "async task table pin: a definition whose target has no asynchronous computation binding is refused on every path that reaches it, on SQLite and PostgreSQL, and its task table stays" {
+  let expected = pin_refused_on_every_path("not declared").map(fn(refused) {
+    let (path, (outcome, rows)) = refused
+    match path {
+      "on_sync_output_produced" | "on_async_scheduled" =>
+        (path, ("accepted", rows))
+      _ => (path, (outcome, rows))
+    }
+  })
   let case = "no binding on the target"
   let on_sqlite = pin_run_all_on_sqlite(case)
   let on_postgres = pin_run_all_on_postgres(case, "pin_no_binding")
@@ -502,8 +511,8 @@ fn pin_scheduling_def(
 /// - "two engines, same id": by a second engine, with the id `Hst.note`;
 /// - "two engines, other id": by a second engine, with the id
 ///   `Hst.note.second`;
-/// - "two engines, same id, second registered after setup": by a second
-///   engine, with the id `Hst.note`, registered after `setup`.
+/// - either of the two with ", second registered after setup": by a second
+///   engine as it says, registered after `setup`.
 /// Both engines are attached to one controller before `setup`. After `setup` a
 /// host is created, for which the first definition schedules a task (its
 /// engine's handle is the controller's handle of `Hst.note`). Returns a line per
@@ -617,15 +626,14 @@ async fn pin_two_definitions(
 }
 
 ///|
-/// After the pin, a second definition on a target is used only when it equals
-/// the schema's declaration, as the first does: the two are then one
-/// definition held by two engines, and both act on the one declared task table
-/// (each schedules its task there). One engine never holds two definitions
-/// with one task table (the second registration finds it claimed), and one
-/// controller never gets two handles with one id. A second definition with
-/// another task table is refused before any statement on that table (by
-/// `on_setup`, or by the hook when it was registered after `setup`), and that
-/// table is never created.
+/// One computation has one definition, whatever ids two go by: with a second,
+/// one schedule would queue two tasks. When both equal the schema's
+/// declaration, one engine refuses the second registration (the task table is
+/// claimed), and with two engines `setup` finds two handles of one computation
+/// or, when the second was registered after it, the first schedule does. A
+/// second definition with another task table is refused before any statement on
+/// that table (by `on_setup`, or by the hook when it was registered after
+/// `setup`), and that table is never created.
 async test "async task table pin: of two definitions on one target only those equal to the schema's declaration are used" {
   let outcomes = []
   for
@@ -638,6 +646,8 @@ async test "async task table pin: of two definitions on one target only those eq
       ("two engines, other id", "TkOther"),
       ("two engines, same id, second registered after setup", "TkTasks"),
       ("two engines, same id, second registered after setup", "TkOther"),
+      ("two engines, other id, second registered after setup", "TkTasks"),
+      ("two engines, other id, second registered after setup", "TkOther"),
     ] {
     outcomes.push((case, pin_two_definitions(case.0, case.1)))
   }
@@ -672,11 +682,7 @@ async test "async task table pin: of two definitions on one target only those eq
     ),
     (
       ("two engines, other id", "TkTasks"),
-      (
-        [..registered, "setup: accepted", scheduled + "accepted"],
-        ["pending", "pending"],
-        ["no table"],
-      ),
+      ([..registered, "setup: duplicate computation id"], [], ["no table"]),
     ),
     (
       ("two engines, other id", "TkOther"),
@@ -684,10 +690,18 @@ async test "async task table pin: of two definitions on one target only those eq
     ),
     (
       ("two engines, same id, second registered after setup", "TkTasks"),
-      ([..late, scheduled + "accepted"], ["pending", "pending"], ["no table"]),
+      ([..late, scheduled + "duplicate computation id"], [], ["no table"]),
     ),
     (
       ("two engines, same id, second registered after setup", "TkOther"),
+      ([..late, scheduled + differs], [], ["no table"]),
+    ),
+    (
+      ("two engines, other id, second registered after setup", "TkTasks"),
+      ([..late, scheduled + "duplicate computation id"], [], ["no table"]),
+    ),
+    (
+      ("two engines, other id, second registered after setup", "TkOther"),
       ([..late, scheduled + differs], [], ["no table"]),
     ),
   ])

@@ -6,19 +6,6 @@ fn sm_migration_state_key(handle_id : String, host_id : String?) -> String {
 }
 
 ///|
-/// Derives the default computation handle ID matching `ComputationRegistry::resolve_schema_handles`.
-fn default_handle_id_for_target(target : @runtime.ComputationTarget) -> String {
-  match target {
-    @runtime.ComputationTarget::Global(name) => "global:" + name
-    @runtime.ComputationTarget::Entity(name) => "entity:" + name
-    @runtime.ComputationTarget::Relation(name) => "relation:" + name
-    @runtime.ComputationTarget::Property(entity~, property~) =>
-      entity + "." + property
-    @runtime.ComputationTarget::Properties(..) => target.source_key()
-  }
-}
-
-///|
 /// Reads a `StateMachine`'s persisted state name from `_RealDictionary_` inside `tx`.
 async fn read_persisted_sm_state_in_tx(
   storage : @storage.ERStorage,

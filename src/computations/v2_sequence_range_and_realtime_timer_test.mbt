@@ -92,7 +92,6 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
   self.requests.push(request)
   match self.persist_prefix {
     Some(prefix) => {
-      let key = prefix + request.trigger_key
       let status_str = if request.cancel { "cancelled" } else { "armed" }
       let encoded = status_str +
         "|due=" +
@@ -105,7 +104,7 @@ impl @runtime.RuntimeHook for V2RtTimerHookSpy with fn on_schedule_timer(
         request.record_id
       ctx.set_internal_state(
         @kernel.Cap::mint(),
-        key,
+        Application(name=prefix + request.record_id),
         @driver.SqlValue::Text(encoded),
       )
     }
@@ -735,6 +734,9 @@ async fn verify_m032_scoped_sequence_range_suite(
       storage=ctrl.storage(@kernel.Cap::mint()),
       tx~,
       now_ms=ctrl.now_ms(),
+      active_owner=@runtime.ComputationOwner::of_sequence(
+        schema, single_ref_spec,
+      ),
     )
     ref_handle.reserve_sequence_range_in_tx(ctx, canonical_org1, 2)
   })
@@ -884,6 +886,9 @@ async fn verify_m032_scoped_sequence_range_suite(
         storage=ctrl.storage(@kernel.Cap::mint()),
         tx~,
         now_ms=ctrl.now_ms(),
+        active_owner=@runtime.ComputationOwner::of_sequence(
+          schema, single_ref_spec,
+        ),
       )
       let rolled = ref_handle.reserve_sequence_range_in_tx(ctx, org1_id, 4)
       // Current counter for org1 was 150 (inv4 took 150); rolled back range would be [155, 160, 165, 170]
@@ -1209,6 +1214,31 @@ async test "ScopedSequence reserve_sequence_range PG READ COMMITTED dual-connect
 }
 
 ///|
+/// The request a computation makes for its unnamed timer on `host_id`.
+fn rt2_timer_request(
+  computation_id : String,
+  record_name : String,
+  host_id : String?,
+  due_at_ms~ : Int64,
+  generation_fence~ : Int64,
+  cancel~ : Bool,
+) -> @runtime.TimerScheduleRequest {
+  @runtime.TimerScheduleRequest::new(
+    computation_id~,
+    trigger_key=@storage.ComputationTimer::{
+      computation_id,
+      name: None,
+      host_id,
+    }.key(),
+    record_name~,
+    record_id=host_id.unwrap_or("__global__"),
+    due_at_ms~,
+    generation_fence~,
+    cancel~,
+  )
+}
+
+///|
 async fn verify_m032_realtime_schedule_timer_suite(
   driver : &@driver.DatabaseDriver,
 ) -> Unit raise Error {
@@ -1357,7 +1387,7 @@ async fn verify_m032_realtime_schedule_timer_suite(
   })
 
   let clock = @runtime.ManualClock::new(initial_ms=1000L)
-  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("__axiom_test_timer__:"))
+  let hook = V2RtTimerHookSpy::new(persist_prefix=Some("timer:"))
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -1386,10 +1416,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=2000L,
       generation_fence=1L,
       cancel=false,
@@ -1408,10 +1438,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=3000L,
       generation_fence=2L,
       cancel=false,
@@ -1425,10 +1455,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:global:rt2_global_bucket:__global__",
-      record_name="rt2_global_bucket",
-      record_id="__global__",
+    rt2_timer_request(
+      "global:rt2_global_bucket",
+      "rt2_global_bucket",
+      None,
       due_at_ms=3000L,
       generation_fence=3L,
       cancel=true,
@@ -1468,10 +1498,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6000L,
       generation_fence=1L,
       cancel=false,
@@ -1513,10 +1543,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6500L,
       generation_fence=2L,
       cancel=false,
@@ -1530,10 +1560,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=6500L,
       generation_fence=3L,
       cancel=true,
@@ -1558,10 +1588,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=9500L,
       generation_fence=4L,
       cancel=false,
@@ -1590,10 +1620,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2UserTaskLease.lease_expired:" + lease1_id,
-      record_name="Rt2UserTaskLease",
-      record_id=lease1_id,
+    rt2_timer_request(
+      "Rt2UserTaskLease.lease_expired",
+      "Rt2UserTaskLease",
+      Some(lease1_id),
       due_at_ms=8000L,
       generation_fence=1L,
       cancel=false,
@@ -1606,10 +1636,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2UserTaskLease.lease_expired:" + lease1_id,
-      record_name="Rt2UserTaskLease",
-      record_id=lease1_id,
+    rt2_timer_request(
+      "Rt2UserTaskLease.lease_expired",
+      "Rt2UserTaskLease",
+      Some(lease1_id),
       due_at_ms=8000L,
       generation_fence=2L,
       cancel=true,
@@ -1622,8 +1652,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
 
   // 4. Transactional rollback atomicity: aborted update rolls back BOTH gen counter AND tx-persisted timer row!
   abort_task_id[0] = t1_id
-  let t1_timer_db_key = "__axiom_test_timer__:realtime:Rt2Task.is_expired:" +
-    t1_id
+  let t1_timer_db_key = @storage.internal_state_key(
+    "Rt2Task.is_expired",
+    Application(name="timer:" + t1_id),
+  )
   let before_abort_timer = ctrl.get_global_value(t1_timer_db_key)
   assert_eq(
     before_abort_timer,
@@ -1670,10 +1702,10 @@ async fn verify_m032_realtime_schedule_timer_suite(
   assert_eq(hook.requests.length(), 1)
   assert_eq(
     hook.requests[0],
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:Rt2Task.is_expired:" + t1_id,
-      record_name="Rt2Task",
-      record_id=t1_id,
+    rt2_timer_request(
+      "Rt2Task.is_expired",
+      "Rt2Task",
+      Some(t1_id),
       due_at_ms=11500L,
       generation_fence=5L,
       cancel=false,

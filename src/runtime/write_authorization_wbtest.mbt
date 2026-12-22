@@ -260,6 +260,20 @@ fn wa_allowed(target : ComputationTarget?) -> Array[String] {
 }
 
 ///|
+/// The computation the schema declares on `target`, or one it does not declare.
+fn wa_owner(
+  schema : @core.Schema,
+  target : ComputationTarget,
+) -> ComputationOwner {
+  for binding in schema.resolved_bindings() {
+    if binding.target.canonical_key() == target.source_key() {
+      return { ..ComputationOwner::of_binding(binding), target, }
+    }
+  }
+  { id: "undeclared", target, }
+}
+
+///|
 /// Every column of the database as `Record/row/column`, with the names of the
 /// logical schema: the foreign key of a relation is the existence of its link.
 async fn wa_snapshot(
@@ -599,7 +613,7 @@ async fn wa_try(
           storage~,
           tx~,
           now_ms=0L,
-          active_owner=owner,
+          active_owner=owner.map(t => wa_owner(storage.schema, t)),
         )
       None =>
         ComputationContext::for_runtime_hook(storage~, tx~, now_ms=0L, hooks=[])
@@ -854,7 +868,10 @@ async test "write authorization: the owner of a context does not change with the
       tx~,
       now_ms=0L,
       active_owner=Some(
-        ComputationTarget::Properties(record="Doc", properties=columns),
+        wa_owner(
+          storage.schema,
+          ComputationTarget::Properties(record="Doc", properties=columns),
+        ),
       ),
     )
     columns.push("b")
@@ -896,7 +913,7 @@ fn wa_decide(
       @kernel.Cap::mint(),
       schema~,
       table_map~,
-      owner~,
+      owner=owner.map(t => wa_owner(schema, t)),
       request~,
     )
     "allowed"
@@ -1203,7 +1220,7 @@ async test "write authorization: columns added to a request after it was authori
         storage~,
         tx=interleaved,
         now_ms=0L,
-        active_owner=Some(owner),
+        active_owner=Some(wa_owner(storage.schema, owner)),
       )
       write(ctx, fields, keys)
       // The column was added while the write ran.
@@ -1260,7 +1277,7 @@ async test "write authorization: columns added to a returned patch after it was 
         storage~,
         tx=interleaved,
         now_ms=0L,
-        active_owner=Some(owner),
+        active_owner=Some(wa_owner(storage.schema, owner)),
       )
       apply_record_patch_in_tx("probe", ctx, record, Some(id), patch, [])
       // The column was added while the patch was applied.
@@ -1427,4 +1444,47 @@ test "write authorization: records that share a table with others are decided by
       "LinkB.*",
     )
   }
+}
+
+///|
+async test "write authorization: a group host is created with its key and nothing beside it" {
+  let (storage, driver, _) = wa_database()
+  let owner = Some(
+    wa_owner(
+      storage.schema,
+      ComputationTarget::Property(entity="Host", property="total"),
+    ),
+  )
+  let create = async fn(given : Array[String]) raise Error {
+    let outcome = @driver.with_transaction(@kernel.Cap::mint(), driver, async fn(
+      tx,
+    ) raise Error {
+      let ctx = ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage~,
+        tx~,
+        now_ms=0L,
+        active_owner=owner,
+      )
+      let (_, created) = ctx.ensure_group_host_by_key(
+        @kernel.Cap::mint(),
+        "Host",
+        ["code"],
+        wa_fields(given),
+      )
+      "created: " + created.to_string()
+    }) catch {
+      RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+        "refused " + entity + "." + field
+      e => Debug::to_repr(e).to_string()
+    }
+    (outcome, driver.query("SELECT \"id\" FROM \"Host\"", []).length())
+  }
+  let before = driver.query("SELECT \"id\" FROM \"Host\"", []).length()
+  // A plain column, one of another computation, its own.
+  for column in ["extra", "low", "total"] {
+    assert_eq(create(["code", column]), ("refused Host." + column, before))
+  }
+  assert_eq(create(["code"]), ("created: true", before + 1))
+  driver.close()
 }

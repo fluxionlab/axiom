@@ -1135,6 +1135,7 @@ async test "@axiom root facade re-exports complete v2 Open Schema, CompiledSchem
   let _qopts = @axiom.GetQueryOptions::new()
   let _ckind : @axiom.ConcurrencyConflictKind = @axiom.ConcurrencyConflictKind::StateCasMismatch
   let _treq = @axiom.TimerScheduleRequest::new(
+    computation_id="c",
     trigger_key="k",
     record_name="Account",
     record_id="a1",

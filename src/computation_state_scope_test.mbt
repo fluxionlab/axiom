@@ -28,60 +28,14 @@ async fn css_on_both(
 }
 
 ///|
-/// Overwrites the piece of state `slot` that `owner` keeps, whatever it is now.
+/// Overwrites the piece of state `slot`, whatever it is now.
 async fn css_overwrite(
   ctx : @runtime.ComputationContext,
-  owner : String,
   slot : @storage.InternalStateSlot,
   value : @driver.SqlValue,
 ) -> Unit raise @runtime.RuntimeError {
-  let key = @storage.internal_state_key(owner, slot)
-  let now = ctx.get_global_value(key).unwrap_or(@driver.SqlValue::Null)
-  let _ = ctx.atomic_compare_and_set_internal_state(key, now, value)
-}
-
-///|
-/// Adds one to the piece of state `slot` that `owner` keeps.
-async fn css_increment(
-  ctx : @runtime.ComputationContext,
-  owner : String,
-  slot : @storage.InternalStateSlot,
-) -> Unit raise @runtime.RuntimeError {
-  let _ = ctx.atomic_increment_internal_state(
-    @storage.internal_state_key(owner, slot),
-    css_int(1L),
-  )
-}
-
-///|
-/// Locks the piece of state `slot` that `owner` keeps and gives its value.
-async fn css_lock(
-  ctx : @runtime.ComputationContext,
-  owner : String,
-  slot : @storage.InternalStateSlot,
-) -> @driver.SqlValue? raise @runtime.RuntimeError {
-  ctx.lock_internal_state(@storage.internal_state_key(owner, slot))
-}
-
-///|
-/// Sets or cancels the timer of the RealTime computation `owner` on a host.
-async fn css_timer(
-  ctx : @runtime.ComputationContext,
-  owner : String,
-  entity : String,
-  host_id : String,
-  due_at_ms : Int64,
-  cancel~ : Bool,
-) -> Unit raise @runtime.RuntimeError {
-  ctx.schedule_timer(
-    @runtime.TimerScheduleRequest::new(
-      trigger_key="realtime:" + owner + ":" + host_id,
-      record_name=entity,
-      record_id=host_id,
-      due_at_ms~,
-      cancel~,
-    ),
-  )
+  let now = ctx.get_internal_state(slot).unwrap_or(@driver.SqlValue::Null)
+  let _ = ctx.atomic_compare_and_set_internal_state(slot, now, value)
 }
 
 ///|
@@ -205,8 +159,8 @@ fn css_app(
 }
 
 ///|
-/// What code given a context tries on the state of `victim`, by name. What it
-/// got to see goes to `seen`.
+/// What code given a context tries on the state of `victim`, by name: a context
+/// takes the slot, not whose it is. What it got to see goes to `seen`.
 async fn css_attack(
   mode : String,
   ctx : @runtime.ComputationContext,
@@ -215,9 +169,16 @@ async fn css_attack(
   let slot = @storage.InternalStateSlot::Average(host_id=None)
   let forged = css_text("{\"sum\":1000,\"count\":1}")
   match mode {
-    "overwrite" => css_overwrite(ctx, "victim", slot, forged)
-    "increment" => css_increment(ctx, "victim", slot)
-    "lock" => if css_lock(ctx, "victim", slot) is Some(v) { seen.push(v) }
+    "overwrite" => css_overwrite(ctx, slot, forged)
+    "increment" => {
+      let _ = ctx.atomic_increment_internal_state(slot, css_int(1L))
+    }
+    // On PostgreSQL a lock of state that is not there makes an empty row.
+    "lock" =>
+      match ctx.lock_internal_state(slot) {
+        None | Some(@driver.SqlValue::Null) => ()
+        Some(v) => seen.push(v)
+      }
     "read" =>
       if ctx.get_global_value(@storage.internal_state_key("victim", slot))
         is Some(v) {
@@ -520,6 +481,69 @@ async test "state is kept under the declared id, whatever id a handle was built 
       css_delegate_scenario(ids.0, ids.1, driver)
     })
   }
+}
+
+///|
+async test "a computation of an application keeps state under names it chooses, from one event and one process to the next" {
+  css_on_both("css_app", async fn(driver) {
+    let schema = css_schema()
+    let controller = fn() {
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_custom_handlers(
+        "css_cb",
+        @computations.CustomComputationHandlers::new(
+          compute_full=Some(fn(_ctx, _host, _deps) {
+            @runtime.ComputationOutput::Skip
+          }),
+          apply_event=Some(async fn(
+            ctx,
+            event,
+            _host,
+            _current,
+          ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
+            // How often this name has come, and the one that came before.
+            let name = css_event_text(event, "mode")
+            let times = ctx.atomic_increment_internal_state(
+              Application(name="times:" + name),
+              css_int(1L),
+            )
+            let before = ctx.get_internal_state(Application(name="last"))
+            css_overwrite(ctx, Application(name="last"), css_text(name))
+            match (times, before) {
+              (Int(n), Some(Text(before))) if before != name =>
+                @runtime.ComputationOutput::Value(
+                  @driver.SqlValue::Float(n.to_double()),
+                )
+              _ => @runtime.ComputationOutput::Skip
+            }
+          }),
+        ),
+      )
+      @runtime.Controller::new(
+        schema,
+        driver,
+        registry=@computations.builtin_computation_registry(
+          schema,
+          callbacks=Some(cbs),
+        ),
+      )
+    }
+    let first = controller()
+    first.setup()
+    let send = async fn(ctrl : @runtime.Controller, name : String) raise Error {
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact("CssTrig", Map([("mode", css_text(name))]))
+      ctrl.get_global_value("css_out")
+    }
+    let out = fn(n : Double) { Some(@driver.SqlValue::Float(n)) }
+    assert_eq(send(first, "x"), None)
+    assert_eq(send(first, "x"), None)
+    assert_eq(send(first, "last"), out(1.0))
+    let second = controller()
+    assert_eq(send(second, "x"), out(3.0))
+    assert_eq(send(second, "last"), out(2.0))
+  })
 }
 
 ///|
@@ -834,10 +858,9 @@ async fn css_timer_controller(
     "css_cb",
     css_app(async fn(ctx, event) -> Unit raise @runtime.RuntimeError {
       match css_event_text(event, "mode") {
-        "cancel" => css_timer(ctx, "a", "CssA", "b:h", 0L, cancel=true)
-        "move" => css_timer(ctx, "a", "CssA", "b:h", 9_000L, cancel=false)
-        "elsewhere" =>
-          css_timer(ctx, "intruder", "CssA", "b:h", 9_000L, cancel=false)
+        "cancel" =>
+          ctx.schedule_timer(host_id=Some("b:h"), due_at_ms=0L, cancel=true)
+        "move" => ctx.schedule_timer(host_id=Some("b:h"), due_at_ms=9_000L)
         _ => ()
       }
     }),
@@ -909,24 +932,21 @@ async test "timers of two computations never meet, whatever their ids and hosts 
 
 ///|
 async test "a computation sets and cancels no timer of another, and none on a host of another" {
-  let results = []
-  let expected = []
-  for mode in ["cancel", "move", "elsewhere"] {
+  for mode in ["cancel", "move"] {
     css_on_both("css_timer_of", async fn(driver) {
       let (ctrl, engine) = css_timer_controller(driver)
-      let before = css_waiting(engine, driver)
-      let _ = css_outcome(async fn() raise Error {
-        let _ = ctrl
-          .test_writer(@test_support.TestCap::mint())
-          .create_fact(
-            "CssTrig",
-            Map([("id", css_text("t1")), ("mode", css_text(mode))]),
-          )
-      })
-      let of_others = css_waiting(engine, driver).filter(t => t.0 != "CssTrig")
-      results.push((mode, of_others))
-      expected.push((mode, before))
+      let expected = css_waiting(engine, driver)
+      let _ = ctrl
+        .test_writer(@test_support.TestCap::mint())
+        .create_fact(
+          "CssTrig",
+          Map([("id", css_text("t1")), ("mode", css_text(mode))]),
+        )
+      // Its own, on a row of the record it is on.
+      if mode == "move" {
+        expected.push(("CssTrig", "b:h", 9_000L))
+      }
+      assert_eq((mode, css_waiting(engine, driver)), (mode, expected))
     })
   }
-  assert_eq(results, expected)
 }

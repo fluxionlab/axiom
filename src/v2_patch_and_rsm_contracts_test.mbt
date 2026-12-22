@@ -1458,8 +1458,7 @@ async fn run_computation_context_encapsulation_negative_suite(
             @axiom.ComputationOutput::Skip
           }
           "forbid_non_internal_dict" => {
-            ctx.set_internal_state(
-              @kernel.Cap::mint(),
+            ctx.set_owned_global_value(
               "user_namespace_key",
               @axiom.SqlValue::Text("tampered"),
             )

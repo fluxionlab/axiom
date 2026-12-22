@@ -640,3 +640,109 @@ async test "the settlement marker of an external process is not state of the old
     )
   })
 }
+
+///|
+/// Rows under the older key format that belong to no computation of
+/// `isk_kinds_schema`: of one that is gone, and under a key an application
+/// chose.
+let isk_orphans : Array[String] = ["__axiom_avg__:gone:h", "__axiom_custom:x"]
+
+///|
+async fn isk_store_orphan(
+  driver : &@driver.DatabaseDriver,
+  key : String,
+) -> Unit raise Error {
+  let _ = driver.execute(
+    "INSERT INTO \"_RealDictionary_\" (\"key\", \"value_type\", \"value_text\") VALUES (" +
+    driver.dialect().placeholder(1) +
+    ", 'text', 'x')",
+    [isk_text(key)],
+  )
+}
+
+///|
+async fn isk_refused(act : async () -> Unit raise Error) -> Unit raise Error {
+  let outcome = css_outcome(act)
+  if !outcome.contains("older key format") || !outcome.contains("upgrade") {
+    fail("not refused: " + outcome)
+  }
+}
+
+///|
+async test "while a row nobody claims is under the older key format, no computation reads or writes its state" {
+  for key in isk_orphans {
+    isk_on_both("isk_orphan", async fn(driver) {
+      let schema = isk_kinds_schema()
+      // Set up over the row: the computations of the whole database start.
+      @storage.ERStorage::new(schema, driver.dialect()).setup(driver)
+      isk_store_orphan(driver, key)
+      let empty = isk_dump(driver)
+      let first = isk_kinds_controller(schema, driver)
+      isk_refused(() => first.setup())
+      assert_eq(isk_dump(driver), empty)
+      // The same controller goes on once the row is gone, and with it state
+      // of the current format.
+      let _ = driver.execute("DELETE FROM \"_RealDictionary_\"", [])
+      first.setup()
+      let tw = first.test_writer(@test_support.TestCap::mint())
+      let _ = tw.create_fact(
+        "Item",
+        Map([
+          ("id", isk_text("i1")),
+          ("tag", isk_text("x")),
+          ("v", isk_int(1L)),
+          ("ok", @driver.SqlValue::Bool(true)),
+        ]),
+      )
+      // A second process, never set up, meets the row beside current state.
+      isk_store_orphan(driver, key)
+      let before = isk_dump(driver)
+      let second = isk_kinds_controller(schema, driver)
+      let tw = second.test_writer(@test_support.TestCap::mint())
+      isk_refused(() => isk_create_second_item(tw))
+      isk_refused(() => isk_change_first_item(tw))
+      // So do those who reserve numbers, with a controller and without.
+      let sequence = schema
+        .resolved_bindings()
+        .iter()
+        .filter_map(binding => {
+          match binding.spec {
+            ScopedSequence(spec) => Some(spec)
+            _ => None
+          }
+        })
+        .head()
+        .unwrap()
+      let handle = @computations.ScopedSequenceHandle::new(
+        "k_no",
+        @runtime.ComputationTarget::Property(entity="Item", property="no"),
+        sequence,
+      )
+      let scope = handle.encode_scope_key(Map([("tag", isk_text("x"))]))
+      isk_refused(async fn() raise Error {
+        let _ = @computations.reserve_sequence_range(second, sequence, scope, 1)
+      })
+      isk_refused(async fn() raise Error {
+        let _ = handle.reserve_sequence_range(
+          @storage.ERStorage::new(schema, driver.dialect()),
+          driver,
+          scope,
+          1,
+        )
+      })
+      assert_eq(isk_dump(driver), before)
+      // Without the row all of it goes through.
+      let _ = driver.execute(
+        "DELETE FROM \"_RealDictionary_\" WHERE \"key\" = " +
+        driver.dialect().placeholder(1),
+        [isk_text(key)],
+      )
+      isk_create_second_item(tw)
+      isk_change_first_item(tw)
+      assert_eq(
+        @computations.reserve_sequence_range(second, sequence, scope, 1).values(),
+        [3L],
+      )
+    })
+  }
+}

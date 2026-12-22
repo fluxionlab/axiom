@@ -921,28 +921,6 @@ fn build_scheduled_trigger_payload_json(
 }
 
 ///|
-fn extract_realtime_spec_name(req : @runtime.TimerScheduleRequest) -> String {
-  match req.payload_json {
-    Some(raw) => {
-      let parsed = @json.parse(raw) catch { _ => return req.trigger_key }
-      match parsed {
-        Object(map) =>
-          match map.get("computation_id") {
-            Some(String(s)) if s.length() > 0 => s
-            _ =>
-              match map.get("spec_name") {
-                Some(String(s)) if s.length() > 0 => s
-                _ => req.trigger_key
-              }
-          }
-        _ => req.trigger_key
-      }
-    }
-    None => req.trigger_key
-  }
-}
-
-///|
 fn normalize_json_text_or_empty_obj(raw : String?) -> String {
   match raw {
     None => "{}"
@@ -1001,8 +979,76 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn after_propagati
 }
 
 ///|
-/// Receives synchronous computation timer schedule/cancel requests (e.g., `RealTime`)
-/// and persists or cancels them atomically inside `tx`.
+/// SQL that holds for the triggers of computations' timers whose key is of the
+/// older format, which does not say for certain whose timer it is.
+fn older_computation_timer_sql(d : @driver.Dialect) -> String {
+  d.quote_identifier("trigger_kind") +
+  " = '" +
+  ScheduledTriggerKind::RealTime.to_db_string() +
+  "' AND " +
+  @storage.not_computation_timer_sql(d.quote_identifier("trigger_key"))
+}
+
+///|
+fn older_computation_timer_error(trigger_key : String) -> @runtime.RuntimeError {
+  @runtime.RuntimeError::Storage(
+    @storage.StorageError::OlderInternalState(
+      key=trigger_key,
+      message="a computation's timer is stored under an older key format; upgrade the database before running this version on it",
+    ),
+  )
+}
+
+///|
+/// Raises `OlderInternalState` while a timer under the older key format has yet
+/// to fire on the row `request` is for. It may be the very timer the request
+/// sets or cancels: setting would leave two, and cancelling leave it to fire.
+async fn refuse_older_timer_on_host_in_tx(
+  tx : &@driver.TransactionConn,
+  request : @runtime.TimerScheduleRequest,
+) -> Unit raise @runtime.RuntimeError {
+  let d = tx.dialect()
+  let sql = "SELECT " +
+    d.quote_identifier("trigger_key") +
+    " FROM " +
+    d.quote_identifier(scheduled_trigger_table_name) +
+    " WHERE " +
+    older_computation_timer_sql(d) +
+    " AND " +
+    d.quote_identifier("host_entity") +
+    " = " +
+    d.placeholder(1) +
+    " AND " +
+    d.quote_identifier("record_id") +
+    " = " +
+    d.placeholder(2) +
+    " AND " +
+    d.quote_identifier("status") +
+    " IN ('" +
+    ScheduledTriggerStatus::Pending.to_db_string() +
+    "', '" +
+    ScheduledTriggerStatus::Leased.to_db_string() +
+    "') LIMIT 1"
+  let rows = tx.query(sql, [
+    @driver.SqlValue::Text(request.record_name),
+    @driver.SqlValue::Text(request.record_id),
+  ]) catch {
+    err => raise @runtime.RuntimeError::Driver(err)
+  }
+  for row in rows {
+    raise older_computation_timer_error(
+      row
+      .get("trigger_key")
+      .bind(@driver.SqlValue::as_text)
+      .unwrap_or("(unreadable)"),
+    )
+  }
+}
+
+///|
+/// Persists or cancels, atomically inside `tx`, the timer a computation asks
+/// for. The request must be one `ctx` makes for the computation it runs for:
+/// anyone who holds the engine can call this.
 pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_timer(
   self,
   tx,
@@ -1010,6 +1056,8 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
   request,
 ) {
   let _ = self
+  ctx.require_own_timer(request)
+  refuse_older_timer_on_host_in_tx(tx, request)
   if request.cancel {
     let _ = cancel_scheduled_trigger_by_key_in_tx(
       tx,
@@ -1019,12 +1067,11 @@ pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
     return
   }
   let payload_json = normalize_json_text_or_empty_obj(request.payload_json)
-  let spec_name = extract_realtime_spec_name(request)
   upsert_scheduled_trigger_in_tx(
     tx,
     trigger_key=request.trigger_key,
     trigger_kind=ScheduledTriggerKind::RealTime,
-    spec_name~,
+    spec_name=request.computation_id,
     host_entity=request.record_name,
     record_id=request.record_id,
     generation_fence=request.generation_fence,
@@ -4046,104 +4093,104 @@ async fn ScheduledTriggerEngine::execute_realtime_trigger(
       if !lease_ok {
         return (None, [])
       }
-      // If the timer targets a concrete entity record, validate host existence & optional fence
-      if entry.host_entity.length() > 0 &&
-        entry.host_entity != "__global__" &&
-        entry.record_id.length() > 0 &&
-        entry.record_id != "__global__" {
-        let base_ent = controller.storage(@kernel.Cap::mint()).table_map.resolve_base_entity_name(
-          entry.host_entity,
-        )
-        if controller.storage(@kernel.Cap::mint()).table_map.get_entity(
-            base_ent,
-          )
-          is Some(_) {
-          let host_opt = controller
-            .storage(@kernel.Cap::mint())
-            .find_one_in_tx(
+      // No computation takes a tick of an older key for its own, so firing it
+      // would lose the timer.
+      guard @storage.ComputationTimer::from_key(entry.trigger_key)
+        is Some(timer) else {
+        raise older_computation_timer_error(entry.trigger_key)
+      }
+      // The row the timer is for must still be there, at the fence the payload
+      // names, if it names one.
+      let storage = controller.storage(@kernel.Cap::mint())
+      let table_map = storage.table_map
+      if timer.host_id is Some(host_id) &&
+        (
+          table_map.is_entity_or_entity_view(entry.host_entity) ||
+          table_map.is_relation_or_relation_view(entry.host_entity)
+        ) {
+        let host_opt = try {
+          if table_map.is_relation_or_relation_view(entry.host_entity) {
+            storage.find_relation_by_id_in_tx(tx, entry.host_entity, host_id)
+          } else {
+            storage.find_one_in_tx(
               tx,
               entry.host_entity,
-              @storage.MatchExp::Eq(
-                "id",
-                @driver.SqlValue::Text(entry.record_id),
-              ),
+              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(host_id)),
               for_update=supports_for_update,
-            ) catch {
-              err => raise @runtime.RuntimeError::Storage(err)
-            }
-          match host_opt {
-            None => {
-              let _ = mark_trigger_status_in_tx(
-                tx,
-                entry.id,
-                lease_owner,
-                ScheduledTriggerStatus::StaleFenceSkipped,
-                effective_now,
-                expected_lease_expires_at_ms=entry.lease_expires_at_ms,
-              )
-              return (
-                Some(
-                  DrainTriggerOutcome::StaleFenceSkipped(
-                    trigger_id=entry.id,
-                    trigger_key=entry.trigger_key,
-                    trigger_kind=entry.trigger_kind,
-                    spec_name=entry.spec_name,
-                    host_entity=entry.host_entity,
-                    record_id=entry.record_id,
-                    expected_fence=entry.generation_fence,
-                    actual_fence=None,
-                    reason="realtime host record not found",
-                  ),
-                ),
-                [],
-              )
-            }
-            Some(host_rec) =>
-              match entry.payload {
-                Object(map) =>
-                  match map.get("fence_property") {
-                    Some(String(fp)) if fp.length() > 0 => {
-                      let actual_fence = read_int64_field_opt(
-                        host_rec.fields,
-                        fp,
-                      )
-                      if actual_fence != Some(entry.generation_fence) {
-                        let _ = mark_trigger_status_in_tx(
-                          tx,
-                          entry.id,
-                          lease_owner,
-                          ScheduledTriggerStatus::StaleFenceSkipped,
-                          effective_now,
-                          expected_lease_expires_at_ms=entry.lease_expires_at_ms,
-                        )
-                        return (
-                          Some(
-                            DrainTriggerOutcome::StaleFenceSkipped(
-                              trigger_id=entry.id,
-                              trigger_key=entry.trigger_key,
-                              trigger_kind=entry.trigger_kind,
-                              spec_name=entry.spec_name,
-                              host_entity=entry.host_entity,
-                              record_id=entry.record_id,
-                              expected_fence=entry.generation_fence,
-                              actual_fence~,
-                              reason="realtime generation_fence mismatch",
-                            ),
-                          ),
-                          [],
-                        )
-                      }
-                    }
-                    _ => ()
-                  }
-                _ => ()
-              }
+            )
           }
+        } catch {
+          err => raise @runtime.RuntimeError::Storage(err)
+        }
+        match host_opt {
+          None => {
+            let _ = mark_trigger_status_in_tx(
+              tx,
+              entry.id,
+              lease_owner,
+              ScheduledTriggerStatus::StaleFenceSkipped,
+              effective_now,
+              expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+            )
+            return (
+              Some(
+                DrainTriggerOutcome::StaleFenceSkipped(
+                  trigger_id=entry.id,
+                  trigger_key=entry.trigger_key,
+                  trigger_kind=entry.trigger_kind,
+                  spec_name=entry.spec_name,
+                  host_entity=entry.host_entity,
+                  record_id=entry.record_id,
+                  expected_fence=entry.generation_fence,
+                  actual_fence=None,
+                  reason="realtime host record not found",
+                ),
+              ),
+              [],
+            )
+          }
+          Some(host_rec) =>
+            match entry.payload {
+              Object(map) =>
+                match map.get("fence_property") {
+                  Some(String(fp)) if fp.length() > 0 => {
+                    let actual_fence = read_int64_field_opt(host_rec.fields, fp)
+                    if actual_fence != Some(entry.generation_fence) {
+                      let _ = mark_trigger_status_in_tx(
+                        tx,
+                        entry.id,
+                        lease_owner,
+                        ScheduledTriggerStatus::StaleFenceSkipped,
+                        effective_now,
+                        expected_lease_expires_at_ms=entry.lease_expires_at_ms,
+                      )
+                      return (
+                        Some(
+                          DrainTriggerOutcome::StaleFenceSkipped(
+                            trigger_id=entry.id,
+                            trigger_key=entry.trigger_key,
+                            trigger_kind=entry.trigger_kind,
+                            spec_name=entry.spec_name,
+                            host_entity=entry.host_entity,
+                            record_id=entry.record_id,
+                            expected_fence=entry.generation_fence,
+                            actual_fence~,
+                            reason="realtime generation_fence mismatch",
+                          ),
+                        ),
+                        [],
+                      )
+                    }
+                  }
+                  _ => ()
+                }
+              _ => ()
+            }
         }
       }
 
-      // Mark `fired` BEFORE propagation so any computation calling `ctx.schedule_timer`
-      // with the same `trigger_key` cleanly re-arms the row to `pending` for the next tick.
+      // Mark `fired` BEFORE propagation so any computation that sets the same
+      // timer again cleanly re-arms the row to `pending` for the next tick.
       let _ = mark_trigger_status_in_tx(
         tx,
         entry.id,
@@ -4219,7 +4266,7 @@ fn external_process_settled_dict_key(
   process_name : String,
   record_id : String,
 ) -> String {
-  "__axiom_ep_settled__:" + process_name + ":" + record_id
+  @storage.external_process_settlement_prefix + process_name + ":" + record_id
 }
 
 ///|

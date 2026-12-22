@@ -464,11 +464,6 @@ fn decode_typed_sql_value_json(j : Json) -> @driver.SqlValue? {
 }
 
 ///|
-fn extremum_state_key(handle_id : String, host_id : String?) -> String {
-  @storage.internal_state_key(handle_id, Extremum(host_id~))
-}
-
-///|
 fn serialize_winner_state_json(state : WinnerState) -> String {
   let obj : Map[String, Json] = Map([])
   match state {
@@ -550,12 +545,9 @@ fn parse_winner_state_json(raw : String) -> WinnerState {
 ///|
 async fn read_winner_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String?,
 ) -> WinnerState raise @runtime.RuntimeError {
-  let key = extremum_state_key(handle_id, host_id)
-  let raw_opt = ctx.get_global_value(key)
-  match raw_opt {
+  match ctx.get_internal_state(Extremum(host_id~)) {
     Some(@driver.SqlValue::Text(s)) => parse_winner_state_json(s)
     _ => WinnerState::Uninitialized
   }
@@ -564,14 +556,12 @@ async fn read_winner_state(
 ///|
 async fn write_winner_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String?,
   state : WinnerState,
 ) -> Unit raise @runtime.RuntimeError {
-  let key = extremum_state_key(handle_id, host_id)
   set_internal_state_in_tx(
     ctx,
-    key,
+    Extremum(host_id~),
     @driver.SqlValue::Text(serialize_winner_state_json(state)),
   )
 }
@@ -1776,11 +1766,11 @@ async fn ExtremumCore::compute_full(
   let winner_opt = self.elect_winner_for_host(ctx, host_id, locked_host_rec)
   match winner_opt {
     Some(w) => {
-      write_winner_state(ctx, self.handle_id, host_id, WinnerState::Winner(w))
+      write_winner_state(ctx, host_id, WinnerState::Winner(w))
       @runtime.ComputationOutput::Value(self.normalize_output(w.output_val))
     }
     None => {
-      write_winner_state(ctx, self.handle_id, host_id, WinnerState::Empty)
+      write_winner_state(ctx, host_id, WinnerState::Empty)
       @runtime.ComputationOutput::Value(self.empty_value)
     }
   }
@@ -1814,12 +1804,7 @@ async fn ExtremumCore::apply_candidate_transition(
           @runtime.ComputationOutput::Skip
         }
         Some(nc) => {
-          write_winner_state(
-            ctx,
-            self.handle_id,
-            host_id,
-            WinnerState::Winner(nc),
-          )
+          write_winner_state(ctx, host_id, WinnerState::Winner(nc))
           self.trace.record_incremental()
           @runtime.ComputationOutput::Value(
             self.normalize_output(nc.output_val),
@@ -1839,24 +1824,14 @@ async fn ExtremumCore::apply_candidate_transition(
             )
             match next_opt {
               Some(nw) => {
-                write_winner_state(
-                  ctx,
-                  self.handle_id,
-                  host_id,
-                  WinnerState::Winner(nw),
-                )
+                write_winner_state(ctx, host_id, WinnerState::Winner(nw))
                 self.trace.record_incremental()
                 @runtime.ComputationOutput::Value(
                   self.normalize_output(nw.output_val),
                 )
               }
               None => {
-                write_winner_state(
-                  ctx,
-                  self.handle_id,
-                  host_id,
-                  WinnerState::Empty,
-                )
+                write_winner_state(ctx, host_id, WinnerState::Empty)
                 self.trace.record_incremental()
                 @runtime.ComputationOutput::Value(self.empty_value)
               }
@@ -1865,12 +1840,7 @@ async fn ExtremumCore::apply_candidate_transition(
         Some(nc) =>
           if !was_winner {
             if candidate_beats_existing_winner(self.mode, has_tb, nc, w) {
-              write_winner_state(
-                ctx,
-                self.handle_id,
-                host_id,
-                WinnerState::Winner(nc),
-              )
+              write_winner_state(ctx, host_id, WinnerState::Winner(nc))
               self.trace.record_incremental()
               @runtime.ComputationOutput::Value(
                 self.normalize_output(nc.output_val),
@@ -1881,12 +1851,7 @@ async fn ExtremumCore::apply_candidate_transition(
             }
           } else if winner_self_update_still_dominant(self.mode, has_tb, nc, w) {
             if !extremum_candidate_eq(nc, w) {
-              write_winner_state(
-                ctx,
-                self.handle_id,
-                host_id,
-                WinnerState::Winner(nc),
-              )
+              write_winner_state(ctx, host_id, WinnerState::Winner(nc))
             }
             let prev_out = self.normalize_output(w.output_val)
             let next_out = self.normalize_output(nc.output_val)
@@ -1903,24 +1868,14 @@ async fn ExtremumCore::apply_candidate_transition(
             )
             match next_opt {
               Some(nw) => {
-                write_winner_state(
-                  ctx,
-                  self.handle_id,
-                  host_id,
-                  WinnerState::Winner(nw),
-                )
+                write_winner_state(ctx, host_id, WinnerState::Winner(nw))
                 self.trace.record_incremental()
                 @runtime.ComputationOutput::Value(
                   self.normalize_output(nw.output_val),
                 )
               }
               None => {
-                write_winner_state(
-                  ctx,
-                  self.handle_id,
-                  host_id,
-                  WinnerState::Empty,
-                )
+                write_winner_state(ctx, host_id, WinnerState::Empty)
                 self.trace.record_incremental()
                 @runtime.ComputationOutput::Value(self.empty_value)
               }
@@ -1963,7 +1918,7 @@ async fn ExtremumCore::compute_incremental(
             "missing host id for KeyEquiJoin extremum",
           )
       }
-      let prev_state = read_winner_state(ctx, self.handle_id, host_id)
+      let prev_state = read_winner_state(ctx, host_id)
       if prev_state is WinnerState::Uninitialized {
         return @runtime.ComputationOutput::FullRecomputeFallback(
           "uninitialized KeyEquiJoin extremum winner state",
@@ -2012,7 +1967,7 @@ async fn ExtremumCore::compute_incremental(
             "missing host id for InlineFkChild extremum",
           )
       }
-      let prev_state = read_winner_state(ctx, self.handle_id, host_id)
+      let prev_state = read_winner_state(ctx, host_id)
       if prev_state is WinnerState::Uninitialized {
         return @runtime.ComputationOutput::FullRecomputeFallback(
           "uninitialized InlineFkChild extremum winner state",
@@ -2051,16 +2006,11 @@ async fn ExtremumCore::compute_incremental(
       self.trace.record_incremental()
       match winner_opt {
         Some(w) => {
-          write_winner_state(
-            ctx,
-            self.handle_id,
-            host_id,
-            WinnerState::Winner(w),
-          )
+          write_winner_state(ctx, host_id, WinnerState::Winner(w))
           @runtime.ComputationOutput::Value(self.normalize_output(w.output_val))
         }
         None => {
-          write_winner_state(ctx, self.handle_id, host_id, WinnerState::Empty)
+          write_winner_state(ctx, host_id, WinnerState::Empty)
           @runtime.ComputationOutput::Value(self.empty_value)
         }
       }
@@ -2070,7 +2020,7 @@ async fn ExtremumCore::compute_incremental(
         self.trace.record_skip()
         return @runtime.ComputationOutput::Skip
       }
-      let prev_state = read_winner_state(ctx, self.handle_id, host_id)
+      let prev_state = read_winner_state(ctx, host_id)
       if prev_state is WinnerState::Uninitialized {
         return @runtime.ComputationOutput::FullRecomputeFallback(
           "uninitialized Global extremum winner state",
@@ -2136,7 +2086,7 @@ async fn ExtremumCore::compute_incremental(
             "missing host id for JoinTableLink extremum",
           )
       }
-      let prev_state = read_winner_state(ctx, self.handle_id, host_id)
+      let prev_state = read_winner_state(ctx, host_id)
       if prev_state is WinnerState::Uninitialized {
         return @runtime.ComputationOutput::FullRecomputeFallback(
           "uninitialized JoinTableLink extremum winner state",
@@ -2242,7 +2192,7 @@ async fn ExtremumCore::compute_incremental(
               @runtime.ComputationOutput::Skip => ()
               _ => final_out = out
             }
-            cur_state = read_winner_state(ctx, self.handle_id, host_id)
+            cur_state = read_winner_state(ctx, host_id)
           }
           final_out
         }

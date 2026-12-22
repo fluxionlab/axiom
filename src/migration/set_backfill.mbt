@@ -2675,12 +2675,11 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
   match bool_dict_sync {
     Some((dict_sql, dict_params)) => {
       let clear_counters = async fn() raise MigrationError {
-        @storage.clear_internal_state_in_tx(
-          @kernel.Cap::mint(),
-          tx,
-          handle_id,
-          [BooleanCounters],
-        ) catch {
+        controller
+        .storage(@kernel.Cap::mint())
+        .clear_internal_state_in_tx(@kernel.Cap::mint(), tx, handle_id, [
+          BooleanCounters,
+        ]) catch {
           err => raise MigrationError::Storage(err)
         }
       }

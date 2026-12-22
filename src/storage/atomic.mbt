@@ -248,7 +248,13 @@ pub async fn ERStorage::atomic_increment_in_tx(
           "atomic_increment global key must not be empty",
         )
       }
-      let older = older_format_key(d, key)
+      let older = self.admit_key(
+        async fn(sql, params) raise @driver.DriverError {
+          tx.query(sql, params)
+        },
+        d,
+        key,
+      )
       let key_params = [@driver.SqlValue::Text(key)]
       if older is Some(older_key) {
         key_params.push(@driver.SqlValue::Text(older_key))
@@ -603,7 +609,7 @@ pub async fn ERStorage::atomic_compare_and_set_in_tx(
         )
       }
       let eff_default = default_value.unwrap_or(@driver.SqlValue::Null)
-      let row = select_global_row(
+      let row = self.select_global_row(
         async fn(sql, params) raise @driver.DriverError {
           tx.query(sql, params)
         },

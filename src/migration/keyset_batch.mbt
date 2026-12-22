@@ -796,7 +796,7 @@ async fn run_batched_short_tx_phase2(
       }
       let handle_id = match handle_opt {
         Some(h) => h.id()
-        None => default_handle_id_for_target(target)
+        None => comp_manifest.id
       }
       let schema_spec_opt = find_schema_computation_spec(
         controller.schema,
@@ -1582,6 +1582,7 @@ async fn run_batched_short_tx_phase2(
             "schema-applied",
             async fn(tx) -> Unit {
               clear_computation_internal_cache_in_tx(
+                controller.storage(@kernel.Cap::mint()),
                 tx,
                 handle.id(),
                 clear_transform_state=clear_tf,
@@ -1591,7 +1592,7 @@ async fn run_batched_short_tx_phase2(
                 storage=controller.storage(@kernel.Cap::mint()),
                 tx~,
                 now_ms=controller.now_ms(),
-                active_owner=Some(target),
+                active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
               )
               let out = handle.compute_full(comp_ctx, None) catch {
                 err => raise MigrationError::Runtime(err)
@@ -1646,6 +1647,7 @@ async fn run_batched_short_tx_phase2(
                 let is_first_batch = cp.last_id is None
                 if is_first_batch {
                   clear_computation_internal_cache_in_tx(
+                    controller.storage(@kernel.Cap::mint()),
                     tx,
                     handle.id(),
                     clear_transform_state=clear_tf,
@@ -1689,7 +1691,9 @@ async fn run_batched_short_tx_phase2(
                   storage=controller.storage(@kernel.Cap::mint()),
                   tx~,
                   now_ms=controller.now_ms(),
-                  active_owner=Some(target),
+                  active_owner=Some(
+                    @runtime.ComputationOwner::of_handle(handle),
+                  ),
                 )
                 let batch_events : Array[@storage.RecordMutationEvent] = []
                 for rec in rows {

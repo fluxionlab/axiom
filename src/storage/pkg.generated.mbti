@@ -14,8 +14,6 @@ pub fn bool_exp_to_match_exp(@core.BoolExp) -> MatchExp
 
 pub fn check_decimal_dialect_support(@driver.Dialect, Int32, Int32) -> Unit raise StorageError
 
-pub async fn clear_internal_state_in_tx(@kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
-
 pub fn compile_check_constraint_ddl(SchemaDialect, String, String, @core.ScalarExpr, Map[String, ColumnMapping]) -> String raise StorageError
 
 pub fn compile_managed_constraint_ddl(SchemaDialect, ManagedConstraintSpec, Map[String, ColumnMapping]) -> String raise StorageError
@@ -42,6 +40,8 @@ pub let external_blob_ref_marker_key : String
 
 pub let external_blob_uri_prefix : String
 
+pub let external_process_settlement_prefix : String
+
 pub fn internal_state_key(String, InternalStateSlot) -> String
 
 pub fn internal_state_key_sql(String, String) -> String
@@ -65,6 +65,8 @@ pub fn managed_non_null_check_name(String, String, String) -> String
 pub fn managed_unique_index_name(String, String, Array[String]) -> String
 
 pub let merged_type_column_name : String
+
+pub fn not_computation_timer_sql(String) -> String
 
 pub let postgres_id_sequence_name : String
 
@@ -210,6 +212,15 @@ pub(all) struct CompiledCustomMatch {
 pub fn CompiledCustomMatch::new(String, params? : Array[@driver.SqlValue]) -> Self
 
 #derive(Eq, @debug.Debug)
+pub(all) struct ComputationTimer {
+  computation_id : String
+  name : String?
+  host_id : String?
+}
+pub fn ComputationTimer::from_key(String) -> Self?
+pub fn ComputationTimer::key(Self) -> String
+
+#derive(Eq, @debug.Debug)
 pub(all) enum DecimalJsonMode {
   AlwaysString
   Number
@@ -262,6 +273,7 @@ pub async fn ERStorage::atomic_increment_global_in_tx(Self, @kernel.Cap, &@drive
 pub async fn ERStorage::atomic_increment_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, AtomicTarget, @driver.SqlValue) -> @driver.SqlValue raise StorageError
 pub fn ERStorage::blob_store(Self, @kernel.Cap) -> &ExternalBlobStore?
 pub async fn ERStorage::claim_dispatch_idempotency_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Int64, supports_for_update? : Bool?) -> DispatchIdempotencyClaimOutcome raise StorageError
+pub async fn ERStorage::clear_internal_state_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, Array[InternalStateFamily]) -> Unit raise StorageError
 pub async fn ERStorage::compare_and_set_record(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_record_in_tx(Self, @kernel.Cap, &@driver.TransactionConn, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?, old_record_policy? : UpdateOldRecordPolicy) -> CasUpdateOutcome raise StorageError
 pub async fn ERStorage::compare_and_set_relation(Self, @kernel.Cap, &@driver.DatabaseDriver, String, String, Map[String, @driver.SqlValue], Array[RecordMutationEvent], expected_state? : (String, @driver.SqlValue)?, expected_version? : (String, @driver.SqlValue)?, expected_fence? : (String, @driver.SqlValue)?) -> CasUpdateOutcome raise StorageError
@@ -495,6 +507,7 @@ pub(all) enum InternalStateFamily {
   TransformSource
   TransformIndex
   SequenceCounter
+  Application
 }
 
 #derive(Eq, @debug.Debug)
@@ -511,7 +524,9 @@ pub(all) enum InternalStateSlot {
   TransformSource(source_id~ : String)
   TransformIndex
   SequenceCounter(scope_json~ : String)
+  Application(name~ : String)
 }
+pub fn InternalStateSlot::family(Self) -> InternalStateFamily
 
 #derive(Eq, @debug.Debug)
 pub(all) struct JsonDecodeOptions {

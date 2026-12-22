@@ -247,6 +247,7 @@ async test "a rebuild refuses state under the older key format it cannot attribu
 async fn iskm_seed_over_old_format(
   mode : ScopedSequenceSeedMode,
   driver : &@driver.DatabaseDriver,
+  key~ : String = "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]",
 ) -> Unit raise Error {
   let engine = MigrationEngine::new()
   let c1 = iskm_controller(engine, driver, make_e2_seq_v1_schema(), true)
@@ -270,12 +271,7 @@ async fn iskm_seed_over_old_format(
         ),
       ]),
     )
-  iskm_store_row(
-    driver,
-    "__axiom_seq__:ticket_seq:[[\"org\",\"string\",\"A\"]]",
-    "value_int",
-    @driver.SqlValue::Int(50L),
-  )
+  iskm_store_row(driver, key, "value_int", @driver.SqlValue::Int(50L))
   let before = iskm_state_rows(driver)
   let c2 = iskm_controller(
     engine,
@@ -299,6 +295,26 @@ async test "seeding a sequence anew refuses a counter under the older key format
   iskm_on_both("iskm_seed_replace", async fn(d) {
     iskm_seed_over_old_format(ScopedSequenceSeedMode::Replace, d)
   })
+}
+
+///|
+/// Rows under the older key format that are of no computation of the schemas
+/// here: of one that is gone, and under a key an application chose.
+let iskm_orphans : Array[String] = ["__axiom_avg__:gone:h", "__axiom_custom:x"]
+
+///|
+async test "a migration refuses to rebuild or seed state while any row is under the older key format" {
+  for key in iskm_orphans {
+    iskm_on_both("iskm_orphan_rebuild", async fn(d) {
+      iskm_rebuild_over_old_format(key, d)
+    })
+    iskm_on_both("iskm_orphan_seed", async fn(d) {
+      iskm_seed_over_old_format(ScopedSequenceSeedMode::Max, d, key~)
+    })
+    iskm_on_both("iskm_orphan_every", async fn(d) {
+      iskm_recount_over_old_format(key, d)
+    })
+  }
 }
 
 ///|
@@ -349,33 +365,41 @@ fn iskm_every_schema(not_empty : Bool) -> @core.Schema raise @core.SchemaError {
 }
 
 ///|
+async fn iskm_recount_over_old_format(
+  key : String,
+  driver : &@driver.DatabaseDriver,
+) -> Unit raise Error {
+  let engine = MigrationEngine::new()
+  let c1 = iskm_controller(engine, driver, iskm_every_schema(false), true)
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact(
+      "Box",
+      Map([
+        ("id", @driver.SqlValue::Text("b1")),
+        ("code", @driver.SqlValue::Text("x")),
+      ]),
+    )
+  let _ = driver.execute(
+    "DELETE FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
+    [],
+  )
+  iskm_store_row(
+    driver,
+    key,
+    "value_text",
+    @driver.SqlValue::Text("{\"t\":3,\"m\":3}"),
+  )
+  let before = iskm_state_rows(driver)
+  let c2 = iskm_controller(engine, driver, iskm_every_schema(true), false)
+  iskm_assert_refused(iskm_migrate(engine, c2))
+  assert_eq(iskm_state_rows(driver), before)
+}
+
+///|
 async test "rebuilding boolean counters by one statement refuses counters under the older key format" {
-  iskm_on_both("iskm_every", async fn(driver) {
-    let engine = MigrationEngine::new()
-    let c1 = iskm_controller(engine, driver, iskm_every_schema(false), true)
-    let _ = c1
-      .test_writer(@test_support.TestCap::mint())
-      .create_fact(
-        "Box",
-        Map([
-          ("id", @driver.SqlValue::Text("b1")),
-          ("code", @driver.SqlValue::Text("x")),
-        ]),
-      )
-    let _ = driver.execute(
-      "DELETE FROM \"_RealDictionary_\" WHERE \"key\" LIKE '__axiom_%'",
-      [],
-    )
-    iskm_store_row(
-      driver,
-      "__axiom_bool__:box_ok:b1",
-      "value_text",
-      @driver.SqlValue::Text("{\"t\":3,\"m\":3}"),
-    )
-    let before = iskm_state_rows(driver)
-    let c2 = iskm_controller(engine, driver, iskm_every_schema(true), false)
-    iskm_assert_refused(iskm_migrate(engine, c2))
-    assert_eq(iskm_state_rows(driver), before)
+  iskm_on_both("iskm_every", async fn(d) {
+    iskm_recount_over_old_format("__axiom_bool__:box_ok:b1", d)
   })
 }
 

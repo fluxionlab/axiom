@@ -784,12 +784,12 @@ async fn lock_entity_host_for_update_if_pg(
 /// when an aggregate target has no `Entity` host row to lock (i.e. `Global` or `Relation` host).
 async fn lock_internal_state_for_update_if_pg(
   ctx : @runtime.ComputationContext,
-  state_key : String,
+  state_slot : @storage.InternalStateSlot,
 ) -> Unit raise @runtime.RuntimeError {
   if ctx.dialect() != @driver.Dialect::Postgres {
     return
   }
-  let _ = ctx.lock_internal_state(state_key)
+  let _ = ctx.lock_internal_state(state_slot)
 }
 
 ///|
@@ -2920,10 +2920,10 @@ async fn fetch_join_links_between(
 /// Persists a `SqlValue` into `_RealDictionary_` inside `ctx.tx` (no mutation events emitted).
 async fn set_internal_state_in_tx(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   val : @driver.SqlValue,
 ) -> Unit raise @runtime.RuntimeError {
-  ctx.set_internal_state(@kernel.Cap::mint(), key, val)
+  ctx.set_internal_state(@kernel.Cap::mint(), slot, val)
 }
 
 ///|
@@ -2971,11 +2971,6 @@ fn absent_agg_join_item_state() -> AggJoinItemState {
 }
 
 ///|
-fn bool_state_key(handle_id : String, host_id : String?) -> String {
-  @storage.internal_state_key(handle_id, BooleanCounters(host_id~))
-}
-
-///|
 fn serialize_bool_counts_json(
   total_count : Int64,
   matched_count : Int64,
@@ -3004,9 +2999,9 @@ fn parse_bool_counts_json(raw : String) -> (Int64, Int64)? {
 ///|
 async fn read_bool_counts_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (Int64, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_bool_counts_json(raw)
     _ => None
   }
@@ -3015,12 +3010,12 @@ async fn read_bool_counts_state(
 ///|
 async fn write_bool_counts_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   total_count : Int64,
   matched_count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_bool_counts_json(total_count, matched_count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -3106,9 +3101,9 @@ fn parse_decimal_sum_count_json(raw : String) -> (@core.DecimalValue, Int64)? {
 ///|
 async fn read_decimal_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (@core.DecimalValue, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_decimal_sum_count_json(raw)
     _ => None
   }
@@ -3117,32 +3112,21 @@ async fn read_decimal_sum_count_state(
 ///|
 async fn write_decimal_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   sum : @core.DecimalValue,
   count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_decimal_sum_count_json(sum, count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
-}
-
-///|
-fn agg_item_state_key(
-  handle_id : String,
-  host_id : String,
-  link_id : String,
-) -> String {
-  @storage.internal_state_key(handle_id, JoinItem(host_id~, link_id~))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
 async fn read_agg_join_item_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String,
   link_id : String,
 ) -> AggJoinItemState? raise @runtime.RuntimeError {
-  let key = agg_item_state_key(handle_id, host_id, link_id)
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(JoinItem(host_id~, link_id~)) {
     Some(@driver.SqlValue::Text(raw)) => parse_agg_join_item_json(raw)
     _ => None
   }
@@ -3151,22 +3135,24 @@ async fn read_agg_join_item_state(
 ///|
 async fn write_agg_join_item_state(
   ctx : @runtime.ComputationContext,
-  handle_id : String,
   host_id : String,
   link_id : String,
   state : AggJoinItemState,
 ) -> Unit raise @runtime.RuntimeError {
-  let key = agg_item_state_key(handle_id, host_id, link_id)
   let encoded = serialize_agg_join_item_json(state)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(
+    ctx,
+    JoinItem(host_id~, link_id~),
+    @driver.SqlValue::Text(encoded),
+  )
 }
 
 ///|
 async fn read_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
 ) -> (Double, Int64)? raise @runtime.RuntimeError {
-  match ctx.get_global_value(key) {
+  match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Text(raw)) => parse_sum_count_json(raw)
     _ => None
   }
@@ -3175,12 +3161,12 @@ async fn read_sum_count_state(
 ///|
 async fn write_sum_count_state(
   ctx : @runtime.ComputationContext,
-  key : String,
+  slot : @storage.InternalStateSlot,
   sum : Double,
   count : Int64,
 ) -> Unit raise @runtime.RuntimeError {
   let encoded = serialize_sum_count_json(sum, count)
-  set_internal_state_in_tx(ctx, key, @driver.SqlValue::Text(encoded))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Text(encoded))
 }
 
 ///|
@@ -4760,7 +4746,7 @@ async fn compute_agg_full_summary(
               }
               let lid = canonical_link_id(l, "")
               if lid.length() > 0 {
-                write_agg_join_item_state(ctx, handle_id, hid, lid, item_state)
+                write_agg_join_item_state(ctx, hid, lid, item_state)
               }
               if item_state.present {
                 total_count = total_count + 1L
@@ -4897,7 +4883,6 @@ priv enum AggIncrementalStep {
 /// (`JoinItem` keys) so single-transaction multi-table mutations never suffer
 /// cross-table snapshot-stitching drift.
 async fn compute_agg_incremental_step(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5335,8 +5320,7 @@ async fn compute_agg_incremental_step(
             "missing link_id for cross-entity join incremental update",
           )
         }
-        let old_state = match
-          read_agg_join_item_state(ctx, handle_id, hid, link_id) {
+        let old_state = match read_agg_join_item_state(ctx, hid, link_id) {
           Some(prev) => prev
           None =>
             if event.kind == @core.MutationEventKind::Create {
@@ -5385,7 +5369,7 @@ async fn compute_agg_incremental_step(
           @core.MutationEventKind::Any =>
             return AggIncrementalStep::Fallback("generic mutation event")
         }
-        write_agg_join_item_state(ctx, handle_id, hid, link_id, new_state)
+        write_agg_join_item_state(ctx, hid, link_id, new_state)
         AggIncrementalStep::Transitions([(old_state, new_state)])
       } else if event.record_name == target_entity &&
         event.record_id.length() > 0 {
@@ -5421,8 +5405,7 @@ async fn compute_agg_incremental_step(
               "missing edge id during target incremental update",
             )
           }
-          let old_state = match
-            read_agg_join_item_state(ctx, handle_id, hid, lid) {
+          let old_state = match read_agg_join_item_state(ctx, hid, lid) {
             Some(prev) => prev
             None =>
               if event.kind == @core.MutationEventKind::Create {
@@ -5442,7 +5425,7 @@ async fn compute_agg_incremental_step(
             }
             None => absent
           }
-          write_agg_join_item_state(ctx, handle_id, hid, lid, new_state)
+          write_agg_join_item_state(ctx, hid, lid, new_state)
           transitions.push((old_state, new_state))
         }
         AggIncrementalStep::Transitions(transitions)
@@ -5554,7 +5537,6 @@ priv enum DecimalIncrementalDelta {
 /// Numeric projection of `compute_agg_incremental_step` shared across `Count`,
 /// `Summation`, `WeightedSummation`, and `Average`. Never performs a table scan.
 async fn compute_agg_delta(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5567,7 +5549,6 @@ async fn compute_agg_delta(
 ) -> NumericIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id,
       binding,
       match_exp,
       inline_host_needs_target,
@@ -5610,7 +5591,6 @@ async fn compute_agg_delta(
 /// Exact `Decimal` projection of `compute_agg_incremental_step` shared across
 /// `Summation`, `WeightedSummation`, and `Average` when targeting a `Decimal` column.
 async fn compute_agg_decimal_delta(
-  handle_id : String,
   binding : AggRelationBinding,
   match_exp : @core.BoolExp?,
   inline_host_needs_target : Bool,
@@ -5623,7 +5603,6 @@ async fn compute_agg_decimal_delta(
 ) -> DecimalIncrementalDelta raise @runtime.RuntimeError {
   match
     compute_agg_incremental_step(
-      handle_id,
       binding,
       match_exp,
       inline_host_needs_target,

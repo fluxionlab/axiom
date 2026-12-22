@@ -1376,7 +1376,8 @@ async test "ComputationRegistry 6 new factory keys, binding_factory precedence, 
   assert_eq(factory_calls.get("LatestBy").unwrap_or(0), 1)
   assert_eq(factory_calls.get("KeyedProjection").unwrap_or(0), 1)
   assert_eq(factory_calls.get("RecordStateMachine").unwrap_or(0), 1)
-  assert_eq(handles[0].id(), "direct_lookup_override")
+  // It goes by the id the schema declares.
+  assert_eq(handles[0].id(), "properties:Item.[cat_code,cat_label]")
 }
 
 ///|

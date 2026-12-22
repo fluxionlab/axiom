@@ -1,7 +1,7 @@
 // The keys under which `_RealDictionary_` holds the state computations keep
 // between events, and the rule that state under the older key format is never
 // taken for absent. Every key is built here; every access by key in this
-// package passes through `older_format_key`.
+// package passes through `ERStorage::admit_key`.
 
 ///|
 /// The kinds of state computations keep. A kind and an owner name a namespace.
@@ -19,6 +19,8 @@ pub(all) enum InternalStateFamily {
   TransformSource
   TransformIndex
   SequenceCounter
+  /// What a computation of the application keeps under names it chooses.
+  Application
 }
 
 ///|
@@ -46,6 +48,8 @@ pub(all) enum InternalStateSlot {
   TransformSource(source_id~ : String)
   TransformIndex
   SequenceCounter(scope_json~ : String)
+  /// `name` is any text.
+  Application(name~ : String)
 }
 
 ///|
@@ -67,6 +71,7 @@ fn InternalStateFamily::token(self : InternalStateFamily) -> String {
     TransformSource => "tf"
     TransformIndex => "tf_idx"
     SequenceCounter => "seq"
+    Application => "app"
   }
 }
 
@@ -85,12 +90,16 @@ fn InternalStateFamily::from_token(token : String) -> InternalStateFamily? {
     "tf" => Some(TransformSource)
     "tf_idx" => Some(TransformIndex)
     "seq" => Some(SequenceCounter)
+    "app" => Some(Application)
     _ => None
   }
 }
 
 ///|
-fn InternalStateSlot::family(self : InternalStateSlot) -> InternalStateFamily {
+/// The kind of state the slot is of.
+pub fn InternalStateSlot::family(
+  self : InternalStateSlot,
+) -> InternalStateFamily {
   match self {
     JoinItem(..) => InternalStateFamily::JoinItem
     Sum(..) => InternalStateFamily::Sum
@@ -104,6 +113,7 @@ fn InternalStateSlot::family(self : InternalStateSlot) -> InternalStateFamily {
     TransformSource(..) => InternalStateFamily::TransformSource
     TransformIndex => InternalStateFamily::TransformIndex
     SequenceCounter(..) => InternalStateFamily::SequenceCounter
+    Application(..) => InternalStateFamily::Application
   }
 }
 
@@ -138,6 +148,7 @@ fn InternalStateSlot::parts(self : InternalStateSlot) -> Array[String] {
     TransformSource(source_id~) => [source_id]
     TransformIndex => []
     SequenceCounter(scope_json~) => [scope_json]
+    Application(name~) => [name]
   }
 }
 
@@ -169,6 +180,7 @@ fn InternalStateSlot::from_parts(
     (TransformSource, [source_id]) => Some(TransformSource(source_id~))
     (TransformIndex, []) => Some(TransformIndex)
     (SequenceCounter, [scope_json]) => Some(SequenceCounter(scope_json~))
+    (Application, [name]) => Some(Application(name~))
     _ => None
   }
 }
@@ -408,32 +420,42 @@ pub fn decode_internal_state_key(key : String) -> (String, InternalStateSlot)? {
 }
 
 ///|
-/// What keys of the older format begin with, by kind of state.
-fn InternalStateFamily::older_prefix(self : InternalStateFamily) -> String {
-  "__axiom_" + self.token() + "__:"
+/// What keys of the older format begin with, by kind of state. `None` for the
+/// state of an application, which chose its keys freely.
+fn InternalStateFamily::older_prefix(self : InternalStateFamily) -> String? {
+  match self {
+    Application => None
+    _ => Some("__axiom_" + self.token() + "__:")
+  }
 }
 
 ///|
 /// The key the older format gave the same piece of state. Several pieces may
-/// share one, which is why the format was replaced.
-fn older_internal_state_key(owner : String, slot : InternalStateSlot) -> String {
-  let start = slot.family().older_prefix() + owner
+/// share one, which is why the format was replaced. `None` when the older key
+/// does not follow from the slot.
+fn older_internal_state_key(
+  owner : String,
+  slot : InternalStateSlot,
+) -> String? {
+  guard slot.family().older_prefix() is Some(prefix) else { return None }
+  let start = prefix + owner
   let host = fn(host_id : String?) { host_id.unwrap_or("__global__") }
   match slot {
-    JoinItem(host_id~, link_id~) => start + ":" + host_id + ":" + link_id
+    JoinItem(host_id~, link_id~) => Some(start + ":" + host_id + ":" + link_id)
     Sum(host_id~)
     | Average(host_id~)
     | BooleanCounters(host_id~)
     | Extremum(host_id~)
-    | StateMachine(host_id~) => start + ":" + host(host_id)
+    | StateMachine(host_id~) => Some(start + ":" + host(host_id))
     RealTime(part~, host_id~) =>
-      start + ":" + host(host_id) + ":" + part.token()
-    ProjectionKey(canonical_key~) => start + ":" + canonical_key
+      Some(start + ":" + host(host_id) + ":" + part.token())
+    ProjectionKey(canonical_key~) => Some(start + ":" + canonical_key)
     ProjectionSource(source_alias~, source_id~) =>
-      start + ":" + source_alias + ":" + source_id
-    TransformSource(source_id~) => start + ":" + source_id
-    TransformIndex => start
-    SequenceCounter(scope_json~) => start + ":" + scope_json
+      Some(start + ":" + source_alias + ":" + source_id)
+    TransformSource(source_id~) => Some(start + ":" + source_id)
+    TransformIndex => Some(start)
+    SequenceCounter(scope_json~) => Some(start + ":" + scope_json)
+    Application(..) => None
   }
 }
 
@@ -460,9 +482,9 @@ fn stored_unchanged(d : @driver.Dialect, text : String) -> Bool {
 
 ///|
 /// The key under which the older format would hold what `key` names; `None`
-/// when `key` is not a key of computation state. Refuses a key of the older
-/// format, so that nothing reads or writes one, a malformed key, and a sub-key
-/// the database cannot store.
+/// when `key` is not a key of computation state, or its older key does not
+/// follow from it. Refuses a key of the older format, so that nothing reads or
+/// writes one, a malformed key, and a sub-key the database cannot store.
 fn older_format_key(
   d : @driver.Dialect,
   key : String,
@@ -473,39 +495,107 @@ fn older_format_key(
         "malformed internal state key '" + key + "'",
       )
     }
-    if !slot.parts().iter().all(part => stored_unchanged(d, part)) {
+    let older = older_internal_state_key(owner, slot)
+    if older is Some(_) &&
+      !slot.parts().iter().all(part => stored_unchanged(d, part)) {
       raise StorageError::InvalidRecord(
         "internal state key '" + key + "' names text the database cannot store",
       )
     }
-    return Some(older_internal_state_key(owner, slot))
+    return older
   }
-  if !key.has_prefix("__axiom_") {
-    return None
-  }
-  for family in all_internal_state_families {
-    if key.has_prefix(family.older_prefix()) {
-      raise older_format_error(key)
-    }
+  if key.has_prefix("__axiom_") &&
+    !framework_key_prefixes.iter().any(prefix => key.has_prefix(prefix)) {
+    raise older_format_error(key)
   }
   None
 }
 
 ///|
-let all_internal_state_families : Array[InternalStateFamily] = [
-  JoinItem,
-  Sum,
-  Average,
-  BooleanCounters,
-  Extremum,
-  StateMachine,
-  RealTime,
-  ProjectionKey,
-  ProjectionSource,
-  TransformSource,
-  TransformIndex,
-  SequenceCounter,
+/// What the keys of the outcomes external processes settled with begin with.
+pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"
+
+///|
+/// What the framework keeps in the dictionary beside the state of
+/// computations, by what the keys begin with. Any other key that begins with
+/// `__axiom_` is one of computation state, of the older format unless it
+/// begins with `internal_state_marker`.
+let framework_key_prefixes : Array[String] = [
+  external_process_settlement_prefix,
 ]
+
+///|
+/// SQL that holds for the rows under the older key format. Exact in every
+/// collation, unlike a range of keys.
+fn older_rows_sql(d : @driver.Dialect) -> String {
+  let begins_with = fn(text : String) {
+    "substr(" +
+    d.quote_identifier("key") +
+    ", 1, " +
+    text.length().to_string() +
+    ") = '" +
+    text +
+    "'"
+  }
+  begins_with("__axiom_") +
+  " AND NOT (" +
+  [internal_state_marker, ..framework_key_prefixes]
+  .map(begins_with)
+  .join(" OR ") +
+  ")"
+}
+
+///|
+/// Raises `OlderInternalState` while the database holds any state under the
+/// older key format, whoever's it is: the older key does not say for certain,
+/// and the owner may have had another id. Reads the whole dictionary once and
+/// remembers that there was none, never that there was one, so that an upgrade
+/// takes effect at once.
+async fn ERStorage::refuse_older_state(
+  self : ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  d : @driver.Dialect,
+) -> Unit raise StorageError {
+  if self.no_older_state {
+    return
+  }
+  let rows = query(
+    "SELECT " +
+    d.quote_identifier("key") +
+    " FROM " +
+    d.quote_identifier(real_dictionary_table_name) +
+    " WHERE " +
+    older_rows_sql(d) +
+    " LIMIT 1",
+    [],
+  ) catch {
+    err => raise StorageError::Driver(err)
+  }
+  for row in rows {
+    raise older_format_error(
+      row.get("key").bind(@driver.SqlValue::as_text).unwrap_or("(unreadable)"),
+    )
+  }
+  self.no_older_state = true
+}
+
+///|
+/// What every access to the dictionary by key does first, on the connection
+/// the access uses: checks the key (`older_format_key`, whose result this
+/// gives) and, for a key of computation state, the database
+/// (`refuse_older_state`).
+async fn ERStorage::admit_key(
+  self : ERStorage,
+  query : async (String, Array[@driver.SqlValue]) -> Array[@driver.SqlRow] raise @driver.DriverError,
+  d : @driver.Dialect,
+  key : String,
+) -> String? raise StorageError {
+  let older = older_format_key(d, key)
+  if key.has_prefix(internal_state_marker) {
+    self.refuse_older_state(query, d)
+  }
+  older
+}
 
 ///|
 /// SQL that holds while no row is stored under the key in `placeholder`.
@@ -522,9 +612,11 @@ fn no_older_row_sql(d : @driver.Dialect, placeholder : String) -> String {
 ///|
 /// Deletes the state of the given kinds that `owner` keeps, and no other.
 ///
-/// Refuses while a row under the older key format may belong to `owner`. Such
-/// a row need not be its own: the older format does not tell `a` from `a:b`.
-pub async fn clear_internal_state_in_tx(
+/// Refuses as every access to state does (`refuse_older_state`), and while a
+/// row under the older key format may belong to `owner`. Such a row need not be
+/// its own: the older format does not tell `a` from `a:b`.
+pub async fn ERStorage::clear_internal_state_in_tx(
+  self : ERStorage,
   _cap : @kernel.Cap,
   tx : &@driver.TransactionConn,
   owner : String,
@@ -534,6 +626,10 @@ pub async fn clear_internal_state_in_tx(
     return
   }
   let d = tx.dialect()
+  self.refuse_older_state(
+    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+    d,
+  )
   let table = d.quote_identifier(real_dictionary_table_name)
   let key = d.quote_identifier("key")
   let starts_with = fn(n : Int32) {
@@ -549,39 +645,40 @@ pub async fn clear_internal_state_in_tx(
   let own : Array[String] = []
   let own_params : Array[@driver.SqlValue] = []
   for i, family in families {
-    let older_start = family.older_prefix() + owner
-    // The one kind whose older key ends with the owner.
-    if family is TransformIndex {
-      older.push(key + " = " + d.placeholder(i + 1))
-      older_params.push(@driver.SqlValue::Text(older_start))
-    } else {
-      older.push(starts_with(i + 1))
-      older_params.push(@driver.SqlValue::Text(older_start + ":"))
+    if family.older_prefix() is Some(prefix) {
+      let n = older_params.length() + 1
+      // The one kind whose older key ends with the owner.
+      if family is TransformIndex {
+        older.push(key + " = " + d.placeholder(n))
+        older_params.push(@driver.SqlValue::Text(prefix + owner))
+      } else {
+        older.push(starts_with(n))
+        older_params.push(@driver.SqlValue::Text(prefix + owner + ":"))
+      }
     }
     own.push(starts_with(i + 1))
     own_params.push(
       @driver.SqlValue::Text(internal_state_namespace(family, owner)),
     )
   }
-  let rows = tx.query(
-    "SELECT " +
-    key +
-    " FROM " +
-    table +
-    " WHERE " +
-    older.join(" OR ") +
-    " LIMIT 1",
-    older_params,
-  ) catch {
-    err => raise StorageError::Driver(err)
-  }
-  if rows.length() > 0 {
-    raise older_format_error(
-      match rows[0].get_at(0) {
-        Some(@driver.SqlValue::Text(found)) => found
-        _ => ""
-      },
-    )
+  if !older.is_empty() {
+    let rows = tx.query(
+      "SELECT " +
+      key +
+      " FROM " +
+      table +
+      " WHERE " +
+      older.join(" OR ") +
+      " LIMIT 1",
+      older_params,
+    ) catch {
+      err => raise StorageError::Driver(err)
+    }
+    for row in rows {
+      raise older_format_error(
+        row.get("key").bind(@driver.SqlValue::as_text).unwrap_or("(unreadable)"),
+      )
+    }
   }
   let _ = tx.execute(
     "DELETE FROM " + table + " WHERE " + own.join(" OR "),

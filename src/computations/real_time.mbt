@@ -67,52 +67,17 @@ pub fn RealTimeHandle::new(
 }
 
 ///|
-fn rt_host_key(host_id : String?) -> String {
-  match host_id {
-    Some(rid) => rid
-    None => "__global__"
-  }
-}
-
-///|
-fn rt_last_time_key(handle_id : String, host_id : String?) -> String {
-  @storage.internal_state_key(handle_id, RealTime(part=LastTime, host_id~))
-}
-
-///|
-fn rt_next_time_key(handle_id : String, host_id : String?) -> String {
-  @storage.internal_state_key(handle_id, RealTime(part=NextTime, host_id~))
-}
-
-///|
-fn rt_gen_key(handle_id : String, host_id : String?) -> String {
-  @storage.internal_state_key(handle_id, RealTime(part=Generation, host_id~))
-}
-
-///|
-fn rt_target_record_name(target : @runtime.ComputationTarget) -> String {
-  match target {
-    @runtime.ComputationTarget::Property(entity~, ..) => entity
-    @runtime.ComputationTarget::Properties(record~, ..) => record
-    @runtime.ComputationTarget::Entity(name) => name
-    @runtime.ComputationTarget::Relation(name) => name
-    @runtime.ComputationTarget::Global(name) => name
-  }
-}
-
-///|
-async fn RealTimeHandle::bump_timer_generation_in_tx(
-  self : RealTimeHandle,
+async fn bump_timer_generation_in_tx(
   ctx : @runtime.ComputationContext,
   host_id : String?,
 ) -> Int64 raise @runtime.RuntimeError {
-  let gen_key = rt_gen_key(self.handle_id, host_id)
-  let prev_gen : Int64 = match ctx.get_global_value(gen_key) {
+  let slot = @storage.InternalStateSlot::RealTime(part=Generation, host_id~)
+  let prev_gen : Int64 = match ctx.get_internal_state(slot) {
     Some(@driver.SqlValue::Int(g)) => g
     _ => 0L
   }
   let next_gen = prev_gen + 1L
-  set_internal_state_in_tx(ctx, gen_key, @driver.SqlValue::Int(next_gen))
+  set_internal_state_in_tx(ctx, slot, @driver.SqlValue::Int(next_gen))
   next_gen
 }
 
@@ -169,13 +134,12 @@ fn RealTimeHandle::resolve_next_fn(
 }
 
 ///|
-async fn RealTimeHandle::is_host_due(
-  self : RealTimeHandle,
+async fn is_host_due(
   ctx : @runtime.ComputationContext,
   host_id : String?,
 ) -> Bool raise @runtime.RuntimeError {
-  let last_val = ctx.get_global_value(rt_last_time_key(self.handle_id, host_id))
-  let next_val = ctx.get_global_value(rt_next_time_key(self.handle_id, host_id))
+  let last_val = ctx.get_internal_state(RealTime(part=LastTime, host_id~))
+  let next_val = ctx.get_internal_state(RealTime(part=NextTime, host_id~))
   match (last_val, next_val) {
     (None, None) => true
     (_, Some(@driver.SqlValue::Int(next_ms))) => ctx.now_ms >= next_ms
@@ -204,56 +168,34 @@ async fn RealTimeHandle::evaluate_and_persist(
     Some(nf) => nf(ctx, ctx.now_ms, deps)
     None => None
   }
-  let prev_next_val = ctx.get_global_value(
-    rt_next_time_key(self.handle_id, host_id),
-  )
+  let prev_next_val = ctx.get_internal_state(RealTime(part=NextTime, host_id~))
   let had_finite_prev = match prev_next_val {
     Some(@driver.SqlValue::Int(_)) => true
     _ => false
   }
   set_internal_state_in_tx(
     ctx,
-    rt_last_time_key(self.handle_id, host_id),
+    RealTime(part=LastTime, host_id~),
     @driver.SqlValue::Int(ctx.now_ms),
   )
   let next_sql = match next_ms_opt {
     Some(next_ms) => @driver.SqlValue::Int(next_ms)
     None => @driver.SqlValue::Null
   }
-  set_internal_state_in_tx(
-    ctx,
-    rt_next_time_key(self.handle_id, host_id),
-    next_sql,
-  )
-  let host_key = rt_host_key(host_id)
-  let trigger_key = "realtime:" + self.handle_id + ":" + host_key
-  let record_name = rt_target_record_name(self.target_scope)
+  set_internal_state_in_tx(ctx, RealTime(part=NextTime, host_id~), next_sql)
   match next_ms_opt {
     Some(due_at_ms) => {
-      let gen = self.bump_timer_generation_in_tx(ctx, host_id)
-      ctx.schedule_timer(
-        @runtime.TimerScheduleRequest::new(
-          trigger_key~,
-          record_name~,
-          record_id=host_key,
-          due_at_ms~,
-          generation_fence=gen,
-          cancel=false,
-        ),
-      )
+      let gen = bump_timer_generation_in_tx(ctx, host_id)
+      ctx.schedule_timer(host_id~, due_at_ms~, generation_fence=gen)
     }
     None =>
       if had_finite_prev {
-        let gen = self.bump_timer_generation_in_tx(ctx, host_id)
+        let gen = bump_timer_generation_in_tx(ctx, host_id)
         ctx.schedule_timer(
-          @runtime.TimerScheduleRequest::new(
-            trigger_key~,
-            record_name~,
-            record_id=host_key,
-            due_at_ms=ctx.now_ms,
-            generation_fence=gen,
-            cancel=true,
-          ),
+          host_id~,
+          due_at_ms=ctx.now_ms,
+          generation_fence=gen,
+          cancel=true,
         )
       }
   }
@@ -374,17 +316,17 @@ async fn RealTimeHandle::matches_targeted_clock_tick(
   tick : TargetedClockTick,
   host_id : String?,
 ) -> Bool raise @runtime.RuntimeError {
-  if tick.host_entity != rt_target_record_name(self.target_scope) {
+  if tick.host_entity != self.target_scope.record_name() {
     return false
   }
-  let expected_host_key = rt_host_key(host_id)
-  if tick.record_id != expected_host_key {
+  if tick.record_id != host_id.unwrap_or("__global__") {
     return false
   }
   match tick.trigger_key {
-    Some(tk) => {
-      let expected_tk = "realtime:" + self.handle_id + ":" + expected_host_key
-      if tk != expected_tk {
+    Some(key) => {
+      guard ctx.own_timer(key) is Some(timer) &&
+        timer.name is None &&
+        timer.host_id == host_id else {
         return false
       }
     }
@@ -392,14 +334,14 @@ async fn RealTimeHandle::matches_targeted_clock_tick(
   }
   match tick.generation_fence {
     Some(fence) =>
-      match ctx.get_global_value(rt_gen_key(self.handle_id, host_id)) {
+      match ctx.get_internal_state(RealTime(part=Generation, host_id~)) {
         Some(@driver.SqlValue::Int(stored_gen)) if stored_gen != fence =>
           return false
         _ => ()
       }
     None => ()
   }
-  self.is_host_due(ctx, host_id)
+  is_host_due(ctx, host_id)
 }
 
 ///|
@@ -429,7 +371,7 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn resolve_target_id
             let all_ids = find_all_host_ids(ctx, entity)
             let due_ids : Array[String] = []
             for rid in all_ids {
-              if self.is_host_due(ctx, Some(rid)) {
+              if is_host_due(ctx, Some(rid)) {
                 due_ids.push(rid)
               }
             }
@@ -474,7 +416,7 @@ pub impl @runtime.ComputationHandle for RealTimeHandle with fn compute_increment
   if event.record_name == @runtime.clock_tick_event_record_name {
     let is_due = match extract_targeted_clock_tick(event) {
       Some(tick) => self.matches_targeted_clock_tick(ctx, tick, host_id)
-      None => self.is_host_due(ctx, host_id)
+      None => is_host_due(ctx, host_id)
     }
     if !is_due {
       self.trace.record_skip()
