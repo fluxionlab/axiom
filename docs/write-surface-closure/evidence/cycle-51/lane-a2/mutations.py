@@ -77,6 +77,12 @@ V = {
  "G4  a callback shares the old record of its event": [(T, "old_record=event.old_record.map(fn(r) { r.clone() })", "old_record=event.old_record")],
  "F4  a computation on the property itself does not count": [(C, "Some(spec) => add_owned(e.name, p.name, accepts_manual_value(spec))", "Some(_) => add(e.name, p.name)")],
 }
+# The columns of a returned patch taken again after the row was read, instead of the ones that were authorized: links, entities.
+i = text[S].index("async fn apply_record_patch_in_tx("); patch = text[S][i:text[S].index("\n}\n", i)]; loop = "for k in keys {"
+assert patch.count(loop) == 2
+for n, (label, at) in enumerate((("a link", patch.index(loop)), ("an entity", patch.rindex(loop)))):
+    V[f"E{5 + n}  output: the columns of {label} are taken again after the read"] = [
+        (S, patch, patch[:at] + "for k in given_columns(patch) {" + patch[at + len(loop):])]
 # One write method at a time without its call of the rule, and without its copy of the request.
 for m in re.finditer(r"pub async fn ComputationContext::(\w+)\(", text[P]):
     end = text[P].find("\n}\n", m.start()); body = text[P][m.start():end]

@@ -1,0 +1,35 @@
+# contract 3 class B (evidence/cycle-40/lane-a/rev_compare.py) on 9174d67, before the step, and on bbcd3ee: counts, and what is left in the three files the step edited
+== 9174d67
+  hunk src/v2_patch_and_rsm_contracts_test.mbt baseline 1475-1475 (n=1): inside C2-65,M-04(2)
+  hunk src/v2_patch_and_rsm_contracts_test.mbt baseline 1485-1485 (n=1): inside C2-65,M-04(2)
+identical: 125; differ: 19; new: 33; hunks outside listed class-2 ranges: 51
+| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | NO | NO |
+screened: 60; byte-identical to the baseline: 55; differ: 5; unknown: 0; identical to the reversed unit at aefaae5: 56, not: 4
+== bbcd3ee
+  hunk src/v2_patch_and_rsm_contracts_test.mbt baseline 1475-1475 (n=1): inside C2-65,M-04(2)
+  hunk src/v2_patch_and_rsm_contracts_test.mbt baseline 1485-1485 (n=1): inside C2-65,M-04(2)
+identical: 125; differ: 19; new: 39; hunks outside listed class-2 ranges: 51
+| C2-65 | `src/v2_patch_and_rsm_contracts_test.mbt` | `run_computation_context_encapsulation_negative_suite` | 1246–1564 | 1246–1564 | NO | NO |
+screened: 60; byte-identical to the baseline: 55; differ: 5; unknown: 0; identical to the reversed unit at aefaae5: 56, not: 4
+== the two lines of C2-65 left after the reversal, baseline < and bbcd3ee >
+1475c1475
+<           return @axiom.ComputationOutput::Mutations(emitted)
+---
+>           return @axiom.ComputationOutput::Mutations
+1485c1485
+<         @axiom.ComputationOutput::Mutations(emitted)
+---
+>         @axiom.ComputationOutput::Mutations
+== files identical to the baseline that are not on bbcd3ee, or the other way round
+160a161
+> DIFFERS-FROM-REVERSED-aefaae5 src/computation_callback_old_record_test.mbt
+161a163
+> DIFFERS-FROM-REVERSED-aefaae5 src/computation_write_authorization_test.mbt
+168a171
+> DIFFERS-FROM-REVERSED-aefaae5 src/core/accepts_manual_value_test.mbt
+178a182
+> DIFFERS-FROM-REVERSED-aefaae5 src/migration/computation_output_window_migration_wbtest.mbt
+180a185
+> DIFFERS-FROM-REVERSED-aefaae5 src/runtime/computation_declared_target_pinning_test.mbt
+188a194
+> DIFFERS-FROM-REVERSED-aefaae5 src/runtime/write_authorization_wbtest.mbt

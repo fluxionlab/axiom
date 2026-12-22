@@ -1,4 +1,4 @@
 /Users/camus/.nvm/versions/node/v26.11.1/bin/node --enable-source-maps ./_build/js/debug/test/migration/migration.whitebox_test.js computation_output_window_migration_wbtest.mbt:0-2
-[fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:85 ("computation output window migration: a write through the context is reported before the returned Value") ok
 [fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:95 ("computation output window migration: a write through the context is reported before the returned RecordPatch") ok
+[fluxionlab/axiom] test migration/computation_output_window_migration_wbtest.mbt:85 ("computation output window migration: a write through the context is reported before the returned Value") ok
 Total tests: 2, passed: 2, failed: 0.

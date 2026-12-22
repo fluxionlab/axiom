@@ -1,4 +1,4 @@
-# variants on cc6e9c7, native: failing tests of each new test file
+# variants on bbcd3ee, native: failing tests of each new test file
 passes  none (the step itself): none
 caught  A1  rows: a foreign key is a column like any other: scenarios 10, rule 1
 caught  A2  rows: a column another declaration owns is allowed: scenarios 8, rule 2
@@ -58,6 +58,8 @@ caught  G2  migration drops the events recorded before a record patch: migration
 caught  G3  migration puts them after the framework's own writes: migration window 2
 caught  G4  a callback shares the old record of its event: old record 1
 caught  F4  a computation on the property itself does not count: core 1
+caught  E5  output: the columns of a link are taken again after the read: rule 1
+caught  E6  output: the columns of an entity are taken again after the read: rule 1
 caught  B  set_owned_global_value does not ask the rule: scenarios 1, rule 1
 caught  B  create_owned_entity does not ask the rule: scenarios 11, rule 1
 caught  C  create_owned_entity: fields is not copied: rule 1
@@ -83,4 +85,4 @@ caught  C  compare_and_set_owned: patch is not copied: rule 1
 caught  B  compare_and_set_relation_owned does not ask the rule: scenarios 1, rule 1
 caught  C  compare_and_set_relation_owned: patch is not copied: rule 1
 passes  B  advance_external_process_fence does not ask the rule: none  (equivalent: the method refuses every owner and every undeclared process itself and takes the host and the column from the declaration, so its request is one the rule allows)
-variants: 83 not as expected: 0
+variants: 85 not as expected: 0

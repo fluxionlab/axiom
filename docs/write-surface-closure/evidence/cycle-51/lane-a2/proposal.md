@@ -5,7 +5,8 @@
 | 提交 | 内容 |
 |---|---|
 | `aeec576` | 红测试，只有 `src/computation_write_authorization_test.mbt` |
-| `cc6e9c7` | 修复与其余新测试；`src/` 在此定稿（台账的 `fix-commit`） |
+| `cc6e9c7` | 修复与其余新测试；产品代码在此定稿（台账的 `fix-commit`） |
+| `bbcd3ee` | 只加一个测试块（交回的补丁，见第 1 节）；`src/` 在此定稿 |
 | 其后 | 证据、台账、登记、本文件与 `retro-entry.md` |
 
 ## 1. 规则
@@ -24,7 +25,7 @@
 **在哪里查**（N-53 (2)）：
 
 - 上下文的 13 个写方法各在方法开头查，在写入与记账之前。传入的 map 与数组先复制，判定与写入用的是同一份。
-- 调度器应用计算交回的输出之前查一次：补丁（`Properties` 与 `Property` 目标的补丁和值）、全局值。`Property` 目标的值改走补丁那一路，少了两处写汇点，行为不变。
+- 调度器应用计算交回的输出之前查一次：补丁（`Properties` 与 `Property` 目标的补丁和值）、全局值。补丁不复制：`apply_record_patch_in_tx` 开头取一次列名，授权的与写入的都是这一份，读旧行之后加进补丁的列写不到（变体 E5、E6）。`Property` 目标的值改走补丁那一路，少了两处写汇点；写入的结果不变，只有越出时那句错误的文字随之不同（第 3 节 `outsider43`）。
 - `hard_delete_host_in_tx` 与 `ensure_entity_row_by_key_in_tx` 各只有一个调用方，由调用方查。
 
 **(6c) 怎样接**：规则与请求类型公开、带能力参数，`src/migration` 传 `controller.storage(cap)` 的 `schema`、`table_map` 与 handle 的 `target()`，在应用输出的位置把拒绝转成 `ComputationFailed`。入口的形状不需要再改。
@@ -44,14 +45,18 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 检查 | 命令 | 结果 | 输出 |
 |---|---|---|---|
 | 先红 | `TMPDIR=<暂存> RED=aeec576 bash E/red.sh` | 49 块失败 26 块，都是断言失败，native 与 js 相同；两个最近的既有测试 green | `E/red/` |
-| 后绿 | `TMPDIR=<暂存> RED=aeec576 STEP=cc6e9c7 bash E/green.sh` | 六个新文件全部通过，native 与 js（`src/core` 另跑 wasm-gc）；红测试文件与红提交相同 | `E/green/` |
-| 变体 | `python3 -I E/mutations.py "$PWD" cc6e9c7 <暂存>` | 83 个变体，80 个被抓到；3 个等价，理由在输出里；不改的一份通过 | `E/mutations.txt` |
-| `ci.sh` | `bash scripts/ci.sh` | 退出码 0；wasm-gc 87、native 1048、js 1015（前半 85、984、951，差数就是新增的测试块） | `E/ci.txt` |
+| 后绿 | `TMPDIR=<暂存> RED=aeec576 STEP=bbcd3ee bash E/green.sh` | 六个新文件全部通过，native 与 js（`src/core` 另跑 wasm-gc）；红测试文件与红提交相同 | `E/green/` |
+| 变体 | `python3 -I E/mutations.py "$PWD" bbcd3ee <暂存>` | 85 个变体，82 个被抓到；3 个等价，理由在输出里；不改的一份通过 | `E/mutations.txt` |
+| `ci.sh` | `bash scripts/ci.sh` | 退出码 0；`bbcd3ee` 上 wasm-gc 87、native 1049、js 1016（前半 85、984、951，差数就是新增的测试块） | `E/ci.txt` |
 | P1 | `TMPDIR=<暂存> bash E/p1/run.sh cc6e9c7` | (6a) 范围内报出 0；其余 19 个见第 6 节第 11 条；三张输入表 `stale=0` | `E/p1/p1.txt` |
 | 模块之外 | `python3 -I E/outsider51.py <提交> <native\|js> <暂存>/o51` | E1、N7 编译不过；E3 两种情形与 E4 被拒，没有新连接、没有新宿主行；声明了的对照 C4 照旧；native 与 js 相同 | `E/outsider/` |
 | 普查 | `bash E/census.sh cc6e9c7` | 第 5 节 | `E/census.txt` |
 | 编译事实 | `TMPDIR=<暂存> bash E/probes/facts.sh` | 第 6 节引用 | `E/probes/compile_facts.txt` |
 | 不得退化 | `bash E/run-gates.sh cc6e9c7 <暂存>` | 没有退化；与前半在 `36d36f6` 上的输出逐份对照，差别见表下 | `E/gates/compare.txt` |
+
+P1、模块之外、普查、编译事实与「不得退化」取自 `cc6e9c7`；`bbcd3ee` 与它只差一个测试块（`git diff cc6e9c7 bbcd3ee -- src`）。
+
+**契约 3 B 类**（`E/rev-compare.txt`，命令是 `evidence/cycle-40/lane-a/rev_compare.py`）：本步前后都是与基线相同 125 个、范围外差异块 51，本步没有带来新的差异块。
 
 「不得退化」里与前半不同的各份：
 
@@ -59,7 +64,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 - `new-pub-lines`：多出的五个符号都对到 HX-151–HX-155，没有报缺。
 - `outsider43`：只差一句错误的文字，「RecordPatch attempted …」变为「output attempted …」，因为值与补丁现在走同一条路。类型、计算 id、列与记录不变。
 - `b7`（铸造点）：多两处铸造，经它们上溯到的公开函数从 105 个变为 113 个，多出的是内建聚合各 handle 的 `resolve_target_ids` 与外部过程引擎的钩子；裁定在第 (8) 步重跑时做。
-- `gates38`：只是 diffstat 随文件变化。
+- `gates38`：逐行看过全部差别，只有四类：diffstat、行号与暂存路径；`.mbti` 里 HX-151–HX-155 的几行；其中带 `@kernel.Cap` 的行从 68 变为 71；六个新测试文件（「规则 1–3 与 1–5 结果不同的文件」因此从 111 变为 112）。反向比对的「不同」照旧 109 个。
 - `closure`：残差 0，配对不符 0。提交时未取走的事件从 6 条变为 7 条，多的一条是本步白盒测试直接经上下文写的（`properties:Doc.[a]`），不经调度器。
 - `mut50.py` 只跑了涉及写方法与输出应用的 25 个变体（`gates/mut50-part-cc6e9c7.txt`）：22 个被抓到；3 个没有，与第 50 圈相同（围栏方法不记账、`compute_full` 自己返回 `FullRecomputeFallback`、自动建出的宿主事件不复制）。第 50 圈没有被抓到的三个迁移窗口变体（`Value`、`RecordPatch`、次序）现在被补充测试抓到。整套由验收者跑（N-84 (6)）。
 
@@ -100,7 +105,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
   | `scheduler.mbt` 三处 `with_owner_scope(Some(target))` | `handle.target()` | 钉住的声明值；状态机报告别的列集时是核对过、去重的列表 |
   | `migration/keyset_batch.mbt` 两处、`recompute_executor.mbt` 一处 | 同一份已解析 handle 的 `target()` | 同上 |
   | `async_computations/engine.mbt` `handle_async_return` | 引擎登记时复制的定义目标 | 每次使用前由 `pin_refusal` 核对：键与一条声明的异步绑定相同，即记录相同、列集相同。列序或重复可以不同，规则对两者不敏感 |
-  | `for_runtime_hook`、`computations/scoped_sequence.mbt` 两处 | 没有属主 | 除围栏请求外一律拒绝 |
+  | `for_runtime_hook`、`computations/scoped_sequence.mbt` 两处 | 没有属主 | 规则只放行围栏请求；围栏方法自己还要求上下文属于钩子，`scoped_sequence` 的两处过不了这一句 |
 
 - **宿主建行**（N-80 (4)）：`ensure_entity_row_by_key_in_tx` 只由 `ensure_group_host_by_key` 调用，后者只由 `agg_common.mbt` 两处调用。没有别的到达路径；两处建出的宿主照旧进入传播。
 - **内建 handle 从绑定取用的授权参数**（第 6 节重新派生）：`auto_create_host` 与 `join_key`（`Min`、`Max`、`LatestBy` 先取规格里的）。规则都从已编译 schema 的绑定重新取，不用 handle 手里的。`target` 与 `id`：前者已钉住，后者的命名空间归 (6b)。
@@ -113,10 +118,12 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 3. **手工序列列放行建行、改行、按键三种**（N-85 (6)）。事实：`ScopedSequence` 只在宿主的 Create 事件上校验并登记手工值；整体属主改行时带的序号没有校验。这是现状，不是本步造成的。
 4. **错误的归属**（N-86）。计算自己调用上下文方法越出，原样抛 `DerivedFieldWriteForbidden`；计算交回输出、由框架应用时越出，转成 `ComputationFailed`，带计算 id，文字含 `unowned property`、列与记录。只转规则自己这一次判定的拒绝。按字面读，异步计算交回的行（`SyncEntityRecords`、送达结果）与 `Transform` 回调交回的行由框架经上下文方法写，错误照原样抛出，不带计算 id；不阻塞，若要同样归属，在那几处加同一个转换即可。
 5. **合并记录的输入按它自己的列判断。** 几个输入共用一张表，表里有别的输入的列；规则与存储一样把它们当作不存在的列。
-6. **围栏方法保留原有的前置检查。** `advance_external_process_fence` 先按过程名找声明、按属主拒绝，再问规则。前者给出要写的宿主与列，不是第二处推导。
+6. **围栏方法保留原有的前置检查。** `advance_external_process_fence` 先看上下文是不是钩子的、按过程名找声明，再问规则。规则只知道「没有计算在运行」，分不出钩子的上下文与别的没有属主的上下文（`scoped_sequence` 的两处），分开它们的是方法的第一句。所以去掉这个方法里对规则的调用，行为不变（变体记作等价）；规则在这里的作用是让 P1 停在它上面，并让 (6c) 与别的调用方走同一处判定。
 7. **补充测试块之二不可达**（N-84 (4)「异步回写全局值的次序」）。属主是 `Global` 时，唯一获准的写方法 `set_owned_global_value` 不报事件，别的写方法都被拒（穷举），所以回写全局值时窗口恒为空，「窗口先于全局值事件」没有能区分的输入。没有造测试；`mut50.py` 里对应的变体是等价变体。之一与之三各有一个文件（变体 G1–G4）。
 8. **附带发现，不属本步**：一个物理列可以有两个属主。`Property(Both.p)` 与 `Property(In1.p)`（合并实体与它的输入）、`Property(View.p)` 与 `Property(Base.p)`（视图声明了同名列时）同时绑定，编译都接受；同样，`Entity(In1)` 与 `Property(Both.p)` 接受。规则对后者按「归别的声明」拒绝整体属主写 `p`，对前两者两个计算都能写。要不要在编译期拒绝，请主 agent 定。
 9. **附带发现，不属本步**：`src/async_computations/engine.mbt` 的 `declared_target` 与本步的 `ComputationTarget::of_binding_target` 内容相同。
 10. **残余**：编译之后 `Schema` 的公开数组与 `table_map` 仍可由模块内代码改动（OOS-09、OOS-11），规则依赖它们不变。
 11. **P1 里仍被报出、不属 (6a) 的声明**（`E/p1/p1.txt`，全部入口 19 个）：迁移 11 个归 (6c)；内部状态键 4 个（TR-146–TR-149）归 (6b)；`upsert_scheduled_trigger_in_tx` 与 `cancel_scheduled_trigger_by_key_in_tx` 替计算写入的一路是 `schedule_timer`，归 (6b)；两个引擎的 `before_commit` 也调用它们（不替计算写入），所以 (6b) 之后仍会被报出。余下两个没有步认领：`insert_pending_task_in_tx`、`invalidate_unapplied_in_tx`，是引擎为异步计算排定、作废它自己的任务，写的是声明推出的任务表（D-12 A1 已核对），不是计算目标里的对象。N-62 (4) 写明加检查之后仍被报出时按实际输出再定，请在 (6c) 派发之前定它们的去向。运行期入口一组 `p1t.py` 退出码 3，原因只是排除表里 10 个迁移声明从运行期入口到不了。
 12. **`schema_declares_async_computation_on`（HX-142）不再有调用方。** `resolve_schema_handles` 改为取回声明的目标。没有删：它是已登记的公开符号，去留按 HX-142 一行由第 (8) 步裁定。
+13. **第三个补能力实参的测试文件。** `src/runtime/computation_recorded_events_wbtest.mbt` 是第 50 圈锁定的 52 块所在的文件之一，N-85 (4) 点名的两个文件里没有它。`advance_external_process_fence` 加能力参数后它编译不过，只补了这一个实参，断言没有改（`E/restore.txt`）。
+14. **带入各项的位置。** N-53 (2)：第 1 节「在哪里查」。N-54：第 1 节的表第一、二行，第 4 节 N4、N4r 两行。N-55 (2)：第 4 节围栏一行。N-56（`ComputationContext::new` 的属主副本）：`src/runtime/write_authorization_wbtest.mbt` 第三块，变体 D6。N-80 (4)，即第 50 圈带入的第一项：第 5 节「宿主建行」。带入的第二项（被拒的写不产生事件、不留在账里）：场景的断言都含被传播的事件，另有「a computation continues after a refused write …」一块，计算吞下拒绝后继续写，只有被接受的写被传播。复评 c46 (A4)：第 5 节末条，与 `computation_declared_target_pinning_test.mbt`。
