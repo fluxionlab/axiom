@@ -1,0 +1,108 @@
+{
+ "files": [
+  "src/facade_test.mbt",
+  "src/insert_time_rsm_initial_state_write_api_test.mbt",
+  "src/now_ms_default_insert_paths_test.mbt",
+  "src/runtime/async_hook_test.mbt",
+  "src/runtime/pg_business_tx_and_post_commit_test.mbt",
+  "src/runtime/v21_transactional_audit_test.mbt",
+  "src/runtime/v2_properties_and_routing_test.mbt"
+ ],
+ "variants": [
+  {
+   "name": "P1 the rows of a dispatch's computations take the clock at the propagation",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      now_ms,\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    ) catch {\n      err => {\n        collect_secret_values_from_events(",
+     "new": "      @kernel.Cap::mint(),\n      self.storage,\n      tx,\n      self.clock.now_ms(),\n      events,\n      self.hooks,\n      self.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    ) catch {\n      err => {\n        collect_secret_values_from_events("
+    }
+   ]
+  },
+  {
+   "name": "P2 the phase 1 wave of a dispatch takes the clock at the wave",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    sched,\n    tx,\n    now_ms,\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n",
+     "new": "    sched,\n    tx,\n    self.clock.now_ms(),\n    events,\n    force_full_old_record=need_audit_full_snapshot,\n"
+    }
+   ]
+  },
+  {
+   "name": "P3 a failed dispatch under Continue loses the kind of its error",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "            error: Some(lifted),\n",
+     "new": "            error: Some(\n              RuntimeError::ActionFailed(\n                interaction=interaction_name,\n                message=\"lost\",\n              ),\n            ),\n"
+    }
+   ]
+  },
+  {
+   "name": "P4 a Get after a write in a business transaction is persisted",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    }
+   ]
+  },
+  {
+   "name": "P5 the async hooks are not told of a dispatch in a business transaction that deletes",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = (defer_transactional_audit &&\n    events.iter().any(ev => ev.kind == @core.MutationEventKind::Delete) &&\n    self.registry.registered_handles().length() == 0) || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  },
+  {
+   "name": "P6 the writes of a dispatch in a business transaction are not propagated",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  let should_skip_propagation = skip_scheduler &&\n    events.length() == 0 &&\n",
+     "new": "  let should_skip_propagation = defer_transactional_audit || skip_scheduler &&\n    events.length() == 0 &&\n"
+    }
+   ]
+  },
+  {
+   "name": "P7 a Get in a business transaction leaves an interaction event",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery => {",
+     "new": "      Some(plan) if plan.execution_mode == @core.ExecutionMode::ReadOnlyQuery &&\n        self.deferred.length() == 0 => {"
+    },
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    Some(p) => p.persist_interaction_event\n",
+     "new": "    Some(p) => p.persist_interaction_event || defer_transactional_audit\n"
+    }
+   ]
+  },
+  {
+   "name": "G1 a link the scope itself makes gets neither its initial state nor its defaults",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    let r = insert_relation_link_in_tx(\n      self.controller.storage,\n      self.tx,\n      relation_name,\n      source_id,\n      target_id,\n      properties,\n      events,\n      self.tx_started_at_ms,\n    )\n",
+     "new": "    let r = self.controller.storage.create_relation_in_tx(\n      @kernel.Cap::mint(),\n      self.tx,\n      relation_name,\n      source_id,\n      target_id,\n      events,\n      properties~,\n    ) catch {\n      err => raise RuntimeError::Storage(err)\n    }\n"
+    }
+   ]
+  },
+  {
+   "name": "G2 the rows computations make from the scope's own create_fact read the clock at the write",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "age,\n      self.tx,\n      entity_name,\n      data,\n      events,\n      self.tx_started_at_ms,\n    )\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      events,\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n      insert_clock_ms=Some(self.tx_started_at_ms),\n    )\n",
+     "new": "age,\n      self.tx,\n      entity_name,\n      data,\n      events,\n      self.tx_started_at_ms,\n    )\n    sched.propagate_with_insert_clock(\n      self.controller.storage,\n      self.tx,\n      now_ms,\n      events,\n      self.controller.hooks,\n      self.controller.async_hooks,\n      full_old_record_entities=Some(dyn_full),\n    )\n"
+    }
+   ]
+  }
+ ]
+}
