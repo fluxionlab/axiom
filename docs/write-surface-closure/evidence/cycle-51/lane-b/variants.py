@@ -238,6 +238,7 @@ VARIANTS = {
     'control': (ALL + ['H'], []),
     # (b) guard
     'tw-no-guard': (ALL, [rsub(TW, r'^ *self\.derived_guard\.check_\w+\(.*\)\n', '', 7)]),
+    'tw-guard-too-strict': (['C2-48', 'C2-49'], [infn(TW, f'pub async fn TestWriter::{m}(', '  let self = self.controller\n', '  let self = self.controller\n  if %s.contains("%s") {\n    raise RuntimeError::DerivedFieldWriteForbidden(entity=%s, field="%s")\n  }\n' % (d, f, e, f)) for m, d, f, e in (('create_fact', 'data', 'author', 'entity_name'), ('create_relation', 'properties', 'weight', 'relation_name'))]),
     'awc-no-guard': (GUARD, [infn(PR, 'pub fn DerivedFieldGuard::check_action_create(', '  if !visibility_allows_co_owned_write(visibility) {\n    return self.check_write(entity_name, fields)\n  }\n', '  if true {\n    return\n  }\n'),
                              infn(PR, 'pub fn DerivedFieldGuard::check_action_update(', '  if !visibility_allows_co_owned_write(visibility) {\n    return self.check_write(entity_name, patch)\n  }\n', '  if true {\n    return\n  }\n')]),
     # (c) an error raised while a write propagates, or by the insert, reaches the caller as it is

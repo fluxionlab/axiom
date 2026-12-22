@@ -852,3 +852,31 @@ C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
      738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
      759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
    assertions: 37; ok: 37; FAILED: none; not reached: none
+
+# second run of the same script, one variant added after the full run above
+# tree: 648c0d3; line numbers: baseline e225a67
+
+## tw-guard-too-strict
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 0, failed: 1.
+   writes: 10 calls; returned: 2
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1156: err DerivedFieldWriteForbidden(entity="PostTags", field="weight")
+   assertions: 11; ok: 10; FAILED: none; not reached: 1162
+   ended by: [fluxionlab/axiom] test runtime/runtime_test.mbt:935 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbidden
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 0, failed: 1.
+   writes: 9 calls; returned: 2
+     1887: err DerivedFieldWriteForbidden(entity="Post", field="author")
+     1900: NOT REACHED
+     1918: NOT REACHED
+     1935: NOT REACHED
+     1953: NOT REACHED
+     1970: NOT REACHED
+     1988: NOT REACHED
+   assertions: 17; ok: 4; FAILED: none; not reached: 1895 1914 1930 1949 1965 1984 2000 2032 2033 2034 2066 2067 2068
+   ended by: [fluxionlab/axiom] test runtime/runtime_test.mbt:1822 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteF
