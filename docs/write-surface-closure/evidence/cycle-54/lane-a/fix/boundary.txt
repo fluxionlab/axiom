@@ -1,0 +1,112 @@
+[副本] runtime ComputationHandle::(plan_incremental|compute_full|compute_incremental|apply_event)
+    returns: ComputationOutput, IncrementalPlan
+    called:  PinnedHandle::apply_event 1, PinnedHandle::compute_full 1, PinnedHandle::compute_incremental 1, PinnedHandle::plan_incremental 1, Scheduler::initialize_all_with_async_hooks 4, Scheduler::propagate_with_insert_clock 9, run_batched_short_tx_phase2 2, run_migration_recomputations_in_tx 2
+    at:      src/migration/keyset_batch.mbt:1589 src/migration/keyset_batch.mbt:1694 src/migration/recompute_executor.mbt:4077 src/migration/recompute_executor.mbt:4122 src/runtime/protocol.mbt:1843 src/runtime/protocol.mbt:1857 src/runtime/protocol.mbt:1868 src/runtime/protocol.mbt:1889 src/runtime/scheduler.mbt:1694 src/runtime/scheduler.mbt:1721 src/runtime/scheduler.mbt:1765 src/runtime/scheduler.mbt:1785 src/runtime/scheduler.mbt:1964 src/runtime/scheduler.mbt:2020 src/runtime/scheduler.mbt:2207 src/runtime/scheduler.mbt:2242 src/runtime/scheduler.mbt:2263 src/runtime/scheduler.mbt:2290 src/runtime/scheduler.mbt:2295 src/runtime/scheduler.mbt:2314 src/runtime/scheduler.mbt:2319
+    调度与迁移手里的句柄都出自 resolve_schema_handles，都是 PinnedHandle；它的这四个方法对返回值取 settled()：RecordPatch 复制 Map，AsyncScheduled 与 Async 的 Json 逐层复制，其余变体没有可改的部分（Incremental 的来源名调度不读）
+[副本] runtime ComputationHandle::resolve_target_ids
+    returns: Array[String]
+    called:  PinnedHandle::resolve_target_ids 1, resolve_target_hosts 1
+    at:      src/runtime/protocol.mbt:1852 src/runtime/scheduler.mbt:1311
+    scheduler.mbt 的 resolve_target_hosts 当场把返回的 id 逐个放进自己的数组，其间没有语句
+[副本] runtime ComputationHandle::target
+    returns: ComputationTarget
+    called:  ComputationOwner::of_handle 1, ComputationRegistry::build_handle_from_binding 1, ComputationRegistry::resolve_schema_handles 1, Controller::compute_dynamic_full_old_record_entities 1, Scheduler::initialize_all_with_async_hooks 1, Scheduler::propagate_with_insert_clock 2, apply_computation_output 1, build_source_map_impl 1, prepare_recompute_plan_metadata 2, resolve_target_hosts 1
+    at:      src/migration/recompute_executor.mbt:2917 src/migration/recompute_executor.mbt:2918 src/runtime/controller.mbt:1386 src/runtime/protocol.mbt:1731 src/runtime/protocol.mbt:1986 src/runtime/scheduler.mbt:684 src/runtime/scheduler.mbt:1309 src/runtime/scheduler.mbt:1529 src/runtime/scheduler.mbt:1680 src/runtime/scheduler.mbt:1931 src/runtime/scheduler.mbt:2054 src/runtime/write_authorization.mbt:42
+    句柄确定时读一次并钉住；PinnedHandle::target 每次返回 pinned.owned_copy()
+[当场用完] runtime ComputationHandle::(data_dep_sources|event_dep_sources|event_interaction_names|watched_fields_for_source)
+    returns: Array[String]
+    called:  Controller::compute_dynamic_full_old_record_entities 2, PinnedHandle::data_dep_sources 1, PinnedHandle::event_dep_sources 1, PinnedHandle::event_interaction_names 1, PinnedHandle::watched_fields_for_source 1, build_source_map_impl 3, index_record_subscriptions 1
+    at:      src/runtime/controller.mbt:1393 src/runtime/controller.mbt:1399 src/runtime/protocol.mbt:1820 src/runtime/protocol.mbt:1825 src/runtime/protocol.mbt:1830 src/runtime/protocol.mbt:1838 src/runtime/scheduler.mbt:611 src/runtime/scheduler.mbt:677 src/runtime/scheduler.mbt:678 src/runtime/scheduler.mbt:679
+    只用来建订阅索引，建索引是同步的；决定的是何时算，不是写哪里、写什么。节点里留下的数组只在同一次构造里读
+[副本] computations (ComputationCallbacks::register_dictionary_incremental\(#2\)|type DictionaryIncrementalFn|CustomComputationHandlers(\.|::new\()(compute_full|compute_incremental|apply_event)\)?|type Custom(Event|Full|Incremental)Fn) ; computations (ComputationCallbacks::register_dictionary_incremental\(plan_fn\)|type DictionaryPlanFn|CustomComputationHandlers(\.|::new\()plan_incremental\)?|type CustomPlanFn)
+    returns: @runtime.ComputationOutput, @runtime.IncrementalPlan
+    called:  CustomHandle::apply_event 1, CustomHandle::compute_full 2, CustomHandle::compute_incremental 2, CustomHandle::plan_incremental 1, RealDictionaryHandle::compute_incremental 2, RealDictionaryHandle::lookup_incremental_fn 1, RealDictionaryHandle::lookup_plan_fn 1, RealDictionaryHandle::plan_incremental 1, RealDictionaryHandle::require_compute_fn 1
+    at:      src/computations/custom.mbt:183 src/computations/custom.mbt:311 src/computations/custom.mbt:342 src/computations/custom.mbt:376 src/computations/custom.mbt:391 src/computations/custom.mbt:435 src/computations/real_dictionary.mbt:99 src/computations/real_dictionary.mbt:123 src/computations/real_dictionary.mbt:133 src/computations/real_dictionary.mbt:197 src/computations/real_dictionary.mbt:260 src/computations/real_dictionary.mbt:278
+    返回值原样成为句柄方法的返回值，由 PinnedHandle 取副本；计划里的来源名当场用来取依赖
+[副本] computations (ComputationCallbacks::register_transform_event_target\(#2\)|type TransformEventTargetFn|CustomComputationHandlers(\.|::new\()resolve_target_ids\)?|type CustomTargetFn)
+    returns: Array[String]
+    called:  CustomHandle::resolve_target_ids 2, TransformHandle::resolve_target_ids 1
+    at:      src/computations/custom.mbt:257 src/computations/custom.mbt:265 src/computations/transform.mbt:985
+    直接成为 resolve_target_ids 的返回值，由 resolve_target_hosts 当场复制
+[当场用完] computations (ComputationCallbacks::register_state_target\(#2\)|type StateTargetFn)
+    returns: Array[String]
+    called:  RecordStateMachineHandle::extract_transfer_targets 1, RecordStateMachineHandle::resolve_targets_for_event_cached 1, StateMachineHandle::apply_event 1, StateMachineHandle::extract_transfer_targets 1, StateMachineHandle::resolve_target_ids 1
+    at:      src/computations/record_state_machine.mbt:244 src/computations/record_state_machine.mbt:326 src/computations/state_machine.mbt:128 src/computations/state_machine.mbt:477 src/computations/state_machine.mbt:631
+    三个调用处都在返回后同步去重复制或只判断是否包含
+[副本] computations (ComputationCallbacks::register_record_state_patch\(#2\)|type RecordStatePatchFn)
+    returns: Map[String, @driver.SqlValue]
+    called:  RecordStateMachineHandle::apply_event 1
+    at:      src/computations/record_state_machine.mbt:1216
+    返回后同步逐键核对并放进状态机自己的 patch，其间没有语句
+[副本] computations (ComputationCallbacks::register_transform_(data|event)\(#2\)|type Transform(Data|Event)Fn)
+    returns: Array[TransformRowOutput]
+    called:  TransformHandle::apply_event 2, TransformHandle::compute_full 2, TransformHandle::compute_incremental 2, TransformHandle::require_data_fn 1, TransformHandle::require_event_fn 1, settled_transform_rows 1
+    at:      src/computations/transform.mbt:277 src/computations/transform.mbt:302 src/computations/transform.mbt:353 src/computations/transform.mbt:1041 src/computations/transform.mbt:1089 src/computations/transform.mbt:1177 src/computations/transform.mbt:1214 src/computations/transform.mbt:1287 src/computations/transform.mbt:1314
+    require_data_fn 与 require_event_fn 交出的是包过的回调：settled_transform_rows 复制数组与每行的 Map
+[副本] computations (ComputationCallbacks::register_keyed_projection\(#2\)|type KeyedProjectionFn)
+    returns: Array[TransformRowOutput]
+    called:  KeyedProjectionHandle::compute_full_entity 2, KeyedProjectionHandle::compute_full_relation 2, KeyedProjectionHandle::reconcile_source_incremental_entity 2, KeyedProjectionHandle::reconcile_source_incremental_relation 2, KeyedProjectionHandle::reconcile_sources_incremental_entity 2, KeyedProjectionHandle::reconcile_sources_incremental_relation 2, KeyedProjectionHandle::resolve_surviving_entity_winner 2, KeyedProjectionHandle::resolve_surviving_relation_winner 2
+    at:      src/computations/keyed_projection.mbt:1276 src/computations/keyed_projection.mbt:1277 src/computations/keyed_projection.mbt:1865 src/computations/keyed_projection.mbt:1866 src/computations/keyed_projection.mbt:2067 src/computations/keyed_projection.mbt:2068 src/computations/keyed_projection.mbt:2133 src/computations/keyed_projection.mbt:2134 src/computations/keyed_projection.mbt:2224 src/computations/keyed_projection.mbt:2225 src/computations/keyed_projection.mbt:2344 src/computations/keyed_projection.mbt:2345 src/computations/keyed_projection.mbt:2475 src/computations/keyed_projection.mbt:2476 src/computations/keyed_projection.mbt:2673 src/computations/keyed_projection.mbt:2674
+    返回后的下一个调用是 normalize_entity_outputs 或 normalize_relation_outputs，它们同步地为每行建自己的 Map
+[副本] async_computations AsyncComputationDef(\.|::new\()resolve_target_ids\)?
+    returns: Array[String]
+    called:  AsyncComputationHandle::resolve_target_ids 1
+    at:      src/async_computations/handle.mbt:476
+    直接成为 resolve_target_ids 的返回值，由 resolve_target_hosts 当场复制
+[副本] async_computations AsyncComputationDef(\.|::new\()compute\)?
+    returns: AsyncComputeOutcome
+    called:  AsyncComputationHandle::compute_full 2, AsyncComputationHandle::compute_incremental 2, execute_compute_outcome_in_tx 1
+    at:      src/async_computations/handle.mbt:294 src/async_computations/handle.mbt:514 src/async_computations/handle.mbt:517 src/async_computations/handle.mbt:528 src/async_computations/handle.mbt:531
+    行与链接交给 apply_return_result_in_tx，在它的第一条语句之前取副本；args 当场放进 AsyncScheduled 并由 PinnedHandle 逐层复制；Resolved 的 result 与 args 只交回 async_return
+[副本] async_computations AsyncComputationDef(\.|::new\()async_return\)?
+    returns: AsyncReturnApplyResult
+    called:  AsyncComputationEngine::handle_async_return 2, apply_return_result_in_tx 1, execute_compute_outcome_in_tx 4
+    at:      src/async_computations/engine.mbt:1270 src/async_computations/engine.mbt:1273 src/async_computations/handle.mbt:206 src/async_computations/handle.mbt:305 src/async_computations/handle.mbt:315 src/async_computations/handle.mbt:331 src/async_computations/handle.mbt:338
+    apply_return_result_in_tx 开头取 result.settled()：复制数组、每行的 Map 与每条链接的属性；从返回到这里没有语句
+[登记] async_computations ManagedWorker::register_external_process_handler\(#2\)
+    returns: ExternalProcessOutcome
+    called:  ManagedWorker::poll_outbox_once 2
+    at:      src/async_computations/managed_worker.mbt:393 src/async_computations/managed_worker.mbt:394
+    没有取副本：结果的字段在结算事务里、几条语句之后才读。能写的列由声明的 on_completed 等定死，改它不能越过规则，但写下的可以不是交回时的值
+[副本] runtime RuntimeHook::after_propagation_before_finalize
+    returns: Array[@storage.RecordMutationEvent]
+    called:  Controller::propagate_mutations_with_phase1_in_tx 2, Controller::run_phase1_hooks_and_propagate_once 2
+    at:      src/runtime/controller.mbt:1699 src/runtime/controller.mbt:1704 src/runtime/controller.mbt:3039 src/runtime/controller.mbt:3044
+    两个调用处都把返回的每个事件经 detached_event 复制后才放进下一波
+[登记] runtime Controller::register_after_dispatch\(#2\)
+    returns: Map[String, @json.Json]
+    called:  Controller::dispatch_event_source_with_post_commit_depth 1, Controller::execute_dispatch_attempt_in_tx_inner 1, Controller::execute_readonly_get_dispatch 1
+    at:      src/runtime/controller.mbt:3134 src/runtime/controller.mbt:3705 src/runtime/controller.mbt:4492
+    顶层键当场放进框架自己的 Map；键下面嵌套的 Json 到全部处理函数跑完才由 redact_json_map_secrets 复制，前一个处理函数在后一个运行时改它，会进幂等记录与返回结果。不经规则，不写事实
+[不写] runtime Controller::register_policy_condition\(#2\)
+    returns: PolicyDecision
+    called:  Controller::evaluate_conditions 1
+    at:      src/runtime/controller.mbt:2703
+    判定当场读；params 只进错误与返回结果，事务随拒绝回滚
+[不写] runtime Controller::(register_post_commit|register_record_mutation_side_effect|register_side_effect_handler)\(#2\)
+    returns: @json.Json?
+    called:  Controller::run_post_commit_handlers 1, Controller::run_record_mutation_side_effects 1
+    at:      src/runtime/post_commit.mbt:701 src/runtime/post_commit.mbt:793
+    在提交之后运行，返回值当场经 redact_json_secrets，只进 DispatchResult
+[副本] runtime (ComputationRegistry|Controller)::register_(computation_)?((custom_)?(computation_)?(binding_)?)factory\(#2\) ; runtime type Computation(Binding)?Builder
+    returns: &ComputationHandle
+    called:  ComputationRegistry::build_handle 3, ComputationRegistry::build_handle_from_binding 1, ComputationRegistry::build_handle_from_binding_unchecked 6, ComputationRegistry::resolve_schema_handles 2
+    at:      src/runtime/protocol.mbt:1667 src/runtime/protocol.mbt:1670 src/runtime/protocol.mbt:1684 src/runtime/protocol.mbt:1748 src/runtime/protocol.mbt:1902 src/runtime/protocol.mbt:1905 src/runtime/protocol.mbt:1908 src/runtime/protocol.mbt:1911 src/runtime/protocol.mbt:1927 src/runtime/protocol.mbt:1930 src/runtime/protocol.mbt:1998 src/runtime/protocol.mbt:2014
+    交回的句柄由 resolve_schema_handles 包成 PinnedHandle；此后它的返回值见上面各行
+[不调用] runtime RecordReader::.*
+    returns: @driver.SqlValue?, @storage.PageResult, @storage.Record?, Array[@storage.AggregateRow], Array[@storage.Record], Int64
+    called:  -
+    at:      -
+    产品代码没有一处以 &RecordReader 收下应用的实现；这个 trait 由框架实现、给应用用
+[驱动] driver (DatabaseDriver::(query|begin_transaction|try_acquire_advisory_lock)|TransactionConn::query)
+    returns: &AdvisoryLockHandle?, &TransactionConn, Array[SqlRow]
+    called:  -
+    at:      -
+    驱动收到的就是要执行的语句，应用自带的驱动能写任何东西，见 OOS-05；返回的行是数据库读到的，不是应用交回的输出
+[当场用完] storage PropertyTypeCodec(\.|::new\()match_ops\)?
+    returns: CompiledCustomMatch
+    called:  ERStorage::compile_custom_match_op 2
+    at:      src/storage/sql_compiler.mbt:942 src/storage/sql_compiler.mbt:952
+    返回后同步把参数逐个放进语句自己的参数数组
+
+entries 194: facade aliases 30, return nothing changeable 89, return something changeable 75; rows 22; bad 0

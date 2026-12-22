@@ -1,0 +1,12 @@
+bash scripts/escape-proof.sh --target native src 5f3fc84 'computation callback event*'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green
+bash scripts/escape-proof.sh --target native src/migration 5f3fc84 '*returns a patch with a column*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+bash scripts/escape-proof.sh --target js src 5f3fc84 'computation callback event*'
+Total tests: 7, passed: 7, failed: 0.
+ESCAPE-PROOF: green
+bash scripts/escape-proof.sh --target js src/migration 5f3fc84 '*returns a patch with a column*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

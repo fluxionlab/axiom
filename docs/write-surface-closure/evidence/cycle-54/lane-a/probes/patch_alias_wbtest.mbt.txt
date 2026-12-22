@@ -1,0 +1,84 @@
+///|
+/// `w` of version 2 returns a patch of its own column `code`; the patch stays in
+/// the hands of the application, which adds `column`, which `w` does not own, to it: never
+/// ("no"), before returning ("before"), or from another task after returning
+/// ("after").
+async fn zz_run(
+  driver : &@driver.DatabaseDriver,
+  column : String,
+  value : @driver.SqlValue,
+  mode : String,
+  batch : Int32?,
+) -> String raise Error {
+  let engine = MigrationEngine::new()
+  hdo_install(engine, driver, ["code"])
+  let held : Ref[Map[String, @driver.SqlValue]?] = { val: None, }
+  let stop : Ref[Bool] = { val: false, }
+  let ctrl = rwa_controller(driver, "2", ["code"], _ => {
+    let patch : Map[String, @driver.SqlValue] = Map([
+      ("code", @driver.SqlValue::Text("second")),
+    ])
+    if mode == "before" {
+      patch[column] = value
+    }
+    held.val = Some(patch)
+    RecordPatch(patch)
+  })
+  let diff = engine.generate_migration_diff(ctrl)
+  let result : Ref[String] = { val: "?", }
+  @async.with_task_group(async fn(group) {
+    if mode == "after" {
+      group.spawn_bg(async fn() {
+        while !stop.val {
+          if held.val is Some(p) {
+            p[column] = value
+          }
+          @async.sleep(0)
+        }
+      })
+    }
+    let err = hdo_migrate(engine, ctrl, diff, batch, true)
+    stop.val = true
+    result.val = if err is Some(e) {
+      "ERR " + @debug.to_string(e)
+    } else {
+      "ok"
+    }
+  })
+  let rows = driver
+    .query("SELECT \"id\", \"fact\", \"code\" FROM \"Out\" ORDER BY \"id\"", [])
+    .map(fn(r) {
+      fn c(k) {
+        r.get(k).bind(@driver.SqlValue::as_text).unwrap_or("-")
+      }
+      c("id") + ":" + c("fact") + ":" + c("code")
+    })
+  result.val + " | " + rows.join(" ")
+}
+
+///|
+async test "zz patch alias" {
+  for
+    given in [
+      ("fact", @driver.SqlValue::Text("stolen")),
+      ("_isDeleted_", @driver.SqlValue::Bool(true)),
+    ] {
+    let (column, value) = given
+    for mode in ["no", "before", "after"] {
+      for batch in rwa_batch_sizes {
+        let n : Ref[Int32] = { val: 0, }
+        iskm_on_both("zz_alias", async fn(driver) {
+          n.val += 1
+          let db = if n.val == 1 { "sqlite" } else { "pg" }
+          println(
+            "ZZ \{db} column=\{column} added=\{mode} batch=\{@debug.to_string(batch)} " +
+            zz_run(driver, column, value, mode, batch).replace_all(
+              old="\n",
+              new="",
+            ),
+          )
+        })
+      }
+    }
+  }
+}
