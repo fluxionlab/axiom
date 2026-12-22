@@ -61,9 +61,9 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 ## 5. 要登记账本的内容
 
 - **设计 D-19 P1 的排除表加四行**：`insert_pending_task_in_tx`、`invalidate_unapplied_in_tx`、`upsert_scheduled_trigger_in_tx`、`cancel_scheduled_trigger_by_key_in_tx`，依据在 `E/p1/facts.md`。
-- **不在本步范围、没有改的四处**（都不涉及计算的写权限）：
+- **不在本步范围、没有改的四处**（第 2 条后来查明涉及计算的写权限，见该条的更正；其余三条照原样）：
   1. 两条都没有计算的关系，经视图与基共用一个外键列，仍被接受。
-  2. 视图上的关系，外键列名与基的属性同名时，外键列不会被建出来，编译接受。
+  2. 视图上的关系，外键列名与基的属性同名时，外键列不会被建出来，编译接受。**更正**：原来写「不涉及计算的写权限」不对，当时没有试由计算拥有的情形。两方有一方由计算、外部过程等声明拥有时，两方互相覆盖，由返工改为编译拒绝（`evidence/cycle-53/lane-a-rework/`）。
   3. `src/core/compiler_passes.mbt` 的 `inline_fk_map` 没有排除存进合并关系的关系。
   4. `auto_create_host` 的宿主是合并实体的输入时，建宿主总是失败：`ON CONFLICT` 与唯一约束不匹配，两库相同，与关系无关。失败关闭，既有行为（`E/02-host-key-recheck-compared.txt`、`E/probes/`）。
 - **OOS-26 的升级说明要加的**：第 1、2 条使原来能编译的声明不再编译；改号被拒；经上下文写全局值现在会引起下游计算；异步返回的越出由 `DerivedFieldWriteForbidden` 变为 `ComputationFailed`，回调自己越权则相反；`invalidate_unapplied_tasks` 对没有行的目标给一行的范围时报错。

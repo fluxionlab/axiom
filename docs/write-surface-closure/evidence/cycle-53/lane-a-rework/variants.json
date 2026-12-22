@@ -1,0 +1,559 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "k01 a foreign key is not compared with a property",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), Fact | ComputedRow | Computation(_) | Fence | ProcessState(_) | ProcessPatch(_) | ProcessCoOwned(_) | TriggerPatch(_)) | (Fact | ComputedRow | Computation(_) | Fence | ProcessState(_) | ProcessPatch(_) | ProcessCoOwned(_) | TriggerPatch(_), ForeignKey(_)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "k02 a foreign key on a view is of the view only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      let owner = { label: \"relation:\" + r.name, hold: ForeignKey(computed~), }\n      if schema.find_entity(host) is Some({ filtered: Some(_), .. }) {\n        claim_one(host, column, owner)\n      } else {\n        claim(host, column, owner)\n      }"
+    }
+   ]
+  },
+  {
+   "name": "k03 a foreign key on a merged entity is of that entity only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(host, column, {\n        label: \"relation:\" + r.name,\n        hold: ForeignKey(computed~),\n      })",
+     "new": "      let owner = { label: \"relation:\" + r.name, hold: ForeignKey(computed~), }\n      if schema.find_entity(host) is Some({ merged: Some(_), .. }) {\n        claim_one(host, column, owner)\n      } else {\n        claim(host, column, owner)\n      }"
+    }
+   ]
+  },
+  {
+   "name": "k04 a relation with columns of its own counts as a foreign key",
+   "killers": [
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    in_merged_relation.contains(r.name) ||\n    r.properties.length() > 0 {",
+     "new": "    in_merged_relation.contains(r.name) {"
+    }
+   ]
+  },
+  {
+   "name": "k05 the key in a specification is not looked at",
+   "killers": [
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      let spec_join_key = match b.spec {\n        Min(m) => m.join_key\n        Max(m) => m.join_key\n        LatestBy(lb) => lb.join_key\n        _ => None\n      }\n",
+     "new": "      let spec_join_key : JoinKeySpec? = None\n"
+    }
+   ]
+  },
+  {
+   "name": "c01 two computations may own one column",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (Computation(_), Computation(_)) if first.label == second.label => return",
+     "new": "    (Computation(_), Computation(_)) => return"
+    }
+   ]
+  },
+  {
+   "name": "c02 a column of a computation is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt",
+    "src/core/accepts_manual_value_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(pair.0, pair.1, { label, hold: Computation(b.spec), })",
+     "new": "      claim_one(pair.0, pair.1, { label, hold: Computation(b.spec), })"
+    }
+   ]
+  },
+  {
+   "name": "c04 a fence is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    claim(ep.host_entity, ep.attempt_fence_property, {",
+     "new": "    claim_one(ep.host_entity, ep.attempt_fence_property, {"
+    }
+   ]
+  },
+  {
+   "name": "c05 the results of a process are one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "          claim(ep.host_entity, column, { label, hold: ProcessPatch(ep), })",
+     "new": "          claim_one(ep.host_entity, column, { label, hold: ProcessPatch(ep), })"
+    }
+   ]
+  },
+  {
+   "name": "c06 the columns of a trigger are one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      claim(st.host_entity, patch.property, {",
+     "new": "      claim_one(st.host_entity, patch.property, {"
+    }
+   ]
+  },
+  {
+   "name": "c07 a computed relation may share its foreign key with a relation",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), ForeignKey(_)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c08 a computed relation may share a foreign key named first",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(computed=false), ForeignKey(_)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c17 a computed relation may share a foreign key named after it",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), ForeignKey(computed=false)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c18 a computed relation may have a property of applications",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), Fact) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c19 a relation may have a property of rows a computation makes",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), ComputedRow) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c20 a relation may have the column of a computation",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (Computation(_), ForeignKey(_)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c21 a relation may have the column of an external process or trigger",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n    (ForeignKey(_), Fence | ProcessState(_) | ProcessPatch(_) | ProcessCoOwned(_) | TriggerPatch(_)) => return\n"
+    }
+   ]
+  },
+  {
+   "name": "c22 plain relations and properties may not share",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return\n",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "name": "c23 a declared property is one record's only",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    for shared in expand_derived_field_owners(schema, e.name) {\n      let made_by",
+     "new": "    for shared in [e.name] {\n      let made_by"
+    }
+   ]
+  },
+  {
+   "name": "c24 the rows of a computation count as those of applications",
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt",
+    "src/declared_column_owner_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      let made_by = made_rows.get(shared)",
+     "new": "      let made_by : String? = None"
+    }
+   ]
+  },
+  {
+   "name": "h01 deleting a link takes any row of the table",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "        self.match_foreign_key_hosts(\n          rel,\n          MatchExp::And(\n            MatchExp::Eq(\"id\", @driver.SqlValue::Text(host_id)),\n            MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),\n          ),\n        ),\n",
+     "new": "        MatchExp::And(\n          MatchExp::Eq(\"id\", @driver.SqlValue::Text(host_id)),\n          MatchExp::Eq(fk_property, @driver.SqlValue::Text(ref_id)),\n        ),\n"
+    }
+   ]
+  },
+  {
+   "name": "h02 a relying host is any row of the table",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "                  self.foreign_key_host_ids_in_tx(",
+     "new": "                  self.any_host_ids_in_tx("
+    },
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "///|\nfn replace_match_atom_key(",
+     "new": "///|\nasync fn ERStorage::any_host_ids_in_tx(\n  self : ERStorage,\n  tx : &@driver.TransactionConn,\n  _rel : RelationMapping,\n  host_entity : String,\n  fk_property : String,\n  ids : Array[String],\n) -> Array[String] raise StorageError {\n  self\n  .find_in_tx(\n    tx,\n    host_entity,\n    match_exp=MatchExp::In(fk_property, ids.map(id => @driver.SqlValue::Text(id))),\n    query=AttributeQuery::Fields([\"id\"]),\n    modifier=Some(Modifier::new(order_by=[OrderBy::asc(\"id\")])),\n  )\n  .filter_map(host => host.id())\n}\n\n///|\nfn replace_match_atom_key("
+    }
+   ]
+  },
+  {
+   "name": "h03 the target a deleted row relies on is read from any row",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "                  match_exp=self.match_foreign_key_hosts(\n                    rel,\n                    MatchExp::Eq(\"id\", @driver.SqlValue::Text(cur_id)),\n                  ),\n",
+     "new": "                  match_exp=MatchExp::Eq(\"id\", @driver.SqlValue::Text(cur_id)),\n"
+    }
+   ]
+  },
+  {
+   "name": "h04 clearing the key of a deleted peer takes any row",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "            hid in self.foreign_key_host_ids_in_tx(",
+     "new": "            hid in self.any_host_ids_in_tx("
+    },
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "///|\nfn replace_match_atom_key(",
+     "new": "///|\nasync fn ERStorage::any_host_ids_in_tx(\n  self : ERStorage,\n  tx : &@driver.TransactionConn,\n  _rel : RelationMapping,\n  host_entity : String,\n  fk_property : String,\n  ids : Array[String],\n) -> Array[String] raise StorageError {\n  self\n  .find_in_tx(\n    tx,\n    host_entity,\n    match_exp=MatchExp::In(fk_property, ids.map(id => @driver.SqlValue::Text(id))),\n    query=AttributeQuery::Fields([\"id\"]),\n    modifier=Some(Modifier::new(order_by=[OrderBy::asc(\"id\")])),\n  )\n  .filter_map(host => host.id())\n}\n\n///|\nfn replace_match_atom_key("
+    }
+   ]
+  },
+  {
+   "name": "h05 clearing uses the name of a column there may not be",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "          Some(column) => column.column_name\n          None => fk_column\n        }\n        let surviving_host_ids",
+     "new": "          Some(_) => fk_column\n          None => fk_column\n        }\n        let surviving_host_ids"
+    }
+   ]
+  },
+  {
+   "name": "h06 taking a target from another source takes any row",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/relation_writes.mbt",
+     "old": "          match_exp=self.match_foreign_key_hosts(\n            rel,\n            MatchExp::And(\n              MatchExp::Eq(fk_property, @driver.SqlValue::Text(target_id)),\n              MatchExp::Ne(\"id\", @driver.SqlValue::Text(source_id)),\n            ),\n          ),\n",
+     "new": "          match_exp=MatchExp::And(\n            MatchExp::Eq(fk_property, @driver.SqlValue::Text(target_id)),\n            MatchExp::Ne(\"id\", @driver.SqlValue::Text(source_id)),\n          ),\n"
+    }
+   ]
+  },
+  {
+   "name": "h07 dropping the links of an owner takes any row",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/relation_writes.mbt",
+     "old": "          match_exp=self.match_foreign_key_hosts(\n            rel,\n            MatchExp::Eq(fk_property, @driver.SqlValue::Text(owner_id)),\n          ),\n",
+     "new": "          match_exp=MatchExp::Eq(fk_property, @driver.SqlValue::Text(owner_id)),\n"
+    }
+   ]
+  },
+  {
+   "name": "h08 the host of a relation on a view is the view",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }\n  let inputs",
+     "new": "  let inputs"
+    }
+   ]
+  },
+  {
+   "name": "h09 the host of a relation is always its source",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  let mut host = if rel.cardinality == @core.Cardinality::OneToMany {",
+     "new": "  let mut host = if false {"
+    }
+   ]
+  },
+  {
+   "name": "h10 the rows of a merged host are those of its first input",
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt",
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "        inputs.map(input => @driver.SqlValue::Text(input)),",
+     "new": "        inputs[:1].to_owned().map(input => @driver.SqlValue::Text(input)),"
+    }
+   ]
+  },
+  {
+   "name": "m01 every row of the table is asked for",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "  if !inputs.is_empty() {\n    let dialect = driver.dialect()",
+     "new": "  if false {\n    let dialect = driver.dialect()"
+    }
+   ]
+  },
+  {
+   "name": "m02 the column of the key is the one of the layout",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "      .map_or(key.column_name, a => a.column_name)",
+     "new": "      .map_or(key.column_name, _ => key.column_name)"
+    }
+   ]
+  },
+  {
+   "name": "m03 the host of a relation is its source",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "    rows_of = if relation.cardinality == @core.Cardinality::OneToMany.as_str() {",
+     "new": "    rows_of = if false {"
+    }
+   ]
+  },
+  {
+   "name": "m04 a view is its own record",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "      } else if bases.get(next) is Some(base) {\n        pending.push(base)\n",
+     "new": "      } else if false {\n"
+    }
+   ]
+  },
+  {
+   "name": "m05 a merged entity is asked for by its own name",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "      if merged.get(next) is Some(inputs) {\n        pending.append(inputs)\n      } else if",
+     "new": "      if next != record_name && merged.get(next) is Some(inputs) {\n        pending.append(inputs)\n      } else if"
+    }
+   ]
+  },
+  {
+   "name": "m06 a row without a link is asked for",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "    conditions.push(quote_sql_ident(column) + \" IS NOT NULL\")",
+     "new": "    ignore(column)"
+    }
+   ]
+  },
+  {
+   "name": "m07 the links to be taken over are counted in every row",
+   "killers": [
+    "src/migration/takeover_merged_input_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/recompute_executor.mbt",
+     "old": "                match_exp=storage.match_foreign_key_hosts(\n                  rel,\n                  @storage.MatchExp::IsNotNull(fk_property),\n                ),\n",
+     "new": "                match_exp=@storage.MatchExp::IsNotNull(fk_property),\n"
+    }
+   ]
+  },
+  {
+   "name": "s01 one kind of state is left out of the chain",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "Extremum => (true, Some(ProjectionKey))",
+     "new": "Extremum => (true, Some(ProjectionSource))"
+    }
+   ]
+  },
+  {
+   "name": "s02 the counters of a sequence are cleared",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "SequenceCounter => (false, Some(Application))",
+     "new": "SequenceCounter => (true, Some(Application))"
+    }
+   ]
+  },
+  {
+   "name": "s03 the state of the last kind is kept",
+   "killers": [
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt"
+   ],
+   "edits": [
+    {
+     "file": "src/migration/computation_succession.mbt",
+     "old": "Application => (true, None)",
+     "new": "Application => (false, None)"
+    }
+   ]
+  }
+ ]
+}

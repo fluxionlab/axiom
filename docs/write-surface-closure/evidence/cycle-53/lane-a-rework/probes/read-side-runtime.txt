@@ -1,0 +1,16 @@
+ZR sqlite
+ZR property In1 has the column, no link: Lk read 1; Peer.n Some(Int(0)); global Some(Int(0)); rows made 1
+ZR property one link: Lk read 2; Peer.n Some(Int(1)); global Some(Int(1)); rows made 2
+ZR property In1 row deleted: Lk read 1; Peer.n Some(Int(1)); global Some(Int(1)); rows made 1
+ZR postgres
+ZR property In1 has the column, no link: Lk read 1; Peer.n Some(Int(0)); global Some(Int(0)); rows made 1
+ZR property one link: Lk read 2; Peer.n Some(Int(1)); global Some(Int(1)); rows made 2
+ZR property In1 row deleted: Lk read 1; Peer.n Some(Int(1)); global Some(Int(1)); rows made 1
+ZR sqlite
+ZR relation In1 has the column, no link: Lk read 1; Peer.n Some(Int(0)); global Some(Int(0)); rows made 1
+ZR relation one link: Lk read 2; Peer.n Some(Int(1)); global Some(Int(1)); rows made 2
+ZR relation In1 row deleted: Lk read 1; Peer.n Some(Int(1)); global Some(Int(1)); rows made 1
+ZR postgres
+ZR relation In1 has the column, no link: Lk read 1; Peer.n Some(Int(0)); global Some(Int(0)); rows made 1
+ZR relation one link: Lk read 2; Peer.n Some(Int(1)); global Some(Int(1)); rows made 2
+ZR relation In1 row deleted: Lk read 1; Peer.n Some(Int(1)); global Some(Int(1)); rows made 1

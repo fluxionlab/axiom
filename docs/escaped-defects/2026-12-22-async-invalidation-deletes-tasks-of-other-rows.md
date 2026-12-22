@@ -34,7 +34,7 @@ fix-commit: ceac3b6ba92a363de3c8b5596df55136c3dfed58
   | 位置 | 范围 |
   |---|---|
   | `invalidate_unapplied_in_tx` | 一行：只有这一行的；目标没有行则报 `Unsupported`，不执行语句。全部：整张表 |
-  | `detach_host_tasks_on_delete_in_tx` | 总带宿主列的条件，不分目标 |
+  | `detach_host_tasks_on_delete_in_tx` | 总带宿主列的条件。函数本身不分目标，但注册时只把 `Property` 目标记进 `property_entries_by_host`，所以删除宿主时 `Properties` 目标的任务到不了这里，仍连着已不存在的行（该任务 OOS-32） |
   | `insert_pending_task_in_tx` 解开旧任务 | 同上，`Property` 与 `Properties` 同一支 |
   | 清理已应用、失败与孤儿任务 | 由调用方的条件选，与宿主无关 |
 

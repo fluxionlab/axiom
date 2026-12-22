@@ -35,7 +35,7 @@ fix-commit: 1090ffe48a6e593d9491c491c65763d860cb4382
   |---|---|
   | `update_owned_entity` | 与已有的相同则不写这一列；不同则拒绝，写之前与之后各比一次 |
   | `upsert_owned_entity_by_key` | 同上；号只作为新行的值 |
-  | `update_owned_relation_by_id` | 同上 |
+  | `update_owned_relation_by_id` | 与已有的相同则不写这一列；不同则拒绝。只在写之前比一次：比较时连接还不存在、写之前才出现的，给的号被丢掉而不报错，已有的号不变 |
   | `create_owned_entity`、`create_owned_relation` | 只建新行 |
   | 返回的补丁（`RecordPatch`、`Value`） | 只能写目标自己的列，序列列由序列的声明拥有，已拒 |
 

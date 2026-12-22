@@ -12,6 +12,8 @@ one() { # name target package ref filter
 for t in native js; do
   one foreign-key-owner $t src e4c7f07 'foreign key column owner*'
   one host-rows $t src 24fd530 'foreign key host rows*'
+  one takeover-rows $t src/migration 001696e 'a computation that takes over an input*'
 done
 one nearest-foreign-key-owner native src e4c7f07 'declared column owner*'
 one nearest-host-rows native src/storage 24fd530 'regressions (abstract JoinTable*'
+one nearest-takeover-rows native src/migration 001696e 'specialized diff and approval contracts*'
