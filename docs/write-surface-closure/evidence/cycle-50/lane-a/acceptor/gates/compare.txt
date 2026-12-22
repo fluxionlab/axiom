@@ -1,3 +1,7 @@
+# Outputs of this directory on 374a350 against the cycle-48 acceptor's on 7b1c270 (compare-gates.sh), before the rerun below.
+# "DIFFERS: mutations-374a350.txt" is not a regression: K5, P0 and P5 had extra failures because other runs had used up the
+# connections of the isolated PostgreSQL. Run on their own they equal cycle 48 line by line; the file is kept as
+# mut48-374a350.txt, with that rerun at its end. gates38, b7 and outsider42 differ through the step itself (acceptance.md, 11).
 same: 07-ungated-374a350.txt
 same: b7-run-374a350.txt
 same: body-cmp-374a350.txt
