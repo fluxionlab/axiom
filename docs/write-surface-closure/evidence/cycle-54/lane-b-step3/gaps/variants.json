@@ -1,0 +1,76 @@
+{
+ "files": [
+  "src/core/external_process_coownership_and_settle_match_test.mbt",
+  "src/foreign_key_column_owner_test.mbt",
+  "src/foreign_key_host_rows_test.mbt",
+  "src/link_target_membership_test.mbt",
+  "src/migration/takeover_nested_merged_entity_wbtest.mbt"
+ ],
+ "variants": [
+  {
+   "name": "w01 only one view is taken off a host",
+   "edits": [
+    {
+     "file": "src/storage/filtered_views.mbt",
+     "old": "  while self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }",
+     "new": "  if self.schema.find_entity(host) is Some({ filtered: Some(view), .. }) {\n    host = view.base_entity\n  }"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_host_rows_test.mbt"
+   ]
+  },
+  {
+   "name": "w05 the target of a new link is not checked",
+   "edits": [
+    {
+     "file": "src/storage/er_storage.mbt",
+     "old": "      if self.table_map.get_view(decl_rel.target) is Some(_) {",
+     "new": "      if false && self.table_map.get_view(decl_rel.target) is Some(_) {"
+    }
+   ],
+   "killers": [
+    "src/link_target_membership_test.mbt"
+   ]
+  },
+  {
+   "name": "w07 a state machine and the patches of a process need not agree",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "      if rsm.state_property == column {\n        validate_external_process_state_coownership(ep, column, rsm)\n      }\n      return",
+     "new": "      ignore((rsm, ep))\n      return"
+    }
+   ],
+   "killers": [
+    "src/core/external_process_coownership_and_settle_match_test.mbt"
+   ]
+  },
+  {
+   "name": "w14 a fence may be the foreign key of a relation",
+   "edits": [
+    {
+     "file": "src/core/compile.mbt",
+     "old": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact) => return",
+     "new": "    (ForeignKey(computed=false), ForeignKey(computed=false) | Fact | Fence) => return"
+    }
+   ],
+   "killers": [
+    "src/foreign_key_column_owner_test.mbt"
+   ]
+  },
+  {
+   "name": "w19 the inputs of an inner merged entity are not opened",
+   "edits": [
+    {
+     "file": "src/migration/diff.mbt",
+     "old": "      if merged.get(next) is Some(inputs) {\n        pending.append(inputs)",
+     "new": "      if merged.get(next) is Some(inputs) {\n        out.append(inputs)"
+    }
+   ],
+   "killers": [
+    "src/migration/takeover_nested_merged_entity_wbtest.mbt"
+   ]
+  }
+ ]
+}

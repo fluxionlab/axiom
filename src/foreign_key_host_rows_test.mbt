@@ -19,7 +19,8 @@ priv enum FkhOther {
 ///|
 priv struct FkhCase {
   label : String
-  /// The entity `Lk` is on: `In2`, a view on it, or the merged `M`.
+  /// The entity `Lk` is on: `In2`, a view on it, a view on that view, or the
+  /// merged `M`.
   relation_on : String
   /// The entity of the row that is linked by `Lk`.
   own : String
@@ -59,6 +60,16 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
             mutation_type=@core.MutationEventKind::Create,
           ),
         ]),
+      ),
+    )
+  }
+  let view = fn(name : String, base : String) {
+    @core.Entity::filtered(
+      name,
+      base_entity=base,
+      match_exp=@core.BoolExp::atom(
+        "kind",
+        @core.MatchOp::Eq(Json::string("a")),
       ),
     )
   }
@@ -125,14 +136,8 @@ fn fkh_schema(c : FkhCase) -> @core.Schema raise @core.SchemaError {
         input("In1"),
         input("In2"),
         input("In3"),
-        @core.Entity::filtered(
-          "V2",
-          base_entity="In2",
-          match_exp=@core.BoolExp::atom(
-            "kind",
-            @core.MatchOp::Eq(Json::string("a")),
-          ),
-        ),
+        view("V2", "In2"),
+        view("VV2", "V2"),
         @core.Entity::merged("M", input_entities=["In1", "In2"], common_properties=[
           kind(),
         ]),
@@ -420,6 +425,15 @@ async test "foreign key host rows: removing a link leaves the rows of the other 
     ),
     (
       fkh_case(
+        "on a view of a view, fact",
+        Fact,
+        relation_on="VV2",
+        computed=true,
+      ),
+      acts,
+    ),
+    (
+      fkh_case(
         "on a merged input, fact",
         Fact,
         relation_on="M",
@@ -485,6 +499,15 @@ async test "foreign key host rows: deleting a record leaves the rows of the othe
           "leave the view, delete the peer", "own nothing, other the peer, 0 peer",
         ),
       ],
+    ),
+    (
+      fkh_case(
+        "reliance on a view of a view, fact",
+        Fact,
+        relation_on="VV2",
+        reliance=true,
+      ),
+      [("delete the peer", "own gone, other the peer, 0 peer")],
     ),
     (
       fkh_case(

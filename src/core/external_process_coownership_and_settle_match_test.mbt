@@ -962,3 +962,73 @@ test "ExternalProcessSpec co_owned_properties bidirectional MergedEntity Theorem
   )
   assert_true(schema_merged_rsm.is_derived_field("MergedCoSubJob", "status"))
 }
+
+///|
+test "a process sets the state of a record state machine only to a state the machine declares, whether or not it names it as its state_property" {
+  let outcome = fn(state : String, names_it : Bool, completed : Bool) {
+    let patch = [
+      @core.FieldPatchSpec::new(
+        property="status",
+        expr=@core.FieldPatchExpr::Literal(Json::string(state)),
+      ),
+    ]
+    try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "undeclared_state_patch",
+          entities=[
+            @core.Entity::new("Host", properties=[
+              @core.Property::string("status"),
+              @core.Property::int("fence"),
+            ]),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              target=@core.BindingTarget::Property(
+                record="Host",
+                property="status",
+              ),
+              spec=@core.ComputationSpec::RecordStateMachine(
+                @core.RecordStateMachineSpec::new(
+                  state_property="status",
+                  states=[
+                    @core.StateNodeSpec::new("idle"),
+                    @core.StateNodeSpec::new("done"),
+                  ],
+                  initial_state="idle",
+                  transfers=[],
+                ),
+              ),
+            ),
+          ],
+          external_processes=[
+            @core.ExternalProcessSpec::new(
+              name="proc",
+              host_entity="Host",
+              attempt_fence_property="fence",
+              outbox_topic="proc",
+              state_property=if names_it { Some("status") } else { None },
+              on_completed=if completed { patch } else { [] },
+              on_failed=if completed { [] } else { patch },
+            ),
+          ],
+        ),
+      ])
+      "accepted"
+    } catch {
+      @core.SchemaError::InvalidExternalProcess(process~, detail~) =>
+        "\{process}: \{detail}"
+      _ => "refused otherwise"
+    }
+  }
+  for names_it in [false, true] {
+    for completed in [false, true] {
+      let event = if completed { "on_completed" } else { "on_failed" }
+      assert_eq(outcome("done", names_it, completed), "accepted")
+      assert_eq(
+        outcome("crashed_unknown", names_it, completed),
+        "proc: \{event} sets state_property 'status' to undeclared state 'crashed_unknown' not in host RecordStateMachine",
+      )
+    }
+  }
+}
