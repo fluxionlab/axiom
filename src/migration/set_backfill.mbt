@@ -2554,23 +2554,6 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
   // transaction so post-migration O(1) incremental updates never drift.
   let bool_dict_sync : (String, Array[@driver.SqlValue])? = match op_kind {
     SetAggOpKind::Every(..) | SetAggOpKind::Any => {
-      // The key of a host whose id contains a NUL, which only SQLite stores,
-      // has no SQL expression.
-      if d is Sqlite {
-        let nul_ids = tx.query(
-          "SELECT 1 FROM " +
-          d.quote_identifier(host_spec.table_name) +
-          " WHERE instr(CAST(" +
-          d.quote_identifier("id") +
-          " AS BLOB), X'00') > 0 LIMIT 1",
-          [],
-        ) catch {
-          err => raise MigrationError::Driver(err)
-        }
-        if nul_ids.length() > 0 {
-          return false
-        }
-      }
       let qdict = d.quote_identifier(@storage.real_dictionary_table_name)
       let qkey = d.quote_identifier("key")
       let qvt = d.quote_identifier("value_type")
@@ -2688,6 +2671,53 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     _ => None
   }
 
+  // The counters come first: `false` leaves the hosts as they were.
+  match bool_dict_sync {
+    Some((dict_sql, dict_params)) => {
+      let clear_counters = async fn() raise MigrationError {
+        @storage.clear_internal_state_in_tx(
+          @kernel.Cap::mint(),
+          tx,
+          handle_id,
+          [BooleanCounters],
+        ) catch {
+          err => raise MigrationError::Storage(err)
+        }
+      }
+      clear_counters()
+      let _ = tx.execute(dict_sql, dict_params) catch {
+        err => raise MigrationError::Driver(err)
+      }
+      // A NUL in the id of a host, which only SQLite stores, stays as it is in
+      // the key the statement writes. No key contains one: rebuild by rows.
+      if d is Sqlite {
+        let qkey = d.quote_identifier("key")
+        let not_keys = tx.query(
+          "SELECT 1 FROM " +
+          d.quote_identifier(@storage.real_dictionary_table_name) +
+          " WHERE instr(" +
+          qkey +
+          ", " +
+          d.placeholder(1) +
+          ") = 1 AND instr(CAST(" +
+          qkey +
+          " AS BLOB), X'00') > 0 LIMIT 1",
+          [
+            @driver.SqlValue::Text(
+              @storage.internal_state_namespace(BooleanCounters, handle_id),
+            ),
+          ],
+        ) catch {
+          err => raise MigrationError::Driver(err)
+        }
+        if not_keys.length() > 0 {
+          clear_counters()
+          return false
+        }
+      }
+    }
+    None => ()
+  }
   let sql = "UPDATE " +
     d.quote_identifier(host_spec.table_name) +
     " AS h SET " +
@@ -2701,19 +2731,6 @@ async fn try_recompute_abelian_agg_set_sql_in_tx(
     host_where_sql
   let _ = tx.execute(sql, params) catch {
     err => raise MigrationError::Driver(err)
-  }
-  match bool_dict_sync {
-    Some((dict_sql, dict_params)) => {
-      @storage.clear_internal_state_in_tx(@kernel.Cap::mint(), tx, handle_id, [
-        BooleanCounters,
-      ]) catch {
-        err => raise MigrationError::Storage(err)
-      }
-      let _ = tx.execute(dict_sql, dict_params) catch {
-        err => raise MigrationError::Driver(err)
-      }
-    }
-    None => ()
   }
   record_set_based_sql_backfill_opt(stats)
   true
