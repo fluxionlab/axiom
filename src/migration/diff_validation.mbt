@@ -273,8 +273,7 @@ fn effective_requirements_for_approved_plan(
           }
         }
         if !use_simulated_scopes &&
-          c.target_kind == "property" &&
-          c.target_property == Some(@core.hard_deletion_property_name) &&
+          c.decides_existence() &&
           record_existed_in_manifest(previous_manifest, c.target_record) {
           let k = "destructive-scope:" + c.data_context + ":" + c.target_record
           if !out_map.contains(k) {
@@ -408,8 +407,7 @@ fn get_recompute_blocking_changes(
         if c.computation_type == "ScopedSequence" {
           continue
         }
-        if c.target_kind == "property" &&
-          c.target_property == Some(@core.hard_deletion_property_name) &&
+        if c.decides_existence() &&
           record_existed_in_manifest(previous_manifest, c.target_record) &&
           !has_destructive_scope(c.data_context) {
           blocking.push({

@@ -1776,15 +1776,6 @@ async fn clear_computation_internal_cache_in_tx(
 }
 
 ///|
-fn is_migration_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {
-  match val {
-    @driver.SqlValue::Bool(true) => true
-    @driver.SqlValue::Int(n) => n != 0L
-    _ => false
-  }
-}
-
-///|
 fn strip_property_from_record(
   rec : @storage.Record,
   prop_name : String,
@@ -2635,112 +2626,18 @@ async fn write_migration_scalar_value_in_tx(
         emitted_out.push(event)
       }
     }
-    @runtime.ComputationTarget::Property(entity~, property~) => {
-      authorize_rebuild_write(
-        storage,
-        owner,
-        RecordColumns(record=entity, columns=[property]),
-      )
-      match host_id {
-        Some(rid) =>
-          if property == @core.hard_deletion_property_name &&
-            is_migration_hard_deletion_truthy(new_val) {
-            if storage.table_map.is_relation_or_relation_view(entity) {
-              let existing = storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
-                err => raise MigrationError::Storage(err)
-              }
-              match existing {
-                None => ()
-                Some(rec) =>
-                  match
-                    (
-                      rec.get("source_id").bind(@driver.SqlValue::as_text),
-                      rec.get("target_id").bind(@driver.SqlValue::as_text),
-                    ) {
-                    (Some(src_id), Some(tgt_id)) => {
-                      let _ = storage.delete_relation_in_tx(
-                        @kernel.Cap::mint(),
-                        tx,
-                        entity,
-                        src_id,
-                        tgt_id,
-                        emitted_out,
-                      ) catch {
-                        err => raise MigrationError::Storage(err)
-                      }
-                    }
-                    _ => ()
-                  }
-              }
-            } else {
-              let existing = storage.find_one_in_tx(
-                tx,
-                entity,
-                @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-              ) catch {
-                err => raise MigrationError::Storage(err)
-              }
-              match existing {
-                None => ()
-                Some(_) => {
-                  let _ = storage.delete_in_tx(
-                    @kernel.Cap::mint(),
-                    tx,
-                    entity,
-                    @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-                    emitted_out,
-                  ) catch {
-                    err => raise MigrationError::Storage(err)
-                  }
-                }
-              }
-            }
-          } else if storage.table_map.is_relation_or_relation_view(entity) {
-            let existing = storage.find_relation_by_id_in_tx(tx, entity, rid) catch {
-              err => raise MigrationError::Storage(err)
-            }
-            match existing {
-              None => ()
-              Some(rec) =>
-                if rec.get(property) != Some(new_val) {
-                  write_computation_columns_in_tx(
-                    storage,
-                    tx,
-                    owner,
-                    entity,
-                    rid,
-                    Map([(property, new_val)]),
-                    emitted_out,
-                  )
-                }
-            }
-          } else {
-            let existing = storage.find_one_in_tx(
-              tx,
-              entity,
-              @storage.MatchExp::Eq("id", @driver.SqlValue::Text(rid)),
-            ) catch {
-              err => raise MigrationError::Storage(err)
-            }
-            match existing {
-              None => ()
-              Some(rec) =>
-                if rec.get(property) != Some(new_val) {
-                  write_computation_columns_in_tx(
-                    storage,
-                    tx,
-                    owner,
-                    entity,
-                    rid,
-                    Map([(property, new_val)]),
-                    emitted_out,
-                  )
-                }
-            }
-          }
-        None => ()
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      if host_id is Some(id) {
+        write_computation_columns_in_tx(
+          storage,
+          tx,
+          owner,
+          entity,
+          id,
+          Map([(property, new_val)]),
+          emitted_out,
+        )
       }
-    }
     @runtime.ComputationTarget::Properties(..)
     | @runtime.ComputationTarget::Entity(_)
     | @runtime.ComputationTarget::Relation(_) => ()
@@ -3708,9 +3605,7 @@ async fn run_migration_recomputations_in_tx(
     // Enforce-mode existence gate for hard-deletion properties on pre-existing hosts.
     match audit {
       Some(a) if a.mode == MigrationAuditMode::Enforce =>
-        if comp_manifest.target_kind == "property" &&
-          comp_manifest.target_property ==
-          Some(@core.hard_deletion_property_name) {
+        if comp_manifest.decides_existence() {
           match
             get_destructive_scope_record_name(
               comp_manifest, item, previous_manifest,

@@ -193,9 +193,11 @@ async test "a rebuild that would delete a row nobody approved deletes nothing" {
           }
           let before = rwa_rows(driver, "Out")
           let outcome = hdo_migrate(engine, ctrl, diff, batch_size, true)
+          // Named as executed and not approved, or as expected and not approved.
           let refused = match outcome {
-            Some(DestructiveComputedOutput(unexpected_ids~, ..)) =>
-              unexpected_ids == [if late { "y1" } else { "x2" }]
+            Some(DestructiveComputedOutput(unexpected_ids~, missing_ids~, ..)) =>
+              [..unexpected_ids, ..missing_ids] ==
+              [if late { "y1" } else { "x2" }]
             _ => false
           }
           if !refused || rwa_rows(driver, "Out") != before {

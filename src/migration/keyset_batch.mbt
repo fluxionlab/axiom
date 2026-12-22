@@ -370,8 +370,8 @@ fn check_recompute_batch_fault_opt(
 /// Determines whether a migration plan contains any atomic-rollback-coupled items (atomic rollback coupling rules
 /// (a) & (b)) that MUST execute Phase 2..4 inside a single `SERIALIZABLE` atomic transaction
 /// (with internal Keyset pagination) rather than across committed short transactions:
-/// - (a) Any destructive deletion audit, `DestructiveScope`, `_isDeleted_` hard-deletion
-///   property, `Transform` / `Entity` / `Relation` computed output, or `Entity`/`Relation`
+/// - (a) Any destructive deletion audit, `DestructiveScope`, target with
+///   `_isDeleted_`, `Transform` / `Entity` / `Relation` computed output, or `Entity`/`Relation`
 ///   takeover;
 /// - (b) Any constraint tightening/rebuild (`Unique` / `PartialUnique` / `Check` / `NonNull`)
 ///   on an existing retained table.
@@ -412,7 +412,7 @@ fn has_atomic_rollback_coupling(
         if c.target_kind == "entity" || c.target_kind == "relation" {
           return true
         }
-        if c.target_property == Some(@core.hard_deletion_property_name) {
+        if c.decides_existence() {
           return true
         }
         if c.computation_type == "Transform" {

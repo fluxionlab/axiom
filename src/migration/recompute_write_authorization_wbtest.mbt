@@ -96,7 +96,8 @@ async fn rwa_rows(
 }
 
 ///|
-/// Migrates to `ctrl` with every decision asked for approved; gives the error.
+/// Migrates to `ctrl` with every decision asked for approved, except that of
+/// deletions only those in `deletions` are; gives the error.
 async fn rwa_migrate(
   engine : MigrationEngine,
   ctrl : @runtime.Controller,
@@ -104,7 +105,7 @@ async fn rwa_migrate(
   comp_overrides~ : Map[String, ComputationDecisionKind] = Map([]),
   state_mappings~ : Map[String, Map[String, String?]] = Map([]),
   handlers~ : MigrationHandlers = MigrationHandlers::empty(),
-  more_decisions~ : Array[MigrationDecision] = [],
+  deletions~ : Array[MigrationDecision] = [],
 ) -> MigrationError? {
   try {
     let diff = engine.generate_migration_diff(ctrl)
@@ -113,11 +114,20 @@ async fn rwa_migrate(
       comp_overrides~,
       state_mappings~,
     )
-    decisions.append(more_decisions)
     let _ = engine.migrate(
       ctrl,
       options=MigrationOptions::new(
-        approved_diff=Some(approve_migration_diff(diff, decisions)),
+        approved_diff=Some(
+          approve_migration_diff(
+            diff,
+            [
+              ..decisions.filter(d => {
+                !(d is MigrationDecision::DestructiveScope(..))
+              }),
+              ..deletions,
+            ],
+          ),
+        ),
         batch_size~,
         handlers~,
       ),
@@ -405,7 +415,7 @@ async fn rwa_remap_jobs(
     batch_size,
     comp_overrides=Map([("m", decision), (ctx, decision)]),
     state_mappings=Map([(ctx, Map([("stuck", Some("over"))]))]),
-    more_decisions=match deleted {
+    deletions=match deleted {
       None => []
       Some(ids) =>
         [

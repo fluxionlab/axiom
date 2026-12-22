@@ -44,8 +44,20 @@ fn authorize_rebuild_write(
 }
 
 ///|
+fn is_hard_deletion_truthy(value : @driver.SqlValue) -> Bool {
+  match value {
+    Bool(true) => true
+    Int(n) => n != 0L
+    _ => false
+  }
+}
+
+///|
 /// Writes `patch` for `owner` into the row `id` of `record`, an entity or a
-/// relation.
+/// relation, as the scheduler does with a patch it is given: a patch that sets
+/// `_isDeleted_` deletes the row, any other changes the columns whose value
+/// differs. Every column or entry a rebuild gives a value of its own goes
+/// through here or through `write_migration_scalar_value_in_tx`.
 async fn write_computation_columns_in_tx(
   storage : @storage.ERStorage,
   tx : &@driver.TransactionConn,
@@ -60,26 +72,52 @@ async fn write_computation_columns_in_tx(
     owner,
     RecordColumns(record~, columns=patch.keys().collect()),
   )
-  if storage.table_map.is_relation_or_relation_view(record) {
+  let cap = @kernel.Cap::mint()
+  let is_relation = storage.table_map.is_relation_or_relation_view(record)
+  let by_id = @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id))
+  let found = try {
+    if is_relation {
+      storage.find_relation_by_id_in_tx(tx, record, id)
+    } else {
+      storage.find_one_in_tx(tx, record, by_id)
+    }
+  } catch {
+    err => raise MigrationError::Storage(err)
+  }
+  guard found is Some(row) else { return }
+  if patch.get(@core.hard_deletion_property_name) is Some(value) &&
+    is_hard_deletion_truthy(value) {
+    if !is_relation {
+      let _ = storage.delete_in_tx(cap, tx, record, by_id, emitted_out) catch {
+        err => raise MigrationError::Storage(err)
+      }
+    } else if row.get("source_id") is Some(Text(source_id)) &&
+      row.get("target_id") is Some(Text(target_id)) {
+      let _ = storage.delete_relation_in_tx(
+        cap, tx, record, source_id, target_id, emitted_out,
+      ) catch {
+        err => raise MigrationError::Storage(err)
+      }
+    }
+    return
+  }
+  let changed : Map[String, @driver.SqlValue] = Map([])
+  for column, value in patch {
+    if row.get(column) != Some(value) {
+      changed[column] = value
+    }
+  }
+  if changed.is_empty() {
+    return
+  }
+  if is_relation {
     let _ = storage.update_relation_by_id_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      record,
-      id,
-      patch,
-      emitted_out,
+      cap, tx, record, id, changed, emitted_out,
     ) catch {
       err => raise MigrationError::Storage(err)
     }
   } else {
-    let _ = storage.update_in_tx(
-      @kernel.Cap::mint(),
-      tx,
-      record,
-      @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)),
-      patch,
-      emitted_out,
-    ) catch {
+    let _ = storage.update_in_tx(cap, tx, record, by_id, changed, emitted_out) catch {
       err => raise MigrationError::Storage(err)
     }
   }
