@@ -72,3 +72,5 @@
 | HX-192 | M-04 第 (6c) 步新增（设计 D-19「拒绝归属到谁」，账本 N-104 (4)） | `output_write_error` | `src/runtime/pkg.generated.mbti:35`（定义 `src/runtime/write_authorization.mbt:356`–`:374`；位置取自提交 c74be0f） | 无：纯函数，把一个错误换成另一个错误 | 未归类 | 契约 1 B (5)：本步补行，M-04 第 (8) 步裁定（同上）。公开是因为内建计算、异步引擎与迁移三个包都要用同一处定义。 |
 | HX-193 | M-04 第 (6c) 步新增（设计第 6 节 M-04 (6)，账本 N-80 (6)） | `ERStorage::change_global_value_in_tx` | `src/storage/pkg.generated.mbti:275`（定义 `src/storage/global_state.mbt:393`–`:424`；位置取自提交 c74be0f） | 是：调 `ERStorage::set_global_value_in_tx`；签名含 `@kernel.Cap` | 未归类 | 契约 1 B (5)：本步补行，M-04 第 (8) 步裁定（同上）。与它调用的入口同闸；多出的是比较与事件。 |
 | HX-194 | M-04 第 (6c) 步由私有改为公开（设计第 6 节 M-04 (6)，账本 N-86） | `ComputationTarget::of_binding_target` | `src/runtime/pkg.generated.mbti:354`（定义 `src/runtime/protocol.mbt:74`–`:86`；位置取自提交 c74be0f） | 无：纯函数，由绑定的目标得出计算的目标 | 未归类 | 契约 1 B (5)：本步补行，M-04 第 (8) 步裁定（同上）。异步引擎里相同的 `declared_target` 并入它。 |
+
+M-04 第 (6c) 步的迁移一侧（第 53 圈 B 路）没有新增、删除或改动公开符号，留给它的编号 HX-230 起没有用。迁移包内部替计算写入的声明列在台账 `docs/escaped-defects/2026-12-22-migration-writes-what-a-computation-does-not-own.md` 的普查表里。
