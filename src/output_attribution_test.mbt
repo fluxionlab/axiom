@@ -163,22 +163,37 @@ fn oat_schema(
 }
 
 ///|
-/// Creates a source row in the mode `first`, then, unless `second` is empty,
-/// changes the row to that mode. Returns what the last of them came to and the
-/// rows `w` has afterwards. With `itself`, an asynchronous `w` writes the row
+/// When the source row of the mode `extra` comes to `w`.
+priv enum OatWhen {
+  /// It is created so.
+  Created
+  /// It was created in the mode `own` and is changed; the row `w` has for it is
+  /// kept.
+  Changed
+  /// The same, and its peer changes too: a link of `w` gets another end.
+  Moved
+  /// It was changed so while `w` did not look, and `w` computes in full at the
+  /// next `setup`.
+  SetUp
+}
+
+///|
+/// Creates a source row and does with it what `at` says. Returns what each step
+/// came to and the rows `w` has afterwards. With `itself`, an asynchronous `w` writes the row
 /// through its context and does not return it.
 async fn oat_run(
   driver : &@driver.DatabaseDriver,
   via : OatVia,
   relation : Bool,
-  first : String,
-  second : String,
+  at : OatWhen,
   extra : String,
   itself : Bool,
 ) -> String raise Error {
   let config = @core.AsyncConfig::new()
   let schema = oat_schema(via, relation, config)
+  let blind : Ref[Bool] = Ref(false)
   let row = fn(source : @storage.Record) {
+    let extra = if blind.val { "note" } else { extra }
     if relation {
       let (s, t) = oat_ends(source)
       @computations.TransformRowOutput::relation(
@@ -214,14 +229,17 @@ async fn oat_run(
       })
     _ => ()
   }
-  let ctrl = @runtime.Controller::new(
-    schema,
-    driver,
-    registry=@computations.builtin_computation_registry(
+  let controller = fn() {
+    @runtime.Controller::new(
       schema,
-      callbacks=Some(cbs),
-    ),
-  )
+      driver,
+      registry=@computations.builtin_computation_registry(
+        schema,
+        callbacks=Some(cbs),
+      ),
+    )
+  }
+  let ctrl = controller()
   let engine = @async_computations.AsyncComputationEngine::new()
   if via.is_async() {
     let write_itself = async fn(
@@ -339,22 +357,42 @@ async fn oat_run(
       err => oat_outcome(err)
     }
   }
-  let mut outcome = step(async fn() {
+  let create = async fn(mode : String) raise Error {
     let _ = tw.create_fact(
       "Src",
-      Map([("peer", oat_text(peer.unwrap_or(""))), ("mode", oat_text(first))]),
+      Map([("peer", oat_text(peer.unwrap_or(""))), ("mode", oat_text(mode))]),
     )
-  })
-  if second != "" {
-    outcome = outcome +
-      ", " +
-      step(async fn() {
-        let _ = tw.update_fact(
-          "Src",
-          @storage.MatchExp::All,
-          Map([("mode", oat_text(second))]),
-        )
-      })
+  }
+  let change = async fn(patch : Map[String, @driver.SqlValue]) raise Error {
+    let _ = tw.update_fact("Src", @storage.MatchExp::All, patch)
+  }
+  let outcomes = match at {
+    Created => [step(() => create("extra"))]
+    Changed =>
+      [
+        step(() => create("own")),
+        step(() => change(Map([("mode", oat_text("extra"))]))),
+      ]
+    Moved => {
+      let other = tw.create_fact("Peer", Map([("label", oat_text("q"))])).id()
+      [
+        step(() => create("own")),
+        step(() => {
+          change(
+            Map([
+              ("mode", oat_text("extra")),
+              ("peer", oat_text(other.unwrap_or(""))),
+            ]),
+          )
+        }),
+      ]
+    }
+    SetUp => {
+      blind.val = true
+      let created = step(() => create("extra"))
+      blind.val = false
+      [created, step(() => controller().setup())]
+    }
   }
   let left = if relation {
     ctrl.find_relations("Lk")
@@ -366,7 +404,7 @@ async fn oat_run(
     .map(fn(c) { r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-") })
     .join("/")
   })
-  outcome + " [" + shown.join(" ") + "]"
+  outcomes.join(", ") + " [" + shown.join(" ") + "]"
 }
 
 ///|
@@ -415,8 +453,7 @@ let oat_all : Array[OatVia] = [
 async fn oat_check(
   label : String,
   vias : Array[OatVia],
-  first : String,
-  second : String,
+  at : OatWhen,
   extra : String,
   itself : Bool,
   expected : (String) -> String,
@@ -430,7 +467,7 @@ async fn oat_check(
       actual.push(
         name +
         oat_on_both("\{label}_\{i}_\{record.to_lower()}", async fn(driver) {
-          oat_run(driver, via, relation, first, second, extra, itself)
+          oat_run(driver, via, relation, at, extra, itself)
         }),
       )
       wanted.push(name + expected(record))
@@ -441,7 +478,7 @@ async fn oat_check(
 
 ///|
 async test "output attribution: a returned row with a column of another computation is the failure of the one that returned it" {
-  oat_check("made", oat_all, "extra", "", "tagged", false, fn(record) {
+  oat_check("made", oat_all, Created, "tagged", false, fn(record) {
     "w failed (output attempted to write unowned property 'tagged' on '\{record}') []"
   })
 }
@@ -452,8 +489,7 @@ async test "output attribution: the same for a row that exists already" {
     "kept",
     // An event track only adds rows.
     [DataTrack, Projection, AsyncAtOnce, AsyncResolved, AsyncDelivered],
-    "own",
-    "extra",
+    Changed,
     "tagged",
     false,
     fn(record) {
@@ -463,8 +499,31 @@ async test "output attribution: the same for a row that exists already" {
 }
 
 ///|
+async test "output attribution: the same for a link that gets another end" {
+  oat_check(
+    "moved",
+    [DataTrack, Projection, AsyncAtOnce, AsyncResolved, AsyncDelivered],
+    Moved,
+    "tagged",
+    false,
+    fn(record) {
+      "written, w failed (output attempted to write unowned property 'tagged' on '\{record}') [c/first/-]"
+    },
+  )
+}
+
+///|
+async test "output attribution: the same when setup computes in full" {
+  oat_check("setup", [DataTrack, Projection], SetUp, "tagged", false, fn(
+    record,
+  ) {
+    "written, w failed (output attempted to write unowned property 'tagged' on '\{record}') [c/forged/-]"
+  })
+}
+
+///|
 async test "output attribution: a returned row with a column nothing declares" {
-  oat_check("none", oat_all, "extra", "", "absent", false, fn(record) {
+  oat_check("none", oat_all, Created, "absent", false, fn(record) {
     "w failed (output attempted to write unknown property 'absent' on '\{record}') []"
   })
 }
@@ -474,8 +533,7 @@ async test "output attribution: a write the computation asks for itself is refus
   oat_check(
     "self",
     [AsyncAtOnce, AsyncResolved, AsyncDelivered],
-    "extra",
-    "",
+    Created,
     "tagged",
     true,
     fn(record) { "refused(\{record}.tagged) []" },
@@ -484,7 +542,7 @@ async test "output attribution: a write the computation asks for itself is refus
 
 ///|
 async test "output attribution: a returned row with the columns of the computation is written" {
-  oat_check("fine", oat_all, "own", "", "tagged", false, fn(_record) {
-    "written [c/first/-]"
+  oat_check("fine", oat_all, Created, "note", false, fn(_record) {
+    "written [c/forged/-]"
   })
 }
