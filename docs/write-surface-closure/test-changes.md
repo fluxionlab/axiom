@@ -607,12 +607,12 @@
 |---|---|---|---|---|---|---|---|
 | 筛 C2-07 | `src/async_computations/async_concurrency_and_retry_test.mbt` | `Real PostgreSQL multi-connection concurrent handle_async_return delivery (same-task race, dual-order same-partition race, TOCTOU stale-overwrite prevention, and 5-way reverse-order deadlock freedom)` | 116–842 | 116–842 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-08 | `src/async_computations/async_freshness_and_orphan_test.mbt` | `run_c1_s5_orphan_parking_and_displacement` | 1160–2112 | 1160–2112 | 是 | 是 | M-06 |
-| 筛 C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | 是 | 是 | M-05 |
+| 筛 C2-09 | `src/async_computations/external_process_test.mbt` | `run_c03_full_lifecycle_suite` | 1083–1818 | 1083–1818 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-10 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_direct_hooks_suite` | 194–504 | 194–504 | 是 | 是 | M-06 |
 | 筛 C2-11 | `src/async_computations/v21_bt_hooks_and_atomic_baseline_test.mbt` | `run_bt_with_savepoint_suite` | 1079–1420 | 893–1208 | 否 | 是 | M-06 |
 | 筛 C2-12 | `src/computations/agg_differential_oracle_test.mbt` | `run_m01_agg_diff_oracle_seed` | 1975–2879 | 1975–2879 | 是 | 是 | M-06 |
-| 筛 C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | 是 | 是 | M-05 |
-| 筛 C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | 是 | 是 | M-05 |
+| 筛 C2-13 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q1_scoped_sequence_suite` | 6–1243 | 6–1243 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-14 | `src/computations/scoped_sequence_contract_test.mbt` | `verify_q04_c2_q2_custom_event_and_registry_suite` | 1259–1895 | 1259–1895 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-15 | `src/computations/scoped_sequence_host_boundary_test.mbt` | `verify_r1_allowed_host_topologies` | 257–1777 | 257–1777 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-16 | `src/computations/transform_contract_test.mbt` | `verify_q04_c1_t1_data_track_suite` | 68–1081 | 68–1081 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-17 | `src/computations/v21_ivm_auto_host_and_rsm_cas_test.mbt` | `run_v21_auto_create_host_matrix` | 355–881 | 355–881 | 是 | 是 | M-06 |
@@ -635,19 +635,19 @@
 | 筛 C2-34 | `src/migration/migration_generative_fuzz_wbtest.mbt` | `run_generative_fuzz_seed` | 530–1436 | 530–1436 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-35 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `run_c02_02_sqlite_promotion_suite` | 847–1219 | 847–1219 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
 | 筛 C2-36 | `src/migration/v2_column_promotion_and_takeover_wbtest.mbt` | `SQLite Phase 1/Phase 2 unique constraint & managed index lifecycle boundary: kill-resume, rollback preservation, join-table & scaled PartialUnique` | 1761–2306 | 1761–2306 | 是 | 是 | M-05 第 (6) 步第二批（第 46 圈） |
-| 筛 C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | 是 | 是 | M-05 |
-| 筛 C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | 是 | 是 | M-05 |
-| 筛 C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | 是 | 是 | M-05 |
-| 筛 C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | 是 | 是 | M-05 |
-| 筛 C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | 是 | 是 | M-05 |
-| 筛 C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | 是 | 是 | M-05 |
-| 筛 C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | 是 | 是 | M-05 |
+| 筛 C2-37 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_controller_run` | 318–355 | 318–355 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-38 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_keyed_run` | 707–739 | 707–739 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-39 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_host_run` | 1182–1233 | 1182–1233 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-40 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_relation_transform_run` | 1250–1351 | 1250–1351 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-41 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_ordering_run` | 1522–1597 | 1522–1597 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-42 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_run` | 1616–1651 | 1616–1651 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-43 | `src/now_ms_default_insert_paths_test.mbt` | `nmd_merged_relation_run` | 1653–1727 | 1653–1727 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-44 | `src/pg_full_stack_transactions_e2e_test.mbt` | `run_full_stack_tx_e2e` | 116–520 | 116–520 | 是 | 是 | M-06 |
 | 筛 C2-45 | `src/runtime/async_hook_test.mbt` | `AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, storage-tx, BT, and retention paths` | 59–149 | 59–149 | 是 | 是 | M-06 |
 | 筛 C2-46 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_ep_coownership_guard_matrix` | 27–790 | 27–790 | 是 | 是 | M-06 |
 | 筛 C2-47 | `src/runtime/external_process_coownership_guard_test.mbt` | `run_merged_ep_member_rsm_version_guard_case` | 806–1099 | 806–1099 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
-| 筛 C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | 是 | 是 | M-05 |
-| 筛 C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | 是 | 是 | M-05 |
+| 筛 C2-48 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions` | 933–1167 | 933–1167 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
+| 筛 C2-49 | `src/runtime/runtime_test.mbt` | `DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations` | 1771–2073 | 1771–2073 | 是 | 是 | M-05 第 (6) 步第三批第一部分（第 51 圈） |
 | 筛 C2-50 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_single_dispatch_suite` | 175–573 | 175–573 | 是 | 是 | M-06 |
 | 筛 C2-51 | `src/runtime/v21_transactional_audit_test.mbt` | `run_tx_audit_business_tx_suite` | 575–861 | 575–861 | 是 | 是 | M-06 |
 | 筛 C2-52 | `src/runtime/v2_hierarchy_retention_audit_test.mbt` | `Controller::maintain_entity_retention SQL ROW_NUMBER() window Cap (0-SELECT direct DELETE vs ID-only subscribed propagate + bad-oracle self-check) on SQLite and PostgreSQL 18.4` | 656–852 | 656–852 | 是 | 是 | M-05 第 (6) 步首批（第 46 圈） |
@@ -803,6 +803,59 @@
 - **判断数。** 按设计第 6 节「契约 3 C 类的判断数」第二条：17 个单元的处置都是留在测试支撑入口，行范围经反向替换后与基线逐字节相同（下一条），各整体计 1。合计 17 个判断，每单元 1.0。
 - **反向还原（契约 3 B 类）。** `evidence/cycle-40/lane-a/rev_compare.py` 在 `f8e47e5` 上：自 `e225a67` 起改动或新增 150 个文件；不在所列第二类范围内的差异块仍是那 14 块。筛选表：60 个单元里与基线逐字节相同 58、不同 2（C2-11、C2-59），未知 0；本批 17 个单元两栏都是 yes（`evidence/cycle-46/lane-b2/rev-compare-f8e47e5.txt`）。本步不改测试文件，所以步提交上的结果与之相同。
 - **测试数。** 本步没有增删测试块。`ci.sh` 在派发提交 `f8e47e5` 的树上退出码 0，82 / 857 / 824，与首批之后相同（`evidence/cycle-46/lane-b2/ci-f8e47e5.txt`）；本步只改 `docs/`。
+
+### M-05 第 (6) 步第三批第一部分：十二个单元（第 51 圈 B 路）
+
+被删除的符号同第 (5) 步一节。本批单元在第 (1b) 步已改经测试支撑入口；本批没有处置为迁移或删除的组，所以没有改测试文件。
+
+- **取批。** 按账本 N-82 (3) 所列次序（C2-09、C2-13、C2-14、C2-37–C2-43、C2-48、C2-49、C2-64）取整单元，到再取一个就超过 12 个判断为止。取到 C2-49 为 12 个判断（见下文「判断数」），C2-64 留给第二部分。
+- **组的数法。** 同首批、第二批两节。
+- **读的版本。** 原文读基线 `e225a67`，表中行号都是基线行号；产品代码读派发提交 `648c0d3`。本批单元在本步都未改。
+- **共用的依据。** 「理由」一栏的 (a)–(e) 沿用第二批一节的定义。在 `648c0d3` 上重新核对的结果：
+  - (a) 仍成立：`test_writer.mbt` 自 `f8e47e5` 起未改；`evidence/cycle-40/lane-a/acceptor/body_cmp.py . aefaae5 648c0d3` 的结果（`evidence/cycle-51/lane-b/body-cmp-648c0d3.txt`）是六个方法体归一后相同，`delete_relation` 只差末尾一个空行。第二批一节写的脚本路径少了 `acceptor/` 一级。
+  - (b)、(d) 所引 `test_writer.mbt`、`controller.mbt` 的行号不变；`protocol.mbt` 的行号移到 `visibility_allows_co_owned_write` 2223–2231、`check_action_create` 2258–2292、`check_action_update` 2299–2341，内容与第二批所述一致。
+  - 本批新增一条：**(f) 建行时钟。** `TestWriter` 的每次写入在开始时读一次时钟（`create_fact` 34 行、`create_facts_batch` 120 行、`create_relation` 325 行），把这一个读数交给共用的建行助手（40、127、330 行），也交给本次传播（48、136、340 行起），所以计算在同一次写入里建的行用同一个读数。`NowMs` 默认值、它与状态机初始规则的先后、合并输入上的共有默认值，都在 `src/runtime/row_insert.mbt` 的助手里解析；交互之内的 `ActionWriteContext` 用派发的读数 `current_ms` 调用同一组助手（`controller.mbt` 519、665 行）。
+- **判别**（`evidence/cycle-51/lane-b/variants.py`，输出 `variants-648c0d3.txt`；只在 `648c0d3` 的暂存副本里改代码）。脚本在每个被删调用处与 `TestWriter` 的每个写方法里加打印，记下该处是否执行到、返回还是报了哪个错；并让每条 `assert_*` 各自报告成立与否，所以一次运行给出单元里每条断言的结果。替换处数与预期不符时，该变体不运行。对照在 SQLite 与 PostgreSQL 上各跑一遍（C2-48、C2-49 只有 SQLite，C2-09 一个测试块跑两种库），变体只跑 SQLite 块（C2-09 同前）。对照里，12 个单元的 90 处被删调用全部执行到，全部断言成立；断言报错的调用，错误都出自该次写入本身，不出自同一单元的 `setup()`。各理由的判别如下，行号是断言行：
+  - **(b)** 删去 `TestWriter` 的七行守卫（`tw-no-guard`）：C2-09 的 1159、1180，C2-13 的 778，C2-48 的七条与 C2-49 的六条直接写入断言都不成立。漏进来的行还带来后果：C2-09 的 1263、1267、1275、1683 不成立，测试随后中止，1704 起的八条执行不到；C2-48 的 1149 不成立，1156 撞唯一约束，1162 执行不到；C2-49 的 2033、2067 不成立。没有 (b) 组的单元全部成立。让守卫多拦普通字段（`tw-guard-too-strict`，拒绝 `author` 与 `weight`）：C2-48 的 1156、C2-49 的 1887 被拒，1162、1895 执行不到。只放开交互一侧的守卫（`awc-no-guard`）：上述直接写入断言都成立，不成立的是同单元里经交互派发的断言（C2-48 的 1147、1149、1150，C2-49 的 2032–2034、2066–2068）。
+  - **(c)** 把 `TestWriter` 交出的 `create_fact`、`create_facts_batch` 错误换成别的错误（`tw-mask-error`）：C2-13 的 735、751，C2-14 的 1625、1682，C2-41 的 1580、1590 不成立，(b) 组的断言仍成立（守卫在被换的 `catch` 之前报错）。
+  - **(a) 的「每次调用自开一个事务」** 让传播失败的 `create_fact` 先提交、再报错（`tw-commit-then-raise`）：C2-13 的 752、C2-14 的 1626 不成立；C2-41 全部成立，因为它的错误出自建行，不出自传播。
+  - **(d)** 放宽 C2-41 声明的 `CheckConstraint`（`decl-check-loose`）：1580、1581、1590、1591、1596 不成立。
+  - **(e)** 去掉 `TestWriter` 的传播（`tw-no-propagate`）：C2-13 有 27 条、C2-14 有 11 条、C2-38 两条、C2-39 一条断言不成立；其余单元全部成立，它们的被删写入不靠传播影响断言。改计算本身：序号的起始值加一（`seq-first-value-plus-1`）使 C2-13 有 20 条不成立，C2-14 全部成立；事件依赖不再匹配（`custom-event-never-matches`）使 C2-14 有 11 条不成立，C2-13 只有 551 不成立。逐处略去写入的结果（`drop-*`）写在表里。
+  - **(f)** `TestWriter` 的时钟读数加一（`tw-clock-plus-1`）：C2-37、C2-38、C2-39、C2-41、C2-42、C2-43 都有断言不成立，C2-40 与同文件经交互写入的 `nmd_handler_run`（294–306）成立。交互写入的读数加一（`awc-clock-plus-1`）：只有 `nmd_handler_run` 不成立。计算建行的读数加一（`computation-clock-plus-1`）：C2-38、C2-39、C2-40 不成立，其余成立。逐个去掉建行助手里的时钟解析（`no-clock-*`、`rules-before-clock`）：不成立的单元见表。
+
+| 单元 | 组 | 基线行 | 原断言表达的行为 | 处置 | 理由 |
+|---|---|---|---|---|---|
+| C2-09 | G1 播种账户 | 1131（经 `total_held` 的断言 1253、1507、1676、1720） | 账户 `acc_1` 的 `total_held` 随作业的创建、结算与超时退款收敛 | 留在测试支撑入口 | (e)：写入只放入账户一行，作业的创建、结算与退款都经派发、`settle_external_process` 与触发器。略去这一处，测试在第一次读回账户时中止，1253 起的断言都执行不到 |
+| C2-09 | G2 守卫拦截派生列与共有列 | 1142（断言 1159）、1163（断言 1180） | 直接写 `attempt_fence`、直接写共有的 `status` 都报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)：直接写入走 `check_write`，共有列 `status` 也不放行 |
+| C2-13 | G1 序号的旧数据 | 292、300、308、316（断言 395、416、458、484） | `initialize_from` 取同范围内满足条件的最大值：20 与 34 取 34，作废的 999 不计；`small` 的旧值 4 低于起点，仍从初始值 10 开始 | 留在测试支撑入口 | (e)。单独略去 300 时 395、458、484 不成立。292、308、316 是「不应改变结果」的输入，单独略去时断言都成立；把取最大改为取最小、不看条件、不与初始值比较，则分别使 395 等三条、395 等三条、416 不成立 |
+| C2-13 | G2 各宿主上的建行、改行与建链 | 325、333、341、350、358、366；376、397、418；439、466、491、515；554；571、575、579、580、581；650；885；1057；1167、1171、1175、1180、1187；1215、1219 | 条件不满足时 `seq_no` 为空且不耗号；同范围递增、换范围从初始值开始；下游求和与派生的收据编号；改 `rush` 不改已有序号；关系宿主；回滚后不漏号；手工值之后的计数；自播种；经关系取范围；合并实体共用计数 | 留在测试支撑入口 | (e)：被测对象是 `ScopedSequence` 的分配。554 的断言是「不变」，略去写入仍成立；让序号在改 `rush` 时重新分配，559 不成立。略去 1175 的建链，1180 报范围缺失。回滚（615 行起）与手工值（784、815、851 行起）几段用的是保留的存储入口与 `Scheduler`，不是被删写入 |
+| C2-13 | G3 范围缺失与类型不符 | 728（断言 735）、738（断言 751），整体断言 752 | 序号的范围值为空、不是字符串时，写入报 `ComputationFailed`，且不留下行 | 留在测试支撑入口 | (c)；752 另依据 (a) 的「每次调用自开一个事务」。`bad_ctrl.setup()` 在 `try` 之外，错误出自 728、738 的写入 |
+| C2-13 | G4 守卫拦截序号列 | 759（断言 778） | 直接写 `seq_no` 报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)。去掉守卫后写入仍失败，但错误换成序号计算的 `ComputationFailed`，断言认的是守卫的错误 |
+| C2-13 | G5 没有断言的写入 | 679（`try` 678–692） | 无。`order` 为空时 `match_exp` 为假，写入成功，`saw_missing_scope` 保持假，在 753 行被 `ignore` | 留在测试支撑入口 | 对照里这一处返回成功，不报错；略去它，全部断言仍成立。它只多建一行，不承载被断言的行为，保留是为了不改原文 |
+| C2-14 | G1 事件依赖去重 | 1544（断言 1552、1553、1557、1561）、1575（断言 1580、1590） | 同一事件命中两条 `event_deps` 只触发一次：审计 1 行、计数 1；`event_hits` 由 0 到 1；全局计数 12、14 | 留在测试支撑入口 | (e)：被测对象是 Custom 的事件匹配与去重 |
+| C2-14 | G2 供派发引用的标签 | 1596（断言 1609） | 经 `LinkOrderTag` 派发建链后有一条关系 | 留在测试支撑入口 | (e)：写入只提供派发载荷里的 `tag_id`；链由订阅派发事件的 Custom 回调在派发的传播里建出（1494 行），所以事件依赖不再匹配时 1609 不成立 |
+| C2-14 | G3 计算中止使写入回滚 | 1614（断言 1625，整体断言 1626–1628） | 审计回调报错时写入报 `ComputationFailed`，订单、审计与全局计数不变 | 留在测试支撑入口 | (c)；1626 依据 (a) 的事务边界。先提交再报错的变体里 1627、1628 仍成立：报错时审计行与全局计数都还没有写 |
+| C2-14 | G4 缺少 `apply_event` 回调 | 1672（断言 1682） | 宿主没有行时，第一个事件就使写入报 `ComputationFailed`，消息指出 `apply_event` | 留在测试支撑入口 | (c)。`miss_ctrl.setup()` 在 `try` 之外，错误出自 1672 的写入 |
+| C2-37 | G1 写入口的时钟读数 | 322、323、324、328、337、340（断言 347、351） | 每次写入在开始时读时钟（6000、6100、6200），一批共用一个读数；显式值与显式空值保留 | 留在测试支撑入口 | (f)：被测对象就是写入口的读数与三种建行形式，`TestWriter` 必须与被删入口一致（(a)），C2-38、C2-39、C2-41–C2-43 都依赖它。交互一侧的同一行为在同文件 `nmd_handler_run`。去掉单行、批量、建链三处的时钟解析，不成立的依次是 347、347、351 |
+| C2-38 | G1 键控投影建的行 | 713（三次，断言 724）、730（断言 735） | 投影行的时钟列用源写入的读数 12000，显式值与空值保留；改名后时钟列不变 | 留在测试支撑入口 | (e)，读数依据 (f)：行由 `KeyedProjection` 经 `upsert_entity_row_by_key_in_tx` 建出，去掉该处的时钟解析后两条都不成立。730 走的是投影对已有行的更新，不走 upsert；让这一更新改写时钟列，735 不成立 |
+| C2-39 | G1 自动建的宿主 | 1224、1227、1228（断言 1229） | 分组宿主的时钟列用第一个成员写入的读数：x 为 13000，y 为 13500；第二个 x 成员不改宿主 | 留在测试支撑入口 | (e)，读数依据 (f)：宿主由 `Count` 经 `ensure_entity_row_by_key_in_tx` 建出，去掉该处的时钟解析后 1229 不成立。1227 是「不应改变结果」的输入，单独略去时断言仍成立；让已有宿主被重写，断言不成立 |
+| C2-40 | G1 供派发引用的端点 | 1327、1332（断言 1347） | 关系 Transform 建的链用派发的读数 14000，显式值与空值保留 | 留在测试支撑入口 | (e)：写入只提供派发载荷里的 `doc_id`、`tag_id`。时钟值出自派发里的计算建行，与 `TestWriter` 的读数无关 |
+| C2-41 | G1 初始规则看到时钟值 | 1534、1535（断言 1548）、1551（断言 1569） | 状态机的 `initial_state_rules` 按本行的时钟值判定初始状态，单行与批量相同 | 留在测试支撑入口 | (f)：被测对象是建行助手里「先时钟、后初始规则」的次序；次序对调后 1548、1569 不成立 |
+| C2-41 | G2 约束按时钟值判定 | 1575（断言 1580、1581）、1583（断言 1590、1591）、1592（断言 1596） | 时钟值违反 `CheckConstraint` 时，单行与批量都被拒且不留下行；显式的 500 可写 | 留在测试支撑入口 | (d)，被判定的值依据 (f)：放宽约束后五条都不成立；去掉单行的时钟解析，1575 被接受，去掉批量的，1583 被接受。1592 是正向对照 |
+| C2-42 | G1 合并实体的具体输入 | 1643、1645、1646（断言 1647、1648、1650） | 具体输入得到 `common_properties` 声明的时钟默认值（17000、17100）与字面默认值 7，显式的 42 保留 | 留在测试支撑入口 | (f)：被测对象是合并输入上的默认值解析；去掉这一分支后 1647、1648 不成立，1650 的字面默认值由存储层给出，仍成立 |
+| C2-43 | G1 节点 | 1698（四次） | 供建链引用的端点 | 留在测试支撑入口 | (e) |
+| C2-43 | G2 合并关系的具体输入 | 1703、1710、1716（断言 1722、1723） | 具体关系得到 `common_properties` 声明的时钟默认值（21000、21100），显式的 42 保留 | 留在测试支撑入口 | (f)：去掉合并关系输入这一分支后两条都不成立，而 C2-42 仍成立 |
+| C2-48 | G1 播种 | 1004、1008 | 文章与标签供其后引用 | 留在测试支撑入口 | (e) |
+| C2-48 | G3 守卫放行普通关系属性 | 1156（断言 1162） | 只带非派生列 `weight` 的建链成功，读回一条关系 | 留在测试支撑入口 | (b) 的另一侧，以及 (a)：断言看的是这次写入自己建出的链，与 G2 相对，说明守卫只拦派生列。略去它，或让守卫连 `weight` 也拦，1162 都不成立或执行不到 |
+| C2-48 | G2 七次直接篡改被拦截 | 1018、1037、1054、1069、1082、1100、1112（断言 1032、1049、1065、1077、1095、1108、1120） | 直接建、改派生列，建、删派生实体，带派生列建链，建、删派生关系，都报 `DerivedFieldWriteForbidden` | 留在测试支撑入口 | (b)；交互一侧在同一单元 1123–1153，用 `write_ctx` 改派生列，断言整个派发回滚。1149 的「只有一篇文章」也要求 1018 的写入没有留下行 |
+| C2-49 | G1 播种 | 1875、1880 | 用户与档案供其后引用 | 留在测试支撑入口 | (e) |
+| C2-49 | G3 守卫放行普通内联外键 | 1887（断言 1895） | 写普通外键 `author` 成功，返回的记录带该值 | 留在测试支撑入口 | (b) 的另一侧，以及 (a)：断言看的是这次写入自己的返回值，与 G2 相对，说明守卫只拦派生的内联外键。让守卫连 `author` 也拦，1895 执行不到 |
+| C2-49 | G2 六次直接写派生内联外键被拦截 | 1900、1918、1935、1953、1970、1988（断言 1914、1930、1949、1965、1984、2000） | 多对一、一对多、一对一的派生内联外键在建行与改行时都不能写 | 留在测试支撑入口 | (b)；交互一侧在同一单元 2003–2071，覆盖多对一的建行与一对多的改行。2033、2067 的「只有一篇文章」也要求 1900、1935 的写入没有留下行 |
+
+- **处置合计。** 12 个单元，表中 26 行（每行是处置与理由相同的若干组）：全部留在测试支撑入口；迁到交互派发 0，随写面删除 0。没有改动测试文件，断言行没有改动，也没有删除。
+- **判断数。** 按设计第 6 节「契约 3 C 类的判断数」第二条：12 个单元的处置都是留在测试支撑入口，行范围经反向替换后与基线逐字节相同（下一条），各整体计 1。合计 12 个判断，每单元 1.0。
+- **反向还原（契约 3 B 类）。** 第 (5b) 步改了测试里手工构造的事件，所以在原脚本之前加一步还原：`evidence/cycle-51/lane-b/rev_compare.py` 先用 `evidence/cycle-50/lane-a/restore/restore_payloads.py` 的 `restore` 函数还原 15 个文件（还原后与 `b3fda4d` 逐字节相同，15/15），其余与 `evidence/cycle-40/lane-a/rev_compare.py` 相同。在 `648c0d3` 上：自 `e225a67` 起改动或新增 172 个文件；不在所列第二类范围内的差异块 14 块，与第 (5b) 步之前的 `b3fda4d` 上原脚本的结果相同。筛选表：60 个单元里与基线逐字节相同 57、不同 3（C2-11、C2-54、C2-59），未知 0；本批 12 个单元两栏都是 yes（`rev-compare-648c0d3.txt`，`rev-compare-b3fda4d.txt`）。不做还原一步时范围外差异块为 51，不同的单元为 5（`rev-compare-648c0d3-no-restore.txt`）。本步不改测试文件，所以步提交上的结果与之相同。
+- **测试数。** 本步没有增删测试块。`ci.sh` 在派发提交 `648c0d3` 的树上退出码 0，82 / 969 / 936，与第 (5b) 步合并时相同（`evidence/cycle-51/lane-b/ci-648c0d3.txt`）；本步只改 `docs/`。
 
 ## 可执行文档
 

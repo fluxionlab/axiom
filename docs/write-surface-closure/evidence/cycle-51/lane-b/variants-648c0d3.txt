@@ -1,0 +1,882 @@
+# tree: 648c0d3; line numbers: baseline e225a67
+
+## control
+C2-09 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 1; 1131
+     1142: err DerivedFieldWriteForbidden(entity="RenderJob", field="attempt_fence")
+     1163: err DerivedFieldWriteForbidden(entity="RenderJob", field="status")
+   assertions: 65; ok: 65; FAILED: none; not reached: none
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34; 292 300 308 316 325 333 341 350 358 366 376 397 418 439 466 491 515 554 571 575 579 580 581 650 679 885 1057 1167 1171 1175 1180 1187 1215 1219
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-13 [postgres, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34; 292 300 308 316 325 333 341 350 358 366 376 397 418 439 466 491 515 554 571 575 579 580 581 650 679 885 1057 1167 1171 1175 1180 1187 1215 1219
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3; 1544 1575 1596
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 15; FAILED: none; not reached: none
+C2-14 [postgres, block 3]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3; 1544 1575 1596
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 15; FAILED: none; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6; 322 323 324 328 337 340
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-37 [postgres, block 3]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6; 322 323 324 328 337 340
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2; 713 730
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [postgres, block 15]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2; 713 730
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3; 1224 1227 1228
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-39 [postgres, block 25]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3; 1224 1227 1228
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2; 1327 1332
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [postgres, block 27]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2; 1327 1332
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4; 1534 1535 1551 1592
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-41 [postgres, block 31]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4; 1534 1535 1551 1592
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3; 1643 1645 1646
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-42 [postgres, block 35]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3; 1643 1645 1646
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4; 1698 1703 1710 1716
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-43 [postgres, block 33]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4; 1698 1703 1710 1716
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 3; 1004 1008 1156
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+   assertions: 11; ok: 11; FAILED: none; not reached: none
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 1, failed: 0.
+   writes: 9 calls; returned: 3; 1875 1880 1887
+     1900: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1918: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1935: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1953: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1970: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+     1988: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+   assertions: 17; ok: 17; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [postgres, block 1]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## tw-no-guard
+C2-09 [both databases, block 0]: Total tests: 1, passed: 0, failed: 1.
+   writes: 3 calls; returned: 3
+   assertions: 65; ok: 51; FAILED: 1159 1180 1263 1267 1275 1683; not reached: 1704 1705 1709 1720 1735 1775 1798 1808
+   ended by: [fluxionlab/axiom] test async_computations/external_process_test.mbt:2037 ("ExternalProcess full lifecycle, RecordStateMachine co-ownership, 5 outcomes, @secret stripping & timeout quota refund on SQLite and real PostgreSQL") fail
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err ComputationFailed(   computation="SqInvoice.seq_no",   message="ScopedSequence property SqInvoice.seq_no cannot be set manually (allow_manual_value=false)", )
+   assertions: 37; ok: 36; FAILED: 778; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 15; FAILED: none; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 0, failed: 1.
+   writes: 10 calls; returned: 8
+     1100: err Storage(InvalidRecord("cannot directly create link on filtered relation 'FeaturedTags'; create on base relation 'PostTags' instead"))
+     1156: err Storage(   Driver(     UniqueViolation(       constraint=Some("rel_PostTags.source_id, rel_PostTags.target_id"),       message="UNIQUE constraint failed: rel_PostTags.source_id, rel_PostTags.target_id",     ),   ), )
+   assertions: 11; ok: 2; FAILED: 1032 1049 1065 1077 1095 1108 1120 1149; not reached: 1162
+   ended by: [fluxionlab/axiom] test runtime/runtime_test.mbt:935 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 1, failed: 0.
+   writes: 9 calls; returned: 8
+     1988: err Storage(   Driver(     UniqueViolation(       constraint=Some("User.fk_primary_profile_id"),       message="UNIQUE constraint failed: User.fk_primary_profile_id",     ),   ), )
+   assertions: 17; ok: 9; FAILED: 1914 1930 1949 1965 1984 2000 2033 2067; not reached: none
+
+## awc-no-guard
+C2-09 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 1
+     1142: err DerivedFieldWriteForbidden(entity="RenderJob", field="attempt_fence")
+     1163: err DerivedFieldWriteForbidden(entity="RenderJob", field="status")
+   assertions: 65; ok: 65; FAILED: none; not reached: none
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 3
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+   assertions: 11; ok: 8; FAILED: 1147 1149 1150; not reached: none
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 1, failed: 0.
+   writes: 9 calls; returned: 3
+     1900: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1918: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1935: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1953: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1970: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+     1988: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+   assertions: 17; ok: 11; FAILED: 2032 2033 2034 2066 2067 2068; not reached: none
+
+## tw-mask-error
+C2-09 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 1
+     1142: err DerivedFieldWriteForbidden(entity="RenderJob", field="attempt_fence")
+     1163: err DerivedFieldWriteForbidden(entity="RenderJob", field="status")
+   assertions: 65; ok: 65; FAILED: none; not reached: none
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ActionFailed(interaction="variant", message="masked")
+     738: err ActionFailed(interaction="variant", message="masked")
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 35; FAILED: 735 751; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3
+     1614: err ActionFailed(interaction="variant", message="masked")
+     1672: err ActionFailed(interaction="variant", message="masked")
+   assertions: 15; ok: 13; FAILED: 1625 1682; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err ActionFailed(interaction="variant", message="masked")
+     1583: err ActionFailed(interaction="variant", message="masked")
+   assertions: 7; ok: 5; FAILED: 1580 1590; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 3
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+   assertions: 11; ok: 11; FAILED: none; not reached: none
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 1, failed: 0.
+   writes: 9 calls; returned: 3
+     1900: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1918: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1935: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1953: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1970: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+     1988: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+   assertions: 17; ok: 17; FAILED: none; not reached: none
+
+## tw-commit-then-raise
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 36; FAILED: 752; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 14; FAILED: 1626; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+
+## tw-no-propagate
+C2-09 [both databases, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 1
+     1142: err DerivedFieldWriteForbidden(entity="RenderJob", field="attempt_fence")
+     1163: err DerivedFieldWriteForbidden(entity="RenderJob", field="status")
+   assertions: 65; ok: 65; FAILED: none; not reached: none
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 36
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 10; FAILED: 395 416 436 457 458 460 483 484 485 502 526 551 559 582 590 598 642 661 735 751 752 896 1064 1194 1204 1223 1233; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 5
+   assertions: 15; ok: 4; FAILED: 1552 1553 1557 1561 1580 1590 1625 1626 1627 1628 1682; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 0; FAILED: 724 735; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 3
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+   assertions: 11; ok: 11; FAILED: none; not reached: none
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 1, failed: 0.
+   writes: 9 calls; returned: 3
+     1900: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1918: err DerivedFieldWriteForbidden(entity="Post", field="primary_reviewer")
+     1935: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1953: err DerivedFieldWriteForbidden(entity="Post", field="featured_owner")
+     1970: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+     1988: err DerivedFieldWriteForbidden(entity="User", field="primary_profile")
+   assertions: 17; ok: 17; FAILED: none; not reached: none
+
+## seq-first-value-plus-1
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 17; FAILED: 416 436 457 460 483 485 502 526 551 559 582 590 598 642 661 896 1194 1204 1223 1233; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 3
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 15; FAILED: none; not reached: none
+
+## custom-event-never-matches
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 36; FAILED: 551; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 5
+   assertions: 15; ok: 4; FAILED: 1552 1553 1557 1580 1590 1609 1625 1626 1627 1628 1682; not reached: none
+
+## tw-clock-plus-1
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 0; FAILED: 347 351; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 0; FAILED: 724 735; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 5; FAILED: 1548 1569; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 1; FAILED: 1647 1648; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 0; FAILED: 1722 1723; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## awc-clock-plus-1
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 0; FAILED: 298 302; not reached: none
+
+## computation-clock-plus-1
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 0; FAILED: 724 735; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 0; FAILED: 1347; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## no-clock-row
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 1; FAILED: 347; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 2; FAILED: 1548 1580 1581 1591 1596; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 1; FAILED: 1647 1648; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 1; FAILED: 298; not reached: none
+
+## no-clock-batch
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 1; FAILED: 347; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 3; FAILED: 1569 1590 1591 1596; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 1; FAILED: 298; not reached: none
+
+## no-clock-link
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 1; FAILED: 351; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 0; FAILED: 1347; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 0; FAILED: 1722 1723; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 1; FAILED: 302; not reached: none
+
+## no-clock-upsert
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 0; FAILED: 724 735; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## no-clock-ensure
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## no-clock-merged-entity-input
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 1; FAILED: 1647 1648; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## no-clock-merged-relation-input
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 7; FAILED: none; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 0; FAILED: 1722 1723; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## projection-update-touches-clock
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 1; FAILED: 735; not reached: none
+
+## existing-host-is-rewritten
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+
+## seq-allocates-on-rush-update
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 36; FAILED: 559; not reached: none
+
+## seq-init-takes-min
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 34; FAILED: 395 458 484; not reached: none
+
+## seq-init-ignores-filter
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 34; FAILED: 395 458 484; not reached: none
+
+## seq-init-ignores-initial-value
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 34
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 36; FAILED: 416; not reached: none
+
+## rules-before-clock
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-40 [sqlite, block 26]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 2
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 4
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 5; FAILED: 1548 1569; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 3
+   assertions: 3; ok: 3; FAILED: none; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 4
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+H [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   assertions: 2; ok: 2; FAILED: none; not reached: none
+
+## decl-check-loose
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 6
+   assertions: 7; ok: 2; FAILED: 1580 1581 1590 1591 1596; not reached: none
+
+## drop-1
+C2-09 [both databases, block 0]: NO TEST RESULT
+   PanicError
+   Error: failed to run test for target Native
+   writes: 3 calls; returned: 0
+     1131: left out by the variant
+     1142: err DerivedFieldWriteForbidden(entity="RenderJob", field="attempt_fence")
+     1163: err DerivedFieldWriteForbidden(entity="RenderJob", field="status")
+   assertions: 65; ok: 10; FAILED: none; not reached: 1253 1263 1265 1266 1267 1268 1269 1270 1275 1276 1287 1288 1289 1314 1315 1323 1356 1377 1378 1379 1383 1390 1391 1392 1405 1415 1431 1454 1455 1485 1486 1490 1494 1498 1507 1514 1522 1523 1542 1560 1601 1602 1606 1640 1644 1676 1683 1704 1705 1709 1720 1735 1775 1798 1808
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     292: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-14 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 5 calls; returned: 2
+     1575: left out by the variant
+     1614: err ComputationFailed(   computation="entity:CeAudit",   message="injected audit rollback", )
+     1672: err ComputationFailed(   computation="CeZeroHost.x",   message="Custom EventBased computation 'ce_missing_apply' is missing required apply_event handler", )
+   assertions: 15; ok: 12; FAILED: 1580 1590 1628; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     323: left out by the variant
+   assertions: 2; ok: 1; FAILED: 347; not reached: none
+C2-38 [sqlite, block 14]: Total tests: 1, passed: 1, failed: 0.
+   writes: 2 calls; returned: 1
+     730: left out by the variant
+   assertions: 2; ok: 1; FAILED: 735; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1224: left out by the variant
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 3
+     1534: left out by the variant
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 6; FAILED: 1548; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1643: left out by the variant
+   assertions: 3; ok: 1; FAILED: 1647 1650; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 3
+     1703: left out by the variant
+   assertions: 2; ok: 1; FAILED: 1722; not reached: none
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 1, failed: 0.
+   writes: 10 calls; returned: 2
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1156: left out by the variant
+   assertions: 11; ok: 10; FAILED: 1162; not reached: none
+
+## drop-2
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     300: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 34; FAILED: 395 458 484; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     324: left out by the variant
+   assertions: 2; ok: 1; FAILED: 347; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1227: left out by the variant
+   assertions: 1; ok: 1; FAILED: none; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 3
+     1535: left out by the variant
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 6; FAILED: 1548; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1645: left out by the variant
+   assertions: 3; ok: 2; FAILED: 1648; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 3
+     1710: left out by the variant
+   assertions: 2; ok: 1; FAILED: 1723; not reached: none
+
+## drop-3
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     308: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     328: left out by the variant
+   assertions: 2; ok: 1; FAILED: 347; not reached: none
+C2-39 [sqlite, block 24]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1228: left out by the variant
+   assertions: 1; ok: 0; FAILED: 1229; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 3
+     1551: left out by the variant
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+   assertions: 7; ok: 6; FAILED: 1569; not reached: none
+C2-42 [sqlite, block 34]: Total tests: 1, passed: 1, failed: 0.
+   writes: 3 calls; returned: 2
+     1646: left out by the variant
+   assertions: 3; ok: 2; FAILED: 1648; not reached: none
+C2-43 [sqlite, block 32]: Total tests: 1, passed: 1, failed: 0.
+   writes: 4 calls; returned: 3
+     1716: left out by the variant
+   assertions: 2; ok: 1; FAILED: 1723; not reached: none
+
+## drop-4
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     316: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+C2-37 [sqlite, block 2]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 5
+     340: left out by the variant
+   assertions: 2; ok: 1; FAILED: 351; not reached: none
+C2-41 [sqlite, block 30]: Total tests: 1, passed: 1, failed: 0.
+   writes: 6 calls; returned: 3
+     1575: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1583: err Storage(   CheckConstraintViolation(     entity="NmdChecked",     constraint="chk_nmd_stamp_before_1000",     violation_code=None,     message="check constraint 'chk_nmd_stamp_before_1000' (axiom_chk_NmdChecked_chk_nmd_stamp_b
+     1592: left out by the variant
+   assertions: 7; ok: 6; FAILED: 1596; not reached: none
+
+## drop-5
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     554: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+
+## drop-6
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 0, failed: 1.
+   writes: 37 calls; returned: 29
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+     1175: left out by the variant
+     1180: err ComputationFailed(   computation="SqJtJob.job_no",   message="ScopedSequence ref scope 'org' is missing", )
+     1187: NOT REACHED
+     1215: NOT REACHED
+     1219: NOT REACHED
+   assertions: 37; ok: 33; FAILED: none; not reached: 1194 1204 1223 1233
+   ended by: [fluxionlab/axiom] test computations/scoped_sequence_contract_test.mbt:1472 ("ScopedSequence full contract (ScalarScope/RefScope/match_exp/initialize_from/rollback/relation/Transform/allow_manual_value dual-path) on SQLite") faile
+
+## drop-try-679
+C2-13 [sqlite, block 0]: Total tests: 1, passed: 1, failed: 0.
+   writes: 37 calls; returned: 33
+     679: left out by the variant
+     728: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scalar scope 't' at path 'tenant' is missing", )
+     738: err ComputationFailed(   computation="SqBadScope.seq",   message="ScopedSequence scope 'wrong' must be a string", )
+     759: err DerivedFieldWriteForbidden(entity="SqInvoice", field="seq_no")
+   assertions: 37; ok: 37; FAILED: none; not reached: none
+
+# second run of the same script, one variant added after the full run above
+# tree: 648c0d3; line numbers: baseline e225a67
+
+## tw-guard-too-strict
+C2-48 [sqlite, block 1]: Total tests: 1, passed: 0, failed: 1.
+   writes: 10 calls; returned: 2
+     1018: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1037: err DerivedFieldWriteForbidden(entity="Post", field="review_count")
+     1054: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1069: err DerivedFieldWriteForbidden(entity="AuditLog", field="*")
+     1082: err DerivedFieldWriteForbidden(entity="PostTags", field="score")
+     1100: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1112: err DerivedFieldWriteForbidden(entity="FeaturedTags", field="*")
+     1156: err DerivedFieldWriteForbidden(entity="PostTags", field="weight")
+   assertions: 11; ok: 10; FAILED: none; not reached: 1162
+   ended by: [fluxionlab/axiom] test runtime/runtime_test.mbt:935 ("DerivedFieldGuard blocks all external entity/property/relation tamper paths and rolls back actions") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteForbidden
+C2-49 [sqlite, block 4]: Total tests: 1, passed: 0, failed: 1.
+   writes: 9 calls; returned: 2
+     1887: err DerivedFieldWriteForbidden(entity="Post", field="author")
+     1900: NOT REACHED
+     1918: NOT REACHED
+     1935: NOT REACHED
+     1953: NOT REACHED
+     1970: NOT REACHED
+     1988: NOT REACHED
+   assertions: 17; ok: 4; FAILED: none; not reached: 1895 1914 1930 1949 1965 1984 2000 2032 2033 2034 2066 2067 2068
+   ended by: [fluxionlab/axiom] test runtime/runtime_test.mbt:1822 ("DerivedFieldGuard blocks inline foreign-key writes for OneToOne, ManyToOne, and OneToMany derived relations") failed: fluxionlab/axiom/runtime.RuntimeError.DerivedFieldWriteF
