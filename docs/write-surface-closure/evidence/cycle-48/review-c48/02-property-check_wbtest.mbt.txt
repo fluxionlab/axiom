@@ -1,0 +1,271 @@
+// Review c48 trial check (not part of src/): for definitions with arbitrary
+// target strings, whenever the pin admits a definition, (1) the definition's
+// target and the binding it was admitted against are the same target
+// structurally (kind, record, set of columns), and (2) the task table name and
+// the ByComputationGlobal freshness key the definition yields equal the
+// binding's. (3) Over every generated target, two targets have one key exactly
+// when they are the same target structurally. Deterministic (mulberry32).
+
+///|
+fn rc48_mulberry32(state : Ref[UInt]) -> UInt {
+  state.val = state.val + 0x6D2B79F5U
+  let mut t = state.val
+  t = (t ^ (t >> 15)) * (t | 1U)
+  t = t ^ (t + (t ^ (t >> 7)) * (t | 61U))
+  t ^ (t >> 14)
+}
+
+///|
+fn rc48_pick(state : Ref[UInt], n : Int) -> Int {
+  (rc48_mulberry32(state) % n.reinterpret_as_uint()).reinterpret_as_int()
+}
+
+///|
+/// The structural identity, computed here without the kernel's key or
+/// canonicalization: kind, record, and the set of columns as a sorted list.
+fn rc48_identity(t : @runtime.ComputationTarget) -> String {
+  match t {
+    @runtime.ComputationTarget::Properties(record~, properties~) => {
+      let set : Map[String, Bool] = Map([])
+      for p in properties {
+        set.set(p, true)
+      }
+      let cols : Array[String] = []
+      for k, _ in set {
+        cols.push(k)
+      }
+      cols.sort()
+      "Properties\u{0}" + record + "\u{0}" + cols.map(fn(c) { "\u{1}" + c }).join("")
+    }
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      "Property\u{0}" + entity + "\u{0}" + property
+    @runtime.ComputationTarget::Global(n) => "Global\u{0}" + n
+    @runtime.ComputationTarget::Entity(n) => "Entity\u{0}" + n
+    @runtime.ComputationTarget::Relation(n) => "Relation\u{0}" + n
+  }
+}
+
+///|
+fn rc48_show(t : @runtime.ComputationTarget) -> String {
+  match t {
+    @runtime.ComputationTarget::Properties(record~, properties~) => {
+      let cols = properties.map(fn(p) { "<" + p + ">" })
+      "Properties(<" + record + ">, [" + cols.join(" ") + "])"
+    }
+    @runtime.ComputationTarget::Property(entity~, property~) =>
+      "Property(<" + entity + ">, <" + property + ">)"
+    other => other.source_key()
+  }
+}
+
+///|
+fn rc48_def(
+  id : String,
+  target : @runtime.ComputationTarget,
+  config : @core.AsyncConfig,
+) -> AsyncComputationDef {
+  AsyncComputationDef::new(
+    id,
+    target,
+    config~,
+    skip_setup_init=Some(true),
+    compute=fn(_ctx, _id) {
+      AsyncComputeOutcome::Async(args=Json::object(Map([])), freshness_key=None)
+    },
+    async_return=fn(_rc, _args, _result) { AsyncReturnApplyResult::NoOp },
+  )
+}
+
+///|
+async test "rc48 trial: admitted definitions name the binding's target, task table and freshness key" {
+  let config = @core.AsyncConfig::new(
+    freshness_strategy=@core.AsyncFreshnessStrategy::ByComputationGlobal,
+  )
+  let custom = fn(name : String) {
+    @core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name~, async_config=Some(config)),
+    )
+  }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "rc48_identity",
+      entities=[
+        @core.Entity::new("Acct", properties=[
+          @core.Property::string("name", nullable=true),
+          @core.Property::string("note", nullable=true),
+          @core.Property::string("nbx", nullable=true),
+          @core.Property::string("nc", nullable=true),
+          @core.Property::string("a", nullable=true),
+          @core.Property::string("b", nullable=true),
+          @core.Property::string("c", nullable=true),
+          @core.Property::string("x", nullable=true),
+        ]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("pp1"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "name", "note",
+          ]),
+          spec=custom("pp1"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("pp2"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "nc", "nbx",
+          ]),
+          spec=custom("pp2"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("pp3"),
+          target=@core.BindingTarget::Properties(record="Acct", properties=[
+            "a", "b", "c",
+          ]),
+          spec=custom("pp3"),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("p4"),
+          target=@core.BindingTarget::Property(record="Acct", property="x"),
+          spec=custom("p4"),
+        ),
+      ],
+    ),
+  ])
+  let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, sqlite)
+  let declared = controller_tables(ctrl)
+  let bound : Array[@runtime.ComputationTarget] = []
+  for b in schema.resolved_bindings() {
+    if b.spec.async_config() is Some(_) {
+      bound.push(declared_target(b.target))
+    }
+  }
+  let tokens = [
+    "name", "note", "nbx", "nc", "a", "b", "c", "x", "name,note", "a,b", "b,c",
+    "a,b,c", "nbx,nc", "name_note", "Name", "NOTE", "", ",", "]", "[", ".", "\\",
+    "name]", "[name", "note\\", ".[", "],[", "\\,", "e", "\\e", "name,\\e",
+    "a_long_column_name_that_runs_past_sixty_three_bytes_of_identifier_text_x",
+  ]
+  let records = [
+    "Acct", "acct", "Acct.", "Acct.[name", "", "Acct_name", "Acct.x", "Acct\\",
+  ]
+  let fixed : Array[@runtime.ComputationTarget] = [
+    Properties(record="Acct", properties=["name,note"]),
+    Properties(record="Acct", properties=["a,b", "c"]),
+    Properties(record="Acct", properties=["a", "b,c"]),
+    Properties(record="Acct", properties=["a,b,c"]),
+    Properties(record="Acct", properties=["nbx,nc"]),
+    Properties(record="Acct", properties=["note", "name"]),
+    Properties(record="Acct", properties=["name", "note", "name"]),
+    Properties(record="Acct", properties=["c", "b", "a", "a"]),
+    Property(entity="Acct", property="x"),
+    Property(entity="Acct.x", property=""),
+  ]
+  let generated : Array[@runtime.ComputationTarget] = fixed.copy()
+  let state : Ref[UInt] = Ref(48U)
+  for _i = 0; _i < 20000; _i = _i + 1 {
+    let record = records[rc48_pick(state, records.length())]
+    if rc48_pick(state, 5) == 0 {
+      generated.push(
+        Property(entity=record, property=tokens[rc48_pick(state, tokens.length())]),
+      )
+    } else {
+      let n = rc48_pick(state, 5)
+      let cols : Array[String] = []
+      for _j = 0; _j < n; _j = _j + 1 {
+        cols.push(tokens[rc48_pick(state, tokens.length())])
+      }
+      generated.push(Properties(record~, properties=cols))
+    }
+  }
+  let failures : Array[String] = []
+  let mut admitted = 0
+  let mut refused = 0
+  for i, target in generated {
+    let def = rc48_def("d" + i.to_string(), target, config)
+    let entry = {
+      def,
+      task_table_name: resolve_task_table_name(def.target, def.config),
+    }
+    match pin_refusal(entry, declared) {
+      Some(_) => refused = refused + 1
+      None => {
+        admitted = admitted + 1
+        let same = bound.filter(fn(b) { rc48_identity(b) == rc48_identity(target) })
+        if same.length() != 1 {
+          failures.push(
+            "admitted without a structurally equal binding: " +
+            rc48_show(target),
+          )
+          continue
+        }
+        let b = same[0]
+        let def_name = resolve_task_table_name(target, config)
+        let b_name = resolve_task_table_name(b, config)
+        let def_fresh = resolve_freshness_key(target, config, None, Json::null(), None)
+        let b_fresh = resolve_freshness_key(b, config, None, Json::null(), None)
+        if def_name != b_name || def_fresh != b_fresh {
+          failures.push(
+            "admitted, derived quantities differ: " +
+            rc48_show(target) +
+            " " +
+            def_name +
+            " / " +
+            b_name +
+            " " +
+            def_fresh +
+            " / " +
+            b_fresh,
+          )
+        }
+      }
+    }
+  }
+  // (3) key <-> identity over all generated targets and the bound ones.
+  let by_key : Map[String, String] = Map([])
+  let by_identity : Map[String, String] = Map([])
+  let mut key_failures = 0
+  for t in generated.copy()..append(bound) {
+    let k = t.source_key()
+    let id = rc48_identity(t)
+    match by_key.get(k) {
+      Some(other) if other != id => {
+        key_failures = key_failures + 1
+        if key_failures <= 5 {
+          failures.push("one key, two targets: " + k)
+        }
+      }
+      _ => by_key.set(k, id)
+    }
+    match by_identity.get(id) {
+      Some(other) if other != k => {
+        key_failures = key_failures + 1
+        if key_failures <= 5 {
+          failures.push("one target, two keys: " + other + " / " + k)
+        }
+      }
+      _ => by_identity.set(id, k)
+    }
+  }
+  println(
+    "RC48-PROPERTY generated " +
+    generated.length().to_string() +
+    " admitted " +
+    admitted.to_string() +
+    " refused " +
+    refused.to_string() +
+    " distinct keys " +
+    by_key.length().to_string() +
+    " distinct targets " +
+    by_identity.length().to_string() +
+    " key failures " +
+    key_failures.to_string() +
+    " failures " +
+    failures.length().to_string(),
+  )
+  for f in failures.iter().take(12) {
+    println("RC48-PROPERTY FAIL " + f)
+  }
+  sqlite.close()
+  assert_eq(failures.length(), 0)
+}

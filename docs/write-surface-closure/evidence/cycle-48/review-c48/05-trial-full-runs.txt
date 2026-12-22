@@ -1,0 +1,11 @@
+# full runs on 7b1c270 + 01-trial-injective-key.diff + the three probe files (02, 03, 04 review form); moon check --deny-warn native/js, wasm-gc check+test src/core
+Finished. moon: ran 40 tasks, now up to date
+Finished. moon: ran 26 tasks, now up to date
+Finished. moon: ran 2 tasks, now up to date
+Total tests: 82, passed: 82, failed: 0.
+## native
+Total tests: 920, passed: 920, failed: 0.
+moon test --target native  151.96s user 54.30s system 242% cpu 1:24.92 total
+## js
+Total tests: 887, passed: 887, failed: 0.
+env NODE_PATH="$PWD/node_modules" moon test --target js  135.12s user 18.41s system 234% cpu 1:05.61 total

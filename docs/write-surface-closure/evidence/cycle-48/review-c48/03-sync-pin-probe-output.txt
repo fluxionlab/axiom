@@ -1,0 +1,15 @@
+# D-11 sync pin probe (root package), native
+## 7b1c270
+RC48-SYNC reported ["name,note"] -> accepted, pinned Properties(record="Acct", properties=["name,note"])
+RC48-SYNC reported ["note", "name"] -> accepted, pinned Properties(record="Acct", properties=["note", "name"])
+RC48-SYNC reported ["name", "note", "name"] -> accepted, pinned Properties(record="Acct", properties=["name", "note", "name"])
+RC48-SYNC reported ["name"] -> rejected: Unsupported("computation handle for binding 'rc48' reports target 'properties:Acct.[name]' but the schema declares 'properties:Acct.[name,note]'")
+RC48-SYNC reported ["a,b", "c"] -> rejected: Unsupported("computation handle for binding 'rc48' reports target 'properties:Acct.[a,b,c]' but the schema declares 'properties:Acct.[name,note]'")
+Total tests: 1, passed: 1, failed: 0.
+## 7b1c270 + trial
+RC48-SYNC reported ["name,note"] -> rejected: Unsupported("computation handle for binding 'rc48' reports target 'properties:Acct.[name\\,note]' but the schema declares 'properties:Acct.[name,note]'")
+RC48-SYNC reported ["note", "name"] -> accepted, pinned Properties(record="Acct", properties=["note", "name"])
+RC48-SYNC reported ["name", "note", "name"] -> accepted, pinned Properties(record="Acct", properties=["name", "note", "name"])
+RC48-SYNC reported ["name"] -> rejected: Unsupported("computation handle for binding 'rc48' reports target 'properties:Acct.[name]' but the schema declares 'properties:Acct.[name,note]'")
+RC48-SYNC reported ["a,b", "c"] -> rejected: Unsupported("computation handle for binding 'rc48' reports target 'properties:Acct.[a\\,b,c]' but the schema declares 'properties:Acct.[name,note]'")
+Total tests: 1, passed: 1, failed: 0.
