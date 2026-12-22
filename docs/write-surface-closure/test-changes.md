@@ -389,6 +389,14 @@
 - **上下文方法改收子键，触发键改取编码函数的输出。** `src/async_computations/async_concurrency_and_retry_test.mbt`、`src/async_computations/scheduled_trigger_test.mbt`（`sub_rt_next`、`sub_rt_trigger_key`）、`src/runtime/runtime_test.mbt`（`mock_async_key`；两处按 `LIKE` 数行的改用同一个函数）、`src/computations/v2_sequence_range_and_realtime_timer_test.mbt`（`rt2_timer_request` 与 `V2RtTimerHookSpy` 的状态键；请求的到期时间、围栏、是否取消逐字段照旧断言）。
 - **`src/runtime/write_authorization_wbtest.mbt` 另加一个测试块**（账本 N-90 (4)）：组宿主只能带键列建出，多给一列就被拒、不建行。
 
+### M-04 第 (6c) 步（迁移一侧）：内部函数改签名
+
+- **文件名单。** `git diff --name-only --diff-filter=M 2b96e69 926e60e -- 'src/migration/*_wbtest.mbt'` 共 4 个，都是白盒测试。没有一个既有测试块的断言改动。
+- **应用输出、清缓存的函数改收属主「id 与目标」（3 个文件，只改实参）。** `src/migration/computation_output_window_migration_wbtest.mbt`、`src/migration/v2_bool_agg_backfill_wbtest.mbt`、`src/migration/v2_modular_migration_contract_wbtest.mbt`。
+- **`src/migration/computation_output_window_migration_wbtest.mbt` 另加两个测试块**：重算写全局值时的比较与事件（账本 N-80 (6) 的迁移一侧）。
+- **`src/migration/internal_state_key_wbtest.mbt` 另加三个测试块**（第 52 圈 A 路验收「不阻塞的记录」第 1 条 a、b、d 组），辅助函数多一个分批大小的参数。其中「a Transform that takes over the rows …」的期望在本步的修复 `7a2c1d1` 里改过一次：第一次提交 `b74ac23` 记的是当时的行为，新声明的计算 `out` 的 `StateMachine`、`Application` 状态留着；账本 N-105 (1) 定为清掉。
+- **R-07。** 以上改动都不涉及被删除或加闸的符号。
+
 ## 第二类：以被关闭写面为被测对象
 
 ### M-04 第 (2) 步：R-07 第一个分支触发的单元
@@ -1055,6 +1063,9 @@ README 的 6 个单元是第二类单元（上文「M-05 第 (1a) 步：直写�
 | `src/global_value_events_test.mbt` | 账本 N-80 (6)；台账 `docs/escaped-defects/2026-12-22-global-value-written-through-context-does-not-propagate.md`（`tier: full`） | 根包黑盒，两个测试块，各两库：同步 7 种、异步 6 种写法。在 `c093e66` 上都失败，native 与 js |
 | `src/output_attribution_test.mbt` | 设计 D-19「拒绝归属到谁」；台账 `docs/escaped-defects/2026-12-22-refused-output-blames-the-writer-of-the-fact.md`（`tier: full`） | 根包黑盒，七个测试块，各两库：六条途径 × 实体与关系 × 建行、改行、换端、`setup`。在 `ac33ea2` 上失败六块，合法输出的对照通过，native 与 js；换端与 `setup` 两块是修复之后补的 |
 | `src/async_invalidation_scope_test.mbt` | 账本 N-93；台账 `docs/escaped-defects/2026-12-22-async-invalidation-deletes-tasks-of-other-rows.md`（`tier: full`） | 根包黑盒，三个测试块，各两库：目标的种类 × 两个入口 × 两种范围。在 `609b339` 上失败两块，「全部」的对照通过，native 与 js |
+| `src/migration/recompute_write_authorization_wbtest.mbt` | 设计 D-19、D-13 (i)，账本 N-62 (7)、N-63 (2)(3)、N-66 (1)–(3)；台账 `docs/escaped-defects/2026-12-22-migration-writes-what-a-computation-does-not-own.md`（`tier: full`） | 包内白盒，七个测试块，各两库，整体与分批：交回的补丁、状态机映射、没有 handle 的重建、逐个写声明的拒绝，与各自的对照。在 `afe1f0c` 上失败两块，对照通过，native 与 js；逐个写声明的一块随修复 `5791194` 写成 |
+| `src/migration/hard_delete_output_wbtest.mbt` | 账本 N-105 (2)；台账 `docs/escaped-defects/2026-12-22-migration-sets-is-deleted-without-deleting.md`（`tier: full`） | 包内白盒，两个测试块，各两库，整体与分批：目标带 `_isDeleted_` 时删行，列给审批的与真正删的一致。在 `7c46de1` 上都失败，native 与 js |
+| `src/migration/computation_replaced_wbtest.mbt` | 账本 N-105 (1)、N-106；台账 `docs/escaped-defects/2026-12-22-migration-hands-on-state-of-an-earlier-target.md`、`…-migration-makes-rows-of-a-replaced-computation-again.md`（都是 `tier: full`） | 包内白盒，十一个测试块，各两库：换目标的计算从空状态开始；换 id、换来源的 `Transform` 不重复产出行；没有记下的行失败关闭与两步的走法；对照。在 `248dadb` 上失败七块，在 `c8616c4` 上失败两块，native 与 js |
 
 ### M-04 第 (5a) 步第三次提交：晚注册文件改期望的两个块（账本 N-67）
 

@@ -1,0 +1,7 @@
+# tests of the working tree on 2b96e69, code of 2b96e69
+native	ESCAPE-PROOF: green	*computation output window migration*
+native	ESCAPE-PROOF: green	*cascade-aware destructive deletion scope*
+native	ESCAPE-PROOF: green	*TakeoverWithBackfill (incl. discard-and-rebuild*
+js	ESCAPE-PROOF: green	*computation output window migration*
+js	ESCAPE-PROOF: green	*cascade-aware destructive deletion scope*
+js	ESCAPE-PROOF: green	*TakeoverWithBackfill (incl. discard-and-rebuild*
