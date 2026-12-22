@@ -1,0 +1,32 @@
+# 工作者提案 · 第 51 圈 B 路 · M-05 第 (6) 步第三批第一部分
+
+- **本批单元**（12 个，按账本 N-82 (3) 所列次序取整单元）：C2-09、C2-13、C2-14、C2-37、C2-38、C2-39、C2-40、C2-41、C2-42、C2-43、C2-48、C2-49。再取 C2-64 就是第 13 个判断，所以停在 C2-49。
+- **步提交。** `152c426`（逐组内容、筛选表、证据），`561530e`（顾问意见之后修订同一节与证据，见 `retro-entry.md`）。本提案所在的提交只改本文件与同目录的 `retro-entry.md`。
+- **逐组内容的位置。** `test-changes.md`「M-05 第 (6) 步第三批第一部分：十二个单元（第 51 圈 B 路）」一节，`561530e` 第 807–858 行。
+- **修改的文件**（`git diff --name-only 648c0d3 561530e`）：
+  - `docs/write-surface-closure/test-changes.md`：新增上述一节；第 (1b) 步筛选表中本批 12 个单元所在行的「裁定在」一栏（第 610、614、615、638–644、649、650 行）。
+  - `docs/write-surface-closure/evidence/cycle-51/lane-b/` 下 8 个新文件：`variants.py`、`variants-648c0d3.txt`、`rev_compare.py`、`rev-compare-648c0d3.txt`、`rev-compare-648c0d3-no-restore.txt`、`rev-compare-b3fda4d.txt`、`body-cmp-648c0d3.txt`、`ci-648c0d3.txt`。
+- **账本 N-65 (2)(4)、N-82 的限制**（命令输出）：
+  - `git diff --name-only 648c0d3 561530e -- src | wc -l`：0。
+  - `git diff -U0 648c0d3 561530e -- docs/write-surface-closure/test-changes.md | grep '^@@'`：`-610 +610`、`-614,2 +614,2`、`-638,7 +638,7`、`-649,2 +649,2`、`-806,0 +807,53`。没有改第 419 行附近，没有在文件末尾追加；新增一节在第二批一节之后、「可执行文档」之前。
+  - 读的 `src/` 是派发提交 `648c0d3`。
+- **判断数。** 12（计法见该节「判断数」一条），每单元 1.0。
+- **执行的验证与退出码。**
+  - `bash scripts/ci.sh`，在本路工作副本上运行，`src/`、`scripts/`、`moon.mod`、`moon.pkg`、`README.mbt.md` 与 `648c0d3` 相同：退出码 0；wasm-gc 82、native 969、js 936，全部通过（`ci-648c0d3.txt`）。第 (5b) 步的证据 `evidence/cycle-50/lane-a/ci.txt` 与 `acceptor/02-ci-374a350.txt` 里是同样的三个数。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-51/lane-b/rev_compare.py 648c0d3 <暂存目录>`：退出码 0，输出 `rev-compare-648c0d3.txt`。脚本是 `evidence/cycle-40/lane-a/rev_compare.py` 之前加一步第 (5b) 步的还原。
+    - 还原后与 `b3fda4d` 逐字节相同的文件 15 / 15。
+    - 所列范围之外的差异块 14。
+    - 筛选表 60 个单元：相同 57，不同 3（C2-11、C2-54、C2-59），未知 0；本批 12 行两栏都是 `yes`。
+    - 在步提交 `561530e` 上重跑：退出码 0，输出除提交号外与 `rev-compare-648c0d3.txt` 逐字相同（`diff` 为空）。
+  - 同一脚本加 `--no-restore`（反向对照）：退出码 0，范围外差异块 51，不同的单元 5（`rev-compare-648c0d3-no-restore.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/rev_compare.py b3fda4d <暂存目录>`（第 (5b) 步之前）：退出码 0，范围外差异块 14，筛选表 57 / 3 / 0（`rev-compare-b3fda4d.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-40/lane-a/acceptor/body_cmp.py . aefaae5 648c0d3`：六个方法体相同；`delete_relation` 只差末尾一个空行（`body-cmp-648c0d3.txt`）。
+  - `python3 -I docs/write-surface-closure/evidence/cycle-51/lane-b/variants.py <暂存目录> 648c0d3`：退出码 0，输出 `variants-648c0d3.txt`，1 个对照加 33 个变体。第 33 个变体是顾问意见之后加的，用同一脚本单独运行，退出码 0，输出接在同一文件末尾。
+    - 「替换处数不符、不运行」0 个。
+    - 对照覆盖本批 90 处调用，全部执行到；对照的全部断言成立。
+    - 脚本只改暂存目录的副本；替换处数与预期不符时，不运行该变体。
+- **进度量** `m05-class2-units-open(down)`：本步之前（`648c0d3`）16，本步之后（`561530e`）4。命令：`git show <提交>:docs/write-surface-closure/test-changes.md | grep '^| 筛 C2-' | awk -F'|' '{s=$(NF-1); gsub(/^ +| +$/,"",s); if (s=="M-05") n++} END {print n}'`。
+- **剩余单元**（4 个）：C2-53、C2-55、C2-56、C2-64。
+- **下一步。** M-05 第 (6) 步第三批第二部分：上述 4 个单元。
+- **向主 agent 的提问。** 无。
+- **实际投入。** 约 40 分钟：本路分支快进到 `648c0d3` 在 13:20:53，第一个步提交 `152c426` 在 13:49:35，修订提交 `561530e` 在 13:56:16，提案提交在其后。其中 `ci.sh` 用了 2 分 42 秒，判别脚本两次完整运行各约 10 分钟，与读码、写记录部分重叠。
