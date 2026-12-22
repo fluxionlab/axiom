@@ -8,6 +8,9 @@ fn lift_async_callback_error(
       @runtime.RuntimeError::RequireSerializableRetry(reason~)
     @runtime.RuntimeError::RetryableWriteConflict(reason~) =>
       @runtime.RuntimeError::RetryableWriteConflict(reason~)
+    // The callback asked for the write itself: the refusal names that write.
+    @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~) =>
+      @runtime.RuntimeError::DerivedFieldWriteForbidden(entity~, field~)
     @runtime.RuntimeError::Driver(d) => @runtime.RuntimeError::Driver(d)
     @runtime.RuntimeError::Storage(s) => @runtime.RuntimeError::Storage(s)
     @runtime.RuntimeError::ComputationFailed(computation~, message~) =>
@@ -174,8 +177,11 @@ async fn replace_relation_links_in_tx(
 
 ///|
 /// Applies an `AsyncReturnApplyResult` directly into storage inside `tx`. Everything is
-/// written through `ctx`, which records the events.
+/// written through `ctx`, which records the events. Rows and links with a column that
+/// `computation`, the one that returned `result`, may not write are its own failure; a
+/// value goes to `target` itself, which is always its own.
 async fn apply_return_result_in_tx(
+  computation : String,
   ctx : @runtime.ComputationContext,
   target : @runtime.ComputationTarget,
   host_id : String?,
@@ -186,7 +192,9 @@ async fn apply_return_result_in_tx(
     AsyncReturnApplyResult::EntityRecords(records) =>
       match target {
         @runtime.ComputationTarget::Entity(entity_name) =>
-          replace_entity_records_in_tx(ctx, entity_name, records)
+          replace_entity_records_in_tx(ctx, entity_name, records) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::EntityRecords is only valid for Entity targets",
@@ -195,7 +203,9 @@ async fn apply_return_result_in_tx(
     AsyncReturnApplyResult::RelationLinks(links) =>
       match target {
         @runtime.ComputationTarget::Relation(rel_name) =>
-          replace_relation_links_in_tx(ctx, rel_name, links)
+          replace_relation_links_in_tx(ctx, rel_name, links) catch {
+            err => raise @runtime.output_write_error(computation, err)
+          }
         _ =>
           raise @runtime.RuntimeError::Unsupported(
             "AsyncReturnApplyResult::RelationLinks is only valid for Relation targets",
@@ -270,6 +280,7 @@ async fn execute_compute_outcome_in_tx(
     AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
     AsyncComputeOutcome::SyncEntityRecords(records) => {
       apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
@@ -279,6 +290,7 @@ async fn execute_compute_outcome_in_tx(
     }
     AsyncComputeOutcome::SyncRelationLinks(links) => {
       apply_return_result_in_tx(
+        def.id,
         ctx,
         def.target,
         host_id,
@@ -300,7 +312,7 @@ async fn execute_compute_outcome_in_tx(
         AsyncReturnApplyResult::Value(v) => @runtime.ComputationOutput::Value(v)
         AsyncReturnApplyResult::EntityRecords(_)
         | AsyncReturnApplyResult::RelationLinks(_) => {
-          apply_return_result_in_tx(ctx, def.target, host_id, applied)
+          apply_return_result_in_tx(def.id, ctx, def.target, host_id, applied)
           @runtime.ComputationOutput::Mutations
         }
         AsyncReturnApplyResult::Mutations | AsyncReturnApplyResult::NoOp =>

@@ -1280,6 +1280,7 @@ pub async fn AsyncComputationEngine::handle_async_return(
         err => raise lift_async_callback_error(owner.id, err)
       }
       apply_return_result_in_tx(
+        owner.id,
         comp_ctx,
         entry.def.target,
         task.host_record_id,
