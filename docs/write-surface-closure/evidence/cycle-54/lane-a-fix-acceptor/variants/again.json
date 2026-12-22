@@ -1,0 +1,333 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "B scheduler drops the window of Skip",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Skip) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of Value(_)",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Value(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of RecordPatch(_)",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::RecordPatch(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_order_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of AsyncScheduled(_)",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::AsyncScheduled(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of Mutations",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::Mutations) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt"
+   ]
+  },
+  {
+   "name": "C a processed batch notifies nobody",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "            if processed {\n",
+     "new": "            if false {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt"
+   ]
+  },
+  {
+   "name": "C resolver window after the automatically created hosts",
+   "from": "cycle-53/whole-acceptor/variants/old.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        for em in handle_ctx.take_recorded_events(@kernel.Cap::mint()) {\n          propagate_own_event(em)\n        }\n        let newly_auto_created : Map[String, Bool] = Map([])\n",
+     "new": "        let newly_auto_created : Map[String, Bool] = Map([])\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "S2 a returned dictionary value is not authorized",
+   "from": "cycle-53/whole-acceptor/variants/old-registered.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let change = ctx.storage",
+     "new": "          let change = ctx.storage"
+    }
+   ],
+   "killers": [
+    "src/core/accepts_manual_value_test.mbt",
+    "src/core/binding_target_key_test.mbt",
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/runtime/computation_target_key_test.mbt",
+    "src/runtime/computation_declared_target_pinning_test.mbt",
+    "src/runtime/computation_owner_scope_wbtest.mbt",
+    "src/async_computations/async_target_key_identity_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt",
+    "src/async_task_table_target_key_test.mbt",
+    "src/migration/async_task_table_target_key_migration_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt",
+    "src/computation_callback_old_record_test.mbt"
+   ]
+  },
+  {
+   "name": "B scheduler drops the window of FullRecomputeFallback(_)",
+   "from": "cycle-53/whole-acceptor/variants/old-registered.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "  let target = handle.target()\n  emitted_out.append(ctx.take_recorded_events(@kernel.Cap::mint()))\n  match output {\n",
+     "new": "  let target = handle.target()\n  let win = ctx.take_recorded_events(@kernel.Cap::mint())\n  if !(output is ComputationOutput::FullRecomputeFallback(_)) { emitted_out.append(win) }\n  match output {\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "C own events lose the relation keys",
+   "from": "cycle-53/whole-acceptor/variants/old-registered.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          extra_source_keys=extra_keys,\n",
+     "new": "          extra_source_keys=[],\n"
+    }
+   ],
+   "killers": [
+    "src/computation_write_events_test.mbt",
+    "src/computation_write_events_batch_test.mbt",
+    "src/computation_batch_notification_test.mbt",
+    "src/computation_input_event_handle_test.mbt",
+    "src/computation_write_order_test.mbt",
+    "src/computation_callback_event_copy_test.mbt",
+    "src/migration/computation_write_events_migration_wbtest.mbt",
+    "src/runtime/computation_recorded_events_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "g03 a returned value has no event",
+   "from": "cycle-53/lane-a/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          if change is Some(event) {\n            emitted_out.push(event)\n          }",
+     "new": "          ignore(change)"
+    }
+   ],
+   "killers": [
+    "src/global_value_events_test.mbt",
+    "src/computation_write_events_test.mbt"
+   ]
+  },
+  {
+   "name": "a12 the asynchronous engine: write 1 is not attributed",
+   "from": "cycle-53/lane-a/variants.json",
+   "edits": [
+    {
+     "file": "src/async_computations/handle.mbt",
+     "old": "records_in_tx(ctx, entity_name, records) catch {\n            err => raise @runtime.output_write_error(computation, err)\n          }",
+     "new": "records_in_tx(ctx, entity_name, records)"
+    }
+   ],
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ]
+  },
+  {
+   "name": "a13 the asynchronous engine: write 2 is not attributed",
+   "from": "cycle-53/lane-a/variants.json",
+   "edits": [
+    {
+     "file": "src/async_computations/handle.mbt",
+     "old": "lation_links_in_tx(ctx, rel_name, links) catch {\n            err => raise @runtime.output_write_error(computation, err)\n          }",
+     "new": "lation_links_in_tx(ctx, rel_name, links)"
+    }
+   ],
+   "killers": [
+    "src/output_attribution_test.mbt"
+   ]
+  },
+  {
+   "name": "S12 rows without an account are refused only in the run",
+   "from": "cycle-53/lane-b/variants.json",
+   "edits": [
+    {
+     "file": "src/migration/diff_validation.mbt",
+     "old": "  require_account_of_replaced_rows(\n    controller, previous_manifest, next_manifest, rebuild_plan,\n  )\n",
+     "new": ""
+    }
+   ],
+   "killers": [
+    "src/migration/recompute_write_authorization_wbtest.mbt",
+    "src/migration/hard_delete_output_wbtest.mbt",
+    "src/migration/computation_replaced_wbtest.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/migration/computation_output_window_migration_wbtest.mbt"
+   ]
+  },
+  {
+   "name": "z15 a value of the scheduler is written without asking",
+   "from": "cycle-53/lane-a-acceptor/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "          authorize_output_write(ctx, handle.id(), GlobalValue(key~))\n          let change",
+     "new": "          let change"
+    }
+   ],
+   "killers": [
+    "src/runtime/write_authorization_wbtest.mbt",
+    "src/computation_write_authorization_test.mbt"
+   ]
+  },
+  {
+   "name": "A2 a dispatch that is not audited runs the callbacks",
+   "from": "cycle-53/lane-b-m06/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  if !defer_transactional_audit &&\n    is_tx_audit &&\n",
+     "new": "  if !defer_transactional_audit &&\n"
+    }
+   ],
+   "killers": [
+    "src/perceus_stress_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/v21_managed_worker_and_audit_facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "A8 a replay runs the callbacks",
+   "from": "cycle-53/lane-b-m06/m06/variants.json",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              return {\n",
+     "new": "            @storage.DispatchIdempotencyState::Succeeded => {\n              let (replayed_event_id, raw_replayed_events) = decode_idempotency_result(\n                row.result_json,\n              )\n              self.run_transactional_audit_callbacks_in_tx(\n                tx, interaction_name, replayed_event_id, ctx.user_id, ctx, now_ms, attempt_isolation,\n                raw_replayed_events, secret_keys, secret_values,\n              )\n              return {\n"
+    }
+   ],
+   "killers": [
+    "src/perceus_stress_test.mbt",
+    "src/runtime/v21_transactional_audit_test.mbt",
+    "src/v21_managed_worker_and_audit_facade_test.mbt",
+    "src/insert_time_rsm_initial_state_write_api_test.mbt",
+    "src/now_ms_default_insert_paths_test.mbt"
+   ]
+  },
+  {
+   "name": "O2 a new host is initialized under another id",
+   "from": "cycle-52/lane-a-acceptor/variants52.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "        Some(ComputationOwner::of_handle(t_handle)),",
+     "new": "        Some({ id: t_handle.id() + \"#x\", target: t_handle.target(), }),"
+    }
+   ],
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/computation_timer_test.mbt",
+    "src/internal_state_key_test.mbt",
+    "src/internal_state_key_joined_test.mbt",
+    "src/storage/internal_state_key_test.mbt",
+    "src/storage/computation_timer_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/runtime/state_authorization_wbtest.mbt",
+    "src/runtime/computation_taken_id_test.mbt",
+    "src/async_definition_name_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt"
+   ]
+  },
+  {
+   "name": "O3 events are applied under another id",
+   "from": "cycle-52/lane-a-acceptor/variants52.json",
+   "edits": [
+    {
+     "file": "src/runtime/scheduler.mbt",
+     "old": "      let handle_ctx = ctx.with_owner_scope(\n        Some(ComputationOwner::of_handle(handle)),",
+     "new": "      let handle_ctx = ctx.with_owner_scope(\n        Some({ id: handle.id() + \"#x\", target: handle.target(), }),"
+    }
+   ],
+   "killers": [
+    "src/computation_state_scope_test.mbt",
+    "src/computation_timer_test.mbt",
+    "src/internal_state_key_test.mbt",
+    "src/internal_state_key_joined_test.mbt",
+    "src/storage/internal_state_key_test.mbt",
+    "src/storage/computation_timer_key_test.mbt",
+    "src/migration/internal_state_key_wbtest.mbt",
+    "src/runtime/state_authorization_wbtest.mbt",
+    "src/runtime/computation_taken_id_test.mbt",
+    "src/async_definition_name_test.mbt",
+    "src/core/scoped_sequence_name_owner_test.mbt"
+   ]
+  }
+ ]
+}

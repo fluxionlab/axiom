@@ -1,0 +1,435 @@
+// The acceptor's probes, cycle 54, lane A (the fix). Put in src/ next to returned_output_changed_later_test.mbt,
+// whose driver (RclDriver: a change made right before the next statement) and rcl_on_both they use.
+// Each prints ZA lines; nothing is asserted.
+
+///|
+fn za_text(r : @storage.Record, c : String) -> String {
+  r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-")
+}
+
+///|
+/// Src.own and Lk.tagged belong to computations that never write them.
+fn za_schema() -> @core.Schema raise Error {
+  let custom = fn(id : String, record : String, property : String) {
+    @core.ComputationBinding::new(id=Some(id), target=Property(record~, property~), spec=Custom(@core.CustomComputationSpec::new(name="t")))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new("za",
+      entities=[
+        @core.Entity::new("Src", properties=[@core.Property::string("peer"), @core.Property::string("own", nullable=true)]),
+        @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+      ],
+      relations=[
+        @core.Relation::new(name=Some("Lk"), source="Src", source_property="peers", target="Peer", target_property="sources", cardinality=ManyToMany,
+          properties=[@core.Property::string("code", nullable=true), @core.Property::string("tagged", nullable=true)]),
+      ],
+      computation_bindings=[custom("own", "Src", "own"), custom("tagged", "Lk", "tagged")],
+      interactions=[
+        @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None),
+          idempotency=Some(@core.IdempotencySpec::new("key"))),
+      ],
+      outboxes=[@core.OutboxSpec::new(name="src_ob", topic="src", source_record="Src", payload_fields=["peer"], mutation_types=[Create, Update, Delete], include_old_record=true)],
+    ),
+  ])
+}
+
+///|
+async fn za_left(ctrl : @runtime.Controller) -> String raise Error {
+  let rows = ctrl.find_records("Src").map(r => "peer=" + za_text(r, "peer") + " own=" + za_text(r, "own"))
+  rows.sort()
+  let links = ctrl.find_relations("Lk").map(r => "code=" + za_text(r, "code") + " tagged=" + za_text(r, "tagged"))
+  links.sort()
+  "[" + rows.join("; ") + "] links [" + links.join("; ") + "]"
+}
+
+///|
+/// What an action, or a transaction scope, hands to a write method and changes while the method runs.
+async fn za_write(inner : &@driver.DatabaseDriver, how : String, outbox : Bool) -> String raise Error {
+  let later : RclLater = { change: None }
+  let driver : RclDriver = { inner, later }
+  let schema = za_schema()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+  if outbox { @async_computations.OutboxEngine::new(schema).attach(ctrl) }
+  ctrl.setup()
+  let tw = ctrl.test_writer(@test_support.TestCap::mint())
+  let _ = tw.create_fact("Src", Map([("id", rcl_text("s")), ("peer", rcl_text("p"))]))
+  for p in ["one", "two"] { let _ = tw.create_fact("Peer", Map([("id", rcl_text(p)), ("label", rcl_text(p))])) }
+  let link = tw.create_relation("Lk", "s", "one", properties=Map([("code", rcl_text("c"))]))
+  let link_id = link.id().unwrap_or("")
+  let given = fn(own : Map[String, @driver.SqlValue], forged : String) {
+    later.change = Some(() => own[forged] = rcl_text("FORGED"))
+    own
+  }
+  ctrl.register_action("Act", async fn(w, _c) {
+    match how {
+      "action delete where unchanged" => ignore(w.delete_fact("Src", In("id", [rcl_text("s")])))
+      "action update where" => {
+        let ids = [rcl_text("s")]
+        later.change = Some(() => ids.clear())
+        ignore(w.update_fact("Src", In("id", ids), Map([("peer", rcl_text("q"))])))
+      }
+      "action forged at once" => ignore(w.update_fact("Src", Eq("id", rcl_text("s")), Map([("peer", rcl_text("q")), ("own", rcl_text("FORGED"))])))
+      "action update" => ignore(w.update_fact("Src", Eq("id", rcl_text("s")), given(Map([("peer", rcl_text("q"))]), "own")))
+      "action update value" => ignore(w.update_fact("Src", Eq("id", rcl_text("s")), given(Map([("peer", rcl_text("q"))]), "peer")))
+      "action create" => ignore(w.create_fact("Src", given(Map([("peer", rcl_text("new"))]), "own")))
+      "action batch" => ignore(w.create_facts_batch("Src", [given(Map([("peer", rcl_text("new"))]), "own")]))
+      "action batch pushed" => {
+        let rows = [Map([("peer", rcl_text("new"))])]
+        later.change = Some(() => rows.push(Map([("peer", rcl_text("pushed")), ("own", rcl_text("FORGED"))])))
+        ignore(w.create_facts_batch("Src", rows))
+      }
+      "action create id" => ignore(w.create_fact("Src", given(Map([("id", rcl_text("s3")), ("peer", rcl_text("new"))]), "own")))
+      "action create link" => ignore(w.create_relation("Lk", "s", "two", properties=given(Map([("code", rcl_text("new"))]), "tagged")))
+      "action update link" => ignore(w.update_relation("Lk", link_id, given(Map([("code", rcl_text("new"))]), "tagged")))
+      "action delete where" => {
+        let _ = w.create_fact("Src", Map([("id", rcl_text("s2")), ("peer", rcl_text("p2"))]))
+        let ids = [rcl_text("s")]
+        later.change = Some(() => { ids.clear(); ids.push(rcl_text("s2")) })
+        ignore(w.delete_fact("Src", In("id", ids)) catch { e => { println("ZA inner " + @debug.to_string(e)); raise e } })
+      }
+      _ => ()
+    }
+  })
+  let out = (async fn() -> Unit raise Error {
+    match how {
+      "storage tx create" => ignore(ctrl.run_in_storage_transaction(async fn(s) { s.create_fact("Src", given(Map([("peer", rcl_text("new"))]), "own")) }))
+      "storage tx batch" => ignore(ctrl.run_in_storage_transaction(async fn(s) { s.create_facts_batch("Src", [given(Map([("peer", rcl_text("new"))]), "own")]) }))
+      "business tx create" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { s.create_fact("Src", given(Map([("peer", rcl_text("new"))]), "own")) }))
+      "business tx batch" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { s.create_facts_batch("Src", [given(Map([("peer", rcl_text("new"))]), "own")]) }))
+      "business tx create link" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { s.create_relation("Lk", "s", "two", properties=given(Map([("code", rcl_text("new"))]), "tagged")) }))
+      "business tx update link" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { s.update_relation("Lk", link_id, given(Map([("code", rcl_text("new"))]), "tagged")) }))
+      "business tx update" => ignore(ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::new(), async fn(s) { s.update_fact("Src", Eq("id", rcl_text("s")), given(Map([("peer", rcl_text("q"))]), "own")) }))
+      _ => ignore(ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u"), payload=Map([("key", rcl_text("k"))]))))
+    }
+  })
+  let refused = try { out(); "" } catch { e => { let s = @debug.to_string(e); if s.contains("DerivedFieldWriteForbidden") { "refused " } else { "ERR " + s + " " } } }
+  later.change = None
+  refused + za_left(ctrl)
+}
+
+///|
+async test "za write methods" {
+  for how in ["nothing", "action forged at once", "action update", "action update value", "action create", "action batch", "action batch pushed", "action create id", "action create link", "action update link", "action delete where", "action delete where unchanged", "action update where",
+      "storage tx create", "storage tx batch", "business tx create", "business tx batch", "business tx create link", "business tx update link", "business tx update"] {
+    for outbox in [false, true] {
+      println("ZA write | \{how} | outbox=\{outbox} | " + rcl_on_both("za_w", d => za_write(d, how, outbox)))
+    }
+  }
+}
+
+///|
+/// In(...) of a match handed to the write methods of a computation context.
+async test "za context match" {
+  for how in ["none", "update", "delete"] {
+    let got = rcl_on_both("za_m", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let schema = rcl_schema(EventTrack, false, @core.AsyncConfig::new())
+      let cbs = rcl_callbacks()
+      cbs.register_transform_event("rows", async fn(ctx, _ev) -> Array[@computations.TransformRowOutput] raise @runtime.RuntimeError {
+        for c in ["a", "b"] { let _ = ctx.create_owned_entity("Out", Map([("id", rcl_text(c)), ("code", rcl_text(c))]), []) }
+        let codes = [rcl_text("a")]
+        if how != "none" { later.change = Some(() => { codes.clear(); codes.push(rcl_text("b")) }) }
+        if how == "delete" {
+          let _ = ctx.delete_owned_entity("Out", In("code", codes), [])
+        } else {
+          let _ = ctx.update_owned_entity("Out", In("code", codes), Map([("note", rcl_text("n"))]), [], old_record_policy=FullSnapshot)
+        }
+        []
+      })
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+      ctrl.setup()
+      let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", Map([("peer", rcl_text("p"))]))
+      rcl_left(ctrl, false)
+    })
+    println("ZA match | \{how} | " + got)
+  }
+}
+
+///|
+/// The outcome of an external process, changed after the handler returned it, or after it was handed to settle_external_process.
+async fn za_settle(inner : &@driver.DatabaseDriver, how : String) -> String raise Error {
+  let later : RclLater = { change: None }
+  let driver : RclDriver = { inner, later }
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zas",
+      entities=[@core.Entity::new("Job", properties=[@core.Property::string("status", nullable=true), @core.Property::string("fact", nullable=true), @core.Property::string("uri", nullable=true), @core.Property::int("fence", default_value=Some(Literal(Json::number(0))))])],
+      interactions=[@core.Interaction::internal(name="Queue", action=@core.Action::new("Queue", kind=Custom("Queue")))],
+      external_processes=[
+        @core.ExternalProcessSpec::new(name="render", host_entity="Job", attempt_fence_property="fence", outbox_topic="render", state_property=Some("status"), trigger_state=Some("queued"), co_owned_properties=["status"],
+          on_completed=[
+            @core.FieldPatchSpec::new(property="status", expr=OutcomePath("status")),
+            @core.FieldPatchSpec::new(property="uri", expr=OutcomePath("deep.uri")),
+          ]),
+      ],
+      outboxes=[@core.OutboxSpec::new(name="job_ob", topic="job", source_record="Job", mutation_types=[Update], payload_fields=["status", "uri"])],
+    ),
+  ])
+  let managed = @axiom.new_managed_controller(schema, driver)
+  managed.setup()
+  let ctrl = managed.controller
+  ctrl.register_action("Queue", async fn(w, _c) {
+    let _ = w.create_fact("Job", Map([("id", rcl_text("j")), ("fact", rcl_text("f"))]))
+    let _ = w.update_fact("Job", And(Eq("id", rcl_text("j")), Eq("fence", Int(0L))), Map([("status", rcl_text("queued"))]))
+  })
+  let _ = managed.dispatch_internal("Queue", @runtime.InteractionContext::new())
+  let outcome = fn() {
+    let deep : Map[String, Json] = Map([("uri", Json::string("returned"))])
+    let own : Map[String, Json] = Map([("status", Json::string("done")), ("deep", Json::object(deep))])
+    if how != "none" && how != "none direct" {
+      later.change = Some(() => {
+        if how != "keys only" { own["status"] = Json::string("CHANGED"); deep["uri"] = Json::string("CHANGED") }
+        own["fact"] = Json::string("CHANGED")
+        own["fence"] = Json::number(9)
+      })
+    }
+    @async_computations.ExternalProcessOutcome::Completed(own)
+  }
+  if how.contains("direct") {
+    let r = @async_computations.settle_external_process(ctrl, "render", "j", 1L, outcome())
+    ignore(r)
+  } else {
+    let worker = managed.new_worker(config=@async_computations.ManagedWorkerConfig::new(worker_id="w"))
+    worker.register_outbox_handler("job", _e => ())
+    worker.register_external_process_handler("render", _cmd => outcome())
+    let tick = worker.poll_outbox_once()
+    if !tick.outbox_errors.is_empty() { return "ERR " + tick.outbox_errors.join(",") }
+  }
+  let j = ctrl.find_records("Job")[0]
+  let told = @async_computations.OutboxEngine::new(schema).list_entries(inner, topic=Some("job")).map(e => e.payload.stringify()).join(" ")
+  "status=" + za_text(j, "status") + " uri=" + za_text(j, "uri") + " fact=" + za_text(j, "fact") + " fence=" + @debug.to_string(j.get("fence")) + " outbox=" + told
+}
+
+///|
+async test "za settlement" {
+  for how in ["none", "none direct", "worker", "keys only", "direct"] {
+    println("ZA settle | \{how} | " + rcl_on_both("za_s", d => za_settle(d, how)))
+  }
+}
+
+///|
+/// after_dispatch: a value handed over by one handler and changed when the next runs; the audit callback changing its deltas; the side effects.
+async fn za_after(inner : &@driver.DatabaseDriver, how : String) -> String raise Error {
+  let later : RclLater = { change: None }
+  let driver : RclDriver = { inner, later }
+  let schema = za_schema()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  outbox.attach(ctrl)
+  ctrl.register_action("Act", async fn(w, _c) { let _ = w.create_fact("Src", Map([("peer", rcl_text("given"))])) })
+  let nested : Map[String, Json] = Map([("v", Json::string("returned"))])
+  let list : Array[Json] = [Json::string("returned")]
+  ctrl.register_after_dispatch("Act", _c => {
+    if how == "after_dispatch" { later.change = Some(() => { nested["v"] = Json::string("CHANGED"); nested["more"] = Json::string("CHANGED"); list.push(Json::string("CHANGED")) }) }
+    Map([("top", Json::object(nested)), ("list", Json::array(list))])
+  })
+  ctrl.register_after_dispatch("Act", async fn(c) { let _ = c.find_records("Src"); Map([]) })
+  if how == "audit" {
+    ctrl.register_transactional_audit_callback(async fn(c) {
+      for d in c.deltas {
+        if d.record is Some(r) { r.fields["peer"] = rcl_text("CHANGED") }
+        d.changed_keys.clear()
+      }
+      let _ = c.find_records("Src")
+    })
+  }
+  let posted : Map[String, Json] = Map([("v", Json::string("returned"))])
+  ctrl.register_post_commit("Act", async fn(c) {
+    if how == "post_commit" {
+      later.change = Some(() => posted["v"] = Json::string("CHANGED"))
+      for m in c.mutations { rcl_meddle([m]) }
+      c.after_dispatch_context["top"] = Json::string("CHANGED")
+    }
+    Some(Json::object(posted))
+  })
+  ctrl.setup()
+  let ctx = fn() { @runtime.InteractionContext::new(user_id=Some("u"), payload=Map([("key", rcl_text("k"))])) }
+  let r = ctrl.dispatch("Act", ctx())
+  later.fire()
+  let again = ctrl.dispatch("Act", ctx())
+  let kept = inner.query("SELECT context_json, result_json FROM \"" + @storage.dispatch_idempotency_table_name + "\"", [])[0]
+  let show = fn(m : Map[String, Json]) { Json::object(m).stringify() }
+  "returned=" + show(r.after_dispatch_context) + " replayed=" + show(again.after_dispatch_context) + " stored=" + @debug.to_string(kept.get("context_json")) +
+  " result changed=\{@debug.to_string(kept.get("result_json")).contains("CHANGED")}" +
+  " outbox=" + outbox.list_entries(inner, topic=Some("src")).map(e => e.payload.stringify()).join(" ") + " " + za_left(ctrl) +
+  " effects=" + @debug.to_string(r.side_effect_results.map(e => e.outcome))
+}
+
+///|
+async test "za after" {
+  for how in ["none", "after_dispatch", "audit", "post_commit"] {
+    println("ZA after | \{how} | " + rcl_on_both("za_a", d => za_after(d, how)))
+  }
+}
+
+///|
+/// A policy that denies and changes its params afterwards; everything of the attempt must be rolled back.
+async test "za policy" {
+  for how in ["none", "changed"] {
+    let got = rcl_on_both("za_p", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zap", entities=[@core.Entity::new("Src", properties=[@core.Property::string("peer")])], interactions=[
+        @core.Interaction::public(name="Act", action=@core.Action::new("Act", kind=Custom("Act")), conditions=Some(@core.Conditions::single(@core.Condition::new("c", handler_name=Some("c")))), persistence=TransactionalAudit(capture_result_ids=true, retention_ttl_ms=None))])])
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+      ctrl.register_action("Act", async fn(w, _c) { let _ = w.create_fact("Src", Map([("peer", rcl_text("given"))])) })
+      let params : Map[String, Json] = Map([("v", Json::string("returned"))])
+      ctrl.register_policy_condition("c", _c => {
+        if how == "changed" { later.change = Some(() => params["v"] = Json::string("CHANGED")) }
+        @runtime.PolicyDecision::deny(code="no", reason="no", params=Some(params))
+      })
+      ctrl.setup()
+      later.change = None
+      let err = try {
+        let _ = ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u")))
+        "ALLOWED"
+      } catch {
+        AdmissionDenied(params~, ..) => {
+          let shown = @debug.to_string(params)
+          later.fire()
+          shown
+        }
+        e => @debug.to_string(e)
+      }
+      err + " rows=\{ctrl.find_records("Src").length()} events=\{inner.query("SELECT * FROM \"_InteractionEvent_\"", []).length()}"
+    })
+    println("ZA policy | \{how} | " + got)
+  }
+}
+
+///|
+/// A handle that hands out the same arrays each time.
+priv struct ZaHandle {
+  deps : Array[String]
+  watched : Array[String]
+}
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn id(_) { "own" }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn target(_) { Property(entity="Src", property="own") }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn kind(_) { DataBased }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn data_dep_sources(self) { self.deps }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn event_dep_sources(_) { [] }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn watched_fields_for_source(self, _) { self.watched }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn plan_incremental(self, _) { Incremental(self.deps, false) }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn resolve_target_ids(_, _, ev) { [ev.record_id] }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn compute_full(_, _, _) { Skip }
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn compute_incremental(_, _, ev, _, _) {
+  RecordPatch(Map([("own", rcl_text("of " + ev.record_name + " " + ev.record.map(r => za_text(r, "peer")).unwrap_or("-")))]))
+}
+
+///|
+impl @runtime.ComputationHandle for ZaHandle with fn apply_event(_, _, _, _, _) { Skip }
+
+///|
+async test "za deps" {
+  for how in ["none", "clear", "push", "at write"] {
+    let got = rcl_on_both("za_d", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let schema = za_schema()
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+      let handle : ZaHandle = { deps: ["Src"], watched: ["peer"] }
+      ctrl.register_computation(@kernel.Cap::mint(), handle)
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let change = fn() {
+        if how == "clear" { handle.deps.clear(); handle.watched.clear() } else { handle.deps.push("Peer"); handle.watched.push("label") }
+      }
+      if how == "at write" { later.change = Some(change) } else if how != "none" { change() }
+      let _ = tw.create_fact("Src", Map([("id", rcl_text("s")), ("peer", rcl_text("p"))]))
+      let _ = tw.create_fact("Peer", Map([("id", rcl_text("s")), ("label", rcl_text("p"))]))
+      let _ = tw.update_fact("Src", Eq("id", rcl_text("s")), Map([("peer", rcl_text("q"))]))
+      za_left(ctrl)
+    })
+    println("ZA deps | \{how} | " + got)
+  }
+}
+
+///|
+async test "za state target" {
+  for how in ["none", "changed"] {
+    let got = rcl_on_both("za_t", async fn(inner) {
+      let later : RclLater = { change: None }
+      let driver : RclDriver = { inner, later }
+      let schema = @core.Schema::compile([@core.SchemaModule::new("zat",
+        entities=[@core.Entity::new("Step", properties=[@core.Property::string("item")]), @core.Entity::new("Item", properties=[@core.Property::string("phase", nullable=true)])],
+        computation_bindings=[@core.ComputationBinding::new(id=Some("phase"), target=Property(record="Item", property="phase"),
+          spec=RecordStateMachine(@core.RecordStateMachineSpec::new(state_property="phase", states=[@core.StateNodeSpec::new("new"), @core.StateNodeSpec::new("done")], initial_state="new",
+            transfers=[@core.RecordStateTransferSpec::new(current="new", next="done", trigger_record="Step", target_id_path="item", compute_target_name=Some("to"))])))])])
+      let cbs = @computations.ComputationCallbacks::new()
+      cbs.register_state_target("to", (_ctx, _ev) => {
+        let ids = ["i"]
+        if how == "changed" { later.change = Some(() => { ids[0] = "k"; ids.push("j") }) }
+        ids
+      })
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs)))
+      ctrl.setup()
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      for i in ["i", "j", "k"] { let _ = tw.create_fact("Item", Map([("id", rcl_text(i))])) }
+      let _ = tw.create_fact("Step", Map([("item", rcl_text("i"))]))
+      let rows = ctrl.find_records("Item").map(r => za_text(r, "id") + "=" + za_text(r, "phase"))
+      rows.sort()
+      (if later.change is None { "" } else { "NOT CHANGED " }) + rows.join(" ")
+    })
+    println("ZA state target | \{how} | " + got)
+  }
+}
+
+///|
+/// The rows a write method returned to an action, changed by the action.
+async test "za returned rows" {
+  for how in ["none", "changed"] {
+    let got = rcl_on_both("za_r", async fn(driver) {
+      let schema = za_schema()
+      let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(rcl_callbacks())))
+      let outbox = @async_computations.OutboxEngine::new(schema)
+      outbox.attach(ctrl)
+      let meddle = fn(rows : Array[@storage.Record]) {
+        if how == "changed" { for r in rows { r.fields["peer"] = rcl_text("CHANGED"); r.fields["code"] = rcl_text("CHANGED") } }
+      }
+      let seen : Array[String] = []
+      ctrl.register_action("Act", async fn(w, _c) {
+        for i in ["a", "b"] { meddle([w.create_fact("Src", Map([("id", rcl_text(i)), ("peer", rcl_text("given " + i))]))]) }
+        meddle(w.create_facts_batch("Src", [Map([("id", rcl_text("c")), ("peer", rcl_text("given c"))])]))
+        let _ = w.create_fact("Peer", Map([("id", rcl_text("one")), ("label", rcl_text("one"))]))
+        let link = w.create_relation("Lk", "a", "one", properties=Map([("code", rcl_text("given"))]))
+        let link_id = link.id().unwrap_or("")
+        meddle([link])
+        meddle(w.update_fact("Src", Eq("id", rcl_text("a")), Map([("peer", rcl_text("next a"))])))
+        meddle([w.update_relation("Lk", link_id, Map([("code", rcl_text("next"))]))])
+        meddle(w.delete_relation("Lk", "a", "one"))
+        meddle(w.delete_fact("Src", Eq("id", rcl_text("b"))))
+      })
+      ctrl.register_after_dispatch("Act", c => {
+        for m in c.mutations {
+          let show = fn(r : @storage.Record?) { r.map(r => za_text(r, "peer") + "/" + za_text(r, "code")).unwrap_or("-") }
+          seen.push(m.record_name + " " + show(m.old_record) + ">" + show(m.record))
+        }
+        Map([])
+      })
+      ctrl.setup()
+      let _ = ctrl.dispatch("Act", @runtime.InteractionContext::new(user_id=Some("u"), payload=Map([("key", rcl_text("k"))])))
+      seen.join("; ") + " outbox=" + outbox.list_entries(driver, topic=Some("src")).map(e => e.payload.stringify()).join(" ")
+    })
+    println("ZA returned rows | \{how} | " + got)
+  }
+}
