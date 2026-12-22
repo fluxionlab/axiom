@@ -214,3 +214,76 @@
 4. N-52 (5) 可以关闭：两个公开函数已补行，上溯报 0。
 5. 提案第 7 节第 4、5、6 条（两处读码所得、OOS-38 的补充、OOS-37 的收窄）请登记。它们属于修复的范围，我没有核对。
 6. 等修复的验收结论。它若不被接受，`M4` 移动，照「`M4` 若再移动」处理。
+
+# 续验 · 第 54 圈 A 路（M-04 第 (8) 步首步，卡片 1 的返工）
+
+同一验收者。返工提交 `c80f2f9`，运行记录 `2cd0d93`，起点 `d6665ea`。只核对退回的两行依据与批的轮次；源码仍是 `39cf46a`，返工没有改 `src/`。
+
+## 结论
+
+**接受。卡片 1 关闭，没有阻塞的缺陷。** 校准批 6 行全部锁定，第 (8) 步首步接受。M-04 仍为 `开放`，下一步是第 (8) 步的 A1 与 A2。
+
+## 两行依据
+
+**新写进去的位置，逐个在 `39cf46a` 上核对：**
+
+| 位置 | 所写的内容 | 结果 |
+|---|---|---|
+| `src/runtime/pkg.generated.mbti:417`、`:476` | `Controller::driver`、`Controller::storage` 带 `@kernel.Cap` | 成立 |
+| `:906`、`:951`、`:962`、`:963` | 三个 `pub(open)` trait 的四个建库方法，参数同时有存储与 driver，不带能力 | 成立 |
+| `src/async_computations/pkg.generated.mbti:58` | `AsyncCleanupHookContext.storage`，公开字段 | 成立 |
+
+**新写进去的断言：**
+
+1. **四个方法交出的是内核持有的两个。** 成立：六个调用处交的都是 `self.storage`、`self.driver`（`src/runtime/controller.mbt:2126`、`:2140`、`:2143`、`:2161`、`:2178`、`:2181`）。留下来再传给本行，首验的探针已跑通。
+2. **`AsyncCleanupHookContext` 交出的是内核的存储。** 成立：`src/async_computations/engine.mbt:1561` 填的是 `controller.storage(…)`。它另外交出的是事务，不是 driver，所以 TR-032 不列它是对的。
+3. **用内核的存储时，核对属主用的是内核编译过的 schema。** 成立：
+   - `reserve_sequence_range` 交给核对的是 `storage.schema`；
+   - 内核的存储在 `Controller::new` 里由同一份 schema 构造（`controller.mbt:1109`）；
+   - `Schema::new` 也走 `Schema::compile`。应用改动 schema 里的数组是 OOS-09，早已登记。
+4. **仍只写得到声明的序列的计数器。** 成立：`ComputationOwner::of_sequence` 要求规格与某条绑定声明的完全相等。
+5. **用内核的 driver 时，不论配哪种存储，那个 driver 上本来就能执行任意 SQL。** 成立。存储与 driver 的四种搭配都落在依据写的情形里。
+6. **TR-032 在哪一种 driver 上都只发同一条语句。** 成立：表、列与变更种类是源码里的字面量，方言只影响引号与占位符。
+
+**有没有漏列的交出位置：没有。** 我对九份接口文件检索了三类位置：
+- 返回 driver 或存储的函数：只有 `Controller` 的三个访问器与 `FaultInjectingDriver::inner`。前三个都带能力，其中 `read_replica_driver` 是只读副本；`inner` 交回的是调用方自己包进去的 driver。
+- 公开字段：只有 `AsyncCleanupHookContext` 的 `storage` 与 `tx`。
+- 应用实现或传入的回调的参数：只有上面四个 trait 方法，以及收到 `AsyncCleanupHookContext` 的 `on_tasks_deleted`。
+
+## 命令核对
+
+在 `2cd0d93` 的新克隆里运行：
+
+- `regen.sh`：重新生成与提交的逐字节相同，`check` 违反 0。
+- 与 `d67ace4` 相比，`population.md` 只有第 495、534 两行不同，即 TR-032 与 TR-071；两行除依据之外的各栏相同，归类没有变。
+- `positions.py`：6 行，错误 0。
+- `batches.py`：347 行各在一批，问题 0；重新生成的 `batches.tsv` 与提交的相同。
+
+## 轮次
+
+四条约束都满足，各批的行、轮次、`after` 列与 `batches-reordered.tsv` 逐项相同：
+
+1. A7（第 4 轮）在 A8（第 5 轮）之前；A5（第 3 轮）在 A9（第 4 轮）之前。
+2. HX-117 在 A5。
+3. A6（第 3 轮）在 A8（第 5 轮）之前，不同轮。
+4. A1、A2 仍同在第 1 轮。两批只引代码位置、不引编号，合并前用 `cite_check.py` 核对。
+
+`cite_check.py` 对五对都是 0。A2 至 A5、A7 还没有依据，这个 0 对它们不说明什么。
+
+## 对上一轮预期的核对
+
+1. 两行写明两种来源，重新生成相同，只有这两行变化：**命中**。
+2. `positions.py` 错误 0，`batches.tsv` 满足四条约束：**命中**。
+3. A1、A2 开始时 `unadjudicated-m04-rows` 是 347：**命中**。命令给出 347，两行锁定之后与实际相符。
+
+## 未闭合缺陷
+
+无。首验锁定的条目不变，另加 TR-032、TR-071 的全部依据，以及 `batches.py`、`batches.tsv` 的轮次。
+
+## 下一步要达成的结果
+
+照首验记录的「其余各批的口径」派 A1 与 A2。开三路的前提（校准批被接受）已满足；`M4` = `39cf46a` 仍以修复的验收结论为准。
+
+**下一圈的预期**：A1、A2 合并前 `cite_check.py` 两个方向都是 0；合并后 `unadjudicated-m04-rows` 是 295；用两批的实测比值按 B2 再算一次步数。
+
+**P-20**：(ii) 本步仍按首验不接受、1 张卡片计，累计不低于基线；(iii) 计数仍为 1。
