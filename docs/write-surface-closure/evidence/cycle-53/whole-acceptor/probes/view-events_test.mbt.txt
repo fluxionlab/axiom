@@ -1,12 +1,15 @@
 // Acceptor's probe, cycle 53 whole. `Lk` is kept in the column `p` of `In2`;
 // `In1`, in the same table, has a fact `p` or its own relation `Rk` there. A
-// view of `Lk` triggers a state machine on `In2.stage`; `In1.stage` is a fact.
+// view of `Lk`, or `Lk`, triggers a state machine on `In2.stage`. `In1.stage` is
+// a fact; it starts as `stage`, so that the machine has a transition from it.
+// Shape `alone`: no `In1.p`, a control.
 
 ///|
 async fn a53v(
   driver : &@driver.DatabaseDriver,
   shape : String,
   trigger : String,
+  stage : String?,
 ) -> String raise Error {
   let text = fn(n : String) { @core.Property::string(n, nullable=true) }
   let rel = fn(name : String, on : String) {
@@ -158,7 +161,13 @@ async fn a53v(
       "In1",
       Map([
         ("name", @driver.SqlValue::Text("b")),
-        ("stage", @driver.SqlValue::Text("mine")),
+        (
+          "stage",
+          match stage {
+            Some(s) => @driver.SqlValue::Text(s)
+            None => @driver.SqlValue::Null
+          },
+        ),
       ]),
     )
     .id()
@@ -170,7 +179,9 @@ async fn a53v(
   show("rows")
   let by = fn(id : String) { @storage.MatchExp::Eq("id", @driver.SqlValue::Text(id)) }
   step("In1.p set", async fn() raise Error {
-    if shape == "property" {
+    if shape == "alone" {
+      ()
+    } else if shape == "property" {
       let _ = tw.update_fact("In1", by(a), Map([("p", @driver.SqlValue::Text(peer))]))
     } else {
       let _ = tw.create_relation("Rk", a, peer)
@@ -190,17 +201,23 @@ async fn a53v(
 
 ///|
 async test "acc53c view events" {
-  for shape in ["property", "relation"] {
+  for shape in ["property", "relation", "alone"] {
     for trigger in ["LkV", "Lk"] {
-      let run = async fn(d : &@driver.DatabaseDriver) -> Unit {
-        let r = a53v(d, shape, trigger) catch {
-          e => "raised " + @debug.to_string(e).replace_all(old="\n", new=" ")
+      for stage in [Some("open"), Some("linked"), None] {
+        let run = async fn(d : &@driver.DatabaseDriver) -> Unit {
+          let r = a53v(d, shape, trigger, stage) catch {
+            e => "raised " + @debug.to_string(e).replace_all(old="\n", new=" ")
+          }
+          println(
+            "A53V \{shape} \{trigger} In1.stage \{stage.unwrap_or("unset")} \{@debug.to_string(d.dialect())}\n    \{r}",
+          )
         }
-        println("A53V \{shape} \{trigger} \{@debug.to_string(d.dialect())}\n    \{r}")
+        let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+        run(sqlite)
+        let _ : Unit = @driver.with_isolated_pg_db("a53v", async fn(pg) {
+          run(pg)
+        })
       }
-      let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
-      run(sqlite)
-      let _ : Unit = @driver.with_isolated_pg_db("a53v", async fn(pg) { run(pg) })
     }
   }
 }

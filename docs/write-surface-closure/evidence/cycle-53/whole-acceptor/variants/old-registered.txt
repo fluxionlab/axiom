@@ -1,0 +1,11 @@
+   17.0  unchanged source: PASSES, 0 failing of 139 in the 20 selected files
+   19.2  2 trees ready, 7 variants
+   36.6  PASSES m51 M advance_external_process_fence is not authorized: 0 failing of 87 (killers, 17s)
+   36.7  PASSES m51 C atomic_delta_owned does not copy deltas: 0 failing of 87 (killers, 18s)
+   52.3  PASSES m50 A advance_external_process_fence does not record: 0 failing of 52 (killers, 16s)
+   52.9  PASSES m51 S2 a returned dictionary value is not authorized: 0 failing of 87 (killers, 16s)
+   66.7  PASSES m50 B scheduler drops the window of FullRecomputeFallback(_): 0 failing of 52 (killers, 14s)
+   67.4  PASSES m50 C own events lose the relation keys: 0 failing of 52 (killers, 14s)
+   79.6  PASSES m50 D auto-created host event not copied: 0 failing of 52 (killers, 13s)
+   79.6  done: 7 PASSES
+exit 0
