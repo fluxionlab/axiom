@@ -807,9 +807,6 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
       default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
   ])
-  let audit_row = @axiom.Entity::new("MwStressAudit", properties=[
-    @axiom.Property::string("summary"),
-  ])
   let submit_inter = @axiom.Interaction::public(
     name="MwStressSubmit",
     action=@axiom.Action::new(
@@ -873,7 +870,7 @@ fn perceus_build_managed_worker_schema() -> @axiom.Schema raise Error {
   @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "mw_stress_mod",
-      entities=[job, audit_row],
+      entities=[job],
       interactions=[submit_inter, queue_inter, expire_inter],
       outboxes=[notify_ob],
       external_processes=[ep],
@@ -928,19 +925,12 @@ async fn run_perceus_managed_worker_iteration(iter : Int32) -> Int32 {
       Map([("due_at", @axiom.SqlValue::Null)]),
     )
   })
+  // Each commit audited: the interaction, its deltas, the jobs it leaves.
+  let audited : Array[String] = []
   ctrl.register_transactional_audit_callback(
     async fn(actx) {
-      let _ = actx.create_fact(
-        "MwStressAudit",
-        Map([
-          (
-            "summary",
-            @axiom.SqlValue::Text(
-              actx.interaction_name + ":" + actx.deltas.length().to_string(),
-            ),
-          ),
-        ]),
-      )
+      let jobs = actx.count("MwStressJob")
+      audited.push("\{actx.interaction_name}:\{actx.deltas.length()}:\{jobs}")
     },
     name="mw_stress_audit",
   )
@@ -985,7 +975,7 @@ async fn run_perceus_managed_worker_iteration(iter : Int32) -> Int32 {
   clock.advance(1000L)
   let t2 = worker.tick_once()
   assert_eq(t2.trigger_outcomes.length(), 1)
-  assert_eq(managed.count("MwStressAudit"), 1L)
+  assert_eq(audited, ["MwStressSubmit:1:1"])
 
   managed.close()
   6

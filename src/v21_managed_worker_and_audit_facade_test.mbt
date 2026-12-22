@@ -22,10 +22,6 @@ fn build_facade_mw_audit_schema() -> @axiom.Schema raise Error {
       default_value=Some(@axiom.DefaultValueSpec::Literal(Json::number(0.0))),
     ),
   ])
-  let audit_entry = @axiom.Entity::new("FacadeAuditEntry", properties=[
-    @axiom.Property::string("interaction_name"),
-    @axiom.Property::int("delta_count"),
-  ])
   let submit_inter = @axiom.Interaction::public(
     name="FacadeSubmitJob",
     action=@axiom.Action::new(
@@ -92,7 +88,7 @@ fn build_facade_mw_audit_schema() -> @axiom.Schema raise Error {
   @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "facade_mw_audit_mod",
-      entities=[job, audit_entry],
+      entities=[job],
       interactions=[submit_inter, reminder_inter, queue_inter],
       outboxes=[outbox_spec],
       external_processes=[ep_spec],
@@ -168,13 +164,6 @@ async fn run_facade_mw_audit_e2e(
       for d in actx.deltas {
         audit_deltas.push(d)
       }
-      let _ = actx.create_fact(
-        "FacadeAuditEntry",
-        Map([
-          ("interaction_name", @axiom.SqlValue::Text(actx.interaction_name)),
-          ("delta_count", @axiom.SqlValue::Int(actx.deltas.length().to_int64())),
-        ]),
-      )
     },
     name="facade_audit",
   )
@@ -198,7 +187,6 @@ async fn run_facade_mw_audit_e2e(
     audit_deltas[0].record.unwrap().get("secret_key") !=
     Some(@axiom.SqlValue::Text("FACADE_TOP_SECRET")),
   )
-  assert_eq(managed.count("FacadeAuditEntry"), 1L)
 
   // Construct ManagedWorker via ManagedRuntime::new_worker
   let worker : @axiom.ManagedWorker = managed.new_worker(

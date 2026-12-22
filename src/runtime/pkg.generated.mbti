@@ -885,8 +885,6 @@ pub struct TransactionalAuditContext {
 }
 pub async fn TransactionalAuditContext::aggregate(Self, String, @storage.AggregateRequest) -> Array[@storage.AggregateRow] raise RuntimeError
 pub async fn TransactionalAuditContext::count(Self, String, match_exp? : @storage.MatchExp) -> Int64 raise RuntimeError
-pub async fn TransactionalAuditContext::create_fact(Self, String, Map[String, @driver.SqlValue]) -> @storage.Record raise RuntimeError
-pub async fn TransactionalAuditContext::create_facts_batch(Self, String, Array[Map[String, @driver.SqlValue]]) -> Array[@storage.Record] raise RuntimeError
 pub fn TransactionalAuditContext::current_isolation(Self) -> @driver.IsolationLevel
 pub fn TransactionalAuditContext::dispatch(Self, String, InteractionContext) -> DispatchResult raise RuntimeError
 pub async fn TransactionalAuditContext::find_one(Self, String, @storage.MatchExp, query? : @storage.AttributeQuery) -> @storage.Record? raise RuntimeError

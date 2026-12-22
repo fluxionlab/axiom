@@ -173,8 +173,8 @@ async fn nmd_on_pg(
 }
 
 // ---------------------------------------------------------------------------
-// Write APIs: action handler, `Controller`, business transaction, storage
-// transaction and transactional audit context.
+// Write APIs: action handler, `Controller`, business transaction and storage
+// transaction.
 // ---------------------------------------------------------------------------
 
 ///|
@@ -207,17 +207,6 @@ fn nmd_write_api_schema() -> @core.Schema raise @core.SchemaError {
           action=@core.Action::new(
             "nmdHandlerWrite",
             kind=@core.ActionKind::Create,
-          ),
-        ),
-        @core.Interaction::public(
-          name="NmdAudited",
-          action=@core.Action::new(
-            "nmdAudited",
-            kind=@core.ActionKind::Custom("nmdAudited"),
-          ),
-          persistence=@core.EventPersistence::TransactionalAudit(
-            capture_result_ids=false,
-            retention_ttl_ms=None,
           ),
         ),
       ],
@@ -265,27 +254,6 @@ async fn nmd_write_api_controller(
       )
     }
   })
-  ctrl.register_action("NmdAudited", async fn(wctx, _ictx) {
-    let _ = wctx.create_fact("NmdPeer", Map([("label", nmd_text("a-peer"))]))
-  })
-  ctrl.register_transactional_audit_callback(
-    async fn(actx) {
-      if actx.interaction_name == "NmdAudited" {
-        clock.advance(100L)
-        let _ = actx.create_fact("NmdItem", nmd_fields("a-default", "default"))
-        let _ = actx.create_fact(
-          "NmdItem",
-          nmd_fields("a-explicit", "explicit"),
-        )
-        let _ = actx.create_fact("NmdItem", nmd_fields("a-null", "null"))
-        let _ = actx.create_facts_batch("NmdItem", [
-          nmd_fields("a-batch-1", "default"),
-          nmd_fields("a-batch-2", "default"),
-        ])
-      }
-    },
-    name="nmd_audit",
-  )
   ctrl.setup()
   ctrl
 }
@@ -462,27 +430,6 @@ async test "NowMs default on insert paths: storage transaction create_fact and b
 ///|
 async test "NowMs default on insert paths: storage transaction create_fact and batch (pg)" {
   nmd_on_pg("nmd_stx", async fn(drv) { nmd_storage_tx_run(drv) })
-}
-
-///|
-async fn nmd_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
-  let clock = @runtime.ManualClock::new(initial_ms=9_000L)
-  let ctrl = nmd_write_api_controller(drv, clock)
-  let _ = nmd_dispatch(ctrl, "NmdAudited", Map([]))
-  assert_eq(
-    nmd_rows(ctrl, "NmdItem", prefix="a-"),
-    "a-batch-1=9000;a-batch-2=9000;a-default=9000;a-explicit=42;a-null=NULL",
-  )
-}
-
-///|
-async test "NowMs default on insert paths: transactional audit create_fact and batch (sqlite)" {
-  nmd_on_sqlite(async fn(drv) { nmd_audit_run(drv) })
-}
-
-///|
-async test "NowMs default on insert paths: transactional audit create_fact and batch (pg)" {
-  nmd_on_pg("nmd_audit", async fn(drv) { nmd_audit_run(drv) })
 }
 
 // ---------------------------------------------------------------------------
@@ -765,9 +712,9 @@ async test "NowMs default on insert paths: KeyedProjection rows (pg)" {
 
 // ---------------------------------------------------------------------------
 // Rows inserted by computations that a business transaction's or a storage
-// transaction's own writes trigger, and rows the transactional audit callback
-// inserts when a business transaction commits: one value per transaction, the
-// reading taken when the transaction started.
+// transaction's own writes trigger: one value per transaction, the reading
+// taken when the transaction started. Rows of a dispatch inside a business
+// transaction: the reading taken when the dispatch started.
 // ---------------------------------------------------------------------------
 
 ///|
@@ -833,19 +780,13 @@ async test "NowMs default on insert paths: computation rows inside business and 
 }
 
 ///|
-async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
+async fn nmd_tx_dispatch_run(drv : &@driver.DatabaseDriver) -> Unit {
   let clock = @runtime.ManualClock::new(initial_ms=20_000L)
   let ctrl = nmd_write_api_controller(drv, clock)
   let _ = ctrl.run_in_business_transaction(
-    @runtime.BusinessTransactionOptions::new(name="nmd_btx_audit"),
+    @runtime.BusinessTransactionOptions::new(name="nmd_btx_dispatch"),
     async fn(scope) {
-      clock.advance(100L)
-      let res = scope.dispatch(
-        "NmdAudited",
-        @runtime.InteractionContext::new(user_id=Some("u1"), payload=Map([])),
-      )
-      assert_true(res.error is None)
-      clock.advance(100L)
+      clock.advance(200L)
       // A dispatch inside the transaction takes its own `now_ms`.
       let res = scope.dispatch(
         "NmdHandlerWrite",
@@ -856,23 +797,19 @@ async fn nmd_tx_audit_run(drv : &@driver.DatabaseDriver) -> Unit {
     },
   )
   assert_eq(
-    nmd_rows(ctrl, "NmdItem", prefix="a-"),
-    "a-batch-1=20000;a-batch-2=20000;a-default=20000;a-explicit=42;a-null=NULL",
-  )
-  assert_eq(
     nmd_rows(ctrl, "NmdItem", prefix="h-"),
     "h-batch-1=20200;h-batch-2=20200;h-batch-explicit=42;h-default=20200;h-explicit=42;h-null=NULL",
   )
 }
 
 ///|
-async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (sqlite)" {
-  nmd_on_sqlite(async fn(drv) { nmd_tx_audit_run(drv) })
+async test "NowMs default on insert paths: dispatch rows of a business transaction (sqlite)" {
+  nmd_on_sqlite(async fn(drv) { nmd_tx_dispatch_run(drv) })
 }
 
 ///|
-async test "NowMs default on insert paths: dispatch rows and commit-time audit rows of a business transaction (pg)" {
-  nmd_on_pg("nmd_txa", async fn(drv) { nmd_tx_audit_run(drv) })
+async test "NowMs default on insert paths: dispatch rows of a business transaction (pg)" {
+  nmd_on_pg("nmd_txd", async fn(drv) { nmd_tx_dispatch_run(drv) })
 }
 
 // ---------------------------------------------------------------------------
