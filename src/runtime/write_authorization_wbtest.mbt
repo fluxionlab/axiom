@@ -1224,6 +1224,59 @@ async test "write authorization: columns added to a request after it was authori
 }
 
 ///|
+/// The scheduler reads the row a patch is for before it writes the patch.
+async test "write authorization: columns added to a returned patch after it was authorized are not written" {
+  let (storage, db, link_id) = wa_database()
+  let cap = @kernel.Cap::mint()
+  // The target, the row, the column returned and the column added.
+  let cases = [
+    (
+      ComputationTarget::Properties(record="Doc", properties=["a"]),
+      "Doc",
+      "d1",
+      "a",
+      "b",
+    ),
+    (
+      ComputationTarget::Property(entity="OutPeer", property="rank"),
+      "OutPeer",
+      link_id,
+      "rank",
+      "weight",
+    ),
+  ]
+  for c in cases {
+    let (owner, record, id, given, added) = c
+    let seen : Ref[Array[String]] = Ref([])
+    @driver.with_transaction(cap, db, async fn(tx) {
+      let before = wa_snapshot(storage, tx)
+      let patch = wa_fields([given])
+      let interleaved : &@driver.TransactionConn = WaInterleaved::{
+        inner: tx,
+        on_statement: () => patch.set(added, wa_value(added)),
+      }
+      let ctx = ComputationContext::new(
+        cap,
+        storage~,
+        tx=interleaved,
+        now_ms=0L,
+        active_owner=Some(owner),
+      )
+      apply_record_patch_in_tx("probe", ctx, record, Some(id), patch, [])
+      // The column was added while the patch was applied.
+      assert_true(patch.contains(added))
+      seen.val = wa_changes(before, wa_snapshot(storage, tx))
+      raise WaRollback
+    }) catch {
+      WaRollback => ()
+      err => fail(record + ": " + @debug.to_string(err))
+    }
+    assert_eq((record, seen.val), (record, [record + "." + given]))
+  }
+  db.close()
+}
+
+///|
 /// Records that share a table: `In1` and `In2` are merged into `Both`, the
 /// relations `LinkA` and `LinkB` into `LinkBoth`. `In1` is counted by the
 /// foreign key `key` of one of its relations: `In1Plain` has no computation,
