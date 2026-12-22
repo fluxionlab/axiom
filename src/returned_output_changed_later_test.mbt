@@ -797,60 +797,60 @@ async test "returned output: arguments changed after a definition scheduled a ta
 }
 
 ///|
-async test "returned output: an event changed after a hook returned it is propagated as returned" {
-  let actual = rcl_on_both("event", async fn(inner) {
-    let later : RclLater = { change: None, }
-    let driver : RclDriver = { inner, later, }
-    let schema = rcl_schema(EventTrack, false, @core.AsyncConfig::new())
-    let cbs = rcl_callbacks()
-    cbs.register_transform_event("rows", fn(_ctx, _ev) {
-      [
-        @computations.TransformRowOutput::entity(
-          Map([("code", rcl_text("returned"))]),
-        ),
-      ]
-    })
-    let ctrl = @runtime.Controller::new(
+async fn rcl_hook_run(
+  inner : &@driver.DatabaseDriver,
+  settlement : Bool,
+) -> String raise Error {
+  let later : RclLater = { change: None, }
+  let driver : RclDriver = { inner, later, }
+  let schema = rcl_schema(EventTrack, false, @core.AsyncConfig::new())
+  let cbs = rcl_callbacks()
+  cbs.register_transform_event("rows", fn(_ctx, _ev) {
+    [
+      @computations.TransformRowOutput::entity(
+        Map([("code", rcl_text("returned"))]),
+      ),
+    ]
+  })
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(
       schema,
-      driver,
-      registry=@computations.builtin_computation_registry(
-        schema,
-        callbacks=Some(cbs),
-      ),
-    )
-    let outbox = @async_computations.OutboxEngine::new(schema)
-    outbox.attach(ctrl)
-    let hook : RclHook = { later, event: None, }
-    ctrl.register_hook(hook)
-    ctrl.setup()
-    hook.event = Some(
-      @storage.RecordMutationEvent::new(
-        kind=@core.MutationEventKind::Create,
-        record_name="Src",
-        record_id="added",
-        record=Some(
-          @storage.Record::new(
-            fields=Map([
-              ("id", rcl_text("added")),
-              ("peer", rcl_text("returned")),
-            ]),
-          ),
-        ),
-        old_record=None,
-        changed_keys=[],
-      ),
-    )
+      callbacks=Some(cbs),
+    ),
+  )
+  let outbox = @async_computations.OutboxEngine::new(schema)
+  outbox.attach(ctrl)
+  let hook : RclHook = { later, event: None, }
+  ctrl.register_hook(hook)
+  ctrl.setup()
+  hook.event = Some(rcl_added("returned"))
+  if settlement {
+    rcl_settle(ctrl, driver, rcl_added("p"))
+  } else {
     let _ = ctrl
       .test_writer(@test_support.TestCap::mint())
       .create_fact("Src", Map([("peer", rcl_text("p"))]))
-    let changed = if later.change is None { "" } else { "NOT CHANGED " }
-    let payloads = outbox
-      .list_entries(driver, topic=Some("src.created"))
-      .map(fn(e) { e.payload.stringify() })
-    payloads.sort()
-    changed + payloads.join(" ")
-  })
-  assert_eq(actual, "{\"peer\":\"p\"} {\"peer\":\"returned\"}")
+  }
+  let changed = if later.change is None { "" } else { "NOT CHANGED " }
+  let payloads = outbox
+    .list_entries(driver, topic=Some("src.created"))
+    .map(fn(e) { e.payload.stringify() })
+  payloads.sort()
+  changed + payloads.join(" ")
+}
+
+///|
+async test "returned output: an event changed after a hook returned it is propagated as returned" {
+  let wrong : Array[String] = []
+  for settlement in [false, true] {
+    let actual = rcl_on_both("event", driver => rcl_hook_run(driver, settlement))
+    if actual != "{\"peer\":\"p\"} {\"peer\":\"returned\"}" {
+      wrong.push("settlement \{settlement}: \{actual}")
+    }
+  }
+  assert_eq(wrong.join("\n"), "")
 }
 
 ///|
@@ -1148,6 +1148,36 @@ priv enum RclFrom {
   Action
   Source
   Write
+  Settlement
+}
+
+///|
+fn rcl_added(peer : String) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name="Src",
+    record_id="added",
+    record=Some(
+      @storage.Record::new(
+        fields=Map([("id", rcl_text("added")), ("peer", rcl_text(peer))]),
+      ),
+    ),
+    old_record=None,
+    changed_keys=[],
+  )
+}
+
+///|
+/// Propagates `event` as the settlement of a timer or an external process
+/// does with what it wrote.
+async fn rcl_settle(
+  ctrl : @runtime.Controller,
+  driver : &@driver.DatabaseDriver,
+  event : @storage.RecordMutationEvent,
+) -> Unit raise Error {
+  let tx = driver.begin_transaction(ReadCommitted)
+  ctrl.propagate_mutations_with_phase1_in_tx(@kernel.Cap::mint(), tx, [event])
+  driver.commit(tx)
 }
 
 ///|
@@ -1268,6 +1298,7 @@ async fn rcl_meddler_run(
         .test_writer(@test_support.TestCap::mint())
         .create_fact("Src", Map([("peer", rcl_text("given"))])),
       )
+    Settlement => rcl_settle(ctrl, driver, rcl_added("given"))
   }
   outbox
   .list_entries(driver, topic=Some("src.created"))
@@ -1281,7 +1312,7 @@ async fn rcl_meddler_run(
 async test "returned output: what the application is told of without a transaction is not what the framework goes on from" {
   let wrong : Array[String] = []
   for at in [Nothing, AfterPropagation, AfterDispatch, TaskScheduled] {
-    for from in [Action, Source, Write] {
+    for from in [Action, Source, Write, Settlement] {
       let actual = rcl_on_both("told", driver => {
         rcl_meddler_run(driver, at, from)
       })
