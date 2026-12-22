@@ -1076,3 +1076,119 @@ async test "declared column owner: a key column the declaration could never writ
   }
   assert_eq(actual.join("\n"), expected.join("\n"))
 }
+
+///|
+/// Compiles `spec`, whose host is found by `Host.<key>` and created when there
+/// is none. `Host.own` has no other declaration, `Host.taken` is a computed
+/// property, and `Host.peer` is the end of a 1:1 relation with the columns
+/// `link_columns`.
+fn dco_host_key(
+  key : String,
+  spec : (@core.JoinKeySpec) -> @core.ComputationSpec,
+  link_columns~ : Array[@core.Property] = [],
+) -> String {
+  let join_key = @core.JoinKeySpec::equi_join([
+    @core.KeyEquiJoinPair::new(host_property=key, source_property="code"),
+  ])
+  try {
+    let _ = @core.Schema::compile([
+      @core.SchemaModule::new(
+        "dco_host_key",
+        entities=[
+          @core.Entity::new("Src", properties=[
+            @core.Property::string("code"),
+            @core.Property::int("num"),
+          ]),
+          @core.Entity::new("Peer", properties=[
+            @core.Property::string("label", nullable=true),
+          ]),
+          @core.Entity::new(
+            "Host",
+            properties=[
+              @core.Property::string("own", nullable=true),
+              @core.Property::string("taken", nullable=true),
+              @core.Property::int("n", nullable=true),
+            ],
+            indexes=[@core.IndexSpec::new("by_key", [key], unique=true)],
+          ),
+        ],
+        relations=[
+          @core.Relation::new(
+            name=Some("Link"),
+            source="Host",
+            source_property="peer",
+            target="Peer",
+            target_property="host",
+            cardinality=@core.Cardinality::OneToOne,
+            properties=link_columns,
+          ),
+        ],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("found"),
+            target=@core.BindingTarget::Property(record="Host", property="n"),
+            spec=spec(join_key),
+            auto_create_host=true,
+          ),
+          dco_custom(
+            "taken",
+            @core.BindingTarget::Property(record="Host", property="taken"),
+          ),
+        ],
+      ),
+    ])
+    "accepted"
+  } catch {
+    err => dco_schema_error(err)
+  }
+}
+
+///|
+/// `Min`, `Max` and `LatestBy` may have the join key in their own specification
+/// instead of in the binding.
+test "declared column owner: a key column written in the specification is held to the same rule" {
+  let min = fn(key) {
+    @core.ComputationSpec::Min(
+      @core.MinSpec::new(
+        record_name="Src",
+        value_field="num",
+        join_key=Some(key),
+      ),
+    )
+  }
+  let max = fn(key) {
+    @core.ComputationSpec::Max(
+      @core.MaxSpec::new(
+        record_name="Src",
+        value_field="num",
+        join_key=Some(key),
+      ),
+    )
+  }
+  let latest = fn(key) {
+    @core.ComputationSpec::LatestBy(
+      @core.LatestBySpec::new(
+        record_name="Src",
+        order_field="num",
+        value_field="num",
+        join_key=Some(key),
+      ),
+    )
+  }
+  for spec in [min, max, latest] {
+    assert_eq(dco_host_key("own", spec), "accepted")
+    assert_eq(
+      dco_host_key("taken", spec),
+      "refused(key column 'Host.taken' is not one computation 'found' can write)",
+    )
+  }
+  // With a column of its own the relation is a table, and `Host` has no foreign
+  // key to be found by.
+  assert_eq(dco_host_key("peer", min), "accepted")
+  assert_eq(
+    dco_host_key("peer", min, link_columns=[
+      @core.Property::string("w", nullable=true),
+    ]),
+    "refused(key column 'Host.peer' is not one computation 'found' can write)",
+  )
+}
