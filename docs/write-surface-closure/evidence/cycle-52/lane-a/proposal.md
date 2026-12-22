@@ -55,6 +55,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 后绿 | `bash E/green.sh 4176e0c 21c9d46 E/green` | 新文件与改过的既有文件全部通过，native 与 js；core 两个文件另跑 wasm-gc；根包与 core 的红测试文件与红提交相同 | `E/green/` |
 | 变体 | `python3 -I E/mutations.py "$PWD" 21c9d46 <暂存>` | 60 个变体，59 个被抓到；1 个等价（M2：整句重算的两个调用方已在同一事务里先清过），理由在输出里；不改的一份通过 | `E/mutations.txt` |
 | 既有测试的机械改写 | `TMPDIR=<暂存> bash E/rewrite-check.sh 4176e0c 21c9d46` | 13 个文件逐字节相同；另两个是手工改动，差别全文在输出里 | `E/rewrite-check.txt` |
+| 旧键算得对不对 | `TMPDIR=<暂存> bash E/probes/older_keys.sh c81230d 21c9d46` | `c81230d` 的 15 个键函数对每种形状（宿主有与没有）实际给出的键，与本步要找的旧键逐条相同 | `E/probes/older_keys.txt` |
 | 普查 | `bash E/census.sh 21c9d46` | 第 4 节 | `E/census.txt` |
 | `ci.sh` | `bash scripts/ci.sh` | （尚未运行，等主 agent 通知） | `E/ci.txt` |
 
@@ -69,7 +70,7 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 | 库里有旧键时没有一条路径按「没有」继续 | 入口一侧：字典表的 SQL 只在 `src/storage` 的 `global_state.mbt`、`atomic.mbt`、`internal_state_key.mbt` 与 `src/migration/set_backfill.mbt` 的一条写入、一条对写入结果的检查里（普查第 3 节）；前三者的每条按键语句都先分类（第 4 节）；第四处的写入紧接在 `clear_internal_state_in_tx` 之后，它先拒绝。行为一侧：每种按键访问 × 19 个旧键 × 新格式的行在与不在，都被拒、库不变 |
 | 端到端 | 没有调用 `setup` 就派发的控制器，十二个键族共十一块；迁移的重算、播种 `Max` 与 `Replace`、布尔计数的整句 SQL、状态机改名各一块 |
 
-普查结论：非测试代码里没有旧键族的字面拼接；旧键只在 `older_internal_state_key` 一处算出。
+普查结论：非测试代码里没有旧键族的字面拼接；旧键只在 `older_internal_state_key` 一处算出，它与修复前的键函数逐条核对过（第 3 节「旧键算得对不对」）。测试里的旧键字面是手写的，单靠它们查不出两边抄错同一处。
 
 ## 5. 留给第二部分的接口
 
@@ -83,11 +84,11 @@ PATH 按 AGENTS.md；PostgreSQL 只用 `127.0.0.1:55439` 的隔离库；在仓�
 
 1. **`StorageError` 多一个变体。** 用 `InvalidRecord` 不行：序列分配把它当作可重试的过期快照（`src/computations/scoped_sequence.mbt` 分配循环），拒绝会被重试掩盖。代价是穷尽匹配 `StorageError` 的下游代码要加一支。
 2. **读旧格式的键也被拒。** `get_global_value("__axiom_avg__:…")` 一类读，原来得到值，现在报错。
-3. **存不进库的子键被拒。** 宿主 id 含不成对的代理项，或在 PostgreSQL 上含 NUL 时，带它的状态键被拒。这样的宿主今天已经坏了，与计算无关：`E/probes/ill_formed_id.txt` 显示，native 在 PostgreSQL 上不报错地存成另一个 id，js 把代理项存成另一个字符，native 遇到代理项时进程退出。这是既有缺陷，不属本步，请定是否另行登记。
+3. **存不进库的子键被拒。** 宿主 id 含不成对的代理项，或在 PostgreSQL 上含 NUL 时，带它的状态键被拒。这样的宿主今天已经坏了，与计算无关：`E/probes/ill_formed_id.txt` 显示，native 在 PostgreSQL 上不报错地存成另一个 id，js 把代理项存成另一个字符，native 遇到代理项时进程退出。这是既有缺陷，不属本步，请定是否另行登记。这条检查只看子键，不看属主：计算 id 含这两种字符时，新键能存能读；旧行存在时都被拒，或因驱动报错、进程退出而停下，没有一种按「没有」继续（`E/probes/ill_formed_owner.txt`）。js 在 PostgreSQL 上，id 含 NUL 的计算每次访问状态都报驱动错误 22021，与修复前相同。
 4. **SQLite 上宿主 id 含 NUL 时，布尔计数的整句 SQL 让位给逐行重算**，因为 SQL 里写不出这个键的转义。`38cca34` 用一条查宿主表的 `SELECT` 来判断，违反「整句重算不读宿主表」；既有测试 `src/migration/v2_set_backfill_and_keyset_resume_wbtest.mbt:1609` 在全量里失败。没有改这个断言，`21c9d46` 改产品：先写计数，再看写出的键里有没有 NUL，有则清掉并让位。计数因此改在宿主列之前写，让位时宿主没有被动过。
 5. **清除不再用 `LIKE`。** SQLite 的 `LIKE` 不分大小写，旧代码清 `avg` 时也会清掉 `AVG`。
 6. **查的是每次访问，不是启动时扫一遍。** 已删去的计算留下的旧行不妨碍别的计算。旧版本的进程与新版本同时运行时，旧版本仍会写旧键；新版本下一次访问这条状态就拒绝，不会误算，但混跑期间会报错。
-7. **要改名的既有测试是三个文件**（主 agent 的更正）。`src/core` 全部在 native 上跑过，提到 `ScopedSequence` 的测试文件在 native 上逐个跑过，没有第四个因重名失败；全量以 `ci.sh` 为准。另有两个存储的模糊测试文件因新变体各补一支匹配。
+7. **要改名的既有测试是三个文件**（主 agent 的更正）。`src/core` 全部在 native 上跑过，提到 `ScopedSequence` 的测试文件在 native 上逐个跑过，没有第四个因重名失败；全量也没有（`21c9d46`）。全量在 `38cca34` 上唯一的失败是第 4 条那一处。另有两个存储的模糊测试文件因新变体各补一支匹配。
 8. **历史脚本。** `docs/axiom-v2-final-polish/reference/check_c01_perf_routing_locks.mjs` 的 C01-08、C01-09 在源码里找 `__axiom_bool__:` 字面，现在会报 fail。`ci.sh` 不跑它，没有改。
 9. **P1、`mut48`、`mut50`、`mut51` 与闭合核对没有跑**，照 N-92 (4) 由验收者跑。`evidence/cycle-25/gate/07-ungated-storage-symbols.sh` 在 `21c9d46` 上为 0；`evidence/cycle-28/lane-a/06-new-pub-lines.sh` 多出的符号都对到 HX-156–HX-164。
 

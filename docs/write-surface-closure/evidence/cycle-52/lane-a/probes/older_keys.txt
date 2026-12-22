@@ -1,0 +1,26 @@
+# keys of c81230d (left) and the older keys 21c9d46 looks for (right): 24 and 24
+__axiom_agg_item__:c:1:h:l|__axiom_agg_item__:c:1:h:l
+__axiom_sum__:c:1:__global__|__axiom_sum__:c:1:__global__
+__axiom_sum__:c:1:h|__axiom_sum__:c:1:h
+__axiom_avg__:c:1:__global__|__axiom_avg__:c:1:__global__
+__axiom_avg__:c:1:h|__axiom_avg__:c:1:h
+__axiom_bool__:c:1:__global__|__axiom_bool__:c:1:__global__
+__axiom_bool__:c:1:h|__axiom_bool__:c:1:h
+__axiom_ext__:c:1:__global__|__axiom_ext__:c:1:__global__
+__axiom_ext__:c:1:h|__axiom_ext__:c:1:h
+__axiom_sm__:c:1:__global__|__axiom_sm__:c:1:__global__
+__axiom_sm__:c:1:h|__axiom_sm__:c:1:h
+__axiom_rt__:c:1:__global__:last|__axiom_rt__:c:1:__global__:last
+__axiom_rt__:c:1:h:last|__axiom_rt__:c:1:h:last
+__axiom_rt__:c:1:__global__:next|__axiom_rt__:c:1:__global__:next
+__axiom_rt__:c:1:h:next|__axiom_rt__:c:1:h:next
+__axiom_rt__:c:1:__global__:gen|__axiom_rt__:c:1:__global__:gen
+__axiom_rt__:c:1:h:gen|__axiom_rt__:c:1:h:gen
+__axiom_kp_key__:c:1:k|__axiom_kp_key__:c:1:k
+__axiom_kp_src__:c:1:a:s|__axiom_kp_src__:c:1:a:s
+__axiom_tf__:c:1:s|__axiom_tf__:c:1:s
+__axiom_tf_idx__:c:1|__axiom_tf_idx__:c:1
+__axiom_seq__:inv:[["k","string","x"]]|__axiom_seq__:inv:[["k","string","x"]]
+__axiom_sm__:c:1:__global__|__axiom_sm__:c:1:__global__
+__axiom_sm__:c:1:h|__axiom_sm__:c:1:h
+same

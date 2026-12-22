@@ -1,0 +1,57 @@
+///|
+/// State whose owner (a computation's id) has a NUL or half a surrogate pair:
+/// written and read back, then with the row the older version would have left.
+/// Copy to src/ of a checkout; one text and one database at a time.
+async fn ill_owner(d : &@driver.DatabaseDriver, owner : String) -> String {
+  let said = async fn(f : async () -> String raise Error) -> String {
+    f() catch {
+      e => "refused: " + @debug.to_string(e).split("\n").to_array().map(l => l.trim().to_string()).join(" ")
+    }
+  }
+  let schema = @core.Schema::new(entities=[@core.Entity::new("Course", properties=[])]) catch { _ => return "no schema" }
+  let ctrl = @runtime.Controller::new(schema, d)
+  ctrl.setup() catch { _ => return "no setup" }
+  let st = ctrl.storage(@kernel.Cap::mint())
+  let key = @storage.internal_state_key(owner, Average(host_id=Some("h")))
+  let fresh = said(async fn() {
+    st.set_global_value(@kernel.Cap::mint(), d, key, @driver.SqlValue::Int(1L))
+    "reads back " + @debug.to_string(st.get_global_value(d, key))
+  })
+  let older = said(async fn() {
+    let _ = d.execute("DELETE FROM \"_RealDictionary_\"", [])
+    let _ = d.execute(
+      "INSERT INTO \"_RealDictionary_\" (\"key\", \"value_type\", \"value_int\") VALUES (" + d.dialect().placeholder(1) + ", 'int', 5)",
+      [@driver.SqlValue::Text("__axiom_avg__:" + owner + ":h")],
+    )
+    "reads " + @debug.to_string(st.get_global_value(d, key))
+  })
+  "new: " + fresh + " | beside an older row: " + older
+}
+
+///|
+fn ill_half() -> String {
+  let out = StringBuilder()
+  out.write_string("a")
+  out.write_char((0xD800).unsafe_to_char())
+  out.to_string()
+}
+
+///|
+async test "nul sqlite" {
+  println("PROBE " + ill_owner(@driver.SqliteDriver::open_memory(), "a\u{0}b"))
+}
+
+///|
+async test "nul pg" {
+  @driver.with_isolated_pg_db("ill", async fn(pg) { println("PROBE " + ill_owner(pg, "a\u{0}b")) })
+}
+
+///|
+async test "half sqlite" {
+  println("PROBE " + ill_owner(@driver.SqliteDriver::open_memory(), ill_half()))
+}
+
+///|
+async test "half pg" {
+  @driver.with_isolated_pg_db("ill", async fn(pg) { println("PROBE " + ill_owner(pg, ill_half())) })
+}
