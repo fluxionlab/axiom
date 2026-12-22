@@ -5,7 +5,17 @@
 | 组 | 提交 | 产品代码 |
 |---|---|---|
 | 一、迁移的测试缺口（N-112 (4)） | `5264e96` | 没有改 |
-| 二、M-06 第 (1) 步 | `29a0dd0`（删除与改写）、`da27db3`（登记与台账） | `src/runtime/audit.mbt`、`src/runtime/business_transaction.mbt` |
+| 二、M-06 第 (1) 步 | `29a0dd0`（删除与改写）、`da27db3`（登记与台账）、`8ff166b`（A8、A9 与对 `test-changes.md` 的更正） | `src/runtime/audit.mbt`、`src/runtime/business_transaction.mbt` |
+
+第一组的变体输出 `E/migration-gaps/variants.txt` 在 `da27db3` 里。本文件与运行记录最后的修订在 `8ff166b` 之后的一个提交，只改文档。
+
+`git diff --name-only 0ce7c06 HEAD -- src`：
+
+- 第一组：`src/migration/computation_replaced_wbtest.mbt`、`src/migration/hard_delete_output_wbtest.mbt`。
+- 第二组的产品代码：`src/runtime/audit.mbt`、`src/runtime/business_transaction.mbt`、`src/runtime/pkg.generated.mbti`。
+- 第二组的测试：`src/insert_time_rsm_initial_state_write_api_test.mbt`、`src/now_ms_default_insert_paths_test.mbt`、`src/perceus_stress_test.mbt`、`src/runtime/v21_transactional_audit_test.mbt`、`src/v21_managed_worker_and_audit_facade_test.mbt`。
+
+`git diff --name-only 29a0dd0 HEAD -- src` 为空，所以 `ci.sh` 与变体的结果适用于本分支顶端。
 
 ## 1. 迁移的测试缺口
 
@@ -40,7 +50,7 @@
 - 裁定完的整单元 5 个：M6-12、M6-17、M6-24、M6-25、M6-29。M6-10 只裁定审计一组，留下的三组与归属写在 `test-changes.md`；共用状态核对过，也写在那里。
 - 判断数 9：M6-10 计 1，M6-12 计 1，M6-17 计 1，M6-24 计 2，M6-25 计 3，M6-29 计 1。
 - **分支 B5 的输入。** 整单元裁定完的 5 个单元 8 个判断，每单元 1.6。剩余单元 27（含 M6-04 与裁定了一组的 M6-10）：⌈27 × 1.6 ÷ 20⌉ = ⌈2.16⌉ = **3** 步。
-  - 旁证：剩余 27 个单元的机械代理 `groups+`（被删调用与测试支撑入口的调用合起来，后面跟着断言的段数）合计 104，这 5 个单元合计 7，但 M6-12 的断言不在单元之内，代理为 0。剩余单元里只用业务事务作用域的 21 个占 91。
+  - 按机械代理算是 **5** 步：剩余 27 个单元的 `groups+`（被删调用与测试支撑入口的调用合起来，后面跟着断言的段数）合计 104；整单元裁定完的 5 个单元 9 个断言组得 8 个判断，104 × 8 ÷ 9 ≈ 92，⌈92 ÷ 20⌉ = 5。这 5 个单元的 `groups+` 合计只有 7（M6-12 的断言不在单元之内，代理为 0），所以它们比剩余单元小。剩余单元里只用业务事务作用域的 21 个占 91。
 
 ### 2.3 产品代码
 
@@ -52,7 +62,7 @@
 | 命令 | 结果 |
 |---|---|
 | `moon test --target native` 与 `--target js`，改动的 5 个测试文件 | 43 / 43，两个目标 |
-| `variants.py <工作副本> 29a0dd0 <暂存> E/m06/variants.json --trees 2` | A1–A9：8 个断言失败，A4 使测试程序中止（脚本记作 `CRASHED`，位置是同一文件 773 取旧记录处）。没有靠全量。A8、A9 在前七个跑完之后补，单独跑。各变体落在哪一条断言：`E/m06/variants.txt` 末尾 |
+| `variants.py <工作副本> 29a0dd0 <暂存> E/m06/variants.json --trees 2` | A1–A9：8 个断言失败，A4 使测试程序中止（脚本记作 `CRASHED`，位置是 `src/runtime/v21_transactional_audit_test.mbt` 773 取旧记录处）。没有靠全量。A8、A9 在前七个跑完之后补，单独跑。各变体落在哪一条断言：`E/m06/variants.txt` 末尾 |
 | `rev_compare.py`（`evidence/cycle-51/lane-b/`）在 `0ce7c06` 与 `29a0dd0` 上 | 5 个文件在 `0ce7c06` 上还原后与基线相同，在 `29a0dd0` 上不同（`E/m06/rev-compare.txt`） |
 | `python3 -I E/m06/hunks.py 0ce7c06 29a0dd0 <5 个文件>` | 48 段差异都落在 `test-changes.md` 所列的行范围里（`E/m06/hunks.txt`） |
 | H-4 的台账 | `closed`，`fix-commit` 为 `29a0dd0`；`.mbti` 差异、同类持有者、探针在修复提交上只剩 2 处 `[4015]`：`E/m06/h4-deletion.txt` |
@@ -61,7 +71,7 @@
 ## 3. 要登记账本的内容
 
 1. **M-06 的初值与审计一组的单元数。** `class2-units-open` 初值 32，现在 27；审计回调一组是 6 个单元，不是 5 个。
-2. **B5 的结果**：剩余 27 × 1.6 → 3 步。
+2. **B5 的结果，请主 agent 定**：按设计写的公式（每单元判断数）是 3 步；按断言组的代理是 5 步。校准的 5 个单元比剩余单元小，按 3 步切，业务事务作用域的第一步很可能超过 P-20 的 20 个判断。建议按 5 步排，或按 `units.tsv` 的 `groups+` 切批。
 3. **`rev_compare.py` 不认识 M-06 的单元表**：它按 M-05 的编号与 M-01 的三个单元读范围，所以本步的差异在它那里报作范围之外；本步用 `E/m06/hunks.py` 按本节所列范围核对。后面的 M-06 各步要沿用其中之一。
 4. **处置清单里待落地的前提。** `population.md` 的 TR-098、TR-099 处置为删除，已在 `29a0dd0` 落地；HX-058 的前提是这两行删除。没有改 `population.md`。
 5. **单元之外的改动。** 裁定连带改了 12 处声明或注释（schema 里只供审计行使用的实体与交互、两个观察函数、测试块的名字、注释），列在 `test-changes.md` 的第二张表。契约 3 B 类写的是「差异落在所列第二类单元的行范围内」，这 12 处是按所列范围放行，请核对这一读法。
