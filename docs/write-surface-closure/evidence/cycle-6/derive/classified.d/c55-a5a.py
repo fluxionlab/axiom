@@ -59,7 +59,7 @@ ROWS.update({
         '(2) 迁移：`apply_migration_computation_output_in_tx` 的这一分支（`src/migration/recompute_executor.mbt:2712`）调 `write_migration_scalar_value_in_tx`（`:2600`）。'
         '目标是字典项时先问规则再写（`:2611`、`:2612`）；是一列时经 `write_computation_columns_in_tx`（`:2626`），它第一句就问规则（`src/migration/computation_writes.mbt:61`）；是别的目标时不写（`src/migration/recompute_executor.mbt:2636`）。'
         + _TARGET + _RULE +
-        '写集：字典项的一行，列是 `key` 与 `value`（SW-034）；或目标所在记录的一行里目标的那一列（实体 SW-036，关系 SW-039），行是内核运行这个计算的那一行；那一列是 `_isDeleted_` 而值为真时，改为删这一行（SW-027、SW-029；`src/runtime/scheduler.mbt:1444`、`src/migration/computation_writes.mbt:79`）。'
+        '写集：字典项的一行，列是 `key`、`value_type` 与四个存值的列，都是源码里的常量（SW-034；`src/storage/global_state.mbt:255`–`:260`）；或目标所在记录的一行里目标的那一列（实体 SW-036，关系 SW-039），行是内核运行这个计算的那一行；那一列是 `_isDeleted_` 而值为真时，改为删这一行（SW-027、SW-029；`src/runtime/scheduler.mbt:1444`、`src/migration/computation_writes.mbt:79`）。'
         '生命周期后果是附录 F SW-027 行「由声明决定」的全部对象。SW-036 的 K4（外键列）只在目标自己就是那一列时写得到；那一列声明为 `ExternalBlobRef` 时，载荷写进大对象存储（K5），是列取值的一部分。值由计算给。' + _PA),
     'OV-003': (_G, 'ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])', _CLS,
         _A + _E + '本行是计算交给内核应用的输出变体，在 8efac751 上没有载荷（`src/runtime/protocol.mbt:106`，`src/runtime/pkg.generated.mbti:278`），给不出表、列、行与值。内核应用它的位置有两处。'

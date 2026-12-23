@@ -1,0 +1,52 @@
+# declarations cited by the 13 rows, 8efac751 against b1ed87fe (lane-a, not accepted). Command: python3 -B docs/write-surface-closure/evidence/cycle-55/lane-a/cited_decls.py docs/write-surface-closure/evidence/cycle-6/derive/classified.d/c55-a5a.py b1ed87fe
+CHANGED	src/async_computations/engine.mbt:125-170	pub fn AsyncComputationEngine::attach(	SC-004
+same	src/async_computations/handle.mbt:131-144	async fn replace_entity_records_in_tx(	OV-008
+same	src/async_computations/handle.mbt:145-177	async fn replace_relation_links_in_tx(	OV-009
+same	src/async_computations/handle.mbt:201-289	async fn apply_return_result_in_tx(	OV-008,OV-009
+CHANGED	src/async_computations/handle.mbt:290-360	async fn execute_compute_outcome_in_tx(	OV-007,OV-008,OV-009,OV-010,OV-013
+CHANGED	src/async_computations/handle.mbt:510-521	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_full(	OV-007,OV-010,OV-013
+CHANGED	src/async_computations/handle.mbt:522-535	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn compute_incremental(	OV-007,OV-010,OV-013
+same	src/async_computations/pkg.generated.mbti:110-110	SyncValue(@driver.SqlValue)	OV-007
+same	src/async_computations/pkg.generated.mbti:111-111	SyncEntityRecords(Array[Map[String, @driver.SqlValue]])	OV-008
+same	src/async_computations/pkg.generated.mbti:112-112	SyncRelationLinks(Array[AsyncRelationLink])	OV-009
+same	src/async_computations/pkg.generated.mbti:113-113	SyncMutations	OV-010
+same	src/async_computations/pkg.generated.mbti:116-116	Skip	OV-013
+same	src/internal/kernel/kernel.mbt:1-9	enum Cap {	SC-005
+same	src/internal/kernel/kernel.mbt:10-16	pub fn Cap::mint() -> Cap {	SC-005
+CHANGED	src/migration/computation_writes.mbt:1-22	fn rebuilt_computation_owner(	OV-001,OV-004
+same	src/migration/computation_writes.mbt:46-116	async fn write_computation_columns_in_tx(	OV-001,OV-004
+same	src/migration/keyset_batch.mbt:488-1831	async fn run_batched_short_tx_phase2(	OV-004,SC-002,SC-003,SC-004
+same	src/migration/recompute_executor.mbt:2597-2641	async fn write_migration_scalar_value_in_tx(	OV-001,OV-004
+same	src/migration/recompute_executor.mbt:2642-2724	async fn apply_migration_computation_output_in_tx(	OV-001,OV-003,OV-004
+same	src/migration/recompute_executor.mbt:3396-4168	async fn run_migration_recomputations_in_tx(	OV-004,SC-002,SC-003,SC-004
+same	src/runtime/async_hook.mbt:85-105	async fn notify_sync_output_produced(	OV-001,OV-003
+same	src/runtime/controller.mbt:1250-1263	pub fn Controller::register_computation(	SC-005
+same	src/runtime/controller.mbt:1264-1276	pub fn Controller::register_declared_computation(	SC-004
+same	src/runtime/controller.mbt:1873-1893	fn Controller::ensure_scheduler(	SC-001
+same	src/runtime/pkg.generated.mbti:276-276	Value(@driver.SqlValue)	OV-001
+same	src/runtime/pkg.generated.mbti:278-278	Mutations	OV-003
+same	src/runtime/pkg.generated.mbti:279-279	Skip	OV-004
+same	src/runtime/pkg.generated.mbti:305-305	pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit	OV-001,OV-003,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-002,SC-005
+same	src/runtime/pkg.generated.mbti:445-445	pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit	OV-001,OV-003,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-005
+same	src/runtime/protocol.mbt:88-111	#derive(Eq, Debug)	OV-001,OV-003,OV-004
+CHANGED	src/runtime/protocol.mbt:852-877	pub async fn ComputationContext::create_owned_entity(	OV-008
+CHANGED	src/runtime/protocol.mbt:1037-1061	pub async fn ComputationContext::delete_owned_entity(	OV-008
+CHANGED	src/runtime/protocol.mbt:1062-1091	pub async fn ComputationContext::create_owned_relation(	OV-009
+CHANGED	src/runtime/protocol.mbt:1130-1155	pub async fn ComputationContext::delete_owned_relation(	OV-009
+same	src/runtime/protocol.mbt:1550-1565	pub struct ComputationRegistry {	SC-002
+same	src/runtime/protocol.mbt:1622-1635	pub fn ComputationRegistry::register_handle(	SC-002,SC-005
+same	src/runtime/protocol.mbt:1662-1676	pub fn ComputationRegistry::register_declared_handle(	SC-002,SC-004
+same	src/runtime/protocol.mbt:1739-1791	pub fn ComputationRegistry::build_handle_from_binding(	OV-001,OV-003,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-003
+same	src/runtime/protocol.mbt:1804-1832	fn state_machine_target(	SC-003
+CHANGED	src/runtime/protocol.mbt:1994-2095	pub fn ComputationRegistry::resolve_schema_handles(	OV-001,OV-003,OV-007,OV-008,OV-009,OV-010,OV-013,SC-001,SC-002,SC-003,SC-004,SC-005
+same	src/runtime/scheduler.mbt:1164-1173	pub struct Scheduler {	SC-001
+same	src/runtime/scheduler.mbt:1189-1204	pub fn Scheduler::new_with_schema(	SC-001
+same	src/runtime/scheduler.mbt:1326-1336	pub fn is_hard_deletion_truthy(val : @driver.SqlValue) -> Bool {	OV-004
+same	src/runtime/scheduler.mbt:1416-1516	async fn apply_record_patch_in_tx(	OV-001
+CHANGED	src/runtime/scheduler.mbt:1517-1646	async fn apply_computation_output(	OV-001,OV-003,OV-004
+same	src/runtime/scheduler.mbt:1663-1803	pub async fn Scheduler::initialize_all_with_async_hooks(	SC-001,SC-002,SC-003,SC-004
+CHANGED	src/runtime/scheduler.mbt:1825-2325	pub async fn Scheduler::propagate_with_async_hooks(	SC-001,SC-002,SC-003,SC-004
+same	src/runtime/write_authorization.mbt:27-35	pub fn ComputationOwner::of_handle(	SC-001,SC-002,SC-003,SC-004
+same	src/runtime/write_authorization.mbt:141-335	pub fn authorize_computation_write(	OV-001,OV-004,OV-008,OV-009,SC-001,SC-002,SC-003,SC-004
+same	src/storage/global_state.mbt:249-290	fn build_upsert_global_sql(	OV-001
+# batch c55-a5a.py: rows 13, adjudicated 13, declarations cited 50, text not found on b1ed87fe: 12
