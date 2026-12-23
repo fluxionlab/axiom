@@ -8,7 +8,7 @@ export AXIOM_PG_URL=postgresql://axiom:axiom@127.0.0.1:55439/axiom_default
 here="$(cd "$(dirname "$0")" && pwd)"
 repo=$1 commit=$2 dir=$3; shift 3
 git clone -q --shared "$repo" "$dir" && cd "$dir" && git checkout -q "$commit" || exit 9
-git config user.name x; git config user.email x@localhost; ln -s "$repo/node_modules" node_modules
+dir=$PWD; git config user.name x; git config user.email x@localhost; ln -s "$repo/node_modules" node_modules
 # The host keeps at most 10000 states of connections, each for a while after its end; past that none is made.
 calm() { while [ "$(zprint pfstatepl | awk 'END{print $7}')" -gt 6000 ]; do sleep 5; done; }
 for v in "$@"; do
@@ -26,6 +26,8 @@ for v in "$@"; do
       calm
       # A variant may leave a task waiting for ever.
       out=$(perl -e 'alarm 240; exec @ARGV' moon test --target $t $f 2>&1); code=$?
+      # The alarm ends moon only; what it had started runs on. Those are the processes that run a file built in this clone.
+      for p in $(pgrep -f "$dir/_build/"); do ps -o command= -p "$p" | grep -q '/_build/.*test' && kill -9 "$p"; done 2> /dev/null
       total=$(grep -aE '^Total' <<<"$out" || { [ $code -ge 128 ] && echo 'does not end' || echo 'does not compile'; })
       echo "== $v $t $(basename $f _test.mbt): $total"
       grep -aoE '\("[^"]*"\) failed|Error: \[[0-9]+\]' <<<"$out" | sort -u | sed 's/^/     /'

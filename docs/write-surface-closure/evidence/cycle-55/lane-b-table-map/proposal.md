@@ -13,8 +13,9 @@
 | `faeb4a96` | 丁：删 `schema_declares_async_computation_on` |
 | `7991870b` | 只有测试与本目录的脚本：丙的规则在计算运行的每一处都试，没有登记过的钩子一块 |
 | `6e7fb49e` | 丙，N-238 的红测试：一块改期望，一块新加 |
-| `901105fd` | 丙，N-238：钩子让出之后才拒绝。改到产品代码的最后一次提交 |
-| 其后 | 只有文档与证据 |
+| `901105fd` | 丙，N-238：钩子让出之后才拒绝。改到行为的最后一次提交 |
+| 证据的提交与 `0fc3ead1` | 文档与证据；`0fc3ead1` 改两处公开说明的注释，使它们与 N-238 一致 |
+| 其后 | 只有文档与证据，没有再改产品代码 |
 
 台账两条：`docs/escaped-defects/2026-12-24-the-kernel-hands-out-the-mapping-and-the-graph-it-runs-by.md`（甲与乙同一个根因，写在一条里）、`docs/escaped-defects/2026-12-24-the-engine-that-keeps-timers-is-taken-for-a-hook-of-the-application.md`（丙）。
 
@@ -69,17 +70,21 @@
 | 丙，N-238 | `a write inside a write: those that wait*` | `7991870b` | 红 |
 | 丙，N-238 | `timers set at once: also*` | `7991870b` | 红 |
 
-甲修复之后，应用的代码拿不到映射，由外部模块证明：`tests/outsider.sh`，输出 `outsider.txt`。九种写法（映射六种、计算图一种、登记入口两种）在本步的代码上两个目标都编译不过，改用 `from_schema` 的写法编译得过；在 `ee694b70` 上映射的四种与计算图的一种编译得过。
+甲修复之后，应用的代码拿不到映射，由外部模块证明（在 `7991870b` 上跑的，此后 `.mbti` 没有变，`roads.txt` 同此）：`tests/outsider.sh`，输出 `outsider.txt`。九种写法（映射六种、计算图一种、登记入口两种）在本步的代码上两个目标都编译不过，改用 `from_schema` 的写法编译得过；在 `ee694b70` 上映射的四种与计算图的一种编译得过。
 
 丁没有行为：编译通过，`src` 里检索不到这个名字。
 
 ## 5. 变体
 
-每个变体去掉一条规则，两个目标各跑守它的测试，全部变红；例外只有 R22，只在 native 上变红，与上一步相同。命令（仓库根目录，克隆在一个空目录里）：
+每个变体去掉一条规则，两个目标各跑守它的测试，全部变红；例外只有 R22，只在 native 上变红，与上一步相同。「does not end」是测试等到限时为止，算红。命令（仓库根目录，克隆在一个空目录里）：
 
 `lockf -k <锁> bash docs/write-surface-closure/evidence/cycle-55/lane-b-table-map/tests/variants.sh $PWD 901105fd <空目录> <变体>…`；名字用 `python3 -B …/tests/variant.py list` 列出。
 
 结果在 `variants.txt`，分两次跑：前一半在 `7991870b` 上，是上一步的 R01 至 R36、本步的 T1 至 T7、P2、I1 至 I5，与 `M-ComputationContext.schedule_timer`；N-238 改了规则之后，碰到这条规则的在 `901105fd` 上重跑，以重跑的为准。
+
+R06、R07、R13、R31、R32、R33 去掉的规则与上一步相同，文字按现在的代码在本目录的 `tests/variant.py` 里重写；拿上一步的脚本在这里跑会报「0 places」，那不是退步。
+
+`variants.sh` 里的限时只停得了 `moon`，停不了它起的测试进程。交回之前查出 4 个这样留下的，已停；脚本随后补上，挂住的变体跑完就停掉在本克隆里构建出来的测试进程。
 
 | 组 | 变体 | 去掉的规则 |
 |---|---|---|
@@ -94,12 +99,12 @@
 
 ## 6. 检查
 
-在 `901105fd` 上，此后只改文档：
+在 `901105fd` 上，此后只改文档与注释：
 
 | 检查 | 结果 | 输出 |
 |---|---|---|
-| `moon info && moon fmt`、`moon check --deny-warn` 两个目标 | 没有改动，没有警告；接口的差异就是第 3 节那些，两个目标相同 | |
-| 整包，native 与 js 各一遍 | native 1370/1371，js 1338/1338。失败的是 `computation_context_kept_test.mbt` 靠 100 毫秒的那一块，单独重跑两个目标都全过 | `full.txt` |
+| `moon info && moon fmt`、`moon check --deny-warn` 两个目标 | 没有改动，没有警告；接口的差异就是第 3 节那些；`moon info` 按 native 与 js 各跑一遍，`.mbti` 都不变 | |
+| 整包，native 与 js 各一遍 | native 1370/1371，js 1338/1338。失败的是 `computation_context_kept_test.mbt` 靠 100 毫秒的那一块。它在 native 上两遍（`7991870b`、`901105fd`）都失败，文字不同：第一遍是派发报 `BusinessTransactionBoundary`，第二遍是 PostgreSQL 上回调「没有到」。这一块用 `with_timeout_opt(100, …)` 限时，第二种就是时限先到；第一种的由来没有查。单独重跑，两次、两个目标都全过；这个文件本步没有改 | `full.txt` |
 | 不带能力的路 | 只剩 `from_schema`、`ComputationSourceMap::build*` 与 `build_source_map`，都是新算的 | `roads.txt` |
 | 还原规则的正反对照，115 行已裁的 | 只做对应表一步：旧规则多报 52 行，新规则多报 0 行；把读取改名、改成别的调用：各多报 39 行 | `carry-controls.txt` |
 | 改到的声明 | 213 个；去掉只变了取映射的写法的，41 个 | `changed-declarations.txt`、`changed-declarations-normalised.txt` |
@@ -107,6 +112,8 @@
 | 新测试文件登记 | 106 个，各恰好一行 | |
 
 还原规则能分辨的只有 `8efac751` 时还能沿用的 84 行，另外 31 行本来就要重裁。
+
+在真实的提交上（`ee694b70` 与 `0fc3ead1`，新规则）：要重裁的从 94 行到 97 行，多出 TR-026、TR-027（引到 `Controller::register_hook`）与 TR-096（引到 `Controller` 与 `Controller::new`），都是丙改的，甲与乙没有带来一行。94 行里也有引到本步改过的声明的，见 `derive-changes.txt` 第 3 条。
 
 改到的声明的命令：`python3 -I docs/write-surface-closure/evidence/cycle-55/lane-b-half-write/tests/changed_declarations.py ee694b70 901105fd`；还原之后的：`bash docs/write-surface-closure/evidence/cycle-55/lane-b-table-map/tests/changed-normalised.sh ee694b70 901105fd <空目录>`。
 
@@ -124,7 +131,7 @@
 ## 8. 请主 agent 登记或定
 
 1. 第 7 节的升级说明。
-2. `derive-changes.txt` 第 3 条点到的已裁行，由裁定的人看：HX-078 退回未决的一句，它的障碍没有了；TR-145 的依据；引到 `register_hook`、`initialize_all_with_async_hooks`、`propagate_with_async_hooks` 的各行。
+2. 因本步新增要重裁的三行：TR-026、TR-027、TR-096。`derive-changes.txt` 第 3 条点到的其余已裁行，由裁定的人看：HX-078 退回未决的一句，它的障碍没有了；TR-145 的依据；引到 `register_hook`、`initialize_all_with_async_hooks`、`propagate_with_async_hooks` 的各行。
 3. js 上 `Promise::from_async` 的例外（第 2 节），我认为不必另处理。
 4. 不在本次范围，照实列出：两份映射共用声明里约束的 `where_clause`（OOS-09）；survey.md 第 4 节的 C、D、F 三条没有做。
 

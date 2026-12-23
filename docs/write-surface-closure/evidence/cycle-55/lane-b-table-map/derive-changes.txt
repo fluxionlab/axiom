@@ -12,4 +12,5 @@
    - TR-128、TR-129、SC-015：Scheduler::initialize_all_with_async_hooks（TR-165）收为包内；SC-011、SC-016、SC-017 与转发行 TR-127 引到的 Scheduler::propagate_with_async_hooks（TR-167）同样。方法体只变了钩子的类型。
    - HX-044、HX-045、HX-046 引到的 Controller::new，SC-011、SC-012 引到的两个私有构造，OV-001 至 OV-004 引到的 apply_computation_output：只变了钩子的类型。
 4. 未裁定的行里，TR-165 与 TR-167 不再是公开入口（HX-210、HX-211）。
-5. 核对：regen.sh WORKTREE，population.md 相同，违例 0；positions.py 错误 0；new-tests-registered.sh，106 个新测试文件各恰好一行。
+5. 按 carry.py 的新规则，本步使要重裁的已裁行多出三行：TR-026、TR-027、TR-096，都由丙引起；其余点到的行在起点上本来就要重裁，或没有因此变过。
+6. 核对：regen.sh WORKTREE，population.md 相同，违例 0；positions.py 错误 0；new-tests-registered.sh，106 个新测试文件各恰好一行。
