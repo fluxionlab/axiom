@@ -1,8 +1,13 @@
 ## src/runtime/context_tx.mbt
 new	private	ContextTx	row: -	named in the basis of: -
 new	private	ContextTx::new	row: -	named in the basis of: -
-new	private	ContextTx::inside	row: -	named in the basis of: -
-new	private	ContextTx::require_whole	row: -	named in the basis of: -
+new	private	ContextTx::run_inside	row: -	named in the basis of: -
+new	private	ContextTx::require_committable	row: -	named in the basis of: -
+new	private	ContextTx::rerun_for	row: -	named in the basis of: -
+new	private	ContextTx::require_free	row: -	named in the basis of: -
+new	private	ContextTx::keep	row: -	named in the basis of: -
+new	private	ContextTx::never_commit	row: -	named in the basis of: -
+new	private	reruns_dispatch	row: -	named in the basis of: -
 new	private	ContextTx::in_turn	row: -	named in the basis of: -
 new	private	ContextTx::read	row: -	named in the basis of: -
 new	private	ContextTx::write	row: -	named in the basis of: -
@@ -35,6 +40,7 @@ changed	private	Controller::execute_dispatch_attempt_in_tx_inner	row: -	named in
 new	private	Loan::require_open	row: -	named in the basis of: -
 changed	private	Loan::enter	row: -	named in the basis of: -
 changed	private	Loan::lasts_for	row: -	named in the basis of: -
+new	private	Loan::still_running	row: -	named in the basis of: -
 ## src/runtime/protocol.mbt
 changed	public	ComputationContext	row: -	named in the basis of: -
 changed	public	ComputationContext::new	row: HX-052 (not adjudicated), HX-185 (not adjudicated)	named in the basis of: TR-054, TR-145, TR-146, TR-148, TR-149, TR-150, TR-151, TR-152, TR-153, TR-154, TR-155, TR-156, TR-157, SC-007, SC-008, SC-009, OV-002
@@ -82,4 +88,4 @@ changed	private	hard_delete_host_in_tx	row: -	named in the basis of: -
 changed	private	apply_record_patch_in_tx	row: -	named in the basis of: OV-001, OV-002
 changed	private	apply_computation_output	row: -	named in the basis of: OV-001, OV-002, OV-003, OV-004
 changed	public	Scheduler::propagate_with_async_hooks	row: TR-167 (not adjudicated)	named in the basis of: SC-011, SC-016, SC-017
-# declarations 79; interface files that differ: none
+# declarations 85; interface files that differ: none

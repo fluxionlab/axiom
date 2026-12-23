@@ -1,0 +1,158 @@
+# The acceptor's probes (../../lane-b-half-write-acceptor/probes) on d012eb38. js gives the same lines, but for the counts of E.
+== c_conflict_left_wait native
+CONFLICT SQLite write, not caught: runs 2, ok 2
+CONFLICT SQLite write, caught, returns: runs 2, ok 2
+CONFLICT SQLite write, caught, writes another: runs 2, ok 2
+CONFLICT SQLite write, caught, rejects: runs 2, ok 2
+CONFLICT SQLite write, caught, raises its own error: runs 2, ok 2
+CONFLICT SQLite read, not caught: runs 2, ok 2
+CONFLICT SQLite read, caught, returns: runs 2, ok 2
+CONFLICT SQLite read, caught, writes another: runs 2, ok 2
+CONFLICT SQLite read, caught, rejects: runs 2, ok 2
+CONFLICT SQLite read, caught, raises its own error: runs 2, ok 2
+CONFLICT-C SQLite not caught: runs 2, ok 2
+CONFLICT-C SQLite caught, returns: runs 2, ok 2
+CONFLICT-C SQLite caught, writes another: runs 2, ok 2
+CONFLICT-C SQLite caught, raises its own error: runs 2, ERR ComputationFailed(computation="c_made", message="mine")
+CONFLICT-BT SQLite Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, rejects: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Abort caught, raises its own error: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, rejects: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT SQLite Continue caught, raises its own error: runs 2, attempts/error 2 false, items 1
+SAVEPOINT SQLite: ERR Driver(TransactionCapability("a write that failed could not be taken back; the transaction cannot commit")); items 0, derived Some(Int(0)); back to axiom_write of 
+LEFT SQLite at b SAVEPOINT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); 
+LEFT SQLite at a SAVEPOINT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+LEFT SQLite at b INSERT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+LEFT SQLite at a INSERT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+LEFT SQLite at b RELEASE: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+LEFT SQLite at a RELEASE: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); 
+LEFT PG at b SAVEPOINT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); 
+CONFLICT-C PG not caught: runs 2, ok 2
+SAVEPOINT PG: ERR Driver(TransactionCapability("a write that failed could not be taken back; the transaction cannot commit")); items 0, derived Some(Int(0)); back to axiom_write of 
+CONFLICT PG write, not caught: runs 2, ok 2
+LEFT PG at a SAVEPOINT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+CONFLICT-C PG caught, returns: runs 2, ok 2
+CONFLICT PG write, caught, returns: runs 2, ok 2
+LEFT PG at b INSERT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+CONFLICT-C PG caught, writes another: runs 2, ok 2
+LEFT PG at a INSERT: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+CONFLICT PG write, caught, writes another: runs 2, ok 2
+CONFLICT-C PG caught, raises its own error: runs 2, ERR ComputationFailed(computation="c_made", message="mine")
+LEFT PG at b RELEASE: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); back to axiom_write of axiom_write,axiom_write_inside; release axiom_write_inside of ; back to axiom_write_inside of 
+CONFLICT-BT PG Abort not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT PG write, caught, rejects: runs 2, ok 2
+LEFT PG at a RELEASE: dispatch ERR Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit"))
+   0 rows of Made in the database, mades Some(Int(0)); 
+CONFLICT PG write, caught, raises its own error: runs 2, ok 2
+CONFLICT-BT PG Abort caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, not caught: runs 2, ok 2
+CONFLICT-BT PG Abort caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, returns: runs 2, ok 2
+CONFLICT-BT PG Abort caught, rejects: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, writes another: runs 2, ok 2
+CONFLICT PG read, caught, rejects: runs 2, ok 2
+CONFLICT-BT PG Abort caught, raises its own error: runs 2, attempts/error 2 false, items 1
+CONFLICT PG read, caught, raises its own error: runs 2, ok 2
+CONFLICT-BT PG Continue not caught: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, returns: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, writes another: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, rejects: runs 2, attempts/error 2 false, items 1
+CONFLICT-BT PG Continue caught, raises its own error: runs 2, attempts/error 2 false, items 1
+WAIT SQLite: ERR Driver(TransactionCapability("a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used")); 
+WAIT PG: ERR Driver(TransactionCapability("a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used")); open transactions: 0
+Total tests: 5, passed: 5, failed: 0.
+== h_hook_conflict native
+H SQLite write, not caught: hook ran 2, ok 2
+H SQLite write, hook catches: hook ran 2, ok 2
+H SQLite write, hook catches and raises its own: hook ran 2, ok 2
+H SQLite write, computation catches: hook ran 2, ok 2
+H SQLite write, hook raises its own, computation catches: hook ran 2, ok 2
+H SQLite read, not caught: hook ran 2, ok 2
+H SQLite read, hook catches: hook ran 2, ok 2
+H SQLite read, hook catches and raises its own: hook ran 2, ok 2
+H SQLite read, computation catches: hook ran 2, ok 2
+H SQLite read, hook raises its own, computation catches: hook ran 2, ok 2
+H PG write, not caught: hook ran 2, ok 2
+H PG write, hook catches: hook ran 2, ok 2
+H PG write, hook catches and raises its own: hook ran 2, ok 2
+H PG write, computation catches: hook ran 2, ok 2
+H PG write, hook raises its own, computation catches: hook ran 2, ok 2
+H PG read, not caught: hook ran 2, ok 2
+H PG read, hook catches: hook ran 2, ok 2
+H PG read, hook catches and raises its own: hook ran 2, ok 2
+H PG read, computation catches: hook ran 2, ok 2
+H PG read, hook raises its own, computation catches: hook ran 2, ok 2
+Total tests: 1, passed: 1, failed: 0.
+== g_real_conflict native
+G PG not caught: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, returns: runs 2, ok, attempts 2, stock Some(Int(5))
+G PG caught, rejects: runs 2, ok, attempts 2, stock Some(Int(5))
+Total tests: 1, passed: 1, failed: 0.
+== e_left_shipped_drivers native
+E SQLite 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E PG 29 x schedule_timer: error handled; dispatch ER; rows 0, derived 0
+E PG 30 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+Total tests: 1, passed: 1, failed: 0.
+== d_reads_failures_turns native
+H2 SQLite: a read of the outer context by the hook: ERR Driver(TransactionCapability("a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be 
+H2 SQLite: after the first was cancelled, the other: ok 1
+H2 PG: a read of the outer context by the hook: ERR Driver(TransactionCapability("a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used
+H2 PG: after the first was cancelled, the other: ok 1
+Total tests: 4, passed: 4, failed: 0.
+== e_left_shipped_drivers js
+E SQLite 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E SQLite 59 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+E PG 1 x schedule_timer: no error; dispatch ok; rows 0, derived 0
+E PG 31 x schedule_timer: error handled; dispatch ER; rows 0, derived 0
+E PG 28 x schedule_timer: no error; dispatch ok; rows 1, derived 1
+== b_sweep_test native
+CELLS double=false: 804; whole { "b-hang": 48, "a-hang": 44, "b-err": 4 }
+  44 x b-err SAVEPOINT axiom_write
+  48 x a-err RELEASE axiom_write
+CELLS double=true: 3088; whole { "b-hang": 172, "a-hang": 172, "b-err": 8, "a-err": 8 }
+  126 x b-err SAVEPOINT axiom_write
+  134 x a-err RELEASE axiom_write
+  216 x b-err a statement, one fault only
+  216 x a-err a statement, one fault only
+  224 x b-hang a statement, one fault only
+  224 x a-hang a statement, one fault only
+Total tests: 2, passed: 2, failed: 0.
+== all19_wbtest native
+WB cells 960
+WB 24 x b-err at SAVEPOINT: none, may commit false
+WB 48 x a-err at SAVEPOINT: none, may commit true
+WB 48 x b-hang at SAVEPOINT: none, may commit true
+WB 48 x a-hang at SAVEPOINT: none, may commit true
+WB 144 x b-err at a statement: none, may commit true
+WB 144 x a-err at a statement: none, may commit true
+WB 144 x b-hang at a statement: none, may commit true
+WB 144 x a-hang at a statement: none, may commit true
+WB 48 x b-err at RELEASE: none, may commit true
+WB 38 x a-err at RELEASE: HALF, may commit false
+WB 47 x b-hang at RELEASE: whole, may commit true
+WB 47 x a-hang at RELEASE: whole, may commit true
+WB 9 x a-err at RELEASE: whole, may commit false
+WB 1 x a-err at RELEASE: none, may commit false
+WB 1 x b-hang at RELEASE: none, may commit true
+WB 1 x a-hang at RELEASE: none, may commit true
+WB 19 x b-err at SAVEPOINT: HALF, may commit false
+WB 5 x b-err at SAVEPOINT: whole, may commit false
+Total tests: 1, passed: 1, failed: 0.

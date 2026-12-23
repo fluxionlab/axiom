@@ -1,0 +1,50 @@
+///|
+/// A conflict met by what a hook does with the context it is lent, inside `schedule_timer`.
+async test "acc H: a conflict inside a hook" {
+  ac_both("acc_h", async fn(db, on) {
+    for op in ["write", "read"] {
+      for way in ["not caught", "hook catches", "hook catches and raises its own", "computation catches", "hook raises its own, computation catches"] {
+        let app = AcApp::new(db)
+        let runs = Ref(0)
+        app.hook.val = async fn(c) raise @runtime.RuntimeError {
+          runs.val += 1
+          let f = async fn() raise @runtime.RuntimeError {
+            if op == "write" {
+              ignore(
+                c.create_owned_entity(
+                  "Made",
+                  Map([("id", ac_t("h")), ("code", ac_t("h"))]),
+                  [],
+                ),
+              )
+            } else {
+              ignore(c.get_global_value("mades"))
+            }
+          }
+          (if runs.val == 1 {
+            ac_conflict(app, if op == "write" { 2 } else { 1 }, f)
+          } else {
+            f()
+          }) catch {
+            err =>
+              match way {
+                "hook catches" => ()
+                "hook catches and raises its own" | "hook raises its own, computation catches" => raise @runtime.RuntimeError::Driver(@driver.DriverError::QueryFailed(sqlstate=None, message="mine"))
+                _ => raise err
+              }
+          }
+        }
+        app.cmp["c_made"] = async fn(c) raise @runtime.RuntimeError {
+          c.schedule_timer(host_id=None, due_at_ms=5L) catch {
+            err => if way.has_suffix("computation catches") { () } else { raise err }
+          }
+        }
+        let r = app.go(async fn(w) {
+          ignore(w.create_fact("Go", Map([("what", ac_t("go"))])))
+        })
+        println("H \{on} \{op}, \{way}: hook ran \{runs.val}, \{r[:r.length().min(140)]}".replace_all(old="\n", new=" "))
+        ignore(db.execute("DELETE FROM \"Made\"", [])) catch { _ => () }
+      }
+    }
+  })
+}

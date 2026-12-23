@@ -1,0 +1,48 @@
+== product code 81d5163e, SQLite, native, write_takes_effect_whole_test.mbt
+("a write inside a write: the context around it is refused while the hook runs") failed
+("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+Total tests: 19, passed: 15, failed: 4.
+== product code 81d5163e, SQLite, native, framework_handles_write_failure_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== product code 81d5163e, SQLite, native, computation_write_whole_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+== product code 81d5163e, SQLite, js, write_takes_effect_whole_test.mbt
+("a write inside a write: the context around it is refused while the hook runs") failed
+("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+Total tests: 19, passed: 15, failed: 4.
+== product code 81d5163e, SQLite, js, framework_handles_write_failure_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== product code 81d5163e, SQLite, js, computation_write_whole_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+== product code 81d5163e, PostgreSQL, native, write_takes_effect_whole_test.mbt
+("a write inside a write: the context around it is refused while the hook runs") failed
+("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+Total tests: 19, passed: 15, failed: 4.
+== product code 81d5163e, PostgreSQL, js, write_takes_effect_whole_test.mbt
+("a write inside a write: the context around it is refused while the hook runs") failed
+("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+Total tests: 19, passed: 15, failed: 4.
+== product code d012eb38, SQLite, native, write_takes_effect_whole_test.mbt
+Total tests: 19, passed: 19, failed: 0.
+== product code d012eb38, SQLite, native, framework_handles_write_failure_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== product code d012eb38, SQLite, native, computation_write_whole_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+== product code d012eb38, SQLite, js, write_takes_effect_whole_test.mbt
+Total tests: 19, passed: 19, failed: 0.
+== product code d012eb38, SQLite, js, framework_handles_write_failure_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+== product code d012eb38, SQLite, js, computation_write_whole_wbtest.mbt
+Total tests: 4, passed: 4, failed: 0.
+== product code d012eb38, PostgreSQL, native, write_takes_effect_whole_test.mbt
+Total tests: 19, passed: 19, failed: 0.
+== product code d012eb38, PostgreSQL, js, write_takes_effect_whole_test.mbt
+Total tests: 19, passed: 19, failed: 0.

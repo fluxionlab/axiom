@@ -611,17 +611,19 @@ pub async fn ComputationContext::schedule_timer(
       cancel~,
     )
     // The hooks write inside this write, with turns of their own.
-    let inside = {
-      ..self,
-      tx: self.tx.inside(),
-      recorded_events: self.recorded_events.map(_ => written),
-      auto_created_host_events: Some(hosts),
-    }
     for hook in self.hooks {
-      inside.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
-        lent,
-      ) raise RuntimeError {
-        hook.on_schedule_timer(tx, lent, request)
+      self.tx.run_inside(async fn(inside) raise RuntimeError {
+        let ctx = {
+          ..self,
+          tx: inside,
+          recorded_events: self.recorded_events.map(_ => written),
+          auto_created_host_events: Some(hosts),
+        }
+        ctx.lend(@kernel.Cap::mint(), "hook", "on_schedule_timer", async fn(
+          lent,
+        ) raise RuntimeError {
+          hook.on_schedule_timer(tx, lent, request)
+        })
       })
     }
   })

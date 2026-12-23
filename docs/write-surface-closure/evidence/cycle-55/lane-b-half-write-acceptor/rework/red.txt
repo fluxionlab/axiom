@@ -1,0 +1,44 @@
+== native, product code of 81d5163e, 'a write inside a write*'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1705 ("a write inside a write: the context around it is refused while the hook runs") failed: src/write_takes_effect_whole_test.mbt:1785:7-1795:8@fluxionlab/axiom FAILED: `
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1639 ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:1697:5-1697:36@fluxionlab/axio
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== native, product code of 81d5163e, '*raises an error of its own'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1520 ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed: src/write_takes_effect_whole_test.mbt:1559:9-1559:57@
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== native, product code of 81d5163e, '*where its savepoint or the release of it fails*'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1245 ("a write of an action: where its savepoint or the release of it fails, it is not made") failed: src/write_takes_effect_whole_test.mbt:1268:7-1271:8@fluxionlab/axiom F
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== native, product code of HEAD, 'a write inside a write*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== native, product code of HEAD, '*raises an error of its own'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== native, product code of HEAD, '*where its savepoint or the release of it fails*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== js, product code of 81d5163e, 'a write inside a write*'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1705 ("a write inside a write: the context around it is refused while the hook runs") failed: src/write_takes_effect_whole_test.mbt:1785:7-1795:8@fluxionlab/axiom FAILED: `
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1639 ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:1697:5-1697:36@fluxionlab/axio
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== js, product code of 81d5163e, '*raises an error of its own'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1520 ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed: src/write_takes_effect_whole_test.mbt:1559:9-1559:57@
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== js, product code of 81d5163e, '*where its savepoint or the release of it fails*'
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1245 ("a write of an action: where its savepoint or the release of it fails, it is not made") failed: src/write_takes_effect_whole_test.mbt:1268:7-1271:8@fluxionlab/axiom F
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== js, product code of HEAD, 'a write inside a write*'
+Total tests: 2, passed: 2, failed: 0.
+ESCAPE-PROOF: green
+== js, product code of HEAD, '*raises an error of its own'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== js, product code of HEAD, '*where its savepoint or the release of it fails*'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

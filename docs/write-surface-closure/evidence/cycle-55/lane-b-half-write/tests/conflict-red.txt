@@ -1,0 +1,68 @@
+# The four blocks of a conflict, as they are on 909d8a90, on the product code before it (f63be064). A block stops at its first
+# failure, which is on SQLite; in the second part SQLite is taken out of wtw_on_both, so that PostgreSQL is seen.
+# On f63be064 itself the block of the action was red on SQLite without having met a conflict: it stopped at a statement 3 that
+# there is not. On PostgreSQL the conflict was a real one from the start.
+== both, native
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1239 ("a write that met a conflict: the action is run again, also when it handles it") failed: src/write_takes_effect_whole_test.mbt:1277:11-1277:68@fluxionlab/axiom FAILED: `("SQLite", true, "1 tries") != ("SQLite", true, "2 tries")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1304 ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed: src/write_takes_effect_whole_test.mbt:1340:5-1343:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "1 tries",
+  "written",
+  [Some(Text("instead")), Some(Text("x"))],
+  2,
+  "SQLite",
+  -"1 tries" +"2 tries",
+  -"written" +"refused",
+  [Some(Text(-"instead" +"changed")), -Some(Text("x"))],
+  -2 +1,
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1349 ("a write that met a conflict: a dispatch of a business transaction is run again") failed: src/write_takes_effect_whole_test.mbt:1379:5-1382:6@fluxionlab/axiom FAILED: `("SQLite", 1, [Some(Text("instead"))], "") != ("SQLite", 2, [Some(Text("first"))], "")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1388 ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed: src/write_takes_effect_whole_test.mbt:1402:5-1405:6@fluxionlab/axiom FAILED: `("SQLite", "1 tries", 1, 0) != ("SQLite", "2 tries", 2, 1)`
+Total tests: 16, passed: 12, failed: 4.
+== both, js
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1239 ("a write that met a conflict: the action is run again, also when it handles it") failed: src/write_takes_effect_whole_test.mbt:1277:11-1277:68@fluxionlab/axiom FAILED: `("SQLite", true, "1 tries") != ("SQLite", true, "2 tries")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1304 ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed: src/write_takes_effect_whole_test.mbt:1340:5-1343:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "1 tries",
+  "written",
+  [Some(Text("instead")), Some(Text("x"))],
+  2,
+  "SQLite",
+  -"1 tries" +"2 tries",
+  -"written" +"refused",
+  [Some(Text(-"instead" +"changed")), -Some(Text("x"))],
+  -2 +1,
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1349 ("a write that met a conflict: a dispatch of a business transaction is run again") failed: src/write_takes_effect_whole_test.mbt:1379:5-1382:6@fluxionlab/axiom FAILED: `("SQLite", 1, [Some(Text("instead"))], "") != ("SQLite", 2, [Some(Text("first"))], "")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1388 ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed: src/write_takes_effect_whole_test.mbt:1402:5-1405:6@fluxionlab/axiom FAILED: `("SQLite", "1 tries", 1, 0) != ("SQLite", "2 tries", 2, 1)`
+Total tests: 16, passed: 12, failed: 4.
+== PostgreSQL, native
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1304 ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed: src/write_takes_effect_whole_test.mbt:1340:5-1343:6@fluxionlab/axiom FAILED: `(
+  "PostgreSQL",
+  "1 tries",
+  "written",
+  [Some(Text("instead")), Some(Text("overtaken"))],
+  2,
+  "PostgreSQL",
+  -"1 tries" +"2 tries",
+  -"written" +"refused",
+  [Some(Text(-"instead" +"changed")), -Some(Text("overtaken"))],
+  -2 +1,
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1388 ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed: src/write_takes_effect_whole_test.mbt:1402:5-1405:6@fluxionlab/axiom FAILED: `("PostgreSQL", "1 tries", 1, 0) != ("PostgreSQL", "2 tries", 2, 1)`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1349 ("a write that met a conflict: a dispatch of a business transaction is run again") failed: src/write_takes_effect_whole_test.mbt:1379:5-1382:6@fluxionlab/axiom FAILED: `("PostgreSQL", 1, [Some(Text("instead"))], "") != ("PostgreSQL", 2, [Some(Text("first"))], "")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1239 ("a write that met a conflict: the action is run again, also when it handles it") failed: src/write_takes_effect_whole_test.mbt:1277:11-1277:68@fluxionlab/axiom FAILED: `("PostgreSQL", true, "1 tries") != ("PostgreSQL", true, "2 tries")`
+Total tests: 16, passed: 12, failed: 4.
+== PostgreSQL, js
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1239 ("a write that met a conflict: the action is run again, also when it handles it") failed: src/write_takes_effect_whole_test.mbt:1277:11-1277:68@fluxionlab/axiom FAILED: `("PostgreSQL", true, "1 tries") != ("PostgreSQL", true, "2 tries")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1304 ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed: src/write_takes_effect_whole_test.mbt:1340:5-1343:6@fluxionlab/axiom FAILED: `(
+  "PostgreSQL",
+  "1 tries",
+  "written",
+  [Some(Text("instead")), Some(Text("overtaken"))],
+  2,
+  "PostgreSQL",
+  -"1 tries" +"2 tries",
+  -"written" +"refused",
+  [Some(Text(-"instead" +"changed")), -Some(Text("overtaken"))],
+  -2 +1,
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1349 ("a write that met a conflict: a dispatch of a business transaction is run again") failed: src/write_takes_effect_whole_test.mbt:1379:5-1382:6@fluxionlab/axiom FAILED: `("PostgreSQL", 1, [Some(Text("instead"))], "") != ("PostgreSQL", 2, [Some(Text("first"))], "")`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1388 ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed: src/write_takes_effect_whole_test.mbt:1402:5-1405:6@fluxionlab/axiom FAILED: `("PostgreSQL", "1 tries", 1, 0) != ("PostgreSQL", "2 tries", 2, 1)`
+Total tests: 16, passed: 12, failed: 4.

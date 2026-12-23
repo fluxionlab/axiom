@@ -1,0 +1,54 @@
+== 909d8a90 native
+READ SQLite: ok 1; words { "SELECT": 23 }
+Q2 SQLite unique: ok 1, after there true, astray false, Storage(UniqueConstraintViolation(entity="Item",constraint="item_code",violation_code=None,message="UNIQUE con
+Q2 SQLite unique, second of a batch: ok 1, after there true, astray false, Storage(UniqueConstraintViolation(entity="Item",constraint="item_code",violation_code=None,message="UNIQUE con
+Q2 SQLite unknown column: ok 1, after there true, astray false, Storage(UnknownProperty(entity="Item", property="nope"))
+Q2 SQLite null in a column that has none: ok 1, after there true, astray false, no error
+Q2 SQLite a link to a row that is not there: ok 1, after there true, astray false, Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed")))
+Q2 SQLite a link that is not there: ok 1, after there true, astray false, Storage(RecordNotFound(entity="Pair", id="absent"))
+Q2 SQLite a derived entity: ok 1, after there true, astray false, DerivedFieldWriteForbidden(entity="Made", field="*")
+Q2 SQLite a derived number: ok 1, after there true, astray true, no error
+F SQLite: ok 1, items 21 of 21, two there false, astray false,
+READ PG a.find_page: SET LOCAL hnsw.iterative_scan = 'strict_order'
+Q2 PG unique: ok 1, after there true, astray false, Storage(Driver(UniqueViolation(constraint=Some("Item_pkey"),message="duplicate key value violates unique const
+READ PG: ok 1; words { "SELECT": 23, "SET": 1 }
+Q2 PG unique, second of a batch: ok 1, after there true, astray false, Storage(Driver(UniqueViolation(constraint=Some("Item_pkey"),message="duplicate key value violates unique const
+Q2 PG unknown column: ok 1, after there true, astray false, Storage(UnknownProperty(entity="Item", property="nope"))
+Q2 PG null in a column that has none: ok 1, after there true, astray false, no error
+F PG: ok 1, items 21 of 21, two there false, astray false,
+Q2 PG a link to a row that is not there: ok 1, after there true, astray false, Storage(Driver(ForeignKeyViolation(message="insert or update on table \"rel_Pair\" violates foreign key constr
+Q2 PG a link that is not there: ok 1, after there true, astray false, Storage(RecordNotFound(entity="Pair", id="absent"))
+Q2 PG a derived entity: ok 1, after there true, astray false, DerivedFieldWriteForbidden(entity="Made", field="*")
+Q2 PG a derived number: ok 1, after there true, astray true, no error
+H2 SQLite: a read of the outer context by the hook: waiting; another dispatch that creates the same key: ERR Driver(TransactionCapability("nested transaction is already active on SQLite connection; use savepoint"))
+H2 SQLite: after the first was cancelled, the other: ERR Driver(TransactionCapability("nested transaction is alre
+H2 PG: a read of the outer context by the hook: waiting; another dispatch that creates the same key: waiting
+H2 PG: after the first was cancelled, the other: ok 1
+Total tests: 4, passed: 4, failed: 0.
+== 909d8a90 js
+READ SQLite: ok 1; words { "SELECT": 23 }
+Q2 SQLite unique: ok 1, after there true, astray false, Storage(UniqueConstraintViolation(entity="Item",constraint="item_code",violation_code=None,message="UNIQUE con
+Q2 SQLite unique, second of a batch: ok 1, after there true, astray false, Storage(UniqueConstraintViolation(entity="Item",constraint="item_code",violation_code=None,message="UNIQUE con
+Q2 SQLite unknown column: ok 1, after there true, astray false, Storage(UnknownProperty(entity="Item", property="nope"))
+Q2 SQLite null in a column that has none: ok 1, after there true, astray false, no error
+Q2 SQLite a link to a row that is not there: ok 1, after there true, astray false, Storage(Driver(ForeignKeyViolation(message="FOREIGN KEY constraint failed")))
+Q2 SQLite a link that is not there: ok 1, after there true, astray false, Storage(RecordNotFound(entity="Pair", id="absent"))
+Q2 SQLite a derived entity: ok 1, after there true, astray false, DerivedFieldWriteForbidden(entity="Made", field="*")
+Q2 SQLite a derived number: ok 1, after there true, astray true, no error
+F SQLite: ok 1, items 21 of 21, two there false, astray false,
+H2 SQLite: a read of the outer context by the hook: waiting; another dispatch that creates the same key: ERR Driver(TransactionCapability("nested transaction is already active on SQLite connection; use savepoint"))
+H2 SQLite: after the first was cancelled, the other: ERR Driver(TransactionCapability("nested transaction is alre
+READ PG a.find_page: SET LOCAL hnsw.iterative_scan = 'strict_order'
+READ PG: ok 1; words { "SELECT": 23, "SET": 1 }
+Q2 PG unique: ok 1, after there true, astray false, Storage(Driver(UniqueViolation(constraint=Some("Item_pkey"),message="duplicate key value violates unique const
+Q2 PG unique, second of a batch: ok 1, after there true, astray false, Storage(Driver(UniqueViolation(constraint=Some("Item_pkey"),message="duplicate key value violates unique const
+Q2 PG unknown column: ok 1, after there true, astray false, Storage(UnknownProperty(entity="Item", property="nope"))
+F PG: ok 1, items 21 of 21, two there false, astray false,
+Q2 PG null in a column that has none: ok 1, after there true, astray false, no error
+Q2 PG a link to a row that is not there: ok 1, after there true, astray false, Storage(Driver(ForeignKeyViolation(message="insert or update on table \"rel_Pair\" violates foreign key constr
+Q2 PG a link that is not there: ok 1, after there true, astray false, Storage(RecordNotFound(entity="Pair", id="absent"))
+Q2 PG a derived entity: ok 1, after there true, astray false, DerivedFieldWriteForbidden(entity="Made", field="*")
+Q2 PG a derived number: ok 1, after there true, astray true, no error
+H2 PG: a read of the outer context by the hook: waiting; another dispatch that creates the same key: waiting
+H2 PG: after the first was cancelled, the other: ok 1
+Total tests: 4, passed: 4, failed: 0.

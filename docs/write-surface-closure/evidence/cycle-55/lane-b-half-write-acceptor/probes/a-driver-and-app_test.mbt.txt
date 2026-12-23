@@ -1,0 +1,492 @@
+// Acceptor's probe: a driver with a gate before and after every call, savepoints included.
+
+///|
+priv struct AcA {
+  mut armed : Bool
+  mut n : Int32
+  /// "b" before the call, "a" after it; number since armed; the call
+  mut gate : async (String, Int32, String) -> Unit raise @driver.DriverError
+  stack : Array[String]
+  bad : Array[String]
+  log : Array[String]
+}
+
+///|
+fn AcA::new() -> AcA {
+  { armed: false, n: 0, gate: (_, _, _) => (), stack: [], bad: [], log: [] }
+}
+
+///|
+fn AcA::arm(
+  self : AcA,
+  gate : async (String, Int32, String) -> Unit raise @driver.DriverError,
+) -> Unit {
+  self.armed = true
+  self.n = 0
+  self.gate = gate
+}
+
+///|
+fn AcA::off(self : AcA) -> Unit {
+  self.armed = false
+}
+
+///|
+priv struct AcTx {
+  inner : &@driver.TransactionConn
+  a : AcA
+}
+
+///|
+async fn[T] AcTx::call(
+  self : AcTx,
+  what : String,
+  f : async () -> T raise @driver.DriverError,
+) -> T raise @driver.DriverError {
+  self.a.log.push(what)
+  if !self.a.armed {
+    return f()
+  }
+  self.a.n += 1
+  let n = self.a.n
+  (self.a.gate)("b", n, what)
+  let r = f()
+  if self.a.armed {
+    (self.a.gate)("a", n, what)
+  }
+  r
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn tx_id(self) {
+  self.inner.tx_id()
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn query(self, sql, params) {
+  self.call(sql, () => self.inner.query(sql, params))
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn execute(self, sql, params) {
+  self.call(sql, () => self.inner.execute(sql, params))
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn savepoint(self, name) {
+  self.call("SAVEPOINT " + name, async fn() raise @driver.DriverError {
+    if self.a.stack.contains(name) {
+      self.a.bad.push("two open: " + name)
+    }
+    self.inner.savepoint(name)
+    self.a.stack.push(name)
+  })
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn release_savepoint(self, name) {
+  self.call("RELEASE " + name, async fn() raise @driver.DriverError {
+    if self.a.stack.last() != Some(name) {
+      self.a.bad.push("release \{name} of \{self.a.stack.join(",")}")
+    }
+    self.inner.release_savepoint(name)
+    while self.a.stack.pop() is Some(l) && l != name {
+
+    }
+  })
+}
+
+///|
+impl @driver.TransactionConn for AcTx with fn rollback_to_savepoint(self, name) {
+  self.call("ROLLBACK TO " + name, async fn() raise @driver.DriverError {
+    if self.a.stack.last() != Some(name) {
+      self.a.bad.push("back to \{name} of \{self.a.stack.join(",")}")
+    }
+    self.inner.rollback_to_savepoint(name)
+    while self.a.stack.last() is Some(l) && l != name {
+      ignore(self.a.stack.pop())
+    }
+  })
+}
+
+///|
+priv struct AcDb {
+  inner : &@driver.DatabaseDriver
+  a : AcA
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn dialect(self) {
+  self.inner.dialect()
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn capabilities(self) {
+  self.inner.capabilities()
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn query(self, sql, params) {
+  self.inner.query(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn execute(self, sql, params) {
+  self.inner.execute(sql, params)
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn begin_transaction(self, iso) {
+  self.a.stack.clear()
+  let t : AcTx = { inner: self.inner.begin_transaction(iso), a: self.a }
+  t
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn commit(self, tx) {
+  if !self.a.stack.is_empty() {
+    self.a.bad.push("open at the commit: " + self.a.stack.join(","))
+  }
+  self.a.log.push("COMMIT")
+  self.inner.commit(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn rollback(self, tx) {
+  self.inner.rollback(tx)
+}
+
+///|
+impl @driver.DatabaseDriver for AcDb with fn close(self) {
+  self.inner.close()
+}
+
+///|
+fn ac_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn ac_i(n : Int64) -> @driver.SqlValue {
+  @driver.SqlValue::Int(n)
+}
+
+///|
+fn ac_count(id : String, record : String) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target=@core.BindingTarget::Global(id),
+    spec=@core.ComputationSpec::Count(@core.CountSpec::new(record_name=record)),
+  )
+}
+
+///|
+fn ac_custom(
+  id : String,
+  target : @core.BindingTarget,
+) -> @core.ComputationBinding {
+  @core.ComputationBinding::new(
+    id=Some(id),
+    target~,
+    spec=@core.ComputationSpec::Custom(
+      @core.CustomComputationSpec::new(name=id, event_deps=[
+        @core.EventDepSpec::new(
+          "go",
+          "Go",
+          mutation_type=@core.MutationEventKind::Create,
+        ),
+      ]),
+    ),
+  )
+}
+
+///|
+/// Item: the facts, unique by code, stock not negative. Made: what a computation writes. Pair:
+/// links between items. Go: starts the computations.
+fn ac_schema() -> @core.Schema raise @core.SchemaError {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "ac",
+      entities=[
+        @core.Entity::new(
+          "Item",
+          properties=[
+            @core.Property::string("code"),
+            @core.Property::int("stock", nullable=true),
+          ],
+          constraints=[@core.UniqueConstraint::new("item_code", ["code"])],
+        ),
+        @core.Entity::new("Go", properties=[@core.Property::string("what")]),
+        @core.Entity::new(
+          "Made",
+          properties=[
+            @core.Property::string("code"),
+            @core.Property::int("n", nullable=true),
+          ],
+          constraints=[@core.UniqueConstraint::new("made_code", ["code"])],
+        ),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("Pair"),
+          source="Item",
+          target="Item",
+          cardinality=@core.Cardinality::ManyToMany,
+          source_property="to",
+          target_property="from",
+          properties=[@core.Property::int("w", nullable=true)],
+        ),
+        @core.Relation::new(
+          name=Some("MadeOf"),
+          source="Made",
+          target="Item",
+          cardinality=@core.Cardinality::ManyToMany,
+          source_property="of",
+          target_property="made",
+          properties=[@core.Property::int("w", nullable=true)],
+        ),
+      ],
+      dictionaries=[
+        @core.RealDictionary::new("items", @core.ScalarType::Int),
+        @core.RealDictionary::new("pairs", @core.ScalarType::Int),
+        @core.RealDictionary::new("mades", @core.ScalarType::Int),
+        @core.RealDictionary::new("madeofs", @core.ScalarType::Int),
+        @core.RealDictionary::new("stock", @core.ScalarType::Float),
+        @core.RealDictionary::new("own", @core.ScalarType::Int),
+        @core.RealDictionary::new("free", @core.ScalarType::Int),
+      ],
+      computation_bindings=[
+        ac_count("items", "Item"),
+        ac_count("pairs", "Pair"),
+        ac_count("mades", "Made"),
+        ac_count("madeofs", "MadeOf"),
+        @core.ComputationBinding::new(
+          id=Some("stock"),
+          target=@core.BindingTarget::Global("stock"),
+          spec=@core.ComputationSpec::Summation(
+            @core.SummationSpec::new(record_name="Item", value_field="stock"),
+          ),
+        ),
+        ac_custom("c_made", @core.BindingTarget::Entity("Made")),
+        ac_custom("c_madeof", @core.BindingTarget::Relation("MadeOf")),
+        ac_custom("own", @core.BindingTarget::Global("own")),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Do",
+          action=@core.Action::new("Do", kind=@core.ActionKind::Create),
+          persistence=@core.EventPersistence::TransactionalAudit(
+            capture_result_ids=true,
+            retention_ttl_ms=None,
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+type AcAct = async (@runtime.ActionWriteContext) -> Unit
+
+///|
+type AcCmp = async (@runtime.ComputationContext) -> Unit raise @runtime.RuntimeError
+
+///|
+priv struct AcHook {
+  f : Ref[AcCmp]
+}
+
+///|
+impl @runtime.RuntimeHook for AcHook with fn on_setup(_self, _storage, _db) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AcHook with fn before_commit(_self, _tx, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AcHook with fn after_commit(_self, _id, _evs) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AcHook with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for AcHook with fn on_schedule_timer(
+  self,
+  _tx,
+  ctx,
+  _request,
+) {
+  (self.f.val)(ctx)
+}
+
+///|
+priv struct AcApp {
+  ctrl : @runtime.Controller
+  a : AcA
+  act : Ref[AcAct]
+  cmp : Map[String, AcCmp]
+  hook : Ref[AcCmp]
+  db : &@driver.DatabaseDriver
+}
+
+///|
+async fn AcApp::new(db : &@driver.DatabaseDriver) -> AcApp {
+  let schema = ac_schema()
+  let a = AcA::new()
+  let cmp : Map[String, AcCmp] = Map([])
+  let callbacks = @computations.ComputationCallbacks::new()
+  for id in ["c_made", "c_madeof", "own"] {
+    callbacks.register_custom_handlers(
+      id,
+      @computations.CustomComputationHandlers::new(
+        compute_full=Some((_c, _h, _d) => @runtime.ComputationOutput::Skip),
+        apply_event=Some(async fn(ctx, _e, _h, _l) raise @runtime.RuntimeError {
+          if cmp.get(id) is Some(f) {
+            f(ctx)
+          }
+          @runtime.ComputationOutput::Skip
+        }),
+      ),
+    )
+  }
+  let ctrl = @runtime.Controller::new(
+    schema,
+    AcDb::{ inner: db, a },
+    registry=@computations.builtin_computation_registry(
+      schema,
+      callbacks=Some(callbacks),
+    ),
+  )
+  let act : Ref[AcAct] = Ref(_ => ())
+  let hook : Ref[AcCmp] = Ref(_ => ())
+  ctrl.register_action("Do", async fn(w, _c) { (act.val)(w) })
+  ctrl.register_hook(AcHook::{ f: hook })
+  ctrl.setup()
+  { ctrl, a, act, cmp, hook, db }
+}
+
+///|
+/// The number of attempts, or the error.
+async fn AcApp::go(
+  self : AcApp,
+  f : AcAct,
+  retries~ : Int32 = 2,
+) -> String {
+  self.act.val = f
+  let options = @runtime.DispatchOptions::new(max_retries=retries, retry_backoff_ms=[
+    0,
+  ])
+  let r = self.ctrl.dispatch(
+    "Do",
+    @runtime.InteractionContext::new(),
+    options~,
+  ) catch {
+    err => {
+      self.a.off()
+      return "ERR " + @debug.to_string(err)
+    }
+  }
+  self.a.off()
+  "ok \{r.attempts}"
+}
+
+///|
+fn ac_cells(r : @storage.Record, no_id : Bool) -> String {
+  let cells = r.fields
+    .to_array()
+    .filter(c => !(no_id && c.0 == "id"))
+    .map(c => "\{c.0}=\{@debug.to_string(c.1)}")
+  cells.sort()
+  cells.join(" ")
+}
+
+///|
+/// All rows; and every derived number compared with what the rows make it.
+async fn AcApp::state(self : AcApp) -> String {
+  let out : Array[String] = []
+  let numbers : Array[(String, Int)] = []
+  let mut stock = 0L
+  for name in ["Item", "Go", "Made"] {
+    let rows = self.ctrl.find_records(name)
+    if name == "Item" {
+      for r in rows {
+        if r.get("stock") is Some(Int(n)) {
+          stock += n
+        }
+      }
+      numbers.push(("items", rows.length()))
+    }
+    if name == "Made" {
+      numbers.push(("mades", rows.length()))
+    }
+    let s = rows.map(r => ac_cells(r, name == "Go"))
+    s.sort()
+    out.push(name + ": " + s.join("; "))
+  }
+  for name in ["Pair", "MadeOf"] {
+    let rows = self.ctrl.find_relations(name)
+    numbers.push((if name == "Pair" { "pairs" } else { "madeofs" }, rows.length()))
+    let s = rows.map(r => ac_cells(r, true))
+    s.sort()
+    out.push(name + ": " + s.join("; "))
+  }
+  numbers.push(("stock", stock.to_int()))
+  for item in numbers {
+    let d = match self.ctrl.get_global_value(item.0) {
+      Some(Int(n)) => n.to_double()
+      Some(Float(x)) => x
+      _ => 0.0
+    }
+    if d != item.1.to_double() {
+      out.push("ASTRAY \{item.0}: \{d}, rows make \{item.1}")
+    }
+  }
+  for key in ["own", "free"] {
+    out.push(key + "=" + @debug.to_string(self.ctrl.get_global_value(key)))
+  }
+  let rows = self.db.query(
+    "SELECT \"key\" AS \"k\", \"value_int\" AS \"v\" FROM \"_RealDictionary_\"",
+    [],
+  )
+  let dict = rows.map(r => {
+    @debug.to_string(r.get("k")) + @debug.to_string(r.get("v"))
+  })
+  dict.sort()
+  out.push(dict.join(" "))
+  out.join("\n")
+}
+
+///|
+fn ac_item(code : String, stock : Int64) -> Map[String, @driver.SqlValue] {
+  Map([("id", ac_t(code)), ("code", ac_t(code)), ("stock", ac_i(stock))])
+}
+
+///|
+async fn ac_both(
+  name : String,
+  f : async (&@driver.DatabaseDriver, String) -> Unit,
+) -> Unit {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(db, "SQLite")
+  db.close()
+  @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PG") })
+}

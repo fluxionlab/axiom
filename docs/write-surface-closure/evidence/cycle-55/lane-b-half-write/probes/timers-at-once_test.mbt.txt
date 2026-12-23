@@ -1,0 +1,28 @@
+// Three timers set at once in one computation, with the hook of the framework itself (`ScheduledTriggerEngine`). Helpers: src/write_takes_effect_whole_test.mbt.
+// On cb518d2b, native and js:
+//   TWO SQLite x set, y set, z set; dispatch none
+//   TWO PostgreSQL x set; dispatch none
+
+///|
+async test "zz two timers" {
+  wtw_on_both("zz_two", async fn(db, on) {
+    let app = WtwApp::new(db)
+    @async_computations.ScheduledTriggerEngine::new(wtw_schema()).attach(app.ctrl)
+    app.ctrl.setup()
+    let told : Array[String] = []
+    app.compute.val = ctx => {
+      @async.with_task_group(async fn(group) {
+        for name in ["x", "y", "z"] {
+          group.spawn_bg(async fn() {
+            ctx.schedule_timer(host_id=None, due_at_ms=5L, name=Some(name))
+            told.push(name + " set")
+          }, allow_failure=true)
+        }
+      }) catch { _ => () }
+    }
+    let r = app.failure(async fn(w) {
+      ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))])))
+    })
+    println("TWO \{on} \{told.join(", ")}; dispatch \{r}")
+  })
+}

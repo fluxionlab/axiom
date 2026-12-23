@@ -1,0 +1,61 @@
+# probes/b-sweep: native, then js. One fault at every driver call of every write, by real dispatches; then two faults.
+== native
+CELLS double=false: 804; whole { "b-hang": 48, "a-hang": 44, "b-err": 4 }
+  44 x SAVEPOINTS a-err [SAVEPOINT axiom_write]: open at the commit: axiom_write
+  48 x a-err RELEASE axiom_write
+CELLS double=true: 3088; whole { "b-hang": 172, "a-hang": 172, "b-err": 8, "a-err": 8 }
+  168 x SAVEPOINTS a-err [SAVEPOINT axiom_write]: open at the commit: axiom_write
+  134 x a-err RELEASE axiom_write
+  2 x SAVEPOINTS b-hang [RELEASE axiom_write + SAVEPOINT axiom_write]: open at the commit: axiom_write
+  2 x SAVEPOINTS a-hang [RELEASE axiom_write + SAVEPOINT axiom_write]: open at the commit: axiom_write
+Total tests: 2, passed: 2, failed: 0.
+== js
+CELLS double=false: 804; whole { "b-hang": 48, "a-hang": 44, "b-err": 4 }
+  44 x SAVEPOINTS a-err [SAVEPOINT axiom_write]: open at the commit: axiom_write
+  48 x a-err RELEASE axiom_write
+CELLS double=true: 3088; whole { "b-hang": 172, "a-hang": 172, "b-err": 8, "a-err": 8 }
+  168 x SAVEPOINTS a-err [SAVEPOINT axiom_write]: open at the commit: axiom_write
+  134 x a-err RELEASE axiom_write
+  2 x SAVEPOINTS b-hang [RELEASE axiom_write + SAVEPOINT axiom_write]: open at the commit: axiom_write
+  2 x SAVEPOINTS a-hang [RELEASE axiom_write + SAVEPOINT axiom_write]: open at the commit: axiom_write
+Total tests: 2, passed: 2, failed: 0.
+
+# probes/wb-all-19: the 19 write methods of a computation
+== native
+WB cells 960
+WB 48 x b-err at SAVEPOINT: none, may commit true
+WB 48 x a-err at SAVEPOINT: none, may commit true
+WB 48 x b-hang at SAVEPOINT: none, may commit true
+WB 48 x a-hang at SAVEPOINT: none, may commit true
+WB 144 x b-err at a statement: none, may commit true
+WB 144 x a-err at a statement: none, may commit true
+WB 144 x b-hang at a statement: none, may commit true
+WB 144 x a-hang at a statement: none, may commit true
+WB 48 x b-err at RELEASE: none, may commit true
+WB 38 x a-err at RELEASE: HALF, may commit false
+WB 47 x b-hang at RELEASE: whole, may commit true
+WB 47 x a-hang at RELEASE: whole, may commit true
+WB 9 x a-err at RELEASE: whole, may commit false
+WB 1 x a-err at RELEASE: none, may commit false
+WB 1 x b-hang at RELEASE: none, may commit true
+WB 1 x a-hang at RELEASE: none, may commit true
+Total tests: 1, passed: 1, failed: 0.
+== js
+WB cells 960
+WB 48 x b-err at SAVEPOINT: none, may commit true
+WB 48 x a-err at SAVEPOINT: none, may commit true
+WB 48 x b-hang at SAVEPOINT: none, may commit true
+WB 48 x a-hang at SAVEPOINT: none, may commit true
+WB 144 x b-err at a statement: none, may commit true
+WB 144 x a-err at a statement: none, may commit true
+WB 144 x b-hang at a statement: none, may commit true
+WB 144 x a-hang at a statement: none, may commit true
+WB 48 x b-err at RELEASE: none, may commit true
+WB 38 x a-err at RELEASE: HALF, may commit false
+WB 47 x b-hang at RELEASE: whole, may commit true
+WB 47 x a-hang at RELEASE: whole, may commit true
+WB 9 x a-err at RELEASE: whole, may commit false
+WB 1 x a-err at RELEASE: none, may commit false
+WB 1 x b-hang at RELEASE: none, may commit true
+WB 1 x a-hang at RELEASE: none, may commit true
+Total tests: 1, passed: 1, failed: 0.
