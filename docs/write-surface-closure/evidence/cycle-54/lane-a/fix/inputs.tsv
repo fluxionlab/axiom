@@ -41,7 +41,7 @@ runtime ComputationRegistry::build_handle_from_binding	ComputationTarget	副本	
 runtime ComputationRegistry::(build_handle(_from_binding)?|has_factory)	.*	声明	-	声明里的计算（OOS-09）；build_handle 把目标原样交给工厂，内核自己只走 build_handle_from_binding，由 PinnedHandle 定目标
 runtime Controller::register_record_mutation_side_effect	.*	声明	-	登记时留着应用的值；只决定提交之后跑哪些处理函数（OOS-09 同类）。没有用探针试
 storage PropertyTypeRegistry::register	.*	声明	-	登记时留着应用的值；自定义类型的编码由应用的函数定（OOS-09 同类）。没有用探针试
-runtime Controller::rerun_post_commit	.*(RecordMutationEvent|Json).*	副本	* = let redacted_mutations = self.redact_mutation_events(mutations)	第一条语句之前经脱敏函数复制，处理函数收到的是那一份；读码，没有用探针试
+runtime Controller::rerun_post_commit	.*(RecordMutationEvent|Json).*	副本	* = let redacted_mutations = self.redact_mutation_events(mutations)	第一条语句之前经脱敏函数复制，处理函数收到的是那一份
 runtime BusinessTransactionScope::rerun_post_commit	.*	当场	-	同步函数，一律抛错，不读这些参数
 runtime Controller::(notify_after_commit|notify_pii_erasure_hooks_with_context_in_tx)	.*	传递	-	应用自己交来的事件或主体，在这一次调用里交给它自己登记的钩子；框架不从里面读、不写。没有用探针试
 runtime Controller::maintain_entity_retention	entity_names.*	副本	* = set.set(name, true)	第一条语句之前逐个核对并放进自己的 Map，之后只读它（原有）

@@ -4,18 +4,18 @@
 
 ## 1. 结果
 
-三组都做完，可以交验。最后一个动 `src/` 的提交是 `eeb855a`；最后一个动产品代码的是 `286972c`。
+三组都做完，可以交验。最后一个动 `src/` 的提交是 `978c3e8`；最后一个动产品代码的是 `286972c`。
 
 | 组 | 提交 | 结果 |
 |---|---|---|
 | 1. 机密规则的两处 | 红测试 `31d75e2`，修复 `6aadde9` | `hydrate_lookups` 与 `Get` 的排序都用交来那一刻的副本 |
-| 1b. 钩子收到的事件（N-138，填表与探针查出，依答复本次修） | 红测试 `b048bed`，修复 `286972c` | 每个钩子各得一份事件或载荷。OOS-37 可以关闭 |
+| 1b. 钩子收到的事件（N-138，填表与探针查出，依答复本次修） | 红测试 `b048bed`，修复 `286972c`，补测 `978c3e8` | 每个钩子各得一份事件或载荷。OOS-37 可以关闭 |
 | 2. 守卫的测试 | `0e555f9`，`delete_relation` 的一格在 `eeb855a` | 产品代码没有改；五条守卫、`accept_model_hashes` 的副本各有去掉就失败的测试，屏障改好 |
 | 3. 记录 | 本提交 | 表、`inputs.tsv`、台账 |
 
 - `ci.sh`：@@CI@@
 - `.mbti`：与 `2b6bf46` 相同。`business_transaction.mbt`、`storage` 包、已锁定的产品改动与测试文件都没有动。
-- 没有「应用仍能改、又没有副本」的行留下。
+- 没有「应用仍能改、又没有副本」的行留下；要等 M-06 删除的写方法与派发请求除外，它们在表里各自标明。
 
 ## 2. 变更与验证索引
 
@@ -23,15 +23,16 @@
 |---|---|---|---|---|
 | `lookups` | `ReadExecutor::hydrate_lookups` 第一行，十个公开方法都到这里 | `src/secret_rule_changed_later_test.mbt`「lookups an action changes…」：清空、替换，经动作读到后查幂等记录 | `red-first.txt` | `variants.txt` |
 | `Get` 的排序 | `Controller::execute_get_query_with_audit_ids`，合并修饰之后、核对之前 | 同一文件「an order a Get query changes…」：每条语句之前各换一次，策略带与不带修饰 | `red-first.txt` | `variants.txt`，3 个 |
-| 钩子收到的事件 | `Controller::notify_before_commit_in_tx` 是唯一调用 `before_commit` 的地方，原来直接调用的 16 处改经它；`Scheduler::propagate_with_insert_clock` | `src/hook_events_changed_test.mbt`「a secret a hook masks…」「what a hook does to the events…」 | `red-first-hooks.txt` | `variants-hooks.txt` |
-| 任务参数的载荷 | `notify_async_scheduled` | 同一文件「arguments of a task a hook changes…」 | `red-first-hooks.txt` | `variants-hooks.txt` |
+| 钩子收到的事件 | `Controller::notify_before_commit_in_tx` 是唯一调用 `before_commit` 的地方，原来直接调用的 16 处改经它；`Scheduler::propagate_with_insert_clock` | `src/hook_events_changed_test.mbt`「a secret a hook masks…」「what a hook does to the events it was given…」（六条路）「what a hook does to the events of upkeep…」（保留期三种、擦除、时钟） | `red-first-hooks.txt` | `variants-hooks.txt`、`variants-new.txt` |
+| 任务参数的载荷 | `notify_async_scheduled` | 同一文件「arguments of a task a hook changes…」 | `red-first-hooks.txt` | `variants-hooks.txt`、`variants-new.txt` |
+| `rerun_post_commit` 收到的事件 | 不改产品代码，副本原有 | `src/secret_rule_changed_later_test.mbt`「events handed over to run the handlers after a commit again…」 | 不适用 | `variants-new.txt` |
 | 动作的五条守卫 | 不改产品代码 | `src/action_derived_guard_test.mbt`，每格由去掉自己那条守卫的变体弄红，见第 4 节 | 不适用 | `variants-guards.txt` |
 | `accept_model_hashes` 的副本 | 不改产品代码 | `src/migration/setup_acceptance_given_wbtest.mbt` | 不适用 | `variants.txt` |
 | `pg_transaction_protocol_test.mbt` 的屏障 | 只改测试 | 见第 4 节 | 不适用 | `barrier.txt` |
 
-- 最近的现有测试在修复前都是绿的：`nearest-2b6bf46.txt`，钩子的在 `red-first-hooks.txt` 末段。
+- 最近的现有测试在修复前都是绿的：`nearest-2b6bf46.txt`，钩子的在 `red-first-hooks.txt` 的「nearest tests there were」一段。
 - 复评 c54 的探针在 `6aadde9` 上重跑：40 行 `RV hydrate` 都没有机密列，`RV get` 没有一行带着到机密向量的距离，native 与 js 相同（`rv54.txt`）。
-- 变体：`variants-hooks.json` 12 个，都被抓到。`variants.json` 12 个：副本的 5 个在 `variants.txt`，都被抓到；守卫的 7 个在 `variants-guards.txt`，都被抓到，五格各只有自己那一格变红。`variants.txt` 末行的 `PASSES` 是补 `delete_relation` 一格之前的结果。
+- 变体 31 个，都被抓到。钩子的 18 个（`variants-hooks.json`）在 `variants-hooks.txt` 与 `variants-new.txt`。`variants.json` 13 个：副本的 5 个在 `variants.txt`，`rerun_post_commit` 的在 `variants-new.txt`，守卫的 7 个在 `variants-guards.txt`，五格各只有自己那一格变红。`variants.txt` 末行的 `PASSES` 是补 `delete_relation` 一格之前的结果。
 
 ## 3. 钩子的一处
 
@@ -39,6 +40,12 @@
 - **现象**（`hooks54.txt` 前半，`0e555f9`，SQLite、native）。动作把机密也写进非机密列 `note`；钩子把收到的事件里的机密列换成别的值。出箱载荷与旧行、触发器载荷存下 `memo TOKEN-1` 一类的明文，幂等记录有一种情形也有；不改的对照是 `memo [REDACTED]`。机密列本身在每种情形里都没有出现。
 - **修复之后**（同一文件后半，`286972c`）：每种情形与不改的对照相同。
 - **仓库内的钩子。** 引擎与测试里的钩子逐个读过，没有一个靠改收到的事件起作用。
+- **交出去的地方有没有漏。** 下面的命令给出非测试代码里直接调用这三个方法的位置，共 5 处，每处当场复制一份：`controller.mbt:1765`，`scheduler.mbt:1536`、`:2214`、`:2336`，`async_hook.mbt:72`。
+
+  ```
+  grep -rnE '\.(before_commit|on_mutations_propagated|on_async_scheduled)\(' src --include='*.mbt' | grep -v test.mbt
+  ```
+
 - **`business_transaction.mbt`。** 它经 `notify_before_commit_in_tx` 通知，不用改；直接调用钩子的只有 `after_commit` 一处，交的是脱敏后的事件。
 
 ## 4. 第二组的两点说明
@@ -99,7 +106,7 @@
 
 1. 范围比派发的多一组：1b，依主 agent 的答复。
 2. `Get` 排序的测试只跑 PostgreSQL：SQLite 没有向量距离，说不出「返回了到机密向量的距离」。
-3. 保留期清理、`erase_subject`、`recompute_time_dependent` 三条路也改经 `notify_before_commit_in_tx`，只读码，没有自己的测试格；`src/hook_events_changed_test.mbt` 走的是另外六条路。
+3. `978c3e8` 的两个测试在修复之后补：维护的五条路在 `0e555f9` 上是红的（`red-first-hooks.txt` 末尾）；`rerun_post_commit` 的副本原有，表里那一行原来只有读码，照 N-140 (2) 补一个测试。
 4. `b048bed` 在推送之前改过一次提交：期望的文字写错了一处。
 5. 答复主 agent 时有两处位置说错：幂等记录收机密的一处是 `controller.mbt:3740`，不是 `:3719`；改经同一处的直接调用是 16 处，不是 17 处。
 
@@ -109,4 +116,5 @@
 2. 卡片 4、OOS-38 里 `iterative_scan` 与排序的一条、N-138 随本次修复待验。
 3. 第 6 节第 1 条：`after_commit` 五处没有脱敏。建议另立缺陷，先定归哪一步。
 4. 第 6 节第 2 条要不要成为条文。
-5. N-132 (1) 的守卫测试多一条 `delete_relation`（`eeb855a`），七个写方法都有测试。
+5. `lane-a/fix/inputs.tsv` 里 `notify_after_commit` 与 `notify_pii_erasure_hooks_with_context_in_tx` 一行不再引 OOS-37，`rerun_post_commit` 一行不再写「没有用探针试」；两行的结论都没有变，但它们在续验锁定的范围里。
+6. N-132 (1) 的守卫测试多一条 `delete_relation`（`eeb855a`），七个写方法都有测试。

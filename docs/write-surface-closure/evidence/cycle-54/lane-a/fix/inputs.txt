@@ -213,7 +213,7 @@
     runtime Controller::register_record_mutation_side_effect(@core.RecordMutationSideEffect)
 [声明] 1: 登记时留着应用的值；自定义类型的编码由应用的函数定（OOS-09 同类）。没有用探针试
     storage PropertyTypeRegistry::register(PropertyTypeCodec)
-[副本] 2: 第一条语句之前经脱敏函数复制，处理函数收到的是那一份；读码，没有用探针试
+[副本] 2: 第一条语句之前经脱敏函数复制，处理函数收到的是那一份
     runtime Controller::rerun_post_commit(mutations? : Array[@storage.RecordMutationEvent])
     runtime Controller::rerun_post_commit(after_dispatch_context? : Map[String, @json.Json])
 [当场] 2: 同步函数，一律抛错，不读这些参数

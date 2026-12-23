@@ -158,6 +158,84 @@
    "killers": [
     "src/hook_events_changed_test.mbt"
    ]
+  },
+  {
+   "name": "on_async_scheduled: one copy for all hooks",
+   "edits": [
+    {
+     "file": "src/runtime/async_hook.mbt",
+     "old": "  for ahook in async_hooks {\n    ahook.on_async_scheduled(\n      tx,\n      computation_id,\n      target,\n      host_id,\n      detached_json(payload),\n    )\n  }\n",
+     "new": "  let payload = detached_json(payload)\n  for ahook in async_hooks {\n    ahook.on_async_scheduled(\n      tx,\n      computation_id,\n      target,\n      host_id,\n      payload,\n    )\n  }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "the upkeep of rows that are too old calls before_commit itself",
+   "edits": [
+    {
+     "file": "src/runtime/retention.mbt",
+     "old": "\n        entity_name,\n        @storage.MatchExp::In(\"id\", id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)\n",
+     "new": "\n        entity_name,\n        @storage.MatchExp::In(\"id\", id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      for hook in self.hooks {\n        hook.before_commit(tx, events)\n      }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "the upkeep of rows beyond the cap calls before_commit itself",
+   "edits": [
+    {
+     "file": "src/runtime/retention.mbt",
+     "old": "\n        @storage.MatchExp::In(\"id\", batch_id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)\n",
+     "new": "\n        @storage.MatchExp::In(\"id\", batch_id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      for hook in self.hooks {\n        hook.before_commit(tx, events)\n      }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "the upkeep of old audit rows calls before_commit itself",
+   "edits": [
+    {
+     "file": "src/runtime/retention.mbt",
+     "old": "\n        event_entity_name,\n        @storage.MatchExp::In(\"id\", id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, events)\n",
+     "new": "\n        event_entity_name,\n        @storage.MatchExp::In(\"id\", id_vals),\n        events,\n      ) catch {\n        err => raise RuntimeError::Storage(err)\n      }\n      sched.propagate_with_async_hooks(\n        @kernel.Cap::mint(),\n        self.storage,\n        tx,\n        now_ms,\n        events,\n        self.hooks,\n        self.async_hooks,\n      )\n      for hook in self.hooks {\n        hook.before_commit(tx, events)\n      }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "the erasure of a subject calls before_commit itself",
+   "edits": [
+    {
+     "file": "src/runtime/compliance.mbt",
+     "old": "    self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, fact_events)\n",
+     "new": "    for hook in self.hooks {\n      hook.before_commit(tx, fact_events)\n    }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
+  },
+  {
+   "name": "the clock calls before_commit itself",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, derived_events)\n",
+     "new": "      for hook in self.hooks {\n        hook.before_commit(tx, derived_events)\n      }\n"
+    }
+   ],
+   "killers": [
+    "src/hook_events_changed_test.mbt"
+   ]
   }
  ]
 }

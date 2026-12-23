@@ -1,0 +1,22 @@
+# variants.py on 978c3e8: variants-hooks.json, --only "on_async_scheduled: one copy|the upkeep of|the erasure of|the clock calls"
+   16.3  unchanged source: PASSES, 0 failing of 4 in the 1 selected files
+   18.8  2 trees ready, 6 variants
+   32.0  caught the upkeep of rows that are too old calls before_commit itself: 1 failing of 4 (killers, 13s)
+            hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook")
+   32.0  caught on_async_scheduled: one copy for all hooks: 1 failing of 4 (killers, 13s)
+            hook_events_changed_test.mbt:585 ("arguments of a task a hook changes are stored as the computation gave them")
+   44.6  caught the upkeep of old audit rows calls before_commit itself: 1 failing of 4 (killers, 13s)
+            hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook")
+   44.6  caught the upkeep of rows beyond the cap calls before_commit itself: 1 failing of 4 (killers, 13s)
+            hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook")
+   57.0  caught the clock calls before_commit itself: 1 failing of 4 (killers, 12s)
+            hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook")
+   57.2  caught the erasure of a subject calls before_commit itself: 1 failing of 4 (killers, 13s)
+            hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook")
+   57.2  done: 6 caught
+# variants.json, --only rerun_post_commit
+   16.0  unchanged source: PASSES, 0 failing of 3 in the 1 selected files
+   17.3  1 trees ready, 1 variants
+   30.4  caught rerun_post_commit hands the handlers the events of the application: 1 failing of 3 (killers, 13s)
+            secret_rule_changed_later_test.mbt:138 ("events handed over to run the handlers after a commit again stay as given and without secrets")
+   30.4  done: 1 caught

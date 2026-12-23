@@ -78,3 +78,29 @@ escape-proof: running tests...
 Total tests: 1, passed: 1, failed: 0.
 ESCAPE-PROOF: green
 shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+the upkeep test, added after the fix (978c3e8)
+escape-proof: package src, target native, pre-fix ref 0e555f9 (0e555f9), filter 'what a hook does to the events of upkeep*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook") failed: src/hook_events_changed_test.mbt:574:3-579:4@fluxionlab/axiom FAILED: `"too old: propagated , before_commit \ntoo many: propagated , before_commit \nold audit: propagated , before_commit \nerasure: propagated , before_commit \nclock: propagated , before_commit " != "too old: propagated Old, before_commit Old\ntoo many: propagated Few, before_commit Few\nold audit: propagated _InteractionEvent_, before_commit _InteractionEvent_\nerasure: propagated Person, before_commit Person\nclock: propagated Due, before_commit Due"`
+diff:
+-"too old: propagated , before_commit \ntoo many: propagated , before_commit \nold audit: propagated , before_commit \nerasure: propagated , before_commit \nclock: propagated , before_commit "
++"too old: propagated Old, before_commit Old\ntoo many: propagated Few, before_commit Few\nold audit: propagated _InteractionEvent_, before_commit _InteractionEvent_\nerasure: propagated Person, before_commit Person\nclock: propagated Due, before_commit Due"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
+escape-proof: package src, target js, pre-fix ref 0e555f9 (0e555f9), filter 'what a hook does to the events of upkeep*'
+escape-proof: overlaid 73 test file(s) from the working tree
+escape-proof: building tests...
+escape-proof: running tests...
+[fluxionlab/axiom] test hook_events_changed_test.mbt:474 ("what a hook does to the events of upkeep is not seen by the next hook") failed: src/hook_events_changed_test.mbt:574:3-579:4@fluxionlab/axiom FAILED: `"too old: propagated , before_commit \ntoo many: propagated , before_commit \nold audit: propagated , before_commit \nerasure: propagated , before_commit \nclock: propagated , before_commit " != "too old: propagated Old, before_commit Old\ntoo many: propagated Few, before_commit Few\nold audit: propagated _InteractionEvent_, before_commit _InteractionEvent_\nerasure: propagated Person, before_commit Person\nclock: propagated Due, before_commit Due"`
+diff:
+-"too old: propagated , before_commit \ntoo many: propagated , before_commit \nold audit: propagated , before_commit \nerasure: propagated , before_commit \nclock: propagated , before_commit "
++"too old: propagated Old, before_commit Old\ntoo many: propagated Few, before_commit Few\nold audit: propagated _InteractionEvent_, before_commit _InteractionEvent_\nerasure: propagated Person, before_commit Person\nclock: propagated Due, before_commit Due"
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+
