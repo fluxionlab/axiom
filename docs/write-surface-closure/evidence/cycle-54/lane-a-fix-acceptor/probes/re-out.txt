@@ -1,0 +1,145 @@
+# The probes of the re-acceptance. Nothing is asserted; a line is one case, on SQLite and PostgreSQL when it names neither.
+# moon test --target <t> src/zz_re_test.mbt, in a clone of a71651b with src/zz_acc_test.mbt next to it (helpers za_schema, za_left).
+
+== a71651b, native
+ZR aggregate | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR condition | exists filter | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | exists filter | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | exists filter | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | exists filter | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | exists pairs | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | exists pairs | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | exists pairs | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | exists pairs | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | link relation | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | link relation | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | link relation | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | link relation | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not exists pairs | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not exists pairs | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not exists pairs | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not exists pairs | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not in | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not in | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not in | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not in | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not(in) | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not(in) | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | not(in) | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | not(in) | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | or(and) | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | or(and) | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | or(and) | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | or(and) | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | relation | delete | changed=false | [peer=b own=-] links [code=b tagged=-]
+ZR condition | relation | delete | changed=true | [peer=b own=-] links [code=b tagged=-]
+ZR condition | relation | update | changed=false | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR condition | relation | update | changed=true | [peer=b own=-; peer=w own=-] links [code=a tagged=-; code=b tagged=-]
+ZR controller lookups | cleared | code c1, token TOKEN-1
+ZR controller lookups | none | code c1, token absent
+ZR lookups | action | find | handler read TOKEN-1, returned {"echo":"read [REDACTED]"}, stored {"echo":"read [REDACTED]"}
+ZR lookups | action | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | action | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | find | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR query options | public | Some(Float(0))
+ZR query options | secret at once | refused
+ZR query options | secret later | Some(Float(1))
+
+== a71651b, js: the same lines
+
+== 5f3fc84, native, zr lookups only
+ZR lookups | action | find | handler read TOKEN-1, returned {"echo":"read [REDACTED]"}, stored {"echo":"read [REDACTED]"}
+ZR lookups | action | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | action | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | find | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+
+== e225a67, native, zr lookups only (rows created with Controller::create_fact, there is no test writer)
+ZR lookups | action | find | handler read TOKEN-1, returned {"echo":"read [REDACTED]"}, stored {"echo":"read [REDACTED]"}
+ZR lookups | action | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | action | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | action | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | find | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate cleared | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate pushed | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+ZR lookups | after_dispatch | hydrate replaced | handler read TOKEN-1, returned {"echo":"read TOKEN-1"}, stored {"echo":"read TOKEN-1"}
+ZR lookups | after_dispatch | hydrate | handler read absent, returned {"echo":"read absent"}, stored {"echo":"read absent"}
+
+# The probes of the first acceptance (probes/zz_acc_test.mbt.txt) again, on a71651b
+== native
+ZA after | after_dispatch | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | audit | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | none | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | post_commit | returned={"top":"CHANGED","list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA after | side effect | returned={"top":{"v":"returned"},"list":["returned"]} replayed={"top":{"v":"returned"},"list":["returned"]} stored=Some(Text("{\"top\":{\"v\":\"returned\"},\"list\":[\"returned\"]}")) result changed=false outbox={"peer":"given"} [peer=given own=-] links [] effects=[
+ZA deps | at write | [peer=q own=of Src q] links []
+ZA deps | clear | [peer=q own=of Src q] links []
+ZA deps | none | [peer=q own=of Src q] links []
+ZA deps | push | [peer=q own=of Src q] links []
+ZA match | delete | b/-/-
+ZA match | none | a/n/- b/-/-
+ZA match | update | a/n/- b/-/-
+ZA policy | changed | Some({ "v": String("returned") }) rows=0 events=0
+ZA policy | none | Some({ "v": String("returned") }) rows=0 events=0
+ZA returned rows | changed | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA returned rows | none | _InteractionEvent_ ->-/-; Src ->given a/-; Src ->given b/-; Src ->given c/-; Peer ->-/-; Lk ->-/given; Src given a/->next a/-; Lk -/given>-/next; Lk -/next>-; Src given b/->- outbox={"peer":"given a"} {"peer":"given b"} {"peer":"given c"} {"peer":"next a"} {"peer":"given b"}
+ZA settle | direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | keys only | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | none direct | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | none | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA settle | worker | status=done uri=returned fact=f fence=Some(Int(1)) outbox={"status":"queued","uri":null} {"status":"queued","uri":null} {"status":"done","uri":"returned"}
+ZA state target | changed | j=new k=new i=done
+ZA state target | none | j=new k=new i=done
+ZA write | action batch pushed | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch pushed | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action batch | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create id | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create link | outbox=false | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action create link | outbox=true | [peer=p own=-] links [code=c tagged=-; code=new tagged=-]
+ZA write | action create | outbox=false | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action create | outbox=true | [peer=p own=-; peer=new own=-] links [code=c tagged=-]
+ZA write | action delete where unchanged | outbox=false | [] links []
+ZA write | action delete where unchanged | outbox=true | [] links []
+ZA write | action delete where | outbox=false | [peer=p2 own=-] links []
+ZA write | action delete where | outbox=true | [peer=p2 own=-] links []
+ZA write | action forged at once | outbox=false | refused [peer=p own=-] links [code=c tagged=-]
+ZA write | action forged at once | outbox=true | refused [peer=p own=-] links [code=c tagged=-]
+ZA write | action update link | outbox=false | [peer=p own=-] links [code=new tagged=-]
+ZA write | action update link | outbox=true | [peer=p own=-] links [code=new tagged=-]
+ZA write | action update value | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update value | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update where | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update where | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update | outbox=false | [peer=q own=-] links [code=c tagged=-]
+ZA write | action update | outbox=true | [peer=q own=-] links [code=c tagged=-]
+ZA write | business tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create link | outbox=false | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx create link | outbox=true | sqlite: [peer=p own=-] links [code=c tagged=-; code=new tagged=-]; postgres: [peer=p own=-] links [code=c tagged=-; code=new tagged=FORGED]
+ZA write | business tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | business tx update link | outbox=false | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update link | outbox=true | [peer=p own=-] links [code=new tagged=FORGED]
+ZA write | business tx update | outbox=false | [peer=q own=FORGED] links [code=c tagged=-]
+ZA write | business tx update | outbox=true | [peer=q own=FORGED] links [code=c tagged=-]
+ZA write | nothing | outbox=false | [peer=p own=-] links [code=c tagged=-]
+ZA write | nothing | outbox=true | [peer=p own=-] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx batch | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx create | outbox=false | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+ZA write | storage tx create | outbox=true | sqlite: [peer=p own=-; peer=new own=-] links [code=c tagged=-]; postgres: [peer=p own=-; peer=new own=FORGED] links [code=c tagged=-]
+== js: the same lines
