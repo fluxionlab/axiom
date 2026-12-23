@@ -57,8 +57,8 @@ fix-commit: e00e28b
   | `Controller::create_facts_batch`（空数组分支） | 不插入行 | 批量 | 不适用 |
   | `Controller::create_facts_batch` | 是 | 批量 | covered（既有：RSM `initial_state_rules` 契约测试、RSM 非空 DDL 测试） |
   | `Controller::create_relation` | 是 | 关系 | covered（既有：RSM `initial_state_rules` 契约测试、RSM 非空 DDL 测试） |
-  | `BusinessTransactionScope::create_fact` / `create_facts_batch` | 是 | 单行 / 批量 | covered（既有：RSM `initial_state_rules` 契约测试） |
-  | `BusinessTransactionScope::create_relation` | 是 | 关系 | debt → 写面收口任务 M-06 的后续步（删除这些方法）；原测试改为事务内派发 |
+  | `BusinessTransactionScope::create_fact` / `create_facts_batch` | 是 | 单行 / 批量 | 不适用：方法已删除（`8adf0d1`） |
+  | `BusinessTransactionScope::create_relation` | 是 | 关系 | 不适用：方法已删除（`8adf0d1`） |
   | `StorageTransactionScope::create_fact` / `create_facts_batch` | 是 | 单行 / 批量 | 不适用：类型已删除（`1c2326a`） |
   | `ComputationContext::create_owned_entity` | 否 | 单行 | covered（本条，第一次修复） |
   | `ComputationContext::upsert_owned_entity_by_key` | 否 | 按键 upsert | covered（本条，第二次修复） |
@@ -66,7 +66,7 @@ fix-commit: e00e28b
   | `ComputationContext::ensure_group_host_by_key` | 否 | 按键 ensure | covered（本条，第二次修复） |
   | `TransactionalAuditContext::create_fact` / `create_facts_batch` | 是 | 单行 / 批量 | 不适用：方法已删除（`29a0dd0`） |
 
-  后来的改动（写面收口任务 M-06）：`TransactionalAuditContext` 的两个写方法在 `29a0dd0` 删除，`StorageTransactionScope` 在 `1c2326a` 删除，各自的测试一并删除，这两行不再有对象。`BusinessTransactionScope::create_relation` 一行的测试在 `1c2326a` 改为在业务事务里派发、由处理器经 `ActionWriteContext::create_relation` 插入；直写方法在它被删除之前没有自己的测试。
+  后来的改动（写面收口任务 M-06）：`TransactionalAuditContext` 的两个写方法在 `29a0dd0` 删除，`StorageTransactionScope` 在 `1c2326a` 删除，各自的测试一并删除，这两行不再有对象。`BusinessTransactionScope::create_relation` 一行的测试在 `1c2326a` 改为在业务事务里派发、由处理器经 `ActionWriteContext::create_relation` 插入。`BusinessTransactionScope` 的直写方法在 `8adf0d1` 删除，上面两行也不再有对象。
 
   「既有」的依据（`docs/axiom-honoured-declarations/evidence/cycle-7/census-entry-call-sites-existing-tests.txt`）：
   - 入口不物化时 native 全套有 15 个既有测试失败；
