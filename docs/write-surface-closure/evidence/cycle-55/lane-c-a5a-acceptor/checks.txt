@@ -45,3 +45,24 @@ the sorted lines of native and js are the same; the 144 labelled lines of SQLite
 $ databases left behind: select count(*) from pg_database where datname like 'axiom_test_%c55v%'
 0
 Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.
+
+# Second acceptance: ba1820fe against a387a3a7
+$ git diff --stat 8efac751 ba1820fe -- src
+(empty)
+$ regen.sh WORKTREE <scratch>/regen4
+population.md: identical to WORKTREE; violations 0; exit 0
+$ positions.py
+rows 87 errors 0
+$ changed_rows.py a387a3a7 ba1820fe <the 13 rows>
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0
+without TR-156: not dispatched 1, exit 1; with OV-001 added: dispatched but not changed 1, exit 1
+$ facts.sh 8efac751
+identical to facts.txt; sections 1 to 8 identical to those at a387a3a7
+$ OV-001, OV-004, OV-007, OV-013 against 12c372c0: identical
+$ OV-008, OV-009, SC-001, SC-003, TR-155, TR-156 against a387a3a7: one insertion each, nothing else
+$ bases of the 12 judged rows without positions: 11 texts, OV-007 = OV-013
+$ every position of the changed sentences printed next to its line: agrees
+$ unadjudicated, ba1820fe: 285
+$ grep of src/migration (not tests) for any run of a handle or any propagation: compute_full at 4 places, no other
+$ grep of src (not tests) for AsyncReturnApplyResult: told apart at handle.mbt:214 and :334, and in settled
+No probe was run for TR-156: the code decides it. Not run: ci.sh, whole-package tests, variants (dispatch).
