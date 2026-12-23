@@ -6,7 +6,8 @@
 
 ///|
 /// `Src.own` and `Lk.tagged` belong to computations that never write them. The
-/// rows of `Made` belong to one that makes a row for every `Src`.
+/// rows of `Made` belong to one that makes a row for every `Src`, the links of
+/// `Kept` to one that links every `Src` to the peer `one`.
 async fn adg_controller(
   driver : &@driver.DatabaseDriver,
 ) -> @runtime.Controller raise Error {
@@ -41,6 +42,14 @@ async fn adg_controller(
             @core.Property::string("tagged", nullable=true),
           ],
         ),
+        @core.Relation::new(
+          name=Some("Kept"),
+          source="Src",
+          source_property="kept",
+          target="Peer",
+          target_property="keepers",
+          cardinality=ManyToMany,
+        ),
       ],
       interactions=[
         @core.Interaction::public(
@@ -61,12 +70,26 @@ async fn adg_controller(
             ),
           ),
         ),
+        @core.ComputationBinding::new(
+          id=Some("kept"),
+          target=Relation("Kept"),
+          spec=Transform(
+            @core.TransformSpec::new(
+              track=DataTrack(record_name="Src", attribute_query=["peer"]),
+              callback_name="links",
+            ),
+          ),
+        ),
       ],
     ),
   ])
   let cbs = rcl_callbacks()
   cbs.register_transform_data("rows", (_ctx, _row) => {
     [EntityRow(Map([("name", rcl_text("made"))]))]
+  })
+  cbs.register_transform_data("links", (_ctx, row) => {
+    let source_id = row.id().unwrap_or("")
+    [RelationLink(source_id~, target_id="one", properties=Map([]))]
   })
   let ctrl = @runtime.Controller::new(
     schema,
@@ -78,16 +101,16 @@ async fn adg_controller(
   )
   ctrl.setup()
   let tw = ctrl.test_writer(@test_support.TestCap::mint())
-  let _ = tw.create_fact(
-    "Src",
-    Map([("id", rcl_text("s")), ("peer", rcl_text("p"))]),
-  )
   for id in ["one", "two"] {
     let _ = tw.create_fact(
       "Peer",
       Map([("id", rcl_text(id)), ("label", rcl_text(id))]),
     )
   }
+  let _ = tw.create_fact(
+    "Src",
+    Map([("id", rcl_text("s")), ("peer", rcl_text("p"))]),
+  )
   let _ = tw.create_relation(
     "Lk",
     "s",
@@ -100,8 +123,8 @@ async fn adg_controller(
 ///|
 /// Each write also has something the action may write, so that only the part
 /// that belongs to a computation is a reason to refuse it. Shown are what was
-/// refused, then `peer/own` of the sources, `code/tagged` of the links and the
-/// names in `Made`.
+/// refused, then `peer/own` of the sources, `code/tagged` of the links, the
+/// names in `Made` and the number of links in `Kept`.
 async test "an action that writes to what belongs to a computation is refused" {
   let ways : Array[
     (String, async (@runtime.ActionWriteContext) -> Unit raise Error, String),
@@ -150,6 +173,11 @@ async test "an action that writes to what belongs to a computation is refused" {
       },
       "Lk.tagged",
     ),
+    (
+      "delete_relation",
+      async fn(w) { let _ = w.delete_relation("Kept", "s", "one") },
+      "Kept.*",
+    ),
   ]
   let actual : Array[String] = []
   let wanted : Array[String] = []
@@ -183,10 +211,11 @@ async test "an action that writes to what belongs to a computation is refused" {
           show(ctrl.find_records("Src"), ["peer", "own"]),
           show(ctrl.find_relations("Lk"), ["code", "tagged"]),
           show(ctrl.find_records("Made"), ["name"]),
+          ctrl.find_relations("Kept").length().to_string(),
         ].join(" | ")
       }),
     )
-    wanted.push("\{name}: refused \{refused} | p/- | c/- | made")
+    wanted.push("\{name}: refused \{refused} | p/- | c/- | made | 1")
   }
   assert_eq(actual.join("\n"), wanted.join("\n"))
 }
