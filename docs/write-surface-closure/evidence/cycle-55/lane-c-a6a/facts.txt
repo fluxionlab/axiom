@@ -1,0 +1,125 @@
+# 8efac751
+## 1. the four set-up methods of open traits: declaration in the interface file, and where the kernel calls them
+src/runtime/pkg.generated.mbti:884:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:931:  async fn on_setup(Self, @storage.ERStorage, &@driver.DatabaseDriver) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:942:  async fn before_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> SetupAction raise RuntimeError
+src/runtime/pkg.generated.mbti:943:  async fn after_setup(Self, @core.Schema, @storage.ERStorage, &@driver.DatabaseDriver, SetupMode) -> Unit raise RuntimeError
+src/runtime/controller.mbt:2173:      match shook.before_setup(self.schema, self.storage, self.driver, mode) {
+src/runtime/controller.mbt:2187:      hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2190:      ahook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2208:    shook.after_setup(self.schema, self.storage, self.driver, mode)
+src/runtime/controller.mbt:2225:    hook.on_setup(self.storage, self.driver)
+src/runtime/controller.mbt:2228:    ahook.on_setup(self.storage, self.driver)
+## 2. FaultInjectingDriver: calls of wrap; where its two private values are made
+src/migration/fault_injector.mbt:394:pub fn FaultInjectingDriver::wrap(
+src/migration/fault_injector.mbt:586:  FaultInjectingTxConn::{ inner: inner_tx, state: self.state, }
+## 3. who needs the capability: the kernel driver and storage, the context, the scheduler, direct registration
+src/runtime/pkg.generated.mbti:243:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Sel
+src/runtime/pkg.generated.mbti:305:pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:411:pub fn Controller::driver(Self, @kernel.Cap) -> &@driver.DatabaseDriver
+src/runtime/pkg.generated.mbti:445:pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -> Unit
+src/runtime/pkg.generated.mbti:470:pub fn Controller::storage(Self, @kernel.Cap) -> @storage.ERStorage
+src/runtime/pkg.generated.mbti:735:pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:736:pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise 
+src/runtime/pkg.generated.mbti:739:pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:740:pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
+src/runtime/pkg.generated.mbti:741:pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
+src/runtime/pkg.generated.mbti:742:pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTa
+## 4. methods of ERStorage without the capability
+262 ERStorage::aggregate
+263 ERStorage::aggregate_in_tx
+282 ERStorage::compile_find_sql
+283 ERStorage::count
+284 ERStorage::count_in_tx
+301 ERStorage::entity_creation_order
+302 ERStorage::eval_local_match_exp_bool
+303 ERStorage::find
+304 ERStorage::find_beyond_cap_ids_in_tx
+305 ERStorage::find_dispatch_idempotency_candidates_in_tx
+306 ERStorage::find_first_relation_by_fields_in_tx
+307 ERStorage::find_in_tx
+308 ERStorage::find_one
+309 ERStorage::find_one_in_tx
+310 ERStorage::find_page
+311 ERStorage::find_page_in_tx
+312 ERStorage::find_relation_by_id
+313 ERStorage::find_relation_by_id_in_tx
+314 ERStorage::find_relations
+315 ERStorage::find_relations_in_tx
+317 ERStorage::get_global_value
+318 ERStorage::get_global_value_in_tx
+319 ERStorage::hydrate_equi_joins
+320 ERStorage::hydrate_equi_joins_in_tx
+321 ERStorage::load_dispatch_idempotency_in_tx
+323 ERStorage::match_foreign_key_hosts
+324 ERStorage::new
+325 ERStorage::read_external_blob
+328 ERStorage::setup
+339 ERStorage::with_blob_store
+## 5. src/computations/lookup.mbt: what it asks of the context, the outputs it makes, the callbacks
+715:    let rels = ctx.find_relations(
+743:    let rows = ctx.find_records(
+769:          ctx.table_map(),
+804:  let is_pg = ctx.dialect() == @driver.Dialect::Postgres
+805:  let host_is_rel = ctx
+808:  let target_is_rel = ctx
+813:    ctx.find_relation_by_id(self.host_record, rid)
+820:    ctx.find_one(
+853:            let rels = ctx.find_relations(
+899:            ctx.find_one(
+928:            ctx.find_relation_by_id(self.spec.target_entity, tid)
+930:            ctx.find_one(
+1105:  let host_is_rel = ctx
+--
+828:    None => return @runtime.ComputationOutput::Skip
+967:    @runtime.ComputationOutput::Skip
+969:    @runtime.ComputationOutput::RecordPatch(patch)
+1212:    _ => @runtime.ComputationOutput::Skip
+1227:    _ => @runtime.ComputationOutput::Skip
+1240:  @runtime.ComputationOutput::Skip
+--
+474:  callbacks~ : ComputationCallbacks? = None,
+476:  ignore(callbacks)
+--
+## 6. callbacks of the application that get the context: custom.mbt, real_dictionary.mbt
+custom.mbt:257:          Some(resolver) => return resolver(ctx, event_for_callback(event))
+custom.mbt:265:            Some(resolver) => return resolver(ctx, event_for_callback(event))
+custom.mbt:311:        let out = full_fn(ctx, host_id, resolved)
+custom.mbt:342:      let out = full_fn(ctx, host_id, resolved)
+custom.mbt:391:      let out = inc_fn(
+custom.mbt:435:      let out = ev_fn(
+real_dictionary.mbt:99:fn RealDictionaryHandle::require_compute_fn(
+real_dictionary.mbt:123:fn RealDictionaryHandle::lookup_incremental_fn(
+real_dictionary.mbt:133:fn RealDictionaryHandle::lookup_plan_fn(
+real_dictionary.mbt:239:  let val = compute_fn(ctx, resolved)
+real_dictionary.mbt:278:      let out = inc_fn(ctx, event_for_callback(event), last_value, resolved)
+## 7. what a rollback does not undo: put on a blob store, the id counter
+src/runtime/controller.mbt:2998:                  let desc = store.put(raw) catch {
+src/runtime/controller.mbt:3010:              let desc = store.put(b) catch {
+src/runtime/controller.mbt:3022:              let desc = store.put(raw) catch {
+src/storage/blob_store.mbt:574:                let desc = store.put(raw)
+src/storage/blob_store.mbt:597:              let desc = store.put(b)
+src/storage/er_storage.mbt:226:    self.next_id = max_num + 1L
+src/storage/er_storage.mbt:241:  let sql = "SELECT CASE WHEN NOT is_called OR last_value < $1::bigint THEN setval('" +
+src/storage/er_storage.mbt:258:      let sql = "SELECT nextval('" + qseq + "') AS \"id\""
+src/storage/er_storage.mbt:287:      self.next_id = id + 1L
+src/storage/er_storage.mbt:307:      let sql = "SELECT nextval('" +
+src/storage/er_storage.mbt:347:        self.next_id = id + 1L
+src/storage/er_storage.mbt:364:        self.next_id = n + 1L
+## 8. the transaction a caller gives up: with_transaction, and the end of the simulation
+src/computations/scoped_sequence.mbt:2377:        let _ = driver.rollback(tx) catch { _ => () }
+src/computations/scoped_sequence.mbt:2391:        driver.commit(tx) catch {
+src/computations/scoped_sequence.mbt:2394:            let _ = driver.rollback(tx) catch { _ => () }
+src/driver/traits.mbt:53:    driver.rollback(tx) catch {
+src/driver/traits.mbt:58:  driver.commit(tx)
+src/migration/destructive_audit.mbt:412:priv suberror SimulationRollbackSentinel {
+src/migration/destructive_audit.mbt:556:        raise SimulationRollbackSentinel::Rollback
+src/migration/destructive_audit.mbt:560:    SimulationRollbackSentinel::Rollback => rolled_back_cleanly = true
+## 9. names of the framework tables written by the rows
+src/async_computations/managed_effects_ddl.mbt:3:pub let outbox_table_name : String = "_Outbox_"
+src/async_computations/managed_effects_ddl.mbt:7:pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
+src/migration/lock.mbt:3:pub let migration_lock_table_name : String = "_MigrationLock_"
+src/migration/manifest.mbt:4:pub let migration_manifest_table_name : String = "_MigrationManifest_"
+src/migration/manifest.mbt:8:let migration_manifest_current_key : String = "current"
+src/migration/run_state.mbt:3:let migration_run_state_table_name : String = "_MigrationRunState_"
+src/migration/run_state.mbt:7:let migration_op_log_table_name : String = "_MigrationOpLog_"

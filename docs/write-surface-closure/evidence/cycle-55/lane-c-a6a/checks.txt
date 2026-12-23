@@ -1,0 +1,20 @@
+# Checks of the first part of batch A6: 16 rows, HX-121 and HX-123 skipped. src/ is that of 8efac751.
+$ git diff --stat 8efac751 -- src
+
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+exit 0
+$ positions.py (last line)
+rows 73 errors 0
+exit 0
+$ changed_rows.py 1b0c51a4 7fa70ef5 TR-086,TR-087,TR-088,TR-089,TR-090,TR-091,TR-092,TR-094,TR-095,TR-096,TR-097,HX-062,HX-073,HX-078,HX-079,HX-122 (last line)
+# rows compared 416, not dispatched 0, dispatched but not changed 0: 
+exit 0
+$ reached.py 8efac751, facts.sh 8efac751: run again, byte-identical to reached.txt and facts.txt
+$ unadjudicated.py WORKTREE, a copy whose mark takes 9b829e7 and 8efac75 in place of the content of m4.txt
+unadjudicated-m04-rows: 299
+the same copy with 9b829e7 only, on 1b0c51a4: 315 (314 on 05b3e0a4; HX-203 was added since)
+of the 16 rows still listed: 0; HX-121 and HX-123 are listed
+$ consumers.txt: evidence/cycle-32/consumers.py 8efac751, a copy without the two lines (60, 61) that write derive/storage-consumers.tsv
