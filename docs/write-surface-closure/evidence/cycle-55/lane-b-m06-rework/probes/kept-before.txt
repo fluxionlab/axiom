@@ -1,0 +1,228 @@
+== native
+SCOPE SQLite at=action op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+WRITE SQLite at=after_dispatch | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+WRITE PostgreSQL at=after_dispatch | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+WRITE SQLite at=phase 1 | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+WRITE PostgreSQL at=phase 1 | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+WRITE SQLite at=before_commit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=before_commit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+TASK SQLite starts later Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=action op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=audit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=audit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=after_commit | dispatched, 2 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows body events PutBox counted -
+SCOPE SQLite at=action op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=after_commit | dispatched, 2 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows body events PutBox counted -
+SCOPE PostgreSQL at=action op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=body | committed 2 | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=body | committed 2 | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=action op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK PostgreSQL starts later Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=action op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=after_dispatch op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE SQLite at=after_dispatch op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite starts later Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=after_dispatch op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+TASK PostgreSQL starts later Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=phase 1 op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=phase 1 op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=phase 1 op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE SQLite at=phase 1 op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE PostgreSQL at=phase 1 op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=before_commit op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=before_commit op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=before_commit op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+TASK PostgreSQL running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE SQLite at=before_commit op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE SQLite at=before_commit op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=dispatch Abort | committed PutBox,PutLate | audit of PutBox ; active true: dispatched true | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=audit op=dispatch Abort | committed PutBox,PutLate | audit of PutBox ; active true: dispatched true | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=audit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active true: action failed: fails | aborted true | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active true: action failed: fails | aborted true | rows body events PutBox counted -
+SCOPE SQLite at=audit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active true: dispatched false | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active true: dispatched false | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=savepoint Abort | committed PutBox | audit of PutBox ; active true: savepoint | aborted false | rows body events PutBox counted -
+TASK PostgreSQL running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE PostgreSQL at=audit op=savepoint Abort | committed PutBox | audit of PutBox ; active true: savepoint | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=read Abort | committed PutBox | audit of PutBox ; active true: read 1 | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=read Abort | committed PutBox | audit of PutBox ; active true: read 1 | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK SQLite running, fails Abort | audit of PutBox ; task: action failed: fails ; committed PutBox | rows body events PutBox counted 
+SCOPE PostgreSQL at=after_commit op=dispatch Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=savepoint Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=savepoint Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=read Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK PostgreSQL running, fails Abort | audit of PutBox ; task: action failed: fails ; committed PutBox | rows body events PutBox counted 
+SCOPE PostgreSQL at=after_commit op=read Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK SQLite running, fails Continue | audit of PutBox ; task: dispatched false ; committed PutBox | rows body events PutBox counted 
+TASK PostgreSQL running, fails Continue | audit of PutBox ; task: dispatched false ; committed PutBox | rows body events PutBox counted 
+TASK SQLite savepoint running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK PostgreSQL savepoint running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK SQLite savepoint running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK PostgreSQL savepoint running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+Total tests: 3, passed: 3, failed: 0.
+== js
+SCOPE SQLite at=action op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+WRITE SQLite at=after_dispatch | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+WRITE PostgreSQL at=after_dispatch | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+WRITE SQLite at=phase 1 | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+WRITE PostgreSQL at=phase 1 | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+WRITE SQLite at=before_commit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=before_commit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+TASK SQLite starts later Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=action op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=audit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=audit | dispatched, 3 mutations | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=after_commit | dispatched, 2 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows body events PutBox counted -
+SCOPE SQLite at=action op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=after_commit | dispatched, 2 mutations | fluxionlab/axiom/runtime.RuntimeError.Storage | rows body events PutBox counted -
+SCOPE PostgreSQL at=action op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE SQLite at=body | committed 2 | written | rows body,kept events PutBox counted -
+SCOPE SQLite at=action op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+WRITE PostgreSQL at=body | committed 2 | written | rows body,kept events PutBox counted -
+SCOPE PostgreSQL at=action op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK PostgreSQL starts later Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE SQLite at=action op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=action op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=after_dispatch op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE SQLite at=after_dispatch op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite starts later Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE SQLite at=after_dispatch op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_dispatch op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_dispatch op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK PostgreSQL starts later Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+SCOPE PostgreSQL at=after_dispatch op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=phase 1 op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=phase 1 op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=phase 1 op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE SQLite at=phase 1 op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE PostgreSQL at=phase 1 op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=phase 1 op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=phase 1 op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=before_commit op=dispatch Abort | committed PutLate,PutBox | active true: dispatched true ; audit of PutLate,PutBox | aborted false | rows body,late events PutBox,PutLate counted -
+TASK PostgreSQL running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE SQLite at=before_commit op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE PostgreSQL at=before_commit op=dispatch fails Abort | closed | active true: action failed: fails | aborted true | rows  events  counted -
+SCOPE SQLite at=before_commit op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=dispatch fails Continue | committed PutBox | active true: dispatched false ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=savepoint Abort | committed PutBox | active true: savepoint ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=read Abort | committed PutBox | active true: read 1 ; audit of PutBox | aborted false | rows body events PutBox counted -
+TASK SQLite running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE SQLite at=before_commit op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=rerun_post_commit Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=before_commit op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=before_commit op=rerun_side_effects Abort | committed PutBox | active true: in transaction ; audit of PutBox | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=dispatch Abort | committed PutBox,PutLate | audit of PutBox ; active true: dispatched true | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE PostgreSQL at=audit op=dispatch Abort | committed PutBox,PutLate | audit of PutBox ; active true: dispatched true | aborted false | rows body,late events PutBox,PutLate counted -
+SCOPE SQLite at=audit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active true: action failed: fails | aborted true | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active true: action failed: fails | aborted true | rows body events PutBox counted -
+TASK PostgreSQL running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutSlow | rows body,slow events PutBox,PutSlow counted 
+SCOPE SQLite at=audit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active true: dispatched false | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active true: dispatched false | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=savepoint Abort | committed PutBox | audit of PutBox ; active true: savepoint | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=savepoint Abort | committed PutBox | audit of PutBox ; active true: savepoint | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=read Abort | committed PutBox | audit of PutBox ; active true: read 1 | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=read Abort | committed PutBox | audit of PutBox ; active true: read 1 | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=audit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+TASK SQLite running, fails Abort | audit of PutBox ; task: action failed: fails ; committed PutBox | rows body events PutBox counted 
+SCOPE SQLite at=audit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=audit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active true: in transaction | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=dispatch Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=dispatch fails Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=dispatch fails Continue | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK PostgreSQL running, fails Abort | audit of PutBox ; task: action failed: fails ; committed PutBox | rows body events PutBox counted 
+SCOPE SQLite at=after_commit op=savepoint Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=savepoint Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=read Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=read Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE PostgreSQL at=after_commit op=rerun_post_commit Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+SCOPE SQLite at=after_commit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK SQLite running, fails Continue | audit of PutBox ; task: dispatched false ; committed PutBox | rows body events PutBox counted 
+SCOPE PostgreSQL at=after_commit op=rerun_side_effects Abort | committed PutBox | audit of PutBox ; active false: closed | aborted false | rows body events PutBox counted -
+TASK PostgreSQL running, fails Continue | audit of PutBox ; task: dispatched false ; committed PutBox | rows body events PutBox counted 
+TASK SQLite savepoint running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK PostgreSQL savepoint running Abort | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK SQLite savepoint running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+TASK PostgreSQL savepoint running Continue | audit of PutBox ; task: dispatched true ; committed PutBox,PutLate | rows body,late events PutBox,PutLate counted 
+Total tests: 3, passed: 3, failed: 0.

@@ -1,0 +1,48 @@
+== native, 7ede67cd
+ZC | SQLite | in the callback: written
+ZC | SQLite | before_commit: written
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after the cleanup: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | committed: before_commit, in the callback
+ZC | PostgreSQL | in the callback: written
+ZC | PostgreSQL | before_commit: written
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after the cleanup: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | committed: before_commit, in the callback
+Total tests: 1, passed: 1, failed: 0.
+== js, 7ede67cd
+ZC | SQLite | in the callback: written
+ZC | SQLite | before_commit: written
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | after the cleanup: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | SQLite | committed: before_commit, in the callback
+ZC | PostgreSQL | in the callback: written
+ZC | PostgreSQL | before_commit: written
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | in the callback for the next table: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | before_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after_commit: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | after the cleanup: refused: fluxionlab/axiom/driver.DriverError.TransactionCapability
+ZC | PostgreSQL | committed: before_commit, in the callback
+Total tests: 1, passed: 1, failed: 0.
