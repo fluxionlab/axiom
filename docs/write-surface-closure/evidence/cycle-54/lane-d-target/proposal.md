@@ -13,7 +13,7 @@
 
 - 五处现在给 `target.owned_copy()`：`keeps_tasks_of`、`on_sync_output_produced`、`AsyncTaskLifecycleHook::on_async_scheduled` 各一处，`RuntimeHook::on_async_scheduled` 两处（算完排队、计划排队）。用已有的公开方法，没有新加助手。
 - 第六处 `should_skip_setup_init` 没有给副本：两个调用方只在目标是 `Global`、`Entity`、`Relation` 时问它，里面没有数组。加了一句注释。
-- 同一份清单里还有注册的工厂函数，它们收到的目标原来就是副本（`build_handle_from_binding`）。
+- 同一份清单里还列出注册的工厂函数，脚本不判定它们。读码：`build_handle_from_binding` 交给它们的原来就是副本。
 
 **测试的格子**，两库，native 与 js：
 
@@ -24,7 +24,8 @@
 
 - 红：两个测试在 `4d05ffc` 上都失败，native 与 js（`red-first.txt`）。不改的格子在那里是对的。
 - 绿：`green.txt`。
-- 去掉副本的变体 5 个，都被抓到（`variants/results.txt`，在 `69ce3fb` 上跑，native）。
+- 变体 10 个，都被抓到（`variants/results.txt`，native）：五处副本各去掉一次（在 `69ce3fb` 上），各改成几个钩子共用一份（在 `35b9571` 上，`src/runtime` 相同）。
+- 最近的现有测试在 `4d05ffc` 上是绿的（`nearest-4d05ffc.txt`）。
 - 接口文件不变（`moon info` 之后没有差异）。
 
 修复之前送达会怎样，验收时没有试，这次的红测试答了：任务进了另一个计算的队列，两个队列都送达之后，原来的列没有值，另一个计算的列是它自己的值。
@@ -58,7 +59,12 @@
 ## 3. 要主 agent 定或登记的事
 
 1. **自定义计算的目标是多列时，宿主行建好之后不再重算**（不是本次引入，没有修）。`src/computations/custom.mbt` 的 `CustomHandle::resolve_target_ids` 只处理 `Property`，`Properties` 落到 `_ => []`：应用注册的解析函数不被调用，声明的依赖变了也不重算，不报错。探针 `probes/zz_custom_properties_test.mbt.txt`，两库、native 与 js（`probes/zz-out.txt`）：同一个计算，一列的目标重算，两列的不重算。结果是列里留着旧值。不涉及写权限：只试了依赖的记录新建这一种情形，它少写，没有多写；事件一路（`event_deps`）只读了代码，走同一个分支，没有试。建议登记，不在本项修。
-2. 整个包的测试与 `ci.sh` 没有跑，按派发由验收者在试合并上跑。
+2. **超出派发字面的四处**，请定留不留：
+   - `:165` 之后的 `sleep(60)` 换成查 `pg_stat_activity` 里有没有连接在等锁。派发没有点名这一行。
+   - 会合点自己的两句断言（`assert_true(toctou_t2_delivery_started.val)`、`assert_true(toctou_t1_entered.val)`）删去了，由「没有竞争可判」的报错取代。对竞争结果的断言一句没动。
+   - `async_err_to_string` 的参数由 `AsyncError` 放宽到 `Error`，并写出 `ComputationFailed` 的内容，全文件的报错文字都受影响；场景 4 与 SSI 两处每轮只留第一个错误。
+   - 台账里另改了两行旧的函数名（见第 1 节末）。那是 A 路验收锁定的内容。
+3. 整个包的测试与 `ci.sh` 没有跑，按派发由验收者在试合并上跑。
 
 ## 4. 命令
 

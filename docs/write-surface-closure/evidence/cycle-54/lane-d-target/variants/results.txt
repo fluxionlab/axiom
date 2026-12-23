@@ -17,3 +17,20 @@ variants.py on 69ce3fb, own.json, native
             hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
    61.5  done: 5 caught
 
+
+variants.py on 35b9571 (the same src/runtime), own.json --only S, native
+   16.4  unchanged source: PASSES, 0 failing of 2 in the 1 selected files
+   19.0  2 trees ready, 5 variants
+   32.9  caught S2 AsyncTaskLifecycleHook.on_async_scheduled, one copy for all: 2 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   32.9  caught S1 keeps_tasks_of, one copy for all: 1 failing of 2 (files, 14s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+   45.9  caught S3 on_sync_output_produced, one copy for all: 2 failing of 2 (files, 13s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+            hook_target_changed_test.mbt:288 ("what a hook does to the target it was given decides neither the queue of a task nor where an output is written")
+   46.2  caught S4 RuntimeHook.on_async_scheduled after computing, one copy for all: 1 failing of 2 (files, 13s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+   58.2  caught S5 RuntimeHook.on_async_scheduled on the plan, one copy for all: 1 failing of 2 (files, 12s)
+            hook_target_changed_test.mbt:456 ("what a hook does to the target it was given is not seen by another hook, nor by itself the next time")
+   58.2  done: 5 caught
