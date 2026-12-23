@@ -508,7 +508,13 @@ async fn wtw_out(
 }
 
 ///|
-async fn WtwApp::new(db : &@driver.DatabaseDriver) -> WtwApp {
+/// `hooks` registers those that are asked for a timer; without it that is `timer` of the app alone.
+async fn WtwApp::new(
+  db : &@driver.DatabaseDriver,
+  hooks~ : (@runtime.Controller, WtwTimers) -> Unit raise = (ctrl, hook) => {
+    ctrl.register_hook(hook)
+  },
+) -> WtwApp {
   let schema = wtw_schema()
   let stop = WtwStop::new()
   let compute : Ref[WtwCode] = Ref(_ => ())
@@ -538,7 +544,7 @@ async fn WtwApp::new(db : &@driver.DatabaseDriver) -> WtwApp {
     ),
   )
   let app : WtwApp = { ctrl, stop, action: _ => (), compute, timer, }
-  ctrl.register_hook(WtwTimers::{ code: timer, })
+  hooks(ctrl, { code: timer, })
   ctrl.register_action("Write", async fn(write, _ctx) { (app.action)(write) })
   ctrl.setup()
   app
@@ -1806,4 +1812,285 @@ async test "a write inside a write: the context around it is refused while the h
       )
     }
   })
+}
+
+///|
+/// The hook ends without giving way once, so those that wait for their turn have not been told yet
+/// that they are refused. They still are, and do not write inside the write that is ending.
+async test "a write inside a write: those that wait are refused also when the hook never gives way" {
+  wtw_on_both("wtw_ends_at_once", async fn(db, on) {
+    for ends in ["returns", "raises", "is cancelled"] {
+      let app = WtwApp::new(db)
+      let told : Array[String] = []
+      let outs = app.number("outs")
+      app.stop.twice.clear()
+      @async.with_task_group(async fn(group) {
+        let asked : Ref[@async.Task[Unit]?] = Ref(None)
+        app.timer.val = async fn(_ctx) raise @runtime.RuntimeError {
+          if ends == "raises" {
+            raise @runtime.RuntimeError::Unsupported("the hook fails")
+          } else if ends == "is cancelled" {
+            asked.val.unwrap().cancel()
+            @async.pause()
+          }
+        }
+        app.compute.val = async fn(ctx) noraise {
+          app.stop.hold = "SAVEPOINT"
+          app.stop.hold_after = true
+          let timer = group.spawn(allow_failure=true, () => {
+            ctx.schedule_timer(host_id=None, due_at_ms=5L)
+          })
+          asked.val = Some(timer)
+          app.stop.waiting.acquire()
+          let waits = ["one", "two"].map(what => {
+            group.spawn(allow_failure=true, () => {
+              told.push(wtw_use(ctx, "\{what} \{ends}"))
+            })
+          })
+          for _ in 0..<20 {
+            @async.pause()
+          }
+          app.stop.go_on.release()
+          timer.wait() catch {
+            _ => ()
+          }
+          for task in waits {
+            task.wait() catch {
+              _ => ()
+            }
+          }
+          told.push(wtw_use(ctx, "afterwards \{ends}"))
+        }
+        let failure = app.failure(async fn(w) {
+          ignore(w.create_fact("Tag", Map([("name", wtw_text("tag"))])))
+        })
+        told.push("dispatch: \{failure}")
+      })
+      assert_eq(
+        (on, told, app.stop.twice, app.number("outs") - outs),
+        (
+          on,
+          [
+            "one \{ends}: refused",
+            "two \{ends}: refused",
+            "afterwards \{ends}: done",
+            "dispatch: none",
+          ],
+          [],
+          1.0,
+        ),
+      )
+    }
+  })
+}
+
+///|
+/// Writes a row by `ctx`, and says how that went.
+async fn wtw_use(
+  ctx : @runtime.ComputationContext,
+  name : String,
+) -> String noraise {
+  try {
+    wtw_out(ctx, name)
+    "\{name}: done"
+  } catch {
+    err =>
+      if @debug.to_string(err).contains("only the context") {
+        "\{name}: refused"
+      } else {
+        "\{name}: \{@debug.to_string(err)}"
+      }
+  }
+}
+
+///|
+/// The timers there are.
+async fn wtw_timers(db : &@driver.DatabaseDriver) -> Int32 {
+  let sql = "SELECT trigger_key FROM \"_ScheduledTrigger_\""
+  db.query(sql, []).length()
+}
+
+///|
+fn wtw_engine() -> @async_computations.ScheduledTriggerEngine raise {
+  @async_computations.ScheduledTriggerEngine::new(wtw_schema())
+}
+
+///|
+/// The engine that keeps the timers runs no code of the application when it is asked for one, so a
+/// write of the same context waits for its turn, as it does for any other write.
+async test "timers set at once: the hook of the engine lets the others wait, and each is set" {
+  let seen : Array[String] = []
+  wtw_on_both("wtw_at_once", async fn(db, on) {
+    let app = WtwApp::new(db, hooks=(ctrl, _) => wtw_engine().attach(ctrl))
+    let told : Array[String] = []
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      @async.with_task_group(group => {
+        for name in ["x", "y", "z"] {
+          group.spawn_bg(async fn() {
+            ctx.schedule_timer(host_id=None, due_at_ms=5L, name=Some(name)) catch {
+              err => {
+                told.push(@debug.to_string(err))
+                return
+              }
+            }
+            told.push("\{name}: set")
+          })
+        }
+        group.spawn_bg(() => told.push(wtw_use(ctx, "row")))
+      }) catch {
+        err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+      }
+    }
+    let failure = app.failure(async fn(w) {
+      ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))])))
+    })
+    seen.push(
+      "\{on}: \{told.join(", ")}; \{wtw_timers(db)} timers, \{app.number("outs")} rows, failure \{failure}",
+    )
+  })
+  let each = "x: set, y: set, z: set, row: done; 3 timers, 1 rows, failure none"
+  assert_eq(seen, ["SQLite: \{each}", "PostgreSQL: \{each}"])
+}
+
+///|
+/// Hands what it is asked for on to the engine.
+priv struct WtwForwards {
+  engine : @async_computations.ScheduledTriggerEngine
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn on_registered(self, schema) {
+  @runtime.RuntimeHook::on_registered(self.engine, schema)
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn on_setup(self, storage, db) {
+  @runtime.RuntimeHook::on_setup(self.engine, storage, db)
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn before_commit(self, tx, evs) {
+  @runtime.RuntimeHook::before_commit(self.engine, tx, evs)
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn after_commit(self, id, evs) {
+  @runtime.RuntimeHook::after_commit(self.engine, id, evs)
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn on_async_scheduled(
+  _self,
+  _ctx,
+  _id,
+  _target,
+  _host_id,
+  _payload,
+) {
+  ()
+}
+
+///|
+impl @runtime.RuntimeHook for WtwForwards with fn on_schedule_timer(
+  self,
+  tx,
+  ctx,
+  request,
+) {
+  @runtime.RuntimeHook::on_schedule_timer(self.engine, tx, ctx, request)
+}
+
+///|
+/// The engine is stopped at the statement that keeps the timer, and a row is written by the context
+/// around it meanwhile. Where it is a hook of the application that runs, the row is refused at once:
+/// also when that only hands on to the engine, when the engine was given to `register_hook`, and
+/// when the engine is attached beside it.
+async test "a timer: the context around a hook of the application is refused, and around the engine it waits" {
+  let ways : Array[
+    (String, (@runtime.Controller, WtwTimers) -> Unit raise, Array[String]),
+  ] = [
+    (
+      "the engine",
+      (ctrl, _) => wtw_engine().attach(ctrl),
+      ["at the engine: no answer", "row: done"],
+    ),
+    (
+      "a hook around the engine",
+      (ctrl, _) => ctrl.register_hook(WtwForwards::{ engine: wtw_engine(), }),
+      ["row: refused", "at the engine: an answer"],
+    ),
+    (
+      "the engine as a hook",
+      (ctrl, _) => ctrl.register_hook(wtw_engine()),
+      ["row: refused", "at the engine: an answer"],
+    ),
+    (
+      "the engine, then a hook",
+      (ctrl, hook) => {
+        wtw_engine().attach(ctrl)
+        ctrl.register_hook(hook)
+      },
+      ["at the engine: no answer", "row: refused", "at the hook"],
+    ),
+    (
+      "a hook, then the engine",
+      (ctrl, hook) => {
+        ctrl.register_hook(hook)
+        wtw_engine().attach(ctrl)
+      },
+      [
+        "at the hook, row: refused", "at the hook", "at the engine: no answer", "row: done",
+      ],
+    ),
+  ]
+  let seen : Array[String] = []
+  let wanted : Array[String] = []
+  wtw_on_both("wtw_whose", async fn(db, on) {
+    for way in ways {
+      let app = WtwApp::new(db, hooks=way.1)
+      ignore(db.execute("DELETE FROM \"_ScheduledTrigger_\"", []))
+      ignore(app.dispatch(_ => ()))
+      let told : Array[String] = []
+      app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+        app.timer.val = async fn(_ctx) noraise {
+          for _ in 0..<20 {
+            @async.pause()
+          }
+          if way.0 == "a hook, then the engine" {
+            told.push("at the hook, \{wtw_use(ctx, "row")}")
+          }
+          told.push("at the hook")
+        }
+        app.stop.hold = "INSERT INTO \"_ScheduledTrigger_\""
+        app.stop.hold_after = false
+        @async.with_task_group(async fn(group) {
+          group.spawn_bg(() => ctx.schedule_timer(host_id=None, due_at_ms=5L))
+          app.stop.waiting.acquire()
+          let before = told.length()
+          group.spawn_bg(() => told.push(wtw_use(ctx, "row")))
+          for _ in 0..<20 {
+            @async.pause()
+          }
+          let answer = if told.length() == before {
+            "no answer"
+          } else {
+            "an answer"
+          }
+          told.push("at the engine: \{answer}")
+          app.stop.go_on.release()
+        }) catch {
+          err => raise @runtime.RuntimeError::Unsupported(err.to_string())
+        }
+      }
+      let failure = app.failure(async fn(w) {
+        ignore(w.create_fact("Tag", Map([("name", wtw_text(way.0))])))
+      })
+      ignore(db.execute("DELETE FROM \"Out\"", []))
+      seen.push(
+        "\{on}, \{way.0}: \{told.join("; ")}; \{wtw_timers(db)} timer, failure \{failure}",
+      )
+      wanted.push("\{on}, \{way.0}: \{way.2.join("; ")}; 1 timer, failure none")
+    }
+  })
+  assert_eq(seen.join("\n"), wanted.join("\n"))
 }
