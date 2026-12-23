@@ -1,4 +1,4 @@
-# Rows of batch A2 taken out of the generator input (classified.d/c54-a2.py), with the text they had at 1f73dd4f; not read by the generator.
+# Rows of batch A2 taken out of the generator input (classified.d/c54-a2.py), with the text they had at 1f73dd4f, less three sentences on consequences (N-185); not read by the generator.
 # Self-contained, in the format of a batch input. Positions are those of 9b829e7b. Why each is held: N-180, and section 3 of ../proposal.md.
 ROWS = {}
 _A = '裁定：第 55 圈，位置取自 9b829e7。'
@@ -15,7 +15,6 @@ _CMP = ('两份 schema 相同，指同一个值或写成文本逐字相同（`sa
 _DRAIN = ('写分三部分。(1) 队列行自身：' + _TRG.replace('写集：', '') +
           '领取把到期的 `pending` 与租约过期的 `leased` 行改为 `leased`（`claim_due_triggers_in_tx`，`src/async_computations/scheduled_trigger.mbt:1497`）；此后只按这一行的 id、`leased` 状态、租约持有者与到期时刻改同一行：'
           '记进度（`save_trigger_dispatch_progress`，`:1841`）、记终态（`mark_trigger_status_in_tx`，`:1911`）、记失败或死信（`record_trigger_failure`，`:2637`、`:2715`）、按改期信号改期（`reschedule_trigger_via_defer_signal`，`:3246`；`:3321` 一支改的是同一 id 已回到 `pending` 的行）。列都是字面量，id 是表的主键（`src/async_computations/managed_effects_ddl.mbt:18`）。'
-          '改期的时刻可以由后提交回调改写，是 OOS-20：写集不变，只影响时间与走触发还是改期。'
           '(2) 宿主行与结算标记：声明按队列行里的 `spec_name` 在控制器的 schema 里查（`src/async_computations/scheduled_trigger.mbt:4777`、`:4799`），查不到即报错并记为失败；写哪个实体取自查到的声明，不取自队列行里的实体名。'
           '定时触发器写声明的 `host_entity` 里那个 id 的行，列是 `on_due_patches` 所列的属性（`:2981`、`:3937`，写在 `:3002`、`:3958`，SW-013）；外部过程超时写声明的 `on_expired` 所列的属性（`:4528`，写在 `:4544`，SW-013）与该过程、该宿主的结算标记（`:4626`，SW-034），两处都要求宿主行的围栏等于队列行的围栏（`:4382`–`:4383`）。'
           '补丁的属性编译时已核对都声明在宿主实体上（`src/core/compile.mbt:1769`–`:1770`、`:1972`–`:1974`），所以附录 F SW-013 的 K4 在本行也由声明决定，没有调用方选定的列；生命周期后果是附录 F SW-013、SW-034 两行「由声明决定」的全部对象。'
@@ -23,7 +22,7 @@ _DRAIN = ('写分三部分。(1) 队列行自身：' + _TRG.replace('写集：',
           '(3) 经别的人口行做的写，归那些行，下面只列编号，不陈述它们的归类：派发声明的 `target_interaction`（`src/async_computations/scheduled_trigger.mbt:3582`，TR-131，带内核自己的凭据，`:3578`）与 `target_event_source`（`:3665`，TR-132），两个名字编译时核对过（`src/core/compile.mbt:1748`、`:1758`）；'
           '宿主行的改动与计时器的时钟事件经 `propagate_trigger_events_in_tx`（`src/async_computations/scheduled_trigger.mbt:2222`）传播并交给提交前的钩子（`:2231` TR-125，`:2250` TR-126）。计算的计时器到期时（`execute_realtime_trigger`，`:4094`）本行自己只记终态、交出时钟事件，不写宿主行；这一行是哪个计算的，由计算按键里的 id 认，跨版本的一面由 N-172、N-174 管，不影响本行自己写什么。'
           '`reached.txt` 本行列出的发语句或带能力调用的声明，就是上面引到的这些，另有只读的 `check_spec_match_exp_outside_tx`。'
-          '调用方给控制器、时刻、条数、租约持有者与时长、重试选项与链深：只决定何时、领哪些行，选不了写哪个实体或哪些列；给一个偏大的时刻会使还没到期的行提前触发。'
+          '调用方给控制器、时刻、条数、租约持有者与时长、重试选项与链深：选不了写哪个实体或哪些列。'
           '所凭的声明：控制器 schema 的 `ScheduledTriggerSpec`（`src/core/ports.mbt:95`）与 `ExternalProcessSpec`（`:137`）。' + _PA + '不带前提。')
 _ERASE = ('所做的写都经登记在控制器上的擦除钩子：列表是私有字段（`src/runtime/controller.mbt:1103`），由 `Controller::register_pii_erasure_hook`（`:1465`）加入。写归钩子所在的行，下面只列编号，不陈述它们的归类：内核自己的实现只有 `OutboxEngine`（TR-027；`git grep -n "PiiErasureHook for" 9b829e7b -- src`，其余在测试里），应用的实现是 HX-071、HX-072。'
           '本行自己没有写语句，不选定写哪张表、哪一列，也不改动调用方给的主体种类、主体 id 与模式。'

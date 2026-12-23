@@ -1,4 +1,4 @@
-# Checks of batch A2 on the working tree of the last step commit: 19 rows handed over, 7 held. src/ is that of 9b829e7b.
+# Checks of batch A2 on the working tree of the last step commit: 19 rows handed over, 9 of them reworked after the first acceptance, 7 held. src/ is that of 9b829e7b.
 $ git diff --stat 9b829e7b -- src
 
 exit 0
@@ -12,11 +12,18 @@ exit 0
 $ changed_rows.py 75ca85c1 WORKTREE <the 19 rows, and TR-036, whose text of cycle 54 was still on 75ca85c1> (last line)
 # rows compared 416, not dispatched 0, dispatched but not changed 0: 
 exit 0
-$ changed_rows.py f603e8e4 WORKTREE <the 7 held rows, and TR-027> (last line)
+$ changed_rows.py 126714bb WORKTREE <the 9 rows sent back> (last line)
 # rows compared 416, not dispatched 0, dispatched but not changed 0: 
 exit 0
+rows that differ: TR-017 TR-018 TR-019 TR-022 TR-026 TR-028 TR-029 TR-037 TR-041
 $ the 7 held rows, each line against 2d87783b^, before the batch was first touched
 TR-023 same TR-024 same TR-036 same TR-038 same TR-039 same TR-122 same TR-123 same
+$ the OOS entries cited by the 19 rows
+OOS-03: TR-015 TR-017 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-033 TR-034 TR-035 TR-037 TR-040 TR-041 TR-042
+OOS-05: TR-015 TR-017 TR-025 TR-026 TR-027 TR-028 TR-029 TR-030 TR-031 TR-033 TR-034 TR-035 TR-037 TR-040 TR-041 TR-042
+OOS-24: TR-015 TR-025 TR-035
+OOS-43: TR-034 TR-042
+OOS-50: TR-018 TR-019
 $ in the 19 rows: the 7 held ids, notify_pii_erasure_hooks
 0 places
 $ cite_check.py ... A2 A1
@@ -26,11 +33,11 @@ $ cite_check.py ... A1 A2
 # rows citing: 0
 exit 0
 $ cited_decls.py classified.d/c54-a2.py 4219524 (last line)
-# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 4219524: 10
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 69, text not found on 4219524: 10
 $ of these, in protocol.mbt, computation_timer_key.mbt, src/migration, or the drain of due triggers
 0 declarations
 $ cited_decls.py classified.d/c54-a2.py 978c3e8 (last line)
-# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 978c3e8: 21
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 69, text not found on 978c3e8: 19
 $ unadjudicated.py WORKTREE with M4 read as 9b829e7 (a copy)
 (a) appendix H, M-04 末: 281 rows (AD 11, HX 87, OV 18, SC 42, TR 123)
    gated rows decided by contract 1 B (3): 16; adjudicated on 9b829e7, or carried to it: 42; left: 223

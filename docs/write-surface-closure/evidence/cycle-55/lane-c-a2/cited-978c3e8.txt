@@ -7,7 +7,6 @@ CHANGED	src/async_computations/engine_schema.mbt:184-195	fn EngineSchema::requir
 same	src/async_computations/external_process.mbt:519-528	fn external_process_timeout_key(	TR-017
 same	src/async_computations/external_process.mbt:947-1011	async fn cancel_pending_external_process_timeouts_in_tx(	TR-017,TR-018,TR-019
 CHANGED	src/async_computations/external_process.mbt:1070-1081	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn on_setup(	TR-015
-CHANGED	src/async_computations/external_process.mbt:1105-1325	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn after_propagation_before_finalize(	TR-017
 CHANGED	src/async_computations/external_process.mbt:1326-1598	pub impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit(	TR-017
 same	src/async_computations/external_process.mbt:1620-2007	async fn settle_external_process_impl(	TR-018,TR-019
 CHANGED	src/async_computations/external_process.mbt:2008-2031	pub async fn ExternalProcessEngine::settle_external_process(	TR-018
@@ -19,7 +18,6 @@ same	src/async_computations/managed_effects_ddl.mbt:17-26	fn managed_pk_column_d
 same	src/async_computations/managed_effects_ddl.mbt:27-173	pub fn compile_outbox_ddl(	TR-015,TR-017,TR-025,TR-026,TR-027,TR-028,TR-029,TR-030,TR-031,TR-033,TR-034
 same	src/async_computations/managed_effects_ddl.mbt:174-313	pub fn compile_scheduled_trigger_ddl(	TR-015,TR-017,TR-035,TR-037,TR-040,TR-041,TR-042
 same	src/async_computations/managed_effects_ddl.mbt:314-325	async fn execute_managed_ddl(	TR-015,TR-025,TR-035
-CHANGED	src/async_computations/managed_worker.mbt:151-177	pub fn ManagedWorker::new(	TR-022
 CHANGED	src/async_computations/managed_worker.mbt:335-350	fn ManagedWorker::require_own_engines(	TR-022
 CHANGED	src/async_computations/managed_worker.mbt:351-527	pub async fn ManagedWorker::poll_outbox_once(	TR-022
 same	src/async_computations/outbox.mbt:34-42	pub fn OutboxStatus::is_terminal(self : OutboxStatus) -> Bool {	TR-034
@@ -69,4 +67,4 @@ same	src/runtime/pkg.generated.mbti:942-942	async fn after_setup(Self, @core.Sch
 same	src/storage/global_state.mbt:6-41	async fn setup_real_dictionary_table(	TR-018,TR-019
 same	src/storage/internal_state_key.mbt:514-517	pub let external_process_settlement_prefix : String = "__axiom_ep_settled__:"	TR-018,TR-019
 same	src/storage/sql_compiler.mbt:250-310	fn ERStorage::compile_create_table_sql(	TR-018,TR-019
-# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 71, text not found on 978c3e8: 21
+# batch c54-a2.py: rows 19, adjudicated 19, declarations cited 69, text not found on 978c3e8: 19
