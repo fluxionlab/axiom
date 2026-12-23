@@ -1,0 +1,8 @@
+$ strike_check.py f65a8d7f WORKTREE
+rows changed: SC-018 SC-019 ; each differs by the struck words only: True True ; words left in the file: 0
+exit 0
+$ regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE
+violations 0
+$ git hash-object c55-a7a.py (N-206: 48c02776)
+48c0277614b1ae27efbf0cc40aa4c180cb922fa8
