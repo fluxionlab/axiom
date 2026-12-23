@@ -3439,8 +3439,8 @@ async fn run_migration_recomputations_in_tx(
       rebuild_plan,
     ),
   )
-  clear_state_of_earlier_targets_in_tx(
-    controller, tx, previous_manifest, next_manifest,
+  clear_leavings_of_earlier_targets_in_tx(
+    controller, tx, previous_manifest, next_manifest, catalog_in_tx,
   )
 
   if rebuild_plan.length() == 0 {
