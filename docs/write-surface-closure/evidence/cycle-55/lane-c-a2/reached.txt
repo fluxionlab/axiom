@@ -1,0 +1,158 @@
+TR-015	external_process.mbt:1071	declarations reached 22	reads of an engine's schema 1
+	external_process.mbt:1076	schema	let _ = self.schema.declared_for(storage.schema)
+	managed_effects_ddl.mbt:315-325	execute_managed_ddl	own statement
+TR-017	external_process.mbt:1331	declarations reached 55	reads of an engine's schema 1
+	external_process.mbt:1336	schema	let (schema, table_map) = self.schema.declared()
+	external_process.mbt:951-1011	cancel_pending_external_process_timeouts_in_tx	own statement
+	outbox.mbt:1809-1927	insert_outbox_entry_in_tx	own statement
+	scheduled_trigger.mbt:386-527	upsert_scheduled_trigger_in_tx	own statement
+TR-018	external_process.mbt:2014	declarations reached 63	reads of an engine's schema 4
+	external_process.mbt:504	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	external_process.mbt:2025	schema	let _ = self.schema.bound_to(controller.schema).require()
+	outbox.mbt:151	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:226	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	external_process.mbt:951-1011	cancel_pending_external_process_timeouts_in_tx	own statement
+	external_process.mbt:1623-2007	settle_external_process_impl	compare_and_set_record_in_tx propagate_mutations_with_phase1_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+TR-019	external_process.mbt:2035	declarations reached 54	reads of an engine's schema 0
+	external_process.mbt:951-1011	cancel_pending_external_process_timeouts_in_tx	own statement
+	external_process.mbt:1623-2007	settle_external_process_impl	compare_and_set_record_in_tx propagate_mutations_with_phase1_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+TR-022	managed_worker.mbt:356	declarations reached 84	reads of an engine's schema 4
+	managed_worker.mbt:342	schema	let _ = self.outbox.schema.require()
+	managed_worker.mbt:344	schema	let _ = engine.schema.require()
+	managed_worker.mbt:347	schema	let _ = engine.schema.require()
+	outbox.mbt:3355	schema	let (schema, table_map) = self.schema.require()
+	external_process.mbt:951-1011	cancel_pending_external_process_timeouts_in_tx	own statement
+	external_process.mbt:1623-2007	settle_external_process_impl	compare_and_set_record_in_tx propagate_mutations_with_phase1_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	managed_worker.mbt:356-527	ManagedWorker::poll_outbox_once	driver
+	outbox.mbt:2704-3016	OutboxEngine::claim_outbox_batch_in_tx	own statement
+	outbox.mbt:3069-3121	OutboxEngine::claim_outbox_batch	with_transaction
+	outbox.mbt:3126-3191	OutboxEngine::ack_outbox	own statement
+	outbox.mbt:3345-3589	OutboxEngine::fail_outbox	with_transaction
+	outbox.mbt:3592-3650	OutboxEngine::reclaim_expired_leases	own statement
+TR-023	managed_worker.mbt:538	declarations reached 93	reads of an engine's schema 7
+	external_process.mbt:504	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	managed_worker.mbt:342	schema	let _ = self.outbox.schema.require()
+	managed_worker.mbt:344	schema	let _ = engine.schema.require()
+	managed_worker.mbt:347	schema	let _ = engine.schema.require()
+	outbox.mbt:151	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:226	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:4706	schema	let _ = self.schema.bound_to(controller.schema).require()
+	managed_worker.mbt:538-651	ManagedWorker::poll_triggers_once	driver
+	scheduled_trigger.mbt:1497-1700	claim_due_triggers_in_tx	own statement
+	scheduled_trigger.mbt:1841-1909	save_trigger_dispatch_progress	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:1911-1992	mark_trigger_status_in_tx	own statement
+	scheduled_trigger.mbt:2035-2075	check_spec_match_exp_outside_tx	storage
+	scheduled_trigger.mbt:2222-2258	propagate_trigger_events_in_tx	notify_before_commit_in_tx propagate_mutations_with_phase1_in_tx
+	scheduled_trigger.mbt:2313-2776	ScheduledTriggerEngine::record_trigger_failure	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:2778-3136	ScheduledTriggerEngine::execute_spec_trigger_atomic	compare_and_set_record_in_tx run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:3202-3375	reschedule_trigger_via_defer_signal	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:3440-4090	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	compare_and_set_record_in_tx driver run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4094-4285	ScheduledTriggerEngine::execute_realtime_trigger	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4313-4687	ScheduledTriggerEngine::execute_external_process_timeout_trigger	compare_and_set_record_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	scheduled_trigger.mbt:4696-4827	ScheduledTriggerEngine::drain_due_triggers	run_in_retryable_framework_transaction
+TR-024	managed_worker.mbt:655	declarations reached 130	reads of an engine's schema 8
+	external_process.mbt:504	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	managed_worker.mbt:342	schema	let _ = self.outbox.schema.require()
+	managed_worker.mbt:344	schema	let _ = engine.schema.require()
+	managed_worker.mbt:347	schema	let _ = engine.schema.require()
+	outbox.mbt:151	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	outbox.mbt:3355	schema	let (schema, table_map) = self.schema.require()
+	scheduled_trigger.mbt:226	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:4706	schema	let _ = self.schema.bound_to(controller.schema).require()
+	external_process.mbt:951-1011	cancel_pending_external_process_timeouts_in_tx	own statement
+	external_process.mbt:1623-2007	settle_external_process_impl	compare_and_set_record_in_tx propagate_mutations_with_phase1_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	managed_worker.mbt:356-527	ManagedWorker::poll_outbox_once	driver
+	managed_worker.mbt:538-651	ManagedWorker::poll_triggers_once	driver
+	outbox.mbt:2704-3016	OutboxEngine::claim_outbox_batch_in_tx	own statement
+	outbox.mbt:3069-3121	OutboxEngine::claim_outbox_batch	with_transaction
+	outbox.mbt:3126-3191	OutboxEngine::ack_outbox	own statement
+	outbox.mbt:3345-3589	OutboxEngine::fail_outbox	with_transaction
+	outbox.mbt:3592-3650	OutboxEngine::reclaim_expired_leases	own statement
+	scheduled_trigger.mbt:1497-1700	claim_due_triggers_in_tx	own statement
+	scheduled_trigger.mbt:1841-1909	save_trigger_dispatch_progress	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:1911-1992	mark_trigger_status_in_tx	own statement
+	scheduled_trigger.mbt:2035-2075	check_spec_match_exp_outside_tx	storage
+	scheduled_trigger.mbt:2222-2258	propagate_trigger_events_in_tx	notify_before_commit_in_tx propagate_mutations_with_phase1_in_tx
+	scheduled_trigger.mbt:2313-2776	ScheduledTriggerEngine::record_trigger_failure	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:2778-3136	ScheduledTriggerEngine::execute_spec_trigger_atomic	compare_and_set_record_in_tx run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:3202-3375	reschedule_trigger_via_defer_signal	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:3440-4090	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	compare_and_set_record_in_tx driver run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4094-4285	ScheduledTriggerEngine::execute_realtime_trigger	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4313-4687	ScheduledTriggerEngine::execute_external_process_timeout_trigger	compare_and_set_record_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	scheduled_trigger.mbt:4696-4827	ScheduledTriggerEngine::drain_due_triggers	run_in_retryable_framework_transaction
+TR-025	outbox.mbt:1979	declarations reached 15	reads of an engine's schema 1
+	outbox.mbt:1984	schema	let _ = self.schema.declared_for(storage.schema)
+	managed_effects_ddl.mbt:315-325	execute_managed_ddl	own statement
+TR-026	outbox.mbt:2013	declarations reached 44	reads of an engine's schema 1
+	outbox.mbt:2018	schema	let (schema, table_map) = self.schema.declared()
+	outbox.mbt:1809-1927	insert_outbox_entry_in_tx	own statement
+TR-027	outbox.mbt:2423	declarations reached 15	reads of an engine's schema 1
+	outbox.mbt:2430	schema	let (schema, table_map) = self.schema.declared()
+	outbox.mbt:2423-2619	OutboxEngine::on_erase_subject	own statement
+TR-028	outbox.mbt:2704	declarations reached 13	reads of an engine's schema 0
+	outbox.mbt:2704-3016	OutboxEngine::claim_outbox_batch_in_tx	own statement
+TR-029	outbox.mbt:3069	declarations reached 15	reads of an engine's schema 0
+	outbox.mbt:2704-3016	OutboxEngine::claim_outbox_batch_in_tx	own statement
+	outbox.mbt:3069-3121	OutboxEngine::claim_outbox_batch	with_transaction
+TR-030	outbox.mbt:3126	declarations reached 5	reads of an engine's schema 0
+	outbox.mbt:3126-3191	OutboxEngine::ack_outbox	own statement
+TR-031	outbox.mbt:3345	declarations reached 12	reads of an engine's schema 1
+	outbox.mbt:3355	schema	let (schema, table_map) = self.schema.require()
+	outbox.mbt:3345-3589	OutboxEngine::fail_outbox	with_transaction
+TR-033	outbox.mbt:3653	declarations reached 5	reads of an engine's schema 0
+	outbox.mbt:3653-3736	OutboxEngine::replay_dead_letter	own statement
+TR-034	outbox.mbt:3740	declarations reached 9	reads of an engine's schema 0
+	outbox.mbt:3740-3808	OutboxEngine::cleanup_terminal_entries	own statement
+TR-035	scheduled_trigger.mbt:962	declarations reached 20	reads of an engine's schema 1
+	scheduled_trigger.mbt:967	schema	let _ = self.schema.declared_for(storage.schema)
+	managed_effects_ddl.mbt:315-325	execute_managed_ddl	own statement
+TR-036	scheduled_trigger.mbt:1074	declarations reached 16	reads of an engine's schema 1
+	scheduled_trigger.mbt:1080	schema	let _ = self.schema.declared_for(ctx.schema())
+	scheduled_trigger.mbt:386-527	upsert_scheduled_trigger_in_tx	own statement
+	scheduled_trigger.mbt:534-575	cancel_scheduled_trigger_by_key_in_tx	own statement
+TR-037	scheduled_trigger.mbt:1111	declarations reached 44	reads of an engine's schema 1
+	scheduled_trigger.mbt:1116	schema	let (schema, table_map) = self.schema.declared()
+	scheduled_trigger.mbt:386-527	upsert_scheduled_trigger_in_tx	own statement
+	scheduled_trigger.mbt:534-575	cancel_scheduled_trigger_by_key_in_tx	own statement
+	scheduled_trigger.mbt:578-613	refresh_pending_trigger_payload_in_tx	own statement
+TR-038	scheduled_trigger.mbt:4696	declarations reached 84	reads of an engine's schema 4
+	external_process.mbt:504	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	outbox.mbt:151	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:226	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:4706	schema	let _ = self.schema.bound_to(controller.schema).require()
+	scheduled_trigger.mbt:1497-1700	claim_due_triggers_in_tx	own statement
+	scheduled_trigger.mbt:1841-1909	save_trigger_dispatch_progress	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:1911-1992	mark_trigger_status_in_tx	own statement
+	scheduled_trigger.mbt:2035-2075	check_spec_match_exp_outside_tx	storage
+	scheduled_trigger.mbt:2222-2258	propagate_trigger_events_in_tx	notify_before_commit_in_tx propagate_mutations_with_phase1_in_tx
+	scheduled_trigger.mbt:2313-2776	ScheduledTriggerEngine::record_trigger_failure	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:2778-3136	ScheduledTriggerEngine::execute_spec_trigger_atomic	compare_and_set_record_in_tx run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:3202-3375	reschedule_trigger_via_defer_signal	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:3440-4090	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	compare_and_set_record_in_tx driver run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4094-4285	ScheduledTriggerEngine::execute_realtime_trigger	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4313-4687	ScheduledTriggerEngine::execute_external_process_timeout_trigger	compare_and_set_record_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	scheduled_trigger.mbt:4696-4827	ScheduledTriggerEngine::drain_due_triggers	run_in_retryable_framework_transaction
+TR-039	scheduled_trigger.mbt:4831	declarations reached 87	reads of an engine's schema 4
+	external_process.mbt:504	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	outbox.mbt:151	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:226	schema	{ ..self, schema: self.schema.bound_to(controller.schema), }
+	scheduled_trigger.mbt:4706	schema	let _ = self.schema.bound_to(controller.schema).require()
+	scheduled_trigger.mbt:1497-1700	claim_due_triggers_in_tx	own statement
+	scheduled_trigger.mbt:1841-1909	save_trigger_dispatch_progress	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:1911-1992	mark_trigger_status_in_tx	own statement
+	scheduled_trigger.mbt:2035-2075	check_spec_match_exp_outside_tx	storage
+	scheduled_trigger.mbt:2222-2258	propagate_trigger_events_in_tx	notify_before_commit_in_tx propagate_mutations_with_phase1_in_tx
+	scheduled_trigger.mbt:2313-2776	ScheduledTriggerEngine::record_trigger_failure	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:2778-3136	ScheduledTriggerEngine::execute_spec_trigger_atomic	compare_and_set_record_in_tx run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:3202-3375	reschedule_trigger_via_defer_signal	run_in_retryable_framework_transaction
+	scheduled_trigger.mbt:3440-4090	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	compare_and_set_record_in_tx driver run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4094-4285	ScheduledTriggerEngine::execute_realtime_trigger	run_in_retryable_framework_transaction storage
+	scheduled_trigger.mbt:4313-4687	ScheduledTriggerEngine::execute_external_process_timeout_trigger	compare_and_set_record_in_tx run_in_retryable_framework_transaction set_global_value_in_tx storage
+	scheduled_trigger.mbt:4696-4827	ScheduledTriggerEngine::drain_due_triggers	run_in_retryable_framework_transaction
+TR-040	scheduled_trigger.mbt:4989	declarations reached 5	reads of an engine's schema 0
+	scheduled_trigger.mbt:4989-5031	ScheduledTriggerEngine::reclaim_expired_leases	own statement
+TR-041	scheduled_trigger.mbt:5034	declarations reached 5	reads of an engine's schema 0
+	scheduled_trigger.mbt:5034-5081	ScheduledTriggerEngine::cancel_trigger	own statement
+TR-042	scheduled_trigger.mbt:5085	declarations reached 9	reads of an engine's schema 0
+	scheduled_trigger.mbt:5085-5148	ScheduledTriggerEngine::cleanup_terminal_triggers	own statement
+# 9b829e7b: ComputationContext methods without a capability 33, giving back a context or taking an owner 0
