@@ -1,0 +1,25 @@
+# In a clone at 3292a25a: lane-b-t3/probe.mbt.txt (lane B) as src/zz_tv_test.mbt, probe.mbt.txt as src/zz_vw_test.mbt; moon test --target native|js src/zz_vw_test.mbt (SQLite in memory). Both targets print this; lines of the build are left out.
+vw1 an entity: Host.mark: DerivedFieldWriteForbidden(entity="Host", field="mark")
+vw1 an entity: Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+vw1 an entity: row of Made: written
+vw1 an entity: row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vw1 an entity: free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+vw1 an entity: own state: written
+vw1 an entity: rows of Made 1
+vw1 a dictionary entry: Host.mark: DerivedFieldWriteForbidden(entity="Host", field="mark")
+vw1 a dictionary entry: Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+vw1 a dictionary entry: row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+vw1 a dictionary entry: row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vw1 a dictionary entry: free: written
+vw1 a dictionary entry: own state: written
+vw1 a dictionary entry: rows of Made 0
+vw1 a column: Host.mark: written
+vw1 a column: Host.plain: DerivedFieldWriteForbidden(entity="Host", field="plain")
+vw1 a column: row of Made: DerivedFieldWriteForbidden(entity="Made", field="*")
+vw1 a column: row of Other: DerivedFieldWriteForbidden(entity="Other", field="*")
+vw1 a column: free: DerivedFieldWriteForbidden(entity="_RealDictionary_", field="free")
+vw1 a column: own state: written
+vw1 a column: rows of Made 0
+vw2a the resolver of an asynchronous definition hands its context to the built-in count: committed; Host [[Text("h1"), Null]]
+vw2b a factory registered for a Custom computation makes the handle the factory of the count gives back: committed; Host [[Text("h1"), Int(1)]]
+Total tests: 2, passed: 2, failed: 0.

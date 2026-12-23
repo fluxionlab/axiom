@@ -1,0 +1,126 @@
+// Probes vw1-vw3 of the acceptor of step U3 (cycle 55, lane D). Not part of the product; run in a clone only.
+// They use the helpers of lane-b-t3/probe.mbt.txt (lane B) (`tv_*`).
+
+///|
+/// The definition of an application whose `resolve_target_ids` is `act`.
+fn vw_resolver(
+  target : @runtime.ComputationTarget,
+  act : async (@runtime.ComputationContext) -> Unit,
+) -> @async_computations.AsyncComputationHandle {
+  @async_computations.AsyncComputationHandle::new(
+    @async_computations.AsyncComputationDef::new(
+      "other",
+      target,
+      resolve_target_ids=Some(async fn(c, _e) { act(c); [] }),
+      compute=async fn(_c, _h) { Skip },
+      async_return=async fn(_c, _r, _a) { NoOp },
+    ),
+  )
+}
+
+///|
+fn vw_event(id : String, hk : String) -> @storage.RecordMutationEvent {
+  @storage.RecordMutationEvent::new(
+    kind=@core.MutationEventKind::Create,
+    record_name="Src",
+    record_id=id,
+    record=Some(@storage.Record::new(fields={ "id": tv_text(id), "hk": tv_text(hk) })),
+    old_record=None,
+    changed_keys=["hk"],
+  )
+}
+
+///|
+/// AD-011: the handle of an application on an entity, a relation or a dictionary entry calls the method itself.
+async test "vw1 resolve_target_ids of an asynchronous handle on a context of another kind of target" {
+  for given in [
+    ("an entity", @core.BindingTarget::Entity("Made")),
+    ("a dictionary entry", @core.BindingTarget::Global("free")),
+    ("a column", tv_mark),
+  ] {
+    let (tag, target) = given
+    let schema = tv_schema(target, None)
+    let act = async fn(m : String, c : @runtime.ComputationContext) -> Unit {
+      if m == "compute_incremental" {
+        let inner = vw_resolver(@runtime.ComputationTarget::Global("free"), async fn(lent) {
+          let out : Array[String] = []
+          tv_try(out, "vw1 \{tag}:", lent)
+          for l in out { println(tv_line(l)) }
+        })
+        let _ = @runtime.ComputationHandle::resolve_target_ids(inner, c, vw_event("e", "h1"))
+      }
+    }
+    let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+    ctrl.register_custom_computation_factory("c", (id, t, _spec) => tv_handle(id, t, act, host="h"))
+    ctrl.setup()
+    let w = ctrl.test_writer(@test_support.TestCap::mint())
+    let _ = w.create_fact("Host", { "id": tv_text("h"), "name": tv_text("h") })
+    let _ = w.create_fact("Src", { "id": tv_text("s"), "name": tv_text("g") })
+    println(tv_line("vw1 \{tag}: rows of Made \{driver.query("SELECT name FROM \"Made\"", []).length()}"))
+    driver.close()
+  }
+}
+
+///|
+/// A count that asks for missing hosts. `made` turns its built-in handle into the one the factory of the application gives back.
+async fn vw_group(
+  tag : String,
+  made : (@core.Schema, String, @runtime.ComputationTarget, &@runtime.ComputationHandle) -> &@runtime.ComputationHandle raise @runtime.RuntimeError,
+) -> Unit {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "vwg",
+      entities=[
+        @core.Entity::new("Host", properties=[@core.Property::string("k", nullable=true), @core.Property::int("total", nullable=true)], constraints=[@core.UniqueConstraint::new("host_k", ["k"])]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk")]),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("total"),
+          target=Property(record="Host", property="total"),
+          spec=Count(@core.CountSpec::new(record_name="Src")),
+          join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+          auto_create_host=true,
+        ),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema))
+  ctrl.register_computation_binding_factory("Count", (id, target, b) => {
+    let inner = @computations.build_computation_handle_from_binding(id, target, b, schema=Some(schema))
+    made(schema, id, target, inner)
+  })
+  let r = try {
+    ctrl.setup()
+    let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Src", { "hk": tv_text("h1") })
+    "committed"
+  } catch {
+    err => @debug.to_string(err)
+  }
+  let hosts = driver.query("SELECT k, total FROM \"Host\"", [])
+  println(tv_line("\{tag}: \{r}; Host \{@debug.to_string(hosts.map(r => r.values))}"))
+  driver.close()
+}
+
+///|
+/// GroupHost through AD-011, and through a handle a factory registered for a Custom computation made (SC-023, SC-024, SC-034, SC-035).
+async test "vw2 a host row through an asynchronous definition, and through a handle of a Custom factory" {
+  vw_group("vw2a the resolver of an asynchronous definition hands its context to the built-in count", (_s, _id, target, inner) => {
+    let def = @async_computations.AsyncComputationDef::new(
+      "other",
+      target,
+      data_dep_sources=["Src"],
+      resolve_target_ids=Some(async fn(c, e) { inner.resolve_target_ids(c, e) }),
+      compute=async fn(_c, _h) { Skip },
+      async_return=async fn(_c, _r, _a) { NoOp },
+    )
+    @async_computations.AsyncComputationHandle::new(def)
+  })
+  vw_group("vw2b a factory registered for a Custom computation makes the handle the factory of the count gives back", (schema, id, target, inner) => {
+    let registry = @computations.builtin_computation_registry(schema)
+    registry.register_custom_factory("mine", (id, t, _spec) => tv_handle(id, t, async fn(_m, _c) { () }, inner~))
+    registry.build_handle(id, target, Custom(@core.CustomComputationSpec::new(name="mine")))
+  })
+}
