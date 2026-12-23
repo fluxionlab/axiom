@@ -1,0 +1,84 @@
+// Probe wx1 of the acceptance of the rework of batch A3 (cycle 55, lane C). Not part of the product; run in a clone only.
+
+///|
+async fn wx_try(what : String, f : async () -> Unit) -> Unit noraise {
+  let r = try { f(); "done" } catch { err => @debug.to_string(err) }
+  println("wx1 \{what}: \{r.split("\n").map(l => l.trim().to_owned()).join(" ")}")
+}
+
+///|
+/// `Host.top` is an application computation. Its callback `resolve_target_ids` hands the context it was lent
+/// (1) to a built-in handle it made itself, (2) to the public first-phase method of the engine of external processes.
+async test "wx1 the callback of a computation hands its context on" {
+  let max = @core.MaxSpec::new(
+    record_name="Src",
+    value_field="v",
+    join_key=Some(@core.JoinKeySpec::equi_join([@core.KeyEquiJoinPair::new(host_property="k", source_property="hk")])),
+  )
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new(
+      "wx1",
+      entities=[
+        @core.Entity::new("Host", properties=[
+          @core.Property::string("k", nullable=true),
+          @core.Property::int("top", nullable=true),
+          @core.Property::string("status", nullable=true),
+          @core.Property::int("fence", nullable=true),
+        ]),
+        @core.Entity::new("Src", properties=[@core.Property::string("hk"), @core.Property::int("v")]),
+      ],
+      interactions=[@core.Interaction::public(name="make", action=@core.Action::new("make", kind=@core.ActionKind::Custom("custom")))],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("top"),
+          target=Property(record="Host", property="top"),
+          spec=Custom(@core.CustomComputationSpec::new(name="mine", data_deps=[@core.DataDepSpec::new("src", RecordDep(record_name="Src", attribute_query=[], match_exp=None))])),
+        ),
+      ],
+      external_processes=[
+        @core.ExternalProcessSpec::new(name="p", host_entity="Host", attempt_fence_property="fence", outbox_topic="t", state_property=Some("status"), trigger_state=Some("go")),
+      ],
+    ),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let engine = @async_computations.ExternalProcessEngine::new(schema)
+  let callbacks = @computations.ComputationCallbacks::new()
+  let target = @runtime.ComputationTarget::Property(entity="Host", property="top")
+  let inner = @computations.MaxHandle::new("anything", target, max, schema=Some(schema))
+  callbacks.register_custom_handlers(
+    "mine",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_c, _h, _d) => @runtime.ComputationOutput::Skip),
+      compute_incremental=Some((_c, _e, _h, _l, _d) => @runtime.ComputationOutput::Skip),
+      resolve_target_ids=Some(async fn(c, _e) raise @runtime.RuntimeError {
+        wx_try("the context given to a built-in handle, compute_full", async fn() {
+          println("wx1 its output: \{@debug.to_string(@runtime.ComputationHandle::compute_full(inner, c, Some("h")))}")
+        })
+        let made_up = @storage.RecordMutationEvent::new(
+          kind=@core.MutationEventKind::Create,
+          record_name="Host",
+          record_id="h",
+          record=Some(@storage.Record::new(fields={ "id": Text("h"), "status": Text("go"), "fence": Int(40L) })),
+          old_record=None,
+          changed_keys=["status"],
+        )
+        wx_try("the context given to the engine of external processes", async fn() {
+          ignore(@runtime.RuntimeHook::after_propagation_before_finalize(engine, c, [made_up]))
+        })
+        []
+      }),
+    ),
+  )
+  let ctrl = @runtime.Controller::new(schema, driver, registry=@computations.builtin_computation_registry(schema, callbacks=Some(callbacks)))
+  engine.attach(ctrl)
+  ctrl.register_action("make", async fn(a, _ic) {
+    ignore(a.create_fact("Host", { "id": Text("h"), "k": Text("x") }))
+    ignore(a.create_fact("Src", { "hk": Text("x"), "v": Int(7L) }))
+  })
+  wx_try("setup", async fn() { ctrl.setup() })
+  wx_try("make a Host and a Src", async fn() { ignore(ctrl.dispatch("make", @runtime.InteractionContext::new())) })
+  for sql in ["SELECT id, top, fence FROM \"Host\"", "SELECT * FROM \"_RealDictionary_\""] {
+    println("wx1 \{sql}: \{driver.query(sql, []).map(r => r.values.map(v => @debug.to_string(v)).join(",")).join(" | ")}")
+  }
+  driver.close()
+}

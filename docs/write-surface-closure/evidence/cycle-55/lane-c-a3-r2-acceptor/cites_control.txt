@@ -1,0 +1,9 @@
+as committed: caught 0 of 97
+a row named before the sentence: caught 97 of 97
+a row named at the end: caught 97 of 97
+a row of appendix F named outside the sentence: caught 97 of 97
+a row that is not of appendix F inside the sentence: caught 97 of 97
+a number appendix F does not have: caught 97 of 97
+the sentence twice: caught 97 of 97
+no sentence: caught 97 of 97
+another row of appendix F than the right one (known not to be seen): caught 0 of 97
