@@ -26,7 +26,7 @@ GROUPS += [('M-04 第 (8) 步 A6b：迁移引擎、异步输出变体与 D-04 �
 ROWS.update({
     'OV-005': (_G, 'ComputationOutput::AsyncScheduled(@json.Json)', _CLS,
         _A + _E + '本行是计算交给内核应用的输出变体，带一个载荷（`ComputationOutput`，`' + _PR + ':108`，`' + _MB + ':280`），不带表名、列名与变更种类。'
-        '内核按它分支的位置有两处（facts.txt 第 1 节；`ComputationOutput::settled` 交回同一种变体，不计在内），两处都不自己发语句。'
+        '内核应用输出变体的函数有两个（facts.txt 第 1 节），对本变体都不自己发语句。'
         '(1) 运行期：`apply_computation_output` 的这一分支（`' + _SC + ':1560`）把载荷交给两组钩子。'
         '`tell_async_scheduled`（`:1561`、`:1531`）把以这个计算为属主的上下文借给每个 `RuntimeHook::on_async_scheduled`（HX-076）；钩子经它做的写归上下文的各个写方法，写之前以这个属主问规则（`authorize_computation_write`，`' + _WA + ':163`），'
         '这一点靠借出的上下文与原来的同一个属主（`ComputationContext::lend`、`ComputationContext::write`，`' + _PR + ':292`、`:321`）。'
@@ -41,7 +41,7 @@ ROWS.update({
         '(1) 框架表 `_MigrationLock_`（`migration_lock_table_name`，`' + _M + 'lock.mbt:3`；只在 SQLite 上）、`_MigrationRunState_` 与 `_MigrationOpLog_`（`migration_run_state_table_name`、`migration_op_log_table_name`，`' + _M + 'run_state.mbt:3`、`:7`）、'
         '`_MigrationManifest_`（`save_migration_manifest_in_tx`，`' + _M + 'manifest.mbt:4398`）：建表与补列，写锁、运行记录、操作记录与清单的行；表名与列是源码里的常量。'
         '(2) 表结构，由存着的清单、库的目录与现在的 schema 之差定（`plan_migration_schema`，`' + _M + 'diff.mbt:1631`）：'
-        '建表、加列、建索引与 id 序列（`apply_pre_recompute_ddl_with_op_log`，`' + _M + 'ddl_executor.mbt:1295`）；'
+        '建表、加列、建索引与 id 序列（`apply_pre_recompute_ddl_with_op_log`，`' + _M + 'ddl_executor.mbt:1295`），同一函数也建框架表 `_RealDictionary_`（`:1570`），并照现在的 schema 建异步计算的任务表（`:1597`）、`_Outbox_`（`:1616`）、`_ScheduledTrigger_`（`:1624`）及它们的索引；'
         '改列与检查约束，SQLite 上重建整张表并抄行（`execute_sqlite_table_evolution_with_op_log`，`' + _M + 'column_promotion.mbt:1417`），PostgreSQL 上改表（`apply_postgres_table_evolution_in_tx`，`:1527`）；'
         '对齐约束与受管索引（`apply_pre_recompute_constraint_cleanup_in_tx`、`ensure_entity_identity_indexes_in_tx`、`reconcile_post_recompute_constraints_in_tx`、`reconcile_post_recompute_managed_indexes_in_tx`，`' + _M + 'ddl_executor.mbt:1678`、`:1776`、`:1896`、`:2087`）；'
         '删去 schema 里已没有的记录的空表（`assert_and_drop_empty_fact_tables_in_tx`，`:1845`），表名取自批准，核对要求它等于由两份清单得出的那一张（`validate_approved_diff_pure`，`' + _M + 'diff_validation.mbt:1080`）。'

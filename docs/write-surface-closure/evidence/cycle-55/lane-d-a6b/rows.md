@@ -28,5 +28,5 @@
 合入时要重核的行：
 
 - OV-005、TR-093 间接靠借出的上下文成立，写了 `ComputationContext::lend` 与 `ComputationContext::write`（`src/runtime/protocol.mbt:292`、`:321`）。TR-093 另引 `ComputationContext::schedule_timer`（`:624`）。这两个声明的文字没有变、而 `Loan` 或 `ContextTx` 变了时，也请重核这两行。
-- HX-115 只按编号引 TR-093 与别的四行，HX-114 只引 TR-097；所引的行改了归类时才要重核。
+- HX-115 靠 TR-086、TR-087、TR-093、TR-095、TR-096 的归类与「不带前提」，HX-114 靠 TR-097 的；所引的行重核后有变时，这两行跟着重核。
 - HX-204 引到的 `Controller::execute_dispatch_attempt_in_tx_inner` 很长，文字变了时只需看造上下文与执行清单的两处（`src/runtime/controller.mbt:3642`、`:3748`）。

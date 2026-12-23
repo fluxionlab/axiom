@@ -18,6 +18,10 @@ TR-093	b6663a9	src/migration/run_state.mbt:7	migration_op_log_table_name	let mig
 TR-093	b6663a9	src/migration/manifest.mbt:4398	save_migration_manifest_in_tx	let _ = tx.execute(sql, [
 TR-093	b6663a9	src/migration/diff.mbt:1631	plan_migration_schema	fn plan_migration_schema(
 TR-093	b6663a9	src/migration/ddl_executor.mbt:1295	apply_pre_recompute_ddl_with_op_log	let _ = driver.execute(sql, []) catch {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1570	apply_pre_recompute_ddl_with_op_log	let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1597	apply_pre_recompute_ddl_with_op_log	for pair in collect_schema_async_task_targets(storage.schema) {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1616	apply_pre_recompute_ddl_with_op_log	if schema_needs_outbox_table(storage.schema) {
+TR-093	b6663a9	src/migration/ddl_executor.mbt:1624	apply_pre_recompute_ddl_with_op_log	if schema_needs_scheduled_trigger_table(storage.schema) {
 TR-093	b6663a9	src/migration/column_promotion.mbt:1417	execute_sqlite_table_evolution_with_op_log	let _ = tx.execute(copy_sql, []) catch {
 TR-093	b6663a9	src/migration/column_promotion.mbt:1527	apply_postgres_table_evolution_in_tx	let _ = tx.execute(drop_sql, []) catch {
 TR-093	b6663a9	src/migration/ddl_executor.mbt:1678	apply_pre_recompute_constraint_cleanup_in_tx	let _ = tx.execute(sql, []) catch {
@@ -146,4 +150,4 @@ HX-199	b6663a9	src/runtime/pkg.generated.mbti:912	PiiErasureHook	fn on_registere
 HX-199	b6663a9	src/runtime/protocol.mbt:2396	PiiErasureHook	fn on_registered(Self, @core.Schema) -> Unit = _
 HX-199	b6663a9	src/runtime/protocol.mbt:2414	on_registered	impl PiiErasureHook with fn on_registered(_self, _schema) {
 HX-199	b6663a9	src/runtime/protocol.mbt:2416	on_registered	}
-rows 16 positions 139 errors 0
+rows 16 positions 143 errors 0
