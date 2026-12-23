@@ -1536,7 +1536,7 @@ async fn apply_computation_output(
         hook.on_async_scheduled(
           ctx,
           handle.id(),
-          target,
+          target.owned_copy(),
           host_id,
           detached_json(payload),
         )
@@ -1643,6 +1643,8 @@ async fn apply_computation_output(
 }
 
 ///|
+/// Asked for targets that are a single name, so there is nothing in them that a
+/// hook could change.
 fn any_async_hook_skips_setup(
   async_hooks : Array[&AsyncTaskLifecycleHook],
   computation_id : String,
@@ -2183,7 +2185,7 @@ pub async fn Scheduler::propagate_with_async_hooks(
                     hook.on_async_scheduled(
                       handle_ctx,
                       handle.id(),
-                      target,
+                      target.owned_copy(),
                       host_id,
                       detached_json(payload),
                     )
