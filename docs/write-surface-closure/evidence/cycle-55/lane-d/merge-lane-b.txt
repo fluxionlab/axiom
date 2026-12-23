@@ -1,0 +1,7 @@
+# claude/charming-noyce-71b73c-lane-b at 81d54314 merged into d558cda7 in a clone. git merge-tree --write-tree reports no conflict;
+# controller.mbt, scheduler.mbt and the interface file of src/runtime are merged automatically.
+# moon check --deny-warn passes on native and js. The only interface lines this lane adds to lane B's are the two on_registered.
+# native and js, each:
+src/engine_registration_test.mbt                             Total tests: 6, passed: 6, failed: 0.
+src/async_target_handed_out_test.mbt                         Total tests: 2, passed: 2, failed: 0.
+src/async_computations/engine_schema_mismatch_test.mbt       Total tests: 20, passed: 20, failed: 0.

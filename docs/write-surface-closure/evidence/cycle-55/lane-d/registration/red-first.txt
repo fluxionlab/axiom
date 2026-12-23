@@ -327,3 +327,8 @@ pg: 64 wrong in 42 histories
   OutboxEngine | other | erasure+erasure | an erasure: a sound engine is refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine has not been compared with the schema of a controller, so it is not known to go by the right declarations: `attach` it to its controller first")
   OutboxEngine | other | erasure+erasure | an erasure of a row that is gone: a sound engine is refused: fluxionlab/axiom/runtime.RuntimeError.Unsupported Unsupported("OutboxEngine has not been compared with the schema of a controller, so it is not known to go by the right declarations: `attach` it to its controller first")
 Total tests: 5, passed: 1, failed: 4.
+
+## The sixth test, "called for another controller, an engine looks at the schema it can see", came with 0ca38c85.
+## It guards what already held: on the old code it passes. bash scripts/escape-proof.sh --target native|js src 4219524b 'engine registration*'
+native: Total tests: 6, passed: 2, failed: 4. ESCAPE-PROOF: red [test-failure]
+js:     Total tests: 6, passed: 2, failed: 4. ESCAPE-PROOF: red [test-failure]

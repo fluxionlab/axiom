@@ -1,0 +1,207 @@
+///|
+priv struct ZzOwn {
+  kept : Array[String]
+  widen_in_compute : Bool
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn id(_self) {
+  "own"
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn target(self) {
+  Properties(record="Acct", properties=self.kept)
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn kind(_self) {
+  DataBased
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn data_dep_sources(_self) {
+  ["Acct.how"]
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn event_dep_sources(_self) {
+  []
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn plan_incremental(
+  _self,
+  _event,
+) {
+  FullRecompute("x")
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn resolve_target_ids(
+  _self,
+  _ctx,
+  event,
+) {
+  [event.record_id]
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn compute_full(
+  self,
+  ctx,
+  host_id,
+) {
+  if self.widen_in_compute && !self.kept.contains("note") {
+    self.kept.push("note")
+  }
+  ctx.update_owned_property(
+    "Acct",
+    host_id.unwrap_or("-"),
+    "note",
+    ath_text("of own"),
+    [],
+  )
+  Mutations
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn compute_incremental(
+  self,
+  ctx,
+  _event,
+  host_id,
+  _last,
+) {
+  @runtime.ComputationHandle::compute_full(self, ctx, host_id)
+}
+
+///|
+impl @runtime.ComputationHandle for ZzOwn with fn apply_event(
+  _self,
+  _ctx,
+  _event,
+  _host_id,
+  _last,
+) {
+  Skip
+}
+
+///|
+fn[T] fail_own() -> T raise @runtime.RuntimeError {
+  raise @runtime.RuntimeError::Unsupported("not made")
+}
+
+///|
+async test "zz own handle" {
+  for how in ["factory", "declared", "built-in"] {
+    for
+      moment in [
+        "never", "after setup", "after setup, resolved again", "in compute", "in the clock",
+      ] {
+      let asynchronous = if how == "declared" {
+        Some(@core.AsyncConfig::new())
+      } else {
+        None
+      }
+      let schema = @core.Schema::compile([
+        @core.SchemaModule::new(
+          "zz",
+          entities=[
+            @core.Entity::new(
+              "Acct",
+              properties=["how", "name", "note"].map(p => {
+                @core.Property::string(p, nullable=true)
+              }),
+            ),
+          ],
+          computation_bindings=[
+            @core.ComputationBinding::new(
+              id=Some("own"),
+              target=@core.BindingTarget::Properties(record="Acct", properties=[
+                "name",
+              ]),
+              spec=@core.ComputationSpec::Custom(
+                @core.CustomComputationSpec::new(
+                  name="own",
+                  data_deps=[
+                    @core.DataDepSpec::new(
+                      "accts",
+                      @core.DataDepKind::RecordDep(
+                        record_name="Acct",
+                        attribute_query=["how"],
+                        match_exp=None,
+                      ),
+                    ),
+                  ],
+                  async_config=asynchronous,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ])
+      let db = @driver.SqliteDriver::open_memory()
+      let kept = ["name"]
+      let given : Ref[Array[String]] = Ref([])
+      let own = ZzOwn::{ kept, widen_in_compute: moment == "in compute", }
+      let registry = @runtime.ComputationRegistry::new()
+      let clock : AthClock = { asked: () => (), }
+      let ctrl = @runtime.Controller::new(schema, db, clock~, registry~)
+      if how == "factory" {
+        registry.register_custom_factory("own", (_id, _target, _spec) => own)
+      } else if how == "built-in" {
+        // The factory keeps the array it is given and hands it on to the built-in handle.
+        let callbacks = @computations.ComputationCallbacks::new()
+        callbacks.register_custom_handlers(
+          "own",
+          @computations.CustomComputationHandlers::new(
+            compute_full=Some((ctx, host_id, _deps) => {
+              @runtime.ComputationHandle::compute_full(own, ctx, host_id)
+            }),
+          ),
+        )
+        registry.register_custom_factory("own", (id, target, spec) => {
+          guard target is Properties(properties~, ..) && spec is Custom(custom) else {
+            fail_own()
+          }
+          given.val = properties
+          @computations.CustomHandle::new(
+            id,
+            target,
+            custom,
+            schema=Some(schema),
+            callbacks=Some(callbacks),
+          )
+        })
+      } else {
+        ctrl.register_declared_computation(own)
+      }
+      let told = ath_told(async fn() {
+        ctrl.setup()
+        if how == "built-in" && moment != "never" {
+          given.val.push("note")
+        }
+        if moment.has_prefix("after setup") {
+          kept.push("note")
+        }
+        if moment.has_suffix("again") {
+          ctrl.register_computation_factory("Unused", (_id, _target, _spec) =>
+            own)
+        }
+        if moment == "in the clock" {
+          clock.asked = () => if !kept.contains("note") { kept.push("note") }
+        }
+        ignore(
+          ctrl
+          .test_writer(@test_support.TestCap::mint())
+          .create_fact("Acct", Map([("id", ath_text("a1"))])),
+        )
+      })
+      println(
+        "ZZ \{how}, \{moment}: \{told}; rows \{ctrl.find_records("Acct").length()}; reported \{@runtime.ComputationHandle::target(own).source_key()}",
+      )
+      @driver.DatabaseDriver::close(db)
+    }
+  }
+}
