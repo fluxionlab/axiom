@@ -1,0 +1,61 @@
+$ check.sh 4dd5e777
+TR-101	- 或
+TR-101	+ 、
+TR-101	- 
+TR-101	+ 或正被一次派发、一个保存点占用，或者事务里有读在运行，
+TR-101	- `:297`
+TR-101	+ `:484`；判在 `:210`、`:219`、`:228` 与 `:258`
+TR-101	  src/runtime/business_transaction.mbt:484	BusinessTransactionScope::dispatch	self.occupy(Dispatch)
+TR-101	  src/runtime/business_transaction.mbt:210	BusinessTransactionScope::assert_usable	if !self.state.active || self.state.aborted {
+TR-101	  src/runtime/business_transaction.mbt:219	BusinessTransactionScope::assert_usable	if self.closed {
+TR-101	  src/runtime/business_transaction.mbt:228	BusinessTransactionScope::assert_usable	match self.occupant {
+TR-101	  src/runtime/business_transaction.mbt:258	BusinessTransactionScope::occupy	if self.state.reading > 0 {
+HX-085	- 唯一的
+HX-085	+ 
+HX-085	- 是
+HX-085	+ 有两处（`evidence/cycle-55/lane-b-savepoint/premises.txt`
+HX-085	- `:917`（
+HX-085	+ 
+HX-085	- 
+HX-085	+ ：事务体的在 `:1139`；保存点的在 `:848`，从接收者复制，同一个事务，由 HX-086 交出，所以上文说 `with_savepoint` 交出接收者自身，已不成立
+HX-085	  src/runtime/business_transaction.mbt:1139	Controller::run_in_business_transaction	let bt : BusinessTransactionScope = {
+HX-085	  src/runtime/business_transaction.mbt:848	BusinessTransactionScope::with_savepoint	let inner : BusinessTransactionScope = {
+OV-002	- `f15` 清单 C 节列出
+OV-002	+ 
+OV-002	- 
+OV-002	+ 见 `evidence/cycle-55/lane-d-r3/owner-sites.txt`
+OV-002	- 
+OV-002	+ 有值的
+OV-002	- 
+OV-002	+ 从一个上下文派生出借用的一个的 `ComputationContext::lend`（`:292`）也带能力，借用的与原来的同一个属主；
+OV-002	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+OV-002	- 
+OV-002	+ 在解析时
+OV-002	- 在绑定上
+OV-002	+ 住
+OV-002	- 
+OV-002	+ `:1929`、
+OV-002	  src/runtime/protocol.mbt:1929	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+OV-002	- 
+OV-002	+ ，handle 自报的目标与绑定声明的不符即拒绝，唯一的例外是状态机可以报它的 spec 自己声明所有的列（`:1912`–`:1928`、`:1950`），所以属主的目标不出声明
+OV-002	  src/runtime/protocol.mbt:1912	ComputationRegistry::build_handle_from_binding	let reported = handle.target().owned_copy()
+OV-002	  src/runtime/protocol.mbt:1928	ComputationRegistry::build_handle_from_binding	}
+OV-002	  src/runtime/protocol.mbt:1950	state_machine_target	fn state_machine_target(
+OV-002	- 
+OV-002	+ ）；迁移应用计算交回的输出时，问规则用的属主不取自 handle，取自那条绑定（`rebuilt_computation_owner`，`src/migration/computation_writes.mbt:5`
+OV-002	  src/migration/computation_writes.mbt:5	rebuilt_computation_owner	fn rebuilt_computation_owner(
+OV-002	- `:1857`
+OV-002	+ `:2050`
+OV-002	  src/runtime/protocol.mbt:2050	impl ComputationHandle for PinnedHandle with fn compute_full	self.inner.compute_full(lent, id).settled()
+OV-002	- `:1868`
+OV-002	+ `:2063`
+OV-002	  src/runtime/protocol.mbt:2063	impl ComputationHandle for PinnedHandle with fn compute_incremental	self.inner.compute_incremental(lent, event, id, last).settled()
+OV-002	- `:1889`
+OV-002	+ `:2088`
+OV-002	  src/runtime/protocol.mbt:2088	impl ComputationHandle for PinnedHandle with fn apply_event	self.inner.apply_event(lent, event, id, last).settled()
+rows 20; positions moved 172, unmoved 143, in changed text 16; errors 0
+$ regen.sh WORKTREE
+population.md: identical to WORKTREE
+violations 0
+$ cycle-54/lane-a/population/positions.py (last line)
+rows 220 errors 0
