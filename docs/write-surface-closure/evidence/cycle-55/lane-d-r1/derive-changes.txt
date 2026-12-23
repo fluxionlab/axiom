@@ -1,0 +1,39 @@
+diff --git a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+index 5b8edfd4..38812085 100644
+--- a/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
++++ b/docs/write-surface-closure/evidence/cycle-6/derive/classified.py
+@@ -1151,8 +1151,15 @@ ROWS.update({
+ 
+ # One input file per adjudication batch (classified.d/*.py): each appends to GROUPS and ROWS of this module.
+ # AGAIN of a batch: rows locked before, adjudicated again in place, id -> (class, text appended to the basis). Such a row
+-# keeps its group; its class here is the new one. A row locked in calibration.py is not in ROWS and is changed in apply().
++# keeps its group; its class here is the new one. Instead of a text to append it may be a function that takes the basis and
++# gives the new one, for a row whose sentences or positions no longer hold. A row locked in calibration.py is not in ROWS and is changed in apply().
+ AGAIN = {}
++
++
++def _again(basis, new):
++    return new(basis) if callable(new) else basis + new
++
++
+ import glob as _glob, os as _os
+ for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'classified.d', '*.py'))):
+     _b = {'GROUPS': [], 'ROWS': {}, 'AGAIN': {}}
+@@ -1168,7 +1175,7 @@ for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__fi
+     for _rid, (_c2, _t2) in _b['AGAIN'].items():
+         if _rid in ROWS:
+             _g, _s, _c, _b1 = ROWS[_rid]
+-            ROWS[_rid] = (_g, _s, _c2, _b1 + _t2)
++            ROWS[_rid] = (_g, _s, _c2, _again(_b1, _t2))
+ 
+ 
+ def ids():
+@@ -1187,7 +1194,7 @@ def apply(rows):
+     for rid, (cls, text) in AGAIN.items():
+         if rid not in ROWS:
+             assert by_id[rid]['cls'] != '未归类', rid
+-            by_id[rid]['cls'], by_id[rid]['basis'] = cls, by_id[rid]['basis'] + text
++            by_id[rid]['cls'], by_id[rid]['basis'] = cls, _again(by_id[rid]['basis'], text)
+ 
+ 
+ def summary():
