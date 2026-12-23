@@ -1,6 +1,7 @@
 # src/ of 4219524, SQLite; native and js print the same.
 
 $ moon test --target native src/zz_acceptor_id_probe_test.mbt        (one-id-async-return_test.mbt.txt)
+# The database and the task come from a controller whose schema gives the Average another id; the rest runs on the schema with one id for both.
 # `Average` on the dictionary entry `avg` with the explicit id `Acct.name`; an asynchronous computation on the column Acct.name without an id.
 tasks 1
 compile accepts
@@ -20,3 +21,12 @@ a counts Int(1)
 b counts Int(2)                                          <- b goes on from the count a keeps
   timer [ "computation_timer:9:Acct.name:1:1:t:1:h", "Acct.name", "Acct", 2000 ]     <- the one timer row, moved from a to b
 Total tests: 1, passed: 1, failed: 0.
+
+$ moon test --target native src/zz_acceptor_id_probe3_test.mbt       (one-id-compile_test.mbt.txt)
+# An explicit id `Acct.name` on each kind of target, beside a computation on the column Acct.name that has no id: declared as a binding, in
+# either order, or inline on the property. All 15 are accepted, each with the declared ids ["Acct.name", "Acct.name"]:
+# {global, entity, relation, column, columns} x {binding, explicit first; binding, explicit last; inline}
+Total tests: 1, passed: 1, failed: 0.
+
+$ moon test --target native|js src/runtime/computation_taken_id_test.mbt
+Total tests: 2, passed: 2, failed: 0.        (each)

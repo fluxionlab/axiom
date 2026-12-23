@@ -13,7 +13,9 @@ p1/read_sites_at.py with one line changed in a declaration that holds a judged s
 regen.sh WORKTREE                                   identical; violations 0
 regen.sh WORKTREE, without classified.d/c55-a1.py   identical to population.md of 4219524b
 population/positions.py                             rows 27 errors 0
-scripts/changed_rows.py 4219524b 8de71219 <the 22>  22 rows changed, not dispatched 0, every former basis kept in front (the counterexample: TR-071 left out of the list, not dispatched 1)
+scripts/changed_rows.py 4219524b 8de71219 <the 22>  22 rows changed, not dispatched 0, dispatched but not changed 0, every former basis kept in front; exit 0
+  counterexample, TR-071 left out of the list       not dispatched 1; exit 1
+  counterexample, SC-006 (not adjudicated) added    dispatched but not changed 1: SC-006; exit 1
 cite_check.py ... <batches.tsv of 4219524b> A1 A2   rows citing: 0
 cite_check.py ... <batches.tsv of 8de71219> A8 A11  only TR-130 (A11) cites TR-131 (A8), as batches.py says
 cited_decls.py ... c55-a1.py 4219524                77 declarations, text not found 0
