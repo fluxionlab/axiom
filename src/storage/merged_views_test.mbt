@@ -125,11 +125,21 @@ async fn verify_m1_merged_entity_suite(
   storage.setup(driver)
 
   // 1. Plain-input MergedEntity ("Contact") is the physical STI table; no virtual base created
-  assert_true(storage.table_map.get_entity("Contact") is Some(_))
-  assert_true(storage.table_map.get_entity("__Contact_base") is None)
-  assert_true(storage.table_map.is_abstract_entity("Contact"))
-  assert_true(storage.table_map.is_abstract_entity("ActiveContact"))
-  assert_true(!storage.table_map.is_abstract_entity("Customer"))
+  assert_true(
+    storage.table_map(@kernel.Cap::mint()).get_entity("Contact") is Some(_),
+  )
+  assert_true(
+    storage.table_map(@kernel.Cap::mint()).get_entity("__Contact_base") is None,
+  )
+  assert_true(
+    storage.table_map(@kernel.Cap::mint()).is_abstract_entity("Contact"),
+  )
+  assert_true(
+    storage.table_map(@kernel.Cap::mint()).is_abstract_entity("ActiveContact"),
+  )
+  assert_true(
+    !storage.table_map(@kernel.Cap::mint()).is_abstract_entity("Customer"),
+  )
 
   // 2. Direct create on abstract MergedEntity and FilteredEntity-over-MergedEntity MUST fail fast
   let abstract_create_err = try {
@@ -2086,8 +2096,16 @@ async fn verify_c5_storage_regressions_suite(
   let storage_c = @storage.ERStorage::new(schema_c, driver.dialect())
   storage_c.setup(driver)
   // Confirm internal physical base IS marked synthetic
-  assert_true(storage_c.table_map.is_synthetic_record("__FiActiveActor_base"))
-  assert_true(storage_c.table_map.is_synthetic_record("__FiActiveSocial_base"))
+  assert_true(
+    storage_c
+    .table_map(@kernel.Cap::mint())
+    .is_synthetic_record("__FiActiveActor_base"),
+  )
+  assert_true(
+    storage_c
+    .table_map(@kernel.Cap::mint())
+    .is_synthetic_record("__FiActiveSocial_base"),
+  )
 
   let all_evs : Array[@storage.RecordMutationEvent] = []
   let fo = storage_c.create(

@@ -766,7 +766,7 @@ fn LookupHandle::resolve_projection_kind_and_default(
     None =>
       match
         lookup_find_host_column_mapping(
-          ctx.table_map(),
+          ctx.table_map(@kernel.Cap::mint()),
           self.host_record,
           proj.host_property,
         ) {
@@ -803,10 +803,10 @@ async fn LookupHandle::evaluate_host_lookup(
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let is_pg = ctx.dialect() == @driver.Dialect::Postgres
   let host_is_rel = ctx
-    .table_map()
+    .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(self.host_record)
   let target_is_rel = ctx
-    .table_map()
+    .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(self.spec.target_entity)
   // Step 1: Lock and read latest host row
   let host_rec_opt = if host_is_rel {
@@ -1103,7 +1103,7 @@ pub impl @runtime.ComputationHandle for LookupHandle with fn resolve_target_ids(
 ) {
   let out : Array[String] = []
   let host_is_rel = ctx
-    .table_map()
+    .table_map(@kernel.Cap::mint())
     .is_relation_or_relation_view(self.host_record)
   // 1. Forward leg: host created (non-null col default / self-lookup) or host join cols changed
   if event.record_name == self.host_record {

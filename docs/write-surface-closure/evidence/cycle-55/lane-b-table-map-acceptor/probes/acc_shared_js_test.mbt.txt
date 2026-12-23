@@ -1,0 +1,180 @@
+///|
+#cfg(target="js")
+#external
+type AccJs
+
+///|
+#cfg(target="js")
+fn[T] acc_js(x : T) -> AccJs = "%identity"
+
+///|
+#cfg(target="js")
+fn[A, B] acc_shared(a : A, a_path : String, b : B, b_path : String) -> String {
+  acc_shared_(acc_js(a), a_path, acc_js(b), b_path)
+}
+
+///|
+#cfg(target="js")
+extern "js" fn acc_shared_(a : AccJs, a_path : String, b : AccJs, b_path : String) -> String =
+  #| (a, ap, b, bp) => {
+  #|   const at = (o, p) => { for (const k of p.split('.').filter(x => x)) { o = o[k]; if (o === undefined) throw new Error('no ' + p + ' at ' + k); } return o; };
+  #|   const walk = root => { const seen = new Map(); const st = [[root, '']]; while (st.length) { const [o, p] = st.pop(); if (o === null || typeof o !== 'object' || seen.has(o)) continue; seen.set(o, p); for (const k of Object.keys(o)) st.push([o[k], p + '.' + k]); } return seen; };
+  #|   const x = walk(at(a, ap)), y = walk(at(b, bp));
+  #|   const mutable = o => Array.isArray(o) || ArrayBuffer.isView(o) || ('entries' in o && 'head' in o) || ('entries' in o && 'size' in o);
+  #|   const out = []; let n = 0, m = 0;
+  #|   for (const [o, p] of x) { if (mutable(o)) m++; if (y.has(o)) { n++; if (mutable(o)) out.push(p + '  =  ' + y.get(o) + '  ' + (JSON.stringify(o, (k, v) => typeof v === 'bigint' ? String(v) : v) || '').slice(0, 120)); } }
+  #|   return 'objects ' + x.size + ', containers ' + m + ', shared objects ' + n + ', shared containers ' + out.length + (out.length ? '\n  ' + out.slice(0, 40).join('\n  ') : '');
+  #| }
+
+///|
+fn acc_rich_schema() -> @core.Schema raise {
+  let exp = (key : String, value : Json) => @core.BoolExp::atom(key, Eq(value))
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "acc_rich",
+      entities=[
+        @core.Entity::new(
+          "User",
+          properties=[
+            @core.Property::string("name"),
+            @core.Property::string("code"),
+            @core.Property::int("age", nullable=true),
+            @core.Property::json("data", nullable=true, default_value=Some(Literal(Json::object(Map([("a", Json::array([Json::number(1)]))]))))),
+          ],
+          identity=Some(@core.EntityIdentity::new("by_code", ["code"])),
+          constraints=[
+            @core.UniqueConstraint::new(
+              "uq_name_code",
+              ["name", "code"],
+              where_clause=Some(@core.BoolExp::atom("name", In([Json::string("x")]))),
+            ),
+          ],
+          indexes=[
+            @core.IndexSpec::new(
+              "ix_age",
+              ["age", "name"],
+              where_clause=Some(@core.BoolExp::atom("name", In([Json::string("y")]))),
+            ),
+          ],
+          check_constraints=[
+            @core.CheckConstraint::new(
+              "ck_age",
+              Compare(op=Gte, lhs=Coalesce([Column("age"), IntLit(0L)]), rhs=IntLit(0L)),
+            ),
+          ],
+        ),
+        @core.Entity::new("Grant", properties=[
+          @core.Property::string("who"),
+          @core.Property::string("scope"),
+        ]),
+        @core.Entity::filtered(
+          "Granted",
+          base_entity="User",
+          match_exp=@core.BoolExp::and_(
+            @core.BoolExp::atom("name", In([Json::string("a"), Json::string("b")])),
+            @core.BoolExp::exists(
+              target_entity="Grant",
+              join_pairs=[
+                @core.KeyEquiJoinPair::new(host_property="code", source_property="who"),
+              ],
+              filter=@core.BoolExp::atom("scope", In([Json::string("s")])),
+            ),
+          ),
+        ),
+        @core.Entity::filtered("Odd", base_entity="User", match_exp=exp("data", Json::object(Map([("a", Json::array([]))])))),
+        @core.Entity::new("Cat", properties=[
+          @core.Property::string("nick"),
+          @core.Property::int("lives", nullable=true),
+        ]),
+        @core.Entity::new("Dog", properties=[@core.Property::string("nick")]),
+        @core.Entity::merged("Pet", input_entities=["Cat", "Dog"]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("UserPet"),
+          source="User",
+          source_property="pets",
+          target="Dog",
+          target_property="owners",
+          cardinality=ManyToMany,
+          properties=[@core.Property::int("level", nullable=true)],
+          constraints=[@core.UniqueConstraint::new("uq_level", ["level"], where_clause=Some(@core.BoolExp::atom("level", In([Json::number(1)]))))],
+          check_constraints=[@core.CheckConstraint::new("ck_level", Compare(op=Gte, lhs=Coalesce([Column("level"), IntLit(0L)]), rhs=IntLit(0L)))],
+          indexes=[@core.IndexSpec::new("ix_level", ["level"])],
+        ),
+        @core.Relation::new(
+          name=Some("GrantUser"),
+          source="Grant",
+          source_property="user",
+          target="User",
+          target_property="grants",
+          cardinality=ManyToOne,
+        ),
+        @core.Relation::filtered(
+          name="HighPet",
+          base_relation="UserPet",
+          source="User",
+          source_property="highPets",
+          target="Dog",
+          target_property="highOwners",
+          cardinality=ManyToMany,
+          match_exp=@core.BoolExp::atom("level", Gt(Json::number(3))),
+        ),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="go",
+          action=@core.Action::new("go", kind=@core.ActionKind::Create),
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("two"),
+          target=@core.BindingTarget::Properties(record="Cat", properties=[
+            "lives",
+          ]),
+          spec=Custom(
+            @core.CustomComputationSpec::new(name="two", data_deps=[
+              @core.DataDepSpec::new(
+                "s",
+                RecordDep(record_name="Granted", attribute_query=["name"], match_exp=None),
+              ),
+            ]),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("cnt"),
+          target=@core.BindingTarget::Global("cnt"),
+          spec=@core.ComputationSpec::Count(
+            @core.CountSpec::new(record_name="Granted"),
+          ),
+        ),
+      ],
+      dictionaries=[@core.RealDictionary::new("cnt", Int)],
+    ),
+  ])
+}
+
+///|
+#cfg(target="js")
+async test "acc: what the kernel's mapping and graph share with what the application has" {
+  let schema = acc_rich_schema()
+  let db = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, db, registry=@computations.builtin_computation_registry(schema))
+  ctrl.setup()
+  let cap = @kernel.Cap::mint()
+  let kernel = ctrl.storage(cap).table_map(cap)
+  println("map x itself: " + acc_shared(kernel, "", ctrl.storage(cap), "").split("\n").to_array()[0].to_owned())
+  println("map x schema: " + acc_shared(kernel, "", ctrl.schema, ""))
+  println("map x from_schema: " + acc_shared(kernel, "", @storage.EntityToTableMap::from_schema(ctrl.schema), ""))
+  println("map x property_types: " + acc_shared(kernel, "", ctrl.storage(cap).property_types, ""))
+  println("map x creation order: " + acc_shared(kernel, "", ctrl.storage(cap).entity_creation_order(), ""))
+  let graph = ctrl.build_source_map()
+  println("map x graph: " + acc_shared(kernel, "", graph, ""))
+  println("map x handles: " + acc_shared(kernel, "", ctrl.resolved_handles(), ""))
+  println("graph x kernel's: " + acc_shared(graph, "", ctrl, "scheduler.source_map"))
+  println("graph x handles: " + acc_shared(graph, "", ctrl, "scheduler.handles"))
+  println("graph x another: " + acc_shared(graph, "", ctrl.build_source_map(), ""))
+  println("graph x schema: " + acc_shared(graph, "", ctrl.schema, ""))
+  println("routed x kernel: " + acc_shared(ctrl.last_routed_computation_ids(), "", ctrl, ""))
+}

@@ -306,10 +306,10 @@ fn is_relation_audit_record(
   storage : @storage.ERStorage,
   record_name : String,
 ) -> Bool {
-  if storage.table_map.relations.contains(record_name) {
+  if storage.table_map(@kernel.Cap::mint()).relations.contains(record_name) {
     return true
   }
-  match storage.table_map.views.get(record_name) {
+  match storage.table_map(@kernel.Cap::mint()).views.get(record_name) {
     Some(v) =>
       v.kind
       is (@storage.ViewKind::FilteredRelation
@@ -583,7 +583,7 @@ async fn Controller::run_transactional_audit_callbacks_in_tx(
       err => {
         collect_secret_values_from_events(
           self.schema.plan(),
-          self.storage.table_map,
+          self.storage.table_map(@kernel.Cap::mint()),
           raw_events,
           secret_values,
         )

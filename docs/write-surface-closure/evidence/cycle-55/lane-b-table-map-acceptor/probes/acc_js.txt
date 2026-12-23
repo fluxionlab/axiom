@@ -1,0 +1,18 @@
+## native
+PostgreSQL | leaves a write running | runs 1, caught, left: Driver(TransactionCapability("transaction is no longer active")), dispatch: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")); rows 0 counted 0 ended true
+PostgreSQL | writes, then raises | runs 1, caught, dispatch: none; rows 0 counted 0 ended true
+PostgreSQL | meets a conflict, raises its own error, caught | runs 2, dispatch: none; rows 1 counted 1 ended true
+SQLite | leaves a write running | runs 1, caught, dispatch: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")), left: Driver(TransactionCapability("transaction is no longer active")); rows 0 counted 0 ended true
+SQLite | writes, then raises | runs 1, caught, dispatch: none; rows 0 counted 0 ended true
+SQLite | meets a conflict, raises its own error, caught | runs 2, dispatch: none; rows 1 counted 1 ended true
+Total tests: 1, passed: 1, failed: 0.
+## js
+PostgreSQL | leaves a write running | runs 1, caught, left: Driver(TransactionCapability("transaction is no longer active")), dispatch: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")); rows 0 counted 0 ended true
+PostgreSQL | from_async | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | writes, then raises | runs 1, caught, dispatch: none; rows 0 counted 0 ended true
+PostgreSQL | meets a conflict, raises its own error, caught | runs 2, dispatch: none; rows 1 counted 1 ended true
+SQLite | leaves a write running | runs 1, caught, dispatch: Driver(TransactionCapability("hook 'on_schedule_timer' has ended while an operation of its context was still running; the transaction cannot commit")), left: Driver(TransactionCapability("transaction is no longer active")); rows 0 counted 0 ended true
+SQLite | writes, then raises | runs 1, caught, dispatch: none; rows 0 counted 0 ended true
+SQLite | meets a conflict, raises its own error, caught | runs 2, dispatch: none; rows 1 counted 1 ended true
+SQLite | from_async | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+Total tests: 2, passed: 2, failed: 0.

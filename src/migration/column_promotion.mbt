@@ -551,10 +551,13 @@ fn collect_declared_check_constraint_specs_for_table(
   let out : Array[
     (@storage.ManagedConstraintSpec, Map[String, @storage.ColumnMapping]),
   ] = []
-  for spec in storage.table_map.managed_constraints() {
+  for spec in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
     if spec.table_name == table_name &&
       spec.kind == @storage.ManagedConstraintKind::Check {
-      let col_map = resolve_column_map_for_constraint(storage.table_map, spec)
+      let col_map = resolve_column_map_for_constraint(
+        storage.table_map(@kernel.Cap::mint()),
+        spec,
+      )
       out.push((spec, col_map))
     }
   }
@@ -663,7 +666,7 @@ async fn collect_already_promoted_tables(
           }
         }
         let next_chks : Array[String] = []
-        for mc in storage.table_map.managed_constraints() {
+        for mc in storage.table_map(@kernel.Cap::mint()).managed_constraints() {
           if mc.table_name == t.table_name &&
             mc.kind == @storage.ManagedConstraintKind::Check {
             next_chks.push(mc.physical_name)
@@ -966,7 +969,11 @@ fn compile_sqlite_shadow_rebuild_plan(
     }
   }
 
-  match find_entity_mapping_by_table(storage.table_map, table_name) {
+  match
+    find_entity_mapping_by_table(
+      storage.table_map(@kernel.Cap::mint()),
+      table_name,
+    ) {
     Some(em) => {
       let col_defs : Array[String] = []
       let copy_cols : Array[String] = []
@@ -1071,7 +1078,11 @@ fn compile_sqlite_shadow_rebuild_plan(
     None => ()
   }
 
-  match find_join_relation_mapping_by_table(storage.table_map, table_name) {
+  match
+    find_join_relation_mapping_by_table(
+      storage.table_map(@kernel.Cap::mint()),
+      table_name,
+    ) {
     Some(rm) =>
       match rm.layout {
         @storage.RelationLayout::JoinTable(source_column~, target_column~, ..) => {

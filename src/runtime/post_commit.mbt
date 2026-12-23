@@ -923,7 +923,7 @@ pub async fn Controller::rerun_post_commit(
   let secret_values = collect_secret_values_from_context(ctx, secret_keys)
   collect_secret_values_from_events(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     mutations,
     secret_values,
   )
@@ -1045,7 +1045,7 @@ pub async fn Controller::rerun_create_mutation_side_effects(
   let secret_values : Array[String] = []
   collect_secret_values_from_events(
     self.schema.plan(),
-    self.storage.table_map,
+    self.storage.table_map(@kernel.Cap::mint()),
     [reconstructed],
     secret_values,
   )

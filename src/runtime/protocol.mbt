@@ -162,7 +162,7 @@ pub struct ComputationContext {
   priv storage : @storage.ERStorage
   priv tx : ContextTx
   now_ms : Int64
-  priv hooks : Array[&RuntimeHook]
+  priv hooks : RuntimeHooks
   priv full_old_record_entities : Map[String, Bool]?
   /// The computation this context runs for; `None` for the context of a
   /// runtime hook, which may write and keep nothing for a computation.
@@ -201,7 +201,7 @@ pub fn ComputationContext::new(
     storage,
     tx: ContextTx::new(tx),
     now_ms,
-    hooks,
+    hooks: RuntimeHooks::of_application(hooks),
     full_old_record_entities: None,
     active_owner: active_owner.map(fn(o) { o.owned_copy() }),
     allow_external_process_fence: false,
@@ -218,7 +218,7 @@ fn ComputationContext::with_full_old_record_entities(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
   left_running~ : Ref[Bool] = Ref(false),
@@ -244,7 +244,7 @@ fn ComputationContext::for_runtime_hook(
   storage~ : @storage.ERStorage,
   tx~ : &@driver.TransactionConn,
   now_ms~ : Int64,
-  hooks~ : Array[&RuntimeHook],
+  hooks~ : RuntimeHooks,
   full_old_record_entities~ : Map[String, Bool]? = None,
   left_running~ : Ref[Bool] = Ref(false),
 ) -> ComputationContext {
@@ -488,7 +488,7 @@ pub fn ComputationContext::take_recorded_events(
 ///|
 fn resolve_runtime_update_policy(
   storage : @storage.ERStorage,
-  hooks : Array[&RuntimeHook],
+  hooks : RuntimeHooks,
   full_old_record_entities : Map[String, Bool]?,
   entity_name : String,
 ) -> @storage.UpdateOldRecordPolicy {
@@ -499,20 +499,28 @@ fn resolve_runtime_update_policy(
   if full_map.contains("*") {
     return @storage.UpdateOldRecordPolicy::FullSnapshot
   }
-  let base_entity = storage.table_map.resolve_base_entity_name(entity_name)
+  let base_entity = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
   let checked_names : Array[String] = [entity_name]
   if base_entity != entity_name {
     checked_names.push(base_entity)
   }
-  match storage.table_map.get_entity(base_entity) {
+  match storage.table_map(@kernel.Cap::mint()).get_entity(base_entity) {
     Some(mapping) if mapping.has_discriminator =>
-      match storage.table_map.resolve_merged_entity_input(entity_name) {
+      match
+        storage
+        .table_map(@kernel.Cap::mint())
+        .resolve_merged_entity_input(entity_name) {
         Some(inp) =>
           if !checked_names.contains(inp.input_name) {
             checked_names.push(inp.input_name)
           }
         None =>
-          storage.table_map.merged_entity_inputs.each(fn(_k, inp) {
+          storage.table_map(@kernel.Cap::mint()).merged_entity_inputs.each(fn(
+            _k,
+            inp,
+          ) {
             if inp.physical_base_name == base_entity &&
               !checked_names.contains(inp.input_name) {
               checked_names.push(inp.input_name)
@@ -576,6 +584,10 @@ fn ComputationContext::effective_old_record_policy(
 /// it is on come from its binding. `host_id` is the row of that record the
 /// timer is for; `authorize_computation_write` says which computations give
 /// one. Two timers of a computation on one row differ by `name`.
+///
+/// Once a hook of the application has given way to another task, everything else
+/// asked of this context is refused until the hook ends. A hook that ends without
+/// giving way, and an engine that was attached to the controller, are waited for.
 pub async fn ComputationContext::schedule_timer(
   self : ComputationContext,
   host_id~ : String?,
@@ -610,9 +622,12 @@ pub async fn ComputationContext::schedule_timer(
       payload_json~,
       cancel~,
     )
-    // The hooks write inside this write, with turns of their own.
-    for hook in self.hooks {
-      self.tx.run_inside(async fn(inside) raise RuntimeError {
+    // The hooks write inside this write, with turns of their own. What else is asked of this
+    // context waits for a statement of the kernel, but not for code of the application that gives
+    // way.
+    for entry in self.hooks.entries {
+      let { hook, of_kernel, } = entry
+      let call = async fn(inside : ContextTx) raise RuntimeError {
         let ctx = {
           ..self,
           tx: inside,
@@ -624,7 +639,12 @@ pub async fn ComputationContext::schedule_timer(
         ) raise RuntimeError {
           hook.on_schedule_timer(tx, lent, request)
         })
-      })
+      }
+      if of_kernel {
+        call(self.tx.inside())
+      } else {
+        self.tx.run_inside(call)
+      }
     }
   })
 }
@@ -693,11 +713,13 @@ pub fn ComputationContext::schema(self : ComputationContext) -> @core.Schema {
 }
 
 ///|
-/// Returns the immutable `EntityToTableMap` metadata associated with this context.
+/// The mapping the kernel writes by, for the computations of the kernel (`ERStorage::table_map`).
+/// One of its own `EntityToTableMap::from_schema` makes from `schema()`.
 pub fn ComputationContext::table_map(
   self : ComputationContext,
+  _cap : @kernel.Cap,
 ) -> @storage.EntityToTableMap {
-  self.storage.table_map
+  self.storage.table_map(@kernel.Cap::mint())
 }
 
 ///|
@@ -1344,7 +1366,9 @@ pub async fn ComputationContext::update_owned_property(
   let record = written => self.report_write(written, emitted)
   self.write(record, async fn(tx, written) raise RuntimeError {
     self.authorize_write(RecordColumns(record=record_name, columns=[property]))
-    if self.storage.table_map.is_relation_or_relation_view(record_name) {
+    if self.storage
+      .table_map(@kernel.Cap::mint())
+      .is_relation_or_relation_view(record_name) {
       let _ = self.storage.update_relation_by_id_in_tx(
         @kernel.Cap::mint(),
         tx,
@@ -1771,16 +1795,6 @@ pub fn ComputationRegistry::register_handle(
 ) -> Unit {
   self.handles.push(handle)
   self.needs_declaration.push(false)
-}
-
-///|
-/// True when the schema has an asynchronous computation binding whose target has
-/// exactly this canonical key.
-pub fn schema_declares_async_computation_on(
-  schema : @core.Schema,
-  target_key : String,
-) -> Bool {
-  declared_async_computation(schema, target_key) is Some(_)
 }
 
 ///|
@@ -2294,6 +2308,44 @@ pub(open) trait RuntimeHook {
   ) -> Unit raise RuntimeError = _
   fn on_rollback(Self, Int64) -> Unit = _
   fn requires_full_old_record(Self, String) -> Bool = _
+}
+
+///|
+/// The hooks of a controller, in the order they were registered.
+priv struct RuntimeHooks {
+  entries : Array[RegisteredHook]
+}
+
+///|
+priv struct RegisteredHook {
+  hook : &RuntimeHook
+  /// An engine of the kernel, given to `Controller::register_engine_hook`. A hook cannot say so
+  /// itself: one of the application that hands on to an engine would say it too.
+  of_kernel : Bool
+}
+
+///|
+fn RuntimeHooks::of_application(hooks : Array[&RuntimeHook]) -> RuntimeHooks {
+  { entries: hooks.map(hook => { hook, of_kernel: false, }), }
+}
+
+///|
+fn RuntimeHooks::push(
+  self : RuntimeHooks,
+  hook : &RuntimeHook,
+  of_kernel~ : Bool,
+) -> Unit {
+  self.entries.push({ hook, of_kernel, })
+}
+
+///|
+fn RuntimeHooks::iter(self : RuntimeHooks) -> Iter[&RuntimeHook] {
+  self.entries.iter().map(entry => entry.hook)
+}
+
+///|
+fn RuntimeHooks::length(self : RuntimeHooks) -> Int32 {
+  self.entries.length()
 }
 
 ///|

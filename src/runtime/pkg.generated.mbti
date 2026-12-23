@@ -9,7 +9,6 @@ import {
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "moonbitlang/core/ref",
 }
 
 // Values
@@ -50,8 +49,6 @@ pub let real_dictionary_table_name : String
 pub fn sanitize_runtime_error(RuntimeError, Array[String]) -> RuntimeError
 
 pub let scheduled_trigger_defer_due_at_key : String
-
-pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -247,7 +244,7 @@ pub async fn ComputationContext::schedule_timer(Self, host_id~ : String?, due_at
 pub fn ComputationContext::schema(Self) -> @core.Schema
 pub async fn ComputationContext::set_internal_state(Self, @kernel.Cap, @storage.InternalStateSlot, @driver.SqlValue) -> Unit raise RuntimeError
 pub async fn ComputationContext::set_owned_global_value(Self, String, @driver.SqlValue) -> Unit raise RuntimeError
-pub fn ComputationContext::table_map(Self) -> @storage.EntityToTableMap
+pub fn ComputationContext::table_map(Self, @kernel.Cap) -> @storage.EntityToTableMap
 pub fn ComputationContext::take_recorded_events(Self, @kernel.Cap) -> Array[@storage.RecordMutationEvent]
 pub fn ComputationContext::tx_id(Self) -> Int64
 pub async fn ComputationContext::update_owned_entity(Self, String, @storage.MatchExp, Map[String, @driver.SqlValue], Array[@storage.RecordMutationEvent], old_record_policy? : @storage.UpdateOldRecordPolicy) -> Array[@storage.Record] raise RuntimeError
@@ -448,6 +445,7 @@ pub fn Controller::register_condition(Self, String, async (ConditionCheckContext
 pub fn Controller::register_custom_computation_binding_factory(Self, String, (String, ComputationTarget, @core.ComputationBinding) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_custom_computation_factory(Self, String, (String, ComputationTarget, @core.ComputationSpec) -> &ComputationHandle raise RuntimeError) -> Unit
 pub fn Controller::register_declared_computation(Self, &ComputationHandle) -> Unit
+pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit
 pub fn Controller::register_hook(Self, &RuntimeHook) -> Unit
 pub fn Controller::register_pii_erasure_hook(Self, &PiiErasureHook) -> Unit
 pub fn Controller::register_policy_condition(Self, String, async (ConditionCheckContext) -> PolicyDecision) -> Unit
@@ -728,17 +726,14 @@ pub(all) struct RetentionReport {
 }
 
 pub struct Scheduler {
-  source_map : ComputationSourceMap
   // private fields
 }
 pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError
-pub async fn Scheduler::initialize_all_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook]) -> Unit raise RuntimeError
 pub fn Scheduler::last_routed_candidate_count(Self) -> Int32
 pub fn Scheduler::last_routed_computation_ids(Self) -> Array[String]
 pub fn Scheduler::new(@kernel.Cap, Array[&ComputationHandle]) -> Self raise RuntimeError
 pub fn Scheduler::new_with_schema(@kernel.Cap, Array[&ComputationHandle], @core.Schema) -> Self raise RuntimeError
 pub async fn Scheduler::propagate(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook]) -> Unit raise RuntimeError
-pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?, left_running? : @ref.Ref[Bool]) -> Unit raise RuntimeError
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SetupAction {

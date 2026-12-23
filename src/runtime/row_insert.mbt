@@ -279,7 +279,7 @@ fn clock_default_properties(
     }
   }
   let schema = storage.schema
-  let table_map = storage.table_map
+  let table_map = storage.table_map(@kernel.Cap::mint())
   match schema.find_entity(record_name) {
     Some(entity) => {
       for p in entity.declared_properties() {

@@ -525,7 +525,7 @@ async fn TransformHandle::align_relation_source(
         )
     }
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let base_rel = tm.resolve_base_relation_name(target_relation)
   let is_symmetric = match tm.get_relation(base_rel) {
@@ -691,12 +691,14 @@ async fn TransformHandle::load_data_source_records(
   record_name : String,
   attribute_query : Array[String],
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(record_name) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     let links = ctx.find_relations(record_name)
     hydrate_relation_records_in_tx(ctx, record_name, links, attribute_query)
   } else {
     let q = build_entity_attribute_query(
-      ctx.table_map(),
+      ctx.table_map(@kernel.Cap::mint()),
       record_name,
       attribute_query,
     )
@@ -712,7 +714,9 @@ async fn TransformHandle::load_single_data_source_record(
   record_id : String,
   attribute_query : Array[String],
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  if ctx.table_map().is_relation_or_relation_view(record_name) {
+  if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     match ctx.find_relation_by_id(record_name, record_id) {
       Some(link) => {
         let hydrated = hydrate_relation_records_in_tx(
@@ -731,7 +735,7 @@ async fn TransformHandle::load_single_data_source_record(
     }
   } else {
     let q = build_entity_attribute_query(
-      ctx.table_map(),
+      ctx.table_map(@kernel.Cap::mint()),
       record_name,
       attribute_query,
     )
@@ -1109,7 +1113,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_full(
           let host_rec = match host_id {
             Some(rid) => {
               let aq = transform_host_attribute_query(
-                ctx.table_map(),
+                ctx.table_map(@kernel.Cap::mint()),
                 entity,
                 record_name,
                 attribute_query,
@@ -1234,7 +1238,7 @@ pub impl @runtime.ComputationHandle for TransformHandle with fn compute_incremen
           let host_rec = match host_id {
             Some(rid) => {
               let aq = transform_host_attribute_query(
-                ctx.table_map(),
+                ctx.table_map(@kernel.Cap::mint()),
                 entity,
                 record_name,
                 attribute_query,

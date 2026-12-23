@@ -1342,7 +1342,10 @@ async fn run_generative_fuzz_seed(
   if !is_pg {
     // Compare migrated SQLite catalog signature directly against a fresh-install v2 twin
     let table_names : Array[String] = []
-    for _, emap in ctrl_v2.storage(@kernel.Cap::mint()).table_map.entities {
+    for
+      _, emap in ctrl_v2
+      .storage(@kernel.Cap::mint())
+      .table_map(@kernel.Cap::mint()).entities {
       table_names.push(emap.table_name)
     }
     let mig_sig = mig_fuzz_constraint_catalog_signature(
@@ -2815,7 +2818,10 @@ async fn run_v2_modular_generative_fuzz_seed(
   // Optional v2 bad-truth injections right before oracle evaluation (for v2 bad-truth sensitivity qualification)
   match bad_truth {
     GenV2BadTruth::MissingManagedIndex => {
-      let managed_idxs = ctrl_v2.storage(@kernel.Cap::mint()).table_map.managed_indexes()
+      let managed_idxs = ctrl_v2
+        .storage(@kernel.Cap::mint())
+        .table_map(@kernel.Cap::mint())
+        .managed_indexes()
       if managed_idxs.length() == 0 {
         drv_v2.close()
         fail(

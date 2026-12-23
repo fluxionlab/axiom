@@ -754,11 +754,13 @@ async fn m22_run_large_pagination_suite(
   // seq % 11 != 0 -> 2,000 matching active items (some with 2 active tags to verify EXISTS deduplication!),
   // seq % 11 == 0 -> 200 inactive items.
   let item_tbl = storage.dialect.quote_identifier(
-    storage.table_map.entities.get("CatalogItem").unwrap().table_name,
+    storage.table_map(@kernel.Cap::mint()).entities.get("CatalogItem").unwrap().table_name,
   )
-  let tag_mapping = storage.table_map.entities.get("CatalogTag").unwrap()
+  let tag_mapping = storage.table_map(@kernel.Cap::mint()).entities
+    .get("CatalogTag")
+    .unwrap()
   let tag_tbl = storage.dialect.quote_identifier(tag_mapping.table_name)
-  let rel_mapping = storage.table_map.relations
+  let rel_mapping = storage.table_map(@kernel.Cap::mint()).relations
     .get("CatalogItem_tags_item_CatalogTag")
     .unwrap()
   let fk_col = match rel_mapping.layout {

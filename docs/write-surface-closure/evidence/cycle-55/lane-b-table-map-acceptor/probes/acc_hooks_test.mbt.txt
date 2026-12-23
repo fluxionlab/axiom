@@ -1,0 +1,222 @@
+///|
+/// One cell: `hooks` are registered in their order; three wait for their turn when the first hook begins.
+async fn acc_cell(
+  db : &@driver.DatabaseDriver,
+  hooks : (@runtime.Controller) -> Unit raise,
+  during : Ref[(@async.Task[Unit], Array[@async.Task[Unit]])?],
+  told : Array[String],
+  nested? : Bool = false,
+) -> String {
+  ignore(nested)
+  let app = WtwApp::new(db, hooks=(ctrl, _) => hooks(ctrl))
+  ignore(db.execute("DELETE FROM \"Out\"", []))
+  ignore(db.execute("DELETE FROM \"_ScheduledTrigger_\"", [])) catch { _ => () }
+  let outs = app.number("outs")
+  let timers = acc_timers(db)
+  let ended = @async.with_timeout_opt(20000, () => {
+    @async.with_task_group(async fn(group) {
+      app.compute.val = async fn(ctx) noraise {
+        app.stop.hold = "SAVEPOINT"
+        app.stop.hold_after = true
+        let timer = group.spawn(allow_failure=true, () => {
+          ctx.schedule_timer(host_id=None, due_at_ms=5L, name=Some("first"))
+        })
+        app.stop.waiting.acquire()
+        let waits : Array[@async.Task[Unit]] = [
+          group.spawn(allow_failure=true, () => told.push(wtw_use(ctx, "write"))),
+          group.spawn(allow_failure=true, async fn() {
+            let said = try {
+              ignore(ctx.count("Out"))
+              "done"
+            } catch {
+              err => if @debug.to_string(err).contains("only the context") { "refused" } else { @debug.to_string(err) }
+            }
+            told.push("read: \{said}")
+          }),
+          group.spawn(allow_failure=true, async fn() {
+            let said = try {
+              ctx.schedule_timer(host_id=None, due_at_ms=6L, name=Some("second"))
+              "done"
+            } catch {
+              err => if @debug.to_string(err).contains("only the context") { "refused" } else { @debug.to_string(err) }
+            }
+            told.push("timer: \{said}")
+          }),
+        ]
+        during.val = Some((timer, waits))
+        for _ in 0..<20 {
+          @async.pause()
+        }
+        app.stop.go_on.release()
+        let first = try { timer.wait(); "set" } catch { _ => "not set" }
+        for task in waits {
+          task.wait() catch { _ => () }
+        }
+        told.push("first: \{first}")
+        told.push(wtw_use(ctx, "afterwards"))
+      }
+      let failure = app.failure(async fn(w) {
+        ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))])))
+      })
+      told.push("dispatch: \{failure}")
+    })
+  })
+  let rows = app.ctrl.find_records("Out").length()
+  let said = "\{told.join(", ")}; rows \{app.number("outs") - outs}, in the table \{rows}, timers \{acc_timers(db) - timers}, ended \{ended is Some(_)}, twice \{app.stop.twice.join(" ")}"
+  told.clear()
+  said
+}
+
+///|
+async fn acc_timers(db : &@driver.DatabaseDriver) -> Int32 {
+  wtw_timers(db) catch { _ => 0 }
+}
+
+///|
+fn acc_hook(code : WtwCode) -> WtwTimers {
+  { code: Ref(code), }
+}
+
+///|
+async fn acc_yields() -> Unit {
+  for _ in 0..<3 {
+    @async.pause()
+  }
+}
+
+///|
+async test "acc hooks: ways of giving way" {
+  wtw_on_both("acc_ways", async fn(db, on) {
+    let during : Ref[(@async.Task[Unit], Array[@async.Task[Unit]])?] = Ref(None)
+    let told : Array[String] = []
+    let ways : Array[(String, WtwCode)] = [
+      ("none", _ => ()),
+      ("pause", _ => @async.pause()),
+      ("sleep 0", _ => @async.sleep(0)),
+      ("sleep 5", _ => @async.sleep(5)),
+      ("reads inside", ctx => ignore(ctx.count("Out"))),
+      ("writes inside, pause last", async fn(ctx) raise @runtime.RuntimeError {
+        wtw_out(ctx, "inside")
+        @async.pause()
+      }),
+      ("waits for one that waits", _ => during.val.unwrap().1[0].wait() catch { _ => () }),
+      ("waits for the last that waits", _ => during.val.unwrap().1[2].wait() catch { _ => () }),
+      ("runs out of time", _ => ignore(@async.with_timeout_opt(5, () => @async.Semaphore(1, initial_value=0).acquire())) catch { _ => () }),
+      ("raises, no way", _ => raise @runtime.RuntimeError::Unsupported("x")),
+      ("raises after way", async fn(_) raise @runtime.RuntimeError {
+        @async.pause()
+        raise @runtime.RuntimeError::Unsupported("x")
+      }),
+      ("cancels one that waits, no way", _ => during.val.unwrap().1[0].cancel()),
+      ("cancels itself, no way", _ => during.val.unwrap().0.cancel()),
+      ("cancels itself, writes inside", async fn(ctx) raise @runtime.RuntimeError {
+        wtw_out(ctx, "inside")
+        during.val.unwrap().0.cancel()
+      }),
+      ("cancels all that wait and itself", _ => {
+        for t in during.val.unwrap().1 { t.cancel() }
+        during.val.unwrap().0.cancel()
+      }),
+    ]
+    for way in ways {
+      let once = Ref(true)
+      let code : WtwCode = async fn(ctx) raise @runtime.RuntimeError {
+        // Only for the first timer; the hook does nothing for the second.
+        if once.val {
+          once.val = false
+          (way.1)(ctx)
+        }
+      }
+      println("\{on} | \{way.0} | \{acc_cell(db, ctrl => ctrl.register_hook(acc_hook(code)), during, told)}")
+    }
+  })
+}
+
+///|
+async test "acc hooks: two of the application and the engine" {
+  wtw_on_both("acc_two", async fn(db, on) {
+    let during : Ref[(@async.Task[Unit], Array[@async.Task[Unit]])?] = Ref(None)
+    let told : Array[String] = []
+    let still : WtwCode = _ => ()
+    let gives : WtwCode = _ => @async.pause()
+    let engine : (@runtime.Controller) -> Unit raise = ctrl => wtw_engine().attach(ctrl)
+    let app = (code : WtwCode) => {
+      let f : (@runtime.Controller) -> Unit raise = ctrl => ctrl.register_hook(acc_hook(code))
+      f
+    }
+    let rows : Array[(String, Array[(@runtime.Controller) -> Unit raise])] = [
+      ("engine", [engine]),
+      ("still, engine, still", [app(still), engine, app(still)]),
+      ("still, gives", [app(still), app(gives)]),
+      ("gives, still", [app(gives), app(still)]),
+      ("still, engine, gives", [app(still), engine, app(gives)]),
+      ("gives, engine", [app(gives), engine]),
+      ("engine twice", [engine, engine]),
+    ]
+    for row in rows {
+      println("\{on} | \{row.0} | \{acc_cell(db, ctrl => for h in row.1 { h(ctrl) }, during, told)}")
+    }
+  })
+}
+
+///|
+async test "acc hooks: a new task of the hook, and a timer inside a timer" {
+  wtw_on_both("acc_new", async fn(db, on) {
+    for gives in [false, true] {
+      let told : Array[String] = []
+      let app = WtwApp::new(db)
+      let outs = app.number("outs")
+      let ended = @async.with_timeout_opt(20000, () => {
+        @async.with_task_group(async fn(group) {
+          app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+            let depth = Ref(0)
+            app.timer.val = async fn(inner) raise @runtime.RuntimeError {
+              depth.val += 1
+              let at = depth.val
+              group.spawn_bg(() => told.push(wtw_use(ctx, "new outer \{at} \{gives}")))
+              if at < 3 {
+                wtw_out(inner, "in \{at} \{gives}")
+                inner.schedule_timer(host_id=None, due_at_ms=7L, name=Some("deeper \{at}"))
+                wtw_out(inner, "after \{at} \{gives}")
+              }
+              if gives { acc_yields() catch { _ => () } }
+            }
+            ctx.schedule_timer(host_id=None, due_at_ms=5L)
+            for _ in 0..<30 { @async.pause() }
+          }
+          let failure = app.failure(async fn(w) {
+            ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))])))
+          })
+          told.push("dispatch: \{failure}")
+        })
+      })
+      println("\{on} | gives \{gives} | \{told.join(", ")}; rows \{app.ctrl.find_records("Out").length()} counted \{app.number("outs") - outs} ended \{ended is Some(_)}")
+      ignore(db.execute("DELETE FROM \"Out\"", []))
+    }
+  })
+}
+
+///|
+async test "acc hooks: five timers and reads at once, in a dispatch of a business transaction" {
+  wtw_on_both("acc_five", async fn(db, on) {
+    let app = WtwApp::new(db, hooks=(ctrl, _) => wtw_engine().attach(ctrl))
+    let told : Array[String] = []
+    app.compute.val = async fn(ctx) raise @runtime.RuntimeError {
+      @async.with_task_group(async fn(group) {
+        for i in 0..<5 {
+          group.spawn_bg(async fn() {
+            ctx.schedule_timer(host_id=None, due_at_ms=5L, name=Some("t\{i}"))
+            told.push("t\{i}")
+          })
+          group.spawn_bg(async fn() { told.push("n\{ctx.count("Out")}") })
+          group.spawn_bg(() => told.push(wtw_use(ctx, "w\{i}")))
+        }
+      }) catch { err => raise @runtime.RuntimeError::Unsupported(err.to_string()) }
+    }
+    app.action = async fn(w) { ignore(w.create_fact("Tag", Map([("name", wtw_text("t"))]))) }
+    ignore(app.ctrl.run_in_business_transaction(@runtime.BusinessTransactionOptions::default(), async fn(tx) {
+      ignore(tx.dispatch("Write", @runtime.InteractionContext::new()))
+    }))
+    println("\{on} | \{told.join(" ")}; timers \{wtw_timers(db)} rows \{app.ctrl.find_records("Out").length()} counted \{app.number("outs")}")
+  })
+}
