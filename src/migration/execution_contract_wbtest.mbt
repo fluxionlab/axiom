@@ -470,7 +470,9 @@ async fn run_e1_suite_on_driver(
   // Verify new entity tables (Project before Task), join table, new column, and inline NonNull CHECK
   let cat_1b = introspect_database_catalog(driver)
   let join_table_name = match
-    ctrl_v1b.storage(@kernel.Cap::mint()).table_map
+    ctrl_v1b
+    .storage(@kernel.Cap::mint())
+    .table_map(@kernel.Cap::mint())
     .get_relation("AccountProject")
     .unwrap().layout {
     @storage.RelationLayout::JoinTable(table_name~, ..) => table_name

@@ -1,0 +1,642 @@
+# How many blocks fail, native and js. write_takes_effect_whole_test + computation_write_whole_wbtest; T1: kernel_graph_changed_by_the_application_test; I*: which attacks of outsider.sh compile
+## on 901105fd
+none native: 0+0 js: 0+0
+R09-loan-not-asked-after-the-wait native: 0+1 js: 0+1
+R32-turn-kept-meanwhile native: does not end+0 js: 3+0
+T4-unregistered-as-an-engine native: 1+0 js: 1+0
+P2-turn-back-cancellable native: does not end+0 js: does not end+0
+G3-giving-way-is-forgotten native: 1+0 js: 1+0
+R06-broken-not-asked-before-the-next native: 3+0 js: 3+0
+R25-loan-not-asked native: 1+1 js: 1+1
+R33-refused-afterwards native: does not end+0 js: does not end+0
+T5-lost-when-made-anew native: 2+0 js: 2+0
+P5-allowed-before-the-turn native: 2+0 js: 2+0
+R07-no-turns native: does not end+does not end js: does not end+does not end
+R17-inside-by-the-same-name native: 1+1 js: 1+1
+T2-engine-as-the-applications native: 3+0 js: 3+0
+T6-lost-at-the-setup native: 2+0 js: 2+0
+G1-refused-without-giving-way native: 2+0 js: 2+0
+R08-reads-take-no-turn native: 4+0 js: 4+0
+R31-around-not-refused native: 4+0 js: 4+0
+T3-the-applications-as-an-engine native: does not end+0 js: 2+0
+T7-attached-by-the-other-entry native: 3+0 js: 3+0
+G2-does-not-wait-again native: 2+0 js: 2+0
+
+## on 7991870b
+none native: 0+0 js: 0+0
+R04-release-of-undo-ignored native: 0+1 js: 0+1
+R08-reads-take-no-turn native: 4+0 js: 4+0
+R11-events-of-a-failure-computation native: 1+2 js: 1+2
+R15-secrets-of-undone-propagation native: 1+0 js: 1+0
+R19-hook-hosts-at-once native: 0+1 js: 0+1
+R23-savepoint-refused-ignored native: 1+0 js: 1+0
+R28-last-failure-first native: 1+0 js: 1+0
+R32-turn-kept-meanwhile native: does not end+0 js: 3+0
+R36-baseline-stays-after-a-deletion native: 1+0 js: 1+0
+T4-unregistered-as-an-engine native: 1+0 js: 1+0
+P2-turn-back-cancellable native: does not end+0 js: does not end+0
+I3-map-by-the-accessor native: map 3 js: map 3
+R01-not-taken-back native: 13+does not end js: 13+3
+R05-broken-not-asked-at-the-end native: 8+2 js: 8+2
+R09-loan-not-asked-after-the-wait native: 0+1 js: 0+1
+R12-settled-before-the-end native: 1+0 js: 1+0
+R16-secrets-of-undone-host native: 0+1 js: 0+1
+R20-savepoint-cancellable native: 1+0 js: 1+0
+R24-release-refused-ignored native: 2+0 js: 2+0
+R29-kept-inside-only native: 2+0 js: 2+0
+T1-own-graph-handed-out native: 1 js: 1
+T5-lost-when-made-anew native: 1+0 js: 1+0
+I4-graph-of-the-scheduler native: graph 1 js: graph 1
+R02-savepoint-left-open native: 4+0 js: 4+0
+R06-broken-not-asked-before-the-next native: 3+0 js: 3+0
+R25-loan-not-asked native: 1+1 js: 1+1
+R13-secrets-of-undone-action native: 1+0 js: 1+0
+R17-inside-by-the-same-name native: 1+1 js: 1+1
+R21-release-cancellable native: 1+0 js: 1+0
+R26-conflict-not-kept native: 5+0 js: 5+0
+R30-left-running-not-kept native: 1+0 js: 1+0
+R34-savepoint-that-failed-left native: 1+0 js: 1+0
+T2-engine-as-the-applications native: 2+0 js: 2+0
+T6-lost-at-the-setup native: 1+0 js: 1+0
+I1-map-by-the-context native: map 1 js: map 1
+I5-entry-of-the-engines native: hook 1 js: hook 1
+R03-never-broken native: 2+2 js: 2+2
+R07-no-turns native: does not end+does not end js: does not end+does not end
+R10-events-of-a-failure-action native: 3+0 js: 3+0
+R14-secrets-of-undone-computation native: 1+0 js: 1+0
+R18-hook-events-at-once native: 1+1 js: 1+1
+R22-begun-though-cancelled native: 1+0 js: 0+0
+R27-own-error-first native: 1+0 js: 1+0
+R35-outer-loan-not-asked native: 0+1 js: 0+1
+T3-the-applications-as-an-engine native: does not end+0 js: 2+0
+T7-attached-by-the-other-entry native: 2+0 js: 2+0
+I2-map-of-the-storage native: map 2,map 4,map 5 js: map 2,map 4,map 5
+M-ComputationContext.schedule_timer native: does not end+3 js: 2+3
+
+# In full, on 901105fd
+== none native write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== none native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== none js write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== none js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R09-loan-not-asked-after-the-wait native write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== R09-loan-not-asked-after-the-wait native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R09-loan-not-asked-after-the-wait js write_takes_effect_whole: Total tests: 24, passed: 24, failed: 0.
+== R09-loan-not-asked-after-the-wait js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R32-turn-kept-meanwhile native write_takes_effect_whole: does not end
+== R32-turn-kept-meanwhile native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R32-turn-kept-meanwhile js write_takes_effect_whole: Total tests: 23, passed: 20, failed: 3.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== R32-turn-kept-meanwhile js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T4-unregistered-as-an-engine native write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+== T4-unregistered-as-an-engine native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T4-unregistered-as-an-engine js write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+== T4-unregistered-as-an-engine js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable native write_takes_effect_whole: does not end
+== P2-turn-back-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable js write_takes_effect_whole: does not end
+== P2-turn-back-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G3-giving-way-is-forgotten native write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== G3-giving-way-is-forgotten native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G3-giving-way-is-forgotten js write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== G3-giving-way-is-forgotten js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R06-broken-not-asked-before-the-next native write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+== R06-broken-not-asked-before-the-next native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R06-broken-not-asked-before-the-next js write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+== R06-broken-not-asked-before-the-next js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R25-loan-not-asked native write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R25-loan-not-asked native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R25-loan-not-asked js write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R25-loan-not-asked js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R33-refused-afterwards native write_takes_effect_whole: does not end
+== R33-refused-afterwards native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R33-refused-afterwards js write_takes_effect_whole: does not end
+== R33-refused-afterwards js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T5-lost-when-made-anew native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T5-lost-when-made-anew js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-allowed-before-the-turn native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== P5-allowed-before-the-turn native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P5-allowed-before-the-turn js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== P5-allowed-before-the-turn js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R07-no-turns native write_takes_effect_whole: does not end
+== R07-no-turns native computation_write_whole_wbtest.mbt: does not end
+== R07-no-turns js write_takes_effect_whole: does not end
+== R07-no-turns js computation_write_whole_wbtest.mbt: does not end
+== R17-inside-by-the-same-name native write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write: two savepoints of one name are never open at a time") failed
+== R17-inside-by-the-same-name native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R17-inside-by-the-same-name js write_takes_effect_whole: Total tests: 24, passed: 23, failed: 1.
+     ("a write: two savepoints of one name are never open at a time") failed
+== R17-inside-by-the-same-name js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== T2-engine-as-the-applications native write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T2-engine-as-the-applications js write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T6-lost-at-the-setup native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T6-lost-at-the-setup js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G1-refused-without-giving-way native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G1-refused-without-giving-way native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G1-refused-without-giving-way js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G1-refused-without-giving-way js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R08-reads-take-no-turn native write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R08-reads-take-no-turn native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R08-reads-take-no-turn js write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R08-reads-take-no-turn js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R31-around-not-refused native write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== R31-around-not-refused native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R31-around-not-refused js write_takes_effect_whole: Total tests: 24, passed: 20, failed: 4.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== R31-around-not-refused js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T3-the-applications-as-an-engine native write_takes_effect_whole: does not end
+== T3-the-applications-as-an-engine native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T3-the-applications-as-an-engine js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+== T3-the-applications-as-an-engine js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry native write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry js write_takes_effect_whole: Total tests: 24, passed: 21, failed: 3.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G2-does-not-wait-again native write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G2-does-not-wait-again native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== G2-does-not-wait-again js write_takes_effect_whole: Total tests: 24, passed: 22, failed: 2.
+     ("a write inside a write: those that wait are refused only when the hook gives way") failed
+     ("timers set at once: also beside hooks of the application that do nothing with them") failed
+== G2-does-not-wait-again js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+
+# In full, on 7991870b
+== none native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== none native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== none js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== none js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R04-release-of-undo-ignored native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R04-release-of-undo-ignored native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R04-release-of-undo-ignored js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R04-release-of-undo-ignored js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R08-reads-take-no-turn native write_takes_effect_whole: Total tests: 23, passed: 19, failed: 4.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R08-reads-take-no-turn native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R08-reads-take-no-turn js write_takes_effect_whole: Total tests: 23, passed: 19, failed: 4.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R08-reads-take-no-turn js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R11-events-of-a-failure-computation native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R11-events-of-a-failure-computation native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: stopped at any of its statements it leaves nothing") failed
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R11-events-of-a-failure-computation js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R11-events-of-a-failure-computation js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: stopped at any of its statements it leaves nothing") failed
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R15-secrets-of-undone-propagation native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+== R15-secrets-of-undone-propagation native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R15-secrets-of-undone-propagation js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+== R15-secrets-of-undone-propagation js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R19-hook-hosts-at-once native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R19-hook-hosts-at-once native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R19-hook-hosts-at-once js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R19-hook-hosts-at-once js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R23-savepoint-refused-ignored native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R23-savepoint-refused-ignored native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R23-savepoint-refused-ignored js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R23-savepoint-refused-ignored js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R28-last-failure-first native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R28-last-failure-first native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R28-last-failure-first js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R28-last-failure-first js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R32-turn-kept-meanwhile native write_takes_effect_whole: does not end
+== R32-turn-kept-meanwhile native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R32-turn-kept-meanwhile js write_takes_effect_whole: Total tests: 22, passed: 19, failed: 3.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+== R32-turn-kept-meanwhile js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R36-baseline-stays-after-a-deletion native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R36-baseline-stays-after-a-deletion native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R36-baseline-stays-after-a-deletion js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R36-baseline-stays-after-a-deletion js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T4-unregistered-as-an-engine native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+== T4-unregistered-as-an-engine native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T4-unregistered-as-an-engine js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a timer: the context around a hook that nobody registered is refused") failed
+== T4-unregistered-as-an-engine js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable native write_takes_effect_whole: does not end
+== P2-turn-back-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== P2-turn-back-cancellable js write_takes_effect_whole: does not end
+== P2-turn-back-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== I3-map-by-the-accessor native, compiles: map 3
+== I3-map-by-the-accessor js, compiles: map 3
+== R01-not-taken-back native write_takes_effect_whole: Total tests: 23, passed: 10, failed: 13.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+     ("a write of an action: one that runs out of time leaves nothing") failed
+     ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+     ("a write of an action: the last of 20000 rows is there already, and none is left") failed
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write of an action: what it does instead of a refused write is committed") failed
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write: two savepoints of one name are never open at a time") failed
+== R01-not-taken-back native computation_write_whole_wbtest.mbt: does not end
+== R01-not-taken-back js write_takes_effect_whole: Total tests: 23, passed: 10, failed: 13.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+     ("a write of an action: one that runs out of time leaves nothing") failed
+     ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+     ("a write of an action: the last of 20000 rows is there already, and none is left") failed
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: what another task does meanwhile is not taken back with it") failed
+     ("a write of an action: what it does instead of a refused write is committed") failed
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write: two savepoints of one name are never open at a time") failed
+== R01-not-taken-back js computation_write_whole_wbtest.mbt: Total tests: 3, passed: 0, failed: 3.
+     ("a computation's write: stopped at any of its statements it leaves nothing") failed
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== R05-broken-not-asked-at-the-end native write_takes_effect_whole: Total tests: 23, passed: 15, failed: 8.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: a dispatch of a business transaction is run again") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R05-broken-not-asked-at-the-end native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== R05-broken-not-asked-at-the-end js write_takes_effect_whole: Total tests: 23, passed: 15, failed: 8.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: a dispatch of a business transaction is run again") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R05-broken-not-asked-at-the-end js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== R09-loan-not-asked-after-the-wait native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R09-loan-not-asked-after-the-wait native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R09-loan-not-asked-after-the-wait js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R09-loan-not-asked-after-the-wait js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R12-settled-before-the-end native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R12-settled-before-the-end native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R12-settled-before-the-end js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+== R12-settled-before-the-end js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R16-secrets-of-undone-host native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R16-secrets-of-undone-host native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R16-secrets-of-undone-host js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R16-secrets-of-undone-host js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R20-savepoint-cancellable native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R20-savepoint-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R20-savepoint-cancellable js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R20-savepoint-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R24-release-refused-ignored native write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R24-release-refused-ignored native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R24-release-refused-ignored js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R24-release-refused-ignored js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R29-kept-inside-only native write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R29-kept-inside-only native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R29-kept-inside-only js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R29-kept-inside-only js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T1-own-graph-handed-out native kernel_graph_changed_by_the_application: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== T1-own-graph-handed-out js kernel_graph_changed_by_the_application: Total tests: 1, passed: 0, failed: 1.
+     ("the graph a controller hands out: changed, the computations run as they are declared") failed
+== T5-lost-when-made-anew native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T5-lost-when-made-anew js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T5-lost-when-made-anew js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== I4-graph-of-the-scheduler native, compiles: graph 1
+== I4-graph-of-the-scheduler js, compiles: graph 1
+== R02-savepoint-left-open native write_takes_effect_whole: Total tests: 23, passed: 19, failed: 4.
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write: two savepoints of one name are never open at a time") failed
+== R02-savepoint-left-open native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R02-savepoint-left-open js write_takes_effect_whole: Total tests: 23, passed: 19, failed: 4.
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+     ("a write: two savepoints of one name are never open at a time") failed
+== R02-savepoint-left-open js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R06-broken-not-asked-before-the-next native write_takes_effect_whole: Total tests: 23, passed: 20, failed: 3.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+== R06-broken-not-asked-before-the-next native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R06-broken-not-asked-before-the-next js write_takes_effect_whole: Total tests: 23, passed: 20, failed: 3.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+== R06-broken-not-asked-before-the-next js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R25-loan-not-asked native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R25-loan-not-asked native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R25-loan-not-asked js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R25-loan-not-asked js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R13-secrets-of-undone-action native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: the secret values of what is taken back are not shown") failed
+== R13-secrets-of-undone-action native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R13-secrets-of-undone-action js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: the secret values of what is taken back are not shown") failed
+== R13-secrets-of-undone-action js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R17-inside-by-the-same-name native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write: two savepoints of one name are never open at a time") failed
+== R17-inside-by-the-same-name native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R17-inside-by-the-same-name js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write: two savepoints of one name are never open at a time") failed
+== R17-inside-by-the-same-name js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R21-release-cancellable native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R21-release-cancellable native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R21-release-cancellable js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R21-release-cancellable js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R26-conflict-not-kept native write_takes_effect_whole: Total tests: 23, passed: 18, failed: 5.
+     ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: a dispatch of a business transaction is run again") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R26-conflict-not-kept native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R26-conflict-not-kept js write_takes_effect_whole: Total tests: 23, passed: 18, failed: 5.
+     ("a write that asked for a stricter isolation: the dispatch is run again, also when it is handled") failed
+     ("a write that met a conflict: a computation that handles it is run again with its dispatch") failed
+     ("a write that met a conflict: a dispatch of a business transaction is run again") failed
+     ("a write that met a conflict: the action is run again, also when it handles it") failed
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R26-conflict-not-kept js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R30-left-running-not-kept native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R30-left-running-not-kept native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R30-left-running-not-kept js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: where the hook leaves it running, the dispatch does not commit") failed
+== R30-left-running-not-kept js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R34-savepoint-that-failed-left native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R34-savepoint-that-failed-left native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R34-savepoint-that-failed-left js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R34-savepoint-that-failed-left js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T2-engine-as-the-applications native write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T2-engine-as-the-applications js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T2-engine-as-the-applications js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T6-lost-at-the-setup native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T6-lost-at-the-setup js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T6-lost-at-the-setup js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== I1-map-by-the-context native, compiles: map 1
+== I1-map-by-the-context js, compiles: map 1
+== I5-entry-of-the-engines native, compiles: hook 1
+== I5-entry-of-the-engines js, compiles: hook 1
+== R03-never-broken native write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R03-never-broken native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== R03-never-broken js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R03-never-broken js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 2, failed: 2.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== R07-no-turns native write_takes_effect_whole: does not end
+== R07-no-turns native computation_write_whole_wbtest.mbt: does not end
+== R07-no-turns js write_takes_effect_whole: does not end
+== R07-no-turns js computation_write_whole_wbtest.mbt: does not end
+== R10-events-of-a-failure-action native write_takes_effect_whole: Total tests: 23, passed: 20, failed: 3.
+     ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R10-events-of-a-failure-action native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R10-events-of-a-failure-action js write_takes_effect_whole: Total tests: 23, passed: 20, failed: 3.
+     ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+     ("a write of an action: what an atomic write keeps for the next update goes with it") failed
+     ("a write of an action: where its savepoint or the release of it fails, it is not made") failed
+== R10-events-of-a-failure-action js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R14-secrets-of-undone-computation native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+== R14-secrets-of-undone-computation native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R14-secrets-of-undone-computation js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+== R14-secrets-of-undone-computation js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R18-hook-events-at-once native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R18-hook-events-at-once native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R18-hook-events-at-once js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+== R18-hook-events-at-once js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+== R22-begun-though-cancelled native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write of an action: cut off at the beginning or at the end of it") failed
+== R22-begun-though-cancelled native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R22-begun-though-cancelled js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R22-begun-though-cancelled js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R27-own-error-first native write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R27-own-error-first native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R27-own-error-first js write_takes_effect_whole: Total tests: 23, passed: 22, failed: 1.
+     ("a write that met a conflict: the dispatch is run again, also when the code raises an error of its own") failed
+== R27-own-error-first js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== R35-outer-loan-not-asked native write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R35-outer-loan-not-asked native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== R35-outer-loan-not-asked js write_takes_effect_whole: Total tests: 23, passed: 23, failed: 0.
+== R35-outer-loan-not-asked js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 3, failed: 1.
+     ("a computation's write: one that has waited until the computation ended does not begin") failed
+== T3-the-applications-as-an-engine native write_takes_effect_whole: does not end
+== T3-the-applications-as-an-engine native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T3-the-applications-as-an-engine js write_takes_effect_whole: Total tests: 22, passed: 20, failed: 2.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write inside a write: those that wait are refused also when the hook never gives way") failed
+== T3-the-applications-as-an-engine js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry native write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== T7-attached-by-the-other-entry js write_takes_effect_whole: Total tests: 23, passed: 21, failed: 2.
+     ("a timer: the context around a hook of the application is refused, and around the engine it waits") failed
+     ("timers set at once: the hook of the engine lets the others wait, and each is set") failed
+== T7-attached-by-the-other-entry js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 4, failed: 0.
+== I2-map-of-the-storage native, compiles: map 2,map 4,map 5
+== I2-map-of-the-storage js, compiles: map 2,map 4,map 5
+== M-ComputationContext.schedule_timer native write_takes_effect_whole: does not end
+== M-ComputationContext.schedule_timer native computation_write_whole_wbtest.mbt: Total tests: 4, passed: 1, failed: 3.
+     ("a computation's write: stopped at any of its statements it leaves nothing") failed
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+== M-ComputationContext.schedule_timer js write_takes_effect_whole: Total tests: 22, passed: 20, failed: 2.
+     ("a write inside a write: the context around it is refused while the hook runs") failed
+     ("a write: two savepoints of one name are never open at a time") failed
+== M-ComputationContext.schedule_timer js computation_write_whole_wbtest.mbt: Total tests: 4, passed: 1, failed: 3.
+     ("a computation's write: stopped at any of its statements it leaves nothing") failed
+     ("a computation's write: what a hook writes for a timer goes with the timer") failed
+     ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+
+# a mapping of the application's own (N-248), fc38b513
+== D1-pairs-of-exists native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D1-pairs-of-exists js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D2-pairs-of-not-exists native kernel_map_changed_by_the_application: Total tests: 4, passed: 4, failed: 0.
+== D2-pairs-of-not-exists js kernel_map_changed_by_the_application: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D3-checks native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D3-checks js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D4-where-of-constraints native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D4-where-of-constraints js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D5-where-of-indexes native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D5-where-of-indexes js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D6-entities native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D6-entities js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D7-relations native kernel_map_changed_by_the_application: Total tests: 4, passed: 3, failed: 1.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+== D7-relations js kernel_map_changed_by_the_application: Total tests: 5, passed: 3, failed: 2.
+     ("a mapping of the application's own: its conditions changed, the kernel goes by those declared") failed
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed
+== D8-arrays-and-objects-of-a-value native kernel_map_changed_by_the_application: Total tests: 4, passed: 4, failed: 0.
+== D8-arrays-and-objects-of-a-value js kernel_map_changed_by_the_application: Total tests: 5, passed: 4, failed: 1.
+     ("the mapping of the kernel: nothing of it is shared with a mapping of the application, nor with the schema") failed

@@ -1,0 +1,25 @@
+diff --git a/src/moon.pkg b/src/moon.pkg
+index 14076bf7..25c23300 100644
+--- a/src/moon.pkg
++++ b/src/moon.pkg
+@@ -21,6 +21,7 @@ import {
+   "fluxionlab/axiom/runtime",
+   "fluxionlab/axiom/computations",
+   "fluxionlab/axiom/internal/test_support",
++  "moonbitlang/core/async/js_async",
+ } for "test"
+ 
+ supported_targets = "native+js"
+diff --git a/src/write_takes_effect_whole_test.mbt b/src/write_takes_effect_whole_test.mbt
+index ecb0f59b..e2e080ea 100644
+--- a/src/write_takes_effect_whole_test.mbt
++++ b/src/write_takes_effect_whole_test.mbt
+@@ -1840,7 +1840,7 @@ async test "a write inside a write: those that wait are refused only when the ho
+           let asked : Ref[@async.Task[Unit]?] = Ref(None)
+           app.timer.val = async fn(_ctx) raise @runtime.RuntimeError {
+             if gives_way {
+-              @async.pause()
++              ignore(@js_async.Promise::from_async(async fn() noraise { () }))
+             }
+             if ends == "raises" {
+               raise @runtime.RuntimeError::Unsupported("the hook fails")

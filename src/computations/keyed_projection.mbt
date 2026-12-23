@@ -948,7 +948,7 @@ async fn kp_load_single_matching_source_record(
   src : @core.KeyedProjectionSourceSpec,
   source_id : String,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   if tm.is_relation_or_relation_view(src.record_name) {
     let link = match ctx.find_relation_by_id(src.record_name, source_id) {
       Some(l) => l
@@ -1090,7 +1090,9 @@ async fn kp_load_all_matching_source_records(
   ctx : @runtime.ComputationContext,
   src : @core.KeyedProjectionSourceSpec,
 ) -> Array[@storage.Record] raise @runtime.RuntimeError {
-  let rows = if ctx.table_map().is_relation_or_relation_view(src.record_name) {
+  let rows = if ctx
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(src.record_name) {
     filter_relation_records_in_tx(
       ctx,
       src.record_name,
@@ -1149,7 +1151,7 @@ async fn KeyedProjectionHandle::update_locked_entity_if_changed(
   fields : Map[String, @driver.SqlValue],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> @storage.Record raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let existing_id = match existing.id() {
     Some(id) if id.length() > 0 => id
     _ =>
@@ -1250,7 +1252,7 @@ async fn KeyedProjectionHandle::resolve_surviving_entity_winner(
 ) -> (Array[String], KpEntityEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -1619,7 +1621,7 @@ async fn KeyedProjectionHandle::find_and_lock_relation_by_key(
   kp_key : KpNormalizedKey,
   hint_link_id : String?,
 ) -> @storage.Record? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let base_rel = tm.resolve_base_relation_name(target_relation)
   let rel_map_opt = tm.get_relation(base_rel)
   match rel_map_opt {
@@ -1734,7 +1736,7 @@ async fn KeyedProjectionHandle::apply_relation_entry(
   entry : KpRelationEntry,
   emitted : Array[@storage.RecordMutationEvent],
 ) -> String? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let is_inline_fk = inline_fk_host_info(Some(tm), target_relation) is Some(_)
   let is_sym = kp_is_symmetric_self_relation(tm, target_relation)
   match existing_opt {
@@ -1839,7 +1841,7 @@ async fn KeyedProjectionHandle::resolve_surviving_relation_winner(
 ) -> (Array[String], KpRelationEntry?) raise @runtime.RuntimeError {
   let ordered = self.sort_tokens_desc(candidates)
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   for i = 0; i < ordered.length(); i = i + 1 {
     let tok = ordered[i]
     match current_override {
@@ -2053,7 +2055,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_entity(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let cur_token = kp_source_token(src.alias_name, source_id)
   let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
   let new_by_key : Map[String, KpEntityEntry] = if is_delete {
@@ -2119,7 +2121,7 @@ async fn KeyedProjectionHandle::reconcile_source_incremental_relation(
   deps_cache : Ref[ResolvedDataDeps?],
   emitted : Array[@storage.RecordMutationEvent],
 ) -> Unit raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let cur_token = kp_source_token(src.alias_name, source_id)
   let old_keys = kp_read_source_keys(ctx, src.alias_name, source_id)
   let new_by_key : Map[String, KpRelationEntry] = if is_delete {
@@ -2201,7 +2203,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_entity(
     )
     return
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2321,7 +2323,7 @@ async fn KeyedProjectionHandle::reconcile_sources_incremental_relation(
     )
     return
   }
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let plans : Array[
     (
       @core.KeyedProjectionSourceSpec,
@@ -2421,7 +2423,7 @@ async fn KeyedProjectionHandle::compute_full_entity(
   target_entity : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {
@@ -2617,7 +2619,7 @@ async fn KeyedProjectionHandle::compute_full_relation(
   target_relation : String,
 ) -> @runtime.ComputationOutput raise @runtime.RuntimeError {
   let cb = self.require_callback()
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let deps = if self.spec.data_deps.length() == 0 {
     ResolvedDataDeps::empty()
   } else {

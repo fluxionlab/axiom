@@ -232,7 +232,7 @@ async fn require_account_of_replaced_rows(
 ) -> Unit raise MigrationError {
   let cap = @kernel.Cap::mint()
   let replaced = replaced_computations(
-    controller.storage(cap).table_map,
+    controller.storage(cap).table_map(@kernel.Cap::mint()),
     previous,
     next,
     rebuild_plan,

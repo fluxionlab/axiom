@@ -1865,7 +1865,7 @@ async test "facade covers v2.1 public APIs across locking, batch writes, savepoi
     ignore_unsupported_index_methods=false,
   )
   st_with_blob.setup(st_drv, ignore_unsupported_index_methods=true)
-  let managed_idx_skip = st_with_blob.table_map
+  let managed_idx_skip = @axiom.EntityToTableMap::from_schema(schema)
     .managed_indexes()
     .iter()
     .find_first(fn(m) { m.index_name == "idx_fac_v21_emb_skip" })

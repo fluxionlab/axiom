@@ -1864,7 +1864,7 @@ async fn record_matches_bool_exp_in_tx(
   rid : String,
   expr : @core.BoolExp,
 ) -> Bool raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   if tm.is_relation_or_relation_view(record_name) {
     let (source_entity, target_entity) = resolve_relation_logical_endpoints(
       tm, record_name,
@@ -1975,7 +1975,7 @@ async fn compute_seed_from_initializer_for_spec(
   init : @core.ScopedSequenceInitializer,
   target_scope_json : String,
 ) -> Int64? raise @runtime.RuntimeError {
-  let tm = ctx.table_map()
+  let tm = ctx.table_map(@kernel.Cap::mint())
   let init_paths = collect_scope_hydrate_paths(
     spec.scope,
     init.match_exp,
@@ -2275,7 +2275,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range_in_tx(
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.table_map(),
+    ctx.table_map(@kernel.Cap::mint()),
   )
   let canonical_scope_json = normalize_scope_key_for_spec(
     self.handle_id,
@@ -2327,7 +2327,7 @@ pub async fn ScopedSequenceHandle::reserve_sequence_range(
     self.spec.name,
     self.host_entity,
     self.host_property,
-    storage.table_map,
+    storage.table_map(@kernel.Cap::mint()),
   )
   let canonical_scope_json = normalize_scope_key_for_spec(
     self.handle_id,
@@ -2489,7 +2489,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_tar
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.table_map(),
+    ctx.table_map(@kernel.Cap::mint()),
   )
   if event.record_id.length() == 0 {
     return []
@@ -2512,7 +2512,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_ful
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.table_map(),
+    ctx.table_map(@kernel.Cap::mint()),
   )
   let rid = match host_id {
     Some(id) if id.length() > 0 => id
@@ -2572,7 +2572,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_inc
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.table_map(),
+    ctx.table_map(@kernel.Cap::mint()),
   )
   self.trace.record_skip()
   @runtime.ComputationOutput::Skip
@@ -2625,7 +2625,7 @@ pub impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event
     self.spec.name,
     self.host_entity,
     self.host_property,
-    ctx.table_map(),
+    ctx.table_map(@kernel.Cap::mint()),
   )
   let rid = match host_id {
     Some(id) if id.length() > 0 => id

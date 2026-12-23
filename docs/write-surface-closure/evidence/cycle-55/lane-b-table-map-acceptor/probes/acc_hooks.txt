@@ -1,0 +1,104 @@
+## native
+PostgreSQL | gives false | new outer 1 false: refused, new outer 2 false: refused, new outer 3 false: refused, dispatch: none; rows 4 counted 4 ended true
+PostgreSQL | t0 n0 w0: done t1 n1 w1: done t2 n2 w2: done t3 n3 w3: done t4 n4 w4: done; timers 5 rows 5 counted 5
+PostgreSQL | engine | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | gives true | new outer 1 true: refused, new outer 2 true: refused, new outer 3 true: refused, dispatch: none; rows 4 counted 4 ended true
+PostgreSQL | still, engine, still | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | none | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | still, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | pause | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | gives, still | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | sleep 0 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | still, engine, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+PostgreSQL | sleep 5 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | gives, engine | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+PostgreSQL | reads inside | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | engine twice | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | writes inside, pause last | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | waits for one that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | waits for the last that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | runs out of time | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | raises, no way | write: done, read: done, timer: done, first: not set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | raises after way | write: refused, read: refused, timer: refused, first: not set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | cancels one that waits, no way | read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | cancels itself, no way | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | cancels itself, writes inside | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | cancels all that wait and itself | first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | t0 n0 w0: done t1 n1 w1: done t2 n2 w2: done t3 n3 w3: done t4 n4 w4: done; timers 5 rows 5 counted 5
+SQLite | engine | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | none | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | gives false | new outer 1 false: done, new outer 2 false: done, new outer 3 false: done, dispatch: none; rows 7 counted 7 ended true
+SQLite | pause | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | still, engine, still | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | gives true | new outer 1 true: refused, new outer 2 true: refused, new outer 3 true: refused, dispatch: none; rows 4 counted 4 ended true
+SQLite | sleep 0 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | still, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | gives, still | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | sleep 5 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | still, engine, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+SQLite | gives, engine | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+SQLite | reads inside | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | engine twice | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | writes inside, pause last | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | waits for one that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | waits for the last that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | runs out of time | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | raises, no way | write: done, read: done, timer: done, first: not set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | raises after way | write: refused, read: refused, timer: refused, first: not set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | cancels one that waits, no way | read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | cancels itself, no way | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | cancels itself, writes inside | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 3, in the table 3, timers 0, ended true, twice 
+SQLite | cancels all that wait and itself | first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+Total tests: 4, passed: 4, failed: 0.
+## js
+PostgreSQL | gives false | new outer 1 false: refused, new outer 2 false: refused, new outer 3 false: refused, dispatch: none; rows 4 counted 4 ended true
+PostgreSQL | t0 n0 w0: done t1 n1 w1: done t2 n2 w2: done t3 n3 w3: done t4 n4 w4: done; timers 5 rows 5 counted 5
+PostgreSQL | engine | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | none | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | gives true | new outer 1 true: refused, new outer 2 true: refused, new outer 3 true: refused, dispatch: none; rows 4 counted 4 ended true
+PostgreSQL | still, engine, still | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | pause | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | still, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | sleep 0 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | gives, still | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | sleep 5 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | still, engine, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+PostgreSQL | reads inside | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | gives, engine | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+PostgreSQL | writes inside, pause last | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | engine twice | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+PostgreSQL | waits for one that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | waits for the last that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | runs out of time | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | raises, no way | write: done, read: done, timer: done, first: not set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | raises after way | write: refused, read: refused, timer: refused, first: not set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | cancels one that waits, no way | read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+PostgreSQL | cancels itself, no way | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | cancels itself, writes inside | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+PostgreSQL | cancels all that wait and itself | first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | t0 n0 w0: done t1 n1 w1: done t2 n2 w2: done t3 n3 w3: done t4 n4 w4: done; timers 5 rows 5 counted 5
+SQLite | engine | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | none | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | gives false | new outer 1 false: done, new outer 2 false: done, new outer 3 false: done, dispatch: none; rows 7 counted 7 ended true
+SQLite | pause | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | still, engine, still | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | gives true | new outer 1 true: refused, new outer 2 true: refused, new outer 3 true: refused, dispatch: none; rows 4 counted 4 ended true
+SQLite | still, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | sleep 0 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | gives, still | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | sleep 5 | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | still, engine, gives | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+SQLite | reads inside | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | gives, engine | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 1, ended true, twice 
+SQLite | writes inside, pause last | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | engine twice | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 2, ended true, twice 
+SQLite | waits for one that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | waits for the last that waits | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | runs out of time | write: refused, read: refused, timer: refused, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | raises, no way | write: done, read: done, timer: done, first: not set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | raises after way | write: refused, read: refused, timer: refused, first: not set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | cancels one that waits, no way | read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+SQLite | cancels itself, no way | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 2, in the table 2, timers 0, ended true, twice 
+SQLite | cancels itself, writes inside | write: done, read: done, timer: done, first: set, afterwards: done, dispatch: none; rows 3, in the table 3, timers 0, ended true, twice 
+SQLite | cancels all that wait and itself | first: set, afterwards: done, dispatch: none; rows 1, in the table 1, timers 0, ended true, twice 
+Total tests: 4, passed: 4, failed: 0.

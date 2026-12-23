@@ -1,0 +1,44 @@
+## native
+PostgreSQL | false | Copy: text=n ; ShownCopy: text=n | copy shown_copy
+PostgreSQL | false, made anew | Copy: text=n; text=n ; ShownCopy: text=n; text=n | copy shown_copy
+PostgreSQL | nothing | the kernel's pairs before: code=who
+PostgreSQL | nothing | the kernel's pairs after: code=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+PostgreSQL | nothing | granted Some(Int(1)) | Seen: text=c1 | the view has Some(Text("c1"))
+PostgreSQL | the condition of the view | the kernel's pairs before: code=who
+PostgreSQL | the condition of the view | the kernel's pairs after: other=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+PostgreSQL | the condition of the view | granted Some(Int(1)) | Seen: text=c2 | the view has Some(Text("c2"))
+PostgreSQL | true | Copy: text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n | copy shown_copy
+PostgreSQL | true, made anew | Copy: text=n; text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n; text=n | copy shown_copy
+SQLite | false | Copy: text=n ; ShownCopy: text=n | copy shown_copy
+SQLite | false, made anew | Copy: text=n; text=n ; ShownCopy: text=n; text=n | copy shown_copy
+SQLite | nothing | the kernel's pairs before: code=who
+SQLite | nothing | the kernel's pairs after: code=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+SQLite | nothing | granted Some(Int(1)) | Seen: text=c1 | the view has Some(Text("c1"))
+SQLite | the condition of the view | the kernel's pairs before: code=who
+SQLite | the condition of the view | the kernel's pairs after: other=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+SQLite | the condition of the view | granted Some(Int(1)) | Seen: text=c2 | the view has Some(Text("c2"))
+SQLite | true | Copy: text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n | copy shown_copy
+SQLite | true, made anew | Copy: text=n; text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n; text=n | copy shown_copy
+Total tests: 2, passed: 2, failed: 0.
+## js
+PostgreSQL | false | Copy: text=n ; ShownCopy: text=n | copy shown_copy
+PostgreSQL | false, made anew | Copy: text=n; text=n ; ShownCopy: text=n; text=n | copy shown_copy
+PostgreSQL | nothing | the kernel's pairs before: code=who
+PostgreSQL | nothing | the kernel's pairs after: code=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+PostgreSQL | nothing | granted Some(Int(1)) | Seen: text=c1 | the view has Some(Text("c1"))
+PostgreSQL | the condition of the view | the kernel's pairs before: code=who
+PostgreSQL | the condition of the view | the kernel's pairs after: other=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+PostgreSQL | the condition of the view | granted Some(Int(1)) | Seen: text=c2 | the view has Some(Text("c2"))
+PostgreSQL | true | Copy: text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n | copy shown_copy
+PostgreSQL | true, made anew | Copy: text=n; text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n; text=n | copy shown_copy
+SQLite | false | Copy: text=n ; ShownCopy: text=n | copy shown_copy
+SQLite | false, made anew | Copy: text=n; text=n ; ShownCopy: text=n; text=n | copy shown_copy
+SQLite | nothing | the kernel's pairs before: code=who
+SQLite | nothing | the kernel's pairs after: code=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+SQLite | nothing | granted Some(Int(1)) | Seen: text=c1 | the view has Some(Text("c1"))
+SQLite | the condition of the view | the kernel's pairs before: code=who
+SQLite | the condition of the view | the kernel's pairs after: other=who, users Some(Text("c1"))Some(Text("o1")) Some(Text("c2"))Some(Text("c1")), grants Some(Text("c1"))
+SQLite | the condition of the view | granted Some(Int(1)) | Seen: text=c2 | the view has Some(Text("c2"))
+SQLite | true | Copy: text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n | copy shown_copy
+SQLite | true, made anew | Copy: text=n; text=n; text=n; text=n ; ShownCopy: text=n; text=n; text=n; text=n | copy shown_copy
+Total tests: 2, passed: 2, failed: 0.

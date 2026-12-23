@@ -29,10 +29,10 @@ fn resolve_lock_target_base_entity(
   storage : @storage.ERStorage,
   entity_name : String,
 ) -> (String, Bool) raise RuntimeError {
-  match storage.table_map.get_entity(entity_name) {
+  match storage.table_map(@kernel.Cap::mint()).get_entity(entity_name) {
     Some(m) => (m.entity_name, false)
     None =>
-      match storage.table_map.get_view(entity_name) {
+      match storage.table_map(@kernel.Cap::mint()).get_view(entity_name) {
         Some(v) if v.is_entity_view() => (v.resolved_base_name, true)
         _ =>
           raise RuntimeError::Storage(
@@ -145,7 +145,7 @@ async fn lock_records_in_tx(
         Some(sv_out) =>
           append_record_secret_values(
             storage.schema.plan(),
-            storage.table_map,
+            storage.table_map(@kernel.Cap::mint()),
             q_ent,
             rec,
             sv_out,

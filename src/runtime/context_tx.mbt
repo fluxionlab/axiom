@@ -5,8 +5,8 @@
 /// nothing.
 ///
 /// Shared by the contexts made from one another, which take their turns together. Code of the
-/// application that runs inside a write is lent one of its own (`run_inside`); until it ends, the
-/// one around it is refused.
+/// application that runs inside a write is lent one of its own (`run_inside`); once that code has
+/// given way, the one around it is refused until the code ends.
 priv struct ContextTx {
   conn : &@driver.TransactionConn
   /// The name of the savepoint of a write. Never are two of one name open at a time: writes take
@@ -22,8 +22,20 @@ priv struct ContextTx {
   mut failure : RuntimeError?
   /// The one around it, of the write this one is used inside of.
   around : ContextTx?
-  /// A write of this one runs code of the application, which has one inside of it.
-  mut lent_inside : Bool
+  /// Whether a write of this one runs code of the application, which has one inside of it.
+  mut lent_inside : LentInside
+}
+
+///|
+priv enum LentInside {
+  No
+  /// The code runs, and nothing else has had the turn since it began.
+  Runs
+  /// Something else has had the turn since the code began, so the code has given way, and may be
+  /// waiting for whatever is asked of the one around it. Until the write goes on.
+  HasGivenWay
+  /// The code has ended without giving way, and the write is waiting to go on.
+  HasEnded
 }
 
 ///|
@@ -34,7 +46,7 @@ fn ContextTx::new(conn : &@driver.TransactionConn) -> ContextTx {
     turn: @async.Mutex(),
     failure: None,
     around: None,
-    lent_inside: false,
+    lent_inside: No,
   }
 }
 
@@ -43,23 +55,50 @@ fn ContextTx::new(conn : &@driver.TransactionConn) -> ContextTx {
 /// what it does there. This one is refused meanwhile, to that code, which would wait for itself, and
 /// to every other task, since it cannot be told who asks: at once, and also to those that have been
 /// waiting for their turn, whom that code may be waiting for.
+///
+/// Not so where the code ends without giving way: then it has waited for nobody, and those that
+/// have been waiting go on doing so (`take_turn`). One of them is woken before the code begins. It
+/// runs as soon as the code gives way, before the code can go on, and not earlier.
 async fn[T] ContextTx::run_inside(
   self : ContextTx,
   code : async (ContextTx) -> T raise RuntimeError,
 ) -> T raise RuntimeError {
-  self.lent_inside = true
-  // Those that wait get the turn one after another, are refused, and give it back; the write has it
-  // again after the last of them.
+  self.lent_inside = Runs
+  // Those that wait get the turn one after another and give it back; the write has it again after
+  // the last of them.
   self.turn.release()
   defer {
+    if self.lent_inside is Runs {
+      self.lent_inside = HasEnded
+    }
     ignore(to_the_end(() => self.turn.acquire()))
-    self.lent_inside = false
+    self.lent_inside = No
   }
-  code({
+  code(self.inside())
+}
+
+///|
+/// Waits for the turn. Who gets it from a write that is not over, but only waits to go on after
+/// code that has ended, waits again: behind that write, and in the order they came.
+async fn ContextTx::take_turn(self : ContextTx) -> Unit noraise {
+  self.turn.acquire()
+  while self.lent_inside is HasEnded {
+    self.turn.release()
+    self.turn.acquire()
+  }
+  if self.lent_inside is Runs {
+    self.lent_inside = HasGivenWay
+  }
+}
+
+///|
+/// One for what is done inside a write of this one.
+fn ContextTx::inside(self : ContextTx) -> ContextTx {
+  {
     ..ContextTx::new(self.conn),
     savepoint: self.savepoint + "_inside",
     around: Some(self),
-  })
+  }
 }
 
 ///|
@@ -80,7 +119,7 @@ fn ContextTx::rerun_for(self : ContextTx) -> RuntimeError? {
 /// Raises where no operation may begin now.
 fn ContextTx::require_free(self : ContextTx) -> Unit raise RuntimeError {
   self.require_committable()
-  if self.lent_inside {
+  if !(self.lent_inside is No) {
     raise RuntimeError::Driver(
       @driver.DriverError::TransactionCapability(
         "a write of this context is running a callback inside of it; until that ends, only the context the callback was given can be used",
@@ -125,7 +164,7 @@ async fn[T] ContextTx::in_turn(
     loan.enter()
   }
   defer (if loan is Some(loan) { loan.leave() })
-  self.turn.acquire()
+  self.take_turn()
   defer self.turn.release()
   // All of it may have changed while it waited.
   if loan is Some(loan) {

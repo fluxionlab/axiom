@@ -563,8 +563,8 @@ fn assert_dialect_capabilities_for_schema_plan(
   }
   match next_storage {
     Some(st) => {
-      for ename in st.table_map.entity_order {
-        match st.table_map.entities.get(ename) {
+      for ename in st.table_map(@kernel.Cap::mint()).entity_order {
+        match st.table_map(@kernel.Cap::mint()).entities.get(ename) {
           Some(em) =>
             for col in em.columns {
               match col.logical_kind {
@@ -593,8 +593,8 @@ fn assert_dialect_capabilities_for_schema_plan(
           None => ()
         }
       }
-      for rname in st.table_map.relation_order {
-        match st.table_map.relations.get(rname) {
+      for rname in st.table_map(@kernel.Cap::mint()).relation_order {
+        match st.table_map(@kernel.Cap::mint()).relations.get(rname) {
           Some(rm) =>
             for col in rm.columns {
               match col.logical_kind {
@@ -625,7 +625,7 @@ fn assert_dialect_capabilities_for_schema_plan(
       }
       let eff_ignore = ignore_unsupported_index_methods ||
         st.ignore_unsupported_index_methods
-      for idx in st.table_map.managed_indexes() {
+      for idx in st.table_map(@kernel.Cap::mint()).managed_indexes() {
         if @storage.should_skip_managed_index(
             @driver.Dialect::Sqlite,
             idx,
@@ -1053,7 +1053,7 @@ async fn apply_pre_recompute_ddl_with_exec(
   let deferred_fks : Array[(String, String, String)] = []
   let created_entity_mappings : Array[@storage.EntityMapping] = []
   for ename in storage.entity_creation_order() {
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(m) =>
         if new_table_set.contains(m.table_name) &&
           !available_tables.contains(m.table_name) {
@@ -1084,8 +1084,8 @@ async fn apply_pre_recompute_ddl_with_exec(
   }
 
   // 2. Create new join tables
-  for rname in storage.table_map.relation_order {
-    match storage.table_map.relations.get(rname) {
+  for rname in storage.table_map(@kernel.Cap::mint()).relation_order {
+    match storage.table_map(@kernel.Cap::mint()).relations.get(rname) {
       Some(r) =>
         match r.layout {
           @storage.RelationLayout::JoinTable(table_name~, ..) =>
@@ -1128,7 +1128,7 @@ async fn apply_pre_recompute_ddl_with_exec(
           @driver.Dialect::Postgres => postgres_type
         }
         let col_opt = find_column_mapping_on_table(
-          storage.table_map,
+          storage.table_map(@kernel.Cap::mint()),
           table_name,
           column_name,
         )
@@ -1155,7 +1155,11 @@ async fn apply_pre_recompute_ddl_with_exec(
         execute_ddl_stmt(exec, add_sql)
 
         // Create any FK or structural unique index associated with the newly added column
-        match find_entity_mapping_by_table(storage.table_map, table_name) {
+        match
+          find_entity_mapping_by_table(
+            storage.table_map(@kernel.Cap::mint()),
+            table_name,
+          ) {
           Some(em) => {
             let qtable = storage.dialect.quote_identifier(table_name)
             for pair in em.fk_indexes {
@@ -1311,7 +1315,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
   let target_entity_mappings : Array[@storage.EntityMapping] = []
   let seen_entity_tables : Map[String, Bool] = Map([])
   for ename in storage.entity_creation_order() {
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(m) => {
         if seen_entity_tables.contains(m.table_name) {
           continue
@@ -1368,8 +1372,8 @@ async fn apply_pre_recompute_ddl_with_op_log(
 
   // 2. New join tables and their source/target indexes
   let seen_join_tables : Map[String, Bool] = Map([])
-  for rname in storage.table_map.relation_order {
-    match storage.table_map.relations.get(rname) {
+  for rname in storage.table_map(@kernel.Cap::mint()).relation_order {
+    match storage.table_map(@kernel.Cap::mint()).relations.get(rname) {
       Some(r) =>
         match r.layout {
           @storage.RelationLayout::JoinTable(table_name~, ..) => {
@@ -1476,7 +1480,7 @@ async fn apply_pre_recompute_ddl_with_op_log(
       @driver.Dialect::Postgres => postgres_type
     }
     let col_opt = find_column_mapping_on_table(
-      storage.table_map,
+      storage.table_map(@kernel.Cap::mint()),
       table_name,
       column_name,
     )
@@ -1506,7 +1510,11 @@ async fn apply_pre_recompute_ddl_with_op_log(
       add_sql,
     )
 
-    match find_entity_mapping_by_table(storage.table_map, table_name) {
+    match
+      find_entity_mapping_by_table(
+        storage.table_map(@kernel.Cap::mint()),
+        table_name,
+      ) {
       Some(em) => {
         let qtable = storage.dialect.quote_identifier(table_name)
         for pair in em.fk_indexes {
@@ -1727,8 +1735,11 @@ async fn ensure_entity_identity_index_for_entity_in_tx(
   tx : &@driver.TransactionConn,
   entity_name : String,
 ) -> Unit raise MigrationError {
-  let base_ent = storage.table_map.resolve_base_entity_name(entity_name)
-  let mapping = match storage.table_map.get_entity(base_ent) {
+  let base_ent = storage
+    .table_map(@kernel.Cap::mint())
+    .resolve_base_entity_name(entity_name)
+  let mapping = match
+    storage.table_map(@kernel.Cap::mint()).get_entity(base_ent) {
     Some(m) => m
     None => return
   }
@@ -1758,11 +1769,11 @@ async fn ensure_entity_identity_indexes_in_tx(
   tx : &@driver.TransactionConn,
   skip_entities~ : Map[String, Bool] = Map([]),
 ) -> Unit raise MigrationError {
-  for ename in storage.table_map.entity_order {
+  for ename in storage.table_map(@kernel.Cap::mint()).entity_order {
     if skip_entities.contains(ename) {
       continue
     }
-    match storage.table_map.entities.get(ename) {
+    match storage.table_map(@kernel.Cap::mint()).entities.get(ename) {
       Some(mapping) =>
         for mc in mapping.managed_constraints {
           if mc.kind == @storage.ManagedConstraintKind::EntityIdentity {
@@ -1866,10 +1877,15 @@ async fn reconcile_post_recompute_constraints_in_tx(
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let catalog = introspect_database_catalog_in_tx(tx)
-  let declared_specs = storage.table_map.managed_constraints()
+  let declared_specs = storage
+    .table_map(@kernel.Cap::mint())
+    .managed_constraints()
 
   for spec in declared_specs {
-    let col_map = resolve_column_map_for_constraint(storage.table_map, spec)
+    let col_map = resolve_column_map_for_constraint(
+      storage.table_map(@kernel.Cap::mint()),
+      spec,
+    )
     let cat_tbl = match catalog.tables.get(spec.table_name) {
       Some(t) => t
       None =>
@@ -2052,7 +2068,9 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
 ) -> Unit raise MigrationError {
   let d = tx.dialect()
   let catalog = introspect_database_catalog_in_tx(tx)
-  let declared_indexes = storage.table_map.managed_indexes()
+  let declared_indexes = storage
+    .table_map(@kernel.Cap::mint())
+    .managed_indexes()
   let declared_keys : Map[String, Bool] = Map([])
   let eff_ignore = ignore_unsupported_index_methods ||
     storage.ignore_unsupported_index_methods
@@ -2062,7 +2080,10 @@ async fn reconcile_post_recompute_managed_indexes_in_tx(
       continue
     }
     declared_keys.set(spec.table_name + "\u0000" + spec.physical_name, true)
-    let col_map = resolve_column_map_for_managed_index(storage.table_map, spec)
+    let col_map = resolve_column_map_for_managed_index(
+      storage.table_map(@kernel.Cap::mint()),
+      spec,
+    )
     let cat_tbl = match catalog.tables.get(spec.table_name) {
       Some(t) => t
       None =>

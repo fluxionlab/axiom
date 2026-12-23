@@ -367,7 +367,7 @@ fn ComputationContext::authorize_write(
   authorize_computation_write(
     @kernel.Cap::mint(),
     schema=self.storage.schema,
-    table_map=self.storage.table_map,
+    table_map=self.storage.table_map(@kernel.Cap::mint()),
     owner=self.active_owner,
     request~,
   )

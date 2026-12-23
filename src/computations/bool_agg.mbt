@@ -107,7 +107,9 @@ async fn compute_bool_agg_incremental(
           }
         @runtime.ComputationTarget::Property(entity~, property~) =>
           if ctx.dialect() == @driver.Dialect::Postgres &&
-            ctx.table_map().is_relation_or_relation_view(entity) {
+            ctx
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity) {
             match host_id {
               Some(rid) =>
                 match ctx.find_relation_by_id(entity, rid) {

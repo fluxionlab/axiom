@@ -138,7 +138,7 @@ async fn fetch_relation_keyset_batch_in_tx(
   } else {
     default_migration_keyset_batch_size
   }
-  let tm = storage.table_map
+  let tm = storage.table_map(@kernel.Cap::mint())
   let merged_input_opt = tm.get_merged_relation_input(relation_name)
   let view_opt = tm.get_view(relation_name)
   let base_rel_name = tm.resolve_base_relation_name(relation_name)
@@ -311,7 +311,9 @@ async fn fetch_record_keyset_batch_in_tx(
   query~ : @storage.AttributeQuery = @storage.AttributeQuery::All,
   stats~ : ExecutionStatsTracker? = None,
 ) -> Array[@storage.Record] raise MigrationError {
-  let rows = if storage.table_map.is_relation_or_relation_view(record_name) {
+  let rows = if storage
+    .table_map(@kernel.Cap::mint())
+    .is_relation_or_relation_view(record_name) {
     fetch_relation_keyset_batch_in_tx(
       storage, tx, record_name, last_id, batch_size,
     )
@@ -587,7 +589,9 @@ async fn run_batched_short_tx_phase2(
   // Stage 1: Newly added fact property default backfills (set-based SQL fast path or Keyset batches)
   if cp.stage == "fact-backfill" {
     let backfills = schema_plan.fact_property_backfills
-    let tm = controller.storage(@kernel.Cap::mint()).table_map
+    let tm = controller
+      .storage(@kernel.Cap::mint())
+      .table_map(@kernel.Cap::mint())
     let now_ms = controller.now_ms()
     let mut bf_idx = cp.item_index
     while bf_idx < backfills.length() {
@@ -1008,9 +1012,10 @@ async fn run_batched_short_tx_phase2(
         }
         match target {
           @runtime.ComputationTarget::Property(entity~, property~) => {
-            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
-              entity,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
               heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
@@ -1226,9 +1231,10 @@ async fn run_batched_short_tx_phase2(
         }
         match target {
           @runtime.ComputationTarget::Property(entity~, property~) => {
-            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
-              entity,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(entity)
             let mut done_item = false
             while !done_item {
               heartbeat_lock_opt(lock_guard, driver, controller.now_ms())
@@ -1337,9 +1343,10 @@ async fn run_batched_short_tx_phase2(
             }
           }
           @runtime.ComputationTarget::Properties(record~, properties~) => {
-            let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
-              record,
-            )
+            let is_rel = controller
+              .storage(@kernel.Cap::mint())
+              .table_map(@kernel.Cap::mint())
+              .is_relation_or_relation_view(record)
             let col_by_prop : Map[String, @storage.ColumnMapping] = match
               resolve_host_table_and_columns(
                 controller.storage(@kernel.Cap::mint()),
@@ -1619,9 +1626,10 @@ async fn run_batched_short_tx_phase2(
         }
         @runtime.ComputationTarget::Property(entity~, ..)
         | @runtime.ComputationTarget::Properties(record=entity, ..) => {
-          let is_rel = controller.storage(@kernel.Cap::mint()).table_map.is_relation_or_relation_view(
-            entity,
-          )
+          let is_rel = controller
+            .storage(@kernel.Cap::mint())
+            .table_map(@kernel.Cap::mint())
+            .is_relation_or_relation_view(entity)
           let binding_opt = find_schema_computation_binding(
             controller.schema,
             target,
