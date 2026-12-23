@@ -1,0 +1,895 @@
+///|
+/// Probe: the controller and the database use schema A; one engine is built
+/// with schema B. Every line starts with `ES|<item>|<database>|<engine schema>|`.
+
+///|
+fn es_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn es_i(n : Int64) -> @driver.SqlValue {
+  @driver.SqlValue::Int(n)
+}
+
+///|
+fn es_set(property : String, value : String) -> @core.FieldPatchSpec {
+  @core.FieldPatchSpec::new(
+    property~,
+    expr=@core.FieldPatchExpr::Literal(Json::string(value)),
+  )
+}
+
+///|
+fn es_zero_int(name : String) -> @core.Property {
+  @core.Property::int(
+    name,
+    default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+  )
+}
+
+///|
+/// The hosts are the same in A and in B; only the ports differ.
+fn es_schema(
+  outboxes~ : Array[@core.OutboxSpec] = [],
+  triggers~ : Array[@core.ScheduledTriggerSpec] = [],
+  processes~ : Array[@core.ExternalProcessSpec] = [],
+) -> @core.Schema raise {
+  let job = @core.Entity::new("Job", properties=[
+    @core.Property::string("status"),
+    @core.Property::int("due_at"),
+    @core.Property::int("other_due"),
+    es_zero_int("attempt_fence"),
+    es_zero_int("other_count"),
+    @core.Property::int("amount"),
+    @core.Property::int("taken"),
+    @core.Property::string("result_a"),
+    @core.Property::string("result_b"),
+  ])
+  let peer = @core.Entity::new("Peer", properties=[
+    @core.Property::string("status"),
+    es_zero_int("attempt_fence"),
+    @core.Property::string("result_b"),
+  ])
+  let it = fn(n : String) {
+    @core.Interaction::public(name=n, action=@core.Action::new(n))
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "es",
+      entities=[job, peer],
+      interactions=[it("make_job"), it("change_job"), it("make_peer")],
+      outboxes~,
+      scheduled_triggers=triggers,
+      external_processes=processes,
+    ),
+  ])
+}
+
+///|
+priv struct EsRig {
+  tag : String
+  db : &@driver.DatabaseDriver
+  ctrl : @runtime.Controller
+  clock : @runtime.ManualClock
+  outbox : @async_computations.OutboxEngine
+  triggers : @async_computations.ScheduledTriggerEngine
+  processes : @async_computations.ExternalProcessEngine
+}
+
+///|
+/// `a` is the controller's schema; each engine gets the schema named for it.
+async fn es_rig(
+  db : &@driver.DatabaseDriver,
+  tag : String,
+  a : @core.Schema,
+  outbox~ : @core.Schema = a,
+  triggers~ : @core.Schema = a,
+  processes~ : @core.Schema = a,
+) -> EsRig {
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let ctrl = @runtime.Controller::new(a, db, clock~)
+  let outbox = @async_computations.OutboxEngine::new(outbox, clock~)
+  let triggers = @async_computations.ScheduledTriggerEngine::new(
+    triggers,
+    clock~,
+  )
+  let processes = @async_computations.ExternalProcessEngine::new(
+    processes,
+    clock~,
+  )
+  outbox.attach(ctrl)
+  triggers.attach(ctrl)
+  processes.attach(ctrl)
+  ctrl.setup()
+  { tag, db, ctrl, clock, outbox, triggers, processes, }
+}
+
+///|
+fn EsRig::say(self : EsRig, text : String) -> Unit {
+  println("ES|" + self.tag + "|" + text)
+}
+
+///|
+fn EsRig::job_actions(self : EsRig) -> Unit raise {
+  self.ctrl.register_action("make_job", async fn(w, ctx) {
+    let _ = w.create_fact("Job", ctx.payload)
+  })
+  self.ctrl.register_action("change_job", async fn(w, ctx) {
+    let patch = ctx.payload.copy()
+    let id = patch.get("id").unwrap()
+    patch.remove("id")
+    let _ = w.update_fact("Job", @storage.MatchExp::Eq("id", id), patch)
+  })
+  self.ctrl.register_action("make_peer", async fn(w, ctx) {
+    let _ = w.create_fact("Peer", ctx.payload)
+  })
+}
+
+///|
+async fn EsRig::send(
+  self : EsRig,
+  name : String,
+  payload : Map[String, @driver.SqlValue],
+) -> Unit {
+  let shown = payload.get("id").unwrap()
+  try
+    self.ctrl.dispatch(name, @runtime.InteractionContext::new(payload~))
+  catch {
+    err => self.say("dispatch \{name} \{es_show(shown)}: ERROR \{es_dbg(err)}")
+  } noraise {
+    _ => self.say("dispatch \{name} \{es_show(shown)}: ok")
+  }
+}
+
+///|
+fn[T : Debug] es_dbg(x : T) -> String {
+  Debug::to_repr(x)
+  .to_string()
+  .split("\n")
+  .map(l => l.trim().to_owned())
+  .to_array()
+  .join(" ")
+}
+
+///|
+fn es_show(v : @driver.SqlValue) -> String {
+  match v {
+    Null => "null"
+    Int(i) => i.to_string()
+    Text(s) => s
+    Bool(b) => b.to_string()
+    Float(f) => f.to_string()
+    other => es_dbg(other)
+  }
+}
+
+///|
+/// The rows of one table, straight from the database.
+async fn EsRig::table(
+  self : EsRig,
+  table : String,
+  columns : Array[String],
+  order : String,
+  filter~ : String = "",
+) -> Unit {
+  let d = self.db.dialect()
+  let cols = columns.map(c => d.quote_identifier(c)).join(", ")
+  let rows = self.db.query(
+    "SELECT " +
+    cols +
+    " FROM " +
+    d.quote_identifier(table) +
+    filter +
+    " ORDER BY " +
+    d.quote_identifier(order),
+    [],
+  ) catch {
+    err => {
+      self.say("  \{table}: cannot read: \{es_dbg(err)}")
+      return
+    }
+  }
+  if rows.is_empty() {
+    self.say("  \{table}: no rows")
+  }
+  for row in rows {
+    let parts = columns.map(c => {
+      c + "=" + es_show(row.get(c).unwrap_or(@driver.SqlValue::Null))
+    })
+    self.say("  \{table}: " + parts.join(" "))
+  }
+}
+
+///|
+async fn EsRig::ports(self : EsRig) -> Unit {
+  self.table(
+    "_Outbox_",
+    [
+      "spec_name", "topic", "source_record", "record_id", "mutation_kind", "payload_json",
+      "subject_refs_json", "status",
+    ],
+    "id",
+  )
+  self.table(
+    "_ScheduledTrigger_",
+    [
+      "trigger_key", "trigger_kind", "generation_fence", "due_at_ms", "payload_json",
+      "status", "attempts", "last_error",
+    ],
+    "id",
+  )
+}
+
+///|
+async fn EsRig::jobs(self : EsRig) -> Unit {
+  self.table(
+    "Job",
+    [
+      "id", "status", "due_at", "other_due", "attempt_fence", "other_count", "amount",
+      "taken", "result_a", "result_b",
+    ],
+    "id",
+  )
+}
+
+///|
+async fn EsRig::all(self : EsRig, title : String) -> Unit {
+  self.say("[" + title + "]")
+  self.ports()
+  self.jobs()
+}
+
+///|
+/// `by_engine`: drain with the engine's own method, else with the free function.
+async fn EsRig::drain(self : EsRig, now : Int64, by_engine~ : Bool) -> Unit {
+  self.clock.set(now)
+  let how = if by_engine { "engine" } else { "free function" }
+  let got = try {
+    if by_engine {
+      self.triggers.drain_due_triggers(self.ctrl)
+    } else {
+      @async_computations.drain_due_triggers(self.ctrl)
+    }
+  } catch {
+    err => {
+      self.say("drain (\{how}) at \{now}: ERROR \{es_dbg(err)}")
+      return
+    }
+  }
+  if got.is_empty() {
+    self.say("drain (\{how}) at \{now}: nothing due")
+  }
+  for o in got {
+    let text = match o {
+      Fired(trigger_key~, mutation_count~, ..) =>
+        "Fired \{trigger_key} mutations=\{mutation_count}"
+      StaleFenceSkipped(trigger_key~, reason~, ..) =>
+        "StaleFenceSkipped \{trigger_key}: \{reason}"
+      FailedRetry(trigger_key~, attempts~, error~, ..) =>
+        "FailedRetry \{trigger_key} attempts=\{attempts}: \{error}"
+      MovedToDeadLetter(trigger_key~, attempts~, error~, ..) =>
+        "MovedToDeadLetter \{trigger_key} attempts=\{attempts}: \{error}"
+      Rescheduled(trigger_key~, next_due_at_ms~, ..) =>
+        "Rescheduled \{trigger_key} next=\{next_due_at_ms}"
+    }
+    self.say("drain (\{how}) at \{now}: \{text}")
+  }
+}
+
+///|
+async fn EsRig::settle(
+  self : EsRig,
+  process : String,
+  id : String,
+  fence : Int64,
+  by_engine~ : Bool,
+) -> Unit {
+  let outcome = @async_computations.ExternalProcessOutcome::Completed(
+    Map([("url", Json::string("out-" + id))]),
+  )
+  let how = if by_engine { "engine" } else { "free function" }
+  let got = try {
+    if by_engine {
+      self.processes.settle_external_process(
+        self.ctrl,
+        process,
+        id,
+        fence,
+        outcome,
+      )
+    } else {
+      @async_computations.settle_external_process(
+        self.ctrl,
+        process,
+        id,
+        fence,
+        outcome,
+      )
+    }
+  } catch {
+    err => {
+      self.say("settle (\{how}) \{id} fence=\{fence}: ERROR \{es_dbg(err)}")
+      return
+    }
+  }
+  self.say("settle (\{how}) \{id} fence=\{fence}: " + es_dbg(got))
+}
+
+///|
+/// Runs `body` four times: SQLite and PostgreSQL, the engine with A and with B.
+async fn es_four(
+  item : String,
+  body : async (&@driver.DatabaseDriver, String, Bool) -> Unit,
+) -> Unit {
+  for use_b in [false, true] {
+    let which = if use_b { "engine B" } else { "engine A" }
+    let lite = @driver.SqliteDriver::open_memory()
+    body(lite, item + "|sqlite|" + which, use_b)
+    @driver.DatabaseDriver::close(lite)
+    @driver.with_isolated_pg_db("engine_schema_probe", async fn(pg) {
+      body(pg, item + "|pg|" + which, use_b)
+    })
+  }
+}
+
+///|
+async test "zz es 1: an outbox only the engine's schema declares" {
+  let own = @core.OutboxSpec::new(
+    name="a_out",
+    topic="a.topic",
+    source_record="Job",
+    payload_fields=["status"],
+  )
+  let more = @core.OutboxSpec::new(
+    name="b_only_out",
+    topic="b.topic",
+    source_record="Job",
+    payload_fields=["status", "amount"],
+  )
+  let a = es_schema(outboxes=[own])
+  let b = es_schema(outboxes=[own, more])
+  es_four("1", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, outbox=if use_b { b } else { a })
+    r.job_actions()
+    r.send(
+      "make_job",
+      Map([("id", es_t("j1")), ("status", es_t("new")), ("amount", es_i(7L))]),
+    )
+    r.all("after the dispatch")
+  })
+}
+
+///|
+async test "zz es 2: a trigger only the engine's schema declares" {
+  let own = @core.ScheduledTriggerSpec::new(
+    name="a_due",
+    host_entity="Job",
+    due_at_property="due_at",
+    on_due_patches=[es_set("result_a", "by a_due")],
+  )
+  let more = @core.ScheduledTriggerSpec::new(
+    name="b_only_due",
+    host_entity="Job",
+    due_at_property="due_at",
+    on_due_patches=[es_set("result_b", "by b_only_due")],
+  )
+  let a = es_schema(triggers=[own])
+  let b = es_schema(triggers=[own, more])
+  for by_engine in [false, true] {
+    let item = if by_engine { "2 engine drains" } else { "2 function drains" }
+    es_four(item, async fn(db, tag, use_b) {
+      let r = es_rig(db, tag, a, triggers=if use_b { b } else { a })
+      r.job_actions()
+      r.send(
+        "make_job",
+        Map([
+          ("id", es_t("j1")),
+          ("status", es_t("new")),
+          ("due_at", es_i(2000L)),
+        ]),
+      )
+      r.all("after the dispatch")
+      r.drain(2500L, by_engine~)
+      r.all("after the first drain")
+      for k = 1; k <= 6; k = k + 1 {
+        r.drain(2500L + k.to_int64() * 1000000L, by_engine~)
+      }
+      r.all("after six more drains")
+    })
+  }
+}
+
+///|
+async test "zz es 3: a process only the engine's schema declares" {
+  let own = @core.ExternalProcessSpec::new(
+    name="b_only_proc",
+    host_entity="Job",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="b.proc",
+    state_property=Some("status"),
+    trigger_state=Some("queued"),
+    timeout_ms=Some(5000L),
+    on_completed=[es_set("result_b", "by b_only_proc")],
+  )
+  let a = es_schema()
+  let b = es_schema(processes=[own])
+  es_four("3", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, processes=if use_b { b } else { a })
+    r.job_actions()
+    let events = async fn() {
+      r.table("_InteractionEvent_", ["interaction_name"], "id")
+    }
+    r.send("make_job", Map([("id", es_t("j1")), ("status", es_t("queued"))]))
+    r.all("after a create that meets the condition")
+    events()
+    r.send("make_job", Map([("id", es_t("j2")), ("status", es_t("idle"))]))
+    r.all("after a create that does not")
+    r.send(
+      "change_job",
+      Map([("id", es_t("j2")), ("status", es_t("queued")), ("amount", es_i(3L))]),
+    )
+    r.all("after an update that enters the condition")
+    events()
+  })
+}
+
+///|
+fn es_process(
+  on_completed : Array[@core.FieldPatchSpec],
+  on_expired : Array[@core.FieldPatchSpec],
+  host~ : String = "Job",
+  fence~ : String = "attempt_fence",
+  state~ : String = "queued",
+  timeout~ : Int64 = 5000L,
+) -> @core.ExternalProcessSpec {
+  @core.ExternalProcessSpec::new(
+    name="proc",
+    host_entity=host,
+    attempt_fence_property=fence,
+    outbox_topic="proc.topic",
+    trigger_match=Some(
+      @core.BoolExp::atom("status", @core.MatchOp::Eq(Json::string(state))),
+    ),
+    timeout_ms=Some(timeout),
+    on_completed~,
+    on_expired~,
+  )
+}
+
+///|
+fn es_url(property : String) -> @core.FieldPatchSpec {
+  @core.FieldPatchSpec::new(
+    property~,
+    expr=@core.FieldPatchExpr::OutcomePath("url"),
+  )
+}
+
+///|
+async test "zz es 4a: a process of the same name whose patches write another column" {
+  let a = es_schema(processes=[
+    es_process([es_url("result_a")], [es_set("result_a", "expired by a")]),
+  ])
+  let b = es_schema(processes=[
+    es_process([es_url("result_b")], [es_set("result_b", "expired by b")]),
+  ])
+  es_four("4 process", async fn(db, tag, use_b) {
+    let s = if use_b { b } else { a }
+    // Both engines that take part in a process have the schema under test.
+    let r = es_rig(db, tag, a, processes=s, triggers=s)
+    r.job_actions()
+    for id in ["j1", "j2", "j3"] {
+      r.send("make_job", Map([("id", es_t(id)), ("status", es_t("queued"))]))
+    }
+    r.all("after the dispatches")
+    r.settle("proc", "j1", 1L, by_engine=false)
+    r.settle("proc", "j2", 1L, by_engine=true)
+    r.drain(7000L, by_engine=true)
+    r.all("after two settlements and the timeout of j3")
+  })
+}
+
+///|
+async test "zz es 4b: a trigger of the same name whose patches write another column" {
+  let due = fn(p : @core.FieldPatchSpec) {
+    @core.ScheduledTriggerSpec::new(
+      name="due",
+      host_entity="Job",
+      due_at_property="due_at",
+      on_due_patches=[p],
+    )
+  }
+  let a = es_schema(triggers=[due(es_set("result_a", "by a"))])
+  let b = es_schema(triggers=[due(es_set("result_b", "by b"))])
+  es_four("4 trigger", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, triggers=if use_b { b } else { a })
+    r.job_actions()
+    for pair in [("j1", 2000L), ("j2", 4000L)] {
+      r.send("make_job", Map([("id", es_t(pair.0)), ("due_at", es_i(pair.1))]))
+    }
+    r.all("after the dispatches")
+    r.drain(3000L, by_engine=false)
+    r.drain(5000L, by_engine=true)
+    r.all("after both drains")
+  })
+}
+
+///|
+/// `marked`: the columns carry the sensitivity A declares; B leaves it out.
+fn es_card_schema(
+  marked : Bool,
+  outboxes~ : Array[@core.OutboxSpec] = [],
+  triggers~ : Array[@core.ScheduledTriggerSpec] = [],
+  processes~ : Array[@core.ExternalProcessSpec] = [],
+) -> @core.Schema raise {
+  let person = @core.Entity::new("Person", properties=[
+    @core.Property::string("name"),
+  ])
+  let card = @core.Entity::new("Card", properties=[
+    @core.Property::string("owner_id"),
+    @core.Property::string(
+      "holder",
+      sensitivity=if marked {
+        @core.FieldSensitivity::Pii(
+          subject_kind="Person",
+          subject_key_path="owner_id",
+        )
+      } else {
+        @core.FieldSensitivity::Public
+      },
+    ),
+    @core.Property::string(
+      "token",
+      sensitivity=if marked {
+        @core.FieldSensitivity::Secret
+      } else {
+        @core.FieldSensitivity::Public
+      },
+    ),
+    @core.Property::string("memo"),
+    @core.Property::string("status"),
+    @core.Property::int("due_at"),
+    es_zero_int("attempt_fence"),
+  ])
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "es_card",
+      entities=[person, card],
+      interactions=[
+        @core.Interaction::public(
+          name="make_card",
+          action=@core.Action::new("make_card"),
+        ),
+      ],
+      outboxes~,
+      scheduled_triggers=triggers,
+      external_processes=processes,
+    ),
+  ])
+}
+
+///|
+fn EsRig::card_actions(self : EsRig) -> Unit raise {
+  self.ctrl.register_action("make_card", async fn(w, ctx) {
+    let _ = w.create_fact("Person", Map([("id", es_t("p-1"))]))
+    let _ = w.create_fact("Card", ctx.payload)
+  })
+}
+
+///|
+async test "zz es 5: erasure with an engine whose schema lacks the pii mark" {
+  for fields in [([] : Array[String]), ["holder", "status"]] {
+    for erase in [true, false] {
+      let out = @core.OutboxSpec::new(
+        name="card_out",
+        topic="card.topic",
+        source_record="Card",
+        payload_fields=fields,
+      )
+      let a = es_card_schema(true, outboxes=[out])
+      let b = es_card_schema(false, outboxes=[out])
+      let item = "5 payload=" +
+        (if fields.is_empty() { "all" } else { fields.join("+") }) +
+        " mode=" +
+        (if erase { "Erase" } else { "Pseudonymize" })
+      es_four(item, async fn(db, tag, use_b) {
+        let r = es_rig(db, tag, a, outbox=if use_b { b } else { a })
+        r.card_actions()
+        r.send(
+          "make_card",
+          Map([
+            ("id", es_t("c1")),
+            ("owner_id", es_t("p-1")),
+            ("holder", es_t("PLAIN-HOLDER")),
+            ("status", es_t("new")),
+          ]),
+        )
+        r.ports()
+        let report = r.ctrl.erase_subject(
+          "Person",
+          "p-1",
+          if erase {
+            @runtime.PiiErasureMode::Erase
+          } else {
+            @runtime.PiiErasureMode::Pseudonymize("tok")
+          },
+        ) catch {
+          err => {
+            r.say("erase_subject: ERROR \{es_dbg(err)}")
+            return
+          }
+        }
+        r.say(
+          "erase_subject: fact rows \{report.fact_rows_erased}, hook rows \{report.hook_rows_erased}",
+        )
+        r.ports()
+        r.table("Card", ["id", "owner_id", "holder", "status"], "id")
+      })
+    }
+  }
+}
+
+///|
+fn es_card_trigger(fields : Array[String]) -> @core.ScheduledTriggerSpec {
+  @core.ScheduledTriggerSpec::new(
+    name="card_due",
+    host_entity="Card",
+    due_at_property="due_at",
+    payload_fields=fields,
+    on_due_patches=[es_set("memo", "due")],
+  )
+}
+
+///|
+fn es_card_process(fields : Array[String]) -> @core.ExternalProcessSpec {
+  @core.ExternalProcessSpec::new(
+    name="card_proc",
+    host_entity="Card",
+    attempt_fence_property="attempt_fence",
+    outbox_topic="card.proc",
+    input_projection=fields,
+  )
+}
+
+///|
+/// The other two engines write a payload as well: the process engine a row of
+/// the outbox, the trigger engine a row of its own table.
+async test "zz es 5y: erasure when the process or the trigger engine lacks the pii mark" {
+  let fields = ["holder", "status"]
+  let ports = fn(marked : Bool) raise {
+    es_card_schema(marked, triggers=[es_card_trigger(fields)], processes=[
+      es_card_process(fields),
+    ])
+  }
+  let a = ports(true)
+  let b = ports(false)
+  for erase in [true, false] {
+    let item = "5y process and trigger payload mode=" +
+      (if erase { "Erase" } else { "Pseudonymize" })
+    es_four(item, async fn(db, tag, use_b) {
+      let s = if use_b { b } else { a }
+      // The outbox engine keeps schema A here.
+      let r = es_rig(db, tag, a, triggers=s, processes=s)
+      r.card_actions()
+      r.send(
+        "make_card",
+        Map([
+          ("id", es_t("c1")),
+          ("owner_id", es_t("p-1")),
+          ("holder", es_t("PLAIN-HOLDER")),
+          ("status", es_t("new")),
+          ("due_at", es_i(9000L)),
+        ]),
+      )
+      r.ports()
+      let report = r.ctrl.erase_subject(
+        "Person",
+        "p-1",
+        if erase {
+          @runtime.PiiErasureMode::Erase
+        } else {
+          @runtime.PiiErasureMode::Pseudonymize("tok")
+        },
+      )
+      r.say(
+        "erase_subject: fact rows \{report.fact_rows_erased}, hook rows \{report.hook_rows_erased}",
+      )
+      r.ports()
+      r.table("Card", ["id", "owner_id", "holder", "status"], "id")
+    })
+  }
+}
+
+///|
+/// Not a fact row, but the same cause as item 5: what an engine takes out of a
+/// payload follows the engine's schema.
+async test "zz es 5x: an engine whose schema lacks the secret mark" {
+  let ports = fn(marked : Bool) raise {
+    es_card_schema(
+      marked,
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="card_out",
+          topic="card.topic",
+          source_record="Card",
+        ),
+      ],
+      triggers=[es_card_trigger(["token", "status"])],
+      processes=[es_card_process([])],
+    )
+  }
+  let a = ports(true)
+  let b = ports(false)
+  es_four("5x secret", async fn(db, tag, use_b) {
+    let s = if use_b { b } else { a }
+    let r = es_rig(db, tag, a, outbox=s, triggers=s, processes=s)
+    r.card_actions()
+    r.send(
+      "make_card",
+      Map([
+        ("id", es_t("c1")),
+        ("token", es_t("PLAIN-TOKEN")),
+        ("due_at", es_i(9000L)),
+      ]),
+    )
+    r.ports()
+  })
+}
+
+///|
+async test "zz es 6a: a process of the same name with another fence column" {
+  let a = es_schema(processes=[es_process([es_url("result_a")], [])])
+  let b = es_schema(processes=[
+    es_process([es_url("result_a")], [], fence="other_count"),
+  ])
+  es_four("6a", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, processes=if use_b { b } else { a })
+    r.job_actions()
+    r.send(
+      "make_job",
+      Map([
+        ("id", es_t("j1")),
+        ("status", es_t("queued")),
+        ("other_count", es_i(40L)),
+      ]),
+    )
+    r.send("make_job", Map([("id", es_t("j2")), ("status", es_t("queued"))]))
+    r.all("after the first attempts")
+    r.send("change_job", Map([("id", es_t("j2")), ("status", es_t("idle"))]))
+    r.send("change_job", Map([("id", es_t("j2")), ("status", es_t("queued"))]))
+    r.all("after a second attempt of j2")
+    r.settle("proc", "j2", 1L, by_engine=false)
+    r.all("after the first attempt of j2 reports")
+    r.send(
+      "change_job",
+      Map([
+        ("id", es_t("j1")),
+        ("status", es_t("idle")),
+        ("other_count", es_i(0L)),
+      ]),
+    )
+    r.send("change_job", Map([("id", es_t("j1")), ("status", es_t("queued"))]))
+    r.say("[after a second attempt of j1, other_count back at 0]")
+    r.jobs()
+  })
+}
+
+///|
+async test "zz es 6b: a process of the same name with another trigger state" {
+  let a = es_schema(processes=[es_process([es_url("result_a")], [])])
+  let b = es_schema(processes=[
+    es_process([es_url("result_a")], [], state="paused"),
+  ])
+  es_four("6b", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, processes=if use_b { b } else { a })
+    r.job_actions()
+    r.send("make_job", Map([("id", es_t("j1")), ("status", es_t("queued"))]))
+    r.all("after the create in the state A names")
+    r.send("change_job", Map([("id", es_t("j1")), ("status", es_t("paused"))]))
+    r.all("after the update to the state B names")
+  })
+}
+
+///|
+async test "zz es 6c: a process of the same name on another host" {
+  let a = es_schema(processes=[es_process([es_url("result_a")], [])])
+  let b = es_schema(processes=[
+    es_process([es_url("result_b")], [], host="Peer"),
+  ])
+  es_four("6c", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, processes=if use_b { b } else { a })
+    r.job_actions()
+    r.send("make_job", Map([("id", es_t("x1")), ("status", es_t("idle"))]))
+    r.send("make_peer", Map([("id", es_t("x1")), ("status", es_t("queued"))]))
+    r.all("after a Peer with the id of the Job")
+    r.table("Peer", ["id", "status", "attempt_fence", "result_b"], "id")
+  })
+}
+
+///|
+async test "zz es 6d: a trigger of the same name with another due column" {
+  let due = fn(p : String) {
+    @core.ScheduledTriggerSpec::new(
+      name="due",
+      host_entity="Job",
+      due_at_property=p,
+      on_due_patches=[es_set("result_a", "by a")],
+    )
+  }
+  let a = es_schema(triggers=[due("due_at")])
+  let b = es_schema(triggers=[due("other_due")])
+  es_four("6d", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, triggers=if use_b { b } else { a })
+    r.job_actions()
+    r.send(
+      "make_job",
+      Map([
+        ("id", es_t("j1")),
+        ("due_at", es_i(9000L)),
+        ("other_due", es_i(2000L)),
+      ]),
+    )
+    r.all("after the dispatch")
+    r.drain(3000L, by_engine=false)
+    r.drain(10000L, by_engine=false)
+    r.all("after both drains")
+  })
+}
+
+///|
+async test "zz es 6e: a process of the same name with a shorter timeout" {
+  let a = es_schema(processes=[
+    es_process([es_url("result_a")], [es_set("result_a", "expired by a")]),
+  ])
+  let b = es_schema(processes=[
+    es_process(
+      [es_url("result_a")],
+      [es_set("result_a", "expired by a")],
+      timeout=1000L,
+    ),
+  ])
+  es_four("6e", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, processes=if use_b { b } else { a })
+    r.job_actions()
+    r.send("make_job", Map([("id", es_t("j1")), ("status", es_t("queued"))]))
+    r.drain(2500L, by_engine=false)
+    r.all("at 2500")
+    r.drain(6500L, by_engine=false)
+    r.all("at 6500")
+  })
+}
+
+///|
+async test "zz es 6f: a trigger of the same name with other payload fields" {
+  let due = fn(fields : Array[String]) {
+    @core.ScheduledTriggerSpec::new(
+      name="due",
+      host_entity="Job",
+      due_at_property="due_at",
+      payload_fields=fields,
+      on_due_patches=[
+        @core.FieldPatchSpec::new(
+          property="taken",
+          expr=@core.FieldPatchExpr::EventPath("amount"),
+        ),
+      ],
+    )
+  }
+  let a = es_schema(triggers=[due(["amount"])])
+  let b = es_schema(triggers=[due(["status"])])
+  es_four("6f", async fn(db, tag, use_b) {
+    let r = es_rig(db, tag, a, triggers=if use_b { b } else { a })
+    r.job_actions()
+    r.send(
+      "make_job",
+      Map([
+        ("id", es_t("j1")),
+        ("status", es_t("new")),
+        ("due_at", es_i(2000L)),
+        ("amount", es_i(7L)),
+      ]),
+    )
+    r.drain(3000L, by_engine=false)
+    r.all("after the drain")
+  })
+}
