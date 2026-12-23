@@ -51,6 +51,7 @@ TR-016	b6663a9	src/runtime/protocol.mbt:1488	ComputationContext::advance_externa
 TR-016	b6663a9	src/runtime/protocol.mbt:258	ComputationContext::for_runtime_hook	allow_external_process_fence: true,
 TR-016	b6663a9	src/runtime/write_authorization.mbt:307	authorize_computation_write	(ProcessFence(process~, entity~, columns~), None) => {
 TR-016	b6663a9	src/runtime/write_authorization.mbt:317	authorize_computation_write	}
+TR-016	b6663a9	src/runtime/controller.mbt:3147	Controller::ask_phase1_hooks	let extra = ctx.lend(
 TR-016	b6663a9	src/async_computations/external_process.mbt:1115	after_propagation_before_finalize	let (schema, table_map) = self.schema.declared_for(ctx.schema())
 TR-016	b6663a9	src/async_computations/engine_schema.mbt:169	EngineSchema::declared_for	fn EngineSchema::declared_for(
 TR-016	b6663a9	src/async_computations/external_process.mbt:1323	after_propagation_before_finalize	extra_events
@@ -97,6 +98,8 @@ TR-038	b6663a9	src/async_computations/engine_schema.mbt:187	EngineSchema::requir
 TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4777	ScheduledTriggerEngine::drain_due_triggers	find_scheduled_trigger_spec(controller.schema, entry.spec_name) {
 TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4799	ScheduledTriggerEngine::drain_due_triggers	match find_external_process_spec(controller.schema, entry.spec_name) {
 TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4812	ScheduledTriggerEngine::drain_due_triggers	self.record_trigger_failure(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4217	ScheduledTriggerEngine::execute_realtime_trigger	let _ = mark_trigger_status_in_tx(
+TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:4246	ScheduledTriggerEngine::execute_realtime_trigger	let derived_events = propagate_trigger_events_in_tx(
 TR-038	b6663a9	src/async_computations/managed_effects_ddl.mbt:7	scheduled_trigger_table_name	pub let scheduled_trigger_table_name : String = "_ScheduledTrigger_"
 TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:1497	claim_due_triggers_in_tx	async fn claim_due_triggers_in_tx(
 TR-038	b6663a9	src/async_computations/scheduled_trigger.mbt:1911	mark_trigger_status_in_tx	async fn mark_trigger_status_in_tx(
@@ -175,9 +178,13 @@ AD-010	b6663a9	src/async_computations/handle.mbt:397	id	pub impl @runtime.Comput
 AD-010	b6663a9	src/async_computations/handle.mbt:399	id	}
 AD-010	b6663a9	src/runtime/write_authorization.mbt:26	ComputationOwner::of_handle	{ id: handle.id(), target: handle.target().owned_copy(), }
 AD-010	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
+AD-010	b6663a9	src/runtime/controller.mbt:1952	Controller::ensure_scheduler	let handles = self.registry.resolve_schema_handles(self.schema, strict~)
 AD-010	b6663a9	src/runtime/protocol.mbt:2199	ComputationRegistry::resolve_schema_handles	pinned_id: declared.id,
 AD-010	b6663a9	src/runtime/protocol.mbt:1927	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+AD-010	b6663a9	src/runtime/protocol.mbt:2203	ComputationRegistry::resolve_schema_handles	Some(id) => id
+AD-010	b6663a9	src/runtime/protocol.mbt:2210	ComputationRegistry::resolve_schema_handles	}
 AD-010	b6663a9	src/runtime/protocol.mbt:1767	ComputationRegistry::register_handle	_cap : @kernel.Cap,
+AD-010	b6663a9	src/runtime/scheduler.mbt:1177	Scheduler::new	_cap : @kernel.Cap,
 AD-011	b6663a9	src/async_computations/handle.mbt:489	resolve_target_ids	pub impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_target_ids(
 AD-011	b6663a9	src/async_computations/handle.mbt:526	resolve_target_ids	}
 AD-011	b6663a9	src/runtime/scheduler.mbt:1311	resolve_target_hosts	let ids = handle.resolve_target_ids(ctx, event)
@@ -190,5 +197,5 @@ AD-011	b6663a9	src/async_computations/handle.mbt:521	resolve_target_ids	ids
 AD-011	b6663a9	src/async_computations/handle.mbt:293	lend_to_definition	async fn[T] lend_to_definition(
 AD-011	b6663a9	src/runtime/scheduler.mbt:2059	Scheduler::propagate_with_async_hooks	let handle_ctx = ctx.with_owner_scope(
 AD-011	b6663a9	src/runtime/write_authorization.mbt:163	authorize_computation_write	pub fn authorize_computation_write(
-rows 13 positions 174 errors 0
+rows 13 positions 181 errors 0
 $ of the positions above, those in the two files changed after b6663a91 (none = no output)

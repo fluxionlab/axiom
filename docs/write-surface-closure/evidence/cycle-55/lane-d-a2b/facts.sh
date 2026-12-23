@@ -25,3 +25,5 @@ code '(\.|[^A-Za-z_:])(drain_due_triggers|poll_triggers_once|tick_once|cleanup_a
 code '\.(on_schedule_timer|after_propagation_before_finalize|resolve_target_ids|register_computation|register_declared_computation|register_handle|register_declared_handle)\('
 echo '## 7. who makes a context that may advance a fence, and who gives a pinned handle its id'
 code 'allow_external_process_fence|pinned_id'
+echo '## 8. where the id of a handle is read, where a scheduler is made, and who makes a phase 1 context'
+code '(^|[^A-Za-z_.])(handle|h|inner|core|self\.inner|self\.core)\.id\(\)|Scheduler::new(_with_schema)?\(|for_runtime_hook\(|resolve_schema_handles\('

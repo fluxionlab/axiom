@@ -22,7 +22,7 @@ _FW = '任务表是框架表，算作写面（P-4 补充结论八），所以本
 GROUPS += [('M-04 第 (8) 步 A2b：触发器、外部过程与异步引擎余下的行（不含应用异步结果）', _G, '`evidence/cycle-55/lane-d-a2b/`（逐行语义裁定，位置取自 b6663a91）', '无：都不改源码', 12)]
 
 _READ = ('（`' + _EN + '{a}`–`:{z}`）按调用方给的定义 id 取条目，在调用方给的 driver 上发一条 `SELECT` 读它的任务表（`:{q}`），不写，也不交出句柄；'
-         '归类按这个 id 所指的任务表上的写，那些写归 TR-007 至 TR-014。'
+         '归类按这个 id 所指的任务表上的写，那些写归 TR-007 至 TR-012 与 TR-014；TR-013 由那一行裁定。'
          '语句之前，`AsyncComputationEngine::bound_entry`（`:461`）把条目与引擎挂接过的每个控制器的声明各准入一次（`AsyncComputationEngine::bound_refusal`，`:425`），从没有挂接过即拒绝（`:416`；探针 zd3）。')
 
 ROWS.update({
@@ -39,13 +39,14 @@ ROWS.update({
         + _MUT + _FWT + _PA),
     'TR-038': (_G, 'ScheduledTriggerEngine::drain_due_triggers', _CLS,
         _A + _E + '本行（`' + _ST + ':4696`–`:4826`）领取到期的触发器行，逐行执行。第一句核对引擎的声明与 `controller.schema` 相同（`:4706`；`EngineSchema::bound_to` 与 `EngineSchema::require`，`src/async_computations/engine_schema.mbt:112`、`:187`），不同即报错。'
-        '执行时按行里记的名字在 `controller.schema` 里找声明（`' + _ST + ':4777`、`:4799`），找不到就记一次失败（`:4812`）。'
+        '执行按行的类别分三种：声明的触发器与外部过程的超时，按行里记的名字在 `controller.schema` 里找声明（`' + _ST + ':4777`、`:4799`），找不到就记一次失败（`:4812`）；'
+        '计算的定时器不找声明，自己只改这一行的状态，再把一个时钟事件交给传播（`ScheduledTriggerEngine::execute_realtime_trigger`，`:4217`、`:4246`）。'
         '本行自己写三处。(1) ' + _TT + '：领取（`claim_due_triggers_in_tx`，`' + _ST + ':1497`，写 `status`、`lease_owner`、`lease_expires_at_ms`、`updated_at_ms`），'
         '改状态（`mark_trigger_status_in_tx`，`:1911`），存派发进度（`save_trigger_dispatch_progress`，`:1841`），改期（`reschedule_trigger_via_defer_signal`，`:3202`），记失败（`ScheduledTriggerEngine::record_trigger_failure`，`:2313`）；'
         '都是 `UPDATE`，列由语句的源码定，在领取的四列之外还有 `attempts`、`due_at_ms`、`last_error`、`dispatch_progress_json`、`fired_at_ms`。领取按状态、到期时间与租约选行，至多 `limit` 行；其余的按领到的行的 id 改。'
         '(2) 宿主行，经 `ERStorage::compare_and_set_record_in_tx`（SW-013），三处：`ScheduledTriggerEngine::execute_spec_trigger_atomic`（`:3002`）、`ScheduledTriggerEngine::execute_spec_trigger_with_dispatch`（`:3958`）、`ScheduledTriggerEngine::execute_external_process_timeout_trigger`（`:4544`）。'
         '实体是声明的 `host_entity`（`:3005`、`:3961`、`:4547`）；列是声明的 `on_due_patches` 或 `on_expired` 所列的属性，由 `eval_field_patches` 求值，结果的键取自清单（`src/async_computations/field_patch_eval.mbt:1236`），'
-        '编译时已核对每个属性都声明在宿主实体上（`validate_scheduled_triggers`，`src/core/compile.mbt:1770`；`validate_external_processes`，`:1974`）；行是触发器行记的宿主 id。'
+        '编译时已核对每个属性都声明在宿主实体上（`validate_scheduled_triggers`，`src/core/compile.mbt:1770`；`validate_external_processes`，`:1974`）；行是触发器行记的宿主 id；声明换了宿主实体之后，旧的触发器行按同一个 id 落到新宿主上，登记为 OOS-50。'
         '其中声明为 `ExternalBlobRef` 的列，超限的值由同一个方法写进大对象存储（`ERStorage::compare_and_set_record_in_tx_inner`，`src/storage/concurrency_primitives.mbt:194`）。'
         '(3) 外部过程超时的结算标记，经 `ERStorage::set_global_value_in_tx`（`' + _ST + ':4626`，SW-034）：`_RealDictionary_` 的一行，键是固定前缀加声明的名字与宿主 id（`external_process_settled_dict_key`，`:4292`）。'
         '探针 zd2 列出声明触发器的一次运行发出的写语句，其中也有下面各行的写。'
@@ -67,15 +68,15 @@ ROWS.update({
         '按契约 1 C 类「裁定步」的转发行一条，归类引被转发行的归类：两行都是「由声明驱动的框架写」。不带前提。'),
     'TR-016': (_G, 'impl @runtime.RuntimeHook for ExternalProcessEngine :: after_propagation_before_finalize', _CLS,
         _A + _E + '本行（`src/async_computations/external_process.mbt:1110`–`:1324`）的写有一处：调 `ComputationContext::advance_external_process_fence`（`:1272`；`' + _PR + ':1478`，TR-163），把外部过程的宿主行上的围栏列写成新的数。'
-        '那个方法由调用方点名过程、行与数，这里由本行选定。'
-        '过程：逐个取 schema 声明的外部过程（`src/async_computations/external_process.mbt:1145`），宿主实体等于事件的记录名（`:1146`）、声明的触发条件成立的才写。'
+        '过程在 schema 声明的外部过程里逐个取（`src/async_computations/external_process.mbt:1145`），宿主实体须等于事件的记录名（`:1146`）；触发条件是声明的，以事件里的记录为输入。'
         '实体与列由那份声明定：`host_entity` 与 `attempt_fence_property`，更新的补丁是这一列（`' + _PR + ':1517`–`:1519`）。'
         '行与数取自调用方给的事件：行是事件的记录 id（`src/async_computations/external_process.mbt:1275`），数是事件记录里的围栏加一（`:1271`）。'
         '放行不凭计算的属主，也不凭计算绑定：上下文须是给运行期钩子用的（`' + _PR + ':1488`；`ComputationContext::for_runtime_hook`，`:258`），'
         '规则 `authorize_computation_write` 要求没有计算属主，且实体与列就是所点名的外部过程声明的（`' + _WA + ':307`–`:317`）。'
-        '探针 zd1：应用的钩子把借到的上下文与自己造的事件交给本行，变的是声明的围栏列；不是钩子用的上下文被拒绝。'
+        '控制器把这种上下文借给第一阶段的钩子，应用自己的钩子也在内（`Controller::ask_phase1_hooks`，`src/runtime/controller.mbt:3147`）：它可以连同自己造的事件交给本行，由此选定哪一个声明的过程、哪一行、写成几，写的仍是声明的围栏列（探针 zd1）。'
+        '同一个钩子的 `before_commit` 在同一个事务里拿到事务连接，本来就能执行任意 SQL，登记为 OOS-03，与 OOS-23 同理。'
         '引擎的声明须与上下文的 schema 相同（`src/async_computations/external_process.mbt:1115`；`EngineSchema::declared_for`，`src/async_computations/engine_schema.mbt:169`）。'
-        '本行另返回推进围栏产生的事件（`src/async_computations/external_process.mbt:1323`），内核拿去传播（`Controller::ask_phase1_hooks`，`src/runtime/controller.mbt:3155`–`:3156`），由此的写归传播所到的各行；'
+        '本行另返回推进围栏产生的事件（`src/async_computations/external_process.mbt:1323`），内核拿去传播（`src/runtime/controller.mbt:3155`–`:3156`），由此的写归传播所到的各行；'
         '又把待提交的命令登记在引擎的私有字段里（`src/async_computations/external_process.mbt:1321`），由 TR-017 写进框架表。'
         + _MUT + _PA),
     'TR-014': (_G, 'AsyncComputationEngine::cleanup_async_tasks', _CLS,
@@ -96,10 +97,10 @@ ROWS.update({
     'AD-010': (_G, 'impl @runtime.ComputationHandle for AsyncComputationHandle :: id', _CLS,
         _A + _E + '本行（`src/async_computations/handle.mbt:397`–`:399`）交回定义里的 id，一个字符串；不发语句，不交出句柄。'
         '归类按以这个 id 为属主的计算能做的写：上下文的属主取 handle 的 id 与目标（`ComputationOwner::of_handle`，`' + _WA + ':26`），写之前拿它与 schema 对照（`authorize_computation_write`，`:163`）。'
-        '应用不持能力时，这样的 handle 有两条途径进调度器，属主的 id 都取自 schema 的绑定，不取本行交回的（探针 zd4）：'
-        '作为已声明的异步计算登记的（HX-140、HX-141；引擎挂接时也走这里，SC-004），解析时固定成绑定的 id（`ComputationRegistry::resolve_schema_handles`，`' + _PR + ':2199`）；'
-        '由登记的工厂造出的，固定成绑定的 id（`ComputationRegistry::build_handle_from_binding`，`:1927`）。'
-        '不经声明直接登记的入口带 `@kernel.Cap`（`ComputationRegistry::register_handle`，`:1767`）。'
+        '控制器的调度器用的 handle 出自 `ComputationRegistry::resolve_schema_handles`（`Controller::ensure_scheduler`，`src/runtime/controller.mbt:1952`），那里给每个 handle 固定一个 id：'
+        '作为已声明的异步计算登记的（HX-140、HX-141；引擎挂接时也走这里，SC-004），是绑定的 id（`' + _PR + ':2199`）；'
+        '工厂造的，是绑定的 id（`ComputationRegistry::build_handle_from_binding`，`:1927`）；这两种都不取本行交回的（探针 zd4）。'
+        '直接登记的，目标上有声明时是声明的 id，没有时才取本行交回的（`:2203`–`:2210`），这个入口带 `@kernel.Cap`（`ComputationRegistry::register_handle`，`:1767`）。另造一个调度器也要 `@kernel.Cap`（`Scheduler::new`，`src/runtime/scheduler.mbt:1177`）。'
         + _MUT + _PA),
     'AD-011': (_G, 'impl @runtime.ComputationHandle for AsyncComputationHandle :: resolve_target_ids', _CLS,
         _A + _E + '本行（`src/async_computations/handle.mbt:489`–`:526`）交回一个事件要重算的宿主行的 id。自己不发写语句，不交出句柄；归类按以这些行为宿主的写。'

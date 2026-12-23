@@ -132,3 +132,39 @@ src/runtime/protocol.mbt:1993:  self.pinned_id
 src/runtime/protocol.mbt:2199:        pinned_id: declared.id,
 src/runtime/protocol.mbt:2202:      let pinned_id = match declared_ids.get(key) {
 src/runtime/protocol.mbt:2212:      out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+## 8. where the id of a handle is read, where a scheduler is made, and who makes a phase 1 context
+src/async_computations/scheduled_trigger.mbt:1415:      match h.id() {
+src/async_computations/scheduled_trigger.mbt:1435:      let rid = match h.id() {
+src/migration/recompute_executor.mbt:2920:    handle_by_id.set(h.id(), h)
+src/migration/recompute_executor.mbt:2921:    match source_map.node_index.get(h.id()) {
+src/migration/recompute_executor.mbt:2925:        rank_by_ctx.set(h.id(), source_map.topo_rank[idx])
+src/runtime/controller.mbt:1634:  self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1806:      let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/controller.mbt:1938:  let handles = self.registry.resolve_schema_handles(self.schema) catch {
+src/runtime/controller.mbt:1952:      let handles = self.registry.resolve_schema_handles(self.schema, strict~)
+src/runtime/controller.mbt:1953:      let sched = Scheduler::new_with_schema(
+src/runtime/controller.mbt:3184:  let phase1_ctx = ComputationContext::for_runtime_hook(
+src/runtime/protocol.mbt:243:fn ComputationContext::for_runtime_hook(
+src/runtime/protocol.mbt:2169:pub fn ComputationRegistry::resolve_schema_handles(
+src/runtime/protocol.mbt:2190:          h.id() +
+src/runtime/protocol.mbt:2205:          let id = h.id()
+src/runtime/protocol.mbt:2244:    let id = h.id()
+src/runtime/scheduler.mbt:672:    let cid = h.id()
+src/runtime/scheduler.mbt:1176:pub fn Scheduler::new(
+src/runtime/scheduler.mbt:1191:pub fn Scheduler::new_with_schema(
+src/runtime/scheduler.mbt:1532:        handle.id(),
+src/runtime/scheduler.mbt:1566:        handle.id(),
+src/runtime/scheduler.mbt:1576:        handle.id(),
+src/runtime/scheduler.mbt:1584:        handle.id(),
+src/runtime/scheduler.mbt:1592:            handle.id(),
+src/runtime/scheduler.mbt:1601:            computation=handle.id(),
+src/runtime/scheduler.mbt:1613:        handle.id(),
+src/runtime/scheduler.mbt:1619:          authorize_output_write(ctx, handle.id(), GlobalValue(key~))
+src/runtime/scheduler.mbt:1634:            handle.id(),
+src/runtime/scheduler.mbt:1644:              handle.id(),
+src/runtime/scheduler.mbt:1653:              computation=handle.id(),
+src/runtime/scheduler.mbt:1707:        if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
+src/runtime/scheduler.mbt:1802:        if any_async_hook_skips_setup(async_hooks, handle.id(), target) {
+src/runtime/scheduler.mbt:2192:                handle.id(),
+src/runtime/scheduler.mbt:2229:                    handle.id(),
+src/runtime/write_authorization.mbt:26:  { id: handle.id(), target: handle.target().owned_copy(), }

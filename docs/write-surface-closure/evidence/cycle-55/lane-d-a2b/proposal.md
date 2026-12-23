@@ -23,23 +23,24 @@
 - TR-016：`evidence/cycle-54/lane-a-acceptor/acceptance.md` 的「口径」第 2 条。
 - AD-006、AD-007、AD-010、AD-011：N-190 (2)。TR-014、AD-008：N-190 (3)、N-191、N-198 (4)。TR-036、TR-038、TR-039：N-180 (3)、N-189。
 
-## 4. 有疑问的行
+## 4. 请验收者单独看的行
 
-1. **TR-016**：它写的行与数取自调用方给的事件，应用的钩子可以拿借到的上下文与自造的事件调用它（探针 zd1）。这一点对归类有没有影响，请验收者单独看。
-2. **AD-010**：依据说应用不持能力时有两条途径使这样的 handle 进调度器，是读码数出来的，请找第三条。
+- TR-016：探针 zd1。有一点已用消息报给主 agent，内容与我的读法有关，验收者裁完再问。
+- AD-010：`facts.txt` 第 8 节，探针 zd4。
+- 合入时要重核哪些行，见 `rows.md` 末尾（写着归类，裁完再看）。
 
 ## 5. 核对
 
 | 项 | 命令（仓库根） | 结果 |
 |---|---|---|
-| 三张表里恰好变本步的行、归类取值合法、位置都对得上 `b6663a91`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-a2b/check.py 16a392ce TR-036,TR-038,TR-039,TR-006,TR-023,TR-024,TR-016,TR-014,AD-008,AD-006,AD-007,AD-010,AD-011` | 13 行、174 个位置、错误 0 |
+| 三张表里恰好变本步的行、归类取值合法、位置都对得上 `b6663a91`、依据写出每个位置所在声明的名字 | `python3 -B docs/write-surface-closure/evidence/cycle-55/lane-d-a2b/check.py 16a392ce TR-036,TR-038,TR-039,TR-006,TR-023,TR-024,TR-016,TR-014,AD-008,AD-006,AD-007,AD-010,AD-011` | 13 行、181 个位置、错误 0 |
 | 重新生成 | `bash docs/write-surface-closure/evidence/cycle-30/regen.sh WORKTREE <目录>` | 再生成一次相同，违例 0 |
 | 两份人口文件的位置 | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/population/positions.py` | 错误 0 |
 | 契约 1 B (3) | `python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/closing_rows.py` | 退出 0 |
 | 依据用的事实 | `bash docs/write-surface-closure/evidence/cycle-55/lane-d-a2b/facts.sh b6663a91` | `facts.txt` |
 | 探针 | `probe.txt` 第一行所写的命令，在自己的克隆里 | `probe.txt`：native、SQLite，4 个通过 |
 
-`population.md` 里另有随之变的计数、第 6 节的一组与附录 H 的同样 13 行，`check.py` 逐行打印前两种。引到的声明没有一个在 `src/runtime/context_tx.mbt` 或 `src/runtime/loan.mbt` 里。
+`population.md` 里另有随之变的计数、第 6 节的一组与附录 H 的同样 13 行，`check.py` 逐行打印前两种。引到的位置没有一个在 `src/runtime/context_tx.mbt` 或 `src/runtime/loan.mbt` 里；间接用到的见 `rows.md` 末尾。
 
 ## 6. 没有验证的
 
