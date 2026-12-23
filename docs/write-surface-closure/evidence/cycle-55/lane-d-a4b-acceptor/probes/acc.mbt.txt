@@ -152,6 +152,9 @@ async fn zh_one(
     }
   }
   zg_say("\{label} Src \{zg_dump(inner, "Src")}")
+  if !at_once {
+    zg_say("\{label} on \{pick} tasks \{engine.list_tasks(driver, pick).map(t => @debug.to_string(t.status))}")
+  }
   if pick == "w" {
     zg_say("\{label} Ln \{zg_dump(inner, "rel_Ln")}")
   }
@@ -302,4 +305,71 @@ async test "zh6 a patch of a trigger on a property named as the column of the fo
   }
   zg_say("zh6 \{r}")
   zg_say("zh6 after \{zg_dump(driver, "Kid")}")
+}
+
+///|
+/// Rows made for an entity whose property is named as the physical foreign key of a relation on it.
+async test "zh7 rows of an entity target with the column of the foreign key" {
+  let schema = (declared : Bool) => {
+    let props = [@core.Property::string("v", nullable=true)]
+    if declared {
+      props.push(@core.Property::string("fk_parent_id", nullable=true))
+    }
+    @core.Schema::compile([
+      @core.SchemaModule::new("zk",
+        entities=[
+          @core.Entity::new("Kid", properties=props),
+          @core.Entity::new("Par", properties=[]),
+          @core.Entity::new("Src", properties=[]),
+        ],
+        relations=[@core.Relation::new(source="Kid", source_property="parent", target="Par", target_property="kids", cardinality=@core.Cardinality::ManyToOne)],
+        interactions=[@core.Interaction::public(name="zg_make", action=@core.Action::new("zg_make", kind=@core.ActionKind::Custom("custom")))],
+        computation_bindings=[
+          @core.ComputationBinding::new(
+            id=Some("c_kid"),
+            target=@core.BindingTarget::Entity("Kid"),
+            spec=@core.ComputationSpec::Custom(@core.CustomComputationSpec::new(name="kid_custom", async_config=Some(@core.AsyncConfig::new()))),
+          ),
+        ],
+      ),
+    ])
+  }
+  for field in ["parent", "fk_parent_id"] {
+    for declared in [false, true] {
+      let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+      let r = try {
+        let engine_on = (s : @core.Schema, mode : @runtime.SetupMode) => {
+          let ctrl = @runtime.Controller::new(s, driver)
+          let engine = AsyncComputationEngine::new()
+          engine.register(
+            zg_def("kid", Entity("Kid"), ["Src"], () => Async(args=Json::null(), freshness_key=None), () => {
+              EntityRecords([Map([("v", @driver.SqlValue::Text("r")), (field, @driver.SqlValue::Text("p2"))])])
+            }, { val: false }),
+          )
+          engine.attach(ctrl)
+          ctrl.setup_with_mode(mode)
+          (ctrl, engine)
+        }
+        let _ = engine_on(schema(false), @runtime.SetupMode::Default)
+        let _ = driver.execute("INSERT INTO \"Par\" (\"id\") VALUES ('p1'), ('p2')", [])
+        let (ctrl, engine) = engine_on(schema(declared), @runtime.SetupMode::Attach)
+        ctrl.register_action("zg_make", async fn(a, ic) { let _ = a.create_fact("Src", ic.payload) })
+        zg_make_plain(ctrl)
+        let id = engine.list_tasks(driver, "kid")[0].id
+        let _ = engine.complete_task_as_worker(driver, "kid", id, Json::null())
+        @debug.to_string(engine.handle_async_return(ctrl, "kid", id))
+      } catch {
+        err => @debug.to_string(err)
+      }
+      zg_say("zh7 field \{field}, fk_parent_id declared \{declared}: \{r}")
+      let rows = zg_dump(driver, "Kid") catch { _ => ["no table"] }
+      zg_say("zh7 field \{field}, fk_parent_id declared \{declared}: rows \{rows}")
+      driver.close()
+    }
+  }
+}
+
+///|
+async fn zg_make_plain(ctrl : @runtime.Controller) -> Unit {
+  let _ = ctrl.dispatch("zg_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text("s"))])))
 }
