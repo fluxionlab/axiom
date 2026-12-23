@@ -85,3 +85,28 @@ async test "zn2 the same, PostgreSQL" {
     @driver.with_isolated_pg_db("a6b_acc", async fn(db) { zn_run(db, promote, removed, "pg promote=" + promote.to_string() + " removed=" + removed.to_string()) })
   }
 }
+
+///|
+/// Not a write-surface question: the dictionary table as the migration declares it, when the database has none.
+async test "zn3 the dictionary table the migration creates, SQLite" {
+  let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let engine = MigrationEngine::new()
+  let schema = (extra : Bool) => {
+    let properties = [@core.Property::int("n", nullable=false)]
+    if extra {
+      properties.push(@core.Property::string("fresh", nullable=true))
+    }
+    @core.Schema::new(entities=[@core.Entity::new("ZnHost", properties~)])
+  }
+  let _ = engine.setup(@runtime.Controller::new(schema(false), drv), options=SetupMigrationOptions::install())
+  println("ZN|zn3|installed|" + zn_columns(drv, "_RealDictionary_"))
+  let _ = drv.execute("DROP TABLE \"_RealDictionary_\"", [])
+  let c2 = @runtime.Controller::new(schema(true), drv)
+  let diff = engine.generate_migration_diff(c2)
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, c02_default_decisions(diff)))),
+  )
+  println("ZN|zn3|created by migrate|" + zn_columns(drv, "_RealDictionary_"))
+  drv.close()
+}

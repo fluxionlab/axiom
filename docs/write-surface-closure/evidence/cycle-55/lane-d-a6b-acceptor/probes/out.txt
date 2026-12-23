@@ -47,7 +47,14 @@ Total tests: 1, passed: 1, failed: 0.
 # }
 # Total tests: 1, passed: 1, failed: 0.
 
-# shapes of every statement of migrate over ten existing test files and zn_acc, both databases
+# zn3, run by itself afterwards
+ZN|zn3|installed|key,value_type,value_int,value_float,value_text,value_bytes
+ZN|zn3|created by migrate|key,value_type,value_text
+Total tests: 1, passed: 1, failed: 0.
+
+# shapes of every statement of migrate over ten existing test files and zn1, zn2, both databases
+# <t>: any table of an entity or a relation; which one is not told apart
+# check, DELETE FROM _MigrationLock_: the lock released after the check refused the approval (the next line of the record is another call)
 begin	dry	{'calls of migrate': 12}
 begin	run	{'calls of migrate': 901}
 check	ALTER TABLE <t> ADD COLUMN	{'sqlite.tx': 11, 'pg.tx': 11}
