@@ -22,15 +22,15 @@ def _notify(call):
 
 
 # The three outcomes the engine only renames.
-def _renamed(decl, branch, output, row):
+def _renamed(decl, branch):
     return (_A + _E + '本行是异步定义的 `compute` 交回的结果的一个变体（`src/async_computations/pkg.generated.mbti:' + decl + '`），不带表名、列名与变更种类。'
-            '内核处理它的位置有一处：`execute_compute_outcome_in_tx` 的这一分支（`src/async_computations/handle.mbt:' + branch + '`），由 `AsyncComputationHandle` 的两个计算方法调用（`:519`、`:533`）。'
-            '这一分支不发语句，把它换成 `ComputationOutput::' + output + '` 交回，此后的应用归 ' + row + '。' + _RUN + '。' + _PA)
+            '内核处理它的位置有一处（facts.txt 第 8 节）：`execute_compute_outcome_in_tx` 的这一分支（`src/async_computations/handle.mbt:' + branch + '`），由 `AsyncComputationHandle` 的两个计算方法调用（`:519`、`:533`）。'
+            '这一分支不发语句，把它换成 `ComputationOutput` 的一个变体交回，换成哪一种由 facts.txt 第 2 节给出；此后的应用归那一种的行，即 OV-001、OV-003、OV-004 之一。' + _RUN + '。' + _PA)
 
 
 # The two outcomes that replace the rows of the target.
 def _replaced(body):
-    return (_A + _E + '本行是异步定义的 `compute` 交回的结果的一个变体。内核应用它的位置有一处：`execute_compute_outcome_in_tx` 的这一分支' + body + _RUN + '。' + _PA)
+    return (_A + _E + '本行是异步定义的 `compute` 交回的结果的一个变体。内核应用它的位置有一处（facts.txt 第 8 节）：`execute_compute_outcome_in_tx` 的这一分支' + body + _RUN + '。' + _PA)
 
 
 # The places a handle passes on its way to the scheduler.
@@ -40,8 +40,9 @@ def _source(body):
 
 _BY_HANDLE = '自己不写；归类按这些 handle 运行时放行的写。'
 _OWNER = ('调度器运行一个 handle 时，上下文的属主取 handle 的 id 与目标（`src/runtime/scheduler.mbt:1686`、`:1914`、`:2039`；`src/runtime/write_authorization.mbt:30`），'
-          '它经上下文与输出做的写以这个属主问规则 `authorize_computation_write`（`src/runtime/write_authorization.mbt:170`），不符即抛错。')
-_MIGRATION = '迁移也运行 `resolve_schema_handles` 交回的 handle，属主取法相同（`src/migration/keyset_batch.mbt:1586`、`:1682`，`src/migration/recompute_executor.mbt:4066`）。'
+          '它经上下文的写方法做的写，与调度器按它的输出写目标的写，都先以这个属主问规则 `authorize_computation_write`（`src/runtime/write_authorization.mbt:170`），不符即抛错（facts.txt 第 7 节；`src/runtime/scheduler.mbt:1437`、`:1603`）。'
+          '应用输出时另通知异步钩子（`src/runtime/async_hook.mbt:88`），那里的写归 TR-008 与 HX-063。')
+_MIGRATION = '迁移也运行 `resolve_schema_handles` 交回的 handle，上下文的属主取法相同（`src/migration/keyset_batch.mbt:1586`、`:1682`，`src/migration/recompute_executor.mbt:4066`）；按输出写目标时，属主取自 schema 的绑定（`src/migration/computation_writes.mbt:5`）。'
 
 GROUPS += [
     ('M-04 第 (8) 步 A5 第一部分', _G,
@@ -52,7 +53,7 @@ GROUPS += [
 
 ROWS.update({
     'OV-001': (_G, 'ComputationOutput::Value(@driver.SqlValue)', _CLS,
-        _A + _E + '本行是计算交给内核应用的输出变体，带一个值（`src/runtime/protocol.mbt:104`，`src/runtime/pkg.generated.mbti:276`）。内核应用它的位置有两处。'
+        _A + _E + '本行是计算交给内核应用的输出变体，带一个值（`src/runtime/protocol.mbt:104`，`src/runtime/pkg.generated.mbti:276`）。内核应用它的位置有两处（facts.txt 第 8 节）。'
         '(1) 运行期：`apply_computation_output` 的这一分支（`src/runtime/scheduler.mbt:1590`）按目标写。目标是字典项时，写 `_RealDictionary_` 里这个键的一行（`:1604`），写之前以这个键问规则（`:1603`，请求种类 `GlobalValue`）；'
         '目标是一列，或是只有一列的一组列时，经 `apply_record_patch_in_tx` 写这一列（`:1617`、`:1627`），它以这一列问规则（`:1437`，请求种类 `RecordColumns`）；目标是几列时抛错（`:1636`），是实体或关系时不写（`:1641`）。'
         + _notify('1594') +
@@ -62,27 +63,27 @@ ROWS.update({
         '写集：字典项的一行，列是 `key`、`value_type` 与四个存值的列，都是源码里的常量（SW-034；`src/storage/global_state.mbt:255`–`:260`）；或目标所在记录的一行里目标的那一列（实体 SW-036，关系 SW-039），行是内核运行这个计算的那一行；那一列是 `_isDeleted_` 而值为真时，改为删这一行（SW-027、SW-029；`src/runtime/scheduler.mbt:1444`、`src/migration/computation_writes.mbt:79`）。'
         '生命周期后果是附录 F SW-027 行「由声明决定」的全部对象。SW-036 的 K4（外键列）只在目标自己就是那一列时写得到；那一列声明为 `ExternalBlobRef` 时，载荷写进大对象存储（K5），是列取值的一部分。值由计算给。' + _PA),
     'OV-003': (_G, 'ComputationOutput::Mutations(Array[@storage.RecordMutationEvent])', _CLS,
-        _A + _E + '本行是计算交给内核应用的输出变体，在 8efac751 上没有载荷（`src/runtime/protocol.mbt:106`，`src/runtime/pkg.generated.mbti:278`），给不出表、列、行与值。内核应用它的位置有两处。'
+        _A + _E + '本行是计算交给内核应用的输出变体，在 8efac751 上没有载荷（`src/runtime/protocol.mbt:106`，`src/runtime/pkg.generated.mbti:278`），给不出表、列、行与值。内核应用它的位置有两处（facts.txt 第 8 节）。'
         '(1) 运行期：`apply_computation_output` 的这一分支（`src/runtime/scheduler.mbt:1556`）自己不发语句。' + _notify('1557') +
         '交给钩子的目标与宿主 id 是内核运行这个计算时用的（`src/runtime/scheduler.mbt:1531`、`:1562`），不取自输出。'
         '(2) 迁移：`apply_migration_computation_output_in_tx` 的这一分支什么都不做（`src/migration/recompute_executor.mbt:2699`）。'
         '计算自己经上下文做的写归上下文的各个写方法，内核收下它们的事件不看变体（`src/runtime/scheduler.mbt:1532`、`src/migration/recompute_executor.mbt:2658`）。' + _RUN + '。' + _PA),
     'OV-004': (_G, 'ComputationOutput::Skip', _CLS,
-        _A + _E + '本行是计算交给内核应用的输出变体，没有载荷（`src/runtime/protocol.mbt:107`，`src/runtime/pkg.generated.mbti:279`）。内核应用它的位置有两处。'
+        _A + _E + '本行是计算交给内核应用的输出变体，没有载荷（`src/runtime/protocol.mbt:107`，`src/runtime/pkg.generated.mbti:279`）。内核应用它的位置有两处（facts.txt 第 8 节）。'
         '(1) 运行期：`apply_computation_output` 的这一分支什么都不做（`src/runtime/scheduler.mbt:1534`）。'
         '(2) 迁移：`apply_migration_computation_output_in_tx` 的这一分支（`src/migration/recompute_executor.mbt:2660`）在参数 `skip_as_null` 为真时，把目标的各列置空：目标是一组列时写全部的列（`:2670`），是一列时写这一列（`:2677`、`:2626`）。'
-        '四个调用处里，两处给假（`:4100`，`src/migration/keyset_batch.mbt:1600`）；另两处在目标是一列或一组列的一支里，迁移以重算接管已有的列、且计算不是 Lookup 时给真（`src/migration/recompute_executor.mbt:4145`，`src/migration/keyset_batch.mbt:1701`）。'
+        '四个调用处里，两处给假（`:4100`，`src/migration/keyset_batch.mbt:1600`）；另两处在属主的目标是一列或一组列的一支里（分支按属主的目标选，`src/migration/recompute_executor.mbt:3516`、`src/migration/keyset_batch.mbt:793`），迁移以重算接管已有的列、且计算不是 Lookup 时给真（`src/migration/recompute_executor.mbt:4145`，`src/migration/keyset_batch.mbt:1701`）。'
         '写经 `write_computation_columns_in_tx`，它第一句就以这些列问规则（`src/migration/computation_writes.mbt:61`，请求种类 `RecordColumns`）。' + _RULE +
         '目标由声明定：迁移用的属主取自 schema 的绑定（`src/migration/computation_writes.mbt:5`）。'
         '写集：目标所在记录的一行里目标的各列（实体 SW-036，关系 SW-039），行是迁移重算的那一行，值是源码里的空值；空值不算删除（`src/runtime/scheduler.mbt:1333`），所以不删行。SW-036 的 K4（外键列）只在它是目标自己的列时写得到。' + _PA),
-    'OV-007': (_G, 'AsyncComputeOutcome::SyncValue(@driver.SqlValue)', _CLS, _renamed('110', '302', 'Value', 'OV-001')),
-    'OV-010': (_G, 'AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])', _CLS, _renamed('113', '303', 'Mutations', 'OV-003')),
-    'OV-013': (_G, 'AsyncComputeOutcome::Skip', _CLS, _renamed('116', '301', 'Skip', 'OV-004')),
+    'OV-007': (_G, 'AsyncComputeOutcome::SyncValue(@driver.SqlValue)', _CLS, _renamed('110', '302')),
+    'OV-010': (_G, 'AsyncComputeOutcome::SyncMutations(Array[@storage.RecordMutationEvent])', _CLS, _renamed('113', '303')),
+    'OV-013': (_G, 'AsyncComputeOutcome::Skip', _CLS, _renamed('116', '301')),
     'OV-008': (_G, 'AsyncComputeOutcome::SyncEntityRecords(Array[Map[String, @driver.SqlValue]])', _CLS, _replaced(
         '（`src/async_computations/handle.mbt:304`），它带的是一批行（`src/async_computations/pkg.generated.mbti:111`）。'
         '这一分支调 `apply_return_result_in_tx`（`src/async_computations/handle.mbt:305`）：定义的目标是实体时由 `replace_entity_records_in_tx`（`:133`）写，不是实体时抛错（`:222`）。'
         '写有两种，都经上下文的写方法：删这个实体的全部行（`:139`），归 TR-154；按给的各行建行（`:141`），归 TR-151。然后交回 `ComputationOutput::Mutations`（`:312`），归 OV-003。'
-        '实体名取自定义的目标，行的列与值由计算给。两个方法写之前以这个实体名与所给的列问规则（`src/runtime/protocol.mbt:1048`、`:863`）：实体不是属主的目标，或有一列是外键、归别的声明拥有，即拒绝（`src/runtime/write_authorization.mbt:223`、`:229`）。')),
+        '实体名取自定义的目标，行的列与值由计算给。两个方法写之前以这个实体名与所给的列问规则（`src/runtime/protocol.mbt:1048`、`:863`）：实体不是属主的目标，或有一列是外键或归别的声明拥有，即拒绝（`src/runtime/write_authorization.mbt:223`、`:229`）。')),
     'OV-009': (_G, 'AsyncComputeOutcome::SyncRelationLinks(Array[AsyncRelationLink])', _CLS, _replaced(
         '（`src/async_computations/handle.mbt:314`），它带的是一批连接（`src/async_computations/pkg.generated.mbti:112`）。'
         '这一分支调 `apply_return_result_in_tx`（`src/async_computations/handle.mbt:315`）：定义的目标是关系时由 `replace_relation_links_in_tx`（`:147`）写，不是关系时抛错（`:232`）。'
@@ -90,7 +91,7 @@ ROWS.update({
         '关系名取自定义的目标，连接的两端、附带属性与值由计算给。两个方法写之前以这个关系名与所给的属性问规则（`src/runtime/protocol.mbt:1141`、`:1075`）：关系不是属主的目标，或有一个属性归别的声明拥有，即拒绝（`src/runtime/write_authorization.mbt:237`、`:242`）。')),
     'SC-001': (_G, '调度器构造点', _CLS, _source(
         '本行在私有函数 `Controller::ensure_scheduler` 里（`src/runtime/controller.mbt:1882`）：用 `resolve_schema_handles` 的结果（`:1881`）造控制器的调度器。' + _BY_HANDLE + _OWNER +
-        '调度器存的是这个数组的副本，字段私有（`src/runtime/scheduler.mbt:1169`、`:1199`）。每个 handle 的 id 与目标在解析时固定：按声明登记的与工厂造的，固定成 schema 的绑定所定的（`src/runtime/protocol.mbt:2039`、`:1789`），来源归 SC-002 与 SC-003；'
+        '调度器存的是这个数组的副本，字段私有（`src/runtime/scheduler.mbt:1169`、`:1199`）；公开字段 `source_map`（`:1168`）应用能改，登记为 OOS-11，它定哪个 handle 因哪个事件运行，属主仍取自运行的那个 handle。每个 handle 的 id 与目标在解析时固定：按声明登记的与工厂造的，固定成 schema 的绑定所定的（`src/runtime/protocol.mbt:2039`、`:1789`），来源归 SC-002 与 SC-003；'
         + _CAPS + '。' + _PA)),
     'SC-002': (_G, 'resolve_schema_handles 第 1 个来源', _CLS, _source(
         '本行是 `resolve_schema_handles` 遍历注册表里直接交来的 handle 的一段（`src/runtime/protocol.mbt:2026`）。' + _BY_HANDLE + _OWNER + _MIGRATION +

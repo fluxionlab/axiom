@@ -116,3 +116,83 @@ src/runtime/scheduler.mbt:1686:      Some(ComputationOwner::of_handle(handle)),
 src/runtime/scheduler.mbt:1914:        Some(ComputationOwner::of_handle(t_handle)),
 src/runtime/scheduler.mbt:2039:        Some(ComputationOwner::of_handle(handle)),
 src/runtime/write_authorization.mbt:30:pub fn ComputationOwner::of_handle(
+## 7. the methods of the context that write, and where each asks the rule (own_state_key asks it for the state of a computation)
+src/runtime/protocol.mbt:506	pub async fn ComputationContext::schedule_timer	line 515: self.authorize_write(Timer(host_id~))
+src/runtime/protocol.mbt:541	pub fn ComputationContext::require_own_timer	line 549: self.authorize_write(Timer(host_id~))
+src/runtime/protocol.mbt:719	fn ComputationContext::own_state_key	line 724: self.authorize_write(InternalState(family~))
+src/runtime/protocol.mbt:734	pub async fn ComputationContext::get_internal_state	line 738: let key = self.own_state_key(slot)
+src/runtime/protocol.mbt:749	pub async fn ComputationContext::lock_internal_state	line 753: let key = self.own_state_key(slot)
+src/runtime/protocol.mbt:761	pub async fn ComputationContext::set_internal_state	line 767: let key = self.own_state_key(slot)
+src/runtime/protocol.mbt:777	pub async fn ComputationContext::atomic_compare_and_set_internal_state	line 784: let key = self.own_state_key(slot)
+src/runtime/protocol.mbt:800	pub async fn ComputationContext::atomic_increment_internal_state	line 805: let key = self.own_state_key(slot)
+src/runtime/protocol.mbt:833	pub async fn ComputationContext::set_owned_global_value	line 838: self.authorize_write(GlobalValue(key~))
+src/runtime/protocol.mbt:856	pub async fn ComputationContext::create_owned_entity	line 863: self.authorize_write(
+src/runtime/protocol.mbt:930	pub async fn ComputationContext::update_owned_entity	line 940: self.authorize_write(
+src/runtime/protocol.mbt:975	pub async fn ComputationContext::upsert_owned_entity_by_key	line 984: self.authorize_write(
+src/runtime/protocol.mbt:1041	pub async fn ComputationContext::delete_owned_entity	line 1048: self.authorize_write(EntityRows(entity=entity_name, columns=
+src/runtime/protocol.mbt:1066	pub async fn ComputationContext::create_owned_relation	line 1075: self.authorize_write(
+src/runtime/protocol.mbt:1097	pub async fn ComputationContext::update_owned_relation_by_id	line 1105: self.authorize_write(
+src/runtime/protocol.mbt:1134	pub async fn ComputationContext::delete_owned_relation	line 1141: self.authorize_write(RelationLinks(relation=relation_name, c
+src/runtime/protocol.mbt:1164	pub async fn ComputationContext::ensure_group_host_by_key	line 1173: self.authorize_write(
+src/runtime/protocol.mbt:1205	pub async fn ComputationContext::update_owned_property	line 1213: self.authorize_write(RecordColumns(record=record_name, colum
+src/runtime/protocol.mbt:1246	pub async fn ComputationContext::atomic_delta_owned	line 1255: self.authorize_write(
+src/runtime/protocol.mbt:1276	pub async fn ComputationContext::compare_and_set_owned	line 1288: self.authorize_write(
+src/runtime/protocol.mbt:1312	pub async fn ComputationContext::compare_and_set_relation_owned	line 1323: self.authorize_write(
+src/runtime/protocol.mbt:1347	pub async fn ComputationContext::advance_external_process_fence	line 1376: self.authorize_write(
+   the calls with the capability in the methods of the context, by the method that holds them
+src/runtime/protocol.mbt:749	pub async fn ComputationContext::lock_internal_state	line 754
+src/runtime/protocol.mbt:761	pub async fn ComputationContext::set_internal_state	line 768
+src/runtime/protocol.mbt:777	pub async fn ComputationContext::atomic_compare_and_set_internal_state	line 786
+src/runtime/protocol.mbt:800	pub async fn ComputationContext::atomic_increment_internal_state	line 807
+src/runtime/protocol.mbt:833	pub async fn ComputationContext::set_owned_global_value	line 840
+src/runtime/protocol.mbt:856	pub async fn ComputationContext::create_owned_entity	line 868
+src/runtime/protocol.mbt:930	pub async fn ComputationContext::update_owned_entity	line 954
+src/runtime/protocol.mbt:1041	pub async fn ComputationContext::delete_owned_entity	line 1052
+src/runtime/protocol.mbt:1066	pub async fn ComputationContext::create_owned_relation	line 1080
+src/runtime/protocol.mbt:1097	pub async fn ComputationContext::update_owned_relation_by_id	line 1119
+src/runtime/protocol.mbt:1134	pub async fn ComputationContext::delete_owned_relation	line 1145
+src/runtime/protocol.mbt:1205	pub async fn ComputationContext::update_owned_property	line 1220
+src/runtime/protocol.mbt:1205	pub async fn ComputationContext::update_owned_property	line 1231
+src/runtime/protocol.mbt:1246	pub async fn ComputationContext::atomic_delta_owned	line 1261
+src/runtime/protocol.mbt:1276	pub async fn ComputationContext::compare_and_set_owned	line 1294
+src/runtime/protocol.mbt:1312	pub async fn ComputationContext::compare_and_set_relation_owned	line 1329
+src/runtime/protocol.mbt:1347	pub async fn ComputationContext::advance_external_process_fence	line 1384
+## 8. every place of src that tells the variants of ComputationOutput or AsyncComputeOutcome apart
+src/async_computations/handle.mbt:301:    AsyncComputeOutcome::Skip => @runtime.ComputationOutput::Skip
+src/async_computations/handle.mbt:302:    AsyncComputeOutcome::SyncValue(v) => @runtime.ComputationOutput::Value(v)
+src/async_computations/handle.mbt:303:    AsyncComputeOutcome::SyncMutations => @runtime.ComputationOutput::Mutations
+src/async_computations/handle.mbt:304:    AsyncComputeOutcome::SyncEntityRecords(records) => {
+src/async_computations/handle.mbt:314:    AsyncComputeOutcome::SyncRelationLinks(links) => {
+src/async_computations/handle.mbt:324:    AsyncComputeOutcome::Resolved(result~, args~) => {
+src/async_computations/handle.mbt:347:    AsyncComputeOutcome::Async(args~, freshness_key~) => {
+src/computations/agg_common.mbt:1031:      @runtime.ComputationOutput::Mutations => trace.record_incremental()
+src/computations/count.mbt:290:                @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/custom.mbt:313:          @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/custom.mbt:344:        @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/custom.mbt:399:        @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/custom.mbt:400:        @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+src/computations/custom.mbt:442:        @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/custom.mbt:443:        @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+src/computations/extremum.mbt:2192:              @runtime.ComputationOutput::Skip => ()
+src/computations/real_dictionary.mbt:280:        @runtime.ComputationOutput::Skip => self.trace.record_skip()
+src/computations/real_dictionary.mbt:281:        @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+src/computations/summation.mbt:278:                  @runtime.ComputationOutput::Skip => trace.record_skip()
+src/computations/summation.mbt:400:                  @runtime.ComputationOutput::Skip => trace.record_skip()
+src/computations/summation.mbt:535:                  @runtime.ComputationOutput::Skip => trace.record_skip()
+src/migration/recompute_executor.mbt:2660:    @runtime.ComputationOutput::Skip =>
+src/migration/recompute_executor.mbt:2688:    @runtime.ComputationOutput::FullRecomputeFallback(_) => ()
+src/migration/recompute_executor.mbt:2689:    @runtime.ComputationOutput::AsyncScheduled(_) =>
+src/migration/recompute_executor.mbt:2699:    @runtime.ComputationOutput::Mutations => ()
+src/migration/recompute_executor.mbt:2700:    @runtime.ComputationOutput::RecordPatch(patch) =>
+src/migration/recompute_executor.mbt:2712:    @runtime.ComputationOutput::Value(new_val) =>
+src/runtime/scheduler.mbt:1534:    ComputationOutput::Skip => ()
+src/runtime/scheduler.mbt:1535:    ComputationOutput::FullRecomputeFallback(_) => ()
+src/runtime/scheduler.mbt:1536:    ComputationOutput::AsyncScheduled(payload) => {
+src/runtime/scheduler.mbt:1556:    ComputationOutput::Mutations =>
+src/runtime/scheduler.mbt:1564:    ComputationOutput::RecordPatch(patch) => {
+src/runtime/scheduler.mbt:1590:    ComputationOutput::Value(new_val) => {
+src/runtime/scheduler.mbt:2280:                    ComputationOutput::FullRecomputeFallback(_) => {
+src/runtime/scheduler.mbt:2304:                ComputationOutput::FullRecomputeFallback(_) =>
+src/runtime/protocol.mbt:358:    RecordPatch(patch) => RecordPatch(patch.copy())
+src/runtime/protocol.mbt:359:    AsyncScheduled(payload) => AsyncScheduled(detached_json(payload))
+src/runtime/protocol.mbt:360:    Value(_) | Mutations | Skip | FullRecomputeFallback(_) => self
