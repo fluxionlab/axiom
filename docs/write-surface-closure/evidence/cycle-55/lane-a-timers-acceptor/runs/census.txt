@@ -1,0 +1,114 @@
+# at a2c35218, src only
+
+## 建表语句
+a2c35218:src/async_computations/ddl.mbt:298:  let create_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:38:  let create_table = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:185:  let create_table = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/column_promotion.mbt:1008:      let create_sql = "CREATE TABLE " +
+a2c35218:src/migration/column_promotion.mbt:1134:          let create_sql = "CREATE TABLE " +
+a2c35218:src/migration/ddl_executor.mbt:188:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:398:      let create_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:916:  let create_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:1194:  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:1206:    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:1549:  let dict_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/ddl_executor.mbt:1565:    let seq_sql = "CREATE SEQUENCE IF NOT EXISTS " +
+a2c35218:src/migration/lock.mbt:35:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/manifest.mbt:4278:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/run_state.mbt:238:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/migration/run_state.mbt:267:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/storage/er_storage.mbt:600:      let seq_ddl = "CREATE SEQUENCE IF NOT EXISTS " +
+a2c35218:src/storage/global_state.mbt:16:  let sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/storage/idempotency.mbt:58:  let sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/storage/sql_compiler.mbt:304:  "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/storage/sql_compiler.mbt:444:      let create_sql = "CREATE TABLE IF NOT EXISTS " +
+a2c35218:src/storage/table_map.mbt:1245:  // columns honor declared `nullable=false` in physical DB `CREATE TABLE` DDL while
+
+## 框架表的列
+a2c35218:src/async_computations/managed_effects_ddl.mbt:43:    d.quote_identifier("spec_name") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:45:    d.quote_identifier("topic") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:53:    d.quote_identifier("interaction_name") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:130:    d.quote_identifier("topic") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:190:    d.quote_identifier("trigger_key") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:194:    d.quote_identifier("spec_name") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:196:    d.quote_identifier("host_entity") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:288:    d.quote_identifier("host_entity") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:300:    d.quote_identifier("spec_name") +
+a2c35218:src/async_computations/managed_effects_ddl.mbt:302:    d.quote_identifier("host_entity") +
+a2c35218:src/storage/global_state.mbt:19:    d.quote_identifier("key") +
+a2c35218:src/storage/global_state.mbt:164:    d.quote_identifier("key") +
+a2c35218:src/storage/global_state.mbt:178:    d.quote_identifier("key") +
+a2c35218:src/storage/global_state.mbt:296:  let k = d.quote_identifier("key")
+a2c35218:src/storage/idempotency.mbt:57:  let qkey = d.quote_identifier("idempotency_key")
+a2c35218:src/storage/idempotency.mbt:178:    d.quote_identifier("idempotency_key") +
+a2c35218:src/storage/idempotency.mbt:198:    d.quote_identifier("idempotency_key") +
+a2c35218:src/storage/idempotency.mbt:234:  let qkey = d.quote_identifier("idempotency_key")
+a2c35218:src/storage/idempotency.mbt:374:    d.quote_identifier("idempotency_key") +
+a2c35218:src/storage/idempotency.mbt:426:  let qkey = d.quote_identifier("idempotency_key")
+
+## 存着计算 id 的列或值：computation_id 出现在写库语句附近
+a2c35218:src/async_computations/scheduled_trigger.mbt:1096:    spec_name=request.computation_id,
+
+## 判定有没有换主人
+a2c35218:src/migration/computation_succession.mbt:13:  .all(same => same.id != c.id || same.data_context != c.data_context)
+a2c35218:src/migration/computation_succession.mbt:66:  let moved = next.computations.filter(c => previous.lacks(c))
+a2c35218:src/migration/computation_succession.mbt:75:  let gone = previous.computations.filter(c => next.lacks(c))
+a2c35218:src/migration/computation_succession.mbt:167:      .find_first(p => p.data_context == c.data_context)
+a2c35218:src/migration/computation_succession.mbt:169:      !(earlier.id == c.id && keeps_account_of_rows(earlier)) {
+a2c35218:src/migration/diff.mbt:2458:        if c.data_context == comp.data_context {
+a2c35218:src/migration/diff.mbt:2479:        if c.data_context == comp.data_context {
+a2c35218:src/migration/diff_validation.mbt:30:    if c.data_context == data_context {
+a2c35218:src/migration/diff_validation.mbt:331:        MigrationDecision::EventRebuildHandler(data_context~, handler_ref~, ..) if data_context ==
+a2c35218:src/migration/diff_validation.mbt:345:        ) if data_context == dc =>
+a2c35218:src/migration/diff_validation.mbt:355:        MigrationDecision::DestructiveScope(data_context~, ..) if data_context ==
+a2c35218:src/migration/diff_validation.mbt:805:            if c.data_context != data_context {
+a2c35218:src/migration/diff_validation.mbt:864:          Some(c) if c.data_context == data_context => c
+a2c35218:src/migration/diff_validation.mbt:987:              Some(seq) if seq.data_context == data_context &&
+a2c35218:src/migration/diff_validation.mbt:1029:          Some(seq) if seq.data_context == data_context &&
+a2c35218:src/migration/recompute_executor.mbt:1716:        if !next_c.is_async || next_manifest.lacks(prev_c) {
+
+## 造计算上下文
+a2c35218:src/async_computations/engine.mbt:1257:      let comp_ctx = @runtime.ComputationContext::new(
+a2c35218:src/computations/scoped_sequence.mbt:2360:    let ctx = @runtime.ComputationContext::new(
+a2c35218:src/computations/scoped_sequence.mbt:2443:      let ctx = @runtime.ComputationContext::new(
+a2c35218:src/migration/keyset_batch.mbt:1582:              let comp_ctx = controller.rebuild_context(
+a2c35218:src/migration/keyset_batch.mbt:1678:                let comp_ctx = controller.rebuild_context(
+a2c35218:src/migration/recompute_executor.mbt:4069:      @runtime.ComputationContext::new(
+a2c35218:src/migration/recompute_executor.mbt:4077:      controller.rebuild_context(
+a2c35218:src/runtime/controller.mbt:1523:pub fn Controller::rebuild_context(
+a2c35218:src/runtime/controller.mbt:1530:  ComputationContext::new(
+a2c35218:src/runtime/protocol.mbt:179:pub fn ComputationContext::new(
+a2c35218:src/runtime/scheduler.mbt:1675:  let ctx = ComputationContext::new(
+
+## 钩子的使用
+a2c35218:src/runtime/controller.mbt:1484:  for hook in self.pii_erasure_hooks {
+a2c35218:src/runtime/controller.mbt:1608:  for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:1734:      for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:1792:  for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:1804:  for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:1858:  for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:2186:    for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:2224:  for hook in self.hooks {
+a2c35218:src/runtime/controller.mbt:3098:  for hook in self.hooks {
+a2c35218:src/runtime/protocol.mbt:451:  for hook in hooks {
+a2c35218:src/runtime/protocol.mbt:531:  for hook in self.hooks {
+
+## 接口文件的差别 ad2a72a0..08d37a02
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
++pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
+
+## 接口文件的差别 08d37a02..a2c35218（另两路）
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
++pub fn is_hard_deletion_truthy(@driver.SqlValue) -> Bool
++
++  InsufficientIsolation(interaction~ : String, required~ : @driver.IsolationLevel, actual~ : @driver.IsolationLevel, business_transaction_name~ : String)
++  fn on_registered(Self, @core.Schema) -> Unit = _
++  fn on_registered(Self, @core.Schema) -> Unit = _
+
+## Cap 在哪里
+supported_targets = "native+js"
+a2c35218:src/facade.mbt:143:  type DriverCapability,
+a2c35218:src/facade.mbt:1065:  self.controller.driver(@kernel.Cap::mint()).close()
+a2c35218:src/pkg.generated.mbti:521:pub using @driver {type DriverCapability}

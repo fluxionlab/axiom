@@ -1,0 +1,36 @@
+$ [fix a2c35218] moon test --target native src/core/plan_node_identity_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target native src/core/computation_id_owner_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target js src/core/plan_node_identity_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target js src/core/computation_id_owner_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target wasm-gc src/core/plan_node_identity_test.mbt
+Total tests: 5, passed: 5, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target wasm-gc src/core/computation_id_owner_test.mbt
+Total tests: 6, passed: 6, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target native src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target native src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target native src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target js src/computation_timer_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target js src/timers_set_in_migration_test.mbt
+Total tests: 3, passed: 3, failed: 0.
+exit 0
+$ [fix a2c35218] moon test --target js src/async_tasks_after_migration_test.mbt
+Total tests: 1, passed: 1, failed: 0.
+exit 0
