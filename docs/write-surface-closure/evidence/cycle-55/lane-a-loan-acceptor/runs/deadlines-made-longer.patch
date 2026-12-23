@@ -1,0 +1,40 @@
+diff --git a/src/computation_context_kept_test.mbt b/src/computation_context_kept_test.mbt
+index 9d81a3cd..d18de311 100644
+--- a/src/computation_context_kept_test.mbt
++++ b/src/computation_context_kept_test.mbt
+@@ -1130,7 +1130,7 @@ async test "kept computation context: closed when the callback failed or was can
+         let _ = ctrl.run_in_business_transaction(akc_options(Continue), async fn(
+           bt,
+         ) {
+-          let _ = @async.with_timeout_opt(100, async fn() {
++          let _ = @async.with_timeout_opt(2500, async fn() {
+             bt.dispatch("PutTrig", none)
+           })
+           // The dispatch is rolled back and the transaction goes on.
+@@ -1369,7 +1369,7 @@ impl @runtime.ComputationHandle for CckHandsOn with fn compute_incremental(
+       ctx,
+     )
+   })
+-  @async.sleep(20)
++  @async.sleep(400)
+   Skip
+ }
+ 
+@@ -1391,7 +1391,7 @@ async test "kept computation context: closed for the callback of another computa
+     let db = CckDriver::new(inner)
+     // The callback is between two uses of its context when the handle returns.
+     notes.acts = Some(
+-      ("custom incremental", async fn(_ctx) { @async.sleep(80) }),
++      ("custom incremental", async fn(_ctx) { @async.sleep(1500) }),
+     )
+     let schema = cck_schema(whole=true)
+     let ctrl = cck_controller(db, schema, notes)
+@@ -1416,7 +1416,7 @@ async test "kept computation context: closed for the callback of another computa
+     ctrl.setup()
+     cck_dispatch(ctrl, "PutItem")
+     // The transaction is still there when the callback goes on.
+-    db.at_end = async fn() noraise { @async.sleep(150) }
++    db.at_end = async fn() noraise { @async.sleep(2500) }
+     @async.with_task_group(async fn(tasks) {
+       group.val = Some(tasks)
+       cck_dispatch(ctrl, "PutTrig")

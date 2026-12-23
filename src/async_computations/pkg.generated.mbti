@@ -4,6 +4,7 @@ package "fluxionlab/axiom/async_computations"
 import {
   "fluxionlab/axiom/core",
   "fluxionlab/axiom/driver",
+  "fluxionlab/axiom/internal/kernel",
   "fluxionlab/axiom/runtime",
   "fluxionlab/axiom/storage",
   "moonbitlang/core/debug",
@@ -32,6 +33,8 @@ pub async fn settle_external_process(@runtime.Controller, String, String, Int64,
 pub fn table_name_key(String) -> String
 
 pub fn task_table_collision(@storage.EntityToTableMap, String) -> String?
+
+pub fn task_table_event_name_collision(@kernel.Cap, @core.Schema, String) -> String?
 
 // Errors
 #derive(Eq, @debug.Debug)

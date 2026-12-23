@@ -1,0 +1,227 @@
+MIGRATION SQLite | batch None | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+MIGRATION PostgreSQL | batch None | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+MIGRATION SQLite | batch None | custom full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | custom full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | dictionary compute returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | transform data returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | transform data returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | transform property returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | transform property returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | realtime value returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | realtime value returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | realtime next returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | realtime next returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | handle full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | handle full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | hook timer returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | hook timer returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | custom full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | custom full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | transform data fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | transform data fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | transform property fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | transform property fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | realtime value fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | realtime value fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | realtime next fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | realtime next fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | handle full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | handle full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch None | hook timer fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch None | hook timer fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+MIGRATION PostgreSQL | batch Some(1) | clean | migrated | items Text("a") Text("done") Text("done") Text("done"), Text("b") Text("done") Text("done") Text("done"), Text("c") Text("done") Text("done") Text("done"); rows 3; total Some(Int(3)); timers 6
+MIGRATION SQLite | batch Some(1) | custom full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | custom full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | dictionary compute returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | dictionary compute returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | transform data returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | transform data returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | transform property returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | transform property returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | realtime value returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | realtime value returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | realtime next returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | realtime next returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | handle full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | handle full returns | DestructiveComputedOutput(
+  data_context="entity:Row",
+  record_name=Some("Row"),
+  unexpected_ids=["rec_3", "rec_6", "rec_9"],
+  missing_ids=[],
+  reason="Destructive-scope decision approves deletions that will not execute for entity:Row",
+) | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | hook timer returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | hook timer returns | refused | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | custom full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | custom full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | dictionary compute fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | transform data fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | transform data fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | transform property fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | transform property fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | realtime value fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | realtime value fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | realtime next fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | realtime next fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | handle full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | handle full fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION SQLite | batch Some(1) | hook timer fails | failed | unchanged | again migrated, as the clean one true
+MIGRATION PostgreSQL | batch Some(1) | hook timer fails | failed | unchanged | again migrated, as the clean one true
+Total tests: 1, passed: 0, failed: 1.
+exit 2
+

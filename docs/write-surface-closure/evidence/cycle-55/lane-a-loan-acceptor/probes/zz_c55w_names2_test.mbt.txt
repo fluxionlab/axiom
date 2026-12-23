@@ -1,0 +1,19 @@
+///|
+/// The name of the base that the table map adds for a merged record with a filtered input: whether it is refused.
+test "c55w mapnames" {
+  let flag = () => @core.Property::new("on", @core.PropertyKind::Scalar(Boolean))
+  let schema = @core.Schema::new(entities=[
+    @core.Entity::new("Cust", properties=[flag()]),
+    @core.Entity::new("Emp", properties=[flag()]),
+    @core.Entity::filtered(
+      "OnCust",
+      base_entity="Cust",
+      match_exp=@core.BoolExp::atom("on", @core.MatchOp::Eq(Json::boolean(true))),
+    ),
+    @core.Entity::merged("Who", input_entities=["OnCust", "Emp"]),
+  ])
+  let map = @storage.EntityToTableMap::from_schema(schema)
+  for n, _ in map.entities {
+    println("MAPNAME \{n} | declared \{schema.entities.iter().any(e => e.name == n)} | as a table \{@async_computations.task_table_collision(map, n) is Some(_)} | in events \{@async_computations.task_table_event_name_collision(@kernel.Cap::mint(), schema, n) is Some(_)}")
+  }
+}

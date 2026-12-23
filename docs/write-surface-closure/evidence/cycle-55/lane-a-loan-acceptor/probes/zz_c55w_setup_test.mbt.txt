@@ -1,0 +1,62 @@
+// Acceptance probe, cycle 55 lane A, group 1: an operation left running by a callback that `setup` asks.
+
+///|
+async test "c55w setup: an operation left running" {
+  let bad = []
+  for end in [AkcEnd::Returns, Fails] {
+    for place in ["custom full", "dictionary compute", "handle full", "realtime value"] {
+      akc_on_both("zws", async fn(inner, on) {
+        let notes = CckNotes::new()
+        let db = CckDriver::new(inner)
+        let ctrl = cck_controller(db, cck_schema(whole=true), notes)
+        let _ = tsm_engine(ctrl)
+        let calls = Ref(0)
+        let outcome = Ref("done")
+        @async.with_task_group(async fn(group) {
+          let leaves = cck_leaves_running(db, group, place, end)
+          notes.acts = Some(
+            (
+              place,
+              async fn(ctx) {
+                calls.val += 1
+                leaves(ctx)
+              },
+            ),
+          )
+          ctrl.setup() catch {
+            e => {
+              let t = @debug.to_string(e)
+              outcome.val = if t.contains("still running") {
+                "refused"
+              } else if t.contains("the callback fails") {
+                "failed"
+              } else {
+                t
+              }
+            }
+          }
+          @async.sleep(200)
+        })
+        notes.acts = None
+        let again = try {
+          cck_controller(db, cck_schema(whole=true), CckNotes::new()).setup()
+          "set up"
+        } catch {
+          e => @debug.to_string(e)
+        }
+        println("SETUP \{on} | \{place} \{end.text()} | calls \{calls.val} | \{outcome.val} | again \{again}")
+        let expected = if calls.val == 0 {
+          "done"
+        } else if end is Returns {
+          "refused"
+        } else {
+          "failed"
+        }
+        if outcome.val != expected {
+          bad.push("\{on} \{place}: \{outcome.val}")
+        }
+      })
+    }
+  }
+  assert_eq(bad, [])
+}

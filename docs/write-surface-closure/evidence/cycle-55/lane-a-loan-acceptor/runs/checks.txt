@@ -1,0 +1,44 @@
+# at b1ed87fe, clean clone
+
+$ new-tests-registered.sh
+test files added since e225a67: 96, without exactly one row: 0
+
+$ regen.sh WORKTREE <out>; population.md compared, check
+population.md: identical to WORKTREE
+violations 0
+population.md: identical
+by step: {'不再裁定': 200, 'M-04 末': 213, 'M-06 末': 3}
+unlocked closing rows: TR-124=加闸(D-04 已知成员) TR-125=加闸(D-04 已知成员) TR-126=加闸(D-04 已知成员) TR-140=加闸(D-04 已知成员) TR-141=加闸(D-04 已知成员) TR-147=加闸(D-04 已知成员) TR-158=加闸(D-11 (iv)) TR-165=加闸(D-04 已知成员) TR-166=加闸(D-04 已知成员) TR-167=加闸(D-04 已知成员) TR-168=加闸(D-04 已知成员) SC-010=加闸(D-04 本提交上已知) SC-026=加闸(D-11 (i)) SC-031=加闸(D-11 (i)) SC-037=加闸(D-04 本提交上已知) SC-038=加闸(D-04 本提交上已知)
+violations 0
+
+$ 06-new-pub-lines.sh
+ERStorage::update_with_relations SW-041
+ERStorage::update_with_relations_in_tx SW-042
+ERStorage::upsert_by_key SW-043
+ERStorage::upsert_by_key_in_tx SW-044
+InternalStateFamily HX-161
+InternalStateSlot HX-162
+InternalStateSlot::family HX-182
+RealTimePart HX-163
+
+$ receivers.py
+  hook.on_async_scheduled
+  hook.on_schedule_timer
+receivers without a place tried: []
+places tried without a receiver: ['async.all']
+
+$ git diff 3a845e7a b1ed87fe -- '*.mbti'
+--- a/src/async_computations/pkg.generated.mbti
++++ b/src/async_computations/pkg.generated.mbti
++  "fluxionlab/axiom/internal/kernel",
++pub fn task_table_event_name_collision(@kernel.Cap, @core.Schema, String) -> String?
++
+--- a/src/runtime/pkg.generated.mbti
++++ b/src/runtime/pkg.generated.mbti
++  "moonbitlang/core/ref",
++pub async fn[T] ComputationContext::lend(Self, @kernel.Cap, String, String, async (Self) -> T raise RuntimeError) -> T raise RuntimeError
+-pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?) -> Unit raise RuntimeError
++pub async fn Scheduler::propagate_with_async_hooks(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[@storage.RecordMutationEvent], Array[&RuntimeHook], Array[&AsyncTaskLifecycleHook], start_rank? : Int32, full_old_record_entities? : Map[String, Bool]?, left_running? : @ref.Ref[Bool]) -> Unit raise RuntimeError
+
+$ moon info (native), moon fmt; git status
+(end)
