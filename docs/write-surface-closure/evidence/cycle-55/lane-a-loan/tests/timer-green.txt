@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src fe10764b '*async_return*dispatch'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src fe10764b '*async_return*dispatch'
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green

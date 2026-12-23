@@ -1,0 +1,6 @@
+$ bash scripts/escape-proof.sh --target native src 3a845e7a 'computation write events*'
+Total tests: 34, passed: 34, failed: 0.
+ESCAPE-PROOF: green
+$ bash scripts/escape-proof.sh --target js src 3a845e7a 'computation write events*'
+Total tests: 34, passed: 34, failed: 0.
+ESCAPE-PROOF: green

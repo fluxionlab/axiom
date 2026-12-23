@@ -1,0 +1,14 @@
+派生文件的改动（第 55 圈，计算上下文的借期与任务表的三处）。归类规则、断言、归类与处置都没有改；population.md 没有动。
+
+1. population-additions.md 新增两行，编号从 HX-205 起，都写「未归类」：
+   - HX-205 ComputationContext::lend（收 @kernel.Cap，交给应用的回调一份会关闭的副本）；
+   - HX-206 task_table_event_name_collision（收 @kernel.Cap，纯函数）。
+2. 签名变了而没有补行的：Scheduler::propagate_with_async_hooks 多一个可选参数 left_running?。它在 population.md 里已有 TR-167（未归类），
+   契约 1 B (5) 的命令不报缺。方法本来就收 @kernel.Cap。
+3. 位置变了的行很多：src/runtime 的 protocol、scheduler、controller 与 src/async_computations 的 engine、handle、ddl 都加了行。
+   依据里引到的声明有没有变，按 proposal.md 第 3 节的清单比。特别要看的：
+   - TR-014（清理）：第三、四组都改了它；AD-008 随它。
+   - TR-007 至 TR-012、AD-001 至 AD-005 刚锁定的依据：admission_refusal、collision_refusal 多了一项检查，admit_all 改为交回数组。只会多拒绝。
+   - 依据里写「给计算的上下文直到事务结束都能写」的，现在不再成立。
+4. 核对：regen.sh WORKTREE，population.md 相同，违反 0；positions.py，54 行，0 处错误；06-new-pub-lines.sh 只报 pub let（HX-177，原来就这样）；
+   new-tests-registered.sh，96 个文件各一行。

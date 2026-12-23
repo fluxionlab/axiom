@@ -41,7 +41,7 @@ fix-commit: 51ca2b1e13cf123a4970c2b2161ba2d515466a64
   | 事务的作用域 | covered：事务体返回或抛错时关闭，被取消时也是 |
   | 保存点的作用域 | 与上一行是同一个对象，没有另外的期限；离开保存点之后，在事务体里仍可用，事务体返回之后同样关闭 |
   | 动作的写上下文 | 同样有缺陷，另记 `2026-12-23-action-write-context-outlives-the-action.md` |
-  | `ComputationContext` | open：在事务里还能写，而且不传播。登记在该任务账本 N-177，由该任务的后一步修（lane-a 合入之后） |
+  | `ComputationContext` | 同样有缺陷，另记 `2026-12-23-computation-context-outlives-its-callback.md` |
   | 审计上下文、`after_dispatch`、条件与副作用的上下文 | 没有写方法，`dispatch` 只抛错。读接口文件所得 |
   | 清理回调的上下文、各钩子收到的事务连接 | 交出的就是事务连接，事务结束之前都能执行语句；结束之后驱动拒绝。见该任务的提案 |
 - red-first 证明（修复后；命令与结果）：

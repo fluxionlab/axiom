@@ -1,0 +1,8 @@
+$ bash scripts/escape-proof.sh --target native src fe10764b 'a definition registered while the engine waits*'
+[fluxionlab/axiom] test async_definition_registered_meanwhile_test.mbt:213 ("a definition registered while the engine waits is not acted on by what was going on") failed: src/async_definition_registered_meanwhile_test.mbt:234:3-234:38@fluxionlab/axiom FAILED: `"sqlite, capabilities: came 1, accepted; own 0, the other pending\npg, capabilities: came 1, accepted; own 0, the other pending" != ""`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+$ bash scripts/escape-proof.sh --target js src fe10764b 'a definition registered while the engine waits*'
+[fluxionlab/axiom] test async_definition_registered_meanwhile_test.mbt:213 ("a definition registered while the engine waits is not acted on by what was going on") failed: src/async_definition_registered_meanwhile_test.mbt:234:3-234:38@fluxionlab/axiom FAILED: `"sqlite, capabilities: came 1, accepted; own 0, the other pending\npg, capabilities: came 1, accepted; own 0, the other pending" != ""`
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
