@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # Checks population-additions.md after the first part of batch A9: only the rows given changed against BASE, their class is a legal
 # value, and every position in their 位置, 到达 and 依据 cells names a line of the commit the row gives that is neither empty nor a
-# comment (a position given for another commit is read on that commit). usage (repository root): check.py BASE HX-131,HX-140,...
+# comment (a position given for another commit is read on that commit), and the basis names the declaration each of its positions
+# lies in (nested names count without their type). usage (repository root): check.py BASE HX-131,HX-140,...
 import re, subprocess, sys
 A = 'docs/write-surface-closure/population-additions.md'
 base, ids = sys.argv[1], sys.argv[2].split(',')
@@ -18,6 +19,10 @@ if len(old) != len(new) or sorted(changed) != sorted(ids): err('changed rows are
 others = [l for l in git('diff', '--name-only', base).split() if not l.startswith('docs/write-surface-closure/evidence/cycle-55/lane-d-a9a/') and l != A]
 if others: err('other files changed:', others)
 files, n, positions = {}, 0, 0
+DECL = re.compile(r'^(?:pub(?:\([a-z]+\))? |priv )?(?:async )?(?:fn(?:\[[^\]]*\])?|struct|enum|suberror) ([A-Za-z0-9_:]+)')
+def enclosing(rev, path, k):
+    for t in reversed(files[rev, path][:k]):
+        if DECL.match(t): return DECL.match(t)[1]
 def line(rev, path, k):
     if (rev, path) not in files: files[rev, path] = git('show', f'{rev}:{path}').split('\n')
     L = files[rev, path]
@@ -39,6 +44,9 @@ for l in new:
             if name == 'position' and rev == 'b6663a9' and q[2] and '.mbti' in path:
                 s = c[2].strip('`').split('::')[-1]
                 if not re.search(r'\b' + s + r'\b', t): err(key(l), 'the interface line does not name the symbol:', t)
+            if name == 'basis' and t:
+                d = enclosing(rev, path, int(k))
+                if d and '`' + d + '`' not in c[6] and d != c[2].strip('`'): err(key(l), 'the basis does not name', d, f'{path}:{k}')
             print(f'{key(l)}\t{rev}\t{path}:{k}\t{t[:110]}')
 print(f'rows {n} positions {positions} errors {bad}')
 sys.exit(bad > 0)

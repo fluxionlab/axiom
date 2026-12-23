@@ -646,6 +646,10 @@ src/runtime/write_authorization.mbt:23:pub fn ComputationOwner::of_handle(
 src/runtime/pkg.generated.mbti:16:pub fn authorize_computation_write(@kernel.Cap, schema~ : @core.Schema, table_map~ : @storage.EntityToTableMap, owner~ : ComputationOwner?, request~ : ComputationWriteRequest) -> Unit raise RuntimeError
 src/runtime/pkg.generated.mbti:22:pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
 src/runtime/pkg.generated.mbti:243:pub fn ComputationContext::new(@kernel.Cap, storage~ : @storage.ERStorage, tx~ : &@driver.TransactionConn, now_ms~ : Int64, hooks? : Array[&RuntimeHook], active_owner? : ComputationOwner?) -> Self
+src/runtime/pkg.generated.mbti:285:pub(all) struct ComputationOwner {
+src/runtime/pkg.generated.mbti:289:pub fn ComputationOwner::of_binding(@core.ComputationBinding) -> Self
+src/runtime/pkg.generated.mbti:290:pub fn ComputationOwner::of_handle(&ComputationHandle) -> Self
+src/runtime/pkg.generated.mbti:291:pub fn ComputationOwner::of_sequence(@core.Schema, @core.ScopedSequenceSpec) -> Self?
 src/runtime/pkg.generated.mbti:438:pub fn Controller::rebuild_context(Self, @kernel.Cap, tx~ : &@driver.TransactionConn, now_ms~ : Int64, owner~ : ComputationOwner) -> ComputationContext
 ## 9. every place that asks the rule
 src/migration/computation_writes.mbt:34:  @runtime.authorize_computation_write(
@@ -670,3 +674,11 @@ src/async_computations/engine.mbt:967:  let entry = self.bound_entry(computation
 ## 11. every line of src, tests included, that names schema_declares_async_computation_on
 src/runtime/pkg.generated.mbti:54:pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool
 src/runtime/protocol.mbt:1777:pub fn schema_declares_async_computation_on(
+## 12. the synchronous functions cannot reach a sink: the sinks and the declarations they are made of, and those of them that are not async (none = no output)
+      52
+-- code outside tests that would run an async function from one that is not (none = no output)
+-- control for the search of section 4: its hits in ERStorage::clear_internal_state_in_tx
+src/storage/internal_state_key.mbt:618:pub async fn ERStorage::clear_internal_state_in_tx(
+src/storage/internal_state_key.mbt:630:    async fn(sql, params) raise @driver.DriverError { tx.query(sql, params) },
+src/storage/internal_state_key.mbt:665:    let rows = tx.query(
+src/storage/internal_state_key.mbt:683:  let _ = tx.execute(
