@@ -10,7 +10,7 @@ status: closed
 fix-commit: 2725e66
 ```
 
-本条在写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）M-04 第 (8) 步查出，登记为该任务评审账本的 N-148，在该步修复。与 `2026-12-22-async-definition-target-not-checked-against-schema.md`（决定 D-12）是同一个道理：应用另外交来的声明，没有与控制器的声明核对就用来定写到哪里。跟踪去向是该任务的设计与账本（价值判断 P-13），不开 issue、不在 issue 上评论。
+本条在写面关闭任务（`docs/write-surface-closure/`，下称「该任务」）M-04 第 (8) 步查出，登记为该任务评审账本的 N-148，在该步修复。与 `2026-12-22-async-definition-target-not-checked-against-schema.md`（决定 D-12）是同一个道理：应用另外交来的声明，没有与控制器的声明核对就用来定写到哪里。跟踪去向是该任务的设计与账本（价值判断 P-13），不开 issue、不在 issue 上评论。同机制的条目连同本条共 14 条（`grep -l 'mechanism: admission-policy' docs/escaped-defects/*.md`），按缺陷协议第 5 节，合并时在 PR 描述里点出。
 
 证据目录：`docs/write-surface-closure/evidence/cycle-54/lane-a-engine-schema/`，下面简写为 `E/`；查出它的探针在 `docs/write-surface-closure/evidence/cycle-54/engine-schema/`。
 
@@ -28,7 +28,7 @@ fix-commit: 2725e66
 - 逃逸证明（escape-proof 命令与结果）：`bash scripts/escape-proof.sh --target <native|js> src/async_computations a51f414 '<过滤式>'`，四个测试在两个 target 上都是 `ESCAPE-PROOF: green`：测试跑了，断言了值，但看不见这个缺陷。
 - 逃逸类别与子类：B1 缺维度。
 - 类别依据：已有测试的机制正常，也覆盖两库与两个 target。每个测试都用同一个 `schema` 建引擎与控制器，没有枚举「引擎的 schema 从哪里来」这一维：另一份、声明相同而另外编译的、从未核对过的、先后挂到两个控制器的。
-- 要补的覆盖（层、推导方法、目标文件）：包级契约测试 `src/async_computations/engine_schema_mismatch_test.mbt`，两库。维度从引擎取声明的位置（`E/schema_reads.txt`）与挂接的方式（`attach`、`register_hook` 加 `setup`、只 `register_hook`、都没有）派生。逐处去掉核对的变体 42 个，都被抓到（`E/variants.txt`）。
+- 要补的覆盖（层、推导方法、目标文件）：包级契约测试 `src/async_computations/engine_schema_mismatch_test.mbt`，两库。维度从引擎取声明的位置（`E/schema_reads.txt`）与挂接的方式（`attach`、`register_hook` 加 `setup`、只 `register_hook`、都没有）派生。逐处去掉核对的变体 47 个，都被抓到（`E/variants.txt`）。
 - 类别普查（修复后；B）：留着 schema、由它做出来的东西、控制器或引擎的类型，由 `E/survey.py` 列出（`E/survey.txt`，28 个）。
 
   | 类型 | 声明从哪里来 | 状态 |
@@ -47,6 +47,7 @@ fix-commit: 2725e66
   - 「相同」是两份 schema 展开的全文逐字相同。不用 `==`，因为 `Json` 的 `==` 不比较数字的写法，而小数列的条件按写法比较。
   - 比较过的另一种做法：没有核对过的引擎调 `fail_outbox` 时照旧按自己的那一份清除。没有采用，因为例外正好落在机密明文上。
 - 没有关上的：同一个引擎绕过 `attach`、直接登记到两个控制器，第二个从没有调用过 `on_setup`，并且走的是没有第一阶段的提交。`before_commit` 只收到事务，分不出是哪个控制器；要关上需要改 `src/runtime`，已报该任务的主 agent。
-- red-first 证明（修复后；命令与结果）：测试先提交（`91158f6`）；`539c813` 在修复之后加一格，是变体查出的缺口，在 `a51f414` 上同样是红的。`bash scripts/escape-proof.sh --target <native|js> src/async_computations a51f414 'engine schema*'` → `Total tests: 20, passed: 2, failed: 18`，`ESCAPE-PROOF: red [test-failure]`。修复后两个 target 都是 20/20，整个包与别处用到引擎的 30 个测试文件也通过（`E/green.txt`、`E/outer.txt`）。
+- red-first 证明（修复后；命令与结果）：测试先提交（`91158f6`）；`539c813`、`38350ea` 在修复之后加三格，是变体与顾问工具查出的缺口，在 `a51f414` 上同样是红的。`bash scripts/escape-proof.sh --target <native|js> src/async_computations a51f414 'engine schema*'` → `Total tests: 20, passed: 2, failed: 18`，`ESCAPE-PROOF: red [test-failure]`。修复后 `bash scripts/escape-proof.sh --target <native|js> src/async_computations HEAD 'engine schema*'`（HEAD = `38350ea`）→ `Total tests: 20, passed: 20`，`ESCAPE-PROOF: green`。整个包、别处用到引擎的 30 个测试文件与 `README.mbt.md` 的测试也通过（`E/green.txt`、`E/outer.txt`）。
+- 跳过的验证：`ci.sh` 没有在这一路跑。几路工作者共用一台机器与一个 PostgreSQL 容器，完整门禁由该任务的验收者在试合并上跑。
 - 最小 schema 复现（下游报告时必填）：不适用（读码与探针查出）。
 - 依赖缺陷（仅 C2）：不适用。

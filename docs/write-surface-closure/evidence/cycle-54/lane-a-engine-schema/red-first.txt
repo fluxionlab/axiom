@@ -576,3 +576,125 @@ ESCAPE-PROOF: red [test-failure]
   pg: last_error: ["{\"attempt\":1,\"failed_at_ms\":2000,\"lease_owner\":\"w\",\"message\":\"the service said PLAIN-TOKEN\"}"]
 Total tests: 1, passed: 0, failed: 1.
 ESCAPE-PROOF: red [test-failure]
+
+# The cells added by 38350ea (engines attached to a controller of their own schema before), on the product code of a51f414
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'engine schema: a worker with an engine of another*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:881 ("engine schema: a worker with an engine of another schema claims nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, attached=false: the outbox, OutboxEngine: not refused
+  sqlite, attached=false: the triggers, OutboxEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg, attached=false: the outbox, OutboxEngine: not refused
+  pg, attached=false: the triggers, OutboxEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, OutboxEngine: not refused
+  sqlite, attached=true: the triggers, OutboxEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg, attached=true: the outbox, OutboxEngine: not refused
+  pg, attached=true: the triggers, OutboxEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite, attached=false: the outbox, ScheduledTriggerEngine: not refused
+  sqlite, attached=false: the triggers, ScheduledTriggerEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=false: the outbox, ScheduledTriggerEngine: not refused
+  pg, attached=false: the triggers, ScheduledTriggerEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, ScheduledTriggerEngine: not refused
+  sqlite, attached=true: the triggers, ScheduledTriggerEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=true: the outbox, ScheduledTriggerEngine: not refused
+  pg, attached=true: the triggers, ScheduledTriggerEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=false: the outbox, ExternalProcessEngine: not refused
+  sqlite, attached=false: the triggers, ExternalProcessEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=false: the outbox, ExternalProcessEngine: not refused
+  pg, attached=false: the triggers, ExternalProcessEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, ExternalProcessEngine: not refused
+  sqlite, attached=true: the triggers, ExternalProcessEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=true: the outbox, ExternalProcessEngine: not refused
+  pg, attached=true: the triggers, ExternalProcessEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'engine schema: a worker with an engine of another*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:881 ("engine schema: a worker with an engine of another schema claims nothing") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, attached=false: the outbox, OutboxEngine: not refused
+  sqlite, attached=false: the triggers, OutboxEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg, attached=false: the outbox, OutboxEngine: not refused
+  pg, attached=false: the triggers, OutboxEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, OutboxEngine: not refused
+  sqlite, attached=true: the triggers, OutboxEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  pg, attached=true: the outbox, OutboxEngine: not refused
+  pg, attached=true: the triggers, OutboxEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said PLAIN-TOKEN"}], not [pending 0 -]
+  sqlite, attached=false: the outbox, ScheduledTriggerEngine: not refused
+  sqlite, attached=false: the triggers, ScheduledTriggerEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=false: the outbox, ScheduledTriggerEngine: not refused
+  pg, attached=false: the triggers, ScheduledTriggerEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, ScheduledTriggerEngine: not refused
+  sqlite, attached=true: the triggers, ScheduledTriggerEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=true: the outbox, ScheduledTriggerEngine: not refused
+  pg, attached=true: the triggers, ScheduledTriggerEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=false: the outbox, ExternalProcessEngine: not refused
+  sqlite, attached=false: the triggers, ExternalProcessEngine: not refused
+  sqlite, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=false: the outbox, ExternalProcessEngine: not refused
+  pg, attached=false: the triggers, ExternalProcessEngine: not refused
+  pg, attached=false: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  sqlite, attached=true: the outbox, ExternalProcessEngine: not refused
+  sqlite, attached=true: the triggers, ExternalProcessEngine: not refused
+  sqlite, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+  pg, attached=true: the outbox, ExternalProcessEngine: not refused
+  pg, attached=true: the triggers, ExternalProcessEngine: not refused
+  pg, attached=true: _Outbox_ holds [pending 1 {"attempt":1,"failed_at_ms":2000,"lease_owner":"managed-worker","message":"Failure: src/async_computations/engine_schema_mismatch_test.mbt:875:5-875:41@fluxionlab/axiom FAILED: the service said [REDACTED]"}], not [pending 0 -]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## bash scripts/escape-proof.sh --target native src/async_computations a51f414 'engine schema: the methods that take a controller*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1007 ("engine schema: the methods that take a controller refuse another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, attached=false: drain: not refused
+  sqlite, attached=false: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite, attached=false: settle: not refused
+  sqlite, attached=false: Job holds [j1 by own], not [j1 -]
+  pg, attached=false: drain: not refused
+  pg, attached=false: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg, attached=false: settle: not refused
+  pg, attached=false: Job holds [j1 by own], not [j1 -]
+  sqlite, attached=true: drain: not refused
+  sqlite, attached=true: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite, attached=true: settle: not refused
+  sqlite, attached=true: Job holds [j1 by own], not [j1 -]
+  pg, attached=true: drain: not refused
+  pg, attached=true: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg, attached=true: settle: not refused
+  pg, attached=true: Job holds [j1 by own], not [j1 -]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+## bash scripts/escape-proof.sh --target js src/async_computations a51f414 'engine schema: the methods that take a controller*'
+[fluxionlab/axiom] test async_computations/engine_schema_mismatch_test.mbt:1007 ("engine schema: the methods that take a controller refuse another schema") failed: src/async_computations/engine_schema_mismatch_test.mbt:72:5-72:43@fluxionlab/axiom FAILED: 
+  sqlite, attached=false: drain: not refused
+  sqlite, attached=false: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite, attached=false: settle: not refused
+  sqlite, attached=false: Job holds [j1 by own], not [j1 -]
+  pg, attached=false: drain: not refused
+  pg, attached=false: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg, attached=false: settle: not refused
+  pg, attached=false: Job holds [j1 by own], not [j1 -]
+  sqlite, attached=true: drain: not refused
+  sqlite, attached=true: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  sqlite, attached=true: settle: not refused
+  sqlite, attached=true: Job holds [j1 by own], not [j1 -]
+  pg, attached=true: drain: not refused
+  pg, attached=true: _ScheduledTrigger_ holds [fired 0; fired 0], not [pending 0; pending 0]
+  pg, attached=true: settle: not refused
+  pg, attached=true: Job holds [j1 by own], not [j1 -]
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

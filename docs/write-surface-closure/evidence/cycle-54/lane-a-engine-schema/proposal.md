@@ -7,7 +7,7 @@ A 路工作者，2026-12-23，第 54 圈。起点 `a51f414`，其中 `src/` 与 
 | `91158f6` | 红测试 |
 | `f69946e` | 已锁定的测试加一行挂接（主 agent 同意） |
 | `2725e66` | 修复 |
-| `539c813` | 一个测试加一格：去掉核对的变体查出的缺口 |
+| `539c813`、`38350ea` | 三个测试各加一格：去掉核对的变体与顾问工具查出的缺口 |
 
 台账：`docs/escaped-defects/2026-12-23-engine-writes-by-another-schema.md`。
 
@@ -22,6 +22,7 @@ A 路工作者，2026-12-23，第 54 圈。起点 `a51f414`，其中 `src/` 与 
 两份 schema 展开写成文本，逐字相同才算相同（`engine_schema.mbt` 的 `same_declarations`）。是同一个值时直接成立，不展开。
 
 - **行为不同的都被拒绝**：任何一处差异都算不同，不去判断哪些差异没有影响。声明的类型都是派生的 `Debug`，字段一个不少；展开的深度不设上限。
+- **用过的 schema 与新编译的展开相同**：`Schema` 的缓存字段只在编译时写（`grep -rn 'derived_field' src/core src/storage`），`src/core` 的声明没有可变字段。正对照也这样跑：控制器的 schema 在前一轮已经建库、派发、重算、排空过，后一轮再与另外编译的一份比较。
 - **不用 `==`**：`Json` 的 `==` 不比较数字的写法（`repr`），而出箱、触发器对小数列的条件正是按写法比较的。测试里的一格就是只差写法的两份 schema。
 - **不只看是不是同一个值**：标准库写明 `physical_equal` 的结果不能作为程序语义的依据；声明相同、编译了两次的 schema 是正当用法，也应当接受。它在这里只省一次展开，结果不同也不改变结论。
 - **核对之后引擎改用控制器的那一份值**。应用之后改自己手里的 schema，引擎不受影响；下一次核对也不再展开。
@@ -80,14 +81,24 @@ A 路工作者，2026-12-23，第 54 圈。起点 `a51f414`，其中 `src/` 与 
 | `MigrationEngine`、`MigrationSetupHook` | 没有。不留 schema，每次从收到的控制器取 |
 | **`CustomHandle`、`KeyedProjectionHandle`、`RealDictionaryHandle`、`RealTimeHandle`、`TransformHandle`，以及求和一类在构造时按 schema 定输出类型的内置计算** | **有同样的缺陷，本次没有修**，见第 8 节第 1 条 |
 
+`survey.txt` 第三段的函数：
+
+| 函数 | 结论 |
+|---|---|
+| 三个引擎的 `attach`、`bound_to`，`ManagedWorker::new`，引擎的 `drain_due_triggers`、`settle_external_process` | 核对的入口，见第 3 节 |
+| `scheduled_trigger.mbt` 的六个私有函数（执行触发器、记失败、触发器里的传播） | 没有。声明与表的对应关系都取自 `controller`；引擎只提供时钟与按事务记的时间 |
+| `builtin_computation_registry`、`register_builtin_computations` | 有，见第 8 节第 1 条。`register_builtin_computations_on_controller` 用控制器的 schema，没有 |
+| `Controller::new` | 存储与守卫由收到的 schema 做出，没有；收到的登记表不核对，见第 8 节第 1 条 |
+| `ComputationRegistry::resolve_schema_handles` | 没有。只由控制器用自己的 schema 调用，核对的是目标，不是 handle 里留着的声明 |
+
 ## 7. 证明
 
 | 文件 | 内容 |
 |---|---|
-| `red-first.txt` | 修复前 20 个测试里 18 个红，两个正对照绿；两库，native 与 js 逐行相同；`escape-proof.sh` 两个 target 都是 `red [test-failure]`。末尾是 `539c813` 加的一格，同样是红的 |
+| `red-first.txt` | 修复前 20 个测试里 18 个红，两个正对照绿；两库，native 与 js 逐行相同；`escape-proof.sh` 两个 target 都是 `red [test-failure]`。末尾是 `539c813`、`38350ea` 加的三格，同样是红的 |
 | `nearest-a51f414.txt` | 最近的四个既有测试在修复前是绿的 |
-| `green.txt`、`outer.txt` | 修复后：新测试文件与 `src/async_computations` 整个包；别处用到引擎的 30 个测试文件，逐个列出。native 与 js |
-| `variants.py`、`variants.txt` | 逐处去掉核对的变体 42 个，native 与 js 都被抓到。第一次跑漏了一个（「拒绝之后不再恢复」），为它加了一格 |
+| `green.txt`、`outer.txt` | 修复后：新测试文件与 `src/async_computations` 整个包；别处用到引擎的 30 个测试文件，逐个列出；`README.mbt.md` 的 7 个测试。native 与 js |
+| `variants.py`、`variants.txt` | 逐处去掉核对的变体 47 个，native 与 js 都被抓到。第一次跑漏了一个（「拒绝之后不再恢复」）；顾问工具指出还缺「与手里的控制器核对」一类，补 5 个。为这两处共加三格 |
 | `attached-line.txt` | 加了一行的测试仍抓得到它原来要抓的错 |
 | `registry_probe.mbt.txt`、`registry_probe.txt` | 第 8 节第 1 条的探针 |
 | `timing.mbt.txt`、`timing.txt` | 核对的耗时 |

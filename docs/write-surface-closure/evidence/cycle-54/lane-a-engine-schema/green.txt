@@ -1,4 +1,4 @@
-# product code and tests of 2725e66
+# product code and tests of 38350ea
 ## moon test --target native src/async_computations/engine_schema_mismatch_test.mbt
 Total tests: 20, passed: 20, failed: 0.
 ## moon test --target native -p fluxionlab/axiom/async_computations
@@ -7,3 +7,17 @@ Total tests: 94, passed: 94, failed: 0.
 Total tests: 20, passed: 20, failed: 0.
 ## moon test --target js -p fluxionlab/axiom/async_computations
 Total tests: 94, passed: 94, failed: 0.
+
+# With the fix: the same command on HEAD (38350ea)
+## bash scripts/escape-proof.sh --target native src/async_computations HEAD 'engine schema*'
+Total tests: 20, passed: 20, failed: 0.
+ESCAPE-PROOF: green
+## bash scripts/escape-proof.sh --target js src/async_computations HEAD 'engine schema*'
+Total tests: 20, passed: 20, failed: 0.
+ESCAPE-PROOF: green
+
+# README.mbt.md, at 38350ea
+## moon test --target native -p fluxionlab/axiom -f 'readme:*'
+Total tests: 7, passed: 7, failed: 0.
+## moon test --target js -p fluxionlab/axiom -f 'readme:*'
+Total tests: 7, passed: 7, failed: 0.
