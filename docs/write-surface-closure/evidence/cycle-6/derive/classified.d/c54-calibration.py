@@ -36,7 +36,7 @@ ROWS.update({
     'TR-071': ('校准', 'ScopedSequenceHandle::reserve_sequence_range', _CLS,
         _A2 + _E2 + '本行（`src/computations/scoped_sequence.mbt:2318`–`:2414`）自己开事务，写只有两处，都在 `allocate_steps_in_tx_for_spec`（`:2103`）里：给新范围播种（`atomic_compare_and_set_internal_state`，`:2161`）与加步长（`atomic_increment_internal_state`，`:2174`），到 SW-003 与 SW-009。`b3/b3.txt` 本行只停在这两个声明。' + _RULE +
         '属主：`owner_of_declared_sequence`（`src/computations/scoped_sequence.mbt:2298`）用调用方所给存储的 schema 调 `ComputationOwner::of_sequence`（`src/runtime/write_authorization.mbt:47`），要求 schema 里有一条绑定声明的序列与本 handle 的 spec 完全相等，否则在开事务之前抛错（`src/computations/scoped_sequence.mbt:2338`）；'
-        '`allocate_steps_in_tx_for_spec` 在读写之前再比一次 `ctx.declared_sequence()` 与 spec（`:2110`–`:2111`），不同即抛错；相同之后只读 schema 里声明的那一份，起点、步长、播种的来源与范围都取自它，调用方留着的 spec 之后再改不影响读写（探针在 `src/given_values_changed_later_test.mbt`）。`own_state_key` 又按属主得出命名空间。'
+        '`allocate_steps_in_tx_for_spec` 在读写之前再比一次 `ctx.declared_sequence()` 与 spec（`:2110`–`:2111`），不同即抛错；相同之后只读 schema 里声明的那一份：起点、步长与播种都取自它，调用方留着的 spec 之后再改不影响读写（探针在 `src/given_values_changed_later_test.mbt`）。范围键是在这次比较之前、开事务之前按 handle 的 spec 归一化成的字符串，中途改了 spec 则比较不同，抛错。`own_state_key` 又按属主得出命名空间。'
         '写集：`_RealDictionary_` 中这个序列名下、一个范围的计数器一行，附录 F SW-003、SW-009 两行，没有其它对象；不写任何实体或关系的行。调用方给范围键与个数，决定的是哪个范围、加多少，个数须为正，步长取自声明。按 P-1 口径 (a) 成立。'
         '调用方还给存储与 driver，两者的来源都有两种，都不改变归类。一是应用自己的：自己构造的存储、自己打开的 driver，那个 driver 上它本来就能执行任意 SQL（OOS-05）。'
         '二是内核的：取用它们的 `Controller::storage`、`Controller::driver` 带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:476`、`:417`），但开放 trait 的四个建库钩子方法把两者一起交给应用（`:906`、`:951`、`:962`、`:963`），`AsyncCleanupHookContext` 也交出存储（`src/async_computations/pkg.generated.mbti:58`），都不带能力，应用可以留下来再传给本行；'

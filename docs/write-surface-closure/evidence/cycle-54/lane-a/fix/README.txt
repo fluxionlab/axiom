@@ -21,7 +21,7 @@ boundary.tsv           The two rows that said 登记 (external process handlers,
 green-given.txt        The four test files on a71651b, and that the locked ones and the interface files did not change.
 red-first-given.txt    escape-proof.sh of the twelve new tests on 39cf46a, native and js. ci-given.txt: scripts/ci.sh on a71651b.
 nearest-5f3fc84.txt    now has the nearest test of the write methods too.
-variants-given.txt     65 variants, all caught. variants-again.txt: ten of earlier steps whose edit lies in a declaration this rework changed.
+variants-given.txt     66 variants, all caught. variants-again.txt: ten of earlier steps whose edit lies in a declaration this rework changed.
 
 What is left open and only registered (N-128, OOS-38; the first is one row for the ledger):
   entry                                           what happens                                                         output
@@ -31,5 +31,9 @@ What is left open and only registered (N-128, OOS-38; the first is one row for t
     (dispatch_with_post_commit_depth)             of 19: the changed value is stored in clear in                       with a secret (the same after the fix)
                                                   _DispatchIdempotency_.context_json and returned; the audit row
                                                   is not affected.
-  Controller::dispatch_event_source               the same code (dispatch_event_source_with_post_commit_depth)         none: read only
-  Controller::run_in_business_transaction         the same order of collecting secrets and running the action          none: read only
+  Controller::dispatch_event_source               the same order: secrets are collected at the start, the action       none: read only
+    (dispatch_event_source_with_post_commit_depth)  reads the payload after statements have run
+  BusinessTransactionScope::dispatch, inside      the same order                                                       none: read only
+    Controller::run_in_business_transaction
+  the read-only branch of the first and the       the same order, but this branch stores nothing: only what the call   none: read only
+    last one (execute_readonly_get_dispatch)      returns can hold the changed value in clear

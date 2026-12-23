@@ -1,5 +1,5 @@
 # python3 -B docs/write-surface-closure/evidence/cycle-54/lane-a/fix/variants.py <tree of a71651b> <clone> 'given *' and the seven earlier ones whose edit lies in a changed declaration; not in one go.
-# The run on 0145ea2 missed 'given outcome: nested objects'; a71651b has the cell for it. The seven 'given outcome*' and 'given migrate: diff' were run on a71651b,
+# The run on 0145ea2 missed 'given outcome: nested objects'; a71651b has the cell for it. The seven 'given outcome*', 'given migrate: diff' and 'given diff: scopes' were run on a71651b,
 # the others on 0145ea2, whose src/ differs only in the test of the outcome. 'given migrate: diff' was repeated: in its first run a test it has nothing to do with
 # failed as well, when PostgreSQL was refusing connections; since then the script calls such a run UNUSABLE.
 caught | hook returned, dispatch | Total tests: 7, passed: 7, failed: 0; Total tests: 5, passed: 5, failed: 0; Total tests: 9, passed: 8, failed: 1; Total tests: 5, passed: 5, failed: 0 | returned output: an event changed after a hook returned it is propagated as returned
@@ -67,4 +67,5 @@ caught | given diff: takeovers | Total tests: 7, passed: 7, failed: 0; Total tes
 caught | given diff: blocking | Total tests: 7, passed: 7, failed: 0; Total tests: 5, passed: 3, failed: 2; Total tests: 9, passed: 9, failed: 0; Total tests: 5, passed: 5, failed: 0 | a diff changed while it is validated is validated as it was given; a migration records the hash of the diff that was approved
 caught | given diff: scope ids | Total tests: 7, passed: 7, failed: 0; Total tests: 5, passed: 3, failed: 2; Total tests: 9, passed: 9, failed: 0; Total tests: 5, passed: 5, failed: 0 | a diff changed while it is validated is validated as it was given; a migration records the hash of the diff that was approved
 caught | given diff: reasons | Total tests: 7, passed: 7, failed: 0; Total tests: 5, passed: 4, failed: 1; Total tests: 9, passed: 9, failed: 0; Total tests: 5, passed: 5, failed: 0 | a diff changed while it is validated is validated as it was given
-caught 65, missed 0
+caught | given diff: scopes | Total tests: 7, passed: 7, failed: 0; Total tests: 5, passed: 3, failed: 2; Total tests: 9, passed: 9, failed: 0; Total tests: 5, passed: 5, failed: 0 | a diff changed while it is validated is validated as it was given; a migration records the hash of the diff that was approved
+caught 66, missed 0

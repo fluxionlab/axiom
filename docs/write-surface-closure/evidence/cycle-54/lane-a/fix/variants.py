@@ -114,6 +114,7 @@ given('diff: required ids', V, ' ids=ids.copy(),', ' ids~,', 0)
 given('diff: decisions', V, '    decisions,\n    safety: {', '    decisions: { let _ = decisions; self.decisions },\n    safety: {')
 given('diff: takeovers', V, 'self.summary.computation_takeovers.copy()', 'self.summary.computation_takeovers')
 given('diff: blocking', V, 'self.safety.blocking_changes.copy()', 'self.safety.blocking_changes')
+given('diff: scopes', V, 'destructive_scopes: self.safety.destructive_scopes.map(scope => {\n        ..scope,\n        ids: scope.ids.copy(),\n      }),', 'destructive_scopes: self.safety.destructive_scopes,')
 given('diff: scope ids', V, 'ids: scope.ids.copy(),', 'ids: scope.ids,')
 given('diff: reasons', V, 'self.compatibility.reasons.copy()', 'self.compatibility.reasons')
 
