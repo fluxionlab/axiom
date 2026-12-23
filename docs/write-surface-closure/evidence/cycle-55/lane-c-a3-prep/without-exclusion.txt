@@ -1,0 +1,6 @@
+# derive-m4.sh ccf1a69 with the exclusion table as it is in the repository
+REPORT	src/migration/computation_succession.mbt:91	clear_waiting_timers_in_tx
+# condition (1): entries 268 reached 407 guarded-stops 32 unguarded write declarations 1 excluded 23 -> False
+# condition (2): 6 probe files on native and js, all passed -> True
+# {'none-reached': 94, 'other-writes': 72, 'conditions (1)(2) not met': 108, 'no-declaration': 74, 'another-handle': 2, 'returns-events': 1, 'is-a-stop': 26}
+# B3 0: 

@@ -11,7 +11,7 @@ c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 target, work = sys.argv[1:3]
 os.makedirs(work, exist_ok=True)
-READ_ON = {'evidence/cycle-41': '5031a92', 'evidence/cycle-44': 'd7035e6', 'evidence/cycle-45': '6ccb8df', 'evidence/cycle-53': 'c74be0f'}
+READ_ON = {'evidence/cycle-41': '5031a92', 'evidence/cycle-44': 'd7035e6', 'evidence/cycle-45': '6ccb8df', 'evidence/cycle-53': 'c74be0f', 'evidence/cycle-55': 'ccf1a69'}
 log, bad = [], 0
 tt = c.materialise(os.getcwd(), target, work, 'full', log)[2]
 

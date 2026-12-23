@@ -1,0 +1,10 @@
+## src/async_computations/external_process_test.mbt :: Multi-process host isolation, standalone*
+Total tests: 1, passed: 1, failed: 0.
+## src/computation_context_kept_test.mbt :: kept computation context: closed after every callback that is given one
+Total tests: 1, passed: 1, failed: 0.
+## src/runtime/computation_declared_target_pinning_test.mbt :: computation declared target: a state machine that reports other columns*
+Total tests: 1, passed: 1, failed: 0.
+## src/given_values_changed_later_test.mbt :: a sequence changed after it was compared with the declared one*
+Total tests: 1, passed: 1, failed: 0.
+## src/computations/sequence_reserve_transaction_test.mbt :: sequence reservation: what is retried*
+Total tests: 1, passed: 1, failed: 0.

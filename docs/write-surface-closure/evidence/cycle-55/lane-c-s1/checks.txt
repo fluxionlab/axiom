@@ -1,0 +1,59 @@
+TR-007	- 
+TR-007	+ 现
+TR-007	-  9b829e7 上
+TR-007	+ 
+TR-008	- 
+TR-008	+ 现
+TR-008	-  9b829e7 上
+TR-008	+ 
+TR-009	- 
+TR-009	+ 现
+TR-009	-  9b829e7 上
+TR-009	+ 
+TR-010	- 
+TR-010	+ 现
+TR-010	-  9b829e7 上
+TR-010	+ 
+TR-022	- （TR-032 已锁定，其余四行在本批）
+TR-022	+ 
+TR-032	- 随 schema 的 `OutboxSpec`（`src/core/ports.mbt:46`）
+TR-032	+ 
+TR-032	- 
+TR-032	+ 列由
+TR-032	- 
+TR-032	+ 定死
+TR-032	- `src/async_computations/managed_effects_ddl.mbt:36`
+TR-032	+ `compile_outbox_ddl`，`src/async_computations/managed_effects_ddl.mbt:32`
+TR-032	  src/async_computations/managed_effects_ddl.mbt:32	compile_outbox_ddl	pub fn compile_outbox_ddl(
+TR-032	- 而有
+TR-032	+ 
+TR-032	- 
+TR-032	+ 不随 schema 变；
+TR-032	- 
+TR-032	+  schema 
+TR-032	- 
+TR-032	+ （`OutboxSpec`，`src/core/ports.mbt:46`）与外部过程
+TR-032	  src/core/ports.mbt:46	OutboxSpec	pub(all) struct OutboxSpec {
+TR-032	- 
+TR-032	+ （`src/async_computations/outbox.mbt:2365`、`src/async_computations/external_process.mbt:1430`）
+TR-032	  src/async_computations/outbox.mbt:2365	impl @runtime.RuntimeHook for OutboxEngine with fn before_commit	insert_outbox_entry_in_tx(
+TR-032	  src/async_computations/external_process.mbt:1430	impl @runtime.RuntimeHook for ExternalProcessEngine with fn before_commit	insert_outbox_entry_in_tx(
+TR-054	- 
+TR-054	+ 交给 handle 的是带 `@kernel.Cap` 的 `ComputationContext::lend`（`src/runtime/protocol.mbt:292`）照抄的一份，属主不变。迁移（模拟时直接调 `new`）与异步引擎经带 `@kernel.Cap` 的 `Controller::rebuild_context`（`src/runtime/controller.mbt:1602`、`:1615`）把属主转交给 `new`，这一处是 `f15` 清单之后加的。
+TR-054	  src/runtime/protocol.mbt:292	ComputationContext::lend	pub async fn[T] ComputationContext::lend(
+TR-054	  src/runtime/controller.mbt:1602	Controller::rebuild_context	pub fn Controller::rebuild_context(
+TR-054	  src/runtime/controller.mbt:1615	Controller::rebuild_context	active_owner=Some(owner),
+TR-054	- 
+TR-054	+ 在解析时
+TR-054	- 在绑定上
+TR-054	+ 住
+TR-054	- 
+TR-054	+ `src/runtime/protocol.mbt:1929`、
+TR-054	  src/runtime/protocol.mbt:1929	ComputationRegistry::build_handle_from_binding	PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+TR-054	- 
+TR-054	+ handle 自报的目标与绑定声明的不符即拒绝，唯一的例外是状态机可以报它的 spec 自己声明所有的列（`:1912`–`:1928`、`:1950`），所以属主的目标不出声明；
+TR-054	  src/runtime/protocol.mbt:1912	ComputationRegistry::build_handle_from_binding	let reported = handle.target().owned_copy()
+TR-054	  src/runtime/protocol.mbt:1928	ComputationRegistry::build_handle_from_binding	}
+TR-054	  src/runtime/protocol.mbt:1950	state_machine_target	fn state_machine_target(
+TR-071	- 裁定：第 55 圈，位置取自 4219524。本行引到的探针文件 `src/given_values_changed_later_test.mbt` 自 `a71651b` 以来多了一行（`:764`），在另一个探针里（`:758`，失败报告之后从清单里取走的机密值）；本行引的那个探针（`:687`）与它用的序列声明（`:671`）文字未变。上文引到的其余声明逐一与 `4219524` 比较：预留的本体（`src/computations/scoped_sequence.mbt:2318`）、`allocate_steps_in_tx_for_spec`（`:2103`）、`owner_of_declared_sequence`（`:2298`）、`of_sequence` 与规则（`src/runtime/write_authorization.mbt:47`、`:179`）文字与位置都未变；`own_state_key`（`src/runtime/protocol.mbt:719`）文字未变；接口文件里只是行号移动：`Controller::storage`、`Controller::driver` 现在 `src/runtime/pkg.generated.mbti:466`、`:408`，四个建库钩子方法在 `:880`、`:925`、`:936`、`:937`，`AsyncCleanupHookContext` 的存储仍在 `src/async_computations/pkg.generated.mbti:58`。本行的属主取自 `of_sequence`，不经异步引擎。上文的理由照旧成立，归类不变，不带前提。
+rows 18; positions moved 197, unmoved 209, in changed text 11; errors 0

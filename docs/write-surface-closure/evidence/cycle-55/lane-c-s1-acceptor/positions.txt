@@ -1,0 +1,8 @@
+TR-032 insert [] -> [('src/async_computations/managed_effects_ddl.mbt', 32)]
+TR-032 replace [('src/async_computations/managed_effects_ddl.mbt', 36, 36)] -> [('src/async_computations/outbox.mbt', 2365), ('src/async_computations/external_process.mbt', 1430)]
+TR-054 insert [] -> [('src/runtime/protocol.mbt', 292), ('src/runtime/controller.mbt', 1602), ('src/runtime/controller.mbt', 1615)]
+TR-054 insert [] -> [('src/runtime/protocol.mbt', 1929)]
+TR-054 insert [] -> [('src/runtime/protocol.mbt', 1912), ('src/runtime/protocol.mbt', 1928), ('src/runtime/protocol.mbt', 1950)]
+rows 18 TR-007 TR-008 TR-009 TR-010 TR-011 TR-012 TR-015 TR-017 TR-018 TR-019 TR-022 TR-025 TR-031 TR-032 TR-035 TR-037 TR-054 TR-071
+lines of population.md that differ 18 of equal length True
+positions 417
