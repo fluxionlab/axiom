@@ -1967,12 +1967,14 @@ fn Controller::ensure_scheduler(
 ///|
 /// Builds and validates the acyclic `ComputationSourceMap` for this controller,
 /// raising `RuntimeError::CyclicComputationDependency` on any cycle.
+///
+/// It is made anew by each call and is the caller's own: this controller does not run by it.
 pub fn Controller::build_source_map(
   self : Controller,
   strict~ : Bool = false,
 ) -> ComputationSourceMap raise RuntimeError {
   let sched = self.ensure_scheduler(strict~)
-  sched.source_map
+  ComputationSourceMap::build_with_schema(sched.handles, self.schema)
 }
 
 ///|

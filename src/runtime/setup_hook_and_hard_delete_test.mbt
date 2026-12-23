@@ -335,8 +335,8 @@ async test "SetupAcceptanceHook, SetupMode, and narrow migration accessors work 
 
   // 4. reset_scheduler and initialize_scheduler_only
   ctrl2.reset_scheduler()
-  let sched = ctrl2.initialize_scheduler_only()
-  assert_eq(sched.source_map.node_count(), 1)
+  ignore(ctrl2.initialize_scheduler_only())
+  assert_eq(ctrl2.build_source_map().node_count(), 1)
   @driver.DatabaseDriver::close(driver)
 }
 

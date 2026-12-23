@@ -728,7 +728,6 @@ pub(all) struct RetentionReport {
 }
 
 pub struct Scheduler {
-  source_map : ComputationSourceMap
   // private fields
 }
 pub async fn Scheduler::initialize_all(Self, @kernel.Cap, @storage.ERStorage, &@driver.TransactionConn, Int64, Array[&RuntimeHook]) -> Unit raise RuntimeError

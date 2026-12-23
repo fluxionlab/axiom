@@ -1165,7 +1165,8 @@ pub fn ComputationSourceMap::route_candidates_for_event(
 /// Topological reactive scheduler executing `DataBased` (via 4-branch `plan_incremental`)
 /// and `EventBased` computations inside a single database transaction.
 pub struct Scheduler {
-  source_map : ComputationSourceMap
+  /// The graph the kernel runs by. It can be changed in place, so it is never handed out.
+  priv source_map : ComputationSourceMap
   priv handles : Array[&ComputationHandle]
   priv mut last_propagation_routed_candidates : Int32
   priv mut last_propagation_routed_ids : Array[String]

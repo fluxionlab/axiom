@@ -4,14 +4,6 @@
 /// are those of `kernel_map_changed_by_the_application_test.mbt`.
 
 ///|
-/// The graphs a controller hands out.
-fn kgc_graphs(
-  ctrl : @runtime.Controller,
-) -> Array[@runtime.ComputationSourceMap] raise {
-  [ctrl.build_source_map(), ctrl.initialize_scheduler_only().source_map]
-}
-
-///|
 fn kgc_subscribers(
   graph : @runtime.ComputationSourceMap,
 ) -> Array[Map[String, Array[Int32]]] {
@@ -54,9 +46,7 @@ async test "the graph a controller hands out: changed, the computations run as t
   kmc_on_both("kgc_changed", async fn(driver, on) {
     for change in changes {
       let app = KmcApp::new(driver)
-      for graph in kgc_graphs(app.ctrl) {
-        (change.1)(graph)
-      }
+      (change.1)(app.ctrl.build_source_map())
       app.go("add")
       seen.push("\{on}, \{change.0}")
       let tables = ["Note", "Copy", "ShownCopy"]
