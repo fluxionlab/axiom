@@ -165,7 +165,7 @@ async fn z3_run(inner : &@driver.DatabaseDriver, way : String, how : String, fir
   }
   on.val = false
   [z3_dump(inner, "Vault", ["id", "note", "token", "due_at", "state"]), outbox.list_entries(inner).map(e => e.payload.stringify() + "/" + e.old_record.map(j => j.stringify()).unwrap_or("-")).join(" ;; "),
-    timers.list_triggers(inner).map(t => t.payload.stringify() + "@\{t.due_at_ms}").join(" ;; "), z3_dump(inner, @storage.dispatch_idempotency_table_name, ["result_json", "context_json"]), returned, told.join(" ;; ")].join(" | ")
+    timers.list_triggers(inner).map(t => t.payload.stringify() + "@\{t.due_at_ms}").join(" ;; "), z3_dump(inner, @storage.dispatch_idempotency_table_name, ["result_json", "context_json"]), returned, told.join(" ;; ")].map(p => p.split("\n").map(l => l.to_owned()).to_array().join(" ")).join(" |#| ")
 }
 
 ///|
@@ -173,10 +173,10 @@ async test "zr3 when and how" {
   for way in ["action", "business transaction"] {
     for first in [true, false] {
       let plain = rcl_on_both("z3_w", db => z3_run(db, way, "nothing", first))
-      println("Z3 events | \{way} | hook \{if first { "before" } else { "after" }} the engines | nothing | " + plain)
+      println("Z3 events | \{way} | hook \{if first { "before" } else { "after" }} the engines | nothing | plaintexts per part: " + z3_plaintexts(plain))
       for how in ["propagated: at once", "propagated: at once, cleared", "propagated: before the next statement", "propagated: in before_commit", "propagated: after commit", "before_commit: at once", "before_commit: at once, cleared", "before_commit: before the next statement", "before_commit: after commit", "after_commit: at once"] {
         let got = rcl_on_both("z3_w", db => z3_run(db, way, how, first))
-        println("Z3 events | \{way} | hook \{if first { "before" } else { "after" }} the engines | \{how} | " + (if got == plain { "the same" } else { "DIFFERENT " + got }))
+        println("Z3 events | \{way} | hook \{if first { "before" } else { "after" }} the engines | \{how} | " + (if got == plain { "the same" } else { "DIFFERENT in " + z3_parts(plain, got) }))
       }
     }
   }
@@ -246,5 +246,65 @@ async test "zr3 value" {
       let outcome = try { let _ = ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Row", Map([("fact", rcl_text("f"))])); "written" } catch { e => @debug.to_string(e) }
       outcome + " " + z3_dump(db, "Row", ["fact", "mine", "others"])
     }))
+  }
+}
+
+///|
+let z3_part_names : Array[String] = ["rows", "outbox", "triggers", "idempotency", "result", "after_commit and post_commit"]
+
+///|
+fn z3_parts(plain : String, got : String) -> String {
+  let a = plain.split(" |#| ").to_array()
+  let b = got.split(" |#| ").to_array()
+  if a.length() != 6 || b.length() != 6 { return "?" }
+  z3_part_names.mapi((i, n) => if a[i] == b[i] { "" } else { n }).filter(n => n != "").join(", ")
+}
+
+///|
+fn z3_plaintexts(s : String) -> String {
+  s.split(" |#| ").to_array().mapi((i, p) => (if i < 6 { z3_part_names[i] } else { "?" }) + " " + (p.split("TOKEN-").to_array().length() - 1).to_string()).join(", ")
+}
+
+///|
+/// The payload: arguments of a task with an object and an array inside. The first hook spoils its own at every depth; shown are what the
+/// second hook was given and, where an engine keeps the task, what it stored. "plan": a computation whose plan schedules; "compute": the
+/// asynchronous engine's.
+async test "zr3 payload" {
+  for path in ["compute", "plan"] {
+    for how in ["nothing", "runtime scheduled", "async scheduled"] {
+      println("Z3 payload | \{path} | \{how} | " + rcl_on_both("z3_p", async fn(db) {
+        let args = fn() -> Json { { "a": { "b": [1, 2] }, "c": "given" } }
+        let schema = @core.Schema::compile([@core.SchemaModule::new("z3p",
+          entities=["Acct", "Src"].map(e => @core.Entity::new(e, properties=["name", "other"].map(p => @core.Property::string(p, nullable=true)))),
+          computation_bindings=[@core.ComputationBinding::new(id=Some("one"), target=Property(record="Acct", property="name"),
+            spec=Custom(if path == "compute" { @core.CustomComputationSpec::new(name="one", async_config=Some(@core.AsyncConfig::new())) } else { @core.CustomComputationSpec::new(name="one", data_deps=[@core.DataDepSpec::new("s", RecordDep(record_name="Src", attribute_query=["name"], match_exp=None))]) }))])])
+        let cbs = @computations.ComputationCallbacks::new()
+        cbs.register_custom_handlers("one", @computations.CustomComputationHandlers::new(plan_incremental=Some(_e => Async(args())), compute_full=Some((_c, _h, _d) => Skip), resolve_target_ids=Some((_c, _e) => ["h1"])))
+        let ctrl = if path == "compute" { @runtime.Controller::new(schema, db) } else { @runtime.Controller::new(schema, db, registry=@computations.builtin_computation_registry(schema, callbacks=Some(cbs))) }
+        let spoil = fn(payload : Json) {
+          if payload is Object(m) {
+            if m.get("a") is Some(Object(n)) { if n.get("b") is Some(Array(xs)) { xs.push("spoiled") }; n["b2"] = "spoiled" }
+            m["c"] = "spoiled"
+          }
+        }
+        let seen : Array[String] = []
+        let first = z3_hook(payload=(place, payload) => if place == how { spoil(payload) })
+        let second = z3_hook(payload=(place, payload) => seen.push(place + " " + payload.stringify()))
+        ctrl.register_hook(first); ctrl.register_hook(second)
+        ctrl.register_async_hook(first); ctrl.register_async_hook(second)
+        let engine = @async_computations.AsyncComputationEngine::new()
+        if path == "compute" {
+          engine.register(@async_computations.AsyncComputationDef::new("one", Property(entity="Acct", property="name"), skip_setup_init=Some(true),
+            compute=(_c, _h) => Async(args=args(), freshness_key=None), async_return=(_c, _r, _a) => NoOp))
+          engine.attach(ctrl)
+        }
+        ctrl.setup()
+        let tw = ctrl.test_writer(@test_support.TestCap::mint())
+        seen.clear()
+        let _ = tw.create_fact("Acct", Map([("id", rcl_text("h1"))]))
+        if path == "plan" { let _ = tw.create_fact("Src", Map([("name", rcl_text("n"))])) }
+        "second hook: " + seen.join("; ") + (if path == "compute" { ", stored: " + engine.list_tasks(db, "one").map(t => t.args.stringify()).join(" ") } else { "" })
+      }))
+    }
   }
 }

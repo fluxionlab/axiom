@@ -292,18 +292,20 @@
 
 ### 1. 机密规则的两处
 
-- **预期 (1)(2) 命中。** 复评的探针 `zz_rv54_test.mbt.txt` 重跑，两库、native 与 js 输出相同：`RV hydrate` 40 行都是 `c1/absent`；`RV get` 8 行都没有 `HIDDEN`。上次续验的 `zr lookups`、`zr controller lookups`、`zr query options` 重跑：清空、替换、追加都与不改时相同，中途换成机密列的排序不再返回距离。输出 `probes/r3-secret-out.txt`。
-- **副本的位置。** `hydrate_lookups` 在第一条语句之前复制；移到读回行之后，测试失败（本角色的变体）。`Get` 的排序在核对之前复制，核对与执行读同一个值；两者之间没有语句。
+- **预期 (1)(2) 命中。** 复评的探针 `zz_rv54_test.mbt.txt` 重跑，两库、native 与 js 输出相同：`RV hydrate` 40 行都是 `c1/absent`；`RV get` 8 行都没有 `HIDDEN`。上次续验的 `zr lookups`、`zr controller lookups`、`zr query options` 重跑：清空、替换、追加都与不改时相同；中途把排序换成机密列，返回的是到原来那个公开列的距离（0），修复前是到机密列的距离（1）。输出 `probes/r3-secret-out.txt`。
+- **副本的位置。** `hydrate_lookups` 在第一条语句之前复制；移到读回行之后、去掉机密列之前，测试失败（本角色的变体，在试合并上）。`Get` 的排序在合并策略之后、核对之前复制，核对与执行读的是同一份副本。
 - **预期 (3) 命中。** 上两次锁定的测试文件没有改动，全绿。
 
 ### 2. 钩子
 
-- **交出事件与载荷的地方没有漏。** 产品代码里调用这三个方法的地方只有 5 处：`before_commit` 1 处、`on_mutations_propagated` 1 处、`on_async_scheduled` 3 处（两个 trait），每处都给副本。`2b6bf46` 上直接调用 `before_commit` 的有 17 处，其中 1 处就是现在的唯一入口，与台账写的「16 处都改经它」相符。
+- **交出事件与载荷的地方没有漏。** 产品代码里调用这三个方法的地方只有 5 处：`before_commit` 1 处、`on_mutations_propagated` 1 处、`on_async_scheduled` 3 处（两个 trait），每处都在循环里给每个钩子各复制一份。`2b6bf46` 上直接调用 `before_commit` 的有 17 处，其中 1 处就是现在的唯一入口，与台账写的「16 处都改经它」相符。
 - **自己的情形**（`probes/zz_r3_test.mbt.txt` 的 `zr3 when and how`，输出 `probes/r3-out.txt`）。一个动作更新、新建、删除各一行，机密也写进非机密列。钩子把收到的事件整个改坏：换机密、改别的列、清空旧行、改 `changed_keys`、倒序、重复一个事件、清空数组。
-  - 9 种改法与时机：当场，当场并清空，下一条语句之前，把 `on_mutations_propagated` 收到的留到 `before_commit` 再改，留到提交之后再改。
+  - 9 种改法与时机：两个方法各有当场、当场并清空、下一条语句之前、提交之后四种；另一种是把 `on_mutations_propagated` 收到的留到 `before_commit` 再改。
   - 动作与业务事务两路，钩子登记在引擎之前与之后，两库、native 与 js。
-  - 比较事实行、出箱的载荷与旧行、触发器、幂等记录、`after_commit` 收到的；动作一路另比派发结果与提交后处理函数收到的。36 格都与钩子什么都不改时相同，对照里除事实行外没有明文。
+  - 比较事实行、出箱的载荷与旧行、触发器、幂等记录、`after_commit` 与提交后处理函数收到的；动作一路另比派发结果。36 格都与钩子什么都不改时相同。
+  - 明文的个数：出箱、触发器、幂等记录都是 0；派发结果、`after_commit` 与提交后处理函数收到的非机密列里有，钩子什么都不改也一样，是 OOS-41 已登记的一条。
   - 同一探针在 `2b6bf46` 上（native）：36 格里 26 格不同。相同的 10 格是「提交之后再改」8 格，与钩子登记在引擎之后、`before_commit` 收到的留到下一条语句才改的 2 格。
+- **`on_async_scheduled` 的载荷**（`zr3 payload`，两库、native 与 js）。登记两个钩子，前一个改自己收到的：由计划调度的一路改到嵌套的对象与数组，引擎当场调度的一路只改了顶层；两个 trait 各改一次。后一个钩子收到的、引擎存下的都是原样。`2b6bf46` 上，异步钩子改了之后，后一个收到的是改后的。
 - **副本断到底。** 分别让副本共用新行、旧行、`changed_keys`，三个变体都被钩子的测试抓到。
 
 ### 3. 守卫、哈希与屏障
@@ -326,6 +328,7 @@
 - **「不可变或内核自造」各行逐行读过**，理由都成立。对着代码核对了其中的 `build_event_source_row_data`、`TimerScheduleRequest`、`record_trigger_failure`、`finish_idempotency_in_tx`、`lock_records_in_tx`。其余来源抽查，没有不符。
 - **人口的反查成立。** `secret_readers.py` 重跑，输出与提交的相同。它只反查机密与审批，本角色另从其余几组的数据反查（`probes/r3-readers.py`、`r3-readers.txt`）：
   - 派生列守卫的映射没有被别的运行期写路径直接读；`check_*` 的调用者都在表里。序列的一处也在表里。属主一组没有另做反查。
+  - 审批一组：`r3-readers.txt` 里标 `-` 的各行，是读 `approved_diff` 或接受名单的内部函数与类型声明，不是没有结论的行。它们的输入来自 `MigrationEngine::migrate` 或 `validate_approved_diff` 开头取的副本，或来自 `resolve_setup_acceptance` 取的副本；这几处已锁定。
   - 个人数据的绑定 `pii_bindings` 不在 `secret_readers.py` 的源头里。运行期读它的是主体引用的提取与擦除，按主体的字符串 id 处理库里的行，不属五组规则。不是反例；只读码。
 
 ### 5. 台账与 `inputs.tsv`
@@ -337,11 +340,11 @@
 ## 不阻塞的发现
 
 1. **计算的目标仍与钩子共用同一个数组**（探针 `zr3 target`、`zr3 value`，两库、native 与 js；`zr3 target` 在 `2b6bf46` 上相同，不是本次引入）。目标是 `ComputationTarget::Properties` 时，`properties` 数组交给 `on_async_scheduled`（两个 trait）、`keeps_tasks_of`、`on_sync_output_produced` 的都是调度器手里的那一个。工作者的提案第 6 节第 4 条写了共用，没有写后果。后果是：
-   - 应用的钩子登记在异步引擎之前，在 `on_async_scheduled` 或 `keeps_tasks_of` 里清空它，任务不入队，也不报错；换成另一个计算的列，任务进了另一个计算的队列。
+   - 应用的钩子登记在异步引擎之前，在 `on_async_scheduled` 或 `keeps_tasks_of` 里清空它，任务不入队，也不报错；换成另一个计算的列，任务进了另一个计算的队列。之后送达会怎样，没有试。
    - 在 `on_sync_output_produced` 里改它，当场的输出报错，事务回滚，没有写下别人的列。
 
-   **为什么不阻塞。** N-138 (3) 定的副本是事件与载荷，目标不在内。归属检查另取目标的新副本，没有越过五组规则。照 N-140 (5) 登记为范围外。派发里「不影响交给别的钩子的」一句若也包括目标，它就是第 2 组的一处缺口，要成立的结果是：一个钩子怎样改收到的目标，都不影响任务进哪个队列、输出写不写得下。
-2. **`after_commit` 改事件，后面的看得到**（同一探针，动作一路）。提交后的处理函数收到的或派发结果随之改变，库里的不变。提案第 6 节第 3 条只读码，现在试过。并入 OOS-41 即可。
+   **为什么不阻塞。** N-138 (3) 定的副本是事件与载荷，目标不在内。归属检查另取目标的新副本，没有越过五组规则；这一点用探针试过的只有当场输出一路，进了别的队列的一路只读码。照 N-140 (5) 登记为范围外。派发里「不影响交给别的钩子的」一句若也包括目标，它就是第 2 组的一处缺口，要成立的结果是：一个钩子怎样改收到的目标，都不影响任务进哪个队列、输出写不写得下。
+2. **`after_commit` 改事件，派发结果随之改变**（同一探针，动作一路）。变的只有返回给调用方的 `DispatchResult.mutations`；事实行、出箱、触发器、幂等记录，以及提交后处理函数在这次探针里收到的，都不变。业务事务一路没有比派发结果，所以显示相同。提案第 6 节第 3 条只读码，现在试过。并入 OOS-41 即可。
 3. **台账的普查表断成两截。** `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` 第 74 行是空行，这次补的 6 行因此不在表里显示。
 
 ## 已核验并锁定保留的范围
@@ -369,8 +372,9 @@
 |---|---|---|
 | `ci.sh`，`978c3e8` 与 `e661aa4` 的试合并，经锁 | 退出码 0，92 / 1209 / 1176；合并没有冲突 | `ci-merge2.txt` |
 | 工作者的 31 个变体，在 `8d38540` 上 | 31 个都被抓到，失败的都是所锁性质的测试 | `variants/r3.txt` |
-| 本角色的 4 个变体，在 `8d38540` 上 | 4 个都被抓到 | `variants/r3-own.json`、`r3.txt` |
+| 本角色的 4 个变体，在 `8d38540` 上 | 4 个都被抓到。其中 `r3 lookups are copied after the rows are read` 名不副实：去掉机密列时读的仍是应用的数组，等于没有副本，与工作者的一个相同；真正移到读回行之后的在下一行 | `variants/r3-own.json`、`r3.txt` |
+| 补跑的 11 个，在试合并上：真正移到读回行之后的 1 个；M-06 第 (3)、(4) 步等 B 路清单里改动点落在本次改过的声明里、上面没有选到的 10 个（其中 3 个的原文因 `before_commit` 收成一处而改写） | 11 个都被抓到 | `variants/r3-laneb.json`、`r3-laneb.txt` |
 | 以前各步的变体，改动点落在本次改过的声明里的 | 选出 24 个。23 个在试合并上都被抓到（其中 P1、P2、P5 要靠 B 路的测试，在 A 路分支上抓不到）；`C own events lose the relation keys` 没有被抓到，从第 50 圈起就是这样，早已登记 | `variants/r3-again.json`、`r3-again.txt` |
-| 红测试 | 工作者的输出：机密两处与钩子的测试，native 与 js 都是 `red [test-failure]`。本角色没有重跑它们，另用自己的探针在 `2b6bf46` 上看到钩子一组的差别 | `E3/red-first.txt`、`E3/red-first-hooks.txt`、`probes/r3-out.txt` |
+| 红测试 | 工作者的输出：机密两处与钩子的测试，native 与 js 都是 `red [test-failure]`。本角色没有重跑它们，另用自己的探针在 `2b6bf46` 上看到钩子一组的差别，机密两处在修复前的差别见 `probes/re-out.txt` | `E3/red-first.txt`、`E3/red-first-hooks.txt`、`probes/r3-out.txt` |
 | `inputs.py`、`rule_sites.py`、`secret_readers.py` | `bad 0`；行集相同；输出相同 | — |
 | `.mbti` | `2b6bf46..978c3e8` 无差异 | — |
