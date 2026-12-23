@@ -28,3 +28,121 @@
 - V3 在停止点里把写移到规则之前：D-19 写明 P1 报不出（粒度是声明）；看有没有别的东西拦住，拦不住就由读码补。
 - V4 一个随组的行自己先写、再问规则：它变成停止点，预期落选。
 - V5 一个回调类型多交一个事务连接或 `ActionWriteContext`：预期不再随组。
+
+## 2. 结论
+
+验收者 `claude-opus-5-6`。以下各节在读过工作者的提案、依据与 `wording.tsv` 之后写。
+
+**21 行接受并锁定；77 行退回，只补一句，归类不变；其中 3 行另删一段。** 没有查出产品缺陷。M-04 仍为 `开放`。
+
+| 部分 | 判定 |
+|---|---|
+| 成组裁定（98 行随组、9 行留下、8 组） | 接受。从 `91878994` 重跑，名单、依据与两份人口文件逐字节相同 |
+| 归类「由声明驱动的框架写」 | 98 行都接受 |
+| 依据的文字 | 21 行接受；77 行缺设计点名要写的一句，退回 |
+| 附录 H 的六行（`4714079f`） | 接受：TR-006、TR-127、HX-088 至 HX-091 |
+| 计数 177 | 成立，见第 6 节 |
+| `clear_waiting_timers_in_tx` 进排除表 | 接受，四项事实与源码相符 |
+
+**逐行的判定在 `appendix-f.tsv`**：`locked` 21 行，`returned` 77 行。
+
+## 3. 退回：缺引附录 F 的一句（77 行）
+
+- **出处。** 设计契约 1 C 类「计算族保留行的依据（D-19）」点名要写「生命周期后果引用附录 F 的哪些行」。98 行一处也没有引。「退回还是只删」的第二问包含「设计点名要它写的」，答否即退回。TR-038 缺同一句时就是退回的（N-228 (1)）。
+- **要补的一句**，接在依据里现有的「行入口与存储随这笔写所做的改动由 schema 定……（登记为 OOS-06）。」之后：
+
+  > 生命周期后果：附录 F 〈行〉各行「由声明决定」的全部对象。
+
+  `〈行〉` 是 `appendix-f.tsv` 第三栏。只有一行时写「附录 F 〈行〉「由声明决定」的全部对象」。
+- **管到哪些行。** 恰是依据里有「行入口与存储随这笔写所做的改动」这一句的 77 行：`population.md` 76 行与附加文件 HX-150。另外 21 行没有这句，它们只写内部状态、按增量更新或序列计数器，附录 F 相应的行（SW-003、SW-006、SW-009、SW-032、SW-034）除点名的记录外没有别的对象，不必引。
+
+| 附录 F 的行 | 行数 | 哪些 |
+|---|---|---|
+| SW-013、SW-015、SW-027、SW-036、SW-039、`insert_entity_row_in_tx`、`insert_relation_link_in_tx`、`upsert_entity_row_by_key_in_tx` | 58 | 交出上下文 39 行；途中把上下文借给应用的回调的 19 行 |
+| SW-027、SW-036、SW-039、`ensure_entity_row_by_key_in_tx` | 9 | HX-098 至 HX-101、HX-103 至 HX-105、HX-111、HX-113 |
+| `ensure_entity_row_by_key_in_tx` | 9 | 宿主行一组 |
+| SW-027、SW-036、SW-039 | 1 | HX-109 |
+
+- **能由命令成组写入，不必逐行判断。** 依据由 `../lane-c-a3-prep/a3_rows.py` 生成，改它再跑 `a3.sh` 即可。每个停止点对应附录 F 的哪一行是固定的（从 `src/runtime/protocol.mbt:968`–`:1500` 读出）：
+
+| 停止点 | 附录 F |
+|---|---|
+| `create_owned_entity` / `upsert_owned_entity_by_key` / `ensure_group_host_by_key` | `insert_entity_row_in_tx` / `upsert_entity_row_by_key_in_tx` / `ensure_entity_row_by_key_in_tx` |
+| `update_owned_entity` / `delete_owned_entity` | SW-036 / SW-027 |
+| `create_owned_relation` / `update_owned_relation_by_id` | `insert_relation_link_in_tx` / SW-039 |
+| `update_owned_property` | SW-036、SW-039 |
+| `compare_and_set_owned` / `compare_and_set_relation_owned` | SW-013 / SW-015 |
+| 其余（删连接、按增量、内部状态、字典项、计时器） | 没有由声明决定的别的对象 |
+
+  造 handle 的行另加调度器写输出的 SW-027、SW-036、SW-039（`apply_record_patch_in_tx` 与 `hard_delete_host_in_tx`，`src/runtime/scheduler.mbt:1421`、`:1341`）；借出上下文的行按全部不带能力的写方法取。
+- **不必补 K4 的话。** 依据已写外键列不许可、改列时只写属主目标的列。
+
+## 4. 只删：TR-020、TR-021、HX-093 各一段
+
+三行都在退回之列，随同一次生成一起改。删去的是同一段 317 字，每行恰出现一次，从「(3) 已有的行上属主目标的列（`update_owned_property`」起，到「(4) ……键是属主的目标；值由计算的代码定。」止。
+
+- **为什么不成立。** 两项写出自 `apply_return_result_in_tx` 的 `Value` 一支（`src/async_computations/handle.mbt:206` 起）。这三行经 `execute_compute_outcome_in_tx`（`:314`）到它，而那里只以 `EntityRecords`、`RelationLinks` 调用它；得到 `Value` 时直接交回，由调度器写。P1 的边表粒度是声明，看不到分支。
+- **删后够不够。** 够。应用的回调仍能写这两样，依据的「途中把上下文借给应用的回调」一句已经写了；HX-093 另有调度器写输出一句。
+- **生成时怎样做。** 这是分支上的事实，命令推不出，要在 `a3_rows.py` 里写明这一处例外，并把 `execute_compute_outcome_in_tx` 与 `apply_return_result_in_tx` 加进 `wording.tsv`，声明变了就提醒重读。`a3-rows.txt` 的「到达的停止点」一栏照边表列，不改。
+
+## 5. `closing_rows.py`
+
+- **放宽认可。** TR-165、TR-167 处置是加闸，`M4` 上收成了包内函数。P-4 的判据是模块之外能否调用，包内函数比加闸更严；两个方法在 `src/runtime/scheduler.mbt:1687`、`:1856` 都没有 `pub`，附加文件有删去的 HX-210、HX-211。契约 1 B (3) 的字面只说「签名含能力」，没有写这种情形，要由主 agent 登记一句。
+- **一处代码与说明不符，不阻塞。** `private()` 最后一行的 `and not any(l.startswith('pub') …)` 写在 `#` 之后，是注释，没有执行。现在不出错，因为只有在接口文件里查不到公开的签名时才会走到它。下次改这个文件时把它移到注释之前。
+
+## 6. 核对
+
+| 项 | 结果 |
+|---|---|
+| 从 `91878994` 重跑 `a3.sh` | 全部检查通过（`rerun.txt`）。`c55-a3.py`、`a3-rows.txt`、`a3-left.txt`、`population.md`、`population-additions.md`、`p1.txt`、`b3.txt`、`p2-run.txt`、沿用比对各份与 `d568527e` 逐字节相同 |
+| `d568527e` 上再生成 | 逐字节相同，违例 0；位置 317 行，错误 0；`src/` 就是 `M4` |
+| 改动范围（自 `4cba8556`） | `population.md` 103 行 = A3 的 97 行加附录 H 的 6 行；附加文件只有 HX-150 |
+| 177 | 另写一个解析，直接从两份人口文件的文字得到同样的 177，五类名单逐个相同。重裁与沿用的判定仍取自 `carry-*.txt`，没有另做 |
+| 停止点 | 逐分支读过，每个写方法都先问规则再写 |
+| 旧排除 | 抽 7 个：5 个声明体逐字未变，2 个只变了取 `table_map` 的写法 |
+| 留下的 9 行 | 该留。7 行是 6 个开放 trait 方法与 AD-009 的异步定义 id；TR-016 到达 `ProcessFence`；TR-072 自己收控制器、开事务，从给的规格找属主（`src/computations/scoped_sequence.mbt:2387`） |
+| HX-150 | 与 HX-035 同一个类型，返回 `Unit`（`src/computations/trace_and_callbacks.mbt:153`），随组成立 |
+
+**P2 是在临时的 PostgreSQL 17.6 上跑的，不是测试容器的版本。** 磁盘写满时 OrbStack 因 I/O 错误退出，`127.0.0.1:55439` 连不上。它的数据盘里还有别的项目，没有去重启它。临时库只听本机、另用端口，用完已删；为此在验收的克隆里改了 `p2-run.sh` 的地址，没有交进来。18 份结果与工作者的逐字节相同。
+
+此前还有一次重跑没有数据库：P2 失败，98 行全部落选，没有一行随组。可作条件 (2) 的反对照。
+
+## 7. 反例
+
+都在自己的克隆里改 `src/`，native 与 js 都编译过（`variants/`）。V0 不改，结果与 `M4` 相同。
+
+| 反例 | 结果 | 与预期 |
+|---|---|---|
+| V1 去掉 `create_owned_relation` 闭包里的授权检查 | P1 报出 2 个；到达它的 56 行恰好全部落选；没有一行随组 | 命中 |
+| V2 计数的 `compute_full` 里不经规则直接写 | P1 报出 1 个；TR-053、HX-100 落选；没有一行随组 | 命中 |
+| V3 `delete_owned_entity` 先写后问 | P1 报 0，P2 的 50 个探针也全过 | 命中：两样都拦不住。`wording.tsv` 因声明变了留下 67 行要求重读 |
+| V4 `compute_full` 自己先写、再问规则 | TR-053 判为停止点；P1 另报出那处写；没有一行随组 | 命中 |
+| V5 `StateMutationFn` 多交一个事务连接 | 恰有 HX-013、HX-035、HX-150 落选，其余 95 行照旧 | 命中 |
+
+V3 说明写与问的先后只靠读码保证。被拒的写随保存点退回，所以探针看不出差别；现有的停止点都是先问后写。
+
+## 8. 不阻塞的记录
+
+1. `cycle-34/acceptor/m04-initial.sh` 在 `LC_ALL=en_US.UTF-8` 之下，`grep` 报括号不配对、结果不对，仍以 0 退出。不设 `LC_ALL` 时与已提交的相同。
+2. `cycle-54/lane-a/b3/p2-run.sh` 在探针全部失败时也以 0 退出，`a3.sh` 的「every part … exits 0」因此照样通过；拦住它的是 `b3.py` 的条件 (2)。
+3. 提案第 8 节第 1、3、4 条没有判，留给主 agent。
+
+## 9. 没有做的
+
+- 没有另做沿用比对，也没有逐个读没有人口行的 54 个函数。
+- 整包测试与 `ci.sh` 没有跑，照派发。
+- P2 没有在测试容器的 PostgreSQL 上重跑。
+
+## 10. 下一步要达成的结果
+
+改 `a3_rows.py` 与 `wording.tsv`，从写回之前的状态重跑并写回。**预期**：
+
+- 两份人口文件恰变 77 行，就是 `appendix-f.tsv` 里 `returned` 的行；另外 21 行逐字节不变。
+- 74 行的差异恰为加第 3 节的一句；TR-020、TR-021、HX-093 是加这一句并删第 4 节的一段。
+- `a3-rows.txt`、`a3-left.txt` 不变；违例 0；位置错误 0；`unadjudicated-m04-rows` 仍为 177。
+
+这一步没有新的语义判断，续验只核对差异。
+
+**计数的读法**：177 把 A3 的 98 行都算作已裁。77 行锁定之前，还没有接受的行是 177 + 77 = 254。
+
+**P-20**：首验没有整步接受；判断数 8，没有超过 12。

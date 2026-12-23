@@ -1,0 +1,99 @@
+# row, verdict of this acceptance, rows of appendix F whose objects 「由声明决定」 the basis has to cite (from the stops in a3-rows.txt, the callbacks and, for a handle, its output)
+HX-003	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-004	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-006	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-007	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-008	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-009	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-010	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-011	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-012	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-013	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-014	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-015	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-016	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-017	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-018	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-019	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-020	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-021	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-022	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-023	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-024	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-025	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-026	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-027	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-028	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-029	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-030	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-031	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-032	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-033	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-034	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-035	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-036	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-037	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-038	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-039	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-040	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-041	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-093	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-098	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-099	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-100	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-101	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-102	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-103	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-104	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-105	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-106	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-107	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-108	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-109	returned	SW-027 SW-036 SW-039
+HX-110	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-111	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-112	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+HX-113	returned	SW-027 SW-036 SW-039 ensure_entity_row_by_key_in_tx
+HX-150	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-020	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-021	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-043	returned	ensure_entity_row_by_key_in_tx
+TR-044	locked	-
+TR-045	locked	-
+TR-046	returned	ensure_entity_row_by_key_in_tx
+TR-047	locked	-
+TR-048	locked	-
+TR-049	returned	ensure_entity_row_by_key_in_tx
+TR-050	locked	-
+TR-051	locked	-
+TR-052	returned	ensure_entity_row_by_key_in_tx
+TR-053	locked	-
+TR-055	locked	-
+TR-056	returned	ensure_entity_row_by_key_in_tx
+TR-057	locked	-
+TR-058	locked	-
+TR-059	returned	ensure_entity_row_by_key_in_tx
+TR-060	locked	-
+TR-061	locked	-
+TR-062	returned	ensure_entity_row_by_key_in_tx
+TR-063	locked	-
+TR-064	locked	-
+TR-065	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-066	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-067	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-068	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-069	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-070	locked	-
+TR-073	locked	-
+TR-074	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-075	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-076	returned	ensure_entity_row_by_key_in_tx
+TR-077	locked	-
+TR-078	locked	-
+TR-079	locked	-
+TR-080	returned	ensure_entity_row_by_key_in_tx
+TR-081	locked	-
+TR-082	locked	-
+TR-083	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-084	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
+TR-085	returned	SW-013 SW-015 SW-027 SW-036 SW-039 insert_entity_row_in_tx insert_relation_link_in_tx upsert_entity_row_by_key_in_tx
