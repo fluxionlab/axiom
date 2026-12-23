@@ -1,0 +1,15 @@
+派生文件的改动（第 55 圈，收回对应表与计算图，内核认出自己的钩子）。归类规则、断言、归类与处置都没有改；population.md 没有动。
+
+1. population-additions.md：新增 HX-207 至 HX-211；改写 HX-142（删去）与 HX-197（交出的图改为新算的一张）。
+2. 改到的声明：
+   - changed-declarations.txt：两次提交之间文字有变的全部，213 个。
+   - changed-declarations-normalised.txt：把能力参数与映射的访问器按 carry.py 的规则还原之后仍然有变的，41 个。前者多出的 172 个只变了怎样取映射、怎样传能力。
+   两份都列出每个声明的行号（人口编号），以及哪些已裁定的依据点了它的名。
+3. 已裁定的行里，要换说法或要再看的：
+   - HX-078（退回未决的一句）：依据写「D-03 落地后经这个句柄只剩读与建表」，N-195 因公开字段 table_map 退回。字段现在是私有的，那一句的障碍没有了。
+   - TR-145（schedule_timer）：交给每个钩子的做法分成两种。应用的钩子让出之后才拒绝外层；内核的引擎运行时不放开轮次。写什么、谁选定，没有变。
+   - TR-017、TR-026、TR-027、TR-037：依据写「引擎登记到控制器时由 on_registered 与那个控制器的 schema 比较（Controller::register_hook）」。引擎的 attach 现在走 Controller::register_engine_hook，它同样先调 on_registered；应用直接用 register_hook 登记引擎的一路不变。
+   - TR-128、TR-129、SC-015：Scheduler::initialize_all_with_async_hooks（TR-165）收为包内；SC-011、SC-016、SC-017 与转发行 TR-127 引到的 Scheduler::propagate_with_async_hooks（TR-167）同样。方法体只变了钩子的类型。
+   - HX-044、HX-045、HX-046 引到的 Controller::new，SC-011、SC-012 引到的两个私有构造，OV-001 至 OV-004 引到的 apply_computation_output：只变了钩子的类型。
+4. 未裁定的行里，TR-165 与 TR-167 不再是公开入口（HX-210、HX-211）。
+5. 核对：regen.sh WORKTREE，population.md 相同，违例 0；positions.py 错误 0；new-tests-registered.sh，106 个新测试文件各恰好一行。

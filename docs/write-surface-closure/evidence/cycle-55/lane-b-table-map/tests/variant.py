@@ -5,10 +5,16 @@ at = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../lane-b-half
 spec = importlib.util.spec_from_file_location('before', at); before = importlib.util.module_from_spec(spec); spec.loader.exec_module(before)
 X, P, C, S = before.X, before.P, before.C, before.S
 ST, SR = 'src/storage/er_storage.mbt', 'src/async_computations/scheduled_trigger.mbt'
-END = '    ignore(to_the_end(() => self.turn.acquire()))\n    self.lent_inside = false\n'
+END = '    ignore(to_the_end(() => self.turn.acquire()))\n    self.lent_inside = No\n'
 PUSH = 'self.hooks.push(hook, of_kernel=%s)'
 edits = dict(before.edits)
 edits['R13-secrets-of-undone-action'] = [(f, a.replace('self.storage.table_map,', 'self.storage.table_map(@kernel.Cap::mint()),'), b.replace('self.storage.table_map,', 'self.storage.table_map(@kernel.Cap::mint()),')) for f, a, b in edits['R13-secrets-of-undone-action']]
+# Said of what `lent_inside` is now.
+edits['R06-broken-not-asked-before-the-next'] = [(X, '  self.require_committable()\n  if !(self.lent_inside is No)', '  if !(self.lent_inside is No)')]
+edits['R07-no-turns'] = [(X, '  self.take_turn()\n  defer self.turn.release()\n', '')]
+edits['R31-around-not-refused'] = [(X, '  if !(self.lent_inside is No) {\n', '  if !(self.lent_inside is No) && false {\n')]
+edits['R32-turn-kept-meanwhile'] = [(X, '  self.turn.release()\n  defer {\n', '  defer {\n'), (X, '    ignore(to_the_end(() => self.turn.acquire()))\n', '')]
+edits['R33-refused-afterwards'] = [(X, '    self.lent_inside = No\n', '')]
 edits.update({
     # the graph the scheduler runs by is handed out
     'T1-own-graph-handed-out': [(C, '  ComputationSourceMap::build_with_schema(sched.handles, self.schema)\n', '  sched.source_map\n')],
@@ -23,7 +29,12 @@ edits.update({
     'T7-attached-by-the-other-entry': [(SR, 'controller.register_engine_hook(@kernel.Cap::mint(), bound)', 'controller.register_hook(bound)')],
     # the acceptor's: the end of a hook does not wait for the turn when it is cancelled; the refusal ends before the turn is back
     'P2-turn-back-cancellable': [(X, '    ignore(to_the_end(() => self.turn.acquire()))\n', '    self.turn.acquire() catch { _ => () }\n')],
-    'P5-allowed-before-the-turn': [(X, END, '    self.lent_inside = false\n    ignore(to_the_end(() => self.turn.acquire()))\n')],
+    'P5-allowed-before-the-turn': [(X, END, '    self.lent_inside = No\n    ignore(to_the_end(() => self.turn.acquire()))\n')],
+    # a hook that never gives way: those that wait are refused all the same; are refused when their turn comes before the write goes on;
+    # that others had the turn while the hook ran is not kept for those who come after the hook has ended
+    'G1-refused-without-giving-way': [(X, '      self.lent_inside = HasEnded\n', '      self.lent_inside = HasGivenWay\n')],
+    'G2-does-not-wait-again': [(X, '  while self.lent_inside is HasEnded {\n    self.turn.release()\n    self.turn.acquire()\n  }\n', '')],
+    'G3-giving-way-is-forgotten': [(X, '  if self.lent_inside is Runs {\n    self.lent_inside = HasGivenWay\n  }\n}', '}')],
     # by the interface only (outsider.sh): each road by which an application had the mapping, the graph, the entry
     'I1-map-by-the-context': [(P, 'pub fn ComputationContext::table_map(\n  self : ComputationContext,\n  _cap : @kernel.Cap,\n)', 'pub fn ComputationContext::table_map(\n  self : ComputationContext,\n)')],
     'I2-map-of-the-storage': [(ST, '  priv table_map : EntityToTableMap\n', '  table_map : EntityToTableMap\n')],

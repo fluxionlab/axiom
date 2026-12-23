@@ -1,0 +1,50 @@
+## src/async_computations/external_process.mbt
+changed	public	ExternalProcessEngine::attach	row: -	named in the basis of: -
+## src/async_computations/outbox.mbt
+changed	public	OutboxEngine::attach	row: -	named in the basis of: -
+## src/async_computations/scheduled_trigger.mbt
+changed	public	ScheduledTriggerEngine::attach	row: -	named in the basis of: -
+## src/runtime/context_tx.mbt
+changed	private	ContextTx	row: -	named in the basis of: -
+new	private	LentInside	row: -	named in the basis of: -
+changed	private	ContextTx::new	row: -	named in the basis of: -
+changed	private	ContextTx::run_inside	row: -	named in the basis of: -
+new	private	ContextTx::take_turn	row: -	named in the basis of: -
+new	private	ContextTx::inside	row: -	named in the basis of: -
+changed	private	ContextTx::require_free	row: -	named in the basis of: -
+changed	private	ContextTx::in_turn	row: -	named in the basis of: -
+## src/runtime/controller.mbt
+changed	public	ActionWriteContext	row: -	named in the basis of: -
+changed	public	Controller	row: -	named in the basis of: -
+changed	public	Controller::new	row: -	named in the basis of: HX-044, HX-045, HX-046
+changed	public	Controller::register_hook	row: -	named in the basis of: TR-017, TR-026, TR-027, TR-037
+new	public	Controller::register_engine_hook	row: HX-209 (not adjudicated)	named in the basis of: -
+changed	public	Controller::rebuild_context	row: HX-203 (not adjudicated)	named in the basis of: -
+changed	public	Controller::build_source_map	row: HX-197 (not adjudicated)	named in the basis of: -
+## src/runtime/protocol.mbt
+changed	public	ComputationContext	row: -	named in the basis of: -
+changed	public	ComputationContext::new	row: HX-052 (not adjudicated), HX-185 (not adjudicated)	named in the basis of: TR-054, TR-145, TR-146, TR-148, TR-149, TR-150, TR-151, TR-152, TR-153, TR-154, TR-155, TR-156, TR-157, SC-007, SC-008, SC-009, OV-002
+changed	private	ComputationContext::with_full_old_record_entities	row: -	named in the basis of: SC-011
+changed	private	ComputationContext::for_runtime_hook	row: -	named in the basis of: SC-012
+changed	private	resolve_runtime_update_policy	row: -	named in the basis of: -
+changed	public	ComputationContext::schedule_timer	row: TR-145, HX-186 (not adjudicated)	named in the basis of: -
+comment only	public	ComputationContext::table_map	row: HX-208 (not adjudicated)	named in the basis of: -
+new	private	RuntimeHooks	row: -	named in the basis of: -
+new	private	RegisteredHook	row: -	named in the basis of: -
+new	private	RuntimeHooks::of_application	row: -	named in the basis of: -
+new	private	RuntimeHooks::push	row: -	named in the basis of: -
+new	private	RuntimeHooks::iter	row: -	named in the basis of: -
+new	private	RuntimeHooks::length	row: -	named in the basis of: -
+gone	public	schema_declares_async_computation_on	row: HX-142 (not adjudicated)	named in the basis of: -
+## src/runtime/scheduler.mbt
+changed	public	Scheduler	row: -	named in the basis of: -
+changed	private	tell_async_scheduled	row: -	named in the basis of: -
+changed	private	apply_computation_output	row: -	named in the basis of: OV-001, OV-002, OV-003, OV-004
+changed	private	Scheduler::initialize_all_with_async_hooks	row: TR-165 (not adjudicated), HX-210 (not adjudicated)	named in the basis of: TR-128, TR-129, SC-015
+changed	public	Scheduler::initialize_all	row: TR-166 (not adjudicated)	named in the basis of: -
+changed	private	Scheduler::propagate_with_async_hooks	row: TR-167 (not adjudicated), HX-211 (not adjudicated)	named in the basis of: SC-011, SC-016, SC-017
+changed	public	Scheduler::propagate	row: TR-168 (not adjudicated)	named in the basis of: -
+## src/storage/er_storage.mbt
+changed	public	ERStorage	row: -	named in the basis of: -
+new	public	ERStorage::table_map	row: HX-207 (not adjudicated)	named in the basis of: -
+# declarations 41; interface files that differ: ['src/runtime/pkg.generated.mbti', 'src/storage/pkg.generated.mbti']

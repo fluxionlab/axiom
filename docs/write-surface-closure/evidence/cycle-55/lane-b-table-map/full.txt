@@ -1,0 +1,27 @@
+901105fd fix(runtime): those that wait are refused only once a hook of the application has given way
+== native start 03:33:08 inuse 400
+exit 2 03:37:14
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: src/computation_context_kept_test.mbt:1140:9-1143:10@fluxionlab/axiom FAILED: `"PostgreSQL, hook after propagation fails: not reached" != "PostgreSQL,
+Total tests: 1371, passed: 1370, failed: 1.
+== js start 03:37:45 inuse 1543
+exit 0 03:40:37
+Total tests: 1338, passed: 1338, failed: 0.
+# computation_context_kept_test.mbt
+== alone, native
+Total tests: 7, passed: 7, failed: 0.
+== alone, js
+Total tests: 7, passed: 7, failed: 0.
+# before N-238
+7991870b test(runtime): the engine is waited for wherever a computation runs, a hook nobody registered is not
+== native start 02:52:52 inuse 1493
+exit 2 02:57:40
+[fluxionlab/axiom] test computation_context_kept_test.mbt:1110 ("kept computation context: closed when the callback failed or was cancelled") failed: fluxionlab/axiom/runtime.RuntimeError.BusinessTransactionBoundary
+Total tests: 1370, passed: 1369, failed: 1.
+== js start 02:58:11 inuse 1553
+exit 0 03:02:18
+Total tests: 1337, passed: 1337, failed: 0.
+# computation_context_kept_test.mbt
+== alone, native
+Total tests: 7, passed: 7, failed: 0.
+== alone, js
+Total tests: 7, passed: 7, failed: 0.

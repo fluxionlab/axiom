@@ -1,0 +1,135 @@
+# 第 55 圈 B 路：收回对应表与计算图，内核认出自己的钩子
+
+起点 `ee694b70`。账本 N-235 (3)、N-238。人口行的内容写在 `derive-changes.txt`。
+
+## 1. 提交
+
+| 提交 | 内容 |
+|---|---|
+| `12de7a84`、`6d8ffb3a`、`d1d86c78` | 红测试：甲、乙、丙。最后一个里有两种情形本来就成立 |
+| `11c69bf8` | 甲：映射只经带能力的访问器；`carry.py` 加一条还原规则 |
+| `889770a9` | 乙：`build_source_map()` 每次新算，`Scheduler.source_map` 私有 |
+| `475a9c84` | 丙：引擎经 `register_engine_hook` 登记 |
+| `faeb4a96` | 丁：删 `schema_declares_async_computation_on` |
+| `7991870b` | 只有测试与本目录的脚本：丙的规则在计算运行的每一处都试，没有登记过的钩子一块 |
+| `6e7fb49e` | 丙，N-238 的红测试：一块改期望，一块新加 |
+| `901105fd` | 丙，N-238：钩子让出之后才拒绝。改到产品代码的最后一次提交 |
+| 其后 | 只有文档与证据 |
+
+台账两条：`docs/escaped-defects/2026-12-24-the-kernel-hands-out-the-mapping-and-the-graph-it-runs-by.md`（甲与乙同一个根因，写在一条里）、`docs/escaped-defects/2026-12-24-the-engine-that-keeps-timers-is-taken-for-a-hook-of-the-application.md`（丙）。
+
+## 2. 做法与取舍
+
+**甲。** `ERStorage.table_map` 私有，`ERStorage::table_map` 与 `ComputationContext::table_map` 都要 `@kernel.Cap`。产品与测试里的读取由普查的脚本改写，约 330 行，只加能力。红测试的正文没有改，取映射的两个辅助函数改用 `from_schema`。改过之后它只说明应用改自己的一份不影响内核，在旧代码上也通过；守住这一条的是接口，见第 4 节的外部模块。
+
+不带能力还有没有别的路：`tests/roads.py` 从接口文件找一切能到达映射或它各部分的公开字段、返回值与回调参数，输出 `roads.txt`。不带能力的只剩 `EntityToTableMap::from_schema`。它每次新算，与内核的那份只共用声明里约束的 `where_clause`（`probes/two-mappings-share_test.mbt.txt`，11 个 schema，逐个容器比较是不是同一个对象）。那是 schema 自己的值，本来就能从 `schema` 拿到，归 OOS-09。
+
+**乙。** 新算的一张由调度器自己的句柄与同一个 schema 算出，与内核的那张相等。内置句柄每次交出新的名字数组；应用自己写的句柄若交出它留着的数组，两张图会共用它，但内核建好图之后不再读这些数组。
+
+**丙。**
+
+- 钩子的数组换成包内的 `RuntimeHooks`，每一项记下它是不是内核的引擎。记号由登记的入口给，不由钩子自己说：让 `RuntimeHook` 多一个方法来答，应用包着引擎的钩子转发一下就冒充了。
+- 引擎运行时，外面那次写不放开轮次，别的操作照常排队；它照样得到自己的里层上下文。应用的钩子走 `run_inside`。
+- 应用的钩子让出之后才拒绝外层（N-238）。没有另起任务：写在进入钩子之前本来就把轮次交给排队的第一个，那一步只把它放进待运行队列。它得到运行时自己判断：钩子还在运行，就是钩子让出过，记下并拒绝；钩子已经结束而从未让出，就把轮次还回去，按原来的次序排到那次写后面。这样少一个任务，也不用管它的取消与错误。
+  - 凭什么（`~/.moon/lib/core/async` 源码，native 与 js 用同一份协程调度）：`Mutex::release` 唤醒排队的第一个，唤醒只是进队，协程一个跑到让出才轮到下一个。所以钩子一让出，排队的第一个必定在钩子恢复之前运行，不会一直等。
+  - 反方向在 js 上有一处例外：钩子里调用 `Promise::from_async` 会当场跑一轮调度，别的任务在钩子没有让出时就运行了。结果是排队的被拒绝，与让出时相同，不会写进进行中的写里面。试过（`probes/js-round-inside-the-hook.diff.txt`）。
+  - 取消、抛错、最后才让出：三种结束方式 × 让出与否，都有测试。
+- 没有登记过的钩子（直接交给 `ComputationContext::new`、`Scheduler::propagate`、`Scheduler::initialize_all`）一律算应用的。记号丢了，结果是多拒绝，不是挂住。
+- `Scheduler::propagate_with_async_hooks` 与 `initialize_all_with_async_hooks` 收为包内：它们要收带记号的钩子，那个类型是包内的，而包外没有人调它们。另一种做法是公开这个类型、改两个签名，公开面反而更大。
+- 逐个确认走新入口的三个引擎：只有 `ScheduledTriggerEngine` 实现了 `on_schedule_timer`，它比较两份 schema，核对请求，发 `_ScheduledTrigger_` 上的一条查询与一条写。时刻取自上下文，不问应用给的 `Clock`。`OutboxEngine` 与 `ExternalProcessEngine` 用缺省的空实现。`AsyncComputationEngine` 登记的是另一种钩子，没有这个方法。唯一到得了应用代码的地方是应用自己实现的数据库驱动，与任何一条语句相同。
+
+**丁。** 只删。`population.md` 第 4 节点名它的一行说的是它在 `0a81e35` 上还不存在，仍然成立，所以没有改；HX-142 改写。
+
+**还原规则。** `carry.py` 的 rule 3：`.table_map()` 读作 `.table_map`。另把只因能力参数而断成几行的调用链接回去：规则 2 去掉能力之后，`let cap = @kernel.Cap::mint()` 一句成了半句，`moon fmt` 读不了那个文件，断行就留着（`src/migration/computation_writes.mbt`）。正反对照 `tests/carry-controls.sh`，输出 `carry-controls.txt`。
+
+## 3. 接口的差异
+
+`src/runtime/pkg.generated.mbti`、`src/storage/pkg.generated.mbti`，两个目标相同：
+
+| 行 | 组 |
+|---|---|
+| storage：`-  table_map : EntityToTableMap`；`+pub fn ERStorage::table_map(Self, @kernel.Cap) -> EntityToTableMap` | 甲 |
+| runtime：`ComputationContext::table_map(Self)` → `(Self, @kernel.Cap)` | 甲 |
+| runtime：`-  source_map : ComputationSourceMap`（`Scheduler` 的字段） | 乙 |
+| runtime：`+pub fn Controller::register_engine_hook(Self, @kernel.Cap, &RuntimeHook) -> Unit` | 丙 |
+| runtime：`-pub async fn Scheduler::initialize_all_with_async_hooks(…)`、`-pub async fn Scheduler::propagate_with_async_hooks(…)` | 丙，收为包内 |
+| runtime：`-  "moonbitlang/core/ref"`（引入一行） | 丙，只有上面那个签名用到它 |
+| runtime：`-pub fn schema_declares_async_computation_on(@core.Schema, String) -> Bool` | 丁 |
+
+## 4. 红与绿
+
+都是测试失败，不是编译失败；native 与 js 相同，每块两种数据库。脚本 `tests/proofs.sh`，输出 `proofs.txt`。修复之后都通过。
+
+| 组 | 测试 | 修复前的代码 | 结果 |
+|---|---|---|---|
+| 甲 | `the mapping *`，3 块，`d1d86c78` 时的样子 | `ee694b70` | 3 块都红 |
+| 乙 | `the graph a controller*` | `ee694b70` | 红 |
+| 丙 | `timers set at once*`，2 块 | `ee694b70` | 2 块都红 |
+| 丙 | `a timer: the context*`，2 块 | `ee694b70` | 1 块红；没有登记过的钩子一块本来就成立，守修复带来的风险 |
+| 丙，N-238 | `a write inside a write: those that wait*` | `7991870b` | 红 |
+| 丙，N-238 | `timers set at once: also*` | `7991870b` | 红 |
+
+甲修复之后，应用的代码拿不到映射，由外部模块证明：`tests/outsider.sh`，输出 `outsider.txt`。九种写法（映射六种、计算图一种、登记入口两种）在本步的代码上两个目标都编译不过，改用 `from_schema` 的写法编译得过；在 `ee694b70` 上映射的四种与计算图的一种编译得过。
+
+丁没有行为：编译通过，`src` 里检索不到这个名字。
+
+## 5. 变体
+
+每个变体去掉一条规则，两个目标各跑守它的测试，全部变红；例外只有 R22，只在 native 上变红，与上一步相同。命令（仓库根目录，克隆在一个空目录里）：
+
+`lockf -k <锁> bash docs/write-surface-closure/evidence/cycle-55/lane-b-table-map/tests/variants.sh $PWD 901105fd <空目录> <变体>…`；名字用 `python3 -B …/tests/variant.py list` 列出。
+
+结果在 `variants.txt`，分两次跑：前一半在 `7991870b` 上，是上一步的 R01 至 R36、本步的 T1 至 T7、P2、I1 至 I5，与 `M-ComputationContext.schedule_timer`；N-238 改了规则之后，碰到这条规则的在 `901105fd` 上重跑，以重跑的为准。
+
+| 组 | 变体 | 去掉的规则 |
+|---|---|---|
+| 甲 | I1、I2、I3 | 上下文的访问器要能力；字段私有；存储的访问器要能力。去掉之后包外的攻击又编译得过 |
+| 乙 | T1、I4 | 交出新算的一张；字段私有 |
+| 丙 | T2、T7 | 引擎算内核的；引擎走自己的入口 |
+| 丙 | T3、T4 | 应用的钩子、没有登记过的钩子不算内核的 |
+| 丙 | T5、T6 | 另造上下文与 setup 时记号不丢 |
+| 丙 | I5 | 登记入口要能力 |
+| 丙，N-238 | G1、G2、G3 | 从未让出的不拒绝；轮次早到的再等一次；让出过的记住，后来轮到的也拒绝 |
+| 卡片 5 | P2、P5 | 收回轮次不受取消影响；轮次回来之前不放行 |
+
+## 6. 检查
+
+在 `901105fd` 上，此后只改文档：
+
+| 检查 | 结果 | 输出 |
+|---|---|---|
+| `moon info && moon fmt`、`moon check --deny-warn` 两个目标 | 没有改动，没有警告；接口的差异就是第 3 节那些，两个目标相同 | |
+| 整包，native 与 js 各一遍 | native 1370/1371，js 1338/1338。失败的是 `computation_context_kept_test.mbt` 靠 100 毫秒的那一块，单独重跑两个目标都全过 | `full.txt` |
+| 不带能力的路 | 只剩 `from_schema`、`ComputationSourceMap::build*` 与 `build_source_map`，都是新算的 | `roads.txt` |
+| 还原规则的正反对照，115 行已裁的 | 只做对应表一步：旧规则多报 52 行，新规则多报 0 行；把读取改名、改成别的调用：各多报 39 行 | `carry-controls.txt` |
+| 改到的声明 | 213 个；去掉只变了取映射的写法的，41 个 | `changed-declarations.txt`、`changed-declarations-normalised.txt` |
+| 人口文件重新生成；`positions.py` | 相同，违例 0；115 行，错误 0 | |
+| 新测试文件登记 | 106 个，各恰好一行 | |
+
+还原规则能分辨的只有 `8efac751` 时还能沿用的 84 行，另外 31 行本来就要重裁。
+
+改到的声明的命令：`python3 -I docs/write-surface-closure/evidence/cycle-55/lane-b-half-write/tests/changed_declarations.py ee694b70 901105fd`；还原之后的：`bash docs/write-surface-closure/evidence/cycle-55/lane-b-table-map/tests/changed-normalised.sh ee694b70 901105fd <空目录>`。
+
+## 7. 升级说明
+
+- 应用不再能从计算的上下文、也不能从存储拿到内核的表映射。要看表名、列名、一个名字是不是关系、有哪些受管索引，用 `EntityToTableMap::from_schema(schema)` 自己算一份；在计算里 schema 是 `ctx.schema()`，在钩子里是 `storage.schema`。算一份要走遍整个 schema，反复用的留着。
+- `Controller::build_source_map()` 交出的是一份新算的图，改它不影响内核；每次调用都重新算。
+- `Scheduler.source_map` 不再公开。要看图用 `Controller::build_source_map()`。
+- 计时器，取代 `../lane-b-half-write/proposal.md` 第 7 节里 `on_schedule_timer` 的一条：
+  - 控制器上只有经 `attach` 挂上的内置引擎时，同一个计算里平行的任务照常排队：同时设几个计时器、同时读写都行，两种数据库一样。
+  - 应用自己用 `register_hook` 登记了钩子的，那个钩子的 `on_schedule_timer` 运行时，设计时器的那个计算的上下文在那个钩子让出之后一律立即被拒绝，读也是，先在排队的也是；钩子要用它收到的那个上下文。改法是在同一个计算里一个接一个地做。
+  - 应用的钩子一次都没有让出就结束的，对平行的任务没有影响。没有实现这个方法的钩子都是这样，所以只为别的事登记的钩子不必改。会不会让出要看钩子等不等什么：同一条语句，在 PostgreSQL 上让出，在 SQLite 上不让出，所以自己写库的钩子在两种数据库上可以不同。js 上在钩子里调用 `Promise::from_async` 算让出。
+  - 把引擎直接交给 `register_hook`，或包一层再转给它，算应用的钩子。要排队就用 `attach`。
+
+## 8. 请主 agent 登记或定
+
+1. 第 7 节的升级说明。
+2. `derive-changes.txt` 第 3 条点到的已裁行，由裁定的人看：HX-078 退回未决的一句，它的障碍没有了；TR-145 的依据；引到 `register_hook`、`initialize_all_with_async_hooks`、`propagate_with_async_hooks` 的各行。
+3. js 上 `Promise::from_async` 的例外（第 2 节），我认为不必另处理。
+4. 不在本次范围，照实列出：两份映射共用声明里约束的 `where_clause`（OOS-09）；survey.md 第 4 节的 C、D、F 三条没有做。
+
+没有验证的：
+
+- `ci.sh` 没有跑，由验收者在与 A 路的试合上跑。
+- 与 A 路没有试合过。
+- 引擎的 `on_schedule_timer` 不运行应用的代码，是读码确认的；应用自己实现的数据库驱动不在内。

@@ -259,7 +259,9 @@ def rule2(s):
 
 
 def rule3(s):
-    return re.sub(r'\.table_map\(\s*\)', '.table_map', s)
+    s = re.sub(r'\.table_map\(\s*\)', '.table_map', s)
+    # A chain broken over lines because of the capability stays so in a file that `moon fmt` cannot read after rule 2.
+    return re.sub(r'\n[ \t]*\.table_map\n[ \t]*(?=\.)', '.table_map', s)
 
 
 def drop_param(s):

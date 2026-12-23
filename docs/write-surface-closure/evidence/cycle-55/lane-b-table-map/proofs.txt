@@ -1,0 +1,90 @@
+== d1d86c78 native src 'the mapping *' on ee694b70
+  failed: ("the mapping a computation has: changed, the column of a relation stays refused")
+  failed: ("the mapping the hook of a cleanup has: changed, the kernel writes as it is declared")
+  failed: ("the mapping a computation has: changed, the kernel writes and propagates as it is declared")
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+== d1d86c78 js src 'the mapping *' on ee694b70
+  failed: ("the mapping a computation has: changed, the column of a relation stays refused")
+  failed: ("the mapping the hook of a cleanup has: changed, the kernel writes as it is declared")
+  failed: ("the mapping a computation has: changed, the kernel writes and propagates as it is declared")
+Total tests: 3, passed: 0, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee native src 'the mapping *' on ee694b70
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee js src 'the mapping *' on ee694b70
+Total tests: 3, passed: 3, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee native src 'the graph a controller*' on ee694b70
+  failed: ("the graph a controller hands out: changed, the computations run as they are declared")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee js src 'the graph a controller*' on ee694b70
+  failed: ("the graph a controller hands out: changed, the computations run as they are declared")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee native src 'timers set at once*' on ee694b70
+  failed: ("timers set at once: also beside hooks of the application that do nothing with them")
+  failed: ("timers set at once: the hook of the engine lets the others wait, and each is set")
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee js src 'timers set at once*' on ee694b70
+  failed: ("timers set at once: also beside hooks of the application that do nothing with them")
+  failed: ("timers set at once: the hook of the engine lets the others wait, and each is set")
+Total tests: 2, passed: 0, failed: 2.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee native src 'a timer: the context*' on ee694b70
+  failed: ("a timer: the context around a hook of the application is refused, and around the engine it waits")
+Total tests: 2, passed: 1, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee js src 'a timer: the context*' on ee694b70
+  failed: ("a timer: the context around a hook of the application is refused, and around the engine it waits")
+Total tests: 2, passed: 1, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee native src 'a write inside a write: those that wait*' on ee694b70
+  failed: ("a write inside a write: those that wait are refused only when the hook gives way")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 16050fee js src 'a write inside a write: those that wait*' on ee694b70
+  failed: ("a write inside a write: those that wait are refused only when the hook gives way")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+
+# nearest
+== 16050fee native src/async_computations 'property-scope async lifecycle*' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee js src/async_computations 'property-scope async lifecycle*' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee native src/runtime 'ComputationSourceMap Kahn sort*' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee js src/runtime 'ComputationSourceMap Kahn sort*' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee native src 'a write inside a write: the context around it is refused while the hook runs' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+== 16050fee js src 'a write inside a write: the context around it is refused while the hook runs' on ee694b70
+Total tests: 1, passed: 1, failed: 0.
+ESCAPE-PROOF: green
+
+# a hook that never gives way
+== 901105fd native src 'a write inside a write: those that wait*' on 7991870b
+  failed: ("a write inside a write: those that wait are refused only when the hook gives way")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 901105fd js src 'a write inside a write: those that wait*' on 7991870b
+  failed: ("a write inside a write: those that wait are refused only when the hook gives way")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 901105fd native src 'timers set at once: also*' on 7991870b
+  failed: ("timers set at once: also beside hooks of the application that do nothing with them")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]
+== 901105fd js src 'timers set at once: also*' on 7991870b
+  failed: ("timers set at once: also beside hooks of the application that do nothing with them")
+Total tests: 1, passed: 0, failed: 1.
+ESCAPE-PROOF: red [test-failure]

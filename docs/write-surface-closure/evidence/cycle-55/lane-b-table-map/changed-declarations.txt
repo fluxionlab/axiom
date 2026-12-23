@@ -1,0 +1,259 @@
+## src/async_computations/engine.mbt
+changed	public	AsyncComputationEngine::handle_async_return	row: TR-013 (not adjudicated)	named in the basis of: -
+## src/async_computations/external_process.mbt
+changed	public	ExternalProcessEngine::attach	row: -	named in the basis of: -
+changed	private	check_external_process_trigger_match_in_ctx	row: -	named in the basis of: -
+changed	private	check_external_process_match_exp_in_tx	row: -	named in the basis of: -
+changed	private	settle_external_process_impl	row: -	named in the basis of: TR-018, TR-019
+## src/async_computations/handle.mbt
+changed	private	apply_return_result_in_tx	row: -	named in the basis of: OV-008, OV-009, OV-017
+changed	public	impl @runtime.ComputationHandle for AsyncComputationHandle with fn resolve_target_ids	row: -	named in the basis of: -
+## src/async_computations/outbox.mbt
+changed	public	OutboxEngine::attach	row: -	named in the basis of: -
+## src/async_computations/scheduled_trigger.mbt
+changed	public	ScheduledTriggerEngine::attach	row: -	named in the basis of: -
+changed	private	check_spec_match_exp_in_tx	row: -	named in the basis of: -
+changed	private	check_spec_match_exp_outside_tx	row: -	named in the basis of: -
+changed	private	ScheduledTriggerEngine::record_trigger_failure	row: -	named in the basis of: -
+changed	private	ScheduledTriggerEngine::execute_spec_trigger_atomic	row: -	named in the basis of: -
+changed	private	ScheduledTriggerEngine::execute_spec_trigger_with_dispatch	row: -	named in the basis of: -
+changed	private	ScheduledTriggerEngine::execute_realtime_trigger	row: -	named in the basis of: -
+changed	private	ScheduledTriggerEngine::execute_external_process_timeout_trigger	row: -	named in the basis of: -
+## src/computations/agg_common.mbt
+changed	private	lock_entity_host_for_update_if_pg	row: -	named in the basis of: -
+changed	private	try_coalesce_int_create_batch_delta	row: -	named in the basis of: -
+changed	private	find_all_host_ids	row: -	named in the basis of: -
+changed	private	resolve_agg_target_ids	row: -	named in the basis of: -
+changed	private	precompute_single_entity_atom	row: -	named in the basis of: -
+changed	private	compute_agg_full_summary	row: -	named in the basis of: -
+changed	private	compute_agg_incremental_step	row: -	named in the basis of: -
+## src/computations/average.mbt
+changed	public	impl @runtime.ComputationHandle for AverageHandle with fn compute_incremental	row: -	named in the basis of: -
+## src/computations/bool_agg.mbt
+changed	private	compute_bool_agg_incremental	row: -	named in the basis of: -
+## src/computations/deps_common.mbt
+changed	private	hydrate_relation_records_in_tx	row: -	named in the basis of: -
+changed	private	resolve_property_data_dep_target_ids	row: -	named in the basis of: -
+changed	private	resolve_event_property_default_target_ids	row: -	named in the basis of: -
+changed	private	load_property_host_record	row: -	named in the basis of: -
+changed	private	filter_entity_records_in_tx	row: -	named in the basis of: -
+changed	private	filter_relation_records_in_tx	row: -	named in the basis of: -
+changed	private	resolve_data_deps_in_tx	row: -	named in the basis of: -
+## src/computations/extremum.mbt
+changed	private	resolve_equi_join_host_key_values	row: -	named in the basis of: -
+changed	private	ExtremumCore::elect_winner_for_host	row: -	named in the basis of: -
+changed	private	ExtremumCore::compute_incremental	row: -	named in the basis of: -
+## src/computations/keyed_projection.mbt
+changed	private	kp_load_single_matching_source_record	row: -	named in the basis of: -
+changed	private	kp_load_all_matching_source_records	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::update_locked_entity_if_changed	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::resolve_surviving_entity_winner	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::find_and_lock_relation_by_key	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::apply_relation_entry	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::resolve_surviving_relation_winner	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::reconcile_source_incremental_entity	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::reconcile_source_incremental_relation	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::reconcile_sources_incremental_entity	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::reconcile_sources_incremental_relation	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::compute_full_entity	row: -	named in the basis of: -
+changed	private	KeyedProjectionHandle::compute_full_relation	row: -	named in the basis of: -
+## src/computations/lookup.mbt
+changed	private	LookupHandle::resolve_projection_kind_and_default	row: -	named in the basis of: -
+changed	private	LookupHandle::evaluate_host_lookup	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for LookupHandle with fn resolve_target_ids	row: -	named in the basis of: -
+## src/computations/record_state_machine.mbt
+changed	private	RecordStateMachineHandle::extract_transfer_targets	row: -	named in the basis of: -
+changed	private	RecordStateMachineHandle::fetch_host_record	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for RecordStateMachineHandle with fn apply_event	row: -	named in the basis of: -
+## src/computations/scoped_sequence.mbt
+changed	private	record_matches_bool_exp_in_tx	row: -	named in the basis of: -
+changed	private	compute_seed_from_initializer_for_spec	row: -	named in the basis of: -
+changed	public	ScopedSequenceHandle::reserve_sequence_range_in_tx	row: TR-070 (not adjudicated)	named in the basis of: -
+changed	public	ScopedSequenceHandle::reserve_sequence_range	row: TR-071	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for ScopedSequenceHandle with fn resolve_target_ids	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_full	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for ScopedSequenceHandle with fn compute_incremental	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for ScopedSequenceHandle with fn apply_event	row: -	named in the basis of: -
+## src/computations/state_machine.mbt
+changed	public	impl @runtime.ComputationHandle for StateMachineHandle with fn apply_event	row: -	named in the basis of: -
+## src/computations/transform.mbt
+changed	private	TransformHandle::align_relation_source	row: -	named in the basis of: -
+changed	private	TransformHandle::load_data_source_records	row: -	named in the basis of: -
+changed	private	TransformHandle::load_single_data_source_record	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for TransformHandle with fn compute_full	row: -	named in the basis of: -
+changed	public	impl @runtime.ComputationHandle for TransformHandle with fn compute_incremental	row: -	named in the basis of: -
+## src/migration/column_promotion.mbt
+changed	private	collect_declared_check_constraint_specs_for_table	row: -	named in the basis of: -
+changed	private	collect_already_promoted_tables	row: -	named in the basis of: -
+changed	private	compile_sqlite_shadow_rebuild_plan	row: -	named in the basis of: -
+## src/migration/computation_succession.mbt
+changed	private	require_account_of_replaced_rows	row: -	named in the basis of: -
+## src/migration/computation_writes.mbt
+changed	private	authorize_rebuild_write	row: -	named in the basis of: -
+changed	private	write_computation_columns_in_tx	row: -	named in the basis of: OV-001, OV-002, OV-004
+## src/migration/ddl_executor.mbt
+changed	private	assert_dialect_capabilities_for_schema_plan	row: -	named in the basis of: -
+changed	private	apply_pre_recompute_ddl_with_exec	row: -	named in the basis of: -
+changed	private	apply_pre_recompute_ddl_with_op_log	row: -	named in the basis of: -
+changed	private	ensure_entity_identity_index_for_entity_in_tx	row: -	named in the basis of: -
+changed	private	ensure_entity_identity_indexes_in_tx	row: -	named in the basis of: -
+changed	private	reconcile_post_recompute_constraints_in_tx	row: -	named in the basis of: -
+changed	private	reconcile_post_recompute_managed_indexes_in_tx	row: -	named in the basis of: -
+## src/migration/destructive_audit.mbt
+changed	private	collect_audited_deletions	row: -	named in the basis of: -
+## src/migration/diff.mbt
+changed	private	plan_migration_schema	row: -	named in the basis of: -
+## src/migration/keyset_batch.mbt
+changed	private	fetch_relation_keyset_batch_in_tx	row: -	named in the basis of: -
+changed	private	fetch_record_keyset_batch_in_tx	row: -	named in the basis of: -
+changed	private	run_batched_short_tx_phase2	row: -	named in the basis of: SC-007, SC-008
+## src/migration/recompute_executor.mbt
+changed	private	apply_fact_backfill_row_in_tx	row: -	named in the basis of: -
+changed	private	backfill_new_fact_property_defaults_in_tx	row: -	named in the basis of: -
+changed	private	query_record_count_in_tx	row: -	named in the basis of: -
+changed	private	query_host_and_non_null_counts_in_tx	row: -	named in the basis of: -
+changed	private	resolve_host_table_and_columns	row: -	named in the basis of: -
+changed	private	validate_takeover_preserve_check_constraints_in_tx	row: -	named in the basis of: -
+changed	private	validate_takeover_preserve_checks_before_phase1	row: -	named in the basis of: -
+changed	private	validate_and_sync_takeover_preserve_existing_in_tx	row: -	named in the basis of: -
+changed	private	prepare_recompute_plan_metadata	row: -	named in the basis of: -
+changed	private	run_migration_recomputations_in_tx	row: -	named in the basis of: SC-009
+changed	private	seed_scoped_sequences_in_tx	row: -	named in the basis of: -
+## src/migration/set_backfill.mbt
+changed	private	try_backfill_fact_property_set_sql_in_tx	row: -	named in the basis of: -
+changed	private	try_recompute_lookup_set_sql_in_tx	row: -	named in the basis of: -
+changed	private	try_recompute_abelian_agg_set_sql_in_tx	row: -	named in the basis of: -
+changed	private	try_recompute_extremum_set_sql_in_tx	row: -	named in the basis of: -
+## src/migration/setup_acceptance.mbt
+changed	private	collect_structural_index_keys	row: -	named in the basis of: -
+changed	private	find_managed_index_reconciliation_violations	row: -	named in the basis of: -
+changed	private	find_constraint_reconciliation_violations	row: -	named in the basis of: -
+## src/migration/state_machine_migration.mbt
+changed	private	apply_state_graph_mapping_in_tx	row: -	named in the basis of: -
+changed	private	assert_persisted_states_legal_in_tx	row: -	named in the basis of: -
+changed	private	apply_rsm_state_graph_mapping_in_tx	row: -	named in the basis of: -
+changed	private	assert_rsm_persisted_states_legal_in_tx	row: -	named in the basis of: -
+## src/runtime/admission_snapshot.mbt
+changed	private	resolve_admission_lock_base_entity	row: -	named in the basis of: -
+## src/runtime/atomic_baseline.mbt
+changed	private	pre_read_tx_baseline_if_needed	row: -	named in the basis of: TR-120, TR-121
+changed	private	record_tx_baseline_after_atomic	row: -	named in the basis of: TR-120, TR-121
+changed	private	has_tx_baseline_for_entity	row: -	named in the basis of: -
+changed	private	merge_tx_baseline_snapshots_into_events	row: -	named in the basis of: -
+changed	private	clear_tx_baselines_for_deleted_events	row: -	named in the basis of: -
+## src/runtime/audit.mbt
+changed	private	is_relation_audit_record	row: -	named in the basis of: -
+changed	private	Controller::run_transactional_audit_callbacks_in_tx	row: -	named in the basis of: -
+## src/runtime/business_transaction.mbt
+changed	public	BusinessTransactionScope::find_records	row: -	named in the basis of: -
+changed	public	BusinessTransactionScope::find_one	row: -	named in the basis of: -
+changed	public	BusinessTransactionScope::find_relations	row: -	named in the basis of: -
+changed	public	BusinessTransactionScope::find_page	row: -	named in the basis of: -
+## src/runtime/compliance.mbt
+changed	public	Controller::redact_mutation_events	row: -	named in the basis of: -
+changed	private	build_subject_match_exp_for_entity	row: -	named in the basis of: -
+changed	private	topological_sort_entities_for_erase	row: -	named in the basis of: -
+changed	private	find_matching_pii_relation_links_in_tx	row: -	named in the basis of: -
+changed	private	Controller::erase_subject_in_tx	row: -	named in the basis of: -
+## src/runtime/context_tx.mbt
+changed	private	ContextTx	row: -	named in the basis of: -
+new	private	LentInside	row: -	named in the basis of: -
+changed	private	ContextTx::new	row: -	named in the basis of: -
+changed	private	ContextTx::run_inside	row: -	named in the basis of: -
+new	private	ContextTx::take_turn	row: -	named in the basis of: -
+new	private	ContextTx::inside	row: -	named in the basis of: -
+changed	private	ContextTx::require_free	row: -	named in the basis of: -
+changed	private	ContextTx::in_turn	row: -	named in the basis of: -
+## src/runtime/controller.mbt
+changed	public	ConditionCheckContext::find_records	row: -	named in the basis of: -
+changed	public	ConditionCheckContext::find_one	row: -	named in the basis of: -
+changed	public	ConditionCheckContext::find_relations	row: -	named in the basis of: -
+changed	public	ConditionCheckContext::find_page	row: -	named in the basis of: -
+changed	public	ActionWriteContext	row: -	named in the basis of: -
+changed	private	ActionWriteContext::write	row: -	named in the basis of: -
+changed	public	ActionWriteContext::create_fact	row: TR-113 (not adjudicated)	named in the basis of: -
+changed	public	ActionWriteContext::create_facts_batch	row: TR-114	named in the basis of: -
+changed	public	ActionWriteContext::update_fact	row: TR-115 (not adjudicated)	named in the basis of: -
+changed	public	ActionWriteContext::create_relation	row: TR-117	named in the basis of: -
+changed	public	ActionWriteContext::update_relation	row: TR-118	named in the basis of: -
+changed	public	ActionWriteContext::find_records	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_one	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_relations	row: -	named in the basis of: -
+changed	public	ActionWriteContext::find_page	row: -	named in the basis of: -
+changed	public	Controller	row: -	named in the basis of: -
+changed	public	Controller::new	row: -	named in the basis of: HX-044, HX-045, HX-046
+changed	public	Controller::register_hook	row: -	named in the basis of: TR-017, TR-026, TR-027, TR-037
+new	public	Controller::register_engine_hook	row: HX-209 (not adjudicated)	named in the basis of: -
+changed	private	Controller::compute_dynamic_full_old_record_entities	row: -	named in the basis of: -
+changed	public	Controller::rebuild_context	row: HX-203 (not adjudicated)	named in the basis of: -
+changed	public	Controller::propagate_mutations_in_tx	row: TR-124 (not adjudicated)	named in the basis of: -
+changed	public	Controller::propagate_mutations_with_phase1_in_tx	row: TR-125 (not adjudicated)	named in the basis of: TR-018, TR-019
+changed	public	Controller::recompute_time_dependent	row: TR-127 (not adjudicated)	named in the basis of: -
+changed	public	Controller::build_source_map	row: HX-197 (not adjudicated)	named in the basis of: -
+changed	public	Controller::setup_with_mode	row: TR-128	named in the basis of: TR-096
+changed	public	Controller::setup	row: TR-129	named in the basis of: -
+changed	private	Controller::collect_event_source_secret_columns	row: -	named in the basis of: -
+changed	private	Controller::run_phase1_hooks_and_propagate_once	row: -	named in the basis of: -
+changed	private	Controller::with_attempt_events	row: -	named in the basis of: -
+changed	private	Controller::execute_dispatch_attempt_in_tx_inner	row: -	named in the basis of: -
+changed	private	Controller::build_event_source_row_data	row: -	named in the basis of: -
+changed	private	Controller::dispatch_event_source_with_post_commit_depth	row: -	named in the basis of: TR-143
+## src/runtime/post_commit.mbt
+changed	public	Controller::rerun_post_commit	row: -	named in the basis of: -
+changed	public	Controller::rerun_create_mutation_side_effects	row: -	named in the basis of: -
+## src/runtime/protocol.mbt
+changed	public	ComputationContext	row: -	named in the basis of: -
+changed	public	ComputationContext::new	row: HX-052 (not adjudicated), HX-185 (not adjudicated)	named in the basis of: TR-054, TR-145, TR-146, TR-148, TR-149, TR-150, TR-151, TR-152, TR-153, TR-154, TR-155, TR-156, TR-157, SC-007, SC-008, SC-009, OV-002
+changed	private	ComputationContext::with_full_old_record_entities	row: -	named in the basis of: SC-011
+changed	private	ComputationContext::for_runtime_hook	row: -	named in the basis of: SC-012
+changed	private	resolve_runtime_update_policy	row: -	named in the basis of: -
+changed	public	ComputationContext::schedule_timer	row: TR-145, HX-186 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::table_map	row: HX-208 (not adjudicated)	named in the basis of: -
+changed	public	ComputationContext::update_owned_property	row: TR-159 (not adjudicated)	named in the basis of: -
+new	private	RuntimeHooks	row: -	named in the basis of: -
+new	private	RegisteredHook	row: -	named in the basis of: -
+new	private	RuntimeHooks::of_application	row: -	named in the basis of: -
+new	private	RuntimeHooks::push	row: -	named in the basis of: -
+new	private	RuntimeHooks::iter	row: -	named in the basis of: -
+new	private	RuntimeHooks::length	row: -	named in the basis of: -
+gone	public	schema_declares_async_computation_on	row: HX-142 (not adjudicated)	named in the basis of: -
+## src/runtime/read_query.mbt
+changed	private	ReadExecutor::hydrate_lookups	row: -	named in the basis of: -
+changed	private	Controller::execute_get_query_with_audit_ids	row: -	named in the basis of: -
+## src/runtime/retention.mbt
+changed	private	Controller::can_use_direct_window_cap_delete	row: -	named in the basis of: -
+changed	private	Controller::delete_expired_by_ttl	row: -	named in the basis of: -
+changed	private	Controller::delete_beyond_cap	row: -	named in the basis of: -
+changed	private	Controller::delete_expired_audit_for_interaction	row: -	named in the basis of: -
+## src/runtime/row_insert.mbt
+changed	private	clock_default_properties	row: -	named in the basis of: -
+## src/runtime/row_locking.mbt
+changed	private	resolve_lock_target_base_entity	row: -	named in the basis of: -
+changed	private	lock_records_in_tx	row: -	named in the basis of: -
+## src/runtime/rsm_init.mbt
+changed	private	apply_rsm_initial_materialization	row: -	named in the basis of: -
+## src/runtime/scheduler.mbt
+changed	public	Scheduler	row: -	named in the basis of: -
+changed	private	read_target_current_value	row: -	named in the basis of: -
+changed	private	hard_delete_host_in_tx	row: -	named in the basis of: -
+changed	private	apply_record_patch_in_tx	row: -	named in the basis of: OV-001, OV-002
+changed	private	tell_async_scheduled	row: -	named in the basis of: -
+changed	private	apply_computation_output	row: -	named in the basis of: OV-001, OV-002, OV-003, OV-004
+changed	private	Scheduler::initialize_all_with_async_hooks	row: TR-165 (not adjudicated), HX-210 (not adjudicated)	named in the basis of: TR-128, TR-129, SC-015
+changed	public	Scheduler::initialize_all	row: TR-166 (not adjudicated)	named in the basis of: -
+changed	private	Scheduler::propagate_with_async_hooks	row: TR-167 (not adjudicated), HX-211 (not adjudicated)	named in the basis of: SC-011, SC-016, SC-017
+changed	public	Scheduler::propagate	row: TR-168 (not adjudicated)	named in the basis of: -
+## src/runtime/test_writer.mbt
+changed	public	TestWriter::create_fact	row: HX-133 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::create_facts_batch	row: HX-134 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::update_fact	row: HX-135 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::delete_fact	row: HX-136 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::create_relation	row: HX-137 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::update_relation	row: HX-138 (not adjudicated)	named in the basis of: -
+changed	public	TestWriter::delete_relation	row: HX-139 (not adjudicated)	named in the basis of: -
+## src/runtime/write_authorization.mbt
+changed	private	ComputationContext::authorize_write	row: -	named in the basis of: -
+## src/storage/er_storage.mbt
+changed	public	ERStorage	row: -	named in the basis of: -
+new	public	ERStorage::table_map	row: HX-207 (not adjudicated)	named in the basis of: -
+# declarations 213; interface files that differ: ['src/runtime/pkg.generated.mbti', 'src/storage/pkg.generated.mbti']
