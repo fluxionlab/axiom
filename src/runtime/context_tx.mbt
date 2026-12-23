@@ -77,6 +77,9 @@ async fn[T] ContextTx::read(
 /// the write in memory, are recorded there and nowhere else. Where they raise or are cancelled,
 /// the database is put back to what it was before them, whatever they had done, and `undone` is
 /// called instead: the application may handle the failure and commit.
+///
+/// Whether the write is allowed is asked in `statements` too, so that a loan that is over is told
+/// before anything else is.
 async fn[T] ContextTx::write(
   self : ContextTx,
   loan : Loan?,

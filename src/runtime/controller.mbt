@@ -558,12 +558,12 @@ pub async fn ActionWriteContext::create_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_action_create(
-    entity_name,
-    data,
-    self.interaction_visibility,
-  )
   self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_create(
+      entity_name,
+      data,
+      self.interaction_visibility,
+    )
     insert_entity_row_in_tx(
       self.storage,
       tx,
@@ -595,13 +595,15 @@ pub async fn ActionWriteContext::create_facts_batch(
       ) {
       self.touched_secret_values.push(sv)
     }
-    self.derived_guard.check_action_create(
-      entity_name,
-      data,
-      self.interaction_visibility,
-    )
   }
   self.write(async fn(tx, written) raise RuntimeError {
+    for data in rows {
+      self.derived_guard.check_action_create(
+        entity_name,
+        data,
+        self.interaction_visibility,
+      )
+    }
     insert_entity_rows_in_tx(
       self.storage,
       tx,
@@ -631,12 +633,6 @@ pub async fn ActionWriteContext::update_fact(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_action_update(
-    entity_name,
-    match_exp,
-    patch,
-    self.interaction_visibility,
-  )
   let settle = (_, written) => {
     merge_tx_baseline_snapshots_into_events(
       self.storage,
@@ -646,6 +642,12 @@ pub async fn ActionWriteContext::update_fact(
     )
   }
   self.write(settle~, async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_action_update(
+      entity_name,
+      match_exp,
+      patch,
+      self.interaction_visibility,
+    )
     let policy = if has_tx_baseline_for_entity(
         self.storage,
         self.tx_baseline_snapshots,
@@ -681,7 +683,6 @@ pub async fn ActionWriteContext::delete_fact(
   match_exp : @storage.MatchExp,
 ) -> Array[@storage.Record] raise RuntimeError {
   let match_exp = detached_match(match_exp)
-  self.derived_guard.check_delete(entity_name)
   let settle = (_, written) => {
     clear_tx_baselines_for_deleted_events(
       self.storage,
@@ -691,6 +692,7 @@ pub async fn ActionWriteContext::delete_fact(
     )
   }
   self.write(settle~, async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_delete(entity_name)
     self.storage.delete_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -721,8 +723,8 @@ pub async fn ActionWriteContext::create_relation(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_relation_write(relation_name, properties)
   self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_write(relation_name, properties)
     insert_relation_link_in_tx(
       self.storage,
       tx,
@@ -753,8 +755,8 @@ pub async fn ActionWriteContext::update_relation(
     ) {
     self.touched_secret_values.push(sv)
   }
-  self.derived_guard.check_relation_write(relation_name, properties)
   self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_write(relation_name, properties)
     self.storage.update_relation_by_id_in_tx(
       @kernel.Cap::mint(),
       tx,
@@ -775,8 +777,8 @@ pub async fn ActionWriteContext::delete_relation(
   source_id : String,
   target_id : String,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.derived_guard.check_relation_delete(relation_name)
   self.write(async fn(tx, written) raise RuntimeError {
+    self.derived_guard.check_relation_delete(relation_name)
     self.storage.delete_relation_in_tx(
       @kernel.Cap::mint(),
       tx,
