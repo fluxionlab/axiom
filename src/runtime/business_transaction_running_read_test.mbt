@@ -53,9 +53,11 @@ async fn ReadGate::pass(self : ReadGate) -> Unit raise @driver.DriverError {
 
 ///|
 async fn ReadGate::until_waiting(self : ReadGate, count : Int32) -> Unit {
-  while self.waiting < count {
-    @async.sleep(2)
-  }
+  @async.with_timeout(20000, async fn() {
+    while self.waiting < count {
+      @async.sleep(2)
+    }
+  })
 }
 
 ///|
