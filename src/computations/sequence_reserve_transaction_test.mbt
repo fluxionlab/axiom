@@ -9,13 +9,20 @@
 priv struct ReserveFaults {
   mut waits : Int32
   mut begin_errors : Array[@driver.DriverError]
+  mut statement_errors : Array[@driver.DriverError]
   mut commit_errors : Array[@driver.DriverError]
   mut begun : Int32
 }
 
 ///|
 fn ReserveFaults::new() -> ReserveFaults {
-  { waits: 0, begin_errors: [], commit_errors: [], begun: 0, }
+  {
+    waits: 0,
+    begin_errors: [],
+    statement_errors: [],
+    commit_errors: [],
+    begun: 0,
+  }
 }
 
 ///|
@@ -41,6 +48,9 @@ impl @driver.TransactionConn for ReserveTx with fn query(self, sql, params) {
 
 ///|
 impl @driver.TransactionConn for ReserveTx with fn execute(self, sql, params) {
+  if self.faults.statement_errors.pop() is Some(err) {
+    raise err
+  }
   let done = self.inner.execute(sql, params)
   if self.faults.waits > 0 {
     self.faults.waits = self.faults.waits - 1
@@ -247,10 +257,12 @@ async test "sequence reservation: what is retried and what is raised" {
     let driver : ReserveDriver = { inner, faults, }
     let reserve = reserving(driver)
     let conflicts = fn(n : Int32) { Array::makei(n, _ => reserve_conflict()) }
-    // A conflict at the begin and at the commit is tried again, and takes no number
+    // A conflict at the begin, at a statement and at the commit is tried again,
+    // and takes no number
     faults.begun = 0
     faults.begin_errors = conflicts(2)
-    faults.commit_errors = conflicts(3)
+    faults.statement_errors = conflicts(1)
+    faults.commit_errors = conflicts(2)
     assert_eq(reserve(), 1L)
     assert_eq(faults.begun, 6)
     // Six attempts at the most, then the conflict itself is raised
