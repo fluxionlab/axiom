@@ -1153,29 +1153,71 @@ ROWS.update({
 # AGAIN of a batch: rows locked before, adjudicated again in place, id -> (class, text appended to the basis). Such a row
 # keeps its group; its class here is the new one. Instead of a text to append it may be a function that takes the basis and
 # gives the new one, for a row whose sentences or positions no longer hold. A row locked in calibration.py is not in ROWS and is changed in apply().
-AGAIN = {}
+# A later file may name a row that an earlier one adjudicated again: it is given what the earlier one left. Files are taken in the plain order of
+# their names (c55-r2 after c55-r1, but c55-r10 before c55-r2). A function should assert the last marker 裁定：第 N 圈，位置取自 … it expects, so that a
+# file named out of order stops here. One file may name a row once: a key written twice in AGAIN is an error, not the last one taken.
+# For that, every dict display to the right of `AGAIN =` is made a _Once, nested ones too; AGAIN.update() and |= are not covered.
+AGAIN = {}   # id -> [(class, text or function), ...], in that order
 
 
 def _again(basis, new):
     return new(basis) if callable(new) else basis + new
 
 
-import glob as _glob, os as _os
+import ast as _ast, glob as _glob, os as _os
+
+
+class _Once(dict):
+    """The AGAIN of one file, made from (id, value) pairs."""
+    def __init__(self, pairs):
+        super().__init__()
+        for k, v in pairs:
+            self[k] = v
+
+    def __setitem__(self, k, v):
+        assert k not in self, ('named twice in AGAIN of one file', k)
+        super().__setitem__(k, v)
+
+
+class _Pairs(_ast.NodeTransformer):
+    """{k: v, **d} and {k: v for ...} as _Once of their pairs: a dict would keep the last of two equal keys without a word."""
+    def visit_Dict(self, n):
+        self.generic_visit(n)
+        return self._once(_ast.List([_ast.Tuple([k, v], _ast.Load()) if k else _ast.Starred(_ast.Call(_ast.Attribute(v, 'items', _ast.Load()), [], []), _ast.Load())
+                                     for k, v in zip(n.keys, n.values)], _ast.Load()))
+
+    def visit_DictComp(self, n):
+        self.generic_visit(n)
+        return self._once(_ast.ListComp(_ast.Tuple([n.key, n.value], _ast.Load()), n.generators))
+
+    def _once(self, pairs):
+        return _ast.Call(_ast.Name('_Once', _ast.Load()), [pairs], [])
+
+
+def _read(path):
+    with open(path, encoding='utf-8') as h:
+        tree = _ast.parse(h.read(), path)
+    for n in tree.body:
+        if isinstance(n, _ast.Assign) and any(isinstance(t, _ast.Name) and t.id == 'AGAIN' for t in n.targets):
+            n.value = _Pairs().visit(n.value)
+    b = {'GROUPS': [], 'ROWS': {}, 'AGAIN': _Once([]), '_Once': _Once}
+    exec(compile(_ast.fix_missing_locations(tree), path, 'exec'), b)
+    return b
+
+
 for _f in sorted(_glob.glob(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'classified.d', '*.py'))):
-    _b = {'GROUPS': [], 'ROWS': {}, 'AGAIN': {}}
-    with open(_f, encoding='utf-8') as _h:
-        exec(compile(_h.read(), _f, 'exec'), _b)
+    _b = _read(_f)
     assert not (set(ROWS) & set(_b['ROWS'])), (_f, sorted(set(ROWS) & set(_b['ROWS'])))
     # What AGAIN of an earlier file says of a row this file defines has not been applied, and nothing later would apply it.
     assert not (set(AGAIN) & set(_b['ROWS'])), ('named in AGAIN of a file that sorts before the one that defines the row; name that file later', _f, sorted(set(AGAIN) & set(_b['ROWS'])))
     GROUPS += _b['GROUPS']
     ROWS.update(_b['ROWS'])
-    assert not (set(AGAIN) & set(_b['AGAIN'])) and not (set(_b['ROWS']) & set(_b['AGAIN'])), _f
-    AGAIN.update(_b['AGAIN'])
-    for _rid, (_c2, _t2) in _b['AGAIN'].items():
+    assert not (set(_b['ROWS']) & set(_b['AGAIN'])), _f
+    for _rid, _v in _b['AGAIN'].items():
+        AGAIN.setdefault(_rid, []).append(_v)
         if _rid in ROWS:
             _g, _s, _c, _b1 = ROWS[_rid]
-            ROWS[_rid] = (_g, _s, _c2, _again(_b1, _t2))
+            ROWS[_rid] = (_g, _s, _v[0], _again(_b1, _v[1]))
 
 
 def ids():
@@ -1191,10 +1233,11 @@ def apply(rows):
         assert r['cls'] == '未归类', (rid, r['cls'])
         assert grp in {g[1] for g in GROUPS}, (rid, grp)
         r['cls'], r['basis'] = cls, basis
-    for rid, (cls, text) in AGAIN.items():
+    for rid, given in AGAIN.items():
         if rid not in ROWS:
             assert by_id[rid]['cls'] != '未归类', rid
-            by_id[rid]['cls'], by_id[rid]['basis'] = cls, _again(by_id[rid]['basis'], text)
+            for cls, text in given:
+                by_id[rid]['cls'], by_id[rid]['basis'] = cls, _again(by_id[rid]['basis'], text)
 
 
 def summary():
