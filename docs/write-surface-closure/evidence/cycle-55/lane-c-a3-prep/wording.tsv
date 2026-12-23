@@ -1,0 +1,42 @@
+# The declarations the wording of a3_rows.py paraphrases: package, declaration, commit on which the wording was checked against its text, what uses the wording.
+# When one has changed, a3_rows.py leaves the rows that use it. Read it again, correct the wording if need be, then move its commit here.
+# owner-sites.txt, the list of all places that set an owner (part C of the f15 lists), is compared in the same way, for every row.
+src/runtime	fn authorize_computation_write	ccf1a69	all
+src/runtime	fn ComputationContext::authorize_write	ccf1a69	all
+src/runtime	fn ComputationOwner::of_handle	ccf1a69	all
+src/runtime	fn ComputationOwner::of_sequence	ccf1a69	all
+src/runtime	type PinnedHandle	ccf1a69	all
+src/runtime	fn ComputationContext::new	ccf1a69	all
+src/runtime	fn ComputationContext::with_owner_scope	ccf1a69	all
+src/runtime	fn ComputationContext::lend	ccf1a69	all
+src/async_computations	fn AsyncComputationEngine::admitted_entry	ccf1a69	all
+src/runtime	fn ComputationContext::own_state_key	ccf1a69	InternalState
+src/runtime	fn state_namespace_owner	ccf1a69	InternalState
+src/storage	fn ERStorage::lock_global_key_in_tx	ccf1a69	lock_internal_state
+src/runtime	fn ensure_entity_row_by_key_in_tx	ccf1a69	GroupHost
+src/computations	fn allocate_steps_in_tx_for_spec	ccf1a69	sequence
+src/async_computations	impl RuntimeHook for ScheduledTriggerEngine :: on_schedule_timer	ccf1a69	Timer
+src/runtime	fn apply_computation_output	ccf1a69	handle
+src/runtime	fn hard_delete_host_in_tx	ccf1a69	handle
+src/async_computations	fn insert_pending_task_in_tx	ccf1a69	handle
+src/async_computations	fn invalidate_unapplied_in_tx	ccf1a69	handle
+src/computations	fn lend_to	ccf1a69	lent
+src/async_computations	fn lend_to_definition	ccf1a69	lent
+src/runtime	fn ComputationContext::create_owned_entity	ccf1a69	create_owned_entity
+src/runtime	fn ComputationContext::update_owned_entity	ccf1a69	update_owned_entity
+src/runtime	fn ComputationContext::upsert_owned_entity_by_key	ccf1a69	upsert_owned_entity_by_key
+src/runtime	fn ComputationContext::delete_owned_entity	ccf1a69	delete_owned_entity
+src/runtime	fn ComputationContext::create_owned_relation	ccf1a69	create_owned_relation
+src/runtime	fn ComputationContext::update_owned_relation_by_id	ccf1a69	update_owned_relation_by_id
+src/runtime	fn ComputationContext::delete_owned_relation	ccf1a69	delete_owned_relation
+src/runtime	fn ComputationContext::update_owned_property	ccf1a69	update_owned_property
+src/runtime	fn ComputationContext::atomic_delta_owned	ccf1a69	atomic_delta_owned
+src/runtime	fn ComputationContext::compare_and_set_owned	ccf1a69	compare_and_set_owned
+src/runtime	fn ComputationContext::compare_and_set_relation_owned	ccf1a69	compare_and_set_relation_owned
+src/runtime	fn ComputationContext::set_owned_global_value	ccf1a69	set_owned_global_value
+src/runtime	fn ComputationContext::ensure_group_host_by_key	ccf1a69	ensure_group_host_by_key
+src/runtime	fn ComputationContext::set_internal_state	ccf1a69	set_internal_state
+src/runtime	fn ComputationContext::lock_internal_state	ccf1a69	lock_internal_state
+src/runtime	fn ComputationContext::atomic_compare_and_set_internal_state	ccf1a69	atomic_compare_and_set_internal_state
+src/runtime	fn ComputationContext::atomic_increment_internal_state	ccf1a69	atomic_increment_internal_state
+src/runtime	fn ComputationContext::schedule_timer	ccf1a69	schedule_timer

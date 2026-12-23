@@ -1,0 +1,7 @@
+# a3_rows.py on ccf1a69 with the reading commit of atomic_delta_owned in wording.tsv set to 4219524, where its text differs
+# condition (1): entries 268 reached 407 guarded-stops 32 unguarded write declarations 0 excluded 24 -> True
+# condition (2): 6 probe files on native and js, all passed -> True
+declarations the wording rests on that have changed since it was read: atomic_delta_owned: ComputationContext::atomic_delta_owned
+planned 106, in batches.py now 106; with a group 33 in 4 groups, left 73
+  left: AD-009 HX-003 HX-004 HX-006 HX-007 HX-008 HX-009 HX-010 HX-011 HX-012 HX-013 HX-014 HX-015 HX-016 HX-017 HX-018 HX-019 HX-020 HX-021 HX-022 HX-023 HX-024 HX-025 HX-026 HX-027 HX-028 HX-029 HX-030 HX-031 HX-032 HX-033 HX-034 HX-035 HX-036 HX-037 HX-038 HX-039 HX-040 HX-041 HX-066 HX-067 HX-068 HX-069 HX-070 HX-076 HX-093 HX-100 HX-102 HX-106 HX-107 HX-108 HX-110 HX-111 HX-112 HX-113 TR-016 TR-020 TR-021 TR-055 TR-065 TR-066 TR-067 TR-068 TR-069 TR-072 TR-074 TR-075 TR-078 TR-079 TR-082 TR-083 TR-084 TR-085
+planned rows that are not B3 any more: 0 
