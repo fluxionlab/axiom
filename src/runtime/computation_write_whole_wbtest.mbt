@@ -622,6 +622,8 @@ async test "a computation's write: stopped at any of its statements it leaves no
       while running {
         at += 1
         for how in [CwwHow::Refused, FailsAfter, Cancelled] {
+          // One that has read a piece of state does not read it again.
+          let storage = @storage.ERStorage::new(wa_schema(), db.dialect())
           let left = cww_try(storage, db, tables, case_, at, how)
           let cell = "\{on}, \{case_.name}, statement \{at} \{how.text()}: "
           if left.statements < at {
