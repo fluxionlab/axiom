@@ -438,60 +438,97 @@ async test "cancelled in a business transaction: with_savepoint cannot roll back
 }
 
 ///|
-/// The statement on the wire when the dispatch is cancelled is not finished on native, where it
-/// takes the connection with it, and is waited for on js: either way what is committed is what
-/// the result of the transaction names.
+/// Whether a timeout that fires while a statement is on the wire cancels the dispatch. On js the
+/// wait for PostgreSQL cannot be cancelled.
+#cfg(target="native")
+let cancelled_on_the_wire : Bool = true
+
+///|
+#cfg(target="js")
+let cancelled_on_the_wire : Bool = false
+
+///|
+/// On native the timeout is raised, and it takes the connection with it: nothing can commit,
+/// under `Continue` either. On js the dispatch goes on once the lock is free and
+/// `@async.with_timeout` returns its result; what the caller is told and what is committed agree.
 async test "cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)" {
-  @driver.with_isolated_pg_db("cancel_on_the_wire", async fn(pg) {
-    let ctrl = cancelled_controller(pg, [])
-    let tw = ctrl.test_writer(@test_support.TestCap::mint())
-    let _ = tw.create_fact(
-      "CancelBox",
-      Map([("name", @driver.SqlValue::Text("Seed"))]),
-    )
-    let none = @runtime.InteractionContext::new()
-    @async.with_task_group(async fn(group) {
-      let holds = Ref(false)
-      group.spawn_bg(async fn() {
-        @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
-          let _ = tx.query("SELECT * FROM \"CancelBox\" FOR UPDATE", [])
-          holds.val = true
-          @async.sleep(600)
+  for mode in [@runtime.BusinessTransactionOnDispatchError::Abort, Continue] {
+    @driver.with_isolated_pg_db("cancel_on_the_wire", async fn(pg) {
+      let ctrl = cancelled_controller(pg, [])
+      let tw = ctrl.test_writer(@test_support.TestCap::mint())
+      let _ = tw.create_fact(
+        "CancelBox",
+        Map([("name", @driver.SqlValue::Text("Seed"))]),
+      )
+      let none = @runtime.InteractionContext::new()
+      @async.with_task_group(async fn(group) {
+        let holds = Ref(false)
+        group.spawn_bg(async fn() {
+          @driver.with_transaction(@kernel.Cap::mint(), pg, async fn(tx) {
+            let _ = tx.query("SELECT * FROM \"CancelBox\" FOR UPDATE", [])
+            holds.val = true
+            @async.sleep(600)
+          })
         })
+        while !holds.val {
+          @async.sleep(10)
+        }
+        let told = Ref("")
+        let ended = try {
+          let done = ctrl.run_in_business_transaction(
+            @runtime.BusinessTransactionOptions::new(
+              name="cancelled",
+              on_dispatch_error=mode,
+            ),
+            async fn(bt) {
+              let _ = bt.dispatch("PutBefore", none)
+              told.val = try {
+                let result = @async.with_timeout(100, async fn() {
+                  bt.dispatch("PutLocked", none)
+                })
+                if result.error is None {
+                  "done"
+                } else {
+                  "failed"
+                }
+              } catch {
+                @async.TimeoutError => "timed out"
+                err => raise err
+              }
+            },
+          )
+          "committed [" +
+          done.dispatch_results.map(r => r.interaction_name).join(",") +
+          "]"
+        } catch {
+          @runtime.RuntimeError::BusinessTransactionBoundary(
+            code=@runtime.BusinessTransactionBoundaryCode::Aborted,
+            ..
+          ) => "refused"
+          err => raise err
+        }
+        let rows = ctrl
+          .find_records("CancelBox")
+          .map(r => {
+            match r.get("name") {
+              Some(@driver.SqlValue::Text(name)) => name
+              _ => "?"
+            }
+          })
+        rows.sort()
+        assert_eq(
+          [told.val, ended, rows.join(",")],
+          if cancelled_on_the_wire {
+            ["timed out", "refused", "Seed"]
+          } else {
+            [
+              "done", "committed [PutBefore,PutLocked]", "Seed,PutBefore,PutLocked",
+            ]
+          },
+        )
       })
-      while !holds.val {
-        @async.sleep(10)
-      }
-      let results = ctrl.run_in_business_transaction(
-        @runtime.BusinessTransactionOptions::new(
-          name="cancelled",
-          on_dispatch_error=@runtime.BusinessTransactionOnDispatchError::Continue,
-        ),
-        async fn(bt) {
-          let _ = bt.dispatch("PutBefore", none)
-          CancelledStep::Dispatch("PutLocked").run(bt)
-        },
-      ).dispatch_results.map(r => r.interaction_name) catch {
-        @runtime.RuntimeError::BusinessTransactionBoundary(
-          code=@runtime.BusinessTransactionBoundaryCode::Aborted,
-          ..
-        ) => []
-        err => raise err
-      }
-      let rows = ctrl
-        .find_records("CancelBox")
-        .map(r => {
-          match r.get("name") {
-            Some(@driver.SqlValue::Text(name)) => name
-            _ => "?"
-          }
-        })
-        .filter(name => name != "Seed")
-      rows.sort()
-      results.sort()
-      assert_eq(rows, results)
+      // The connection of the cancelled transaction does not come back unusable
+      let _ = ctrl.dispatch("PutAfter", none)
     })
-    // The connection of the cancelled transaction does not come back unusable
-    let _ = ctrl.dispatch("PutAfter", none)
-  })
+  }
 }

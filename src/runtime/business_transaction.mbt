@@ -343,6 +343,13 @@ pub async fn BusinessTransactionScope::dispatch_internal(
 /// under `Continue`, and nothing is run, audited, or added to the results. Under
 /// `Abort` the transaction cannot commit after any dispatch that did not succeed, one refused
 /// for its options or for this reason included, wherever its error is caught.
+///
+/// A dispatch that is cancelled, by `@async.with_timeout` for one, is rolled back to its
+/// savepoint. Under `Continue` the transaction can go on after that, unless the rollback fails:
+/// it then cannot commit. That is so where the cancellation meets a statement PostgreSQL has not
+/// answered yet, on native, since it costs the connection. On js that wait cannot be cancelled:
+/// the dispatch runs on past the timeout to the next point that can be, and if there is none it
+/// ends as if there had been no timeout, and `@async.with_timeout` returns its result.
 pub async fn BusinessTransactionScope::dispatch(
   self : BusinessTransactionScope,
   interaction_name : String,
