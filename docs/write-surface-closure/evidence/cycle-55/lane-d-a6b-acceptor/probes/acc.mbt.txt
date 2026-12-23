@@ -1,0 +1,87 @@
+// The acceptor's probes for batch A6b (cycle 55, lane D). Not part of the product; run in a clone only.
+
+///|
+async fn zn_columns(drv : &@driver.DatabaseDriver, table : String) -> String {
+  let rows = match drv.dialect() {
+    Sqlite => drv.query("SELECT name FROM pragma_table_info('" + table + "') ORDER BY cid", [])
+    Postgres =>
+      drv.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_name = '" +
+        table + "' ORDER BY ordinal_position",
+        [],
+      )
+  }
+  let out : Array[String] = []
+  for r in rows {
+    match r.get_at(0) {
+      Some(Text(s)) => out.push(s)
+      _ => ()
+    }
+  }
+  out.join(",")
+}
+
+///|
+async fn zn_run(drv : &@driver.DatabaseDriver, promote : Bool, removed : Bool, label : String) -> Unit {
+  let engine = MigrationEngine::new()
+  let s1 = @core.Schema::new(entities=[
+    @core.Entity::new("ZnHost", properties=[
+      @core.Property::int("n", nullable=false),
+      @core.Property::string("gone", nullable=true),
+      @core.Property::string("keep", nullable=true),
+    ]),
+  ])
+  let c1 = @runtime.Controller::new(s1, drv)
+  let _ = engine.setup(c1, options=SetupMigrationOptions::install())
+  let _ = c1
+    .test_writer(@test_support.TestCap::mint())
+    .create_fact("ZnHost", Map([("n", @driver.SqlValue::Int(7L)), ("gone", Text("old data")), ("keep", Text("k"))]))
+  let _ = drv.execute("ALTER TABLE \"ZnHost\" ADD COLUMN \"by_hand\" TEXT", [])
+  println("ZN|" + label + "|before|" + zn_columns(drv, "ZnHost"))
+  let s2 = @core.Schema::new(entities=[
+    @core.Entity::new("ZnHost", properties=[
+      if promote {
+        @core.Property::float("n", nullable=false)
+      } else {
+        @core.Property::int("n", nullable=false)
+      },
+      @core.Property::string("keep", nullable=true),
+      @core.Property::string(if removed { "fresh" } else { "gone" }, nullable=true),
+    ]),
+  ])
+  let c2 = @runtime.Controller::new(s2, drv)
+  let diff = engine.generate_migration_diff(c2)
+  println(
+    "ZN|" + label + "|required decisions " + diff.required_decisions.length().to_string() +
+    " blocking " + diff.safety.blocking_changes.length().to_string(),
+  )
+  for b in diff.safety.blocking_changes {
+    println("ZN|" + label + "|blocked by " + @debug.to_string(b))
+  }
+  if removed {
+    return
+  }
+  let _ = engine.migrate(
+    c2,
+    options=MigrationOptions::new(approved_diff=Some(approve_migration_diff(diff, c02_default_decisions(diff)))),
+  )
+  println("ZN|" + label + "|after|" + zn_columns(drv, "ZnHost"))
+}
+
+///|
+async test "zn1 a property that is gone and a column added by hand, SQLite" {
+  for pair in [(true, false), (false, false), (false, true)] {
+    let (promote, removed) = pair
+    let drv : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    zn_run(drv, promote, removed, "sqlite promote=" + promote.to_string() + " removed=" + removed.to_string())
+    drv.close()
+  }
+}
+
+///|
+async test "zn2 the same, PostgreSQL" {
+  for pair in [(true, false), (false, false), (false, true)] {
+    let (promote, removed) = pair
+    @driver.with_isolated_pg_db("a6b_acc", async fn(db) { zn_run(db, promote, removed, "pg promote=" + promote.to_string() + " removed=" + removed.to_string()) })
+  }
+}
