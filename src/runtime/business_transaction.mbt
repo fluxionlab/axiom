@@ -108,6 +108,8 @@ priv struct BusinessTransactionState {
   /// The dispatches and the calls of `with_savepoint` that have not ended, on any scope, a
   /// closed one included
   mut running : Int32
+  /// The reads that have not ended, on any scope, a closed one included
+  mut reading : Int32
   /// Counts the savepoints, so that no name is given twice
   mut savepoint_seq : Int32
 }
@@ -126,6 +128,10 @@ priv enum ScopeOccupant {
 /// Lent to the body: when the body returns or raises, the scope is closed, before the audit
 /// callbacks run and before the transaction ends. While a dispatch runs, the scope is refused to
 /// everything else, the callbacks of that dispatch included.
+///
+/// Reads run beside each other. While one runs, no dispatch and no savepoint begins on any scope
+/// of the transaction: it is refused, and does not wait. A read whose scope is closed before it
+/// ends raises, and what it found is not returned.
 ///
 /// `with_savepoint` lends its callback another scope of the same transaction. Until that call has
 /// ended, this scope is refused, to other tasks and to the callback itself: use the one the
@@ -241,11 +247,23 @@ fn BusinessTransactionScope::assert_usable(
 }
 
 ///|
-/// Takes the scope for one dispatch or one savepoint, until `vacate`.
+/// Takes the scope for one dispatch or one savepoint, until `vacate`. Refused while a read runs:
+/// the locks it has yet to take would be let go of with a savepoint, and the rows it has yet to
+/// see might be taken back.
 fn BusinessTransactionScope::occupy(
   self : BusinessTransactionScope,
   occupant : ScopeOccupant,
-) -> Unit {
+) -> Unit raise RuntimeError {
+  self.assert_usable()
+  if self.state.reading > 0 {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Reentrant,
+      business_transaction_name=Some(self.name),
+      message="a read of business transaction '" +
+        self.name +
+        "' is running; no dispatch and no savepoint can begin until it ends",
+    )
+  }
   self.occupant = Some(occupant)
   self.state.running = self.state.running + 1
 }
@@ -254,6 +272,31 @@ fn BusinessTransactionScope::occupy(
 fn BusinessTransactionScope::vacate(self : BusinessTransactionScope) -> Unit {
   self.occupant = None
   self.state.running = self.state.running - 1
+}
+
+///|
+/// Runs one read, beside others if there are. What it found is not handed out where the scope
+/// was closed meanwhile: the savepoint it was read in may have been rolled back.
+async fn[T] BusinessTransactionScope::read(
+  self : BusinessTransactionScope,
+  f : async () -> T raise RuntimeError,
+) -> T raise RuntimeError {
+  self.assert_usable()
+  self.state.reading = self.state.reading + 1
+  defer {
+    self.state.reading = self.state.reading - 1
+  }
+  let found = f()
+  if !self.is_active() {
+    raise RuntimeError::BusinessTransactionBoundary(
+      code=BusinessTransactionBoundaryCode::Aborted,
+      business_transaction_name=Some(self.name),
+      message="the scope of business transaction '" +
+        self.name +
+        "' was closed while this read was running",
+    )
+  }
+  found
 }
 
 ///|
@@ -412,7 +455,8 @@ pub async fn BusinessTransactionScope::dispatch_internal(
 /// One dispatch runs at a time. Another one started before it has ended, by a callback of it or
 /// by a concurrent task, is refused: `BusinessTransactionBoundaryCode::Reentrant` is raised, also
 /// under `Continue`, and nothing is run, audited, or added to the results. So is one on a scope
-/// that has a savepoint open; on the scope of a savepoint that has ended, `Aborted` is raised.
+/// that has a savepoint open, and one started while a read of the transaction is running; on the
+/// scope of a savepoint that has ended, `Aborted` is raised.
 /// Under `Abort` the transaction cannot commit after any dispatch that did not succeed, one
 /// refused for its options or for these reasons included, wherever its error is caught.
 ///
@@ -430,16 +474,15 @@ pub async fn BusinessTransactionScope::dispatch(
   query~ : GetQueryOptions? = None,
   internal_credential~ : InternalDispatchCredential? = None,
 ) -> DispatchResult raise RuntimeError {
-  // Refused while the scope is occupied or once its savepoint has ended. After the body has
-  // returned nothing is left to abort
+  // Refused while the scope is occupied or a read runs, or once its savepoint has ended. After
+  // the body has returned nothing is left to abort
   {
     errdefer (if self.state.active &&
       self.on_dispatch_error == BusinessTransactionOnDispatchError::Abort {
       self.state.aborted = true
     })
-    self.assert_usable()
+    self.occupy(Dispatch)
   }
-  self.occupy(Dispatch)
   defer self.vacate()
   // Under `Continue` a failure is returned, so only a cancellation, or nothing, leaves here
   errdefer (if self.on_dispatch_error ==
@@ -771,7 +814,9 @@ pub async fn BusinessTransactionScope::dispatch(
 /// `BusinessTransactionBoundaryCode::Reentrant`, to `f` and to every other task, for reads too.
 /// What another task wrote there would be rolled back with the savepoint, though the task had
 /// been told it was done. For the same reason a second savepoint cannot be opened beside this
-/// one; one inside it can, on the scope `f` is given. That scope is closed when `f` ends.
+/// one; one inside it can, on the scope `f` is given. That scope is closed when `f` ends. Nor can
+/// one be opened while a read of the transaction is running: `Reentrant` is raised, and `f` is
+/// not called. A lock such a read had yet to take would be let go of with the savepoint.
 ///
 /// If a dispatch or a savepoint that `f` started on its scope is still running when `f` ends, the
 /// transaction cannot commit, and this call raises `BusinessTransactionBoundaryCode::Aborted`
@@ -780,7 +825,6 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   self : BusinessTransactionScope,
   f : async (BusinessTransactionScope) -> T,
 ) -> T raise RuntimeError {
-  self.assert_usable()
   self.occupy(Savepoint)
   defer self.vacate()
   let sp_name = self.next_savepoint_name("axiom_bt_user_sp_")
@@ -849,27 +893,28 @@ pub async fn BusinessTransactionScope::find_records(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  let rows = self.controller.storage.find_in_tx(
-    self.tx,
-    entity_name,
-    match_exp~,
-    query~,
-    for_update~,
-    lock_mode~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in rows {
-    append_record_secret_values(
-      self.controller.schema.plan(),
-      self.controller.storage.table_map,
+  self.read(async fn() raise RuntimeError {
+    let rows = self.controller.storage.find_in_tx(
+      self.tx,
       entity_name,
-      rec,
-      self.known_secret_values,
-    )
-  }
-  rows
+      match_exp~,
+      query~,
+      for_update~,
+      lock_mode~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in rows {
+      append_record_secret_values(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        entity_name,
+        rec,
+        self.known_secret_values,
+      )
+    }
+    rows
+  })
 }
 
 ///|
@@ -881,29 +926,30 @@ pub async fn BusinessTransactionScope::find_one(
   for_update~ : Bool = false,
   lock_mode~ : @storage.RowLockMode? = None,
 ) -> @storage.Record? raise RuntimeError {
-  self.assert_usable()
-  let rec_opt = self.controller.storage.find_one_in_tx(
-    self.tx,
-    entity_name,
-    match_exp,
-    query~,
-    for_update~,
-    lock_mode~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  match rec_opt {
-    Some(rec) =>
-      append_record_secret_values(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        entity_name,
-        rec,
-        self.known_secret_values,
-      )
-    None => ()
-  }
-  rec_opt
+  self.read(async fn() raise RuntimeError {
+    let rec_opt = self.controller.storage.find_one_in_tx(
+      self.tx,
+      entity_name,
+      match_exp,
+      query~,
+      for_update~,
+      lock_mode~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    match rec_opt {
+      Some(rec) =>
+        append_record_secret_values(
+          self.controller.schema.plan(),
+          self.controller.storage.table_map,
+          entity_name,
+          rec,
+          self.known_secret_values,
+        )
+      None => ()
+    }
+    rec_opt
+  })
 }
 
 ///|
@@ -912,14 +958,15 @@ pub async fn BusinessTransactionScope::lock_records(
   targets : Array[LockRecordTarget],
   lock_mode~ : @storage.RowLockMode = @storage.RowLockMode::ForUpdate,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  lock_records_in_tx(
-    self.controller.storage,
-    self.tx,
-    targets,
-    lock_mode,
-    secret_values_out=Some(self.known_secret_values),
-  )
+  self.read(async fn() raise RuntimeError {
+    lock_records_in_tx(
+      self.controller.storage,
+      self.tx,
+      targets,
+      lock_mode,
+      secret_values_out=Some(self.known_secret_values),
+    )
+  })
 }
 
 ///|
@@ -929,25 +976,26 @@ pub async fn BusinessTransactionScope::find_relations(
   source_id~ : String? = None,
   target_id~ : String? = None,
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  let rows = self.controller.storage.find_relations_in_tx(
-    self.tx,
-    relation_name,
-    source_id~,
-    target_id~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in rows {
-    append_record_secret_values(
-      self.controller.schema.plan(),
-      self.controller.storage.table_map,
+  self.read(async fn() raise RuntimeError {
+    let rows = self.controller.storage.find_relations_in_tx(
+      self.tx,
       relation_name,
-      rec,
-      self.known_secret_values,
-    )
-  }
-  rows
+      source_id~,
+      target_id~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in rows {
+      append_record_secret_values(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        relation_name,
+        rec,
+        self.known_secret_values,
+      )
+    }
+    rows
+  })
 }
 
 ///|
@@ -955,10 +1003,11 @@ pub async fn BusinessTransactionScope::get_global_value(
   self : BusinessTransactionScope,
   key : String,
 ) -> @driver.SqlValue? raise RuntimeError {
-  self.assert_usable()
-  self.controller.storage.get_global_value_in_tx(self.tx, key) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn() raise RuntimeError {
+    self.controller.storage.get_global_value_in_tx(self.tx, key) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -967,10 +1016,11 @@ pub async fn BusinessTransactionScope::count(
   entity_name : String,
   match_exp~ : @storage.MatchExp = @storage.MatchExp::All,
 ) -> Int64 raise RuntimeError {
-  self.assert_usable()
-  self.controller.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn() raise RuntimeError {
+    self.controller.storage.count_in_tx(self.tx, entity_name, match_exp~) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -979,10 +1029,11 @@ pub async fn BusinessTransactionScope::aggregate(
   entity_name : String,
   request : @storage.AggregateRequest,
 ) -> Array[@storage.AggregateRow] raise RuntimeError {
-  self.assert_usable()
-  self.controller.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
-    err => raise RuntimeError::Storage(err)
-  }
+  self.read(async fn() raise RuntimeError {
+    self.controller.storage.aggregate_in_tx(self.tx, entity_name, request) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+  })
 }
 
 ///|
@@ -997,30 +1048,31 @@ pub async fn BusinessTransactionScope::find_page(
   include_distance_as~ : String? = None,
   iterative_scan~ : @storage.HnswIterativeScan? = None,
 ) -> @storage.PageResult raise RuntimeError {
-  self.assert_usable()
-  let page_res = self.controller.storage.find_page_in_tx(
-    self.tx,
-    entity_name,
-    match_exp~,
-    query~,
-    order_by~,
-    page~,
-    include_total~,
-    include_distance_as~,
-    iterative_scan~,
-  ) catch {
-    err => raise RuntimeError::Storage(err)
-  }
-  for rec in page_res.items {
-    append_record_secret_values(
-      self.controller.schema.plan(),
-      self.controller.storage.table_map,
+  self.read(async fn() raise RuntimeError {
+    let page_res = self.controller.storage.find_page_in_tx(
+      self.tx,
       entity_name,
-      rec,
-      self.known_secret_values,
-    )
-  }
-  page_res
+      match_exp~,
+      query~,
+      order_by~,
+      page~,
+      include_total~,
+      include_distance_as~,
+      iterative_scan~,
+    ) catch {
+      err => raise RuntimeError::Storage(err)
+    }
+    for rec in page_res.items {
+      append_record_secret_values(
+        self.controller.schema.plan(),
+        self.controller.storage.table_map,
+        entity_name,
+        rec,
+        self.known_secret_values,
+      )
+    }
+    page_res
+  })
 }
 
 ///|
@@ -1032,12 +1084,13 @@ pub async fn BusinessTransactionScope::hydrate_lookups(
   records : Array[@storage.Record],
   lookups : Array[@storage.EquiJoinLookupSpec],
 ) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  ReadExecutor::Tx(self.tx).hydrate_lookups(
-    self.controller.storage,
-    records,
-    lookups,
-  )
+  self.read(async fn() raise RuntimeError {
+    ReadExecutor::Tx(self.tx).hydrate_lookups(
+      self.controller.storage,
+      records,
+      lookups,
+    )
+  })
 }
 
 ///|
@@ -1097,7 +1150,13 @@ pub async fn[T] Controller::run_in_business_transaction(
       audit_entries: [],
       audit_events: [],
       known_secret_values: [],
-      state: { active: true, aborted: false, running: 0, savepoint_seq: 0, },
+      state: {
+        active: true,
+        aborted: false,
+        running: 0,
+        reading: 0,
+        savepoint_seq: 0,
+      },
       closed: false,
       occupant: None,
     }
