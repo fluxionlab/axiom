@@ -6,7 +6,7 @@
 
 - 派发 23 行，交验 20 行，12 个判断（上限 12）；跳过 3 行（第 3 节）。没有停下要问的行，没有因上限交回的行。
 - 源码：`8efac751`。没有改 `src/` 与测试，没有跑测试，没有用探针。起点 `dfa32b9e`。
-- 提交：`2a94fd6b` 是本批初稿。
+- 提交：`2a94fd6b` 是初稿；`92008831` 改 SC-028 的一句，**验收取它**；其余的提交只改本目录的记录。
 - 批的输入文件：`docs/write-surface-closure/evidence/cycle-6/derive/classified.d/c55-a7a.py`。`population-additions.md` 没有本批的行，没有变。
 
 ## 2. 判断的分组
