@@ -1,0 +1,54 @@
+ExternalProcessEngine::attach | {'controller.register_engine_hook': 1} | external_process.mbt:495
+OutboxEngine::attach | {'controller.register_engine_hook': 1} | outbox.mbt:141
+ScheduledTriggerEngine::attach | {'controller.register_engine_hook': 1} | scheduled_trigger.mbt:221
+impl @runtime.ComputationHandle for CustomHandle :: resolve_target_ids | {'table_map': 1, 'ctx.table_map': 2, 'ctx.lend': 1} | agg_common.mbt:2067 deps_common.mbt:1257 deps_common.mbt:1285 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for LookupHandle :: resolve_target_ids | {'table_map': 2} | agg_common.mbt:2067 lookup.mbt:1106
+impl @runtime.ComputationHandle for RealTimeHandle :: resolve_target_ids | {'table_map': 1, 'ctx.table_map': 1} | agg_common.mbt:2067 deps_common.mbt:1257
+impl @runtime.ComputationHandle for TransformHandle :: resolve_target_ids | {'table_map': 1, 'ctx.table_map': 2, 'ctx.lend': 1} | agg_common.mbt:2067 deps_common.mbt:1257 deps_common.mbt:1285 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for CustomHandle :: compute_full | {'ctx.table_map': 7, 'ctx.lend': 1} | agg_common.mbt:3358 deps_common.mbt:314 deps_common.mbt:1342 deps_common.mbt:1361 deps_common.mbt:1385 deps_common.mbt:1443 deps_common.mbt:1530 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for CustomHandle :: compute_incremental | {'ctx.table_map': 7, 'ctx.lend': 1} | agg_common.mbt:3358 deps_common.mbt:314 deps_common.mbt:1342 deps_common.mbt:1361 deps_common.mbt:1385 deps_common.mbt:1443 deps_common.mbt:1530 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_full | {'ctx.table_map': 7, 'ctx.lend': 1} | agg_common.mbt:3358 deps_common.mbt:314 deps_common.mbt:1342 deps_common.mbt:1361 deps_common.mbt:1385 deps_common.mbt:1443 deps_common.mbt:1530 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for RealDictionaryHandle :: compute_incremental | {'ctx.table_map': 7, 'ctx.lend': 1} | agg_common.mbt:3358 deps_common.mbt:314 deps_common.mbt:1342 deps_common.mbt:1361 deps_common.mbt:1385 deps_common.mbt:1443 deps_common.mbt:1530 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: apply_event | {'ctx.table_map': 6} | agg_common.mbt:3358 deps_common.mbt:314 deps_common.mbt:1342 deps_common.mbt:1361 scoped_sequence.mbt:1867 scoped_sequence.mbt:2628
+impl @runtime.ComputationHandle for LookupHandle :: compute_full | {'ctx.table_map': 1, 'table_map': 2} | lookup.mbt:769 lookup.mbt:806 lookup.mbt:809
+impl @runtime.ComputationHandle for LookupHandle :: compute_incremental | {'ctx.table_map': 1, 'table_map': 2} | lookup.mbt:769 lookup.mbt:806 lookup.mbt:809
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: resolve_target_ids | {'table_map': 1, 'ctx.lend': 1} | record_state_machine.mbt:279 trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for RecordStateMachineHandle :: compute_full | {'table_map': 1} | record_state_machine.mbt:746
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: resolve_target_ids | {'ctx.table_map': 1} | scoped_sequence.mbt:2492
+impl @runtime.ComputationHandle for ScopedSequenceHandle :: compute_incremental | {'ctx.table_map': 1} | scoped_sequence.mbt:2575
+impl @runtime.ComputationHandle for CustomHandle :: plan_incremental | {'ctx.lend': 1} | trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for CustomHandle :: apply_event | {'ctx.lend': 1} | trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for RealDictionaryHandle :: plan_incremental | {'ctx.lend': 1} | trace_and_callbacks.mbt:760
+impl @runtime.ComputationHandle for StateMachineHandle :: resolve_target_ids | {'ctx.lend': 1} | trace_and_callbacks.mbt:760
+impl @runtime.SetupAcceptanceHook for MigrationSetupHook :: before_setup | {'storage.table_map': 11, 'table_map': 1} | setup_acceptance.mbt:416 setup_acceptance.mbt:434 setup_acceptance.mbt:465 setup_acceptance.mbt:522 setup_acceptance.mbt:569 setup_acceptance.mbt:604 setup_acceptance.mbt:609 setup_acceptance.mbt:666 setup_acceptance.mbt:709 setup_acceptance.mbt:775 setup_acceptance.mbt:811 setup_acceptance.mbt:816
+BusinessTransactionScope::find_records | {'self.controller.storage.table_map': 1} | business_transaction.mbt:910
+BusinessTransactionScope::find_one | {'self.controller.storage.table_map': 1} | business_transaction.mbt:944
+BusinessTransactionScope::find_relations | {'self.controller.storage.table_map': 1} | business_transaction.mbt:991
+BusinessTransactionScope::find_page | {'self.controller.storage.table_map': 1} | business_transaction.mbt:1068
+Controller::redact_mutation_events | {'self.storage.table_map': 1} | compliance.mbt:317
+ConditionCheckContext::find_records | {'self.storage.table_map': 1} | controller.mbt:257
+ConditionCheckContext::find_one | {'self.storage.table_map': 1} | controller.mbt:283
+ConditionCheckContext::find_relations | {'self.storage.table_map': 1} | controller.mbt:309
+ConditionCheckContext::find_page | {'self.storage.table_map': 1} | controller.mbt:370
+ActionWriteContext::find_records | {'self.storage.table_map': 1} | controller.mbt:818
+ActionWriteContext::find_one | {'self.storage.table_map': 1} | controller.mbt:852
+ActionWriteContext::find_relations | {'self.storage.table_map': 1} | controller.mbt:899
+ActionWriteContext::find_page | {'self.storage.table_map': 1} | controller.mbt:976
+Controller::effective_update_old_record_policy | {'self.storage.table_map': 1, 'table_map': 3, 'storage.table_map': 2} | controller.mbt:1488 controller.mbt:1495 protocol.mbt:503 protocol.mbt:509 protocol.mbt:513 protocol.mbt:520
+Controller::rerun_post_commit | {'self.storage.table_map': 1} | post_commit.mbt:926
+Controller::rerun_create_mutation_side_effects | {'self.storage.table_map': 1} | post_commit.mbt:1048
+impl ComputationHandle for PinnedHandle :: resolve_target_ids | {'ctx.lend': 1} | protocol.mbt:2004
+impl ComputationHandle for PinnedHandle :: compute_full | {'ctx.lend': 1} | protocol.mbt:2004
+impl ComputationHandle for PinnedHandle :: compute_incremental | {'ctx.lend': 1} | protocol.mbt:2004
+impl ComputationHandle for PinnedHandle :: compute_batch_incremental | {'ctx.lend': 1} | protocol.mbt:2004
+impl ComputationHandle for PinnedHandle :: apply_event | {'ctx.lend': 1} | protocol.mbt:2004
+TransactionalAuditContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+BusinessTransactionScope::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+ConditionCheckContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+ActionWriteContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+Controller::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+AfterDispatchContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+PostCommitContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+SideEffectContext::hydrate_lookups | {'storage.table_map': 1} | read_query.mbt:303
+BusinessTransactionScope::lock_records | {'storage.table_map': 3} | row_locking.mbt:32 row_locking.mbt:35 row_locking.mbt:148
+ActionWriteContext::lock_records | {'storage.table_map': 3} | row_locking.mbt:32 row_locking.mbt:35 row_locking.mbt:148
