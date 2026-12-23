@@ -3025,7 +3025,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
   now_ms : Int64,
   events : Array[@storage.RecordMutationEvent],
   force_full_old_record~ : Bool = false,
-  insert_clock_ms~ : Int64? = None,
 ) -> Unit raise RuntimeError {
   if self.hooks.length() == 0 {
     return
@@ -3039,7 +3038,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     now_ms~,
     hooks=self.hooks,
     full_old_record_entities=Some(dyn_full),
-    insert_clock_ms~,
   )
   let phase1_wave : Array[@storage.RecordMutationEvent] = []
   for hook in self.hooks {
@@ -3056,7 +3054,8 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
     for i = 0; i < seed_len; i = i + 1 {
       events.push(phase1_wave[i])
     }
-    sched.propagate_with_insert_clock(
+    sched.propagate_with_async_hooks(
+      @kernel.Cap::mint(),
       self.storage,
       tx,
       now_ms,
@@ -3064,7 +3063,6 @@ async fn Controller::run_phase1_hooks_and_propagate_once(
       self.hooks,
       self.async_hooks,
       full_old_record_entities=Some(dyn_full),
-      insert_clock_ms~,
     )
     for i = seed_len; i < phase1_wave.length(); i = i + 1 {
       events.push(phase1_wave[i])

@@ -158,11 +158,6 @@ pub struct ComputationContext {
   priv storage : @storage.ERStorage
   priv tx : &@driver.TransactionConn
   now_ms : Int64
-  /// Clock value for `DefaultValueSpec::NowMs` columns of the rows this context
-  /// inserts. Equal to `now_ms` except while propagating the writes of a
-  /// business transaction scope, where it is the reading taken when the
-  /// transaction started.
-  priv insert_clock_ms : Int64
   priv hooks : Array[&RuntimeHook]
   priv full_old_record_entities : Map[String, Bool]?
   /// The computation this context runs for; `None` for the context of a
@@ -193,7 +188,6 @@ pub fn ComputationContext::new(
     storage,
     tx,
     now_ms,
-    insert_clock_ms: now_ms,
     hooks,
     full_old_record_entities: None,
     active_owner: active_owner.map(fn(o) { o.owned_copy() }),
@@ -211,13 +205,11 @@ fn ComputationContext::with_full_old_record_entities(
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities : Map[String, Bool]?,
   auto_created_host_events~ : Array[@storage.RecordMutationEvent]? = None,
-  insert_clock_ms~ : Int64? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
-    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
@@ -234,13 +226,11 @@ fn ComputationContext::for_runtime_hook(
   now_ms~ : Int64,
   hooks~ : Array[&RuntimeHook],
   full_old_record_entities~ : Map[String, Bool]? = None,
-  insert_clock_ms~ : Int64? = None,
 ) -> ComputationContext {
   {
     storage,
     tx,
     now_ms,
-    insert_clock_ms: insert_clock_ms.unwrap_or(now_ms),
     hooks,
     full_old_record_entities,
     active_owner: None,
@@ -261,7 +251,6 @@ fn ComputationContext::with_owner_scope(
     storage: self.storage,
     tx: self.tx,
     now_ms: self.now_ms,
-    insert_clock_ms: self.insert_clock_ms,
     hooks: self.hooks,
     full_old_record_entities: self.full_old_record_entities,
     active_owner: owner.map(fn(o) { o.owned_copy() }),
@@ -882,7 +871,7 @@ pub async fn ComputationContext::create_owned_entity(
     entity_name,
     fields,
     written,
-    self.insert_clock_ms,
+    self.now_ms,
   )
 }
 
@@ -1033,7 +1022,7 @@ pub async fn ComputationContext::upsert_owned_entity_by_key(
     key_properties,
     fields,
     written,
-    self.insert_clock_ms,
+    self.now_ms,
     new_row_only=settled,
   )
   match outcome {
@@ -1096,7 +1085,7 @@ pub async fn ComputationContext::create_owned_relation(
     target_id,
     properties,
     written,
-    self.insert_clock_ms,
+    self.now_ms,
   )
 }
 
@@ -1196,7 +1185,7 @@ pub async fn ComputationContext::ensure_group_host_by_key(
     key_properties,
     fields,
     local_events,
-    self.insert_clock_ms,
+    self.now_ms,
   )
   if created {
     match self.auto_created_host_events {

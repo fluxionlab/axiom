@@ -116,15 +116,9 @@ pub struct BusinessTransactionScope {
   priv pending_blobs_to_delete : Array[@storage.ExternalBlobDescriptor]
   priv audit_entries : Array[DeferredAuditInteraction]
   priv audit_events : Array[@storage.RecordMutationEvent]
-  priv direct_events : Array[@storage.RecordMutationEvent]
-  priv direct_secret_values : Array[String]
-  priv tx_baseline_snapshots : Map[String, (@storage.Record, Array[String])]
-  /// `Controller` clock read when the transaction started; the clock value
-  /// (`DefaultValueSpec::NowMs`) of the rows the scope's own write calls insert,
-  /// of the rows computations insert while propagating those writes, and of the
-  /// rows the commit-time phase 1 hooks insert.
-  /// Dispatches inside the transaction use their own `now_ms`.
-  priv tx_started_at_ms : Int64
+  /// Secret column values the scope's read methods returned; redacted from errors raised by
+  /// the transaction body and from the context handed to transactional audit callbacks.
+  priv read_secret_values : Array[String]
   priv mut active : Bool
   priv mut aborted : Bool
   priv mut savepoint_seq : Int32
@@ -606,11 +600,12 @@ pub async fn BusinessTransactionScope::dispatch(
 
 ///|
 /// Runs `f` inside a nested SQL `SAVEPOINT` within this business transaction.
-/// If `f` succeeds, releases the savepoint and preserves all database writes, accumulated
-/// direct-write events, baseline snapshots, and deferred dispatches.
-/// If `f` raises, rolls back to the savepoint, truncates all direct-write events and deferred
-/// dispatches recorded inside the savepoint, restores `tx_baseline_snapshots` to its
-/// pre-savepoint state, notifies `RuntimeHook::on_rollback`, and re-raises the error.
+/// If `f` succeeds, releases the savepoint and preserves all database writes and deferred
+/// dispatches.
+/// If `f` raises, rolls back to the savepoint, drops what the dispatches and reads inside the
+/// savepoint recorded (deferred Stage P, telemetry, blob reclamation, audit entries, and the
+/// secret values read), notifies `RuntimeHook::on_rollback`, and re-raises the error with those
+/// secret values redacted.
 pub async fn[T] BusinessTransactionScope::with_savepoint(
   self : BusinessTransactionScope,
   f : async (BusinessTransactionScope) -> T,
@@ -618,14 +613,12 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
   self.assert_usable()
   self.savepoint_seq = self.savepoint_seq + 1
   let sp_name = "axiom_bt_user_sp_" + self.savepoint_seq.to_string()
-  let saved_direct_events_len = self.direct_events.length()
-  let saved_direct_secret_len = self.direct_secret_values.length()
+  let saved_read_secret_len = self.read_secret_values.length()
   let saved_deferred_len = self.deferred.length()
   let saved_telemetry_len = self.deferred_telemetry.length()
   let saved_blobs_len = self.pending_blobs_to_delete.length()
   let saved_audit_entries_len = self.audit_entries.length()
   let saved_audit_events_len = self.audit_events.length()
-  let saved_baselines = clone_tx_baseline_snapshots(self.tx_baseline_snapshots)
   self.tx.savepoint(sp_name) catch {
     err => raise RuntimeError::Driver(err)
   }
@@ -646,27 +639,13 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
           _ => ()
         }
       }
-      let err_secrets : Array[String] = self.direct_secret_values.copy()
-      let sp_events : Array[@storage.RecordMutationEvent] = []
-      for i = saved_direct_events_len
-          i < self.direct_events.length()
-          i = i + 1 {
-        sp_events.push(self.direct_events[i])
-      }
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        sp_events,
-        err_secrets,
-      )
-      truncate_array(self.direct_events, saved_direct_events_len)
-      truncate_array(self.direct_secret_values, saved_direct_secret_len)
+      let err_secrets : Array[String] = self.read_secret_values.copy()
+      truncate_array(self.read_secret_values, saved_read_secret_len)
       truncate_array(self.deferred, saved_deferred_len)
       truncate_array(self.deferred_telemetry, saved_telemetry_len)
       truncate_array(self.pending_blobs_to_delete, saved_blobs_len)
       truncate_array(self.audit_entries, saved_audit_entries_len)
       truncate_array(self.audit_events, saved_audit_events_len)
-      restore_tx_baseline_snapshots(self.tx_baseline_snapshots, saved_baselines)
       self.controller.notify_rollback(self.tx.tx_id())
       raise sanitize_runtime_error_with_keys(
         lift_runtime_error(self.name, err),
@@ -675,491 +654,6 @@ pub async fn[T] BusinessTransactionScope::with_savepoint(
       )
     }
   }
-}
-
-///|
-pub async fn BusinessTransactionScope::create_fact(
-  self : BusinessTransactionScope,
-  entity_name : String,
-  data : Map[String, @driver.SqlValue],
-) -> @storage.Record raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_write(entity_name, data)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let field_secrets = collect_secret_values_from_fields(
-    self.controller.schema.plan(),
-    self.controller.storage.table_map,
-    entity_name,
-    data,
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let rec = try {
-    let r = insert_entity_row_in_tx(
-      self.controller.storage,
-      self.tx,
-      entity_name,
-      data,
-      events,
-      self.tx_started_at_ms,
-    )
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    r
-  } catch {
-    err => {
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        field_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("create_fact", err),
-        field_secrets,
-      )
-    }
-  }
-  for sv in field_secrets {
-    self.direct_secret_values.push(sv)
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  rec
-}
-
-///|
-/// Inserts a batch of fact records inside the active business transaction,
-/// performing a single unified reactive propagation pass and accumulating all
-/// mutation events for outer pre-commit hooks (`Outbox`, `ExternalProcess`,
-/// `ScheduledTrigger`) and `SAVEPOINT` rollback truncation.
-pub async fn BusinessTransactionScope::create_facts_batch(
-  self : BusinessTransactionScope,
-  entity_name : String,
-  rows : Array[Map[String, @driver.SqlValue]],
-) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  let field_secrets : Array[String] = []
-  for data in rows {
-    self.controller.derived_guard.check_write(entity_name, data)
-    for
-      sv in collect_secret_values_from_fields(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        entity_name,
-        data,
-      ) {
-      field_secrets.push(sv)
-    }
-  }
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let recs = try {
-    let created = insert_entity_rows_in_tx(
-      self.controller.storage,
-      self.tx,
-      entity_name,
-      rows,
-      events,
-      self.tx_started_at_ms,
-    )
-    if events.length() > 0 {
-      sched.propagate_with_insert_clock(
-        self.controller.storage,
-        self.tx,
-        now_ms,
-        events,
-        self.controller.hooks,
-        self.controller.async_hooks,
-        full_old_record_entities=Some(dyn_full),
-        insert_clock_ms=Some(self.tx_started_at_ms),
-      )
-    }
-    created
-  } catch {
-    err => {
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        field_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("create_facts_batch", err),
-        field_secrets,
-      )
-    }
-  }
-  for sv in field_secrets {
-    self.direct_secret_values.push(sv)
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  recs
-}
-
-///|
-pub async fn BusinessTransactionScope::update_fact(
-  self : BusinessTransactionScope,
-  entity_name : String,
-  match_exp : @storage.MatchExp,
-  patch : Map[String, @driver.SqlValue],
-) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_write(entity_name, patch)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let policy = if has_tx_baseline_for_entity(
-      self.controller.storage,
-      self.tx_baseline_snapshots,
-      entity_name,
-    ) {
-    @storage.UpdateOldRecordPolicy::FullSnapshot
-  } else {
-    resolve_runtime_update_policy(
-      self.controller.storage,
-      self.controller.hooks,
-      Some(dyn_full),
-      entity_name,
-    )
-  }
-  let field_secrets = collect_secret_values_from_fields(
-    self.controller.schema.plan(),
-    self.controller.storage.table_map,
-    entity_name,
-    patch,
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let updated = try {
-    let recs = self.controller.storage.update_in_tx(
-      @kernel.Cap::mint(),
-      self.tx,
-      entity_name,
-      match_exp,
-      patch,
-      events,
-      old_record_policy=policy,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    merge_tx_baseline_snapshots_into_events(
-      self.controller.storage,
-      self.tx_baseline_snapshots,
-      events,
-      0,
-    )
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    recs
-  } catch {
-    err => {
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        field_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("update_fact", err),
-        field_secrets,
-      )
-    }
-  }
-  for sv in field_secrets {
-    self.direct_secret_values.push(sv)
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  updated
-}
-
-///|
-pub async fn BusinessTransactionScope::delete_fact(
-  self : BusinessTransactionScope,
-  entity_name : String,
-  match_exp : @storage.MatchExp,
-) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_delete(entity_name)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let deleted = try {
-    let recs = self.controller.storage.delete_in_tx(
-      @kernel.Cap::mint(),
-      self.tx,
-      entity_name,
-      match_exp,
-      events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    clear_tx_baselines_for_deleted_events(
-      self.controller.storage,
-      self.tx_baseline_snapshots,
-      events,
-      0,
-    )
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    recs
-  } catch {
-    err => {
-      let err_secrets : Array[String] = []
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        err_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("delete_fact", err),
-        err_secrets,
-      )
-    }
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  deleted
-}
-
-///|
-pub async fn BusinessTransactionScope::create_relation(
-  self : BusinessTransactionScope,
-  relation_name : String,
-  source_id : String,
-  target_id : String,
-  properties~ : Map[String, @driver.SqlValue] = Map([]),
-) -> @storage.Record raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_relation_write(relation_name, properties)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let field_secrets = collect_secret_values_from_fields(
-    self.controller.schema.plan(),
-    self.controller.storage.table_map,
-    relation_name,
-    properties,
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let rec = try {
-    let r = insert_relation_link_in_tx(
-      self.controller.storage,
-      self.tx,
-      relation_name,
-      source_id,
-      target_id,
-      properties,
-      events,
-      self.tx_started_at_ms,
-    )
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    r
-  } catch {
-    err => {
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        field_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("create_relation", err),
-        field_secrets,
-      )
-    }
-  }
-  for sv in field_secrets {
-    self.direct_secret_values.push(sv)
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  rec
-}
-
-///|
-pub async fn BusinessTransactionScope::update_relation(
-  self : BusinessTransactionScope,
-  relation_name : String,
-  link_id : String,
-  properties : Map[String, @driver.SqlValue],
-) -> @storage.Record raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_relation_write(relation_name, properties)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let field_secrets = collect_secret_values_from_fields(
-    self.controller.schema.plan(),
-    self.controller.storage.table_map,
-    relation_name,
-    properties,
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let rec = try {
-    let r = self.controller.storage.update_relation_by_id_in_tx(
-      @kernel.Cap::mint(),
-      self.tx,
-      relation_name,
-      link_id,
-      properties,
-      events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    r
-  } catch {
-    err => {
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        field_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("update_relation", err),
-        field_secrets,
-      )
-    }
-  }
-  for sv in field_secrets {
-    self.direct_secret_values.push(sv)
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  rec
-}
-
-///|
-pub async fn BusinessTransactionScope::delete_relation(
-  self : BusinessTransactionScope,
-  relation_name : String,
-  source_id : String,
-  target_id : String,
-) -> Array[@storage.Record] raise RuntimeError {
-  self.assert_usable()
-  self.controller.derived_guard.check_relation_delete(relation_name)
-  let sched = self.controller.ensure_scheduler()
-  let now_ms = self.controller.clock.now_ms()
-  let dyn_full = self.controller.compute_dynamic_full_old_record_entities(
-    force_full_old_record=!self.controller.transactional_audit_callbacks.is_empty(),
-  )
-  let events : Array[@storage.RecordMutationEvent] = []
-  let deleted = try {
-    let recs = self.controller.storage.delete_relation_in_tx(
-      @kernel.Cap::mint(),
-      self.tx,
-      relation_name,
-      source_id,
-      target_id,
-      events,
-    ) catch {
-      err => raise RuntimeError::Storage(err)
-    }
-    sched.propagate_with_insert_clock(
-      self.controller.storage,
-      self.tx,
-      now_ms,
-      events,
-      self.controller.hooks,
-      self.controller.async_hooks,
-      full_old_record_entities=Some(dyn_full),
-      insert_clock_ms=Some(self.tx_started_at_ms),
-    )
-    recs
-  } catch {
-    err => {
-      let err_secrets : Array[String] = []
-      collect_secret_values_from_events(
-        self.controller.schema.plan(),
-        self.controller.storage.table_map,
-        events,
-        err_secrets,
-      )
-      raise sanitize_runtime_error(
-        lift_runtime_error("delete_relation", err),
-        err_secrets,
-      )
-    }
-  }
-  for ev in events {
-    self.direct_events.push(ev)
-    self.audit_events.push(ev)
-  }
-  deleted
 }
 
 ///|
@@ -1188,7 +682,7 @@ pub async fn BusinessTransactionScope::find_records(
       self.controller.storage.table_map,
       entity_name,
       rec,
-      self.direct_secret_values,
+      self.read_secret_values,
     )
   }
   rows
@@ -1221,7 +715,7 @@ pub async fn BusinessTransactionScope::find_one(
         self.controller.storage.table_map,
         entity_name,
         rec,
-        self.direct_secret_values,
+        self.read_secret_values,
       )
     None => ()
   }
@@ -1240,7 +734,7 @@ pub async fn BusinessTransactionScope::lock_records(
     self.tx,
     targets,
     lock_mode,
-    secret_values_out=Some(self.direct_secret_values),
+    secret_values_out=Some(self.read_secret_values),
   )
 }
 
@@ -1266,7 +760,7 @@ pub async fn BusinessTransactionScope::find_relations(
       self.controller.storage.table_map,
       relation_name,
       rec,
-      self.direct_secret_values,
+      self.read_secret_values,
     )
   }
   rows
@@ -1339,7 +833,7 @@ pub async fn BusinessTransactionScope::find_page(
       self.controller.storage.table_map,
       entity_name,
       rec,
-      self.direct_secret_values,
+      self.read_secret_values,
     )
   }
   page_res
@@ -1414,10 +908,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       pending_blobs_to_delete: [],
       audit_entries: [],
       audit_events: [],
-      direct_events: [],
-      direct_secret_values: [],
-      tx_baseline_snapshots: Map([]),
-      tx_started_at_ms: self.clock.now_ms(),
+      read_secret_values: [],
       active: true,
       aborted: false,
       savepoint_seq: 0,
@@ -1433,23 +924,6 @@ pub async fn[T] Controller::run_in_business_transaction(
           "' was aborted by a failed dispatch and cannot commit",
       )
     }
-    if bt.direct_events.length() > 0 {
-      let sched = self.ensure_scheduler()
-      let now_ms = self.clock.now_ms()
-      let before_phase1_len = bt.direct_events.length()
-      self.run_phase1_hooks_and_propagate_once(
-        sched,
-        tx,
-        now_ms,
-        bt.direct_events,
-        force_full_old_record=!self.transactional_audit_callbacks.is_empty(),
-        insert_clock_ms=Some(bt.tx_started_at_ms),
-      )
-      for i = before_phase1_len; i < bt.direct_events.length(); i = i + 1 {
-        bt.audit_events.push(bt.direct_events[i])
-      }
-      self.notify_before_commit_in_tx(@kernel.Cap::mint(), tx, bt.direct_events)
-    }
     if !bt.audit_entries.is_empty() &&
       !self.transactional_audit_callbacks.is_empty() {
       let primary = bt.audit_entries[0]
@@ -1457,7 +931,7 @@ pub async fn[T] Controller::run_in_business_transaction(
       let all_event_ids : Array[String] = []
       let extra_ignored : Array[String] = []
       let merged_secret_keys : Map[String, Bool] = Map([])
-      let merged_secret_values : Array[String] = bt.direct_secret_values.copy()
+      let merged_secret_values : Array[String] = bt.read_secret_values.copy()
       let mut resolved_user_id : String? = primary.user_id
       for item in bt.deferred {
         item.secret_keys.each(fn(k, v) { merged_secret_keys.set(k, v) })
@@ -1504,15 +978,9 @@ pub async fn[T] Controller::run_in_business_transaction(
       let err_secrets : Array[String] = []
       match scope_opt {
         Some(bt) => {
-          for sv in bt.direct_secret_values {
+          for sv in bt.read_secret_values {
             err_secrets.push(sv)
           }
-          collect_secret_values_from_events(
-            self.schema.plan(),
-            self.storage.table_map,
-            bt.direct_events,
-            err_secrets,
-          )
           bt.active = false
           bt.aborted = true
           bt.deferred.clear()
@@ -1520,9 +988,7 @@ pub async fn[T] Controller::run_in_business_transaction(
           bt.pending_blobs_to_delete.clear()
           bt.audit_entries.clear()
           bt.audit_events.clear()
-          bt.direct_events.clear()
-          bt.direct_secret_values.clear()
-          bt.tx_baseline_snapshots.clear()
+          bt.read_secret_values.clear()
         }
         None => ()
       }
@@ -1534,18 +1000,10 @@ pub async fn[T] Controller::run_in_business_transaction(
     }
   }
 
-  let (
-    deferred_items,
-    deferred_telemetry,
-    pending_blobs,
-    direct_events,
-    direct_secret_values,
-  ) : (
+  let (deferred_items, deferred_telemetry, pending_blobs) : (
     Array[DeferredPostCommitItem],
     Array[TelemetryEvent],
     Array[@storage.ExternalBlobDescriptor],
-    Array[@storage.RecordMutationEvent],
-    Array[String],
   ) = match scope_opt {
     Some(bt) => {
       bt.active = false
@@ -1557,14 +1015,10 @@ pub async fn[T] Controller::run_in_business_transaction(
       bt.pending_blobs_to_delete.clear()
       bt.audit_entries.clear()
       bt.audit_events.clear()
-      let drained_direct = bt.direct_events.copy()
-      bt.direct_events.clear()
-      let drained_secrets = bt.direct_secret_values.copy()
-      bt.direct_secret_values.clear()
-      bt.tx_baseline_snapshots.clear()
-      (drained, drained_tel, drained_blobs, drained_direct, drained_secrets)
+      bt.read_secret_values.clear()
+      (drained, drained_tel, drained_blobs)
     }
-    None => ([], [], [], [], [])
+    None => ([], [], [])
   }
 
   // Strictly post-commit: reclaim all external blobs queued by committed
@@ -1601,21 +1055,6 @@ pub async fn[T] Controller::run_in_business_transaction(
       after_dispatch_context: item.after_dispatch_context,
       error: None,
     })
-  }
-
-  if direct_events.length() > 0 {
-    collect_secret_values_from_events(
-      self.schema.plan(),
-      self.storage.table_map,
-      direct_events,
-      direct_secret_values,
-    )
-    let redacted_direct_events = self.redact_mutation_events(direct_events)
-    for hook in self.hooks {
-      hook.after_commit(options.name, redacted_direct_events) catch {
-        err => raise sanitize_runtime_error(err, direct_secret_values)
-      }
-    }
   }
 
   let entity_retention : EntityRetentionHookOutcome? = if finalized_results.length() >

@@ -1,8 +1,8 @@
 ///|
 /// Full-stack end-to-end tests and performance benchmarks (SQLite + real PostgreSQL)
-/// for single-transaction `create_facts_batch` across `Controller`, `ActionWriteContext`,
-/// and `BusinessTransactionScope` (with IVM convergence, `OutboxSpec`,
-/// `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback truncation,
+/// for single-transaction `create_facts_batch` of `ActionWriteContext`, dispatched alone
+/// and inside a business transaction, and of the test writer (with IVM convergence,
+/// `OutboxSpec`, `ExternalProcessSpec`, `ScheduledTriggerSpec`, `SAVEPOINT` rollback,
 /// error rollback), plus root `@axiom` facade verification for index degradation switches.
 
 ///|
@@ -101,11 +101,16 @@ async fn run_batch_create_full_stack(
     action=@axiom.Action::new("ImportTasks"),
     visibility=@axiom.InteractionVisibility::Public,
   )
+  let batch_row_inter = @axiom.Interaction::new(
+    name="ImportTaskRow",
+    action=@axiom.Action::new("ImportTaskRow"),
+    visibility=@axiom.InteractionVisibility::Public,
+  )
   let schema = @axiom.Schema::compile([
     @axiom.SchemaModule::new(
       "batch_mod",
       entities=[bucket, task],
-      interactions=[batch_inter],
+      interactions=[batch_inter, batch_row_inter],
       computation_bindings=[b_cnt, b_sum],
       outboxes=[ob],
       external_processes=[ep],
@@ -138,6 +143,9 @@ async fn run_batch_create_full_stack(
     ]
     let _ = ctx.create_facts_batch("BatchTask", batch)
   })
+  ctrl.register_action("ImportTaskRow", async fn(ctx, ictx) {
+    let _ = ctx.create_facts_batch("BatchTask", [ictx.payload])
+  })
   ctrl.setup()
 
   let _ = ctrl
@@ -159,7 +167,7 @@ async fn run_batch_create_full_stack(
     .create_facts_batch("BatchTask", [])
   assert_eq(empty.length(), 0)
 
-  // 2. Controller::create_facts_batch triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
+  // 2. create_facts_batch of the test writer triggers IVM + Outbox + ExternalProcess + ScheduledTrigger atomically
   let created1 = ctrl
     .test_writer(@test_support.TestCap::mint())
     .create_facts_batch("BatchTask", [
@@ -223,30 +231,36 @@ async fn run_batch_create_full_stack(
   assert_eq(b2_after2.get("item_cnt"), Some(@axiom.SqlValue::Int(1L)))
   assert_eq(b2_after2.get("amount_sum"), Some(@axiom.SqlValue::Int(20L)))
 
-  // 4. BusinessTransactionScope::create_facts_batch + SAVEPOINT rollback truncation
+  // 4. The same batch write dispatched inside a business transaction + SAVEPOINT rollback
   let _ = ctrl.run_in_business_transaction(
     @axiom.BusinessTransactionOptions::new(name="bt_batch_" + label),
     async fn(bt) {
-      let _ = bt.create_facts_batch("BatchTask", [
-        Map([
-          ("bucket_code", @axiom.SqlValue::Text("b2")),
-          ("amount", @axiom.SqlValue::Int(30L)),
-          ("state", @axiom.SqlValue::Text("queued")),
-          ("due_at", @axiom.SqlValue::Int(1_009_000L)),
-        ]),
-      ])
+      let _ = bt.dispatch(
+        "ImportTaskRow",
+        @axiom.InteractionContext::new(
+          payload=Map([
+            ("bucket_code", @axiom.SqlValue::Text("b2")),
+            ("amount", @axiom.SqlValue::Int(30L)),
+            ("state", @axiom.SqlValue::Text("queued")),
+            ("due_at", @axiom.SqlValue::Int(1_009_000L)),
+          ]),
+        ),
+      )
       // Rolled-back savepoint batch must leak zero rows, zero IVM delta, and zero Outbox/Trigger entries
       let mut sp_failed = false
       try {
         let _ : Unit = bt.with_savepoint(async fn(sp_bt) {
-          let _ = sp_bt.create_facts_batch("BatchTask", [
-            Map([
-              ("bucket_code", @axiom.SqlValue::Text("b2")),
-              ("amount", @axiom.SqlValue::Int(999L)),
-              ("state", @axiom.SqlValue::Text("queued")),
-              ("due_at", @axiom.SqlValue::Int(1_001_000L)),
-            ]),
-          ])
+          let _ = sp_bt.dispatch(
+            "ImportTaskRow",
+            @axiom.InteractionContext::new(
+              payload=Map([
+                ("bucket_code", @axiom.SqlValue::Text("b2")),
+                ("amount", @axiom.SqlValue::Int(999L)),
+                ("state", @axiom.SqlValue::Text("queued")),
+                ("due_at", @axiom.SqlValue::Int(1_001_000L)),
+              ]),
+            ),
+          )
           raise @axiom.RuntimeError::Unsupported(
             "deliberate savepoint rollback",
           )
