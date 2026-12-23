@@ -20,6 +20,13 @@ fn zq_controller(
     ctx.schedule_timer(host_id=row.id(), due_at_ms=4_000L)
     []
   })
+  callbacks.register_keyed_projection("keyed", fn(ctx, _alias, row, _deps) {
+    ctx.schedule_timer(host_id=row.id(), due_at_ms=4_000L)
+    [@computations.TransformRowOutput::entity(Map([("a", css_text("x"))]))]
+  })
+  callbacks.register_state_mutation("begin", fn(ctx, _host, _state, _event) {
+    ctx.schedule_timer(host_id=None, due_at_ms=4_000L)
+  })
   let ctrl = @runtime.Controller::new(
     schema,
     driver,
@@ -48,6 +55,42 @@ async test "zq a Transform that sets a timer" {
   let shapes : Array[(String, @core.ComputationBinding)] = [
     ("a column", @core.ComputationBinding::new(id=Some("tf"), target=ctm_column("Host", "n"), spec=spec("tf"))),
     ("an entity", @core.ComputationBinding::new(id=Some("tf"), target=Entity("Made"), spec=spec("rows"))),
+    (
+      "a keyed projection",
+      @core.ComputationBinding::new(
+        id=Some("tf"),
+        target=Entity("Made"),
+        spec=KeyedProjection(
+          @core.KeyedProjectionSpec::single_source(
+            record_name="Host",
+            key_properties=["a"],
+            callback_name="keyed",
+            attribute_query=["due"],
+          ),
+        ),
+      ),
+    ),
+    (
+      "a state machine",
+      @core.ComputationBinding::new(
+        id=Some("tf"),
+        target=Entity("Made"),
+        spec=StateMachine(
+          @core.StateMachineSpec::new(
+            states=[@core.StateNodeSpec::new("on", compute_value_name=Some("begin"))],
+            initial_state="on",
+            transfers=[
+              @core.StateTransferSpec::new(
+                current="on",
+                next="on",
+                trigger_record=@core.interaction_event_entity_name,
+                target_id_path="id",
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   ]
   let tables = async fn(driver : &@driver.DatabaseDriver) -> Bool {
     css_outcome(async fn() raise Error {
