@@ -271,3 +271,106 @@
 - **没有抓到的 9 个。** 四条派生列守卫与接受名单的副本，见「要主 agent 定或登记的事」第 3、4 条。其余四个是去掉写方法开头对所写机密的登记（`create_fact`、`update_fact`、`create_relation`、`update_relation`）：写成之后，派发结束前还会从事件里再收一次，所以只在写入失败、错误信息要脱敏时可能有差别。读码得出，没有试。没有跑成的一个是批量建行的同一种改动。
 - **在 `a71651b` 上的对照。** 没有抓到的 9 个与没有跑成的 1 个，在 `a71651b` 上各跑一次全套（`variants/re-left.txt`）：没有一个被本该抓它的测试抓到。所以这些是 A 路分支上本来就没有的测试，不是 B 路改测试造成的。工具报「抓到」的有两个，都是误报：`r guard create_facts_batch` 失败在 `src/runtime/pg_transaction_protocol_test.mbt:659`，`r secrets update_relation` 失败在 `src/driver/pg_driver_test.mbt:727`（超时）；带着同样的改动单独跑这两个文件，各 4 次，都通过。
 - 只被墙钟断言或 `v2_hierarchy_retention_audit_test.mbt:395` 抓到的：没有。
+
+# 第二次续验 · 返工（卡片 4、N-138、N-132 (1)）
+
+同一验收者，`claude-opus-5-6`。核验对象：`978c3e8`（分支顶端 `8d38540` 的 `src/` 与它相同），起点 `2b6bf46`。判据照「运行期复评 c54」的修订与设计 D-19；上文的结论不改。`E3/` 指 `lane-a-rework2/`。
+
+## 结论
+
+**接受，五组都没有阻塞的缺陷。** 第二部分（派生、TR-071、TR-115）照派发不在这次做。
+
+| 组 | 判定 |
+|---|---|
+| 1. 机密规则的两处（`31d75e2`、`6aadde9`） | **接受**，卡片 4 关闭 |
+| 2. 钩子收到的事件与载荷（`b048bed`、`286972c`、`978c3e8`） | **接受**，N-138 的缺陷关闭，OOS-37 可以关闭。同一处还交出一个共用的数组，是计算的目标，不越过规则，见「不阻塞的发现」第 1 条 |
+| 3. 守卫、`accept_model_hashes`、屏障（`0e555f9`、`eeb855a`） | **接受** |
+| 4. 规则调用处的表 | **接受**，人口的反查成立 |
+| 5. 台账、`inputs.tsv` | **接受**，与事实相符；台账有一处排版要改，见「不阻塞的发现」第 3 条 |
+
+## 逐组核对
+
+### 1. 机密规则的两处
+
+- **预期 (1)(2) 命中。** 复评的探针 `zz_rv54_test.mbt.txt` 重跑，两库、native 与 js 输出相同：`RV hydrate` 40 行都是 `c1/absent`；`RV get` 8 行都没有 `HIDDEN`。上次续验的 `zr lookups`、`zr controller lookups`、`zr query options` 重跑：清空、替换、追加都与不改时相同，中途换成机密列的排序不再返回距离。输出 `probes/r3-secret-out.txt`。
+- **副本的位置。** `hydrate_lookups` 在第一条语句之前复制；移到读回行之后，测试失败（本角色的变体）。`Get` 的排序在核对之前复制，核对与执行读同一个值；两者之间没有语句。
+- **预期 (3) 命中。** 上两次锁定的测试文件没有改动，全绿。
+
+### 2. 钩子
+
+- **交出事件与载荷的地方没有漏。** 产品代码里调用这三个方法的地方只有 5 处：`before_commit` 1 处、`on_mutations_propagated` 1 处、`on_async_scheduled` 3 处（两个 trait），每处都给副本。`2b6bf46` 上直接调用 `before_commit` 的有 17 处，其中 1 处就是现在的唯一入口，与台账写的「16 处都改经它」相符。
+- **自己的情形**（`probes/zz_r3_test.mbt.txt` 的 `zr3 when and how`，输出 `probes/r3-out.txt`）。一个动作更新、新建、删除各一行，机密也写进非机密列。钩子把收到的事件整个改坏：换机密、改别的列、清空旧行、改 `changed_keys`、倒序、重复一个事件、清空数组。
+  - 9 种改法与时机：当场，当场并清空，下一条语句之前，把 `on_mutations_propagated` 收到的留到 `before_commit` 再改，留到提交之后再改。
+  - 动作与业务事务两路，钩子登记在引擎之前与之后，两库、native 与 js。
+  - 比较事实行、出箱的载荷与旧行、触发器、幂等记录、`after_commit` 收到的；动作一路另比派发结果与提交后处理函数收到的。36 格都与钩子什么都不改时相同，对照里除事实行外没有明文。
+  - 同一探针在 `2b6bf46` 上（native）：36 格里 26 格不同。相同的 10 格是「提交之后再改」8 格，与钩子登记在引擎之后、`before_commit` 收到的留到下一条语句才改的 2 格。
+- **副本断到底。** 分别让副本共用新行、旧行、`changed_keys`，三个变体都被钩子的测试抓到。
+
+### 3. 守卫、哈希与屏障
+
+- **七个写方法各去掉守卫，测试都失败，而且失败的是它的。** `create_facts_batch`、`delete_fact`、`create_relation`、`update_relation`、`delete_relation` 五个：看了失败输出，每次只有自己那一格由 `refused` 变成 `written`，其余四格不变。`create_fact`、`update_fact` 失败的是守卫原有的测试。
+- **`accept_model_hashes`。** 去掉复制，`setup_acceptance_given_wbtest.mbt` 失败。
+- **屏障。** 等到两个派发都读过才放行；到上限报「the other dispatch did not come to read」。原断言没有放宽。本角色另试的情形（`probes/r3-barrier.sh`、`r3-barrier.txt`，机器的 1 分钟负载 8.5 至 10.5）：
+
+  | 情形 | 结果 |
+  |---|---|
+  | 第一个派发迟 2.5 秒开始 | 通过 |
+  | 放行之后其中一个再迟 1.5 秒写 | 通过 |
+  | 其中一个从不来读 | 失败，报没有等到对方 |
+  | 以 `REPEATABLE READ` 代替 `SERIALIZABLE` | 失败在原断言（`2 != 1`） |
+  | 不改，重复 6 次 | 都通过 |
+
+### 4. 规则调用处的表
+
+- **行集。** `rule_sites.py` 在 `8d38540` 上给出 135 行，与表的前五列逐行相同；另有 2 行「反查」。来源没有第六种。预期 (4) 命中。
+- **「不可变或内核自造」各行逐行读过**，理由都成立。对着代码核对了其中的 `build_event_source_row_data`、`TimerScheduleRequest`、`record_trigger_failure`、`finish_idempotency_in_tx`、`lock_records_in_tx`。其余来源抽查，没有不符。
+- **人口的反查成立。** `secret_readers.py` 重跑，输出与提交的相同。它只反查机密与审批，本角色另从其余几组的数据反查（`probes/r3-readers.py`、`r3-readers.txt`）：
+  - 派生列守卫的映射没有被别的运行期写路径直接读；`check_*` 的调用者都在表里。序列的一处也在表里。属主一组没有另做反查。
+  - 个人数据的绑定 `pii_bindings` 不在 `secret_readers.py` 的源头里。运行期读它的是主体引用的提取与擦除，按主体的字符串 id 处理库里的行，不属五组规则。不是反例；只读码。
+
+### 5. 台账与 `inputs.tsv`
+
+- `inputs.py` 重跑 `bad 0`，输出与 `inputs.txt` 相同；`lookups` 与 `Get` 的排序都单列为「副本」。
+- 上次锁定范围里的两行改得对：`notify_after_commit` 一行不再引 OOS-37；`rerun_post_commit` 一行现在有测试，去掉副本就失败。
+- 台账补的症状、普查、修复与红先行的说明与事实相符。
+
+## 不阻塞的发现
+
+1. **计算的目标仍与钩子共用同一个数组**（探针 `zr3 target`、`zr3 value`，两库、native 与 js；`zr3 target` 在 `2b6bf46` 上相同，不是本次引入）。目标是 `ComputationTarget::Properties` 时，`properties` 数组交给 `on_async_scheduled`（两个 trait）、`keeps_tasks_of`、`on_sync_output_produced` 的都是调度器手里的那一个。工作者的提案第 6 节第 4 条写了共用，没有写后果。后果是：
+   - 应用的钩子登记在异步引擎之前，在 `on_async_scheduled` 或 `keeps_tasks_of` 里清空它，任务不入队，也不报错；换成另一个计算的列，任务进了另一个计算的队列。
+   - 在 `on_sync_output_produced` 里改它，当场的输出报错，事务回滚，没有写下别人的列。
+
+   **为什么不阻塞。** N-138 (3) 定的副本是事件与载荷，目标不在内。归属检查另取目标的新副本，没有越过五组规则。照 N-140 (5) 登记为范围外。派发里「不影响交给别的钩子的」一句若也包括目标，它就是第 2 组的一处缺口，要成立的结果是：一个钩子怎样改收到的目标，都不影响任务进哪个队列、输出写不写得下。
+2. **`after_commit` 改事件，后面的看得到**（同一探针，动作一路）。提交后的处理函数收到的或派发结果随之改变，库里的不变。提案第 6 节第 3 条只读码，现在试过。并入 OOS-41 即可。
+3. **台账的普查表断成两截。** `docs/escaped-defects/2026-12-23-values-handed-over-stay-the-applications.md` 第 74 行是空行，这次补的 6 行因此不在表里显示。
+
+## 已核验并锁定保留的范围
+
+各组分开锁定。
+
+1. `src/runtime/read_query.mbt` 的两处副本，`src/secret_rule_changed_later_test.mbt`。
+2. `controller.mbt`、`compliance.mbt`、`retention.mbt`、`test_writer.mbt`、`scheduler.mbt`、`async_hook.mbt` 的本次改动，`src/hook_events_changed_test.mbt`。
+3. `src/action_derived_guard_test.mbt`、`src/migration/setup_acceptance_given_wbtest.mbt`，`pg_transaction_protocol_test.mbt` 的屏障。
+4. `rule-sites.tsv`、`secret_readers.py`。
+5. `inputs.tsv`、`inputs.py`，台账的内容（排版除外）。
+
+首次验收与上次续验锁定的范围照旧。
+
+## 要主 agent 定或登记的事
+
+1. 「不阻塞的发现」第 1 条：登记为范围外，或要求在 A 路补一处。建议登记并尽早补，因为后果是任务无声地丢失。补它会改到锁定范围第 2 条的交出处，需要一并放行。
+2. 关闭 OOS-37；OOS-38 里 `iterative_scan` 与排序的一条已由 `6aadde9` 修复。
+3. OOS-41 补上「不阻塞的发现」第 2 条。
+4. 删去台账第 74 行的空行；「没有修的」里可补上第 1 条的目标。
+
+## 门禁
+
+| 项 | 结果 | 输出 |
+|---|---|---|
+| `ci.sh`，`978c3e8` 与 `e661aa4` 的试合并，经锁 | 退出码 0，92 / 1209 / 1176；合并没有冲突 | `ci-merge2.txt` |
+| 工作者的 31 个变体，在 `8d38540` 上 | 31 个都被抓到，失败的都是所锁性质的测试 | `variants/r3.txt` |
+| 本角色的 4 个变体，在 `8d38540` 上 | 4 个都被抓到 | `variants/r3-own.json`、`r3.txt` |
+| 以前各步的变体，改动点落在本次改过的声明里的 | 选出 24 个。23 个在试合并上都被抓到（其中 P1、P2、P5 要靠 B 路的测试，在 A 路分支上抓不到）；`C own events lose the relation keys` 没有被抓到，从第 50 圈起就是这样，早已登记 | `variants/r3-again.json`、`r3-again.txt` |
+| 红测试 | 工作者的输出：机密两处与钩子的测试，native 与 js 都是 `red [test-failure]`。本角色没有重跑它们，另用自己的探针在 `2b6bf46` 上看到钩子一组的差别 | `E3/red-first.txt`、`E3/red-first-hooks.txt`、`probes/r3-out.txt` |
+| `inputs.py`、`rule_sites.py`、`secret_readers.py` | `bad 0`；行集相同；输出相同 | — |
+| `.mbti` | `2b6bf46..978c3e8` 无差异 | — |

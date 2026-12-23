@@ -1,0 +1,82 @@
+approval	?	src/migration/migrate.mbt:4	-
+approval	?	src/migration/setup_acceptance.mbt:11	-
+approval	MigrationEngine::migrate	src/migration/migrate.mbt:398	-
+approval	MigrationEngine::migrate_with_lock	src/migration/migrate.mbt:502,607,612,613,614,688	in the table
+approval	MigrationEngine::setup	src/migration/setup_acceptance.mbt:1201,1203,1212	in the table
+approval	MigrationEngine::validate_approved_diff	src/migration/diff_validation.mbt:1596,1599,1634,1662,1672,1684	-
+approval	MigrationOptions::default	src/migration/migrate.mbt:16	-
+approval	MigrationOptions::new	src/migration/migrate.mbt:28,37	-
+approval	SchemaSupersetViolation::constraint_mismatch	src/migration/errors.mbt:270	-
+approval	SetupMigrationOptions::attach	src/migration/setup_acceptance.mbt:37,43	-
+approval	SetupMigrationOptions::default	src/migration/setup_acceptance.mbt:20	-
+approval	SetupMigrationOptions::install	src/migration/setup_acceptance.mbt:30	-
+approval	SetupMigrationOptions::new	src/migration/setup_acceptance.mbt:52,55,62	-
+approval	assert_and_drop_empty_fact_tables_in_tx	src/migration/ddl_executor.mbt:1764,1770	-
+approval	assert_computation_takeover_in_tx	src/migration/recompute_executor.mbt:1335,1337	-
+approval	assert_destructive_scope_allowed	src/migration/destructive_audit.mbt:246,252	-
+approval	assert_executed_deletions_approved	src/migration/destructive_audit.mbt:355,359	-
+approval	before_setup	src/migration/setup_acceptance.mbt:1373,1398,1400,1411	in the table
+approval	build_approved_rebuild_plan	src/migration/diff_validation.mbt:41,58,71,87,138	-
+approval	collect_approved_dropped_tables	src/migration/ddl_executor.mbt:529,532	-
+approval	get_cascade_aware_deletion_scope	src/migration/destructive_audit.mbt:715,725,769	-
+approval	get_recompute_blocking_changes	src/migration/diff_validation.mbt:318,329,339,353,376	-
+approval	has_atomic_rollback_coupling	src/migration/keyset_batch.mbt:383,391	-
+approval	normalize_migration_error	src/migration/migrate.mbt:136,144	-
+approval	prepare_recompute_plan_metadata	src/migration/recompute_executor.mbt:2904,2945	-
+approval	resolve_manifest_mode	src/migration/setup_acceptance.mbt:138,150,161,166,167,176	-
+approval	resolve_setup_acceptance	src/migration/setup_acceptance.mbt:87,89,92,96,99,104	-
+approval	run_batched_short_tx_phase2	src/migration/keyset_batch.mbt:502,529,552,1797	-
+approval	run_migration_recomputations_in_tx	src/migration/recompute_executor.mbt:3416,3454	-
+approval	seed_scoped_sequences_in_tx	src/migration/recompute_executor.mbt:4583,4591,4624	in the table
+approval	simulate_cascade_deletion_scope_inner	src/migration/destructive_audit.mbt:454,461	-
+approval	validate_approved_diff_pure	src/migration/diff_validation.mbt:686,693,695,696,699,702	-
+approval	validate_post_commit_resume_diff	src/migration/migrate.mbt:311,319,324,331,341,347	-
+approval	validate_takeover_preserve_checks_before_phase1	src/migration/recompute_executor.mbt:1974,1984	-
+guard calls	ActionWriteContext::create_fact	src/runtime/controller.mbt:518	in the table
+guard calls	ActionWriteContext::create_facts_batch	src/runtime/controller.mbt:553	in the table
+guard calls	ActionWriteContext::create_relation	src/runtime/controller.mbt:673	in the table
+guard calls	ActionWriteContext::delete_fact	src/runtime/controller.mbt:635	in the table
+guard calls	ActionWriteContext::delete_relation	src/runtime/controller.mbt:723	in the table
+guard calls	ActionWriteContext::update_fact	src/runtime/controller.mbt:587	in the table
+guard calls	ActionWriteContext::update_relation	src/runtime/controller.mbt:703	in the table
+guard calls	BusinessTransactionScope::create_fact	src/runtime/business_transaction.mbt:687	in the table
+guard calls	BusinessTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:757	in the table
+guard calls	BusinessTransactionScope::create_relation	src/runtime/business_transaction.mbt:980	in the table
+guard calls	BusinessTransactionScope::delete_fact	src/runtime/business_transaction.mbt:915	in the table
+guard calls	BusinessTransactionScope::delete_relation	src/runtime/business_transaction.mbt:1114	in the table
+guard calls	BusinessTransactionScope::update_fact	src/runtime/business_transaction.mbt:828	in the table
+guard calls	BusinessTransactionScope::update_relation	src/runtime/business_transaction.mbt:1047	in the table
+guard calls	Controller::dispatch_event_source_with_post_commit_depth	src/runtime/controller.mbt:4302	in the table
+guard calls	DerivedFieldGuard::check_action_create	src/runtime/protocol.mbt:2589	-
+guard calls	DerivedFieldGuard::check_action_update	src/runtime/protocol.mbt:2631	-
+guard calls	StorageTransactionScope::create_fact	src/runtime/business_transaction.mbt:1445	in the table
+guard calls	StorageTransactionScope::create_facts_batch	src/runtime/business_transaction.mbt:1477	in the table
+guard calls	TestWriter::create_fact	src/runtime/test_writer.mbt:32	in the table
+guard calls	TestWriter::create_facts_batch	src/runtime/test_writer.mbt:99	in the table
+guard calls	TestWriter::create_relation	src/runtime/test_writer.mbt:315	in the table
+guard calls	TestWriter::delete_fact	src/runtime/test_writer.mbt:264	in the table
+guard calls	TestWriter::delete_relation	src/runtime/test_writer.mbt:444	in the table
+guard calls	TestWriter::update_fact	src/runtime/test_writer.mbt:195	in the table
+guard calls	TestWriter::update_relation	src/runtime/test_writer.mbt:380	in the table
+guard data	DerivedFieldGuard::check_action_create	src/runtime/protocol.mbt:2597,2603	-
+guard data	DerivedFieldGuard::check_action_update	src/runtime/protocol.mbt:2639,2645	-
+guard data	DerivedFieldGuard::check_relation_write	src/runtime/protocol.mbt:2724	-
+guard data	DerivedFieldGuard::check_write	src/runtime/protocol.mbt:2680	-
+guard data	DerivedFieldGuard::co_owned_guard_columns	src/runtime/protocol.mbt:2536	-
+guard data	DerivedFieldGuard::from_schema	src/runtime/protocol.mbt:2350,2354,2368	-
+guard data	DerivedFieldGuard::is_derived_entity	src/runtime/protocol.mbt:2504	-
+guard data	DerivedFieldGuard::is_derived_field	src/runtime/protocol.mbt:2521	-
+guard data	DerivedFieldGuard::is_derived_relation	src/runtime/protocol.mbt:2512	-
+guard data	EntityToTableMap::from_schema	src/storage/table_map.mbt:1253	-
+guard data	build_storage_manifest	src/migration/manifest.mbt:2369	-
+personal data	?	src/core/plan.mbt:105	-
+personal data	CompiledSchemaPlan::explain	src/core/plan.mbt:370	-
+personal data	CompiledSchemaPlan::pii_bindings_for_subject	src/core/plan.mbt:234	-
+personal data	Controller::erase_subject_in_tx	src/runtime/compliance.mbt:1336	in the table
+personal data	before_commit	src/async_computations/outbox.mbt:2262	in the table
+personal data	build_subject_pii_maps	src/async_computations/outbox.mbt:1369	-
+personal data	collect_pass4_annotations_for_record	src/core/compiler_passes.mbt:1907,1918,1926,1998,2014	-
+personal data	extract_subject_refs_in_tx	src/async_computations/outbox.mbt:1307	-
+personal data	on_erase_subject	src/async_computations/outbox.mbt:2404	-
+personal data	run_passes_3_4_records	src/core/compiler_passes.mbt:2628,2637	-
+sequence	owner_of_declared_sequence	src/computations/scoped_sequence.mbt:2303	in the table
