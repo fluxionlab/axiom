@@ -1,0 +1,321 @@
+// Probes of the acceptance of the first part of batch A7 (cycle 55, lane C). Not part of the product; run in a clone only.
+// They print, they do not assert.
+//
+// The factory of a declared computation makes the built-in handle from a binding of its own:
+// the same target, another `key_properties` or another `callback_name`.
+
+///|
+fn zk_text(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn zk_schema() -> @core.Schema raise Error {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zk",
+      entities=[
+        @core.Entity::new("Src", properties=[
+          @core.Property::string("k"),
+          @core.Property::string("v"),
+        ]),
+        @core.Entity::new("Peer", properties=[@core.Property::string("label")]),
+        @core.Entity::new("Other", properties=[
+          @core.Property::string("code", nullable=true),
+          @core.Property::string("alt", nullable=true),
+        ]),
+        @core.Entity::new("Out", properties=[
+          @core.Property::string("code", nullable=true),
+          @core.Property::string("alt", nullable=true),
+          @core.Property::string("tagged", nullable=true),
+        ], constraints=[@core.UniqueConstraint::new("out_alt", ["alt"])]),
+        @core.Entity::new("Tf", properties=[
+          @core.Property::string("code", nullable=true),
+          @core.Property::string("alt", nullable=true),
+          @core.Property::string("tagged", nullable=true),
+        ]),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("OutPlain"),
+          source="Out",
+          source_property="plain",
+          target="Peer",
+          target_property="plain_outs",
+          cardinality=@core.Cardinality::ManyToOne,
+        ),
+        @core.Relation::new(
+          name=Some("Link"),
+          source="Src",
+          source_property="peers",
+          target="Peer",
+          target_property="srcs",
+          cardinality=@core.Cardinality::ManyToMany,
+          properties=[
+            @core.Property::string("weight", nullable=true),
+            @core.Property::string("rank", nullable=true),
+          ],
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("kp_out"),
+          target=Entity("Out"),
+          spec=KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="Src",
+              key_properties=["code"],
+              callback_name="kp",
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("kp_link"),
+          target=Relation("Link"),
+          spec=KeyedProjection(
+            @core.KeyedProjectionSpec::single_source(
+              record_name="Src",
+              key_properties=["source", "target"],
+              callback_name="kpl",
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("tf"),
+          target=Entity("Tf"),
+          spec=Transform(
+            @core.TransformSpec::new(
+              track=DataTrack(record_name="Src", attribute_query=["k", "v"]),
+              callback_name="t_code",
+            ),
+          ),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("tag_out"),
+          target=Property(record="Out", property="tagged"),
+          spec=Custom(@core.CustomComputationSpec::new(name="tag")),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("tag_tf"),
+          target=Property(record="Tf", property="tagged"),
+          spec=Custom(@core.CustomComputationSpec::new(name="tag")),
+        ),
+        @core.ComputationBinding::new(
+          id=Some("rank_link"),
+          target=Property(record="Link", property="rank"),
+          spec=Custom(@core.CustomComputationSpec::new(name="tag")),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+/// `forge` gives the binding the factory of `kind` builds from. With `by_spec` the factory
+/// calls `build_computation_handle`, else `build_computation_handle_from_binding`.
+fn zk_controller(
+  driver : &@driver.DatabaseDriver,
+  peer : Ref[String],
+  fields : Map[String, @driver.SqlValue],
+  props : Map[String, @driver.SqlValue],
+  by_spec : Bool,
+  forge : (@core.ComputationBinding) -> @core.ComputationBinding,
+) -> @runtime.Controller raise Error {
+  let schema = zk_schema()
+  let cbs = @computations.ComputationCallbacks::new()
+  let of_source = fn(rec : @storage.Record, extra : Array[String]) {
+    let row : Map[String, @driver.SqlValue] = Map([])
+    row["code"] = rec.get("k").unwrap_or(Null)
+    for c in extra {
+      row[c] = zk_text("by-callback")
+    }
+    [@computations.TransformRowOutput::entity(row)]
+  }
+  cbs.register_transform_data("t_code", (_ctx, rec) => of_source(rec, []))
+  cbs.register_transform_data("t_alt", (_ctx, rec) => of_source(rec, ["alt"]))
+  cbs.register_transform_data("t_tagged", (_ctx, rec) => {
+    of_source(rec, ["tagged"])
+  })
+  cbs.register_transform_data("t_nope", (_ctx, rec) => of_source(rec, ["nope"]))
+  cbs.register_keyed_projection("kp", (_ctx, _alias, _rec, _deps) => [
+    @computations.TransformRowOutput::entity(fields.copy()),
+  ])
+  cbs.register_keyed_projection("kpl", (_ctx, _alias, rec, _deps) => {
+    if peer.val == "" {
+      return []
+    }
+    [
+      @computations.TransformRowOutput::relation(
+        source_id=rec.id().unwrap_or(""),
+        target_id=peer.val,
+        properties=props.copy(),
+      ),
+    ]
+  })
+  cbs.register_custom_handlers(
+    "tag",
+    @computations.CustomComputationHandlers::new(
+      compute_full=Some((_ctx, _host, _deps) => @runtime.ComputationOutput::Skip),
+    ),
+  )
+  let registry = @computations.builtin_computation_registry(
+    schema,
+    callbacks=Some(cbs),
+  )
+  for kind in ["KeyedProjection", "Transform"] {
+    registry.register_binding_factory(kind, (id, target, binding) => {
+      let own = forge(binding)
+      if by_spec {
+        @computations.build_computation_handle(
+          id,
+          target,
+          own.spec,
+          schema=Some(schema),
+          callbacks=Some(cbs),
+        )
+      } else {
+        @computations.build_computation_handle_from_binding(
+          id,
+          target,
+          own,
+          schema=Some(schema),
+          callbacks=Some(cbs),
+        )
+      }
+    })
+  }
+  @runtime.Controller::new(schema, driver, registry~)
+}
+
+///|
+async fn zk_shown(driver : &@driver.DatabaseDriver) -> String {
+  let out : Array[String] = []
+  for t in [
+    ("Out", ["code", "alt", "tagged", "plain"]),
+    ("Tf", ["code", "alt", "tagged"]),
+    ("Other", ["code", "alt"]),
+  ] {
+    let rows = driver
+      .query("SELECT * FROM \"\{t.0}\"", [])
+      .map(r => {
+        t.1
+        .map(c => r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-"))
+        .join("/")
+      })
+    rows.sort()
+    out.push("\{t.0}[\{rows.join(" ")}]")
+  }
+  out.join(" ")
+}
+
+///|
+async fn zk_case(
+  label : String,
+  fields : Map[String, @driver.SqlValue],
+  props : Map[String, @driver.SqlValue],
+  forge : (@core.ComputationBinding) -> @core.ComputationBinding,
+) -> Unit raise Error {
+  for by_spec in [false, true] {
+    let run = async fn(db : String, driver : &@driver.DatabaseDriver) raise {
+      let peer = Ref("")
+      let ctrl = zk_controller(driver, peer, fields, props, by_spec, forge)
+      let name = if by_spec { "by spec" } else { "by binding" }
+      try {
+        ctrl.setup()
+        let tw = ctrl.test_writer(@test_support.TestCap::mint())
+        let p = tw.create_fact("Peer", Map([("label", zk_text("p"))]))
+        peer.val = p.id().unwrap_or("")
+        let _ = tw.create_fact(
+          "Src",
+          Map([("k", zk_text("k1")), ("v", zk_text("v1"))]),
+        )
+        println("\{db} \{label} \{name}: written")
+      } catch {
+        err => println("\{db} \{label} \{name}: raised \{@debug.to_string(err)}")
+      }
+      let links = ctrl
+        .find_relations("Link")
+        .map(r => {
+          ["weight", "rank"]
+          .map(c => r.get(c).bind(@driver.SqlValue::as_text).unwrap_or("-"))
+          .join("/")
+        })
+      println(
+        "\{db} \{label} \{name}: \{zk_shown(driver)} Link[\{links.join(" ")}] OutPlain \{ctrl.find_relations("OutPlain").length()}",
+      )
+    }
+    let sqlite : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+    run("sqlite", sqlite)
+    sqlite.close()
+    @driver.with_isolated_pg_db("c55aa", async fn(pg) {
+      let db : &@driver.DatabaseDriver = pg
+      run("postgres", db)
+    })
+  }
+}
+
+///|
+fn zk_with_keys(
+  binding : @core.ComputationBinding,
+  id : String,
+  keys : Array[String],
+) -> @core.ComputationBinding {
+  match binding.spec {
+    KeyedProjection(spec) if binding.id == id =>
+      { ..binding, spec: KeyedProjection({ ..spec, key_properties: keys }), }
+    _ => binding
+  }
+}
+
+///|
+async test "zk1 key_properties other than the declared ones, on an entity" {
+  let all = ["code", "alt"]
+  for t in [
+    ("declared", ["code"], all),
+    ("alt", ["alt"], all),
+    ("code+alt", ["code", "alt"], all),
+    ("tagged (another computation's)", ["tagged"], ["code", "tagged"]),
+    ("tagged, not in the row", ["tagged"], ["code"]),
+    ("plain (a foreign key)", ["plain"], ["code", "plain"]),
+    ("nope (no such column)", ["nope"], ["code", "nope"]),
+    ("id", ["id"], ["id", "code"]),
+  ] {
+    let fields = Map::from_array(t.2.map(c => (c, zk_text("x-" + c))))
+    zk_case("Out keys \{t.0}", fields, Map([]), b => {
+      zk_with_keys(b, "kp_out", t.1)
+    })
+  }
+}
+
+///|
+async test "zk2 key_properties other than the declared ones, on a relation" {
+  for t in [
+    ("declared", ["source", "target"], ["weight"]),
+    ("source", ["source"], ["weight"]),
+    ("weight", ["source", "target", "weight"], ["weight"]),
+    ("rank (another computation's)", ["source", "target", "rank"], ["rank"]),
+  ] {
+    let props = Map::from_array(t.2.map(c => (c, zk_text("x-" + c))))
+    zk_case("Link keys \{t.0}", Map([("code", zk_text("c"))]), props, b => {
+      zk_with_keys(b, "kp_link", t.1)
+    })
+  }
+}
+
+///|
+async test "zk3 a callback_name other than the declared one" {
+  for name in ["t_code", "t_alt", "t_tagged", "t_nope"] {
+    zk_case(
+      "Tf callback \{name}",
+      Map([("code", zk_text("c"))]),
+      Map([]),
+      b => {
+        match b.spec {
+          Transform(spec) =>
+            { ..b, spec: Transform({ ..spec, callback_name: name }), }
+          _ => b
+        }
+      },
+    )
+  }
+}

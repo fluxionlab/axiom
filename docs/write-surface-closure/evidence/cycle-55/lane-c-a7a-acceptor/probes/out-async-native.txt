@@ -1,0 +1,27 @@
+Warning: [0067]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55aa-acceptor/clone/src/zz_c55aa_async_test.mbt:72:13 ]
+    │
+ 72 │     compute=async fn(_ctx, _host) {
+    │             ──┬──  
+    │               ╰──── Warning (unused_async): This `async` annotation is useless.
+────╯
+Warning: [0067]
+    ╭─[ /private/tmp/claude-501/s/189661908435/scratchpad/c55aa-acceptor/clone/src/zz_c55aa_async_test.mbt:78:18 ]
+    │
+ 78 │     async_return=async fn(_rctx, _result, _args) {
+    │                  ──┬──  
+    │                    ╰──── Warning (unused_async): This `async` annotation is useless.
+────╯
+sqlite callback quiet, definition registered after attach: written; Out.code [-]; task table []
+postgres callback quiet, definition registered after attach: written; Out.code [-]; task table []
+sqlite callback value, definition registered after attach: written; Out.code [by-callback]; task table []
+postgres callback value, definition registered after attach: written; Out.code [by-callback]; task table []
+sqlite callback asks, definition registered after attach: written; Out.code [-]; task table [Pending "chosen-by-callback"]
+postgres callback asks, definition registered after attach: written; Out.code [-]; task table [Pending "chosen-by-callback"]
+sqlite callback quiet, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+postgres callback quiet, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+sqlite callback value, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+postgres callback value, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+sqlite callback asks, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+postgres callback asks, definition registered before attach: written; Out.code [-]; task table [Pending "by the definition"]
+Total tests: 1, passed: 1, failed: 0.

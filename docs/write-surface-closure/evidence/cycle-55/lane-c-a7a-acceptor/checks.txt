@@ -1,0 +1,70 @@
+# Checks of the acceptance of the first part of batch A7. Run in a clean clone at 0815036c; src/ is that of 8efac751. E is docs/write-surface-closure/evidence.
+# ROWS = SC-018 to SC-025, SC-027, SC-028, SC-032 to SC-036, SC-039 to SC-042, HX-088
+
+$ git diff --stat 8efac751 0815036c -- src
+(empty)
+$ git diff --stat dfa32b9e 0815036c
+8 files: population.md, classified.d/c55-a7a.py, the 6 files of lane-c-a7a. In population.md, outside the 20 rows: two totals, the entry of the group, the lines of the 20 rows in appendix H and its totals
+$ bash E/cycle-30/regen.sh WORKTREE <dir>
+population.md: identical to WORKTREE; violations 0; exit 0
+$ python3 -B E/cycle-54/lane-a/population/positions.py
+rows 107 errors 0
+$ python3 -B E/cycle-55/lane-a-acceptor/scripts/changed_rows.py dfa32b9e 92008831 <ROWS>
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0; the same at 0815036c
+  the same without SC-018: not dispatched 1
+$ bash E/cycle-55/lane-c-a7a/facts.sh 8efac751 | cmp - E/cycle-55/lane-c-a7a/facts.txt
+identical
+$ unadjudicated.py, a copy whose mark takes 4219524, 9b829e7 and 8efac75
+dfa32b9e: 285; 0815036c: 265 (it counts the 3 rows sent back as done; without them 268)
+$ the 20 grounds with every file:line replaced by one mark, compared as text together with the class
+12 different texts; equal: SC-022 to SC-025; SC-032 to SC-035; SC-039, SC-040; SC-041, SC-042
+$ the positions of the 20 grounds printed from 8efac751
+each is the line the ground says it is
+$ appendix H, the 20 rows
+class 由声明驱动的框架写, disposition 不关闭, no premise
+$ TR-025 to TR-034 in population.md
+all ten: 由声明驱动的框架写, 不带前提
+$ grep of every pkg.generated.mbti for functions that take or return a ComputationHandle or return a ComputationContext or a Scheduler
+contexts: ComputationContext::new, Controller::rebuild_context, both with @kernel.Cap
+schedulers: Scheduler::new, Scheduler::new_with_schema, both with @kernel.Cap; Controller::initialize_scheduler_only without it
+taking a handle: register_handle, register_computation, Scheduler::new, Scheduler::new_with_schema (capability); register_declared_handle, register_declared_computation; ComputationOwner::of_handle, ComputationSourceMap::build, build_with_schema (they run no handle)
+$ src/runtime/controller.mbt, the loop that starts at :1397, printed
+:1398 h.target(), :1405 h.data_dep_sources(), :1411 h.event_dep_sources()
+$ grep of population.md and population-additions.md for registered_handles
+SC-027, HX-141
+$ grep of write-surface-closure-review.md (the ledger) and of the design for the 20 row numbers and their symbols
+ledger: N-168 names SC-032 to SC-036 (part of the premise of HX-082, HX-083), N-159 names registered_handles; no entry gives one of the 20 rows a disposition
+$ src/async_computations/outbox.mbt: every statement and its table
+11 that write: INSERT 1827; UPDATE 2552, 2794 (WITH ... UPDATE), 2930, 3141, 3467, 3524, 3616, 3702; DELETE 2602, 3802: the table is always outbox_table_name, the only table constant of the file
+$ src/computations/agg_common.mbt: every use of the flag that lets a host row be made
+:2351 can_auto_create = auto_create_host && ...; passed at :2359 and :2368, the only calls; tested at :2253 and :2321, before ensure_group_host_by_key at :2266 and :2326
+$ probes: probes/zz_c55aa_probe_test.mbt.txt, put in src/ of the clone for the run
+lockf -k <variants.lock> moon test --target native src/zz_c55aa_probe_test.mbt; NODE_PATH=<worktree>/node_modules ... --target js ...
+both: Total tests: 3, passed: 3, failed: 0 (they print, they do not assert)
+the sorted lines of native and js are the same; the 64 labelled lines of SQLite and those of PostgreSQL are the same but for the name
+$ select count(*) from pg_database where datname like 'axiom_test_%c55aa%'
+0
+Not run: ci.sh, whole-package tests, variants (dispatch); anything on the baseline of the task.
+
+# Second acceptance: 5748d9df and 08f479ef against d44bbd8a
+$ git diff --stat 8efac751 08f479ef -- src
+(empty)
+$ regen.sh WORKTREE <scratch>/regen2
+population.md: identical to WORKTREE; violations 0; exit 0
+$ positions.py
+rows 107 errors 0
+$ changed_rows.py d44bbd8a 5748d9df SC-018,SC-019,SC-027
+rows compared 416, not dispatched 0, dispatched but not changed 0; exit 0; the same at 08f479ef
+$ population.md compared line by line, d44bbd8a and 08f479ef
+3 lines differ: SC-018 and SC-019, one insertion each, the same text but for its number; SC-027, half a sentence gone
+$ facts.sh 8efac751
+identical to facts.txt
+$ the 20 grounds without positions: 12 texts, the same groups
+$ unadjudicated, 08f479ef: 265 (it counts SC-018 and SC-019 as done; without them 267)
+$ the fields of the specs in src/core that name a callback, against the getters of ComputationCallbacks (trace_and_callbacks.mbt:697-865)
+16 fields; 22 getters, each looked up by one of the 16; the ground has all 16 and no other
+$ probe: probes/zz_c55aa_async_test.mbt.txt, probes/out-async-native.txt, probes/out-async-js.txt
+lockf -k <variants.lock> moon test --target native src/zz_c55aa_async_test.mbt ; the same with --target js
+both: Total tests: 1, passed: 1, failed: 0 (it prints, it does not assert); the sorted lines are the same; SQLite and PostgreSQL agree
+$ databases left behind: 0
+Not run: ci.sh, whole-package tests, variants (dispatch).
