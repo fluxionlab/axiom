@@ -97,7 +97,7 @@ ROWS.update({
     'SC-028': (_G, 'ComputationRegistry::resolve_schema_handles', _CLS,
         _A + _E + '本行（`src/runtime/protocol.mbt:2012`）按给的 schema 把注册表里的 handle 与工厂所造的合成一个数组交回。' + _BY +
         '每个 handle 都包了一层，目标与 id 固定：登记来的归 SC-002（`:2039`、`:2055`），工厂造的归 SC-003（`:2070`）。'
-        '控制器给的是自己的 schema（`src/runtime/controller.mbt:1555`、`:1867`、`:1881`）。应用自己调用时可以给别的 schema，交回的 handle 就固定在那份 schema 的绑定上，留在应用手里；控制器的调度器不取它，自己另解析一次（`:1881`）。' + _DOORS + _RULED + _MIG + _PA),
+        '控制器给的是自己的 schema（`src/runtime/controller.mbt:1555`、`:1867`、`:1881`）。应用自己调用时可以给别的 schema，经声明登记的与工厂造的 handle 就固定在那份 schema 的绑定上，交回之后在应用手里；控制器的调度器不取它，自己另解析一次（`:1881`）。' + _DOORS + _RULED + _MIG + _PA),
     'SC-032': (_G, 'Controller::register_computation_binding_factory', _CLS, _forward(1290, 1295)),
     'SC-033': (_G, 'Controller::register_computation_factory', _CLS, _forward(1278, 1283)),
     'SC-034': (_G, 'Controller::register_custom_computation_binding_factory', _CLS, _forward(1311, 1316)),
