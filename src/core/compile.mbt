@@ -2734,8 +2734,29 @@ priv enum NodeProduct {
 }
 
 ///|
+/// What a node of the graph stands for. The kind is part of it: a binding may be
+/// given any id, also the text by which a view is shown.
+#derive(Eq, Hash)
+priv enum DepGraphKey {
+  EntityView(String)
+  RelationView(String)
+  Binding(String)
+}
+
+///|
+/// The text by which the plan and a refusal show the node. It tells no two
+/// nodes apart; `DepGraphKey` does.
+fn DepGraphKey::shown(self : DepGraphKey) -> String {
+  match self {
+    EntityView(name) => "entity:" + name
+    RelationView(name) => "relation:" + name
+    Binding(id) => id
+  }
+}
+
+///|
 priv struct DepGraphNode {
-  id : String
+  key : DepGraphKey
   product : NodeProduct
   deps : Array[DepRef]
 }
@@ -2744,7 +2765,8 @@ priv struct DepGraphNode {
 priv struct DepGraphResult {
   nodes : Array[DepGraphNode]
   adj : Array[Array[Int32]]
-  topological_order : Array[String]
+  /// Indices into `nodes`.
+  topological_order : Array[Int32]
 }
 
 ///|
@@ -3336,7 +3358,7 @@ fn producer_satisfies_dep(
   dep : DepRef,
   idx : SchemaIndex,
 ) -> Bool {
-  let is_same_node = producer.id == consumer.id
+  let is_same_node = producer.key == consumer.key
   match dep {
     DepRef::Dictionary(d) =>
       match producer.product {
@@ -3399,10 +3421,10 @@ fn find_cycle_dfs(
           found_start = true
         }
         if found_start {
-          cycle.push(nodes[s_idx].id)
+          cycle.push(nodes[s_idx].key.shown())
         }
       }
-      cycle.push(nodes[v].id)
+      cycle.push(nodes[v].key.shown())
       return Some(cycle)
     } else if color[v] == 0 {
       match find_cycle_dfs(v, adj, nodes, color, stack) {
@@ -3435,7 +3457,7 @@ fn enforce_theorem_2_acyclic_graph(
         let deps : Array[DepRef] = [DepRef::RecordExistence(f.base_entity)]
         add_match_exp_deps(f.base_entity, Some(f.match_exp), idx, deps)
         nodes.push({
-          id: "entity:" + e.name,
+          key: EntityView(e.name),
           product: NodeProduct::WholeRecord(e.name),
           deps,
         })
@@ -3448,7 +3470,7 @@ fn enforce_theorem_2_acyclic_graph(
               deps.push(DepRef::RecordExistence(inp))
             }
             nodes.push({
-              id: "entity:" + e.name,
+              key: EntityView(e.name),
               product: NodeProduct::WholeRecord(e.name),
               deps,
             })
@@ -3463,7 +3485,7 @@ fn enforce_theorem_2_acyclic_graph(
         let deps : Array[DepRef] = [DepRef::RecordExistence(f.base_relation)]
         add_match_exp_deps(f.base_relation, Some(f.match_exp), idx, deps)
         nodes.push({
-          id: "relation:" + r.name,
+          key: RelationView(r.name),
           product: NodeProduct::WholeRecord(r.name),
           deps,
         })
@@ -3476,7 +3498,7 @@ fn enforce_theorem_2_acyclic_graph(
               deps.push(DepRef::RecordExistence(inp))
             }
             nodes.push({
-              id: "relation:" + r.name,
+              key: RelationView(r.name),
               product: NodeProduct::WholeRecord(r.name),
               deps,
             })
@@ -3502,7 +3524,7 @@ fn enforce_theorem_2_acyclic_graph(
       }
     }
     let deps = extract_binding_deps(b, idx)
-    nodes.push({ id: b.id, product, deps, })
+    nodes.push({ key: Binding(b.id), product, deps, })
   }
 
   // 3. Build Arena adjacency list (producer -> consumer)
@@ -3564,7 +3586,7 @@ fn enforce_theorem_2_acyclic_graph(
   for _i = 0; _i < n; _i = _i + 1 {
     visited_topo.push(false)
   }
-  let topo_order : Array[String] = []
+  let topo_order : Array[Int32] = []
   let mut head = 0
   while head < queue.length() {
     let u = queue[head]
@@ -3573,7 +3595,7 @@ fn enforce_theorem_2_acyclic_graph(
       continue
     }
     visited_topo[u] = true
-    topo_order.push(nodes[u].id)
+    topo_order.push(u)
     for v in adj[u] {
       in_degree[v] = in_degree[v] - 1
       if in_degree[v] == 0 && !visited_topo[v] {
@@ -3585,7 +3607,7 @@ fn enforce_theorem_2_acyclic_graph(
   for i = 0; i < n; i = i + 1 {
     if !visited_topo[i] {
       visited_topo[i] = true
-      topo_order.push(nodes[i].id)
+      topo_order.push(i)
     }
   }
   { nodes, adj, topological_order: topo_order, }
