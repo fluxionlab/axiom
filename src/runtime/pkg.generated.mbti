@@ -20,8 +20,6 @@ pub fn computation_spec_kind_key(@core.ComputationSpec) -> String
 
 pub fn declared_async_computation(@core.Schema, String) -> ComputationOwner?
 
-pub fn declared_computation_id(@core.ComputationBinding) -> String
-
 pub fn decode_entity_patch_json(@core.Schema, String, @json.Json, options? : @storage.JsonDecodeOptions) -> Map[String, @driver.SqlValue] raise RuntimeError
 
 pub fn decode_interaction_payload_json(@core.Schema, String, @json.Json, allow_unknown_fields? : Bool) -> Map[String, @driver.SqlValue] raise RuntimeError

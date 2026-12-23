@@ -7,7 +7,7 @@ fn rebuilt_computation_owner(
   manifest : ComputationManifest,
 ) -> @runtime.ComputationOwner raise MigrationError {
   for binding in schema.resolved_bindings() {
-    if @runtime.declared_computation_id(binding) == manifest.id {
+    if binding.computation_id() == manifest.id {
       return @runtime.ComputationOwner::of_binding(binding)
     }
   }
