@@ -4062,13 +4062,24 @@ async fn run_migration_recomputations_in_tx(
       )
     }
 
-    let comp_ctx = @runtime.ComputationContext::new(
-      @kernel.Cap::mint(),
-      storage=controller.storage(@kernel.Cap::mint()),
-      tx~,
-      now_ms=tx_now_ms,
-      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
-    )
+    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+    let comp_ctx = if audit is Some({ mode: Simulate, .. }) {
+      // Nothing a simulation does stays, so nobody is told of a timer.
+      @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage=controller.storage(@kernel.Cap::mint()),
+        tx~,
+        now_ms=tx_now_ms,
+        active_owner=Some(handle_owner),
+      )
+    } else {
+      controller.rebuild_context(
+        @kernel.Cap::mint(),
+        tx~,
+        now_ms=tx_now_ms,
+        owner=handle_owner,
+      )
+    }
 
     match target {
       @runtime.ComputationTarget::Global(_)

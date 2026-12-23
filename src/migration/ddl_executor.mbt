@@ -198,9 +198,15 @@ fn schema_needs_outbox_table(schema : @core.Schema) -> Bool {
 }
 
 ///|
+/// Whether something `schema` declares may store a trigger: also a computation
+/// that can set a timer, which a migration that makes its output anew lets it
+/// do before any engine has been set up on the database.
 fn schema_needs_scheduled_trigger_table(schema : @core.Schema) -> Bool {
   schema.scheduled_triggers.length() > 0 ||
-  schema.external_processes.length() > 0
+  schema.external_processes.length() > 0 ||
+  schema.computation_bindings
+  .iter()
+  .any(binding => binding.spec is (RealTime(_) | Custom(_)))
 }
 
 ///|

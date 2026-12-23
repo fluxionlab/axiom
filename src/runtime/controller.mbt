@@ -1510,6 +1510,30 @@ pub fn Controller::storage(
 }
 
 ///|
+/// The context in which a migration makes the output of `owner` anew inside
+/// `tx`. A timer the computation asks for goes to the hooks of this controller,
+/// as in a dispatch, and so is stored in `tx` by whichever of them stores
+/// timers. The hooks hear of nothing else: a migration is no dispatch.
+pub fn Controller::rebuild_context(
+  self : Controller,
+  cap : @kernel.Cap,
+  tx~ : &@driver.TransactionConn,
+  now_ms~ : Int64,
+  owner~ : ComputationOwner,
+) -> ComputationContext {
+  {
+    ..ComputationContext::new(
+      cap,
+      storage=self.storage,
+      tx~,
+      now_ms~,
+      active_owner=Some(owner),
+    ),
+    timer_hooks: self.hooks,
+  }
+}
+
+///|
 /// Returns the underlying database driver bound to this controller for migration orchestration.
 pub fn Controller::driver(
   self : Controller,
