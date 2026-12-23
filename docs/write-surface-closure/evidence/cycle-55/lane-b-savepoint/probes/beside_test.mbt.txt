@@ -1,0 +1,166 @@
+// Probes of the lane B worker: what else one task can use while another has a savepoint or a
+// transaction open, and what became of a success it was told.
+
+///|
+fn zz_schema() -> @core.Schema raise {
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zz",
+      entities=[
+        @core.Entity::new("ZBox", properties=[@core.Property::string("name"), @core.Property::int("size", nullable=true)]),
+        @core.Entity::new("YBox", properties=[@core.Property::string("name")]),
+      ],
+      interactions=[
+        @core.Interaction::public(
+          name="Put",
+          action=@core.Action::new("Put", kind=@core.ActionKind::Create),
+        ),
+      ],
+      outboxes=[
+        @core.OutboxSpec::new(name="boxes", topic="boxes", source_record="ZBox", mutation_types=[@core.MutationEventKind::Create]),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn zz_ctrl(
+  db : &@driver.DatabaseDriver,
+) -> (@runtime.Controller, @async_computations.OutboxEngine) {
+  let ctrl = @runtime.Controller::new(zz_schema(), db)
+  let outbox = @async_computations.OutboxEngine::new(zz_schema())
+  outbox.attach(ctrl)
+  ctrl.register_action("Put", async fn(w, _c) {
+    let _ = w.create_fact("ZBox", Map([("name", @driver.SqlValue::Text("put"))]))
+    let _ = w.create_fact("YBox", Map([("name", @driver.SqlValue::Text("put"))]))
+  })
+  ctrl.setup()
+  (ctrl, outbox)
+}
+
+///|
+async fn zz_both(name : String, f : async (&@driver.DatabaseDriver, String) -> Unit) -> Unit {
+  let db : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  f(db, "SQLite")
+  db.close()
+  @driver.with_isolated_pg_db(name, async fn(pg) { f(pg, "PostgreSQL") })
+}
+
+///|
+let none : @runtime.InteractionContext = @runtime.InteractionContext::new()
+
+///|
+async test "zz1: the body catches a read that fails, then returns" {
+  zz_both("zz1", async fn(db, on) {
+    let (ctrl, _) = zz_ctrl(db)
+    let read = Ref("ok")
+    let ended = try {
+      let done = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="zz"),
+        async fn(bt) {
+          let _ = bt.dispatch("Put", none)
+          let _ = bt.find_records(
+            "ZBox",
+            match_exp=@storage.MatchExp::Eq("size", @driver.SqlValue::Text("not a number")),
+          ) catch {
+            _ => {
+              read.val = "failed"
+              return
+            }
+          }
+        },
+      )
+      "committed [" + done.dispatch_results.map(r => r.interaction_name).join(",") + "]"
+    } catch {
+      _ => "refused"
+    }
+    println("ZZ1 \{on}: the read \{read.val}; \{ended}; rows \{ctrl.count("ZBox")}")
+  })
+}
+
+///|
+async test "zz2: an outbox entry is acknowledged while another task has a transaction open" {
+  zz_both("zz2", async fn(db, on) {
+    let (ctrl, outbox) = zz_ctrl(db)
+    let _ = ctrl.dispatch("Put", none)
+    let entry = outbox.claim_outbox_batch(db, "worker")[0]
+    let acked = Ref("-")
+    let seen = Ref(0L)
+    let dispatched = Ref("-")
+    let ended = try {
+      let _ : @runtime.BusinessTransactionResult[Unit] = ctrl.run_in_business_transaction(
+        @runtime.BusinessTransactionOptions::new(name="zz"),
+        async fn(bt) {
+          let _ = bt.dispatch("Put", none)
+          @async.with_task_group(fn(group) {
+            group.spawn_bg(async fn() {
+              acked.val = outbox.ack_outbox(db, entry.id, "worker").to_string()
+              seen.val = ctrl.count("ZBox")
+              dispatched.val = try {
+                let _ = ctrl.dispatch("Put", none)
+                "ok"
+              } catch {
+                _ => "refused"
+              }
+            })
+          })
+          fail("the body fails")
+        },
+      )
+      "committed"
+    } catch {
+      _ => "taken back"
+    }
+    let after = outbox.find_entry(db, entry.id).unwrap().status
+    println("ZZ2 \{on}: ack told \{acked.val}; it saw \{seen.val} rows; its own dispatch \{dispatched.val}; the transaction \{ended}; the entry is \{after.to_db_string()}; rows \{ctrl.count("ZBox")}")
+  })
+}
+
+///|
+/// Whether another connection can lock the rows of `ids` now.
+async fn zz_locked(db : &@driver.DatabaseDriver, entity : String, id : String) -> Bool {
+  db.query("SELECT id FROM \"\{entity}\" WHERE id = '\{id}' FOR UPDATE SKIP LOCKED", []).length() == 0
+}
+
+///|
+async test "zz3: rows locked through the scope while a savepoint is opened beside (PostgreSQL)" {
+  @driver.with_isolated_pg_db("zz3", async fn(pg) {
+    let db : &@driver.DatabaseDriver = pg
+    let (ctrl, _) = zz_ctrl(db)
+    let _ = ctrl.dispatch("Put", none)
+    let rows : Array[(String, String)] = []
+    for entity in ["ZBox", "YBox"] {
+      if ctrl.find_records(entity)[0].get("id") is Some(@driver.SqlValue::Text(id)) {
+        rows.push((entity, id))
+      }
+    }
+    let _ = ctrl.run_in_business_transaction(
+      @runtime.BusinessTransactionOptions::new(name="zz"),
+      async fn(bt) {
+        let told = Ref(0)
+        @async.with_task_group(fn(group) {
+          group.spawn_bg(async fn() {
+            told.val = bt.lock_records(rows.map(r => @runtime.LockRecordTarget::new(r.0, r.1))).length()
+          })
+          group.spawn_bg(async fn() {
+            let _ : Unit = bt.with_savepoint(async fn(_sp) {
+              while told.val == 0 {
+                @async.sleep(1)
+              }
+              fail("the savepoint fails")
+            }) catch {
+              _ => ()
+            }
+          })
+        })
+        let mut held = 0
+        for row in rows {
+          if zz_locked(db, row.0, row.1) {
+            held = held + 1
+          }
+        }
+        println("ZZ3 PostgreSQL: told \{told.val} rows are locked; \{held} are")
+      },
+    )
+  })
+}

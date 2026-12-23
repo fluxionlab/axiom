@@ -1,0 +1,14 @@
+$ bash scripts/escape-proof.sh --target native src/driver 1a72a1b9 'commit: *'
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-112:54@fluxionlab/axiom FAILED: `("returned", 0) != ("raised", 0)`
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-135:75@fluxionlab/axiom FAILED: `("returned", 1) != ("failed 25P02", 1)`
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: `"a statement: returned; rows 0; the same connection true; the next one returned\na unique key: returned; rows 0; the same connection true; the next one returned\na conflict: returned; rows 0; the same connection tru
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+$ bash scripts/escape-proof.sh --target js src/driver 1a72a1b9 'commit: *'
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:99 ("commit: through with_transaction, a rollback is an error too") failed: src/driver/commit_answered_by_rollback_test.mbt:112:5-112:54@fluxionlab/axiom FAILED: `("returned", 0) != ("raised", 0)`
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:119 ("commit: a failure rolled back to its savepoint does not count") failed: src/driver/commit_answered_by_rollback_test.mbt:135:5-135:75@fluxionlab/axiom FAILED: `("returned", 1) != ("failed 25P02", 1)`
+[fluxionlab/axiom] test driver/commit_answered_by_rollback_test.mbt:49 ("commit: answered by a rollback, it is an error") failed: src/driver/commit_answered_by_rollback_test.mbt:94:5-94:36@fluxionlab/axiom FAILED: `"a statement: returned; rows 0; the same connection true; the next one returned\na unique key: returned; rows 0; the same connection true; the next one returned\na conflict: returned; rows 0; the same connection tru
+Total tests: 4, passed: 1, failed: 3.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

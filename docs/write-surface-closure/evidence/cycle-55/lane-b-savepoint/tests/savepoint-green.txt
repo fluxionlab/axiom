@@ -1,0 +1,8 @@
+$ bash scripts/escape-proof.sh --target native src/runtime dce6fa90 'savepoint scope: *'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+$ bash scripts/escape-proof.sh --target js src/runtime dce6fa90 'savepoint scope: *'
+Total tests: 8, passed: 8, failed: 0.
+ESCAPE-PROOF: green
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory

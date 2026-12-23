@@ -1,0 +1,16 @@
+$ bash scripts/escape-proof.sh --target native src/runtime fd866899 'running read: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:371 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:406:9-422:10@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:470 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:502:7-507:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:515 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_running_read_test.mbt:567:5-567:73@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:317 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:365:3-365:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: dispatch ok, save
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
+$ bash scripts/escape-proof.sh --target js src/runtime fd866899 'running read: *'
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:371 ("running read: what a dispatch refused beside it leaves") failed: src/runtime/business_transaction_running_read_test.mbt:406:9-422:10@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:470 ("running read: left behind by a savepoint") failed: src/runtime/business_transaction_running_read_test.mbt:502:7-507:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:515 ("running read: every row it says is locked is") failed: src/runtime/business_transaction_running_read_test.mbt:567:5-567:73@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:317 ("running read: no dispatch and no savepoint begins beside it, whichever it is") failed: src/runtime/business_transaction_running_read_test.mbt:365:3-365:34@fluxionlab/axiom FAILED: `"SQLite, find_records, in a savepoint false: dispatch ok, savepoint ok; read; read; dispatch ok, savepoint ok\nSQLite, find_one, in a savepoint false: dispatch ok, save
+Total tests: 5, passed: 1, failed: 4.
+ESCAPE-PROOF: red [test-failure]
+shell-init: error retrieving current directory: getcwd: cannot access parent directories: No such file or directory
