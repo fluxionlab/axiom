@@ -63,6 +63,8 @@ priv struct WtwStop {
   waiting : @async.Semaphore
   /// The answer to the next savepoint, or to the next release of one, comes late.
   mut late_savepoint : Bool
+  /// The next savepoint is slow to reach the database.
+  mut slow_savepoint : Bool
   mut late_release : Bool
   /// The savepoints of the transaction that are open, the outermost first.
   open : Array[String]
@@ -89,6 +91,7 @@ fn WtwStop::new() -> WtwStop {
     finds_nothing: [],
     waiting: @async.Semaphore(1, initial_value=0),
     late_savepoint: false,
+    slow_savepoint: false,
     late_release: false,
     open: [],
     deepest: 0,
@@ -122,7 +125,7 @@ async fn WtwStop::reach(
 }
 
 ///|
-/// Has the database done what it was asked, the waiting for it can be cancelled before the answer.
+/// The waiting for the database can be cancelled before it goes on.
 async fn WtwStop::answer_late(self : WtwStop) -> Unit noraise {
   self.waiting.release()
   for _ in 0..<50 {
@@ -202,6 +205,10 @@ impl @driver.TransactionConn for WtwTx with fn savepoint(self, name) {
     )
   }
   self.stop.reach("SAVEPOINT", after=false)
+  if self.stop.slow_savepoint {
+    self.stop.slow_savepoint = false
+    self.stop.answer_late()
+  }
   if self.stop.open.contains(name) {
     self.stop.twice.push(name)
   }
@@ -1133,27 +1140,28 @@ async test "a write: two savepoints of one name are never open at a time" {
 /// Cancelled when it has just begun or has just ended, a write is whole or is not there either.
 async test "a write of an action: cut off at the beginning or at the end of it" {
   wtw_on_both("wtw_edges", async fn(db, on) {
-    for at_the_end in [false, true] {
+    for cut in ["before the savepoint", "after the savepoint", "at the end"] {
+      let at_the_end = cut == "at the end"
       let app = WtwApp::new(db)
       let before = app.number("boxes")
       let written = app.dispatch(async fn(w) {
-        if at_the_end {
-          app.stop.late_release = true
-        } else {
-          app.stop.late_savepoint = true
+        match cut {
+          "before the savepoint" => app.stop.slow_savepoint = true
+          "after the savepoint" => app.stop.late_savepoint = true
+          _ => app.stop.late_release = true
         }
         app.stop.until_waiting(async fn() {
-          ignore(w.create_fact("Box", wtw_box("cut off \{at_the_end}")))
+          ignore(w.create_fact("Box", wtw_box("cut off \{cut}")))
         }) catch {
           _ => ()
         }
-        ignore(w.create_fact("Box", wtw_box("next \{at_the_end}")))
+        ignore(w.create_fact("Box", wtw_box("next \{cut}")))
       })
       // Either way the action goes on; one that had ended has its event.
       let created = written.split(",").to_array().length()
       assert_eq(
-        (on, at_the_end, app.stop.twice, app.stop.open, app.astray()),
-        (on, at_the_end, [], [], ""),
+        (on, cut, app.stop.twice, app.stop.open, app.astray()),
+        (on, cut, [], [], ""),
       )
       assert_eq(app.number("boxes") - before, created.to_double())
       if at_the_end {
