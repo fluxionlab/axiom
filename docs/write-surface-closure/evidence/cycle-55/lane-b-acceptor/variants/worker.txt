@@ -1,0 +1,297 @@
+   22.8  unchanged source: PASSES, 0 failing of 53 in the 7 selected files
+   23.4  1 trees ready, 34 variants
+   28.9  caught group1 G1 a failed attempt does not register the values of its events: 4 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+   33.9  PASSES group1 G2 the error of an attempt is not redacted where its events are registered: 0 failing of 10 (killers, 5s)
+   38.8  caught group1 G3 what the phase 1 hooks returned is recorded only when all ends well: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   43.9  caught group1 G4 the events of the erasure are recorded only when it ends well: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   48.9  caught group1 G5 the events of the erasure are not recorded: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   53.8  caught group1 G6 an event source registers its events only when it ends well: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   58.8  caught group1 G7 what a computation wrote through its context is lost when it fails: 2 failing of 10 (killers, 5s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+   63.8  PASSES group1 G8 the hosts created for a group are lost when the step fails: 0 failing of 10 (killers, 5s)
+   68.7  caught group1 G9 the step that initializes one column of a new row keeps its events when it fails: 2 failing of 10 (killers, 5s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+   73.7  caught group1 G10 the step that initializes several columns of a new row keeps its events when it fails: 2 failing of 10 (killers, 5s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+   78.7  caught group1 G11 the step for one event keeps its events when it fails: 2 failing of 10 (killers, 5s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+   83.7  caught group1 G12 the step for a batch keeps its events when it fails: 2 failing of 10 (killers, 5s)
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+            runtime/computation_step_secrets_test.mbt:374 ("known secret values: what a computation wrote in the step that
+   88.7  caught group1 G13 an attempt that ends well does not register the values of its events: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+   93.6  caught group1 G14 what is kept for a replay is not redacted by values: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:860 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:867 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+   98.6  caught group1 G15 the after_dispatch context of a dispatch in a transaction is redacted twice by names only: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:860 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:867 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+  103.5  caught group1 K1 the values of a dispatch do not reach the transaction: 6 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  108.5  caught group1 K4 a dispatch redacts by its own values only: 4 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:860 ("known secret values: a later dispatch gives back and keeps none (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:867 ("known secret values: a later dispatch gives back and keeps none (PostgreSQL)")
+  113.4  caught group1 K5 the payload of a dispatch in a transaction is not registered: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  118.4  caught group1 AV2 only a dispatch that ends well reports its values: 6 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  123.4  caught group1 H1 the events the phase 1 hooks return are not recorded: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  128.3  caught group1 H2 what the phase 1 wave writes is not recorded: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  133.3  PASSES group1 H3 the phase 1 wave keeps no full old records: 0 failing of 10 (killers, 5s)
+  138.2  caught group1 AV1 an aborted dispatch hands the body its error unredacted: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  143.2  caught group1 AV6 a side effect handler's error is not redacted: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  148.2  caught group1 AV7 what a post_commit handler returns is redacted by names only: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  153.1  caught group1b G2+AV1 an aborted dispatch hands the body its error unredacted, neither inside nor outside: 2 failing of 10 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  158.1  caught group1b G2+T a top-level dispatch hands out its error unredacted, neither inside nor outside: 4 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+  163.1  caught group1b G2+E the same for an event source: 2 failing of 10 (killers, 5s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  174.9  caught again4 P1 the rows of a dispatch's computations take the clock at the propagation [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 2 failing of 30 (killers, 12s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:701 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)")
+  192.8  caught again4 E2 a false value deletes too [cycle-53/lane-b-acceptor/variants/variants-own.json]: 4 failing of 13 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+            migration/hard_delete_output_wbtest.mbt:266 ("a rebuild that would delete a row nobody approved deletes nothing")
+            migration/hard_delete_output_wbtest.mbt:168 ("a rebuild that deletes no row is asked for all the same, and goes on once approved")
+  211.0  caught again4 P1m NULL deletes [cycle-53/lane-b-m06-acceptor/variants/own-migration.json]: 1 failing of 13 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+  228.6  caught again4 H01 a patch with _isDeleted_ sets the column [cycle-53/lane-b/variants.json]: 5 failing of 13 (killers, 18s)
+            migration/recompute_write_authorization_wbtest.mbt:550 ("mapping the states of a machine deletes the jobs approved, if the target has their existence")
+            migration/recompute_write_authorization_wbtest.mbt:586 ("a mapping that would delete a job nobody approved deletes nothing, in short transactions too")
+            migration/hard_delete_output_wbtest.mbt:119 ("a rebuild that gives _isDeleted_ asks for the rows it deletes, and deletes them once approved")
+  246.2  caught again4 W10 a refusal is not that of the computation [cycle-53/lane-b/variants.json]: 4 failing of 13 (killers, 18s)
+            migration/recompute_write_authorization_wbtest.mbt:496 ("the columns a machine's handle reports are not those its mapping may write")
+            migration/recompute_write_authorization_wbtest.mbt:841 ("every write a rebuild makes itself is refused to a computation that does not own it")
+            migration/recompute_write_authorization_wbtest.mbt:459 ("mapping the states of a machine writes no column its target does not have")
+  251.0  caught again4 AV1 an aborted dispatch hands the body its error unredacted: 2 failing of 4 (killers, 5s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  251.0  done: 3 PASSES, 31 caught
+   24.5  unchanged source: PASSES, 0 failing of 12 in the 3 selected files
+   25.2  1 trees ready, 13 variants
+   47.1  caught group2 I1 a dispatch is never refused: 2 failing of 12 (killers, 22s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+   70.1  caught group2 I2 only the compiled plan is compared, not the raise for a handler: 2 failing of 12 (killers, 23s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+   90.9  caught group2 I3 a dispatch that needs just the isolation there is is refused: 2 failing of 12 (killers, 21s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  119.6  caught group2 I4 every dispatch in a ReadCommitted transaction is refused: 2 failing of 12 (killers, 29s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  156.8  caught group2 I5 the two isolations of the error are exchanged: 2 failing of 12 (killers, 37s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  186.7  caught group2 I6 the error has the interaction for the name of the transaction: 2 failing of 12 (killers, 30s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  207.6  caught group2 I7 the kind of the error is lost on the way out of a dispatch: 2 failing of 12 (killers, 21s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  225.9  PASSES group2 I8 the kind of the error is lost when a condition raises it: 0 failing of 12 (killers, 18s)
+  244.3  caught group2 I9 the refusal comes after the handler has run: 2 failing of 12 (killers, 18s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+  262.7  caught group2 I10 a top-level dispatch does not raise the isolation for a handler: 6 failing of 12 (killers, 18s)
+            business_transaction_dispatch_isolation_test.mbt:297 ("business transaction dispatch below the required isolation is refused and writes nothing (SQLite)")
+            business_transaction_dispatch_isolation_test.mbt:304 ("business transaction dispatch below the required isolation is refused and writes nothing (PostgreSQL)")
+            handler_dispatch_isolation_test.mbt:272 ("handler-backed dispatch isolation: flagged binding raises to Serializable before BEGIN (SQLite)")
+  280.9  caught group2 D1 only 1 deletes a row (both): 1 failing of 12 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+  299.4  caught group2 D2m a rebuild has a rule of its own: only 1 deletes a row: 1 failing of 12 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+  317.8  caught group2 D3 no integer deletes a row (both): 1 failing of 12 (killers, 18s)
+            migration/hard_delete_output_wbtest.mbt:225 ("a rebuild takes the same values of _isDeleted_ for a deletion as the scheduler")
+  317.8  done: 1 PASSES, 12 caught
+   16.7  unchanged source: PASSES, 0 failing of 130 in the 21 selected files
+   17.4  1 trees ready, 30 variants
+   30.4  caught again W11 the computation gets the kernel's event (one by one) [cycle-54/lane-a-fix-acceptor/variants/older.json]: 5 failing of 41 (killers, 13s)
+            computation_input_event_handle_test.mbt:184 ("computation input event: a data-based handle that changes the event while resolving rows changes only its copy")
+            computation_input_event_handle_test.mbt:177 ("computation input event: a data-based handle that changes the event while planning changes only its copy")
+            computation_input_event_handle_test.mbt:191 ("computation input event: a data-based handle that changes the event while computing changes only its copy")
+   42.9  caught again W12 the computation gets the kernel's events (batch) [cycle-54/lane-a-fix-acceptor/variants/older.json]: 3 failing of 41 (killers, 12s)
+            computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated")
+            computation_write_events_batch_test.mbt:240 ("computation write events: the writes of a processed batch are propagated and notified by row")
+            computation_write_events_batch_test.mbt:262 ("computation write events: a processed batch without a write propagates nothing")
+   55.5  caught again no-initialization-of-created-rows [cycle-54/lane-a-fix-acceptor/variants/older.json]: 3 failing of 41 (killers, 13s)
+            computation_write_events_test.mbt:947 ("computation write events: one column written through the context and the other returned in a RecordPatch are both propagated")
+            computation_write_events_test.mbt:1045 ("computation write events: a property written by an incremental step that falls back to a full recompute is propagated")
+            computation_write_order_test.mbt:79 ("computation write order: a write through the context comes before the returned RecordPatch")
+   71.4  caught again P2 the phase 1 wave of a dispatch takes the clock at the wave [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 2 failing of 84 (killers, 16s)
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:920 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)")
+   92.3  caught again P5 the async hooks are not told of a dispatch in a business transaction that deletes [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 3 failing of 84 (killers, 21s)
+            runtime/async_hook_test.mbt:60 ("AsyncTaskLifecycleHook receives on_mutations_propagated even with zero computation handles across fact, dispatch, BT, and retention paths")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  113.7  caught again P6 the writes of a dispatch in a business transaction are not propagated [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 10 failing of 84 (killers, 21s)
+            facade_test.mbt:5 ("top-level @axiom facade exercises all 7 subpackages end-to-end")
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:701 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)")
+  138.0  caught again P7 a Get in a business transaction leaves an interaction event [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 5 failing of 84 (killers, 24s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+            runtime/v2_update_policy_pushdown_test.mbt:1117 ("Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL")
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+  154.2  caught again W14 the async hooks are not told of a dispatch of its own when there is no handle [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 14 failing of 84 (killers, 16s)
+            facade_test.mbt:1358 ("top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics")
+            facade_test.mbt:2108 ("top-level @axiom facade covers TransferCasGuard compilation, runtime CAS, and manifest")
+            now_ms_default_insert_paths_test.mbt:491 ("NowMs default on insert paths: EventTrack Transform rows (sqlite)")
+  168.6  caught again W15 the async hooks are not told of a dispatch in a business transaction when there is no handle [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 7 failing of 84 (killers, 14s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:701 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (pg)")
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+  186.9  caught again S6 a dispatch in a business transaction always reads the whole old record [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 1 failing of 84 (killers, 18s)
+            runtime/v2_update_policy_pushdown_test.mbt:1117 ("Controller UpdateOldRecordPolicy, RuntimeHook::requires_full_old_record, and dynamic fallback on SQLite & PostgreSQL")
+  206.5  caught again S11 a Public interaction dispatched in a business transaction counts as Protected [cycle-54/lane-a-fix-acceptor/variants/re-again.json]: 2 failing of 84 (killers, 20s)
+            runtime/external_process_coownership_guard_test.mbt:799 ("DerivedFieldGuard controlled co-owned property guard matrix on SQLite")
+            runtime/external_process_coownership_guard_test.mbt:806 ("DerivedFieldGuard controlled co-owned property guard matrix on PostgreSQL")
+  224.5  caught again P3 a failed dispatch under Continue loses the kind of its error [cycle-54/lane-b-acceptor/variants/own.json]: 8 failing of 84 (killers, 18s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  240.7  caught again P4 a Get after a write in a business transaction is persisted [cycle-54/lane-b-acceptor/variants/own.json]: 3 failing of 84 (killers, 16s)
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+            runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)")
+            runtime/v2_runtime_contracts_test.mbt:1088 ("ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL")
+  254.8  caught again S1 the writes of a dispatch that ends well are rolled back [cycle-54/lane-b-step3/m06/variants.json]: 22 failing of 84 (killers, 14s)
+            facade_test.mbt:5 ("top-level @axiom facade exercises all 7 subpackages end-to-end")
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+  267.4  caught again S3 W7 the writes of a failed dispatch stay in the business transaction [cycle-54/lane-b-step3/m06/variants.json]: 5 failing of 84 (killers, 13s)
+            runtime/v2_properties_and_routing_test.mbt:1498 ("Properties + Get inside BusinessTransactionScope with SAVEPOINT isolation")
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+            runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)")
+  267.5  BROKEN again S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json]: 0 failing of 0 (killers, 0s)
+            Error: [4091]
+  280.2  caught again U6 a dispatch in a business transaction is propagated twice [cycle-54/lane-b-step4/m06/variants.json]: 3 failing of 84 (killers, 13s)
+            facade_test.mbt:5 ("top-level @axiom facade exercises all 7 subpackages end-to-end")
+            filtered_views_cascade_test.mbt:931 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on SQLite")
+            filtered_views_cascade_test.mbt:938 ("FilteredEntity/FilteredRelation reactive Count cascade, schema topo ordering, and update_relation on PostgreSQL")
+  292.2  caught again AV4 the rows an admission snapshot locks are not reported [cycle-54/lane-b-step5-acceptor/variants/mine.json]: 3 failing of 5 (killers, 12s)
+            v21_related_record_lock_test.mbt:787 ("RelatedRecordLock functional parity, projection trimming, lock dedup, and secret redaction (SQLite + PostgreSQL)")
+            v21_record_reader_and_policy_test.mbt:1709 ("PolicyDecision, Condition.violation_code, structured AdmissionDenied & ActionRejected with secret redaction on SQLite and PostgreSQL")
+            runtime/v212_record_guard_runtime_test.mbt:1294 ("RecordGuardSpec and Condition.status_hint full runtime matrix on SQLite and PostgreSQL")
+  304.9  caught again AV9 hooks are not told before a dispatch in a transaction is released [cycle-54/lane-b-step5-acceptor/variants/mine.json]: 5 failing of 84 (killers, 13s)
+            facade_test.mbt:5 ("top-level @axiom facade exercises all 7 subpackages end-to-end")
+            facade_test.mbt:1358 ("top-level ManagedRuntime factory, DistanceMetric alias, Property::bytes, and ScopedSequenceInitializer::new ergonomics")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  317.6  caught again AV10 the phase 1 wave is propagated without the async hooks [cycle-54/lane-b-step5-acceptor/variants/mine.json]: 2 failing of 84 (killers, 13s)
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+            runtime/dispatch_event_secrets_test.mbt:607 ("known secret values: a
+  330.2  caught again A7 a dispatch in a business transaction takes the clock of the transaction [cycle-53/lane-b-m06/m06/variants.json] (2): 6 failing of 84 (killers, 13s)
+            now_ms_default_insert_paths_test.mbt:696 ("NowMs default on insert paths: computation rows of dispatches inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:733 ("NowMs default on insert paths: dispatch rows of a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+  342.8  caught again S9 W10 a failed dispatch leaves its stage P behind [cycle-54/lane-b-step3/m06/variants.json] (2): 2 failing of 84 (killers, 13s)
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQ
+            runtime/v2_runtime_contracts_test.mbt:1088 ("ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL")
+  355.5  caught again W6 a Get in a business transaction reads outside it [cycle-54/lane-b/m06/variants.json]: 1 failing of 84 (killers, 13s)
+            runtime/v2_runtime_contracts_test.mbt:1088 ("ReadOnlyQuery Get inside BusinessTransactionScope reuses outer tx (RYOW & SAVEPOINT Continue) on SQLite and PostgreSQL")
+  368.2  caught again W8 the events of the phase 1 hooks are not propagated [cycle-54/lane-b/m06/variants.json]: 5 failing of 84 (killers, 13s)
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:920 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)")
+            runtime/dispatch_event_secrets_test.mbt:600 ("known secret values: a
+  380.9  caught again W9 a dispatch in a business transaction returns no mutation [cycle-54/lane-b/m06/variants.json]: 4 failing of 84 (killers, 13s)
+            facade_test.mbt:1729 ("facade covers v2.1 public APIs across locking, batch writes, savepoint, PII context, outbox scrubbing, and index degradation")
+            now_ms_default_insert_paths_test.mbt:915 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (sqlite)")
+            now_ms_default_insert_paths_test.mbt:920 ("NowMs default on insert paths: phase 1 wave of a dispatch inside a business transaction (pg)")
+  393.4  caught again K11 top-level: the read-only Get gets an empty list [cycle-54/lane-b-step5/variants/own.json]: 2 failing of 84 (killers, 13s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  406.1  caught again K12 top-level: the read-only Get gets no secret keys [cycle-54/lane-b-step5/variants/own.json]: 2 failing of 84 (killers, 13s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  418.5  caught again K13 in a transaction the read-only Get gets no secret keys [cycle-54/lane-b-step5/variants/own.json]: 2 failing of 84 (killers, 12s)
+            runtime/business_transaction_known_secrets_test.mbt:846 ("known secret values: no error of a business transaction carries one (SQLite)")
+            runtime/business_transaction_known_secrets_test.mbt:853 ("known secret values: no error of a business transaction carries one (PostgreSQL)")
+  431.1  caught again D3 hooks are not told of a failed Get [cycle-54/lane-b-step5/variants/own.json]: 2 failing of 84 (killers, 13s)
+            runtime/business_transaction_scope_lifecycle_test.mbt:249 ("business transaction scope: what a rollback takes back and what a closed scope refuses (SQLite)")
+            runtime/business_transaction_scope_lifecycle_test.mbt:256 ("business transaction scope: what a rollback takes back and what a closed scope refuses (PostgreSQL)")
+  443.7  caught again D4 a failed dispatch does not abort the transaction [cycle-54/lane-b-step5/variants/own.json]: 1 failing of 84 (killers, 13s)
+            runtime/pg_business_tx_and_post_commit_test.mbt:1651 ("run_in_business_transaction SAVEPOINT, Abort/Continue, deferred Stage P, NestedDispatch & all 4 boundary errors on SQLite and PostgreSQ
+  443.7  done: 1 BROKEN, 29 caught
+   19.7  unchanged source: PASSES, 0 failing of 78 in the 10 selected files
+   20.4  1 trees ready, 16 variants
+   27.5  caught again1 O3 events are applied under another id [cycle-52/lane-a-acceptor/variants52.json]: 2 failing of 22 (killers, 7s)
+            async_computations/scheduled_trigger_test.mbt:2302 ("RealTime on_schedule_timer precision recompute via ManualClock and explicit now_ms=Some(...) on SQLite and real PostgreSQL")
+            runtime/v2_runtime_contracts_test.mbt:1639 ("two-phase non-reentrant RuntimeHook, after_dispatch & idempotency visibility, on_schedule_timer, legacy hook compat, and PiiErasureHook")
+   38.3  caught again1 E3 columns next to the deletion are written first [cycle-53/lane-b-acceptor/variants/variants-own.json]: 2 failing of 2 (killers, 11s)
+            migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality gu
+            migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and 
+   43.2  caught again1 O3 a dispatch in a business transaction is audited by itself too [cycle-53/lane-b-m06-acceptor/variants/own-m06.json]: 2 failing of 3 (killers, 5s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   47.9  caught again1 A2 a dispatch that is not audited runs the callbacks [cycle-53/lane-b-m06/m06/variants.json]: 2 failing of 3 (killers, 5s)
+            runtime/v21_transactional_audit_test.mbt:831 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   52.8  caught again1 A3 a business transaction collects the events of audited dispatches only [cycle-53/lane-b-m06/m06/variants.json]: 2 failing of 3 (killers, 5s)
+            runtime/v21_transactional_audit_test.mbt:838 ("TransactionalAudit batch callback business transaction and SAVEPOINT isolation (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   57.6  caught again1 A8 a replay runs the callbacks [cycle-53/lane-b-m06/m06/variants.json]: 2 failing of 3 (killers, 5s)
+            runtime/v21_transactional_audit_test.mbt:831 ("TransactionalAudit batch callback single dispatch and redaction (SQLite)")
+            runtime/v21_transactional_audit_test.mbt:845 ("TransactionalAudit batch callback single dispatch and business transaction (PostgreSQL)")
+   70.2  caught again1 W01 columns are written without asking the rule [cycle-53/lane-b/variants.json]: 4 failing of 9 (killers, 13s)
+            migration/recompute_write_authorization_wbtest.mbt:841 ("every write a rebuild makes itself is refused to a computation that does not own it")
+            migration/recompute_write_authorization_wbtest.mbt:496 ("the columns a machine's handle reports are not those its mapping may write")
+            migration/recompute_write_authorization_wbtest.mbt:459 ("mapping the states of a machine writes no column its target does not have")
+   82.6  caught again1 W02 only the first column of a patch is asked for [cycle-53/lane-b/variants.json]: 1 failing of 9 (killers, 12s)
+            migration/recompute_write_authorization_wbtest.mbt:203 ("a rebuilt computation returns a patch with a column its target does not have")
+   94.2  caught again1 H06 equal values are written [cycle-53/lane-b/variants.json]: 1 failing of 5 (killers, 12s)
+            migration/computation_output_window_migration_wbtest.mbt:281 ("computation output window migration: a value the row has already is not reported")
+  105.0  caught again1 H07 a link is not deleted [cycle-53/lane-b/variants.json]: 2 failing of 2 (killers, 11s)
+            migration/state_machine_and_audit_contract_wbtest.mbt:6256 ("StateMachine state-graph migration remapping, compute_value alignment, event-rebuild integration, and persisted-state legality gu
+            migration/state_machine_and_audit_contract_wbtest.mbt:6267 ("cascade-aware destructive deletion scope simulation, approval necessity invariant, and runtime bidirectional audit on SQLite and 
+  118.5  caught again1 m50 C a processed batch notifies nobody [cycle-53/whole-acceptor/variants/old.json]: 4 failing of 6 (killers, 14s)
+            computation_write_events_batch_test.mbt:240 ("computation write events: the writes of a processed batch are propagated and notified by row")
+            computation_batch_notification_test.mbt:185 ("batched integer aggregates notify and propagate once per host row")
+            runtime/computation_step_secrets_test.mbt:360 ("known secret values: what a computation wrote in the step that
+  132.1  caught again1 m50 C resolver window after the automatically created hosts [cycle-53/whole-acceptor/variants/old.json]: 1 failing of 31 (killers, 14s)
+            computation_write_events_test.mbt:974 ("computation write events: a write made while resolving target rows is propagated even when no row is returned")
+  145.1  caught again1 W3  no window after resolving hosts (data-based) [cycle-54/lane-a-fix-acceptor/variants/older.json]: 1 failing of 31 (killers, 13s)
+            computation_write_events_test.mbt:974 ("computation write events: a write made while resolving target rows is propagated even when no row is returned")
+  157.3  caught again1 W4  the batch window is dropped when the batch answers false [cycle-54/lane-a-fix-acceptor/variants/older.json]: 1 failing of 3 (killers, 12s)
+            computation_write_events_batch_test.mbt:251 ("computation write events: the writes a batch made before it is delivered event by event are propagated")
+  170.6  caught again1 W6  no window after on_async_scheduled of a plan [cycle-54/lane-a-fix-acceptor/variants/older.json]: 1 failing of 31 (killers, 13s)
+            computation_write_events_test.mbt:508 ("computation write events: a write by the hook that receives an Async plan is propagated")
+  184.1  caught again1 W7  no window after resolving hosts (event-based) [cycle-54/lane-a-fix-acceptor/variants/older.json]: 1 failing of 31 (killers, 14s)
+            computation_write_events_test.mbt:1011 ("computation write events: a write made while an event-based computation resolves its target rows is propagated even when no row is returned")
+  184.1  done: 16 caught

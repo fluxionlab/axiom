@@ -1,0 +1,49 @@
+diff --git a/src/runtime/business_transaction.mbt b/src/runtime/business_transaction.mbt
+index c2993f98..b2848418 100644
+--- a/src/runtime/business_transaction.mbt
++++ b/src/runtime/business_transaction.mbt
+@@ -592,7 +592,7 @@ pub async fn BusinessTransactionScope::dispatch(
+       )
+       match self.on_dispatch_error {
+         BusinessTransactionOnDispatchError::Abort => {
+-          self.aborted = true
++          self.aborted = !(lifted is RuntimeError::InsufficientIsolation(..))
+           raise lifted
+         }
+         BusinessTransactionOnDispatchError::Continue =>
+diff --git a/src/runtime/controller.mbt b/src/runtime/controller.mbt
+index 8c2ac07e..304898c8 100644
+--- a/src/runtime/controller.mbt
++++ b/src/runtime/controller.mbt
+@@ -3730,15 +3730,15 @@ async fn Controller::execute_dispatch_attempt_in_tx_inner(
+     None => ()
+   }
+ 
++  let clean_after_dispatch_context = redact_json_map_secrets(
++    after_dispatch_context, secret_keys, secret_values,
++  )
+   collect_secret_values_from_events(
+     self.schema.plan(),
+     self.storage.table_map,
+     events,
+     secret_values,
+   )
+-  let clean_after_dispatch_context = redact_json_map_secrets(
+-    after_dispatch_context, secret_keys, secret_values,
+-  )
+ 
+   if !defer_transactional_audit &&
+     is_tx_audit &&
+@@ -4530,12 +4530,6 @@ async fn Controller::dispatch_event_source_with_post_commit_depth(
+             None => ()
+           }
+ 
+-          collect_secret_values_from_events(
+-            self.schema.plan(),
+-            self.storage.table_map,
+-            events,
+-            secret_values,
+-          )
+           let clean_after_dispatch_context = redact_json_map_secrets(
+             after_dispatch_context, secret_keys, secret_values,
+           )

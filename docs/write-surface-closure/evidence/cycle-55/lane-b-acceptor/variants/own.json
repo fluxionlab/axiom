@@ -1,0 +1,265 @@
+{
+ "files": [],
+ "variants": [
+  {
+   "name": "B1 only the first event of a failed attempt is registered",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)",
+     "new": "      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        if events.is_empty() { [] } else { [events[0]] },\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B2 the values are registered after the error is redacted",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "    err => {\n      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise sanitize_runtime_error_with_keys(err, secret_keys, secret_values)\n    }",
+     "new": "    err => {\n      let clean = sanitize_runtime_error_with_keys(\n        err, secret_keys, secret_values,\n      )\n      collect_secret_values_from_events(\n        self.schema.plan(),\n        self.storage.table_map,\n        events,\n        secret_values,\n      )\n      raise clean\n    }"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B3 the values of the old rows are not registered",
+   "edits": [
+    {
+     "file": "src/runtime/compliance.mbt",
+     "old": "    match ev.old_record {\n      Some(rec) =>\n        append_record_secret_values(plan, table_map, ev.record_name, rec, out)\n      None => ()\n    }\n  }\n}",
+     "new": "  }\n}"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B4 a dispatch in a transaction works on a copy of the list",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "  let secret_values = self.known_secret_values\n",
+     "new": "  let secret_values = self.known_secret_values.copy()\n"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B5 the event source does not register the values of its events when it ends well",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "          collect_secret_values_from_events(\n            self.schema.plan(),\n            self.storage.table_map,\n            events,\n            secret_values,\n          )\n          let clean_after_dispatch_context",
+     "new": "          let clean_after_dispatch_context"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B6 the context a dispatch keeps for a replay is redacted before its events are registered",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  collect_secret_values_from_events(\n    self.schema.plan(),\n    self.storage.table_map,\n    events,\n    secret_values,\n  )\n  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, secret_values,\n  )\n",
+     "new": "  let clean_after_dispatch_context = redact_json_map_secrets(\n    after_dispatch_context, secret_keys, secret_values,\n  )\n  collect_secret_values_from_events(\n    self.schema.plan(),\n    self.storage.table_map,\n    events,\n    secret_values,\n  )\n"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B7 the interaction event of a dispatch is lost to the list when it fails",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "      event_data,\n      events,\n      now_ms,\n    )\n    let id = match event_rec.id() {",
+     "new": "      event_data,\n      [],\n      now_ms,\n    )\n    let id = match event_rec.id() {"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "B8 a failed attempt tells nobody that it was rolled back",
+   "edits": [
+    {
+     "file": "src/runtime/controller.mbt",
+     "old": "  errdefer self.notify_rollback(tx.tx_id())\n  self.with_attempt_events(",
+     "new": "  self.with_attempt_events("
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "J1 a refusal is skipped inside a savepoint",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if !isolation_satisfies(self.isolation, required) && self.savepoint_seq == 0 {"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "J2 an internal dispatch is never refused",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if !isolation_satisfies(self.isolation, required) && internal_credential is None {"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "J3 a Get is never refused",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if !isolation_satisfies(self.isolation, required) &&\n      interaction.action.kind != @core.ActionKind::Get {"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "J4 the refusal comes after the savepoint and the claim",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "    if !isolation_satisfies(self.isolation, required) {",
+     "new": "    if !isolation_satisfies(self.isolation, required) {\n      if resolve_idempotency_participation(\n          self.controller.schema,\n          interaction,\n          ctx,\n        )\n        is Some((ns, key)) {\n        let _ = self.controller.storage.claim_dispatch_idempotency_in_tx(\n          @kernel.Cap::mint(),\n          self.tx,\n          ns,\n          key,\n          now_ms,\n        ) catch {\n          err => raise RuntimeError::Storage(err)\n        }\n      }"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  },
+  {
+   "name": "J5 a refusal does not abort under Abort",
+   "edits": [
+    {
+     "file": "src/runtime/business_transaction.mbt",
+     "old": "        BusinessTransactionOnDispatchError::Abort => {\n          self.aborted = true",
+     "new": "        BusinessTransactionOnDispatchError::Abort => {\n          self.aborted = !(lifted is RuntimeError::InsufficientIsolation(..))"
+    }
+   ],
+   "killers": [
+    "src/business_transaction_dispatch_isolation_test.mbt",
+    "src/runtime/business_transaction_known_secrets_test.mbt",
+    "src/runtime/computation_step_secrets_test.mbt",
+    "src/runtime/dispatch_event_secrets_test.mbt",
+    "src/runtime/business_transaction_scope_lifecycle_test.mbt",
+    "src/runtime/v21_secret_pii_runtime_test.mbt",
+    "src/runtime/v21_idempotency_replay_test.mbt",
+    "src/runtime/v2_compliance_secret_pii_test.mbt"
+   ]
+  }
+ ]
+}
