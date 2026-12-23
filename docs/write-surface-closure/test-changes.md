@@ -1289,7 +1289,7 @@ M-06 删除的符号：`BusinessTransactionScope` 的七个直写方法，`Stora
 | M6-07 | 自定义 `compute_value_name` 的宿主行，与 G 段的两个端点 | 1090–1109、1112–1119 | `Controller::create_fact`（M-05 已改经测试支撑入口） | 建行时不写状态，由全量计算给出；端点行只供建关系 | 留在测试支撑入口 | 1125–1146、1149–1154 | (e) |
 | M6-07 | 直接建状态机所在的关系 | 1120–1127 | `Controller::create_relation`（M-05 已改经测试支撑入口） | 返回的关系已带初始状态与版本 0 | 留在测试支撑入口 | 1155–1164 | (a)：初始状态由建关系的共用助手 `insert_relation_link_in_tx` 给出，与建实体行的不是同一个 |
 | M6-11 | 事务里改关系的 `rawScore` | 787–791；断言 795–807 | `BusinessTransactionScope::update_relation` | 关系的计算列与过滤关系上的全局计数随之更新，计算读得到上一个值 | 迁到交互派发 | 815–824；断言 828–841 | 在事务里派发已有的 `ApprovalFlow:approve`，断言行没有改，另断言派发没有错误。U2、U3 使 833 失败，U6 使 837 失败 |
-| M6-11 | 事务里改关系的计算列被拒 | 772–786 | `BusinessTransactionScope::update_relation` | 报 `DerivedFieldWriteForbidden(Membership, effectiveScore)`，事务继续 | 迁到交互派发 | 799–814 | 新交互 `ApprovalFlow:overrideScore` 写这一列；事务改为 `Continue`，错误由派发结果给出，类别与字段的断言没有改。U5（处理器可以写关系的计算列）、U7（失败的派发丢掉错误的类别）使 814 失败 |
+| M6-11 | 事务里改关系的计算列被拒 | 768–786 | `BusinessTransactionScope::update_relation` | 报 `DerivedFieldWriteForbidden(Membership, effectiveScore)`，事务继续 | 迁到交互派发 | 792–814 | 新交互 `ApprovalFlow:overrideScore` 写这一列；事务改为 `Continue`，错误由派发结果给出，类别与字段的断言没有改。U5（处理器可以写关系的计算列）、U7（失败的派发丢掉错误的类别）使 814 的断言不成立；它在事务里，变体的输出只有事务包成的 `ActionFailed`，行号由在 814 放探针得出 |
 | M6-11 | 直接改关系的计算列被拒 | 810–824 | `Controller::update_relation`（M-05 已改经测试支撑入口） | 同一错误 | 留在测试支撑入口 | 844–860 | (b) |
 | M6-11 | 播种，与驱动关系计算和按时重算的行 | 722–731、827–840 | `Controller::create_fact`、`create_relation`（M-05 已改经测试支撑入口） | 新关系得到计算列的初值；时钟推进后任务过期 | 留在测试支撑入口 | 743–753、863–880 | (e) |
 

@@ -60,6 +60,8 @@
 | `src/runtime/pkg.generated.mbti` | 七行，由 `moon info` 得出 |
 
 - **`direct_secret_values` 不能删。** 第 (3) 步的预期把它列为失去写者的状态，这是错的：`find_records`、`find_one`、`find_page`、`find_relations`、`lock_records` 都把读到的密值放进去，保存点报错、事务报错与审计三处读它。它只是名字不再合适，建议改名（例如 `read_secret_values`）。
+- **失去一处调用、但不能删的助手**，逐个查过产品代码里还有没有调用：`Controller::notify_before_commit_in_tx`（公开）在 `src/async_computations` 还有两处；`truncate_array`、`merge_tx_baseline_snapshots_into_events`、`clear_tx_baselines_for_deleted_events`、`has_tx_baseline_for_entity` 都还有。编译器不报没有使用者的公开函数，所以这一条靠搜索。
+- 描述直写的测试名与注释：上面两个测试块的名字，`src/v21_batch_create_and_facade_test.mbt` 的文件头（1–7 行）与 226 行的小节注释，`v21_bt_hooks_and_atomic_baseline_test.mbt` 235、251、340、368、381、1057、1066 行的注释。
 - `population.md` 里随之失效的行：TR-102 至 TR-108（565–571 行），调用点 1016、1027、1052、1068、1080、1088、1092 行与 1444–1450 行。TR-100、TR-101、TR-111 只是行号变。HX-085、HX-086 的前提「TR-102–TR-108 删除」届时成立。
 - 删除之后，同一事务里各次写的 `NowMs` 都取各自派发的时刻，不再有「取事务开始的时刻」这条规则。
 
@@ -76,7 +78,8 @@
 | `rev_compare.py` 与 `class_b.py`，本步 5 个文件，在 `ce96a67` 上 | 29 段差异，都在本步各表的行范围里（`E/m06/class-b.txt`、`rev-compare.txt`）；逐段读过，没有与被删写面无关的改动 |
 | `bash scripts/ci.sh`，定稿之后一次 | 待跑 |
 
-- 以前各步的变体清单没有重跑：没有一份的变体是靠本步这 5 个文件抓到的，除了第 (3) 步的 `methods.json`，本步的 60 个取代了它。
+- `rev-compare.txt` 末尾的 `unknown: 1` 是 C2-45（`src/runtime/async_hook_test.mbt`），它的测试块在第 (2) 步改了名；第 (3) 步的输出里是同一个。
+- 以前各步的变体清单没有重跑。`evidence/` 里提到这 5 个文件的变体结果只有三处：直写方法的（第 (3) 步的 `methods.json` 与它验收的 `guards.json`），由本步的 60 个取代；M-05 第二批的自查（第 46 圈，测试支撑入口去掉守卫等），涉及的是 C2-18、C2-27、C2-29、C2-30，本步没有改这四个单元；设计期 d3 对一条已否决规则的试验，不是要保持的清单。
 
 ## 5. 要登记账本的内容
 
