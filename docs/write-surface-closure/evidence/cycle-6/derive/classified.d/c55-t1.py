@@ -39,7 +39,8 @@ _OPENING = {
     '0a81e35': ('', ''),
 }
 
-_FAMILY = ('计算族各行（TR-150–TR-162）依据中按附录 F 写的写集一句', '计算族各行（TR-150–TR-157、TR-159–TR-162；TR-158 尚未归类）依据中的写集一句')
+# The acceptance deleted what TR-001, TR-128, TR-129 and TR-113 say of the writes of TR-150 to TR-162 and of the guard (evidence/cycle-55/lane-b-t1-acceptor/delete.py).
+_FAMILY = ('（TR-150–TR-162）依据中按附录 F 写的写集一句', '')
 _FIELDS = ('15 个字段都是 `priv`', '16 个字段都是 `priv`')
 
 
@@ -55,10 +56,12 @@ _EDITS = {
         ('它们在裁定提交上未归类，下面按它们的方法体写；归类 TR-128、TR-129 的一步须与本行一致，不一致时本行随之改判。它们的写',
          'TR-128、TR-129 都归由声明驱动的框架写，依据按各自的方法体写出与下面 (1)–(4) 相同的四种写。它们的写'),
         ('（前提「3.3 的全部定属主来源加闸或钉住」）', ''),
-        ('TR-150–TR-162 各行依据中按附录 F 写的写集一句', 'TR-150–TR-157、TR-159–TR-162 各行依据中的写集一句，TR-158 尚未归类'),
+        ('、属主写方法 TR-150–TR-162', ''),
+        ('：TR-150–TR-162 各行依据中按附录 F 写的写集一句', ''),
         ('在裁定提交上 `resolve_schema_handles` 先收直接注册的 handle（`src/runtime/protocol.mbt:1357`–`:1360`），它们经不带能力参数的 `Controller::register_computation`（`src/runtime/pkg.generated.mbti:414`；方法体 `src/runtime/controller.mbt:1241`–`:1247`）进入，而 `ManagedRuntime.controller` 是公开字段（`src/pkg.generated.mbti:222`），所以 setup 也为应用自己注册的、目标不由声明给出的 handle 写初值（设计 F-10；premises.txt 第 (7) 节）。',
          '`resolve_schema_handles` 先收直接交来的 handle（`src/runtime/protocol.mbt:2199`–`:2231`）。经 `Controller::register_computation` 交来的，目标照 handle 自报，这个入口带 `@kernel.Cap`（`src/runtime/pkg.generated.mbti:441`，SC-031）；经不带能力参数的 `Controller::register_declared_computation`（`:447`）交来的，目标上没有 schema 声明的异步计算绑定，setup 即报错（`src/runtime/protocol.mbt:2202`–`:2211`）。'),
     ],
+    'TR-113': [('，非 `Protected` 交互按 `check_write` 拒派生字段，`Protected` 交互只多放行登记的共有属性守卫列', '')],
     'TR-114': [_FIELDS, _events(559, 612)],
     'TR-115': [
         ('只经 `Controller::register_action` 注册的处理器在 `Controller::dispatch` 的事务内收到（`src/runtime/pkg.generated.mbti:410`）。',
