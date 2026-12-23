@@ -1,0 +1,157 @@
+Each line: method | database | target | commit | statements of the write (savepoints not counted) | what is left when it is stopped at a statement and that is handled
+ActionWriteContext::atomic_compare_and_set, of a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a dictionary entry | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a dictionary entry | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a dictionary entry | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_compare_and_set, of a dictionary entry | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a dictionary entry | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a dictionary entry | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a dictionary entry | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ActionWriteContext::atomic_increment, of a dictionary entry | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_fact | PostgreSQL | native+js | before | 1 | nothing left: 1 refused; rows left, derived values astray: 1 failed, 1 cancelled
+ActionWriteContext::create_fact | PostgreSQL | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ActionWriteContext::create_fact | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left, derived values astray: 1 failed, 1 cancelled
+ActionWriteContext::create_fact | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ActionWriteContext::create_facts_batch | PostgreSQL | native+js | before | 2 | nothing left: 1 refused; rows left, derived values astray: 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_facts_batch | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_facts_batch | SQLite | native+js | before | 6 | nothing left: 1 refused; rows left, derived values astray: 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled
+ActionWriteContext::create_facts_batch | SQLite | native+js | after | 6 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled
+ActionWriteContext::create_relation, in a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a table of its own | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a table of its own | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::create_relation, in a table of its own | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left, derived values astray: 1 failed, 1 cancelled
+ActionWriteContext::create_relation, in a table of its own | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ActionWriteContext::delete_fact | PostgreSQL | native+js | before | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left, derived values astray: 3 failed, 3 cancelled, 4 failed, 4 cancelled; rows left: 4 refused
+ActionWriteContext::delete_fact | PostgreSQL | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ActionWriteContext::delete_fact | SQLite | native+js | before | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left, derived values astray: 3 failed, 3 cancelled, 4 failed, 4 cancelled; rows left: 4 refused
+ActionWriteContext::delete_fact | SQLite | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ActionWriteContext::delete_relation, in a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a table of its own | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a table of its own | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a table of its own | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled
+ActionWriteContext::delete_relation, in a table of its own | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ActionWriteContext::update_fact | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled, 3 failed, 3 cancelled; rows left: 3 refused
+ActionWriteContext::update_fact | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ActionWriteContext::update_fact | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left, derived values astray: 2 failed, 2 cancelled, 3 failed, 3 cancelled; rows left: 3 refused
+ActionWriteContext::update_fact | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ActionWriteContext::update_relation | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left, derived values astray: 3 failed, 3 cancelled
+ActionWriteContext::update_relation | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ActionWriteContext::update_relation | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left, derived values astray: 3 failed, 3 cancelled
+ActionWriteContext::update_relation | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::advance_external_process_fence | PostgreSQL | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::advance_external_process_fence | PostgreSQL | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::advance_external_process_fence | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::advance_external_process_fence | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::atomic_compare_and_set_internal_state | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::atomic_compare_and_set_internal_state | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::atomic_compare_and_set_internal_state | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::atomic_compare_and_set_internal_state | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::atomic_delta_owned | PostgreSQL | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::atomic_delta_owned | PostgreSQL | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::atomic_delta_owned | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::atomic_delta_owned | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::atomic_increment_internal_state | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::atomic_increment_internal_state | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::atomic_increment_internal_state | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::atomic_increment_internal_state | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::compare_and_set_owned | PostgreSQL | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::compare_and_set_owned | PostgreSQL | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::compare_and_set_owned | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::compare_and_set_owned | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::compare_and_set_relation_owned | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::compare_and_set_relation_owned | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::compare_and_set_relation_owned | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::compare_and_set_relation_owned | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::create_owned_entity | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::create_owned_entity | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::create_owned_entity | SQLite | native+js | before | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused; rows left: 9 failed, 9 cancelled
+ComputationContext::create_owned_entity | SQLite | native+js | after | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled
+ComputationContext::create_owned_relation, in a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a table of its own | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a table of its own | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::create_owned_relation, in a table of its own | SQLite | native+js | before | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused; rows left: 9 failed, 9 cancelled
+ComputationContext::create_owned_relation, in a table of its own | SQLite | native+js | after | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled
+ComputationContext::delete_owned_entity | PostgreSQL | native+js | before | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled; rows left, events kept: 4 refused, 4 failed, 4 cancelled
+ComputationContext::delete_owned_entity | PostgreSQL | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::delete_owned_entity | SQLite | native+js | before | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled; rows left, events kept: 4 refused, 4 failed, 4 cancelled
+ComputationContext::delete_owned_entity | SQLite | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::delete_owned_relation, in a column | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a column | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a column | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a column | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a table of its own | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a table of its own | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a table of its own | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::delete_owned_relation, in a table of its own | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::ensure_group_host_by_key | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::ensure_group_host_by_key | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::ensure_group_host_by_key | SQLite | native+js | before | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused; rows left: 9 failed, 9 cancelled
+ComputationContext::ensure_group_host_by_key | SQLite | native+js | after | 9 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled
+ComputationContext::lock_internal_state, of a piece that is not there | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::lock_internal_state, of a piece that is not there | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::lock_internal_state, of a piece that is not there | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::lock_internal_state, of a piece that is not there | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::schedule_timer | PostgreSQL | native+js | before | 4 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::schedule_timer | PostgreSQL | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::schedule_timer | SQLite | native+js | before | 4 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::schedule_timer | SQLite | native+js | after | 4 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled
+ComputationContext::set_internal_state | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::set_internal_state | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::set_internal_state | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::set_internal_state | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::set_owned_global_value | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::set_owned_global_value | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::set_owned_global_value | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::set_owned_global_value | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::update_owned_entity | PostgreSQL | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::update_owned_entity | PostgreSQL | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::update_owned_entity | SQLite | native+js | before | 1 | nothing left: 1 refused; rows left: 1 failed, 1 cancelled
+ComputationContext::update_owned_entity | SQLite | native+js | after | 1 | nothing left: 1 refused, 1 failed, 1 cancelled
+ComputationContext::update_owned_entity, a sequence number among the values | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::update_owned_entity, a sequence number among the values | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::update_owned_entity, a sequence number among the values | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::update_owned_entity, a sequence number among the values | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::update_owned_property, of a relation | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::update_owned_property, of a relation | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::update_owned_property, of a relation | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::update_owned_property, of a relation | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::update_owned_property, of an entity | PostgreSQL | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::update_owned_property, of an entity | PostgreSQL | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::update_owned_property, of an entity | SQLite | native+js | before | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused; rows left: 2 failed, 2 cancelled
+ComputationContext::update_owned_property, of an entity | SQLite | native+js | after | 2 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled
+ComputationContext::update_owned_relation_by_id | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::update_owned_relation_by_id | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::update_owned_relation_by_id | SQLite | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::update_owned_relation_by_id | SQLite | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::upsert_owned_entity_by_key, a new row | PostgreSQL | native+js | before | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused; rows left: 3 failed, 3 cancelled
+ComputationContext::upsert_owned_entity_by_key, a new row | PostgreSQL | native+js | after | 3 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled
+ComputationContext::upsert_owned_entity_by_key, a new row | SQLite | native+js | before | 10 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled, 10 refused; rows left: 10 failed, 10 cancelled
+ComputationContext::upsert_owned_entity_by_key, a new row | SQLite | native+js | after | 10 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled, 10 refused, 10 failed, 10 cancelled
+ComputationContext::upsert_owned_entity_by_key, a row that exists | PostgreSQL | native+js | before | 5 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused; rows left: 5 failed, 5 cancelled
+ComputationContext::upsert_owned_entity_by_key, a row that exists | PostgreSQL | native+js | after | 5 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled
+ComputationContext::upsert_owned_entity_by_key, a row that exists | SQLite | native+js | before | 12 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled, 10 refused, 10 failed, 10 cancelled, 11 refused, 11 failed, 11 cancelled, 12 refused; rows left: 12 failed, 12 cancelled
+ComputationContext::upsert_owned_entity_by_key, a row that exists | SQLite | native+js | after | 12 | nothing left: 1 refused, 1 failed, 1 cancelled, 2 refused, 2 failed, 2 cancelled, 3 refused, 3 failed, 3 cancelled, 4 refused, 4 failed, 4 cancelled, 5 refused, 5 failed, 5 cancelled, 6 refused, 6 failed, 6 cancelled, 7 refused, 7 failed, 7 cancelled, 8 refused, 8 failed, 8 cancelled, 9 refused, 9 failed, 9 cancelled, 10 refused, 10 failed, 10 cancelled, 11 refused, 11 failed, 11 cancelled, 12 refused, 12 failed, 12 cancelled
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.
+Total tests: 1, passed: 1, failed: 0.

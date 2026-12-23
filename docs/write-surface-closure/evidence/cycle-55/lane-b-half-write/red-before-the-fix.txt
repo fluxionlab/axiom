@@ -1,0 +1,428 @@
+== red-native write_takes_effect_whole_test
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:645 ("a write of an action: the last of 20000 rows is there already, and none is left") failed: src/write_takes_effect_whole_test.mbt:658:5-661:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:839 ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed: src/write_takes_effect_whole_test.mbt:887:11-890:12@fluxionlab/axiom FAILED: `("SQLite", 3, true, 2, 0, 2) != ("SQLite", 3, true, 2, 1, 2)`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:703 ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:725:7-728:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:788 ("a write of an action: one that runs out of time leaves nothing") failed: src/write_takes_effect_whole_test.mbt:800:5-803:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:756 ("a write of an action: what another task does meanwhile is not taken back with it") failed: src/write_takes_effect_whole_test.mbt:780:5-783:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:667 ("a write of an action: what it does instead of a refused write is committed") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:598 ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed: src/write_takes_effect_whole_test.mbt:641:3-641:34@fluxionlab/axiom FAILED: `"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3
+    PostgreSQL, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3
+    SQLite, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 227, uses is 2 and should be 227
+    PostgreSQL, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 1002, uses is 2 and should be 1002
+    SQLite, update_fact, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 8
+    PostgreSQL, update_fact, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 8
+    SQLite, delete_fact, statement 3 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    PostgreSQL, delete_fact, statement 3 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    SQLite, create_relation, in a table of its own, statement 1 failed after it ran: events [], rows left true, tagged is 1 and should be 2, levels is 2 and should be 6
+    PostgreSQL, create_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 2, levels is 2 and should be 6
+    SQLite, create_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 2
+    PostgreSQL, create_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 2
+    SQLite, update_relation, statement 3 failed after it ran: events [], rows left true, levels is 2 and should be 9
+    PostgreSQL, update_relation, statement 3 failed after it ran: events [], rows left true, levels is 2 and should be 9
+    SQLite, delete_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    PostgreSQL, delete_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    SQLite, delete_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 0
+    PostgreSQL, delete_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 0
+    SQLite, atomic_increment, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 7
+    PostgreSQL, atomic_increment, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 7
+    SQLite, atomic_increment, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    PostgreSQL, atomic_increment, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    SQLite, atomic_compare_and_set, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 9
+    PostgreSQL, atomic_compare_and_set, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 9
+    SQLite, atomic_compare_and_set, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    PostgreSQL, atomic_compare_and_set, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, " != ""`
+Total tests: 8, passed: 1, failed: 7.
+== red-native computation_write_whole_wbtest
+[fluxionlab/axiom] test runtime/computation_write_whole_wbtest.mbt:642 ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed: src/runtime/computation_write_whole_wbtest.mbt:655:5-655:36@fluxionlab/axiom FAILED: `"SQLite, create_owned_entity, failed after it ran: ended well
+    SQLite, create_owned_entity, cancelled after it ran: ended well
+    SQLite, update_owned_entity, failed after it ran: ended well
+    SQLite, update_owned_entity, cancelled after it ran: ended well
+    SQLite, update_owned_entity, a sequence number among the values, failed after it ran: ended well
+    SQLite, update_owned_entity, a sequence number among the values, cancelled after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a new row, failed after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a new row, cancelled after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a row that exists, failed after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a row that exists, cancelled after it ran: ended well
+    SQLite, delete_owned_entity, failed after it ran: ended well
+    SQLite, delete_owned_entity, cancelled after it ran: ended well
+    SQLite, create_owned_relation, in a table of its own, failed after it ran: ended well
+    SQLite, create_owned_relation, in a table of its own, cancelled after it ran: ended well
+    SQLite, create_owned_relation, in a column, failed after it ran: ended well
+    SQLite, create_owned_relation, in a column, cancelled after it ran: ended well
+    SQLite, update_owned_relation_by_id, failed after it ran: ended well
+    SQLite, update_owned_relation_by_id, cancelled after it ran: ended well
+    SQLite, delete_owned_relation, in a table of its own, failed after it ran: ended well
+    SQLite, delete_owned_relation, in a table of its own, cancelled after it ran: ended well
+    SQLite, delete_owned_relation, in a column, failed after it ran: ended well
+    SQLite, delete_owned_relation, in a column, cancelled after it ran: ended well
+    SQLite, ensure_group_host_by_key, failed after it ran: ended well
+    SQLite, ensure_group_host_by_key, cancelled after it ran: ended well
+    SQLite, update_owned_property, of an entity, failed after it ran: ended well
+    SQLite, update_owned_property, of an entity, cancelled after it ran: ended well
+    SQLite, update_owned_property, of a relation, failed after it ran: ended well
+    SQLite, update_owned_property, of a relation, cancelled after it ran: ended well
+    SQLite, atomic_delta_owned, failed after it ran: ended well
+    SQLite, atomic_delta_owned, cancelled after it ran: ended well
+    SQLite, compare_and_set_owned, failed after it ran: ended well
+    SQLite, compare_and_set_owned, cancelled after it ran: ended well
+    SQLite, compare_and_set_relation_owned, failed after it ran: ended well
+    SQLite, compare_and_set_relation_owned, cancelled after it ran: ended well
+    SQLite, set_owned_global_value, failed after it ran: ended well
+    SQLite, set_owned_global_value, cancelled after it ran: ended well
+    SQLite, set_internal_state, failed after it ran: ended well
+    SQLite, set_internal_state, cancelled after it ran: ended well
+    SQLite, lock_internal_state, of a piece that is not there, failed after it ran: ended well
+    SQLite, lock_internal_state, of a piece that is not there, cancelled after it ran: ended well
+    SQLite, atomic_compare_and_set_internal_state, failed after it ran: ended well
+    SQLite, atomic_compare_and_set_internal_state, cancelled after it ran: ended well
+    SQLite, atomic_increment_internal_state, failed after it ran: ended well
+    SQLite, atomic_increment_internal_state, cancelled after it ran: ended well
+    SQLite, schedule_timer, failed after it ran: ended well
+    SQLite, schedule_timer, cancelled after it ran: ended well
+    SQLite, advance_external_process_fence, failed after it ran: ended well
+    SQLite, advance_external_process_fence, cancelled after it ran: ended well" != ""`
+[fluxionlab/axiom] test runtime/computation_write_whole_wbtest.mbt:601 ("a computation's write: stopped at any of its statements it leaves nothing") failed: src/runtime/computation_write_whole_wbtest.mbt:638:3-638:34@fluxionlab/axiom FAILED: `"SQLite, create_owned_entity, statement 1 failed after it ran: rows are left
+    SQLite, create_owned_entity, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_entity, statement 1 failed after it ran: rows are left
+    SQLite, update_owned_entity, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_entity, a sequence number among the values, statement 2 failed after it ran: rows are left
+    SQLite, update_owned_entity, a sequence number among the values, statement 2 cancelled after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a new row, statement 2 failed after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a new row, statement 2 cancelled after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a row that exists, statement 4 failed after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a row that exists, statement 4 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 3 failed after it ran: rows are left
+    SQLite, delete_owned_entity, statement 3 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 refused: rows are left
+    SQLite, delete_owned_entity, statement 4 refused: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, delete_owned_entity, statement 4 failed after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 failed after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, delete_owned_entity, statement 4 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 cancelled after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, create_owned_relation, in a table of its own, statement 1 failed after it ran: rows are left
+    SQLite, create_owned_relation, in a table of its own, statement 1 cancelled after it ran: rows are left
+    SQLite, create_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    SQLite, create_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    SQLite, update_owned_relation_by_id, statement 3 failed after it ran: rows are left
+    SQLite, update_owned_relation_by_id, statement 3 cancelled after it ran: rows are left
+    SQLite, delete_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    SQLite, delete_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    SQLite, delete_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    SQLite, delete_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    SQLite, ensure_group_host_by_key, statement 1 failed after it ran: rows are left
+    SQLite, ensure_group_host_by_key, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_property, of an entity, statement 2 failed after it ran: rows are left
+    SQLite, update_owned_property, of an entity, statement 2 cancelled after it ran: rows are left
+    SQLite, update_owned_property, of a relation, statement 3 failed after it ran: rows are left
+    SQLite, update_owned_property, of a relation, statement 3 cancelled after it ran: rows are left
+    SQLite, atomic_delta_owned, statement 1 failed after it ran: rows are left
+    SQLite, atomic_delta_owned, statement 1 cancelled after it ran: rows are left
+    SQLite, compare_and_set_owned, statement 1 failed after it ran: rows are left
+    SQLite, compare_and_set_owned, statement 1 cancelled after it ran: rows are left
+    SQLite, compare_and_set_relation_owned, statement 2 failed after it ran: rows are left
+    SQLite, compare_and_set_relation_owned, statement 2 cancelled after it ran: rows are left
+    SQLite, set_owned_global_value, statement 2 failed after it ran: rows are left
+    SQLite, set_owned_global_value, statement 2 cancelled after it ran: rows are left
+    SQLite, lock_internal_state, of a piece that is not there, statement 2 refused: writes nothing
+    SQLite, atomic_compare_and_set_internal_state, statement 2 failed after it ran: rows are left
+    SQLite, atomic_compare_and_set_internal_state, statement 2 cancelled after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 1 failed after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 1 cancelled after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 refused: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 failed after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 1 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 1 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 2 refused: rows are left
+    SQLite, schedule_timer, statement 2 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 2 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 3 refused: rows are left
+    SQLite, schedule_timer, statement 3 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 3 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 4 refused: rows are left
+    SQLite, schedule_timer, statement 4 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 4 cancelled after it ran: rows are left
+    SQLite, advance_external_process_fence, statement 1 failed after it ran: rows are left
+    SQLite, advance_external_process_fence, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, create_owned_entity, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_entity, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_entity, statement 1 failed after it ran: rows are left
+    PostgreSQL, update_owned_entity, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_entity, a sequence number among the values, statement 2 failed after it ran: rows are left
+    PostgreSQL, update_owned_entity, a sequence number among the values, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a new row, statement 3 failed after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a new row, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a row that exists, statement 5 failed after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a row that exists, statement 5 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 3 failed after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 refused: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 refused: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, delete_owned_entity, statement 4 failed after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 failed after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, delete_owned_entity, statement 4 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 cancelled after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, create_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_relation_by_id, statement 3 failed after it ran: rows are left
+    PostgreSQL, update_owned_relation_by_id, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, ensure_group_host_by_key, statement 2 failed after it ran: rows are left
+    PostgreSQL, ensure_group_host_by_key, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_property, of an entity, statement 2 failed after it ran: rows are left
+    PostgreSQL, update_owned_property, of an entity, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_property, of a relation, statement 3 failed after it ran: rows are left
+    PostgreSQL, update_owned_property, of a relation, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, atomic_delta_owned, statement 1 failed after it ran: rows are left
+    PostgreSQL, atomic_delta_owned, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, compare_and_set_owned, statement 1 failed after it ran: rows are left
+    PostgreSQL, compare_and_set_owned, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, compare_and_set_relation_owned, statement 2 failed after it ran: rows are left
+    PostgreSQL, compare_and_set_relation_owned, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, set_owned_global_value, statement 2 failed after it ran: rows are left
+    PostgreSQL, set_owned_global_value, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 1 failed after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 refused: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 failed after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, atomic_compare_and_set_internal_state, statement 2 failed after it ran: rows are left
+    PostgreSQL, atomic_compare_and_set_internal_state, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 1 failed after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 refused: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 failed after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 1 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 2 refused: rows are left
+    PostgreSQL, schedule_timer, statement 2 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 3 refused: rows are left
+    PostgreSQL, schedule_timer, statement 3 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 4 refused: rows are left
+    PostgreSQL, schedule_timer, statement 4 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 4 cancelled after it ran: rows are left
+    PostgreSQL, advance_external_process_fence, statement 1 failed after it ran: rows are left
+    PostgreSQL, advance_external_process_fence, statement 1 cancelled after it ran: rows are left" != ""`
+Total tests: 2, passed: 0, failed: 2.
+== red-js write_takes_effect_whole_test
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:645 ("a write of an action: the last of 20000 rows is there already, and none is left") failed: src/write_takes_effect_whole_test.mbt:658:5-661:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:839 ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed: src/write_takes_effect_whole_test.mbt:887:11-890:12@fluxionlab/axiom FAILED: `("SQLite", 3, true, 2, 0, 2) != ("SQLite", 3, true, 2, 1, 2)`
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:703 ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:725:7-728:8@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:788 ("a write of an action: one that runs out of time leaves nothing") failed: src/write_takes_effect_whole_test.mbt:800:5-803:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:756 ("a write of an action: what another task does meanwhile is not taken back with it") failed: src/write_takes_effect_whole_test.mbt:780:5-783:6@fluxionlab/axiom FAILED: `(
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:667 ("a write of an action: what it does instead of a refused write is committed") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:598 ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed: src/write_takes_effect_whole_test.mbt:641:3-641:34@fluxionlab/axiom FAILED: `"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3
+    PostgreSQL, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3
+    SQLite, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 227, uses is 2 and should be 227
+    PostgreSQL, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 1002, uses is 2 and should be 1002
+    SQLite, update_fact, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 8
+    PostgreSQL, update_fact, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 8
+    SQLite, delete_fact, statement 3 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    PostgreSQL, delete_fact, statement 3 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    SQLite, create_relation, in a table of its own, statement 1 failed after it ran: events [], rows left true, tagged is 1 and should be 2, levels is 2 and should be 6
+    PostgreSQL, create_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 2, levels is 2 and should be 6
+    SQLite, create_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 2
+    PostgreSQL, create_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 2
+    SQLite, update_relation, statement 3 failed after it ran: events [], rows left true, levels is 2 and should be 9
+    PostgreSQL, update_relation, statement 3 failed after it ran: events [], rows left true, levels is 2 and should be 9
+    SQLite, delete_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    PostgreSQL, delete_relation, in a table of its own, statement 2 failed after it ran: events [], rows left true, tagged is 1 and should be 0, levels is 2 and should be 0
+    SQLite, delete_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 0
+    PostgreSQL, delete_relation, in a column, statement 2 failed after it ran: events [], rows left true, in_tag is 1 and should be 0
+    SQLite, atomic_increment, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 7
+    PostgreSQL, atomic_increment, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 7
+    SQLite, atomic_increment, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    PostgreSQL, atomic_increment, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    SQLite, atomic_compare_and_set, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 9
+    PostgreSQL, atomic_compare_and_set, of a column, statement 2 failed after it ran: events [], rows left true, uses is 2 and should be 9
+    SQLite, atomic_compare_and_set, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, 
+    PostgreSQL, atomic_compare_and_set, of a dictionary entry, statement 2 failed after it ran: events [], rows left true, " != ""`
+Total tests: 8, passed: 1, failed: 7.
+== red-js computation_write_whole_wbtest
+[fluxionlab/axiom] test runtime/computation_write_whole_wbtest.mbt:642 ("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed: src/runtime/computation_write_whole_wbtest.mbt:655:5-655:36@fluxionlab/axiom FAILED: `"SQLite, create_owned_entity, failed after it ran: ended well
+    SQLite, create_owned_entity, cancelled after it ran: ended well
+    SQLite, update_owned_entity, failed after it ran: ended well
+    SQLite, update_owned_entity, cancelled after it ran: ended well
+    SQLite, update_owned_entity, a sequence number among the values, failed after it ran: ended well
+    SQLite, update_owned_entity, a sequence number among the values, cancelled after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a new row, failed after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a new row, cancelled after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a row that exists, failed after it ran: ended well
+    SQLite, upsert_owned_entity_by_key, a row that exists, cancelled after it ran: ended well
+    SQLite, delete_owned_entity, failed after it ran: ended well
+    SQLite, delete_owned_entity, cancelled after it ran: ended well
+    SQLite, create_owned_relation, in a table of its own, failed after it ran: ended well
+    SQLite, create_owned_relation, in a table of its own, cancelled after it ran: ended well
+    SQLite, create_owned_relation, in a column, failed after it ran: ended well
+    SQLite, create_owned_relation, in a column, cancelled after it ran: ended well
+    SQLite, update_owned_relation_by_id, failed after it ran: ended well
+    SQLite, update_owned_relation_by_id, cancelled after it ran: ended well
+    SQLite, delete_owned_relation, in a table of its own, failed after it ran: ended well
+    SQLite, delete_owned_relation, in a table of its own, cancelled after it ran: ended well
+    SQLite, delete_owned_relation, in a column, failed after it ran: ended well
+    SQLite, delete_owned_relation, in a column, cancelled after it ran: ended well
+    SQLite, ensure_group_host_by_key, failed after it ran: ended well
+    SQLite, ensure_group_host_by_key, cancelled after it ran: ended well
+    SQLite, update_owned_property, of an entity, failed after it ran: ended well
+    SQLite, update_owned_property, of an entity, cancelled after it ran: ended well
+    SQLite, update_owned_property, of a relation, failed after it ran: ended well
+    SQLite, update_owned_property, of a relation, cancelled after it ran: ended well
+    SQLite, atomic_delta_owned, failed after it ran: ended well
+    SQLite, atomic_delta_owned, cancelled after it ran: ended well
+    SQLite, compare_and_set_owned, failed after it ran: ended well
+    SQLite, compare_and_set_owned, cancelled after it ran: ended well
+    SQLite, compare_and_set_relation_owned, failed after it ran: ended well
+    SQLite, compare_and_set_relation_owned, cancelled after it ran: ended well
+    SQLite, set_owned_global_value, failed after it ran: ended well
+    SQLite, set_owned_global_value, cancelled after it ran: ended well
+    SQLite, set_internal_state, failed after it ran: ended well
+    SQLite, set_internal_state, cancelled after it ran: ended well
+    SQLite, lock_internal_state, of a piece that is not there, failed after it ran: ended well
+    SQLite, lock_internal_state, of a piece that is not there, cancelled after it ran: ended well
+    SQLite, atomic_compare_and_set_internal_state, failed after it ran: ended well
+    SQLite, atomic_compare_and_set_internal_state, cancelled after it ran: ended well
+    SQLite, atomic_increment_internal_state, failed after it ran: ended well
+    SQLite, atomic_increment_internal_state, cancelled after it ran: ended well
+    SQLite, schedule_timer, failed after it ran: ended well
+    SQLite, schedule_timer, cancelled after it ran: ended well
+    SQLite, advance_external_process_fence, failed after it ran: ended well
+    SQLite, advance_external_process_fence, cancelled after it ran: ended well" != ""`
+[fluxionlab/axiom] test runtime/computation_write_whole_wbtest.mbt:601 ("a computation's write: stopped at any of its statements it leaves nothing") failed: src/runtime/computation_write_whole_wbtest.mbt:638:3-638:34@fluxionlab/axiom FAILED: `"SQLite, create_owned_entity, statement 1 failed after it ran: rows are left
+    SQLite, create_owned_entity, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_entity, statement 1 failed after it ran: rows are left
+    SQLite, update_owned_entity, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_entity, a sequence number among the values, statement 2 failed after it ran: rows are left
+    SQLite, update_owned_entity, a sequence number among the values, statement 2 cancelled after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a new row, statement 2 failed after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a new row, statement 2 cancelled after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a row that exists, statement 4 failed after it ran: rows are left
+    SQLite, upsert_owned_entity_by_key, a row that exists, statement 4 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 3 failed after it ran: rows are left
+    SQLite, delete_owned_entity, statement 3 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 refused: rows are left
+    SQLite, delete_owned_entity, statement 4 refused: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, delete_owned_entity, statement 4 failed after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 failed after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, delete_owned_entity, statement 4 cancelled after it ran: rows are left
+    SQLite, delete_owned_entity, statement 4 cancelled after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    SQLite, create_owned_relation, in a table of its own, statement 1 failed after it ran: rows are left
+    SQLite, create_owned_relation, in a table of its own, statement 1 cancelled after it ran: rows are left
+    SQLite, create_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    SQLite, create_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    SQLite, update_owned_relation_by_id, statement 3 failed after it ran: rows are left
+    SQLite, update_owned_relation_by_id, statement 3 cancelled after it ran: rows are left
+    SQLite, delete_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    SQLite, delete_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    SQLite, delete_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    SQLite, delete_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    SQLite, ensure_group_host_by_key, statement 1 failed after it ran: rows are left
+    SQLite, ensure_group_host_by_key, statement 1 cancelled after it ran: rows are left
+    SQLite, update_owned_property, of an entity, statement 2 failed after it ran: rows are left
+    SQLite, update_owned_property, of an entity, statement 2 cancelled after it ran: rows are left
+    SQLite, update_owned_property, of a relation, statement 3 failed after it ran: rows are left
+    SQLite, update_owned_property, of a relation, statement 3 cancelled after it ran: rows are left
+    SQLite, atomic_delta_owned, statement 1 failed after it ran: rows are left
+    SQLite, atomic_delta_owned, statement 1 cancelled after it ran: rows are left
+    SQLite, compare_and_set_owned, statement 1 failed after it ran: rows are left
+    SQLite, compare_and_set_owned, statement 1 cancelled after it ran: rows are left
+    SQLite, compare_and_set_relation_owned, statement 2 failed after it ran: rows are left
+    SQLite, compare_and_set_relation_owned, statement 2 cancelled after it ran: rows are left
+    SQLite, set_owned_global_value, statement 2 failed after it ran: rows are left
+    SQLite, set_owned_global_value, statement 2 cancelled after it ran: rows are left
+    SQLite, lock_internal_state, of a piece that is not there, statement 2 refused: writes nothing
+    SQLite, atomic_compare_and_set_internal_state, statement 2 failed after it ran: rows are left
+    SQLite, atomic_compare_and_set_internal_state, statement 2 cancelled after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 1 failed after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 1 cancelled after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 refused: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 failed after it ran: rows are left
+    SQLite, atomic_increment_internal_state, statement 2 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 1 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 1 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 2 refused: rows are left
+    SQLite, schedule_timer, statement 2 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 2 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 3 refused: rows are left
+    SQLite, schedule_timer, statement 3 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 3 cancelled after it ran: rows are left
+    SQLite, schedule_timer, statement 4 refused: rows are left
+    SQLite, schedule_timer, statement 4 failed after it ran: rows are left
+    SQLite, schedule_timer, statement 4 cancelled after it ran: rows are left
+    SQLite, advance_external_process_fence, statement 1 failed after it ran: rows are left
+    SQLite, advance_external_process_fence, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, create_owned_entity, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_entity, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_entity, statement 1 failed after it ran: rows are left
+    PostgreSQL, update_owned_entity, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_entity, a sequence number among the values, statement 2 failed after it ran: rows are left
+    PostgreSQL, update_owned_entity, a sequence number among the values, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a new row, statement 3 failed after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a new row, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a row that exists, statement 5 failed after it ran: rows are left
+    PostgreSQL, upsert_owned_entity_by_key, a row that exists, statement 5 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 3 failed after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 refused: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 refused: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, delete_owned_entity, statement 4 failed after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 failed after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, delete_owned_entity, statement 4 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_entity, statement 4 cancelled after it ran: events are left: recorded Delete OutPeer [], handed out Delete OutPeer [], hosts 
+    PostgreSQL, create_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    PostgreSQL, create_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_relation_by_id, statement 3 failed after it ran: rows are left
+    PostgreSQL, update_owned_relation_by_id, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a table of its own, statement 2 failed after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a table of its own, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a column, statement 2 failed after it ran: rows are left
+    PostgreSQL, delete_owned_relation, in a column, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, ensure_group_host_by_key, statement 2 failed after it ran: rows are left
+    PostgreSQL, ensure_group_host_by_key, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_property, of an entity, statement 2 failed after it ran: rows are left
+    PostgreSQL, update_owned_property, of an entity, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, update_owned_property, of a relation, statement 3 failed after it ran: rows are left
+    PostgreSQL, update_owned_property, of a relation, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, atomic_delta_owned, statement 1 failed after it ran: rows are left
+    PostgreSQL, atomic_delta_owned, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, compare_and_set_owned, statement 1 failed after it ran: rows are left
+    PostgreSQL, compare_and_set_owned, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, compare_and_set_relation_owned, statement 2 failed after it ran: rows are left
+    PostgreSQL, compare_and_set_relation_owned, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, set_owned_global_value, statement 2 failed after it ran: rows are left
+    PostgreSQL, set_owned_global_value, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 1 failed after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 refused: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 failed after it ran: rows are left
+    PostgreSQL, lock_internal_state, of a piece that is not there, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, atomic_compare_and_set_internal_state, statement 2 failed after it ran: rows are left
+    PostgreSQL, atomic_compare_and_set_internal_state, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 1 failed after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 refused: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 failed after it ran: rows are left
+    PostgreSQL, atomic_increment_internal_state, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 1 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 1 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 2 refused: rows are left
+    PostgreSQL, schedule_timer, statement 2 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 2 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 3 refused: rows are left
+    PostgreSQL, schedule_timer, statement 3 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 3 cancelled after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 4 refused: rows are left
+    PostgreSQL, schedule_timer, statement 4 failed after it ran: rows are left
+    PostgreSQL, schedule_timer, statement 4 cancelled after it ran: rows are left
+    PostgreSQL, advance_external_process_fence, statement 1 failed after it ran: rows are left
+    PostgreSQL, advance_external_process_fence, statement 1 cancelled after it ran: rows are left" != ""`
+Total tests: 2, passed: 0, failed: 2.

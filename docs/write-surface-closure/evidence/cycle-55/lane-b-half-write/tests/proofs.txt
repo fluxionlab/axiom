@@ -1,0 +1,186 @@
+# proofs.sh. escape-proof.sh prints the last 80 lines of a red run, so the first failed block (the one of 20000 rows) is in the
+# count "failed: 10" and not among the names; it is named in the part on e225a67 below, and in ../red-before-the-fix.txt.
+== escape-proof.sh --target native src a42cb0d7 'a write*'     (HEAD is 8ee1e25e)
+("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+("a write of an action: one that runs out of time leaves nothing") failed
+("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+("a write of an action: what an atomic write keeps for the next update goes with it") failed
+("a write of an action: what another task does meanwhile is not taken back with it") failed
+("a write of an action: what it does instead of a refused write is committed") failed
+("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+("a write of an action: without a savepoint, or without its release, it is not made") failed
+("a write: two savepoints of one name are never open at a time") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 12, passed: 2, failed: 10.
+== escape-proof.sh --target native src a42cb0d7 '*nothing is left of a failed write*'     (HEAD is 8ee1e25e)
+("computation write events: nothing is left of a failed write whose error was handled, and nothing propagated") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 1, passed: 0, failed: 1.
+== escape-proof.sh --target native src/runtime a42cb0d7 'a computation's write*'     (HEAD is f61c84dd)
+("a computation's write: one that has waited until the computation ended does not begin") failed
+("a computation's write: stopped at any of its statements it leaves nothing") failed
+("a computation's write: what a hook writes for a timer goes with the timer") failed
+("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 4, passed: 0, failed: 4.
+== escape-proof.sh --target js src a42cb0d7 'a write*'     (HEAD is 8ee1e25e)
+("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed
+("a write of an action: one that runs out of time leaves nothing") failed
+("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed
+("a write of an action: what an atomic write keeps for the next update goes with it") failed
+("a write of an action: what another task does meanwhile is not taken back with it") failed
+("a write of an action: what it does instead of a refused write is committed") failed
+("a write of an action: where it cannot be taken back, the dispatch does not commit") failed
+("a write of an action: without a savepoint, or without its release, it is not made") failed
+("a write: two savepoints of one name are never open at a time") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 12, passed: 2, failed: 10.
+== escape-proof.sh --target js src a42cb0d7 '*nothing is left of a failed write*'     (HEAD is 8ee1e25e)
+("computation write events: nothing is left of a failed write whose error was handled, and nothing propagated") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 1, passed: 0, failed: 1.
+== escape-proof.sh --target js src/runtime a42cb0d7 'a computation's write*'     (HEAD is f61c84dd)
+("a computation's write: one that has waited until the computation ended does not begin") failed
+("a computation's write: stopped at any of its statements it leaves nothing") failed
+("a computation's write: what a hook writes for a timer goes with the timer") failed
+("a computation's write: where what was written cannot be taken back, the computation cannot end well") failed
+ESCAPE-PROOF: red [test-failure]
+Total tests: 4, passed: 0, failed: 4.
+== escape-proof.sh --target native src HEAD 'a write*'     (HEAD is 8ee1e25e)
+ESCAPE-PROOF: green
+Total tests: 12, passed: 12, failed: 0.
+== escape-proof.sh --target native src HEAD '*nothing is left of a failed write*'     (HEAD is 8ee1e25e)
+ESCAPE-PROOF: green
+Total tests: 1, passed: 1, failed: 0.
+== escape-proof.sh --target native src/runtime HEAD 'a computation's write*'     (HEAD is f61c84dd)
+ESCAPE-PROOF: green
+Total tests: 4, passed: 4, failed: 0.
+== escape-proof.sh --target js src HEAD 'a write*'     (HEAD is 8ee1e25e)
+ESCAPE-PROOF: green
+Total tests: 12, passed: 12, failed: 0.
+== escape-proof.sh --target js src HEAD '*nothing is left of a failed write*'     (HEAD is 8ee1e25e)
+ESCAPE-PROOF: green
+Total tests: 1, passed: 1, failed: 0.
+== escape-proof.sh --target js src/runtime HEAD 'a computation's write*'     (HEAD is f61c84dd)
+ESCAPE-PROOF: green
+Total tests: 4, passed: 4, failed: 0.
+== e225a67 native src/write_takes_effect_whole_test.mbt
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:758 ("a write of an action: the last of 20000 rows is there already, and none is left") failed: src/write_takes_effect_whole_test.mbt:771:5-774:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  true,
+  "Box",
+  1,
+  "boxes is 1 and should be 19981, uses is 1 and should be 19981",
+) != ("SQLite", true, "Box", 1, "")`
+diff:
+(
+  "SQLite",
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:955 ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed: src/write_takes_effect_whole_test.mbt:974:5-974:71@fluxionlab/axiom FAILED: `("SQLite", "none", 0) != ("SQLite", "none", 2)`
+diff:
+("SQLite", "none", -0 +2)
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1053 ("a write of an action: what an atomic write keeps for the next update goes with it") failed: src/write_takes_effect_whole_test.mbt:1104:5-1104:75@fluxionlab/axiom FAILED: `("SQLite", [["hits", "uses"], []], "") != ("SQLite", [["hits", "uses"]], "")`
+diff:
+("SQLite", [["hits", "uses"], -[]], "")
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1112 ("a write of an action: without a savepoint, or without its release, it is not made") failed: src/write_takes_effect_whole_test.mbt:1127:7-1127:65@fluxionlab/axiom FAILED: SQLite: 
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:816 ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:838:7-841:8@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "failed after it ran",
+  true,
+  "nothing",
+  "Box: home=Null hits=Int(1) uses=Int(1) id=Text(\"b\") name=Text(\"b\"); home=Null hits=Int(1) uses=Int(1) id=Text(\"half\") name=Text(\"half\"); home=Null hits=Int(1) uses=Int(1) id=Text(\"later\") name=Text(\"later\"); hits=Int(1) uses=Int(1) id=Text(\"a\") name=Text(\"a\") home=Text(\"tag a\")\nTag: name=Text(\"a\") id=Text(\"tag a\"); name=Text(\"b\") id=Text(\"tag b\")\nTagged: level=Int(2) id=Text(\"rec_2\") 
+) != (
+  "SQLite",
+  "failed after it ran",
+  false,
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:901 ("a write of an action: one that runs out of time leaves nothing") failed: src/write_takes_effect_whole_test.mbt:916:5-919:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  true,
+  0,
+  "boxes is 0 and should be 1, uses is 0 and should be 1",
+) != ("SQLite", true, 0, "")`
+diff:
+(
+  "SQLite",
+  true,
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:867 ("a write of an action: what another task does meanwhile is not taken back with it") failed: src/write_takes_effect_whole_test.mbt:891:5-894:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "Box",
+  ["first", "second"],
+  1,
+  "boxes is 1 and should be 2, uses is 1 and should be 2",
+) != ("SQLite", "Box", ["second"], 0, "")`
+diff:
+(
+  "SQLite",
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:780 ("a write of an action: what it does instead of a refused write is committed") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:711 ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed: src/write_takes_effect_whole_test.mbt:754:3-754:34@fluxionlab/axiom FAILED: `"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nPostgreSQL, create_fact, statemen
+diff:
+-"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nPostgreSQL, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nSQLite, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 182, uses is 2 and should be 
++""
+Total tests: 11, passed: 2, failed: 9.
+== nearest: a42cb0d7 native src/computation_write_events_test.mbt
+Total tests: 31, passed: 31, failed: 0.
+== e225a67 js src/write_takes_effect_whole_test.mbt
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:758 ("a write of an action: the last of 20000 rows is there already, and none is left") failed: src/write_takes_effect_whole_test.mbt:771:5-774:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  true,
+  "Box",
+  1,
+  "boxes is 1 and should be 19981, uses is 1 and should be 19981",
+) != ("SQLite", true, "Box", 1, "")`
+diff:
+(
+  "SQLite",
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:955 ("a write of a computation: its failure leaves nothing downstream and shows no secret value") failed: src/write_takes_effect_whole_test.mbt:974:5-974:71@fluxionlab/axiom FAILED: `("SQLite", "none", 0) != ("SQLite", "none", 2)`
+diff:
+("SQLite", "none", -0 +2)
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1053 ("a write of an action: what an atomic write keeps for the next update goes with it") failed: src/write_takes_effect_whole_test.mbt:1104:5-1104:75@fluxionlab/axiom FAILED: `("SQLite", [["hits", "uses"], []], "") != ("SQLite", [["hits", "uses"]], "")`
+diff:
+("SQLite", [["hits", "uses"], -[]], "")
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:1112 ("a write of an action: without a savepoint, or without its release, it is not made") failed: src/write_takes_effect_whole_test.mbt:1127:7-1127:65@fluxionlab/axiom FAILED: SQLite: 
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:816 ("a write of an action: where it cannot be taken back, the dispatch does not commit") failed: src/write_takes_effect_whole_test.mbt:838:7-841:8@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "failed after it ran",
+  true,
+  "nothing",
+  "Box: home=Null hits=Int(1) uses=Int(1) id=Text(\"b\") name=Text(\"b\"); home=Null hits=Int(1) uses=Int(1) id=Text(\"half\") name=Text(\"half\"); home=Null hits=Int(1) uses=Int(1) id=Text(\"later\") name=Text(\"later\"); hits=Int(1) uses=Int(1) id=Text(\"a\") name=Text(\"a\") home=Text(\"tag a\")\nTag: name=Text(\"a\") id=Text(\"tag a\"); name=Text(\"b\") id=Text(\"tag b\")\nTagged: level=Int(2) id=Text(\"rec_2\") 
+) != (
+  "SQLite",
+  "failed after it ran",
+  false,
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:901 ("a write of an action: one that runs out of time leaves nothing") failed: src/write_takes_effect_whole_test.mbt:916:5-919:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  true,
+  0,
+  "boxes is 0 and should be 1, uses is 0 and should be 1",
+) != ("SQLite", true, 0, "")`
+diff:
+(
+  "SQLite",
+  true,
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:867 ("a write of an action: what another task does meanwhile is not taken back with it") failed: src/write_takes_effect_whole_test.mbt:891:5-894:6@fluxionlab/axiom FAILED: `(
+  "SQLite",
+  "Box",
+  ["first", "second"],
+  1,
+  "boxes is 1 and should be 2, uses is 1 and should be 2",
+) != ("SQLite", "Box", ["second"], 0, "")`
+diff:
+(
+  "SQLite",
+--
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:780 ("a write of an action: what it does instead of a refused write is committed") failed: fluxionlab/axiom/runtime.RuntimeError.Storage
+[fluxionlab/axiom] test write_takes_effect_whole_test.mbt:711 ("a write of an action: stopped at any of its statements it leaves nothing, and the dispatch commits") failed: src/write_takes_effect_whole_test.mbt:754:3-754:34@fluxionlab/axiom FAILED: `"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nPostgreSQL, create_fact, statemen
+diff:
+-"SQLite, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nPostgreSQL, create_fact, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 3, uses is 2 and should be 3\nSQLite, create_facts_batch, statement 1 failed after it ran: events [], rows left true, boxes is 2 and should be 182, uses is 2 and should be 
++""
+Total tests: 11, passed: 2, failed: 9.
+== nearest: a42cb0d7 js src/computation_write_events_test.mbt
+Total tests: 31, passed: 31, failed: 0.
