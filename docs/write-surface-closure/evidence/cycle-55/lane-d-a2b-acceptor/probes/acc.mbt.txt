@@ -1,0 +1,261 @@
+// The acceptor's probes for batch A2b (cycle 55, lane D). Not part of the product; run in a clone only, together with
+// the worker's evidence/cycle-55/lane-d-a2b/probe.mbt.txt, which has the driver that keeps statements and `zd_*`.
+
+///|
+/// Two processes on one host, both started by a Create.
+fn ze_two_process_schema() -> @core.Schema raise Error {
+  let proc = (n : String) => @core.ExternalProcessSpec::new(
+    name="p_" + n,
+    host_entity="ZJob",
+    outbox_topic="z." + n,
+    attempt_fence_property="fence_" + n,
+    timeout_ms=Some(5000L),
+    on_expired=[
+      @core.FieldPatchSpec::new(property="note", expr=@core.FieldPatchExpr::Literal(Json::string("expired " + n))),
+      @core.FieldPatchSpec::new(property="body", expr=@core.FieldPatchExpr::Literal(Json::string("x".repeat(100)))),
+    ],
+  )
+  @core.Schema::compile([
+    @core.SchemaModule::new("ze", entities=[
+      @core.Entity::new("ZJob", properties=[
+        @core.Property::int("fence_a", default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0)))),
+        @core.Property::int("fence_b", default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0)))),
+        @core.Property::string("note", nullable=true),
+        @core.Property::string("body", nullable=true, storage_mode=@core.StorageMode::ExternalBlobRef(max_inline_bytes=32)),
+      ]),
+    ], interactions=[
+      @core.Interaction::public(name="ze_make", action=@core.Action::new("ze_make", kind=@core.ActionKind::Custom("custom"))),
+    ], external_processes=[proc("a"), proc("b")]),
+  ])
+}
+
+///|
+/// Hands its lent context and one event of its own to the engine.
+priv struct ZeForger {
+  engine : ExternalProcessEngine
+  mut fields : Map[String, @driver.SqlValue]?
+}
+
+///|
+impl @runtime.RuntimeHook for ZeForger with fn on_setup(_self, _s, _d) { () }
+
+///|
+impl @runtime.RuntimeHook for ZeForger with fn before_commit(_self, _tx, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZeForger with fn after_commit(_self, _o, _e) { () }
+
+///|
+impl @runtime.RuntimeHook for ZeForger with fn on_async_scheduled(_self, _c, _i, _t, _h, _p) { () }
+
+///|
+impl @runtime.RuntimeHook for ZeForger with fn after_propagation_before_finalize(self, ctx, _events) {
+  if self.fields is Some(fields) {
+    self.fields = None
+    let _ = @runtime.RuntimeHook::after_propagation_before_finalize(self.engine, ctx, [
+      @storage.RecordMutationEvent::new(
+        kind=@core.MutationEventKind::Create,
+        record_name="ZJob",
+        record_id="victim",
+        record=Some(@storage.Record::new(fields~)),
+      ),
+    ])
+  }
+  []
+}
+
+///|
+async test "ze1 which number a fence gets, and the statements of a timeout" {
+  let schema = ze_two_process_schema()
+  let log = ZdDriver::over(@driver.SqliteDriver::open_memory())
+  let driver : &@driver.DatabaseDriver = log
+  let clock = @runtime.ManualClock::new(initial_ms=1000L)
+  let ctrl = @runtime.Controller::new(schema, driver, clock~)
+  OutboxEngine::new(schema, clock~).attach(ctrl)
+  let triggers = ScheduledTriggerEngine::new(schema, clock~)
+  triggers.attach(ctrl)
+  let ep = ExternalProcessEngine::new(schema, clock~)
+  ep.attach(ctrl)
+  let forger : ZeForger = { engine: ep, fields: None, }
+  ctrl.register_hook(forger)
+  ctrl.setup()
+  ctrl.register_action("ze_make", async fn(a, ic) { let _ = a.create_fact("ZJob", ic.payload) })
+  let run = async fn(id : String) {
+    let _ = ctrl.dispatch("ze_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text(id))])))
+  }
+  run("victim")
+  zd_say("ze1 own event \{zd_dump(driver, "ZJob")}")
+  forger.fields = Some(Map([("fence_a", @driver.SqlValue::Int(40L)), ("fence_b", @driver.SqlValue::Int(70L))]))
+  run("one")
+  zd_say("ze1 event says a=40 b=70: \{zd_dump(driver, "ZJob")}")
+  forger.fields = Some(Map([]))
+  run("two")
+  zd_say("ze1 event without fences: \{zd_dump(driver, "ZJob")}")
+  log.statements.clear()
+  clock.set(9000L) catch { _ => () }
+  let out = triggers.drain_due_triggers(ctrl, now_ms=Some(9000L))
+  zd_say("ze1 timeouts \{out.length()}")
+  for w in zd_writes(log.statements) {
+    zd_say("ze1 timeout write \{w}")
+  }
+  zd_say("ze1 marks \{zd_dump(driver, "_RealDictionary_")}")
+  zd_say("ze1 hosts \{zd_dump(driver, "ZJob")}")
+  driver.close()
+}
+
+///|
+/// Can a patch of a trigger or a process name the foreign key of a relation?
+test "ze2 a patch on a foreign key" {
+  let compile = (declared : Bool, by_trigger : Bool, target_view : Bool) => {
+    let patch = [@core.FieldPatchSpec::new(property="parent", expr=@core.FieldPatchExpr::Literal(Json::string("p")))]
+    let props = [@core.Property::int("due", nullable=true), @core.Property::int("fence", nullable=true)]
+    if declared {
+      props.push(@core.Property::string("parent", nullable=true))
+    }
+    let view = @core.Entity::new("KidView", filtered=Some(@core.FilteredEntitySpec::new(base_entity="Kid", match_exp=@core.BoolExp::True)))
+    let host = if target_view { "KidView" } else { "Kid" }
+    let r = try {
+      let _ = @core.Schema::compile([
+        @core.SchemaModule::new("zk",
+          entities=if target_view { [@core.Entity::new("Kid", properties=props), @core.Entity::new("Par", properties=[]), view] } else { [@core.Entity::new("Kid", properties=props), @core.Entity::new("Par", properties=[])] },
+          relations=[@core.Relation::new(source="Kid", source_property="parent", target="Par", target_property="kids", cardinality=@core.Cardinality::ManyToOne)],
+          scheduled_triggers=if by_trigger { [@core.ScheduledTriggerSpec::new(name="t", host_entity=host, due_at_property="due", on_due_patches=patch)] } else { [] },
+          external_processes=if by_trigger { [] } else { [@core.ExternalProcessSpec::new(name="e", host_entity=host, outbox_topic="e", attempt_fence_property="fence", on_expired=patch)] },
+        ),
+      ])
+      "ACCEPTED"
+    } catch {
+      err => @debug.to_string(err)
+    }
+    zd_say("ze2 also a property \{declared}, by trigger \{by_trigger}, through a view \{target_view}: \{r}")
+  }
+  for d in [false, true] {
+    for t in [false, true] {
+      for v in [false, true] {
+        compile(d, t, v)
+      }
+    }
+  }
+}
+
+///|
+/// The claim, the statements after it and the cleanup, on `inner`.
+async fn ze_claim_and_cleanup(label : String, inner : &@driver.DatabaseDriver) -> Unit raise {
+  let schema = zd_trigger_schema()
+  let log = ZdDriver::over(inner)
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(schema, driver, clock=@runtime.ManualClock::new(initial_ms=1000L))
+  let engine = ScheduledTriggerEngine::new(schema)
+  engine.attach(ctrl)
+  ctrl.setup()
+  ctrl.register_action("zd_make", async fn(a, ic) { let _ = a.create_fact("ZT", ic.payload) })
+  ctrl.register_action("zd_fire", (_a, _ic) => ())
+  for pair in [("h1", "due_a"), ("h2", "due_b"), ("h3", "due_a")] {
+    let _ = ctrl.dispatch("zd_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text(pair.0)), (pair.1, @driver.SqlValue::Int(2000L))])))
+  }
+  log.statements.clear()
+  let out = engine.drain_due_triggers(ctrl, now_ms=Some(3000L), limit=2)
+  zd_say("\{label} claimed \{out.length()} of 3 with limit 2")
+  for w in zd_writes(log.statements) {
+    zd_say("\{label} drain write \{w}")
+  }
+}
+
+///|
+async fn ze_cleanup(label : String, inner : &@driver.DatabaseDriver) -> Unit raise {
+  let schema = zd_async_schema()
+  let log = ZdDriver::over(inner)
+  let driver : &@driver.DatabaseDriver = log
+  let ctrl = @runtime.Controller::new(schema, driver)
+  let engine = AsyncComputationEngine::new()
+  engine.register(zd_def("mark_own", "mark", None))
+  engine.register(zd_def("late_own", "late", None))
+  engine.attach(ctrl)
+  ctrl.setup()
+  let mark = engine.task_table_name("mark_own")
+  for row in [("applied", "k1"), ("skipped", "k1"), ("applied", "k2"), ("pending", "k2"), ("applied", "k3"), ("success", "k3")] {
+    let _ = driver.execute("INSERT INTO \"\{mark}\" (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('\{row.0}', '{}', '\{row.1}', 'h')", [])
+  }
+  log.statements.clear()
+  let reports = engine.cleanup_async_tasks(ctrl)
+  zd_say("\{label} reports \{@debug.to_string(reports)}")
+  for w in zd_writes(log.statements) {
+    zd_say("\{label} cleanup write \{w}")
+  }
+  zd_say("\{label} left \{driver.query("SELECT \"status\", \"freshness_key\" FROM \"" + mark + "\" ORDER BY \"id\"", []).map(r => @debug.to_string(r))}")
+  let r = try { let _ = engine.cleanup_async_tasks(ctrl, statuses=[AsyncTaskStatus::Pending]); "accepted" } catch { err => @debug.to_string(err) }
+  zd_say("\{label} statuses=[Pending]: \{r}")
+}
+
+///|
+async test "ze3 sqlite" {
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ze_claim_and_cleanup("ze3 sqlite", d)
+  d.close()
+  let d : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  ze_cleanup("ze3 sqlite", d)
+  d.close()
+}
+
+///|
+async test "ze4 postgres" {
+  let _ : Unit = @driver.with_isolated_pg_db("a2b_acc", async fn(pg) { ze_claim_and_cleanup("ze4 pg", pg) })
+  let _ : Unit = @driver.with_isolated_pg_db("a2b_acc", async fn(pg) { ze_cleanup("ze4 pg", pg) })
+}
+
+///|
+/// Handles registered directly: with a declaration on the target, and without one.
+test "ze5 the id of a directly registered handle" {
+  let schema = zd_async_schema()
+  let ctrl = @runtime.Controller::new(schema, @driver.SqliteDriver::open_memory())
+  let cap = @kernel.Cap::mint()
+  ctrl.register_computation(cap, AsyncComputationHandle::new(zd_def("own_mark", "mark", None)))
+  ctrl.register_computation(cap, AsyncComputationHandle::new(zd_def("own_name", "name", None)))
+  zd_say("ze5 resolved \{ctrl.resolved_handles().map(h => h.id() + " on " + h.target().source_key())}")
+  let ctrl = @runtime.Controller::new(schema, @driver.SqliteDriver::open_memory())
+  ctrl.register_computation(cap, AsyncComputationHandle::new(zd_def("mark_declared", "name", None)))
+  let r = try { let _ = ctrl.resolved_handles(); "accepted" } catch { err => @debug.to_string(err) }
+  zd_say("ze5 undeclared one with a declared id: \{r}")
+}
+
+///|
+/// A trigger condition over a relation: is it judged on the event's record?
+async test "ze6 a trigger condition that is not on the host's own columns" {
+  let schema = @core.Schema::compile([
+    @core.SchemaModule::new("zn", entities=[
+      @core.Entity::new("ZJob", properties=[
+        @core.Property::int("fence_a", default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0)))),
+      ]),
+      @core.Entity::new("ZPar", properties=[@core.Property::string("name", nullable=true)]),
+    ], relations=[
+      @core.Relation::new(source="ZJob", source_property="parent", target="ZPar", target_property="jobs", cardinality=@core.Cardinality::ManyToOne),
+    ], interactions=[
+      @core.Interaction::public(name="ze_make", action=@core.Action::new("ze_make", kind=@core.ActionKind::Custom("custom"))),
+    ], external_processes=[
+      @core.ExternalProcessSpec::new(name="p_a", host_entity="ZJob", outbox_topic="z.a", attempt_fence_property="fence_a",
+        trigger_match=Some(@core.BoolExp::atom("parent.name", @core.MatchOp::Eq(Json::string("go"))))),
+    ]),
+  ])
+  let driver : &@driver.DatabaseDriver = @driver.SqliteDriver::open_memory()
+  let ctrl = @runtime.Controller::new(schema, driver)
+  OutboxEngine::new(schema).attach(ctrl)
+  let ep = ExternalProcessEngine::new(schema)
+  ep.attach(ctrl)
+  let forger : ZeForger = { engine: ep, fields: None, }
+  ctrl.register_hook(forger)
+  ctrl.setup()
+  ctrl.register_action("ze_make", async fn(a, ic) { let _ = a.create_fact("ZPar", ic.payload) })
+  let make = async fn(id : String) {
+    let _ = ctrl.dispatch("ze_make", @runtime.InteractionContext::new(payload=Map([("id", @driver.SqlValue::Text(id)), ("name", @driver.SqlValue::Text("x"))])))
+  }
+  let _ = driver.execute("INSERT INTO \"ZPar\" (\"id\", \"name\") VALUES ('go', 'go')", [])
+  let _ = driver.execute("INSERT INTO \"ZJob\" (\"id\", \"fence_a\", \"fk_parent_id\") VALUES ('victim', 5, 'go')", [])
+  forger.fields = Some(Map([("parent.name", @driver.SqlValue::Text("stop")), ("parent", @driver.SqlValue::Text("other"))]))
+  make("one")
+  zd_say("ze6 row meets it, event's record does not: \{zd_dump(driver, "ZJob")}")
+  let _ = driver.execute("UPDATE \"ZPar\" SET \"name\" = 'stop' WHERE \"id\" = 'go'", [])
+  forger.fields = Some(Map([("parent.name", @driver.SqlValue::Text("go")), ("parent", @driver.SqlValue::Text("go")), ("fence_a", @driver.SqlValue::Int(80L))]))
+  make("two")
+  zd_say("ze6 event's record meets it, row does not: \{zd_dump(driver, "ZJob")}")
+  driver.close()
+}
