@@ -1,0 +1,624 @@
+# zz_own_async_test.mbt.txt on 2a58aec5, native; js: the same lines. Lines are cut at 260 characters.
+ZQ BASE | sqlite | setup: ok
+ZQ BASE | sqlite | create Acct: ok
+ZQ BASE | sqlite | create Extra: ok
+ZQ BASE | sqlite | update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ BASE | sqlite | update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ BASE | sqlite | update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ BASE | sqlite | update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ BASE | sqlite | update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ BASE | sqlite | fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ BASE | sqlite | deliver: Applied
+ZQ BASE | sqlite | row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ BASE | sqlite | row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ BASE | sqlite | row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ BASE | sqlite | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"inte
+ZQ BASE | sqlite | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"inte
+ZQ BASE | sqlite | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"inte
+ZQ BASE | sqlite | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"inte
+ZQ BASE | sqlite | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"inte
+ZQ BASE | sqlite | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | sqlite | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | sqlite | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | sqlite | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | sqlite | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | sqlite | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}")
+ZQ BASE | sqlite | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}")
+ZQ BASE | sqlite | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") s
+ZQ deps + Extra | before setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - deliver: Applied
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + deliver: Skipped(OrphanedRecord) Applied
+ZQ     + row _AsyncTask_Acct_name status=Text("skipped") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Null
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | before setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | before setup | sqlite | differs
+ZQ     - setup: ok
+ZQ     - create Acct: ok
+ZQ     - create Extra: ok
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") subject_ref
+ZQ     + setup: refused CyclicComputationDependency(["parts", "parts"])
+ZQ deps + * | before setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | before setup | sqlite | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched + other | before setup | sqlite | the same
+ZQ watched other only | before setup | sqlite | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | before setup | sqlite | the same
+ZQ deps + Extra, watched Extra.y | before setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra | after setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | after setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | after setup | sqlite | the same
+ZQ deps + * | after setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | after setup | sqlite | the same
+ZQ watched + other | after setup | sqlite | the same
+ZQ watched other only | after setup | sqlite | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | after setup | sqlite | the same
+ZQ deps + Extra, watched Extra.y | after setup | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra | after setup, map built anew | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - deliver: Applied
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + deliver: Skipped(OrphanedRecord) Applied
+ZQ     + row _AsyncTask_Acct_name status=Text("skipped") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Null
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | after setup, map built anew | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | after setup, map built anew | sqlite | differs
+ZQ     - create Acct: ok
+ZQ     - create Extra: ok
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") subject_ref
+ZQ     + create Acct: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + create Extra: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Acct.how: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Acct.other: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.x: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.y: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.token: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + fail: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + deliver: refused CyclicComputationDependency(["parts", "parts"])
+ZQ deps + * | after setup, map built anew | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | after setup, map built anew | sqlite | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched + other | after setup, map built anew | sqlite | the same
+ZQ watched other only | after setup, map built anew | sqlite | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | after setup, map built anew | sqlite | the same
+ZQ deps + Extra, watched Extra.y | after setup, map built anew | sqlite | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ widened | sqlite | setup: ok
+ZQ widened | sqlite | compute: refused DerivedFieldWriteForbidden(entity="Acct", field="note")
+ZQ widened | sqlite | create: ok
+ZQ widened | sqlite | async_return: refused DerivedFieldWriteForbidden(entity="Acct", field="note")
+ZQ widened | sqlite | deliver: Applied
+ZQ widened | sqlite | arrays reached true, targets given to the hook true | Acct id=Text("r1") how=Null other=Null name=Null note=Null
+ZQ widened | pg | setup: ok
+ZQ widened | pg | compute: refused DerivedFieldWriteForbidden(entity="Acct", field="note")
+ZQ widened | pg | create: ok
+ZQ widened | pg | async_return: refused DerivedFieldWriteForbidden(entity="Acct", field="note")
+ZQ widened | pg | deliver: Applied
+ZQ widened | pg | arrays reached true, targets given to the hook true | Acct id=Text("r1") how=Null other=Null name=Null note=Null
+ZQ BASE | pg | setup: ok
+ZQ BASE | pg | create Acct: ok
+ZQ BASE | pg | create Extra: ok
+ZQ BASE | pg | update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ BASE | pg | update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ BASE | pg | update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ BASE | pg | update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ BASE | pg | update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ BASE | pg | fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ BASE | pg | deliver: Applied
+ZQ BASE | pg | row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ BASE | pg | row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ BASE | pg | row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ BASE | pg | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"interact
+ZQ BASE | pg | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interact
+ZQ BASE | pg | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"interact
+ZQ BASE | pg | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interact
+ZQ BASE | pg | row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interact
+ZQ BASE | pg | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | pg | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | pg | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | pg | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | pg | row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ BASE | pg | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") sub
+ZQ BASE | pg | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") sub
+ZQ BASE | pg | row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") subje
+ZQ deps + Extra | before setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - deliver: Applied
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + deliver: Skipped(OrphanedRecord) Applied
+ZQ     + row _AsyncTask_Acct_name status=Text("skipped") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Null
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | before setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | before setup | pg | differs
+ZQ     - setup: ok
+ZQ     - create Acct: ok
+ZQ     - create Extra: ok
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") subject_ref
+ZQ     + setup: refused CyclicComputationDependency(["parts", "parts"])
+ZQ deps + * | before setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | before setup | pg | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched + other | before setup | pg | the same
+ZQ watched other only | before setup | pg | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | before setup | pg | the same
+ZQ deps + Extra, watched Extra.y | before setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra | after setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | after setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | after setup | pg | the same
+ZQ deps + * | after setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | after setup | pg | the same
+ZQ watched + other | after setup | pg | the same
+ZQ watched other only | after setup | pg | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | after setup | pg | the same
+ZQ deps + Extra, watched Extra.y | after setup | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra | after setup, map built anew | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - deliver: Applied
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + deliver: Skipped(OrphanedRecord) Applied
+ZQ     + row _AsyncTask_Acct_name status=Text("skipped") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Null
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + Extra.x | after setup, map built anew | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps + its own target | after setup, map built anew | pg | differs
+ZQ     - create Acct: ok
+ZQ     - create Extra: ok
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Acct.other: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - fail: refused ActionRejected( interaction="fail", code="NO", message="was PLAIN-OLD is [REDACTED]", status_hint=None, retryable=false, params=None, )
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row Extra id=Text("r1") x=Text("v3") y=Text("v4") token=Text("v5")
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("015f7e6bc5aeaf483724089e9252cc13b50951a6b69412522765cff4d780306e") idempotency_key=Text("k2") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_2\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("6ab9f1eb8f7d3388f4f9d586f66e99fd54080df2c446f0e58668b09c08a16dd0") idempotency_key=Text("k1") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_1\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"how\",\"value\":\"v1\",\"key\":\"k1\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Acct\",\"column\":\"other\",\"value\":\"v2\",\"key\":\"k2\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"token\",\"value\":\"v5\",\"key\":\"k5\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"x\",\"value\":\"v3\",\"key\":\"k3\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _InteractionEvent_ interaction_name=Text("up") user_id=Null payload_json=Text("{\"entity\":\"Extra\",\"column\":\"y\",\"value\":\"v4\",\"key\":\"k4\"}") created_at=Int(1000) result_ids_json=Null
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":\"v3\"}") subject_r
+ZQ     - row _Outbox_ spec_name=Text("extra_out") topic=Text("extra") source_record=Text("Extra") record_id=Text("r1") mutation_kind=Text("update") interaction_name=Text("up") payload_json=Text("{\"x\":\"v3\"}") old_record_json=Text("{\"x\":null}") subject_ref
+ZQ     + create Acct: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + create Extra: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Acct.how: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Acct.other: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.x: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.y: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + update Extra.token: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + fail: refused CyclicComputationDependency(["parts", "parts"])
+ZQ     + deliver: refused CyclicComputationDependency(["parts", "parts"])
+ZQ deps + * | after setup, map built anew | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ deps emptied | after setup, map built anew | pg | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched + other | after setup, map built anew | pg | the same
+ZQ watched other only | after setup, map built anew | pg | differs
+ZQ     - update Acct.how: tasks 1, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     - deliver: Applied
+ZQ     - row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Text("done") note=Null
+ZQ     - row _AsyncTask_Acct_name status=Text("applied") args=Text("null") result=Text("null") freshness_key=Text("r1") host_record_id=Text("r1")
+ZQ     + update Acct.how: tasks 0, _InteractionEvent_ old{-} Acct old{id,how,name,note,other}
+ZQ     + deliver: 
+ZQ     + row Acct id=Text("r1") how=Text("last") other=Text("v2") name=Null note=Null
+ZQ watched emptied | after setup, map built anew | pg | the same
+ZQ deps + Extra, watched Extra.y | after setup, map built anew | pg | differs
+ZQ     - update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,id}
+ZQ     - update Extra.y: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{-}
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     - row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+ZQ     + update Extra.x: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.y: tasks 1, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + update Extra.token: tasks 0, _InteractionEvent_ old{-} Extra old{x,y,id}
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("2f5052c9fd15b19a18c584d01363568198613f0c34e84409ef7938709a159ec2") idempotency_key=Text("k3") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_3\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("88dbf612972c594a2c2f6dde493ef1c4cd27adba8c36e6ebd00b89ff143aba61") idempotency_key=Text("k5") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_5\",\"interaction_na
+ZQ     + row _DispatchIdempotency_ namespace=Text("event_source:up") key_hash=Text("94091dd64a21ffe94214bc6d17deeb43873a5cf2f0a71b4b5caa9a5c81b6967d") idempotency_key=Text("k4") state=Text("succeeded") result_json=Text("{\"event_id\":\"rec_4\",\"interaction_na
+# zq secrets
+ZQ secrets | sqlite | the action read it; reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | the action read it; reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | sqlite | the action read it; reads Acct.how and Extra, Extra taken away after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | the action read it; reads Acct.how and Extra, Extra taken away after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was Some(Text(\"[REDACTED]\")) is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | sqlite | reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was PLAIN-OLD is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | reads Acct.how | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was PLAIN-OLD is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | sqlite | reads Acct.how, Extra added after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was [REDACTED] is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | reads Acct.how, Extra added after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was [REDACTED] is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | sqlite | reads Acct.how and Extra | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was [REDACTED] is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | reads Acct.how and Extra | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was [REDACTED] is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | sqlite | reads Acct.how and Extra, Extra taken away after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was PLAIN-OLD is [REDACTED]"), }, ]None | rows with the old value 0
+ZQ secrets | pg | reads Acct.how and Extra, Extra taken away after setup | [ { name: "__postCommit", record_name: None, record_id: None, mutation_kind: None, outcome: Failed("Failure: src/zz_q2_test.mbt:511:52-511:92@fluxionlab/axiom FAILED: was PLAIN-OLD is [REDACTED]"), }, ]None | rows with the old value 0

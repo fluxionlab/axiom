@@ -1,0 +1,544 @@
+///|
+fn zq_t(s : String) -> @driver.SqlValue {
+  @driver.SqlValue::Text(s)
+}
+
+///|
+fn[T : Debug] zq_d(x : T) -> String {
+  Debug::to_repr(x)
+  .to_string()
+  .split("\n")
+  .map(l => l.trim().to_owned())
+  .to_array()
+  .join(" ")
+}
+
+///|
+async fn zq_try(call : async () -> String) -> String {
+  try call() catch {
+    err => "refused " + zq_d(err)
+  } noraise {
+    s => s
+  }
+}
+
+///|
+/// What runs whenever the application is called: by the clock, by a hook that
+/// is given a target, in `compute` and in `async_return`.
+priv struct ZqApp {
+  mut any : () -> Unit
+  mut targets : Int32
+}
+
+///|
+impl @runtime.Clock for ZqApp with fn now_ms(self) {
+  (self.any)()
+  1000L
+}
+
+///|
+fn ZqApp::given(self : ZqApp, target : @runtime.ComputationTarget) -> Unit {
+  if target is Properties(properties~, ..) {
+    self.targets += 1
+    properties.push("note")
+  }
+  (self.any)()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn on_setup(self, _s, _d) {
+  (self.any)()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn should_skip_setup_init(
+  self,
+  _id,
+  target,
+) {
+  self.given(target)
+  false
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn on_sync_output_produced(
+  self,
+  _tx,
+  _id,
+  target,
+  _host,
+) {
+  self.given(target)
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn on_async_scheduled(
+  self,
+  _tx,
+  _id,
+  target,
+  _host,
+  _payload,
+) {
+  self.given(target)
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn on_mutations_propagated(
+  self,
+  _tx,
+  _events,
+) {
+  (self.any)()
+}
+
+///|
+impl @runtime.AsyncTaskLifecycleHook for ZqApp with fn keeps_tasks_of(
+  self,
+  target,
+) {
+  self.given(target)
+  false
+}
+
+///|
+fn zq_schema(whole : Bool) -> @core.Schema raise {
+  let s = (n : String) => @core.Property::string(n, nullable=true)
+  let up = (name : String) => {
+    @core.Interaction::public(
+      name~,
+      action=@core.Action::new(name),
+      idempotency=Some(@core.IdempotencySpec::new("payload.key")),
+    )
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "zq",
+      entities=[
+        @core.Entity::new("Acct", properties=["how", "other", "name", "note"].map(s)),
+        @core.Entity::new("Extra", properties=[
+          s("x"),
+          s("y"),
+          @core.Property::string(
+            "token",
+            nullable=true,
+            sensitivity=@core.FieldSensitivity::Secret,
+          ),
+        ]),
+      ],
+      interactions=[up("up"), up("fail")],
+      outboxes=[
+        @core.OutboxSpec::new(
+          name="extra_out",
+          topic="extra",
+          source_record="Extra",
+          mutation_types=[@core.MutationEventKind::Update],
+          payload_fields=["x"],
+          include_old_record=true,
+        ),
+      ],
+      computation_bindings=[
+        @core.ComputationBinding::new(
+          id=Some("parts"),
+          target=if whole {
+            @core.BindingTarget::Properties(record="Acct", properties=["name"])
+          } else {
+            @core.BindingTarget::Property(record="Acct", property="name")
+          },
+          spec=@core.ComputationSpec::Custom(
+            @core.CustomComputationSpec::new(
+              name="parts",
+              async_config=Some(@core.AsyncConfig::new()),
+            ),
+          ),
+        ),
+      ],
+    ),
+  ])
+}
+
+///|
+async fn zq_rows(db : &@driver.DatabaseDriver) -> Array[String] {
+  let sql = if db.dialect() == @driver.Dialect::Sqlite {
+    "SELECT name AS t FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+  } else {
+    "SELECT table_name::text AS t FROM information_schema.tables WHERE table_schema = current_schema() ORDER BY table_name"
+  }
+  let out : Array[String] = []
+  for row in db.query(sql, []) {
+    if row.get("t") is Some(Text(t)) {
+      for r in db.query("SELECT * FROM " + db.dialect().quote_identifier(t), []) {
+        let cells : Array[String] = []
+        for i, c in r.columns {
+          let v = zq_d(r.values[i])
+          // a value the database or the framework makes up
+          if !(["event_id", "id"].contains(c) && t.has_prefix("_")) {
+            cells.push(c + "=" + v)
+          }
+        }
+        out.push(t + " " + cells.join(" "))
+      }
+    }
+  }
+  out.sort_by((a, b) => a.lexical_compare(b))
+  out
+}
+
+///|
+/// Runs the same operations and says what each gave. `change` is done to the
+/// definition the application kept, `at` a moment.
+async fn zq_run(
+  db : &@driver.DatabaseDriver,
+  at : String,
+  change : (@async_computations.AsyncComputationDef) -> Unit,
+) -> Array[String] {
+  let schema = zq_schema(false)
+  let registry = @computations.builtin_computation_registry(schema)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    db,
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+    registry~,
+  )
+  ctrl.register_action("up", async fn(w, ctx) {
+    guard ctx.payload.get("entity") is Some(Text(e)) &&
+      ctx.payload.get("column") is Some(Text(c)) &&
+      ctx.payload.get("value") is Some(v) else {
+      fail("payload")
+    }
+    ignore(w.update_fact(e, @storage.MatchExp::Eq("id", zq_t("r1")), Map([(c, v)])))
+  })
+  ctrl.register_action("fail", async fn(w, _ctx) {
+    ignore(
+      w.update_fact(
+        "Extra",
+        @storage.MatchExp::Eq("id", zq_t("r1")),
+        Map([("token", zq_t("PLAIN-NEW"))]),
+      ),
+    )
+    w.reject(code="NO", message="was PLAIN-OLD is PLAIN-NEW")
+  })
+  let engine = @async_computations.AsyncComputationEngine::new()
+  let def = @async_computations.AsyncComputationDef::new(
+    "parts",
+    Property(entity="Acct", property="name"),
+    data_dep_sources=["Acct.how"],
+    watched_properties=Map([("Acct", ["how"])]),
+    resolve_target_ids=Some((_ctx, _event) => ["r1"]),
+    compute=async fn(_ctx, _host) { Async(args=Json::null(), freshness_key=None) },
+    async_return=async fn(rctx, _r, _a) {
+      // What it may not write stays so, whatever the definition says it reads.
+      let told = zq_try(async fn() {
+        rctx.comp_ctx.update_owned_property("Acct", "r1", "note", zq_t("no"), [])
+        "WROTE NOTE"
+      })
+      if told.has_prefix("WROTE") {
+        fail(told)
+      }
+      Value(zq_t("done"))
+    },
+  )
+  engine.register(def)
+  engine.attach(ctrl)
+  @async_computations.OutboxEngine::new(
+    schema,
+    clock=@runtime.ManualClock::new(initial_ms=1000L),
+  ).attach(ctrl)
+  if at == "before setup" {
+    change(def)
+  }
+  let out : Array[String] = []
+  let setup = zq_try(async fn() {
+    ctrl.setup()
+    "ok"
+  })
+  out.push("setup: " + setup)
+  if setup != "ok" {
+    return out
+  }
+  if at == "after setup" || at == "after setup, map built anew" {
+    change(def)
+  }
+  if at.has_suffix("anew") {
+    ctrl.register_custom_computation_factory("nobody", (_a, _b, _c) => {
+      raise @runtime.RuntimeError::Unsupported("no")
+    })
+  }
+  let writer = ctrl.test_writer(@test_support.TestCap::mint())
+  for e in ["Acct", "Extra"] {
+    out.push(
+      "create \{e}: " +
+      zq_try(async fn() {
+        let more = if e == "Extra" { [("token", zq_t("PLAIN-OLD")), ("y", zq_t("y0"))] } else { [] }
+        ignore(writer.create_fact(e, Map([("id", zq_t("r1")), ..more])))
+        "ok"
+      }),
+    )
+  }
+  let mut n = 0
+  for
+    op in [
+      ("Acct", "how"),
+      ("Acct", "other"),
+      ("Extra", "x"),
+      ("Extra", "y"),
+      ("Extra", "token"),
+    ] {
+    n += 1
+    let key = "k\{n}"
+    ignore(db.execute("DELETE FROM " + db.dialect().quote_identifier(engine.task_table_name("parts")), []))
+    let told = zq_try(async fn() {
+      let r = ctrl.dispatch(
+        "up",
+        @runtime.InteractionContext::new(
+          payload=Map([
+            ("entity", zq_t(op.0)),
+            ("column", zq_t(op.1)),
+            ("value", zq_t("v\{n}")),
+            ("key", zq_t(key)),
+          ]),
+        ),
+      )
+      let tasks = engine.list_tasks(db, "parts").length()
+      let olds = r.mutations.map(m => {
+        let old = match m.old_record {
+          Some(o) => {
+            let ks = o.fields.keys().to_array()
+            ks.sort()
+            ks.join(",")
+          }
+          None => "-"
+        }
+        "\{m.record_name} old{\{old}}"
+      })
+      "tasks \{tasks}, \{olds.join(" ")}"
+    })
+    out.push("update \{op.0}.\{op.1}: \{told}")
+  }
+  out.push(
+    "fail: " +
+    zq_try(async fn() {
+      ignore(
+        ctrl.dispatch(
+          "fail",
+          @runtime.InteractionContext::new(payload=Map([("key", zq_t("kf"))])),
+        ),
+      )
+      "ok"
+    }),
+  )
+  out.push(
+    "deliver: " +
+    zq_try(async fn() {
+      ignore(writer.update_fact("Acct", @storage.MatchExp::Eq("id", zq_t("r1")), Map([("how", zq_t("last"))])))
+      let got : Array[String] = []
+      for t in engine.list_tasks(db, "parts") {
+        ignore(engine.complete_task_as_worker(db, "parts", t.id, Json::null()))
+        got.push(zq_d(engine.handle_async_return(ctrl, "parts", t.id)))
+      }
+      got.join(" ")
+    }),
+  )
+  out.append(zq_rows(db).map(r => "row " + r))
+  out
+}
+
+///|
+async test "zq what the definition says it reads" {
+  let one = async fn(name : String, with_db : async (async (&@driver.DatabaseDriver) -> Unit) -> Unit) {
+    let base : Ref[Array[String]] = Ref([])
+    with_db(async fn(db) { base.val = zq_run(db, "never", _ => ()) })
+    for l in base.val {
+      println("ZQ BASE | \{name} | \{l}")
+    }
+    let changes : Array[(String, (@async_computations.AsyncComputationDef) -> Unit)] = [
+      ("deps + Extra", d => d.data_dep_sources.push("Extra")),
+      ("deps + Extra.x", d => d.data_dep_sources.push("Extra.x")),
+      ("deps + its own target", d => d.data_dep_sources.push("Acct.name")),
+      ("deps + *", d => d.data_dep_sources.push("*")),
+      ("deps emptied", d => d.data_dep_sources.clear()),
+      ("watched + other", d => {
+        if d.watched_properties.get("Acct") is Some(w) {
+          w.push("other")
+        }
+      }),
+      ("watched other only", d => d.watched_properties.set("Acct", ["other"])),
+      ("watched emptied", d => d.watched_properties.clear()),
+      ("deps + Extra, watched Extra.y", d => {
+        d.data_dep_sources.push("Extra")
+        d.watched_properties.set("Extra", ["y"])
+      }),
+    ]
+    for at in ["before setup", "after setup", "after setup, map built anew"] {
+      for c in changes {
+        with_db(async fn(db) {
+          let got = zq_run(db, at, c.1)
+          let come = got.filter(x => !base.val.contains(x))
+          let gone = base.val.filter(x => !got.contains(x))
+          println("ZQ \{c.0} | \{at} | \{name} | \{if come.is_empty() && gone.is_empty() { "the same" } else { "differs" }}")
+          for l in gone {
+            println("ZQ     - \{l}")
+          }
+          for l in come {
+            println("ZQ     + \{l}")
+          }
+        })
+      }
+    }
+  }
+  one("sqlite", async fn(body) {
+    let lite = @driver.SqliteDriver::open_memory()
+    body(lite)
+    @driver.DatabaseDriver::close(lite)
+  })
+  one("pg", async fn(body) {
+    @driver.with_isolated_pg_db("zq_reads", async fn(pg) { body(pg) })
+  })
+}
+
+///|
+/// Everything the application can reach is widened whenever it is called.
+async test "zq widened everywhere" {
+  let one = async fn(name : String, db : &@driver.DatabaseDriver) {
+    let schema = zq_schema(true)
+    let registry = @computations.builtin_computation_registry(schema)
+    let app : ZqApp = { any: () => (), targets: 0, }
+    let ctrl = @runtime.Controller::new(schema, db, clock=app, registry~)
+    let mine = ["name"]
+    let kept : Array[Array[String]] = [mine]
+    let widened = Ref(0)
+    let write = async fn(ctx : @runtime.ComputationContext, who : String) {
+      (app.any)()
+      println(
+        "ZQ widened | \{name} | \{who}: " +
+        zq_try(async fn() {
+          ctx.update_owned_property("Acct", "r1", "note", zq_t(who), [])
+          "WROTE NOTE"
+        }),
+      )
+    }
+    let def = @async_computations.AsyncComputationDef::new(
+      "parts",
+      Properties(record="Acct", properties=mine),
+      data_dep_sources=["Acct.how"],
+      watched_properties=Map([("Acct", ["how"])]),
+      resolve_target_ids=Some((_c, _e) => {
+        (app.any)()
+        ["r1"]
+      }),
+      compute=async fn(ctx, _h) {
+        write(ctx, "compute")
+        Async(args=Json::null(), freshness_key=None)
+      },
+      async_return=async fn(rctx, _r, _a) {
+        write(rctx.comp_ctx, "async_return")
+        Mutations
+      },
+    )
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(def)
+    let own_handle = @async_computations.AsyncComputationHandle::new(def)
+    engine.attach(ctrl)
+    ctrl.register_async_hook(app)
+    app.any = () => {
+      let seen : Array[@runtime.ComputationTarget] = [
+        def.target,
+        @runtime.ComputationHandle::target(own_handle),
+      ]
+      for h in registry.registered_handles() {
+        seen.push(h.target())
+      }
+      for t in seen {
+        if t is Properties(properties~, ..) {
+          widened.val += 1
+          properties.push("note")
+        }
+      }
+      for k in kept {
+        k.push("note")
+      }
+    }
+    println("ZQ widened | \{name} | setup: " + zq_try(async fn() {
+      ctrl.setup()
+      "ok"
+    }))
+    let writer = ctrl.test_writer(@test_support.TestCap::mint())
+    println("ZQ widened | \{name} | create: " + zq_try(async fn() {
+      ignore(writer.create_fact("Acct", Map([("id", zq_t("r1"))])))
+      "ok"
+    }))
+    println("ZQ widened | \{name} | deliver: " + zq_try(async fn() {
+      let got : Array[String] = []
+      for t in engine.list_tasks(db, "parts") {
+        ignore(engine.complete_task_as_worker(db, "parts", t.id, Json::null()))
+        got.push(zq_d(engine.handle_async_return(ctrl, "parts", t.id)))
+      }
+      got.join(" ")
+    }))
+    println(
+      "ZQ widened | \{name} | arrays reached \{widened.val > 0}, targets given to the hook \{app.targets > 0} | " +
+      zq_rows(db).filter(r => r.has_prefix("Acct")).join(" // "),
+    )
+  }
+  let lite = @driver.SqliteDriver::open_memory()
+  one("sqlite", lite)
+  @driver.DatabaseDriver::close(lite)
+  @driver.with_isolated_pg_db("zq_wide", async fn(pg) { one("pg", pg) })
+}
+
+///|
+/// A handler that runs after the commit fails and names the old and the new
+/// value of a secret column. Whether the old one is known to be secret goes by
+/// whether the event has the whole old row.
+async test "zq secrets" {
+  let one = async fn(name : String, db : &@driver.DatabaseDriver, first : Array[String], change : (Array[String]) -> Unit, what : String) {
+    let schema = zq_schema(false)
+    let ctrl = @runtime.Controller::new(
+      schema,
+      db,
+      registry=@computations.builtin_computation_registry(schema),
+    )
+    let was = Ref("PLAIN-OLD")
+    ctrl.register_action("up", async fn(w, _ctx) {
+      if what.has_prefix("the action read it") {
+        was.val = match w.find_one("Extra", @storage.MatchExp::Eq("id", zq_t("r1"))) {
+          Some(r) => zq_d(r.get("token"))
+          None => "none"
+        }
+      }
+      ignore(w.update_fact("Extra", @storage.MatchExp::Eq("id", zq_t("r1")), Map([("token", zq_t("PLAIN-NEW"))])))
+    })
+    ctrl.register_post_commit("up", async fn(_c) { fail("was " + was.val + " is PLAIN-NEW") })
+    let def = @async_computations.AsyncComputationDef::new(
+      "parts",
+      Property(entity="Acct", property="name"),
+      data_dep_sources=first,
+      compute=async fn(_ctx, _host) { Skip },
+      async_return=async fn(_rctx, _r, _a) { NoOp },
+    )
+    let engine = @async_computations.AsyncComputationEngine::new()
+    engine.register(def)
+    engine.attach(ctrl)
+    ctrl.setup()
+    change(def.data_dep_sources)
+    ignore(ctrl.test_writer(@test_support.TestCap::mint()).create_fact("Extra", Map([("id", zq_t("r1")), ("token", zq_t("PLAIN-OLD"))])))
+    let said = zq_try(async fn() {
+      let r = ctrl.dispatch("up", @runtime.InteractionContext::new(payload=Map([("key", zq_t("k"))])))
+      zq_d(r.side_effect_results) + zq_d(r.error)
+    })
+    let rows = zq_rows(db).filter(r => r.contains("PLAIN-OLD") && !r.has_prefix("Extra"))
+    println("ZQ secrets | \{name} | \{what} | \{said} | rows with the old value \{rows.length()}")
+  }
+  let both = async fn(first : Array[String], change : (Array[String]) -> Unit, what : String) {
+    let lite = @driver.SqliteDriver::open_memory()
+    one("sqlite", lite, first.copy(), change, what)
+    @driver.DatabaseDriver::close(lite)
+    @driver.with_isolated_pg_db("zq_secret", async fn(pg) { one("pg", pg, first.copy(), change, what) })
+  }
+  both(["Acct.how"], _ => (), "the action read it; reads Acct.how")
+  both(["Acct.how", "Extra"], d => { ignore(d.pop()) }, "the action read it; reads Acct.how and Extra, Extra taken away after setup")
+  both(["Acct.how"], _ => (), "reads Acct.how")
+  both(["Acct.how"], d => d.push("Extra"), "reads Acct.how, Extra added after setup")
+  both(["Acct.how", "Extra"], _ => (), "reads Acct.how and Extra")
+  both(["Acct.how", "Extra"], d => { ignore(d.pop()) }, "reads Acct.how and Extra, Extra taken away after setup")
+}
