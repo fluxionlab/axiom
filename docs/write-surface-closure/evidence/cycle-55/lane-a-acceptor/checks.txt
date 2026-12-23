@@ -1,0 +1,28 @@
+# Run in clean clones of lane A at 8de71219 (src/ = 4219524).
+
+1. Derivation: P2_LOCK=<the lock of full runs> bash docs/write-surface-closure/evidence/cycle-54/lane-a/derive-m4.sh 4219524 <scratch dir>
+p1, exclusion carry, f15, b7, closing rows, carry, carry of the rows of step (8), m04-initial, ungated storage symbols, p2, ids, b3, batches: exit 0 each
+P2: 9 files, 97 tests on native and 97 on js, all passed
+Files that differ from the committed ones, three:
+  p1/chain/log.txt          the path of the clone, the seconds
+  closing-rows.txt          + TR-163 加闸 ok; 加闸 ok 69 -> 70
+  gates/m04-initial.txt     + TR-163 gated; distinct symbols 17 -> 18, ungated 0
+p1/read_sites_at.py with one line changed in a declaration that holds a judged site: "the declaration that holds it is there 0 times on HEAD; read it again"
+
+2. population.md
+regen.sh WORKTREE                                   identical; violations 0
+regen.sh WORKTREE, without classified.d/c55-a1.py   identical to population.md of 4219524b
+population/positions.py                             rows 27 errors 0
+scripts/changed_rows.py 4219524b 8de71219 <the 22>  22 rows changed, not dispatched 0, every former basis kept in front (the counterexample: TR-071 left out of the list, not dispatched 1)
+cite_check.py ... <batches.tsv of 4219524b> A1 A2   rows citing: 0
+cite_check.py ... <batches.tsv of 8de71219> A8 A11  only TR-130 (A11) cites TR-131 (A8), as batches.py says
+cited_decls.py ... c55-a1.py 4219524                77 declarations, text not found 0
+
+3. AGAIN: a file added to classified.d/, then regen.sh WORKTREE
+c56-x.py  AGAIN TR-135, class changed (locked, not dispatched)   population.md differs from WORKTREE; violations 0
+c55-a0.py AGAIN SC-007 (defined in c55-a1.py, read later)        population.md IDENTICAL, no error: the text is lost
+c56-x.py  AGAIN SC-006 (not adjudicated)                         AssertionError: SC-006
+c56-x.py  AGAIN TR-999                                           KeyError
+c56-x.py  AGAIN TR-150 (already in AGAIN of c55-a1.py)           AssertionError
+
+4. Two computations with one id: probes/ids.txt

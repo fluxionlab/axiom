@@ -1,0 +1,22 @@
+# src/ of 4219524, SQLite; native and js print the same.
+
+$ moon test --target native src/zz_acceptor_id_probe_test.mbt        (one-id-async-return_test.mbt.txt)
+# `Average` on the dictionary entry `avg` with the explicit id `Acct.name`; an asynchronous computation on the column Acct.name without an id.
+tasks 1
+compile accepts
+attached setup: DuplicateComputation("Acct.name")        <- one controller able to build both: refused
+return: Applied                                          <- a controller whose registry builds the Average only, engine not attached
+average of 4 and 6: Some(Float(503))                     <- async_return replaced the state of the Average; right is 5
+seen ["Some(Text(\"{\\\"sum\\\":4,\\\"count\\\":1}\"))"]          <- and read it before
+Total tests: 1, passed: 1, failed: 0.
+
+$ moon test --target native src/zz_acceptor_id_probe2_test.mbt       (one-id-two-controllers_test.mbt.txt)
+# `a` on the entity Made with the explicit id `Acct.name`, `b` on the column Acct.name without an id; two controllers of one schema and one
+# database, each with the factory of one of them.
+setup of a: accepted
+setup of b: accepted
+a counts Int(1)
+  timer [ "computation_timer:9:Acct.name:1:1:t:1:h", "Acct.name", "Made", 1000 ]
+b counts Int(2)                                          <- b goes on from the count a keeps
+  timer [ "computation_timer:9:Acct.name:1:1:t:1:h", "Acct.name", "Acct", 2000 ]     <- the one timer row, moved from a to b
+Total tests: 1, passed: 1, failed: 0.
