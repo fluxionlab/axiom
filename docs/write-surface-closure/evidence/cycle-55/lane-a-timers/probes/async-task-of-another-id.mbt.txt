@@ -1,0 +1,56 @@
+// Probe. Copy to src/migration/zz_probe_async_wbtest.mbt and run it alone; it
+// uses helpers of computation_replaced_wbtest.mbt.
+// `t` leaves a task that waits; `w` is declared in its place on the same column
+// with the same task table.
+
+///|
+async test "zz probe: a task of a computation that another id replaces" {
+  let kinds : Array[ComputationDecisionKind] = [Changed, StateOnly]
+  for decided in kinds {
+    for batch_size in rwa_batch_sizes {
+      iskm_on_both("zz_task", async fn(driver) {
+        let engine = MigrationEngine::new()
+        let on : @core.BindingTarget = Property(record="H1", property="answer")
+        let spec = crp_own(async_table="AnswerTasks")
+        let _ = engine.setup(
+          crp_controller(driver, [crp_bind("t", on, spec)]),
+          options=SetupMigrationOptions::install(),
+        )
+        // The table an attached engine would have made.
+        let v1 = crp_controller(driver, [crp_bind("t", on, spec)])
+        let storage = v1.storage(@kernel.Cap::mint())
+        for pair in collect_schema_async_task_targets(v1.schema) {
+          for ddl in compile_migration_async_task_table_ddl(storage.schema_dialect, driver.dialect(), pair.0, pair.1) {
+            let _ = driver.execute(ddl, [])
+          }
+        }
+        let _ = driver.execute("INSERT INTO \"AnswerTasks\" (\"status\", \"args\", \"freshness_key\", \"host_record_id\") VALUES ('success', '{}', 'k', 'h')", [])
+        let v2 = crp_controller(driver, [crp_bind("w", on, spec)])
+        let handlers = MigrationHandlers::new(
+          async_completion=Map([("default_async_handler", _ => None)]),
+        )
+        let r = try {
+          let diff = engine.generate_migration_diff(v2, handlers~)
+          // The answer about the outcome is asked for only if it is made anew.
+          let decisions = exec_test_build_decisions(
+            diff,
+            comp_overrides=Map([("w", decided)]),
+          ).filter(d => !(decided is StateOnly && d is AsyncCompletionHandler(..)))
+          let _ = engine.migrate(
+            v2,
+            options=MigrationOptions::new(
+              approved_diff=Some(approve_migration_diff(diff, decisions)),
+              batch_size~,
+              handlers~,
+            ),
+          )
+          "ok"
+        } catch {
+          e => @debug.to_string(e)
+        }
+        let left = driver.query("SELECT \"status\" FROM \"AnswerTasks\"", []).length()
+        println("\{decided.as_str()}, batches \{batch_size is Some(_)}: \{r}, tasks left \{left}")
+      })
+    }
+  }
+}

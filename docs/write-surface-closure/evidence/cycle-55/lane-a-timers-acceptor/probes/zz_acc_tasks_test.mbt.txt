@@ -1,0 +1,237 @@
+// Probes of the acceptance for asynchronous tasks across a migration.
+
+///|
+priv struct ZaComp {
+  id : String
+  target : @core.BindingTarget
+  table : String
+  version : String?
+}
+
+///|
+fn za_schema(comps : Array[ZaComp]) -> @core.Schema raise @core.SchemaError {
+  let columns = () => {
+    [
+      @core.Property::string("x", nullable=true),
+      @core.Property::string("a", nullable=true),
+      @core.Property::string("b", nullable=true),
+      @core.Property::string("c", nullable=true),
+    ]
+  }
+  @core.Schema::compile([
+    @core.SchemaModule::new(
+      "za",
+      entities=[
+        @core.Entity::new("Host", properties=columns()),
+        @core.Entity::new("Out", properties=columns()),
+      ],
+      relations=[
+        @core.Relation::new(
+          name=Some("OutLk"),
+          source="Host",
+          source_property="outs",
+          target="Host",
+          target_property="outs_of",
+          cardinality=ManyToMany,
+          properties=columns(),
+        ),
+      ],
+      dictionaries=[@core.RealDictionary::new("g", @core.ScalarType::String)],
+      computation_bindings=comps.map(c => {
+        @core.ComputationBinding::new(
+          id=Some(c.id),
+          target=c.target,
+          spec=Custom(
+            @core.CustomComputationSpec::new(
+              name="za",
+              attribute_query=if c.target is (Property(..) | Properties(..)) { ["x"] } else { [] },
+              data_deps=if c.target is (Property(..) | Properties(..)) {
+                []
+              } else {
+                [
+                  @core.DataDepSpec::new(
+                    "source",
+                    RecordDep(record_name="Host", attribute_query=["x"], match_exp=None),
+                  ),
+                ]
+              },
+              async_config=Some(@core.AsyncConfig::new(task_record_name=c.table)),
+            ),
+          ),
+          version=c.version,
+        )
+      }),
+    ),
+  ])
+}
+
+///|
+fn za_controller(
+  driver : &@driver.DatabaseDriver,
+  comps : Array[ZaComp],
+  applied : Array[String],
+) -> (@runtime.Controller, @axiom.AsyncComputationEngine) raise Error {
+  let schema = za_schema(comps)
+  let ctrl = @runtime.Controller::new(
+    schema,
+    driver,
+    registry=@computations.builtin_computation_registry(schema),
+  )
+  let engine = @axiom.AsyncComputationEngine::new()
+  for c in comps {
+    let by_row = c.target is (Property(..) | Properties(..))
+    engine.register(
+      @axiom.AsyncComputationDef::new(
+        c.id,
+        @runtime.ComputationTarget::of_binding_target(c.target),
+        config=@core.AsyncConfig::new(task_record_name=c.table),
+        data_dep_sources=if by_row { ["Host.x"] } else { ["Host"] },
+        watched_properties=Map([("Host", ["x"])]),
+        skip_setup_init=Some(true),
+        resolve_target_ids=if by_row { Some((_ctx, event) => [event.record_id]) } else { None },
+        compute=fn(_ctx, _host) {
+          @axiom.AsyncComputeOutcome::Async(args=Json::string(c.id), freshness_key=None)
+        },
+        async_return=fn(_ctx, _result, args) {
+          applied.push("\{args.stringify()} to \{c.id}")
+          @axiom.AsyncReturnApplyResult::NoOp
+        },
+      ),
+    )
+  }
+  engine.attach(ctrl)
+  (ctrl, engine)
+}
+
+///|
+/// The rows of the task table, all columns.
+async fn za_rows(driver : &@driver.DatabaseDriver, table : String) -> Array[String] raise Error {
+  driver
+  .query("SELECT * FROM \"\{table}\" ORDER BY \"id\"", [])
+  .map(r => Debug::to_repr(r.values).to_string())
+}
+
+///|
+fn za_c(id : String, target : @core.BindingTarget, table : String, version? : String) -> ZaComp {
+  { id, target, table, version, }
+}
+
+///|
+/// Migrates with `unchanged` for every computation that is asked about.
+async fn za_keep(ctrl : @runtime.Controller, batch : Int32?) -> Unit raise Error {
+  let engine = @migration.MigrationEngine::new()
+  let diff = engine.generate_migration_diff(ctrl)
+  let decisions : Array[@migration.MigrationDecision] = []
+  for asked in diff.required_decisions {
+    if asked is Computation(id~, data_context~, reason~, ..) {
+      decisions.push(Computation(id~, data_context~, decision=Unchanged, reason~))
+    }
+  }
+  let _ = engine.migrate(
+    ctrl,
+    options=@migration.MigrationOptions::new(
+      approved_diff=Some(@migration.approve_migration_diff(diff, decisions)),
+      batch_size=batch,
+    ),
+  )
+}
+
+///|
+async test "zz tasks go by id and target" {
+  let on = (p : String) => ctm_column("Host", p)
+  let two = (ps : Array[String]) => @core.BindingTarget::Properties(record="Host", properties=ps)
+  // Name, before, after, the tables whose open tasks go; the others keep every row.
+  let cases : Array[(String, Array[ZaComp], Array[ZaComp], Array[String])] = [
+    ("A1 another id, a table by name", [za_c("t", on("a"), "Jobs")], [za_c("w", on("a"), "Jobs")], ["Jobs"]),
+    ("A1 the table goes to another target", [za_c("t", on("a"), "Jobs")], [za_c("w", on("b"), "Jobs")], ["Jobs"]),
+    ("A1 the same id moves with the table", [za_c("t", on("a"), "Jobs")], [za_c("t", on("b"), "Jobs")], ["Jobs"]),
+    (
+      "A2 one of three",
+      [za_c("t", on("a"), "J1"), za_c("k", on("b"), "J2"), za_c("v", on("c"), "J3")],
+      [za_c("w", on("a"), "J1"), za_c("k", on("b"), "J2", version="2"), za_c("v", on("c"), "J3")],
+      ["J1"],
+    ),
+    (
+      "A2 one of three is gone",
+      [za_c("t", on("a"), "J1"), za_c("k", on("b"), "J2"), za_c("v", on("c"), "J3")],
+      [za_c("k", on("b"), "J2", version="2"), za_c("v", on("c"), "J3")],
+      ["J1"],
+    ),
+    ("A3 entry", [za_c("t", Global("g"), "J1")], [za_c("w", Global("g"), "J1")], ["J1"]),
+    ("A3 entity", [za_c("t", Entity("Out"), "J1")], [za_c("w", Entity("Out"), "J1")], ["J1"]),
+    ("A3 relation", [za_c("t", Relation("OutLk"), "J1")], [za_c("w", Relation("OutLk"), "J1")], ["J1"]),
+    ("A3 columns", [za_c("t", two(["a", "b"]), "J1")], [za_c("w", two(["a", "b"]), "J1")], ["J1"]),
+    ("A3 entity stays", [za_c("t", Entity("Out"), "J1")], [za_c("t", Entity("Out"), "J1", version="2")], []),
+    ("A3 columns in another order", [za_c("t", two(["a", "b"]), "J1")], [za_c("t", two(["b", "a"]), "J1", version="2")], []),
+    ("A3 columns, default table, in another order", [za_c("t", two(["a", "b"]), "")], [za_c("t", two(["b", "a"]), "", version="2")], []),
+  ]
+  let wrong : Array[String] = []
+  let runs = cases.map(c => (c.0, c.1, c.2, c.3, Some(@migration.ComputationDecisionKind::StateOnly)))
+  // `k` is asked anew when it is made anew, so its table is emptied then.
+  let three = cases[3]
+  runs.push(("A2 one of three, as recommended", three.1, three.2, ["J1", "J2"], None))
+  let k = three.1[1]
+  runs.push(("A2 only a version, unchanged", three.1, [three.1[0], { ..k, version: Some("2") }, three.1[2]], [], Some(Unchanged)))
+  for case in runs {
+    let (name, earlier, later, gone, decided) = case
+    for batch in zz_batches {
+      css_on_both("zz_a", async fn(driver) {
+        let (v1, old) = za_controller(driver, earlier, [])
+        let _ = @migration.MigrationEngine::new().setup(v1, options=@migration.SetupMigrationOptions::install())
+        let writer = v1.test_writer(@test_support.TestCap::mint())
+        for row in ["r1", "r2"] {
+          let _ = writer.create_fact("Host", Map([("id", css_text(row)), ("x", css_text("1"))]))
+        }
+        let table_of = (e : ZaComp) => old.task_table_name(e.id)
+        let before = []
+        for e in earlier {
+          let t = table_of(e)
+          // The first one is answered.
+          let _ = old.complete_task_as_worker(driver, e.id, old.list_tasks(driver, e.id)[0].id, Json::string("r"))
+          before.push((t, za_rows(driver, t), old.list_tasks(driver, e.id).map(x => x.id), e.id))
+        }
+        let applied = []
+        let outcome = css_outcome(async fn() raise Error {
+          let (v2, engine) = za_controller(driver, later, applied)
+          if decided is Some(Unchanged) {
+            za_keep(v2, batch)
+          } else {
+            ctm_migrate(v2, batch, decided?)
+          }
+          let seen = []
+          for b in before {
+            let after = za_rows(driver, b.0)
+            seen.push("\{b.0} \{b.1.length()} -> \{after.length()}")
+            let expected = if gone.contains(b.0) { [] } else { b.1 }
+            if b.1.is_empty() || after != expected { wrong.push("\{name}: \{b.0}") }
+          }
+          // The worker of the version before comes back with its numbers.
+          let late = []
+          for b in before {
+            for id in b.2 {
+              late.push(old.complete_task_as_worker(driver, b.3, id, Json::string("late")))
+            }
+          }
+          for l in later {
+            for b in before {
+              for id in b.2 {
+                if engine.task_table_name(l.id) == b.0 {
+                  let _ = engine.handle_async_return(v2, l.id, id)
+                }
+              }
+            }
+          }
+          for a in applied {
+            if !later.iter().any(l => a == "\"\{l.id}\" to \{l.id}") { wrong.push("\{name}: \{a}") }
+          }
+          zz_say(name, batch, driver, "\{seen}, a late worker writes \{late}, applied \{applied}")
+        })
+        if outcome != "accepted" {
+          wrong.push(name)
+          zz_say(name, batch, driver, outcome)
+        }
+      })
+    }
+  }
+  println("ZZ| tasks wrong: \{wrong}")
+}

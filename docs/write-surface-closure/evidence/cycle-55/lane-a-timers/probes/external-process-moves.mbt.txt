@@ -1,0 +1,62 @@
+// Probe. Copy to src/zz_probe_ep_test.mbt and run it alone; it uses helpers of
+// computation_timer_migration_test.mbt.
+// A process of the same name has another host record later, with a row of the
+// same id. Is the outcome of the later attempt taken?
+
+///|
+async test "zz probe: an external process whose host is another record later" {
+  let schema = (host : String) => {
+    let record = (name : String) => {
+      @core.Entity::new(name, properties=[
+        @core.Property::string("status", nullable=true),
+        @core.Property::int(
+          "fence",
+          default_value=Some(@core.DefaultValueSpec::Literal(Json::number(0.0))),
+        ),
+      ])
+    }
+    @core.Schema::compile([
+      @core.SchemaModule::new("ze", entities=[record("HA"), record("HB")], external_processes=[
+        @core.ExternalProcessSpec::new(
+          name="p",
+          host_entity=host,
+          attempt_fence_property="fence",
+          outbox_topic="p",
+          timeout_ms=Some(1_000L),
+          on_completed=[
+            @core.FieldPatchSpec::new(
+              property="status",
+              expr=@core.FieldPatchExpr::Literal(Json::string("done")),
+            ),
+          ],
+        ),
+      ]),
+    ])
+  }
+  for later in ["HA", "HB"] {
+    css_on_both("ze", async fn(driver) {
+      let settle = async fn(schema : @core.Schema, host : String, migrate : Bool) -> String raise Error {
+        let rt = @axiom.new_managed_controller(schema, driver, clock=@runtime.ManualClock::new(initial_ms=100L))
+        if migrate {
+          ctm_migrate(rt.controller, None)
+        } else {
+          let _ = @migration.MigrationEngine::new().setup(
+            rt.controller,
+            options=@migration.SetupMigrationOptions::install(),
+          )
+          for name in ["HA", "HB"] {
+            let _ = rt.controller
+              .test_writer(@test_support.TestCap::mint())
+              .create_fact(name, Map([("id", css_text("r1"))]))
+          }
+        }
+        // The first attempt on the row, as if dispatched.
+        let _ = driver.execute("UPDATE \"\{host}\" SET \"fence\" = 1, \"status\" = NULL WHERE \"id\" = 'r1'", [])
+        let out = rt.settle_external_process("p", "r1", 1L, Completed(Map([])))
+        let row = rt.controller.find_records(host)[0]
+        "\{host}: \{if out is Applied(..) { "applied" } else { @debug.to_string(out) }}, status \{Debug::to_repr(row.get("status"))}"
+      }
+      println(settle(schema("HA"), "HA", false) + " / then " + settle(schema(later), later, true))
+    })
+  }
+}

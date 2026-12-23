@@ -1,0 +1,64 @@
+commit 261d8e58
+== none
+-- native
+Total tests: 3, passed: 3, failed: 0.
+-- js
+Total tests: 3, passed: 3, failed: 0.
+# (this one by itself, once its substitution had been corrected)
+== no timer is passed on
+-- native
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 0, failed: 3.
+-- js
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 0, failed: 3.
+== the hooks are asked what they need of a row
+-- native
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.
+== a simulation tells of timers
+-- native
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.
+== the context of batches, place 0, as before
+-- native
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 2, failed: 1.
+== the context of batches, place 1, as before
+-- native
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 1, failed: 2.
+-- js
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 1, failed: 2.
+== no table for a RealTime computation
+-- native
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 1, failed: 2.
+-- js
+("a timer set in a migration that fails is gone with the row it is for, and set once when the migration goes on") failed
+("a RealTime computation that a migration makes anew ticks when it is due") failed
+Total tests: 3, passed: 1, failed: 2.
+== no table for a computation of an application
+-- native
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.
+-- js
+("a migration tells the hooks of the timers its computations set, once each, and of nothing else") failed
+Total tests: 3, passed: 2, failed: 1.

@@ -1687,7 +1687,8 @@ async fn invalidate_async_tasks_for_target_in_tx(
 
 ///|
 /// Invalidates old unapplied (`pending`/`success`) tasks for every v1 async computation that
-/// was removed, switched to synchronous, or moved to a different `task_record_name` in v2.
+/// was removed, switched to synchronous, moved to a different `task_record_name` or followed
+/// by a computation of another id on its target in v2: an answer goes to the one that asked.
 /// Runs even when `rebuild_plan` is empty (e.g., async computation removal).
 async fn invalidate_retired_async_task_tables_in_tx(
   tx : &@driver.TransactionConn,
@@ -1712,7 +1713,7 @@ async fn invalidate_retired_async_task_tables_in_tx(
     let should_invalidate = match next_by_ctx.get(prev_c.data_context) {
       None => true
       Some(next_c) =>
-        if !next_c.is_async {
+        if !next_c.is_async || next_manifest.lacks(prev_c) {
           true
         } else {
           extract_manifest_async_task_table(next_c) != Some(old_tbl)
@@ -3439,8 +3440,8 @@ async fn run_migration_recomputations_in_tx(
       rebuild_plan,
     ),
   )
-  clear_state_of_earlier_targets_in_tx(
-    controller, tx, previous_manifest, next_manifest,
+  clear_leavings_of_earlier_targets_in_tx(
+    controller, tx, previous_manifest, next_manifest, catalog_in_tx,
   )
 
   if rebuild_plan.length() == 0 {
@@ -4062,13 +4063,24 @@ async fn run_migration_recomputations_in_tx(
       )
     }
 
-    let comp_ctx = @runtime.ComputationContext::new(
-      @kernel.Cap::mint(),
-      storage=controller.storage(@kernel.Cap::mint()),
-      tx~,
-      now_ms=tx_now_ms,
-      active_owner=Some(@runtime.ComputationOwner::of_handle(handle)),
-    )
+    let handle_owner = @runtime.ComputationOwner::of_handle(handle)
+    let comp_ctx = if audit is Some({ mode: Simulate, .. }) {
+      // Nothing a simulation does stays, so nobody is told of a timer.
+      @runtime.ComputationContext::new(
+        @kernel.Cap::mint(),
+        storage=controller.storage(@kernel.Cap::mint()),
+        tx~,
+        now_ms=tx_now_ms,
+        active_owner=Some(handle_owner),
+      )
+    } else {
+      controller.rebuild_context(
+        @kernel.Cap::mint(),
+        tx~,
+        now_ms=tx_now_ms,
+        owner=handle_owner,
+      )
+    }
 
     match target {
       @runtime.ComputationTarget::Global(_)
