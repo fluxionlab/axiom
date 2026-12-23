@@ -1,0 +1,61 @@
+# every block of the eleven files: CHANGED = the step changed or added lines in the block, helper = only something it uses, same = neither
+# mine = how many runs of own.txt and worker-sample.txt it failed in; worker = the same in the stored outputs of the worker
+# src/action_context_kept_test.mbt
+   same    | mine 0 | worker {'proofs.txt': 2} | kept action context: closed for what runs after the action in its transaction
+   same    | mine 0 | worker {'proofs.txt': 2} | kept action context: every method is closed
+   CHANGED | mine 6 | worker {'proofs.txt': 2} | kept action context: a write is running when the action ends
+   CHANGED | mine 4 | worker {'proofs.txt': 2} | kept action context: closed when the action failed or was cancelled
+# src/async_cleanup_admits_every_definition_test.mbt
+   CHANGED | mine 2 | worker - | a cleanup is refused for the second definition before it deletes tasks of the first
+# src/async_task_table_name_of_a_dictionary_or_base_test.mbt
+   CHANGED | mine 6 | worker - | a migration makes no task table named as a dictionary
+   CHANGED | mine 6 | worker - | a task table is not named as the framework names the rows of a merged entity or relation
+# src/computation_context_kept_test.mbt
+   helper  | mine 7 | worker {'variants-loan.txt': 2, 'variants-places.txt': 31} | kept computation context: closed after every callback that is given one
+   helper  | mine 0 | worker {'variants-loan.txt': 2, 'variants-places.txt': 9} | kept computation context: closed after every callback of a migration
+   helper  | mine 6 | worker {'variants-loan.txt': 2, 'variants-places.txt': 29} | kept computation context: every method is closed
+   CHANGED | mine 7 | worker {'variants-loan.txt': 4, 'variants-places.txt': 8, 'proofs.txt': 2} | kept computation context: closed when the callback failed or was cancelled
+   CHANGED | mine 14 | worker {'variants-loan.txt': 12, 'variants-places.txt': 5, 'proofs.txt': 2} | kept computation context: an operation is running when the callback ends
+   CHANGED | mine 3 | worker {'variants-loan.txt': 2, 'variants-places.txt': 3, 'proofs.txt': 2} | kept computation context: a result is delivered, and an operation is running when async_return ends
+   CHANGED | mine 5 | worker {'variants-loan.txt': 4, 'variants-places.txt': 2, 'proofs.txt': 2} | kept computation context: closed for the callback of another computation it was handed on to
+   CHANGED | mine 5 | worker {'variants-loan.txt': 4, 'variants-places.txt': 2, 'proofs.txt': 2} | kept computation context: an operation of the callback it was handed on to is running when the call ends
+# src/computations/sequence_reserve_transaction_test.mbt
+   CHANGED | mine 2 | worker {'proofs.txt': 2} | sequence reservation: a cancelled one leaves no transaction open (SQLite)
+   CHANGED | mine 2 | worker {'proofs.txt': 1} | sequence reservation: one cancelled while it waits for a lock gives its connection back (PostgreSQL)
+   helper  | mine 2 | worker - | sequence reservation: what is retried and what is raised
+# src/driver/commit_answered_with_the_conflict_test.mbt
+   CHANGED | mine 6 | worker {'proofs.txt': 2} | commit: every conflict stays one, and no text of the failure is repeated
+# src/runtime/business_transaction_cancelled_test.mbt
+   helper  | mine 2 | worker {'proofs.txt': 2} | cancelled in a business transaction: rolled back under Continue, and the transaction goes on
+   helper  | mine 2 | worker {'proofs.txt': 2} | cancelled in a business transaction: a dispatch under Abort leaves nothing to commit
+   helper  | mine 4 | worker {'proofs.txt': 2} | cancelled in a business transaction: a savepoint that cannot be rolled back
+   CHANGED | mine 2 | worker {'proofs.txt': 2} | cancelled in a business transaction: with_savepoint cannot roll back
+   CHANGED | mine 2 | worker {'proofs.txt': 1} | cancelled in a business transaction: while a statement waits for a lock (PostgreSQL)
+# src/runtime/business_transaction_running_dispatch_test.mbt
+   CHANGED | mine 2 | worker {'variants-lane-b.txt': 9} | running dispatch: its scope is refused while it waits for the next attempt
+   helper  | mine 2 | worker {'variants-lane-b.txt': 2} | running dispatch: not tried again where its savepoint could not be rolled back
+   CHANGED | mine 4 | worker {'variants-lane-b.txt': 6, 'variants-repeated.txt': 1} | running dispatch: left behind, it keeps the known secret values out of its error
+   CHANGED | mine 4 | worker {'variants-lane-b.txt': 8, 'proofs.txt': 2} | running dispatch: left behind by a savepoint while it waits for the next attempt
+# src/runtime/business_transaction_running_read_test.mbt
+   helper  | mine 2 | worker {'variants-lane-b.txt': 22, 'proofs.txt': 2} | running read: no dispatch and no savepoint begins beside it, whichever it is
+   helper  | mine 2 | worker {'variants-lane-b.txt': 6, 'proofs.txt': 2} | running read: what a dispatch refused beside it leaves
+   helper  | mine 0 | worker {'variants-lane-b.txt': 2} | running read: once it has failed or was cancelled, the scope is free
+   helper  | mine 6 | worker {'variants-lane-b.txt': 8, 'proofs.txt': 2} | running read: left behind by a savepoint
+   CHANGED | mine 6 | worker {'variants-lane-b.txt': 20, 'variants-repeated.txt': 1, 'proofs.txt': 2} | running read: left behind by the body
+   helper  | mine 0 | worker {'variants-lane-b.txt': 4, 'proofs.txt': 2} | running read: every row it says is locked is
+# src/runtime/business_transaction_savepoint_scope_test.mbt
+   helper  | mine 0 | worker {'variants-lane-b.txt': 4, 'variants-repeated.txt': 1, 'proofs.txt': 2} | savepoint scope: another task uses the scope a savepoint is open on
+   helper  | mine 0 | worker {'variants-lane-b.txt': 4, 'variants-repeated.txt': 1, 'proofs.txt': 2} | savepoint scope: two tasks, each with a savepoint, the later one fails first
+   helper  | mine 2 | worker {'variants-lane-b.txt': 11, 'proofs.txt': 2} | savepoint scope: closed once its savepoint has ended
+   helper  | mine 2 | worker {'variants-lane-b.txt': 8, 'variants-repeated.txt': 1, 'proofs.txt': 2} | savepoint scope: nested, every scope around the innermost is refused
+   helper  | mine 0 | worker {'variants-lane-b.txt': 6, 'variants-repeated.txt': 1, 'proofs.txt': 2} | savepoint scope: every method is refused
+   CHANGED | mine 2 | worker {'variants-lane-b.txt': 4, 'proofs.txt': 2} | savepoint scope: a task its callback left behind
+   helper  | mine 0 | worker {'variants-lane-b.txt': 2} | savepoint scope: a transaction that cannot commit is so in every scope
+   CHANGED | mine 6 | worker {'variants-lane-b.txt': 8, 'variants-repeated.txt': 1, 'proofs.txt': 2} | savepoint scope: while the savepoint is being ended, neither its scope nor the one around it can be used
+   helper  | mine 0 | worker {'variants-lane-b.txt': 6} | savepoint scope: no name is given twice in a transaction
+# src/runtime/business_transaction_scope_kept_test.mbt
+   helper  | mine 2 | worker {'proofs.txt': 2} | kept scope: closed for an audit callback and after the commit
+   helper  | mine 0 | worker {'variants-lane-b.txt': 1, 'proofs.txt': 2} | kept scope: refused from inside a dispatch of the transaction
+   helper  | mine 0 | worker {'proofs.txt': 2} | kept scope: a dispatch that is rolled back takes nothing announced with it
+   CHANGED | mine 4 | worker {'proofs.txt': 2} | kept scope: a task the body left behind
+   helper  | mine 0 | worker {'variants-repeated.txt': 1, 'proofs.txt': 2} | kept scope: a dispatch refused for its options fails as any other

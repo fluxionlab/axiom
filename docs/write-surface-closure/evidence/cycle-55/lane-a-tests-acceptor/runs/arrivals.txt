@@ -82,7 +82,7 @@
 == running read: left behind by a savepoint
     Total tests: 1, passed: 1, failed: 0.
 == running read: left behind by the body
-   KILLED after 60 s 
+   KILLED after 60 s
 == running read: every row it says is locked is
     [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:577 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
 == running read: no dispatch and no savepoint begins beside it, whichever it is
@@ -94,6 +94,6 @@
 == running read: left behind by a savepoint
     Total tests: 1, passed: 1, failed: 0.
 == running read: left behind by the body
-   KILLED after 60 s 
+   KILLED after 60 s
 == running read: every row it says is locked is
     [fluxionlab/axiom] test runtime/business_transaction_running_read_test.mbt:577 ("running read: every row it says is locked is") failed: fluxionlab/axiom/runtime.RuntimeError.ActionFailed | Total tests: 1, passed: 0, failed: 1.
