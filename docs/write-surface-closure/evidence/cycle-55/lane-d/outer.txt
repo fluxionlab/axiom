@@ -1,0 +1,11 @@
+# clone of 887e0591
+native src/migration/v2_modular_migration_contract_wbtest.mbt: Total tests: 6, passed: 6, failed: 0. 
+native src/migration/state_machine_and_audit_contract_wbtest.mbt: Total tests: 2, passed: 2, failed: 0. 
+native src/computations/v2_sequence_range_and_realtime_timer_test.mbt: Total tests: 4, passed: 4, failed: 0. 
+native src/computations/v2_record_state_machine_fuzz_test.mbt: Total tests: 3, passed: 3, failed: 0. 
+native src/computations/realtime_dict_custom_contract_test.mbt: Total tests: 12, passed: 12, failed: 0. 
+js src/migration/v2_modular_migration_contract_wbtest.mbt: Total tests: 6, passed: 6, failed: 0. 
+js src/migration/state_machine_and_audit_contract_wbtest.mbt: Total tests: 2, passed: 2, failed: 0. 
+js src/computations/v2_sequence_range_and_realtime_timer_test.mbt: Total tests: 4, passed: 4, failed: 0. 
+js src/computations/v2_record_state_machine_fuzz_test.mbt: Total tests: 3, passed: 3, failed: 0. 
+js src/computations/realtime_dict_custom_contract_test.mbt: Total tests: 12, passed: 12, failed: 0. 

@@ -1,0 +1,42 @@
+# o_reg.py on 2a58aec5. Seven of 11 caught; the four MISSED are the gap in acceptance.md (probes/own-untold.txt).
+# The last one did not compile at first and was run again.
+the fix	native	green	Total tests: 20, passed: 20, failed: 0
+the fix	js	green	Total tests: 20, passed: 20, failed: 0
+own: a hook nobody told is let through	native	MISSED	Total tests: 20, passed: 20, failed: 0
+own: a hook nobody told is let through	js	MISSED	Total tests: 20, passed: 20, failed: 0
+own: only the first registration counts	native	caught	Total tests: 6, passed: 2, failed: 4
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+own: only the first registration counts	js	caught	Total tests: 6, passed: 2, failed: 4
+own: only the last registration counts	native	caught	Total tests: 6, passed: 3, failed: 3
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+own: only the last registration counts	js	caught	Total tests: 6, passed: 3, failed: 3
+own: only the last controller it was attached to counts	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+own: only the last controller it was attached to counts	js	caught	Total tests: 6, passed: 5, failed: 1
+own: only an erasure hook is told, not the other way round	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+own: only an erasure hook is told, not the other way round	js	caught	Total tests: 6, passed: 5, failed: 1
+own: a schema at hand is not looked at, only what is known	native	caught	Total tests: 6, passed: 2, failed: 4
+	engine registration: called for another controller, an engine looks at the schema it can see
+	engine registration: the outbox, given to two controllers in every way and order
+	engine registration: the processes, given to two controllers in every way and order
+	engine registration: the triggers, given to two controllers in every way and order
+own: a schema at hand is not looked at, only what is known	js	caught	Total tests: 6, passed: 2, failed: 4
+own: the outbox: on_setup answers for registering	native	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the outbox: on_setup answers for registering	js	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the triggers: on_setup answers for registering	native	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the triggers: on_setup answers for registering	js	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the processes: on_setup answers for registering	native	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the processes: on_setup answers for registering	js	MISSED	Total tests: 20, passed: 20, failed: 0
+own: the triggers: before_commit looks after the first write	native	caught	Total tests: 6, passed: 4, failed: 2
+	engine registration: a trigger of the same name does not reach the row of another entity
+	engine registration: the triggers, given to two controllers in every way and order
+own: the triggers: before_commit looks after the first write	js	caught	Total tests: 6, passed: 4, failed: 2
+own: an erasure goes by where the engine was attached	native	caught	Total tests: 6, passed: 5, failed: 1
+	engine registration: the outbox, given to two controllers in every way and order
+own: an erasure goes by where the engine was attached	js	caught	Total tests: 6, passed: 5, failed: 1

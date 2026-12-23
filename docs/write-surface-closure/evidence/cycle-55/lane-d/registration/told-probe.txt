@@ -1,0 +1,55 @@
+# told-probe.mbt.txt put into src/ of d558cda7; it uses the helpers of src/engine_registration_test.mbt. SQLite. native; js prints the same lines. Shortened.
+# 1: the application itself calls on_registered, then registers the engine. A schema that differs anywhere is refused everywhere; none can be made up for.
+# 2: fail_outbox of an engine that was given to no controller, after the application called on_registered itself.
+# 3: a hook of the application at `other` hands its calls on to an engine, all but on_registered. The engine is known nowhere, attached to `own`, or
+#    itself registered at `own`. In the last case a commit without phase 1 is written by the engine's declarations: before_commit gets a transaction only.
+ZZ 1 told own by the application, registered at own | OutboxEngine | a commit | went through; changed -[] +[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLAIN-HOLDER") id=Text("j
+ZZ 1 told own by the application, registered at own | OutboxEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLAIN-HOLDER"
+ZZ 1 told own by the application, registered at own | OutboxEngine | an erasure of a row that is gone | went through; changed -[_Outbox_ acked_at_ms=Null attempts=Int(0) available_at_ms=Int(1000) created_at_ms=Int(1000) interactio
+ZZ 1 told own by the application, registered at other | OutboxEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at other | OutboxEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at other | OutboxEngine | an erasure of a row that is gone | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | OutboxEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | OutboxEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | OutboxEngine | an erasure of a row that is gone | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | OutboxEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | OutboxEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | OutboxEngine | an erasure of a row that is gone | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at own | ScheduledTriggerEngine | a commit | went through; changed -[] +[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLAIN-HOLDER") 
+ZZ 1 told own by the application, registered at own | ScheduledTriggerEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLA
+ZZ 1 told own by the application, registered at other | ScheduledTriggerEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at other | ScheduledTriggerEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | ScheduledTriggerEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | ScheduledTriggerEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | ScheduledTriggerEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | ScheduledTriggerEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at own | ExternalProcessEngine | a commit | went through; changed -[] +[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLAIN-HOLDER") i
+ZZ 1 told own by the application, registered at own | ExternalProcessEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(0) code=Text("c") due_at=Int(9000) holder=Text("PLAI
+ZZ 1 told own by the application, registered at other | ExternalProcessEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told own by the application, registered at other | ExternalProcessEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | ExternalProcessEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at own | ExternalProcessEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | ExternalProcessEngine | a commit | refused: was built from another ... nothing changed
+ZZ 1 told other by the application, registered at other | ExternalProcessEngine | a commit without phase 1 | refused: was built from another ... nothing changed
+ZZ 2 given to nobody, told nothing by the application | OutboxEngine | fail_outbox | refused: has not been compared ... nothing changed
+ZZ 2 given to nobody, told own by the application | OutboxEngine | fail_outbox | went through; changed -[_Outbox_ acked_at_ms=Null attempts=Int(0) available_at_ms=Int(1000) created_at_ms=Int(1000) interaction_name=Text("make_host"
+ZZ 2 given to nobody, told other by the application | OutboxEngine | fail_outbox | refused: was built from another ... nothing changed
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit | refused: has not been compared ... nothing changed
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | OutboxEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int(1) code=
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit | refused: has not been compared ... nothing changed
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | ScheduledTriggerEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=In
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit | refused: has not been compared ... nothing changed
+ZZ 3 nowhere, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 attached to own, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit without phase 1 | refused: has not been compared ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit | refused: was built from another ... nothing changed
+ZZ 3 registered at own, called by a hook of the application at other that does not hand on on_registered | ExternalProcessEngine | a commit without phase 1 | went through; changed -[Host alias=Text("PLAIN-ALIAS") attempt_fence=Int
+Total tests: 1, passed: 1, failed: 0.

@@ -41,7 +41,7 @@ fix-commit: 1b0946211e2dffc2196966a5c5f8dc6b45db541e
   | `src/runtime/protocol.mbt:1597` `resolve_schema_handles` 第一处 `push` | 经加闸的 `register_handle` 直接注册的 handle；非测试调用点只有 `Controller::register_computation` 转交自己的能力参数（A3 节），内核不再代调用方铸造 | covered by gate（第 41 圈的编译失败对照） |
   | `src/runtime/protocol.mbt:1613` 同函数第二处 `push` | 经 `register_declared_handle` 交来的 handle：读一次 `target()`、`id()`，要求 schema 在该目标上有异步计算绑定，钉住 | covered（`async_declared_target_test.mbt` 前两个测试；`computation_handle_id_pinning_test.mbt`） |
   | `src/runtime/protocol.mbt:1632` 同函数第三处 `push` | 工厂一路，`build_handle_from_binding` 对照并钉住 | covered（上一条目；`id()` 的钉住由 `computation_handle_id_pinning_test.mbt` 补上） |
-  | `src/async_computations/engine.mbt:859` `handle_async_return` 的 `active_owner=Some(entry.def.target)` | 引擎在 `register` 时复制的目标；应用结果之前对照 schema（`:649`） | covered（`async_declared_target_test.mbt` 第三、四个测试） |
+  | `src/async_computations/engine.mbt:859` `handle_async_return` 的 `active_owner=Some(entry.def.target)` | 引擎在 `register` 时复制的目标；应用结果之前对照 schema（`:649`） | covered（`async_declared_target_test.mbt` 第三、四个测试）。引擎的 handle 当时仍把这个数组交给应用，见 `2026-12-23-async-target-array-reaches-the-application.md` |
   | `src/runtime/scheduler.mbt` 三处 `with_owner_scope`、`src/migration` 三处 `active_owner=Some(target)` | 来自 `resolve_schema_handles` 的结果，与上三行同一来源 | covered by construction |
 
 - red-first 证明（修复后；命令与结果）：
