@@ -11,6 +11,7 @@
 | `f70e0254` | 被撤回的计时器写里，钩子建的宿主也登记机密值 |
 | `dbed6b68` | 借期已经结束的上下文先报「已关闭」，再判断准不准写（`f61c84dd` 把次序弄反了，由已有的测试查出） |
 | `a15a2afc`、`0d039158`、`8ee1e25e` | 只有测试：给存活的变体 R12、R23、R24 补断言；计算一侧每一格换新的存储，`set_internal_state` 才在每条语句上都停过 |
+| `b6663a91` 与其后一次 | 只有文档：台账、普查、变体、红绿、开销与本提案；其后一次按顾问的意见改正 |
 
 台账：`docs/escaped-defects/2026-12-23-half-of-a-failed-write-is-committed.md`。
 
@@ -39,11 +40,14 @@
 
 **写方法。** 每个方法发几条语句、在每一条上停下留下什么，修复前后逐格见 `probes/survey.txt`（探针 `probes/survey.sh`）。共 37 种情形（动作 13，计算 24；接口文件里 9 个与 19 个写方法都在内），两种数据库各一遍，native 与 js 结果相同：
 
-- 一次写发 1 到 12 条语句。动作：`create_fact` 1 条，关系的建与删 1 到 2 条，原子写 2 条，`update_fact`、`update_relation` 3 条，`delete_fact` 4 条，`create_facts_batch` 1000 行在 PostgreSQL 上 2 条、SQLite 上 6 条。条数随行数、列与 schema 变，不是固定的。
+- 一次写发几条语句（保存点的不算）。动作：`create_fact` 1 条，关系的建与删 1 到 2 条，原子写 2 条，`update_fact`、`update_relation` 3 条，`delete_fact` 4 条，`create_facts_batch` 1000 行在 PostgreSQL 上 2 条、SQLite 上 6 条。计算：多数 1 到 5 条；SQLite 上要自动编号的四种建行（`create_owned_entity`、在自己表里的 `create_owned_relation`、`ensure_group_host_by_key`、`upsert_owned_entity_by_key`）是 9 到 12 条。计算一侧每一格用新的存储，什么都没有读过，所以多出的 7、8 条是找已用过的最大编号的 `SELECT`，同一个存储第二次写就没有了；动作一侧的存储已经用过，不含它们。条数还随行数、列与 schema 变。
+- 存储记在内存里的只有下一个编号与「没有旧格式的状态」，都由读得出；编号只增不减。所以写撤回之后它们仍然对，只会空出几个编号（读码）。
 - 修复前，37 种情形里每一种都有会留下行的停法。只有 `lock_internal_state`（那一条状态还没有时）在 SQLite 上不留。规律是：第一条改数据的语句一旦执行，之后不论在哪里停下，行就留下，事件没有记；动作一侧除原子写外，依赖它们的派生值因此算错。
 - 只发一条语句的写也一样：语句执行了，回应没有回来。
 - 修复后，每一格都不留。
 - 数据库自己拒绝一条语句（如唯一约束），PostgreSQL 上不留一半，但整个事务不能再用，接住之后做的别的事也提交不了；SQLite 上可以提交。修复后两种数据库都可以提交，由测试块 `what it does instead of a refused write is committed` 守着。
+
+**不算写的公开异步方法。** 两个上下文里经 `read` 走的 19 个：动作的 `find_records`、`find_one`、`lock_records`、`find_relations`、`get_global_value`、`count`、`aggregate`、`find_page`、`hydrate_lookups`；计算的 `get_global_value`、`find_records`、`find_one`、`find_relations`、`find_relation_by_id`、`find_first_relation_by_fields_for_update`、`get_internal_state`、`count`、`aggregate`、`find_page`。它们不写行只是**读码**得出的，没有用探针试：由它们到得了的存储函数里，`execute` 只有一处，是 PostgreSQL 向量扫描的会话设置（`find_in_tx`、`find_page_in_tx`）。
 
 **框架里接住写的错误再继续的地方。** 只读过码，没有逐个试：
 
@@ -119,7 +123,7 @@
 | PostgreSQL | 逐行建 200 行，2 个聚合 | 1404 → 1804 | 128 → 161（+26%） | 138 → 168（+22%） |
 | PostgreSQL | 一次批量建 2000 行，2 个聚合 | 12007 → 12009 | 1190 → 1230（+3%） | 1280 → 1290（+1%） |
 
-每格是两遍中位数的平均。js 在 PostgreSQL 上「不写」与「建 1 行」两行，改后反而快约 0.12 毫秒，两遍都这样；连一次写都没有的派发也快，所以不是保存点带来的，原因没有查。这两行不能用来说 js 的开销，看下面几行。PostgreSQL 在本机容器里，往返约 0.08 毫秒；隔着网络，多出的是每次写两个往返。
+每格是两遍中位数的平均。js 在 PostgreSQL 上「不写」与「建 1 行」两行，改后反而快约 0.12 毫秒，两遍都这样；连一次写都没有的派发也快，所以不是保存点带来的，原因没有查。这两行不能用来说 js 的开销，看下面几行。同样大小的差别若也在别的行里，js 只写一两次的几行会把开销说小了。PostgreSQL 在本机容器里，往返约 0.08 毫秒；隔着网络，多出的是每次写两个往返。
 
 没有量的：别的连接同时很忙时，一个事务里超过 64 个子事务对它们取快照的影响。逐行写超过 64 次的派发会到这个数；表里 200 行一格只有一个连接。
 

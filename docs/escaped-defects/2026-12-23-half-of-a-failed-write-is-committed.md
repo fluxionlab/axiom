@@ -20,7 +20,7 @@ fix-commit: f61c84dd52af5f2edba3b75eeee3cfc667fdaaaa
 
 - 症状：一次写发出不止一条语句，或者一条语句执行了而回应没有回来。应用接住错误、或者取消了等待，然后正常返回：派发成功，已经执行的语句留在库里并提交，它们的事件没有记下，依赖它们的派生值不变。
   1. SQLite 上动作用 `create_facts_batch` 建 20000 行，最后一行的 id 已经有了：19800 行提交，它们的计数没有动。
-  2. 语句执行之后才报错或被取消：动作的 9 个写方法、计算上下文的 19 个写方法，每一个都这样，两种数据库都是。
+  2. 语句执行之后才报错或被取消：动作的 9 个写方法、计算上下文的 19 个写方法，每一个都这样，两种数据库都是；唯一的例外是 `lock_internal_state`，SQLite 上它不建行，不留下什么。
   3. PostgreSQL 上数据库自己报的错（如唯一约束）不留下一半，但整个事务已经不能用：应用接住了、改做别的事，提交时仍然失败。同一段代码在 SQLite 上成功。
 - 证据（测试输出）：`src/write_takes_effect_whole_test.mbt` 与 `src/runtime/computation_write_whole_wbtest.mbt` 在 `a42cb0d7` 上、前者又在 `e225a67` 上，见「red-first 证明」。每个方法在每条语句上留下什么：`R/probes/survey.txt`。
 - 层：runtime（`src/runtime/controller.mbt` 的 `ActionWriteContext`、`src/runtime/protocol.mbt` 的 `ComputationContext`）。
