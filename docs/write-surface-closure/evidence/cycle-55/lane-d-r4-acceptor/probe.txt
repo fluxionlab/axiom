@@ -1,0 +1,38 @@
+# d9076f6
+## phase1
+PROBE 0: []
+PROBE 1: []
+PROBE 2: []
+PROBE 3: []
+PROBE 4: []
+PROBE 5: []
+PROBE 6: []
+Total tests: 1, passed: 1, failed: 0.
+## writer
+PROBE 0: []
+PROBE 1: []
+PROBE 2: []
+PROBE 3: []
+PROBE 4: []
+PROBE 5: []
+PROBE 6: []
+Total tests: 1, passed: 1, failed: 0.
+# 87702f60
+## phase1
+PROBE 0: [create A]
+PROBE 1: [create A, create A]
+PROBE 2: [update A]
+PROBE 3: [create R]
+PROBE 4: [update R]
+PROBE 5: [delete R]
+PROBE 6: [delete A]
+Total tests: 1, passed: 1, failed: 0.
+## writer
+PROBE 0: [create A]
+PROBE 1: [create A, create A]
+PROBE 2: [update A]
+PROBE 3: [create R]
+PROBE 4: [update R]
+PROBE 5: [delete R]
+PROBE 6: [delete A]
+Total tests: 1, passed: 1, failed: 0.

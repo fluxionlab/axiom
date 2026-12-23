@@ -1,0 +1,412 @@
+===== TR-145 4219524
+~  runtime/protocol.mbt 506 -> 591 | pub async fn ComputationContext::schedule_timer(
+~  runtime/protocol.mbt 534 -> 650 | }
+!! runtime/protocol.mbt 515 -> None | self.authorize_write(Timer(host_id~))
+!! runtime/protocol.mbt 531 -> None | for hook in self.hooks {
+!! runtime/protocol.mbt 532 -> None | hook.on_schedule_timer(self.tx, self, request)
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 318 -> 302 | (Timer(host_id=None), Some(Global(_) | Entity(_) | Relation(_)))
+~  runtime/write_authorization.mbt 322 -> 306 | ) => ()
+~  runtime/write_authorization.mbt 339 -> 323 | (Timer(..), target) =>
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+!! runtime/protocol.mbt 518 -> None | computation_id=owner.id,
+!! runtime/protocol.mbt 519 -> None | trigger_key=@storage.ComputationTimer::{
+!! runtime/protocol.mbt 523 -> None | }.key(),
+   storage/computation_timer_key.mbt 24 -> 24 | pub fn ComputationTimer::key(self : ComputationTimer) -> String {
+!! runtime/protocol.mbt 524 -> None | record_name=owner.target.record_name(),
+~  async_computations/scheduled_trigger.mbt 1066 -> 1078 | pub impl @runtime.RuntimeHook for ScheduledTriggerEngine with fn on_schedule_tim
+~  async_computations/scheduled_trigger.mbt 1073 -> 1085 | ctx.require_own_timer(request)
+~  runtime/protocol.mbt 541 -> 657 | pub fn ComputationContext::require_own_timer(
+~  async_computations/scheduled_trigger.mbt 1084 -> 1096 | upsert_scheduled_trigger_in_tx(
+~  async_computations/scheduled_trigger.mbt 386 -> 390 | async fn upsert_scheduled_trigger_in_tx(
+~  async_computations/scheduled_trigger.mbt 1076 -> 1088 | let _ = cancel_scheduled_trigger_by_key_in_tx(
+~  async_computations/scheduled_trigger.mbt 534 -> 538 | async fn cancel_scheduled_trigger_by_key_in_tx(
+===== TR-146 4219524
+~  runtime/protocol.mbt 749 -> 876 | pub async fn ComputationContext::lock_internal_state(
+~  runtime/protocol.mbt 757 -> 886 | }
+!! runtime/protocol.mbt 754 -> None | self.storage.lock_global_key_in_tx(@kernel.Cap::mint(), self.tx, key) catch {
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/protocol.mbt 719 -> 844 | fn ComputationContext::own_state_key(
+~  runtime/protocol.mbt 730 -> 855 | }
+~  runtime/protocol.mbt 724 -> 849 | self.authorize_write(InternalState(family~))
+~  runtime/write_authorization.mbt 86 -> 70 | fn state_namespace_owner(
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/write_authorization.mbt 71 -> 55 | let key = owner.target.source_key()
+!! runtime/write_authorization.mbt 75 -> None | declared_computation_id(binding) == owner.id {
+!! runtime/write_authorization.mbt 22 -> None | Properties(..) => binding.id
+   core/compile.mbt 2611 -> 2611 | raise SchemaError::DuplicateName(kind="ComputationBinding", name=b.id)
+   storage/internal_state_key.mbt 262 -> 262 | pub fn internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+   storage/internal_state_key.mbt 38 -> 38 | pub(all) enum InternalStateSlot {
+   storage/global_state.mbt 325 -> 325 | if d == @driver.Dialect::Postgres {
+   storage/global_state.mbt 348 -> 348 | .map(decode_global_row)
+   storage/global_state.mbt 350 -> 350 | self.get_global_value_in_tx(tx, key)
+===== TR-148 39cf46a
+~  runtime/protocol.mbt 738 -> 908 | pub async fn ComputationContext::atomic_compare_and_set_internal_state(
+~  runtime/protocol.mbt 756 -> 928 | }
+!! runtime/protocol.mbt 745 -> None | let key = self.own_state_key(slot)
+!! runtime/protocol.mbt 746 -> None | self.storage.atomic_compare_and_set_global_in_tx(
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/protocol.mbt 680 -> 844 | fn ComputationContext::own_state_key(
+~  runtime/protocol.mbt 691 -> 855 | }
+~  runtime/protocol.mbt 685 -> 849 | self.authorize_write(InternalState(family~))
+~  runtime/write_authorization.mbt 86 -> 70 | fn state_namespace_owner(
+~  runtime/protocol.mbt 170 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 184 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 256 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 1971 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1998 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2014 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+~  runtime/pkg.generated.mbti 311 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+~  runtime/pkg.generated.mbti 450 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+   storage/internal_state_key.mbt 262 -> 262 | pub fn internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+   storage/internal_state_key.mbt 38 -> 38 | pub(all) enum InternalStateSlot {
+===== TR-149 4219524
+~  runtime/protocol.mbt 800 -> 933 | pub async fn ComputationContext::atomic_increment_internal_state(
+~  runtime/protocol.mbt 814 -> 949 | }
+!! runtime/protocol.mbt 806 -> None | self.storage.atomic_increment_global_in_tx(
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/protocol.mbt 719 -> 844 | fn ComputationContext::own_state_key(
+~  runtime/protocol.mbt 730 -> 855 | }
+~  runtime/protocol.mbt 724 -> 849 | self.authorize_write(InternalState(family~))
+~  runtime/write_authorization.mbt 86 -> 70 | fn state_namespace_owner(
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/write_authorization.mbt 71 -> 55 | let key = owner.target.source_key()
+!! runtime/write_authorization.mbt 75 -> None | declared_computation_id(binding) == owner.id {
+!! runtime/write_authorization.mbt 22 -> None | Properties(..) => binding.id
+   core/compile.mbt 2611 -> 2611 | raise SchemaError::DuplicateName(kind="ComputationBinding", name=b.id)
+   storage/internal_state_key.mbt 262 -> 262 | pub fn internal_state_key(owner : String, slot : InternalStateSlot) -> String {
+   storage/internal_state_key.mbt 38 -> 38 | pub(all) enum InternalStateSlot {
+===== TR-150 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 833 -> 968 | pub async fn ComputationContext::set_owned_global_value(
+~  runtime/protocol.mbt 850 -> 988 | }
+!! runtime/protocol.mbt 838 -> None | self.authorize_write(GlobalValue(key~))
+!! runtime/protocol.mbt 839 -> None | let change = self.storage.change_global_value_in_tx(
+~  runtime/write_authorization.mbt 312 -> 296 | (GlobalValue(key~), Some(ComputationTarget::Global(owned))) if key == owned =>
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+   storage/global_state.mbt 393 -> 393 | pub async fn ERStorage::change_global_value_in_tx(
+   storage/global_state.mbt 404 -> 404 | self.set_global_value_in_tx(cap, tx, key, value)
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-151 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 856 -> 994 | pub async fn ComputationContext::create_owned_entity(
+~  runtime/protocol.mbt 876 -> 1015 | }
+~  runtime/protocol.mbt 862 -> 1000 | let fields = fields.copy()
+!! runtime/protocol.mbt 863 -> None | self.authorize_write(
+!! runtime/protocol.mbt 868 -> None | insert_entity_row_in_tx(
+   runtime/row_insert.mbt 41 -> 41 | async fn insert_entity_row_in_tx(
+~  runtime/write_authorization.mbt 232 -> 216 | (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 197 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-152 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 930 -> 1069 | pub async fn ComputationContext::update_owned_entity(
+~  runtime/protocol.mbt 967 -> 1109 | }
+~  runtime/protocol.mbt 938 -> 1077 | let match_exp = detached_match(match_exp)
+~  runtime/protocol.mbt 939 -> 1078 | let patch = patch.copy()
+!! runtime/protocol.mbt 940 -> None | self.authorize_write(
+!! runtime/protocol.mbt 953 -> None | let rows = self.storage.update_in_tx(
+~  runtime/write_authorization.mbt 232 -> 216 | (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+~  runtime/protocol.mbt 883 -> 1022 | fn ComputationContext::take_settled_values(
+~  runtime/protocol.mbt 902 -> 1041 | fn require_settled_values(
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 197 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-153 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 975 -> 1117 | pub async fn ComputationContext::upsert_owned_entity_by_key(
+~  runtime/protocol.mbt 1035 -> 1180 | }
+~  runtime/protocol.mbt 982 -> 1124 | let fields = fields.copy()
+~  runtime/protocol.mbt 983 -> 1125 | let key_properties = key_properties.copy()
+!! runtime/protocol.mbt 984 -> None | self.authorize_write(
+!! runtime/protocol.mbt 1018 -> None | let outcome = upsert_entity_row_by_key_in_tx(
+   runtime/row_insert.mbt 121 -> 121 | async fn upsert_entity_row_by_key_in_tx(
+~  runtime/write_authorization.mbt 232 -> 216 | (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+~  runtime/protocol.mbt 883 -> 1022 | fn ComputationContext::take_settled_values(
+~  runtime/protocol.mbt 902 -> 1041 | fn require_settled_values(
+   runtime/row_insert.mbt 136 -> 136 | let insert_only_fields : Map[String, @driver.SqlValue] = Map([])
+   runtime/row_insert.mbt 149 -> 149 | insert_only_fields~,
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 238 -> 222 | if mapping.is_foreign_key || owned_by_other(entity, column) {
+~  runtime/write_authorization.mbt 197 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-154 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 1041 -> 1186 | pub async fn ComputationContext::delete_owned_entity(
+~  runtime/protocol.mbt 1060 -> 1206 | }
+~  runtime/protocol.mbt 1047 -> 1192 | let match_exp = detached_match(match_exp)
+!! runtime/protocol.mbt 1048 -> None | self.authorize_write(EntityRows(entity=entity_name, columns=[]))
+!! runtime/protocol.mbt 1051 -> None | self.storage.delete_in_tx(
+~  runtime/write_authorization.mbt 232 -> 216 | (EntityRows(entity~, columns~), Some(ComputationTarget::Entity(owned))) if entit
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-155 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 1066 -> 1212 | pub async fn ComputationContext::create_owned_relation(
+~  runtime/protocol.mbt 1090 -> 1237 | }
+~  runtime/protocol.mbt 1074 -> 1220 | let properties = properties.copy()
+!! runtime/protocol.mbt 1075 -> None | self.authorize_write(
+!! runtime/protocol.mbt 1080 -> None | insert_relation_link_in_tx(
+   runtime/row_insert.mbt 84 -> 84 | async fn insert_relation_link_in_tx(
+~  runtime/write_authorization.mbt 243 -> 227 | (
+~  runtime/write_authorization.mbt 246 -> 230 | ) if relation == owned =>
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 247 -> 231 | for column in columns {
+~  runtime/write_authorization.mbt 254 -> 238 | }
+~  runtime/write_authorization.mbt 197 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-156 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 1097 -> 1244 | pub async fn ComputationContext::update_owned_relation_by_id(
+~  runtime/protocol.mbt 1128 -> 1282 | }
+~  runtime/protocol.mbt 1104 -> 1251 | let patch = patch.copy()
+!! runtime/protocol.mbt 1105 -> None | self.authorize_write(
+!! runtime/protocol.mbt 1118 -> None | self.storage.update_relation_by_id_in_tx(
+~  runtime/write_authorization.mbt 243 -> 227 | (
+~  runtime/write_authorization.mbt 246 -> 230 | ) if relation == owned =>
+~  runtime/protocol.mbt 883 -> 1022 | fn ComputationContext::take_settled_values(
+~  runtime/protocol.mbt 902 -> 1041 | fn require_settled_values(
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/write_authorization.mbt 247 -> 231 | for column in columns {
+~  runtime/write_authorization.mbt 254 -> 238 | }
+~  runtime/write_authorization.mbt 197 -> 181 | let owned_by_other = fn(record : String, column : String) -> Bool {
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== TR-157 4219524
+~  runtime/protocol.mbt 165 -> 169 | priv active_owner : ComputationOwner?
+~  runtime/protocol.mbt 179 -> 192 | pub fn ComputationContext::new(
+~  runtime/protocol.mbt 246 -> 270 | fn ComputationContext::with_owner_scope(
+~  runtime/protocol.mbt 215 -> 232 | active_owner: None,
+~  runtime/protocol.mbt 236 -> 257 | active_owner: None,
+~  runtime/write_authorization.mbt 39 -> 23 | pub fn ComputationOwner::of_handle(
+~  runtime/protocol.mbt 2012 -> 2185 | pub fn ComputationRegistry::resolve_schema_handles(
+~  runtime/protocol.mbt 1789 -> 1943 | PinnedHandle::{ inner: handle, pinned, pinned_id: id, }
+~  runtime/protocol.mbt 2039 -> 2212 | out.push(PinnedHandle::{
+~  runtime/protocol.mbt 2055 -> 2228 | out.push(PinnedHandle::{ inner: h, pinned: reported, pinned_id, })
+   runtime/pkg.generated.mbti 302 -> 302 | pub fn ComputationRegistry::register_handle(Self, @kernel.Cap, &ComputationHandl
+   runtime/pkg.generated.mbti 441 -> 441 | pub fn Controller::register_computation(Self, @kernel.Cap, &ComputationHandle) -
+~  async_computations/engine.mbt 1059 -> 1073 | let entry = self.admitted_entry(computation_id, declared)
+~  async_computations/engine.mbt 1060 -> 1074 | let owner = @runtime.ComputationOwner::{
+~  runtime/write_authorization.mbt 47 -> 31 | pub fn ComputationOwner::of_sequence(
+~  runtime/protocol.mbt 1134 -> 1288 | pub async fn ComputationContext::delete_owned_relation(
+~  runtime/protocol.mbt 1154 -> 1309 | }
+!! runtime/protocol.mbt 1141 -> None | self.authorize_write(RelationLinks(relation=relation_name, columns=[]))
+!! runtime/protocol.mbt 1144 -> None | self.storage.delete_relation_in_tx(
+~  runtime/write_authorization.mbt 243 -> 227 | (
+~  runtime/write_authorization.mbt 246 -> 230 | ) if relation == owned =>
+~  runtime/write_authorization.mbt 179 -> 163 | pub fn authorize_computation_write(
+~  runtime/write_authorization.mbt 379 -> 363 | fn ComputationContext::authorize_write(
+~  runtime/protocol.mbt 380 -> 453 | fn ComputationContext::report_write(
+===== HX-127 None
+===== HX-132 d9076f6
+~  runtime/pkg.generated.mbti 436 -> 468 | pub fn Controller::test_writer(Self, @test_support.TestCap) -> TestWriter
+   runtime/test_writer.mbt 16 -> 16 | pub fn Controller::test_writer(
+   runtime/test_writer.mbt 21 -> 21 | }
+===== HX-133 d9076f6
+~  runtime/pkg.generated.mbti 811 -> 824 | pub async fn TestWriter::create_fact(Self, String, Map[String, @driver.SqlValue]
+   runtime/test_writer.mbt 26 -> 26 | pub async fn TestWriter::create_fact(
+~  runtime/test_writer.mbt 87 -> 84 | }
+   runtime/test_writer.mbt 40 -> 40 | let rec = insert_entity_row_in_tx(
+!! runtime/test_writer.mbt 811 -> None | ??
+~  runtime/test_writer.mbt 371 -> 356 | None => ""
+===== HX-134 d9076f6
+~  runtime/pkg.generated.mbti 812 -> 825 | pub async fn TestWriter::create_facts_batch(Self, String, Array[Map[String, @dri
+~  runtime/test_writer.mbt 94 -> 91 | pub async fn TestWriter::create_facts_batch(
+~  runtime/test_writer.mbt 187 -> 181 | }
+~  runtime/test_writer.mbt 107 -> 104 | insert_entity_rows_in_tx(
+~  runtime/test_writer.mbt 127 -> 124 | let recs = insert_entity_rows_in_tx(
+!! runtime/test_writer.mbt 812 -> None | ??
+~  runtime/test_writer.mbt 372 -> 357 | }
+===== HX-135 d9076f6
+~  runtime/pkg.generated.mbti 816 -> 829 | pub async fn TestWriter::update_fact(Self, String, @storage.MatchExp, Map[String
+~  runtime/test_writer.mbt 192 -> 186 | pub async fn TestWriter::update_fact(
+~  runtime/test_writer.mbt 259 -> 250 | }
+~  runtime/test_writer.mbt 214 -> 208 | let updated = self.storage.update_in_tx(
+!! runtime/test_writer.mbt 816 -> None | ??
+~  runtime/test_writer.mbt 442 -> 424 | hook.after_commit(ev_id, redacted_events)
+===== HX-136 d9076f6
+~  runtime/pkg.generated.mbti 814 -> 827 | pub async fn TestWriter::delete_fact(Self, String, @storage.MatchExp) -> Array[@
+~  runtime/test_writer.mbt 264 -> 255 | pub async fn TestWriter::delete_fact(
+~  runtime/test_writer.mbt 311 -> 299 | }
+~  runtime/test_writer.mbt 279 -> 270 | let deleted = self.storage.delete_in_tx(
+!! runtime/test_writer.mbt 814 -> None | ??
+~  runtime/test_writer.mbt 376 -> 361 | }
+===== HX-137 d9076f6
+~  runtime/pkg.generated.mbti 813 -> 826 | pub async fn TestWriter::create_relation(Self, String, String, String, propertie
+~  runtime/test_writer.mbt 315 -> 303 | pub async fn TestWriter::create_relation(
+~  runtime/test_writer.mbt 378 -> 363 | }
+~  runtime/test_writer.mbt 330 -> 318 | let rec = insert_relation_link_in_tx(
+!! runtime/test_writer.mbt 813 -> None | ??
+~  runtime/test_writer.mbt 373 -> 358 | let redacted_events = self.redact_mutation_events(events)
+===== HX-138 d9076f6
+~  runtime/pkg.generated.mbti 817 -> 830 | pub async fn TestWriter::update_relation(Self, String, String, Map[String, @driv
+~  runtime/test_writer.mbt 383 -> 368 | pub async fn TestWriter::update_relation(
+~  runtime/test_writer.mbt 445 -> 427 | }
+~  runtime/test_writer.mbt 397 -> 382 | let rec = self.storage.update_relation_by_id_in_tx(
+!! runtime/test_writer.mbt 817 -> None | ??
+~  runtime/test_writer.mbt 443 -> 425 | }
+===== HX-139 d9076f6
+~  runtime/pkg.generated.mbti 815 -> 828 | pub async fn TestWriter::delete_relation(Self, String, String, String) -> Array[
+~  runtime/test_writer.mbt 449 -> 431 | pub async fn TestWriter::delete_relation(
+~  runtime/test_writer.mbt 496 -> 475 | }
+~  runtime/test_writer.mbt 464 -> 446 | let deleted = self.storage.delete_relation_in_tx(
+!! runtime/test_writer.mbt 815 -> None | ??
+~  runtime/test_writer.mbt 377 -> 362 | rec
